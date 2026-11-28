@@ -450,6 +450,13 @@ export interface GenerateClockOptions {
      * false.
      */
     explore_strategies?: true;
+    /**
+     * Set by the swing backoff on the counts it tries after the first one, where it makes the planned clock
+     * (generateClockWithSwingBackoff with generateClockForConfig), and read by the planned clock's generator only, which takes it off before it makes or checks anything: where the planning run of
+     * such a count does not hold and no maker of the planned clock can make a clock that holds from it, the clock is not
+     * checked as built, since its verdict is false either way (see `noPlannedMakerCanHold`). Absent, never false.
+     */
+    backoff_count?: true;
 }
 
 /** What a machine holds when a run starts: see GenerateClockOptions.start_stock */
