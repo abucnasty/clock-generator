@@ -1,0 +1,1183 @@
+{
+  "format": 1,
+  "setpoint": {
+    "item": "utility-science-pack",
+    "copies": 3,
+    "items_per_second": 320
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 229.5,
+        "y": 153.5
+      }
+    },
+    {
+      "id": 2,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 229.5,
+        "y": 159.5
+      }
+    },
+    {
+      "id": 3,
+      "recipe": "casting-low-density-structure",
+      "productivity": 300,
+      "crafting_speed": 199.75,
+      "prototype": "foundry",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 234.5,
+        "y": 156.5
+      }
+    },
+    {
+      "id": 4,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 239.5,
+        "y": 159.5
+      }
+    },
+    {
+      "id": 5,
+      "recipe": "plastic-bar",
+      "productivity": 300,
+      "crafting_speed": 143.375,
+      "prototype": "cryogenic-plant",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 240.5,
+        "y": 152.5
+      }
+    },
+    {
+      "id": 6,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 241.5,
+        "y": 145.5
+      }
+    },
+    {
+      "id": 7,
+      "recipe": "casting-low-density-structure",
+      "productivity": 300,
+      "crafting_speed": 199.75,
+      "prototype": "foundry",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 246.5,
+        "y": 148.5
+      }
+    },
+    {
+      "id": 8,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 251.5,
+        "y": 145.5
+      }
+    },
+    {
+      "id": 9,
+      "recipe": "utility-science-pack",
+      "productivity": 100,
+      "crafting_speed": 63.0078125,
+      "prototype": "assembling-machine-3",
+      "quality": "legendary",
+      "recipe_quality": "normal",
+      "position": {
+        "x": 251.5,
+        "y": 151.5
+      }
+    }
+  ],
+  "drills": {
+    "configs": []
+  },
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 217.5,
+        "y": 152.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 217.5,
+        "y": 154.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 3,
+      "source": {
+        "type": "chest",
+        "id": 3
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 218.5,
+        "y": 152.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 4,
+      "source": {
+        "type": "chest",
+        "id": 4
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 218.5,
+        "y": 154.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 5,
+      "source": {
+        "type": "chest",
+        "id": 5
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 220.5,
+        "y": 139.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 6,
+      "source": {
+        "type": "chest",
+        "id": 6
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 220.5,
+        "y": 141.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 7,
+      "source": {
+        "type": "chest",
+        "id": 7
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 221.5,
+        "y": 139.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 8,
+      "source": {
+        "type": "chest",
+        "id": 8
+      },
+      "sink": {
+        "type": "belt",
+        "id": 3,
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 221.5,
+        "y": 141.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 9,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 227.5,
+        "y": 153.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 10,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 11
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 228.5,
+        "y": 151.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 11,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 228.5,
+        "y": 161.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 12,
+      "source": {
+        "type": "machine",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 4
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 230.5,
+        "y": 161.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 13,
+      "source": {
+        "type": "machine",
+        "id": 3
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 231.5,
+        "y": 154.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    },
+    {
+      "id": 14,
+      "source": {
+        "type": "machine",
+        "id": 3
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 231.5,
+        "y": 158.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    },
+    {
+      "id": 15,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "near_lane": 2,
+        "pickup_length": 0.5,
+        "pickup_layout": "front-entrance",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "underground-belt",
+          "entity_name": "express-underground-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 5
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 237.5,
+        "y": 152.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 16,
+      "source": {
+        "type": "machine",
+        "id": 5
+      },
+      "sink": {
+        "type": "machine",
+        "id": 3
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 237.5,
+        "y": 154.5
+      },
+      "direction": 4,
+      "stack_size": 15
+    },
+    {
+      "id": 17,
+      "source": {
+        "type": "machine",
+        "id": 3
+      },
+      "sink": {
+        "type": "machine",
+        "id": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 237.5,
+        "y": 158.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 18,
+      "source": {
+        "type": "machine",
+        "id": 6
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 4
+        },
+        "belt_direction": 0
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 239.5,
+        "y": 144.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    },
+    {
+      "id": 19,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 240.5,
+        "y": 161.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 20,
+      "source": {
+        "type": "machine",
+        "id": 4
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 1
+        },
+        "belt_direction": 0
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 241.5,
+        "y": 160.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 21,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 6
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 242.5,
+        "y": 143.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 22,
+      "source": {
+        "type": "machine",
+        "id": 7
+      },
+      "sink": {
+        "type": "machine",
+        "id": 6
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 243.5,
+        "y": 146.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    },
+    {
+      "id": 23,
+      "source": {
+        "type": "machine",
+        "id": 5
+      },
+      "sink": {
+        "type": "machine",
+        "id": 7
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 243.5,
+        "y": 150.5
+      },
+      "direction": 12,
+      "stack_size": 15
+    },
+    {
+      "id": 24,
+      "source": {
+        "type": "machine",
+        "id": 7
+      },
+      "sink": {
+        "type": "machine",
+        "id": 8
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 249.5,
+        "y": 146.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 25,
+      "source": {
+        "type": "machine",
+        "id": 7
+      },
+      "sink": {
+        "type": "machine",
+        "id": 9
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 249.5,
+        "y": 150.5
+      },
+      "direction": 12,
+      "stack_size": 16
+    },
+    {
+      "id": 26,
+      "source": {
+        "type": "machine",
+        "id": 8
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 250.5,
+        "y": 143.5
+      },
+      "direction": 8,
+      "stack_size": 16
+    },
+    {
+      "id": 27,
+      "source": {
+        "type": "machine",
+        "id": 9
+      },
+      "sink": {
+        "type": "belt",
+        "id": 4,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 9
+        },
+        "belt_direction": 4
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 251.5,
+        "y": 153.5
+      },
+      "direction": 0,
+      "stack_size": 16
+    },
+    {
+      "id": 28,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 8
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 253.5,
+        "y": 145.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    },
+    {
+      "id": 29,
+      "source": {
+        "type": "belt",
+        "id": 3,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight",
+        "pickup_capture": {
+          "status": "supported",
+          "model": "belt",
+          "model_version": 2,
+          "entity_type": "transport-belt",
+          "entity_name": "turbo-transport-belt"
+        }
+      },
+      "sink": {
+        "type": "machine",
+        "id": 9
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "position": {
+        "x": 253.5,
+        "y": 152.5
+      },
+      "direction": 4,
+      "stack_size": 16
+    }
+  ],
+  "belts": [
+    {
+      "id": 1,
+      "type": "express-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "coal",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "coal",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "utility-science-pack",
+          "stack_size": 4,
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "utility-science-pack",
+          "stack_size": 4,
+          "sharing": "shared"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "flying-robot-frame",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "processing-unit",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          },
+          "sharing": "shared"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "utility-science-pack",
+          "stack_size": 4,
+          "sharing": "shared"
+        },
+        {
+          "ingredient": "utility-science-pack",
+          "stack_size": 4,
+          "sharing": "shared"
+        }
+      ]
+    }
+  ],
+  "chests": [
+    {
+      "type": "infinity-chest",
+      "id": 1,
+      "item_filter": [
+        {
+          "item_name": "coal",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 217.5,
+        "y": 151.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 2,
+      "item_filter": [
+        {
+          "item_name": "coal",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 217.5,
+        "y": 155.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 3,
+      "item_filter": [
+        {
+          "item_name": "coal",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 218.5,
+        "y": 151.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 4,
+      "item_filter": [
+        {
+          "item_name": "coal",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 218.5,
+        "y": 155.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 5,
+      "item_filter": [
+        {
+          "item_name": "processing-unit",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 220.5,
+        "y": 138.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 6,
+      "item_filter": [
+        {
+          "item_name": "flying-robot-frame",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 220.5,
+        "y": 142.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 7,
+      "item_filter": [
+        {
+          "item_name": "processing-unit",
+          "request_count": 100
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 221.5,
+        "y": 138.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 8,
+      "item_filter": [
+        {
+          "item_name": "flying-robot-frame",
+          "request_count": 50
+        }
+      ],
+      "remove_unfiltered_items": false,
+      "position": {
+        "x": 221.5,
+        "y": 142.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 9,
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": 264.5,
+        "y": 143.5
+      }
+    },
+    {
+      "type": "infinity-chest",
+      "id": 10,
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": 264.5,
+        "y": 159.5
+      }
+    }
+  ],
+  "research": {
+    "profile": "utility-320 force",
+    "template": null,
+    "bonuses": {
+      "mining_drill_productivity_bonus": 0,
+      "inserter_stack_size_bonus": 3,
+      "bulk_inserter_capacity_bonus": 11,
+      "belt_stack_size_bonus": 3,
+      "recipes": {
+        "casting-low-density-structure": {
+          "productivity_bonus": 250
+        },
+        "plastic-bar": {
+          "productivity_bonus": 300
+        }
+      }
+    },
+    "base": {
+      "machines": [
+        {
+          "id": 1,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        },
+        {
+          "id": 2,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        },
+        {
+          "id": 3,
+          "recipe": "casting-low-density-structure",
+          "productivity": 50
+        },
+        {
+          "id": 4,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        },
+        {
+          "id": 5,
+          "recipe": "plastic-bar",
+          "productivity": 0
+        },
+        {
+          "id": 6,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        },
+        {
+          "id": 7,
+          "recipe": "casting-low-density-structure",
+          "productivity": 50
+        },
+        {
+          "id": 8,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        },
+        {
+          "id": 9,
+          "recipe": "utility-science-pack",
+          "productivity": 100
+        }
+      ],
+      "drills": [],
+      "silos": [],
+      "inserters": [
+        {
+          "id": 1
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 4
+        },
+        {
+          "id": 5
+        },
+        {
+          "id": 6
+        },
+        {
+          "id": 7
+        },
+        {
+          "id": 8
+        },
+        {
+          "id": 9
+        },
+        {
+          "id": 10
+        },
+        {
+          "id": 11
+        },
+        {
+          "id": 12
+        },
+        {
+          "id": 13
+        },
+        {
+          "id": 14
+        },
+        {
+          "id": 15
+        },
+        {
+          "id": 16,
+          "stack_size": 15
+        },
+        {
+          "id": 17
+        },
+        {
+          "id": 18
+        },
+        {
+          "id": 19
+        },
+        {
+          "id": 20
+        },
+        {
+          "id": 21
+        },
+        {
+          "id": 22
+        },
+        {
+          "id": 23,
+          "stack_size": 15
+        },
+        {
+          "id": 24
+        },
+        {
+          "id": 25
+        },
+        {
+          "id": 26
+        },
+        {
+          "id": 27
+        },
+        {
+          "id": 28
+        },
+        {
+          "id": 29
+        }
+      ],
+      "belts": [
+        {
+          "id": 1
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 4
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,9 @@
+import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
+import { withoutOutsideSupply } from "../../config/outside-supply";
+import { withBuildFeeders } from "../copies-verdict";
 import type { Config } from "../../config/schema";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { feasibilityOf } from "../feasibility/assert-feasible";
@@ -92,6 +95,40 @@ describe("the copied regions of a build", () => {
     });
 });
 
+// The utility science 320 build as a pasted blueprint gives it: machine 5 hands plastic to foundries 3 and 7; foundry 3 feeds
+// assemblers 1, 2, 4, foundry 7 assemblers 6, 8, 9. The two groups drop onto the same two output lanes: the first group's
+// inserter 10 and the second's 18 and 26 onto lane 1 of belt 2, the first group's 12 and 20 and the second's 27 onto lane 1 of belt 4.
+// The paste holds the scaffold's feeders: the finder reads the build as the generation does, without its outside supply.
+describe("the copied regions of a build whose groups drop onto the same output lanes", () => {
+    let paste: Config;
+    beforeAll(async () => {
+        paste = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-320-paste.json"));
+    });
+    const findAsGenerated = (config: Config) => withBuildFeeders(config, () => find(withoutOutsideSupply(config)));
+    const machinesOf = (region: { nodes: string[] }) => region.nodes.filter(node => node.startsWith("machine:")).map(node => Number(node.split(":")[1])).sort((a, b) => a - b);
+
+    it("finds two regions about the machine that feeds both foundries, the shared lanes in neither", () => {
+        const orbit = orbitOf(findAsGenerated(paste).found);
+        expect(orbit.anchor[0]).toBe("machine:5");
+        expect(orbit.regions.map(machinesOf)).toEqual([[1, 2, 3, 4], [6, 7, 8, 9]]);
+        expect(orbit.shared_lanes).toEqual(["belt:2/lane:1", "belt:4/lane:1"]);
+        for (const region of orbit.regions) expect(region.nodes.filter(node => node.startsWith("belt:2/") || node.startsWith("belt:4/"))).toEqual([]);
+    });
+
+    it("maps one drop on one shared lane and two on the other to two and one: a drop onto a shared lane is labelled by its item", () => {
+        const orbit = orbitOf(findAsGenerated(paste).found);
+        const first = ["inserter:10", "inserter:12", "inserter:20"];
+        expect(first.every(arm => orbit.regions[0].arms.includes(arm))).toBe(true);
+        expect(first.map(arm => orbit.maps[1][arm]).sort()).toEqual(["inserter:18", "inserter:26", "inserter:27"]);
+    });
+
+    it("gives no orbit where the drops onto a shared lane cannot be matched", () => {
+        const changed = structuredClone(paste);
+        changed.inserters.find(it => it.id === 27)!.stack_size = 8;
+        expect(findAsGenerated(changed).found).toBeNull();
+    });
+});
+
 // Every sample: the anchor and the machines of each region where it has copied regions; every other sample has none.
 describe("the copied regions of the samples", () => {
     const EXPECTED: Record<string, string> = {
@@ -99,6 +136,9 @@ describe("the copied regions of the samples", () => {
         ADVANCED_CIRCUIT_240: "machine:3: 1 2 | 4 5",
         CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: "machine:9: 1 2 5 6 | 3 4 7 8",
         GRENADE_240_FILLS_BELT_EXACTLY: "machine:3: 1 2 | 4 5",
+        // these two have regions that share the output lanes they drop on
+        LDS_240: "machine:3: 1 2 | 4 5",
+        PROCESSING_UNIT_80_CIRCUIT_EXPORT: "machine:1: 2 4 5 8 | 3 6 7 9",
         MILITARY_SCIENCE_240: "machine:5: 1 3 | 2 4",
         UTILITY_SCIENCE_320_METERED_TAKERS: "machine:4: 1 2 3 5 | 6 7 8 9",
         UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN: "machine:7: 1 3 5 8 10 12 | 2 4 6 9 11 13",

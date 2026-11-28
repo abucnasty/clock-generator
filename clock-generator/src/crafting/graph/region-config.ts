@@ -4,6 +4,8 @@
  * arm of the anchor that touches the group or touches no group; and every belt and chest a kept arm or drill takes from or drops
  * on. The other groups, their drills and the anchor arms that touch only them are left out. The setpoint is the build's rate over
  * the number of groups; `copies`, `copy_offset`, each lane's `sharing` and every `sink.drop` stay as the build states them.
+ * A belt that holds a lane the groups share (`RegionOrbit.shared_lanes`) is kept whole, but each of its lanes that lies in no group
+ * and states a `consumption_per_second` (an export) has that consumption over the number of groups: each group exports its share.
  *
  * Kept inserters get an explicit id, their key in the whole build (`id`, else their place in the list), so that a window key means
  * the same arm in both configs. A build is not cut (`not_cut`, with the code) where a machine that makes the target lies outside
@@ -94,11 +96,21 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
         if (drill.target.type === "chest") chests.add(drill.target.id);
         else if (!kept_entities.has(endKey(drill.target))) return refuse("end_outside_cut", `drill:${drill.id} at ${endKey(drill.target)}`);
     }
+    // a belt that holds a lane the regions share: each of its lanes in no region gives the cut its share of what leaves the build
+    const shared_belts = new Set((orbit.shared_lanes ?? []).map(entityOf));
+    const in_region = new Set(orbit.regions.flatMap(region => region.nodes));
+    const shared_out = (belt: Config["belts"][number]): Config["belts"][number] => {
+        if (!shared_belts.has(`belt:${belt.id}`)) return belt;
+        const lanes = belt.lanes.map((lane, index) => !("consumption_per_second" in lane) || lane.consumption_per_second === undefined
+            || in_region.has(`belt:${belt.id}/lane:${index + 1}`) ? lane
+            : { ...lane, consumption_per_second: lane.consumption_per_second / orbit.regions.length });
+        return { ...belt, lanes: lanes as typeof belt.lanes };
+    };
     const cut: Config = {
         ...config,
         machines: config.machines.filter(machine => kept_entities.has(`machine:${machine.id}`)),
         inserters,
-        belts: config.belts.filter(belt => belts.has(belt.id)),
+        belts: config.belts.filter(belt => belts.has(belt.id)).map(shared_out),
         ...(config.chests !== undefined && { chests: config.chests.filter(chest => chests.has(chest.id)) }),
         ...(config.drills !== undefined && { drills: { ...config.drills, configs: drills } }),
         setpoint: { ...config.setpoint, items_per_second: rateOver(config.setpoint.items_per_second, orbit.regions.length) },

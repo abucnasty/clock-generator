@@ -2,12 +2,15 @@ import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
+import { withoutOutsideSupply } from "../config/outside-supply";
+import { withBuildFeeders } from "./copies-verdict";
 import type { Config } from "../config/schema";
 import type { SerializableClockWindows } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
+import { assertFeasible } from "./feasibility/assert-feasible";
 import type { RegionOrbit } from "./graph/regions";
 import { offsetsOf, regionLiftOf } from "./candidates/region-lift";
 import type { InputWindowJudge } from "./candidates/metered-input-windows";
@@ -50,6 +53,37 @@ describe("the cut of the first repeated group of machines", () => {
         expect(cutRegionConfig(utility, without("machine:1"), 0)).toMatchObject({ kind: "not_cut", reason: "target_outside_regions" });
         expect(cutRegionConfig(utility, without("inserter:13"), 0)).toMatchObject({ kind: "not_cut", reason: "arm_in_no_region", detail: "inserter:13" });
         expect(cutRegionConfig(utility, without("machine:3"), 0)).toMatchObject({ kind: "not_cut", reason: "end_outside_cut" });
+    });
+});
+
+// The utility science 320 build as a pasted blueprint gives it: its two groups drop onto lane 1 of belt 2 and lane 1 of belt 4.
+// It holds the scaffold's feeders: the build is read as the generation reads it, without its outside supply.
+describe("the cut of a group that drops onto lanes the groups share", () => {
+    it("keeps the group's own arms on each shared lane, and each shared belt whole as the build states it", async () => {
+        const written = await loadConfigFromFile(path.join(__dirname, "graph", "fixtures", "utility-320-paste.json"));
+        const paste = withBuildFeeders(written, () => withoutOutsideSupply(written));
+        const orbit = withBuildFeeders(written, () => firstOrbitOf(buildRegionsOf(paste)));
+        expect(orbit).not.toBeNull();
+        const cut = cutRegionConfig(paste, orbit!, 0);
+        expect(cut.kind).toBe("cut");
+        if (cut.kind !== "cut") return;
+        const onto = (config: Config, belt: number) => config.inserters.filter(it => it.sink.type === "belt" && it.sink.id === belt).map(it => it.id);
+        expect([onto(cut.config, 2), onto(cut.config, 4)]).toEqual([[10], [12, 20]]);
+        expect(cut.config.belts.filter(it => it.id === 2 || it.id === 4)).toEqual(paste.belts.filter(it => it.id === 2 || it.id === 4));
+        expect(cut.config.setpoint).toEqual({ ...paste.setpoint, items_per_second: 160 });
+    });
+
+    // the processing unit 80 build exports 40 electronic circuits a second on each lane of belt 2; both groups drop onto its lane 1
+    it("gives each group its share of what a shared belt exports, so that the group alone can make it", async () => {
+        const build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        const orbit = firstOrbitOf(buildRegionsOf(build));
+        expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);
+        const cut = cutRegionConfig(build, orbit!, 0);
+        expect(cut.kind).toBe("cut");
+        if (cut.kind !== "cut") return;
+        const lanes = cut.config.belts.find(it => it.id === 2)!.lanes as { consumption_per_second?: number }[];
+        expect(lanes.map(it => it.consumption_per_second)).toEqual([20, 20]);
+        expect(() => assertFeasible(cut.config)).not.toThrow();
     });
 });
 
