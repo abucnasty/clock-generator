@@ -417,17 +417,23 @@ describe('a split of the copies: the build as fewer units times more copies', ()
     });
 
     // a mark the export gives a drop that side-loads changes the drop check, its note and the side-loaded drop notice of a
-    // candidate (a candidate with and without the mark do not give the same checks), so units with and without it are no copies
-    it('refuses units whose drops carry side-load marks unlike the others, and names the units with the marks', () => {
+    // candidate, but not its clock: units with and without it are copies, and the candidate keeps the marks of the units it keeps
+    it('takes units whose drops carry side-load marks unlike the others as copies, the kept units with their own marks', () => {
         const source = eightUnits();
         [1, 3].forEach((index, k) => { source.inserters[index].sink = { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 20 - 4 * k } }; });
-        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'side-loaded-drops-differ',
-            message: 'Units 1 and 2 (machines 1 and 2) drop onto a belt that side-loads onto another, as the export marks it; units 3 to 8 (machines 3 to 8) do not. The drop check and its notes differ between them.',
-            units: [{ machines: [1] }, { machines: [2] }] } });
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
+        const half = planRepeatedUnitConversion(source, { split: 2 });
+        expect(half.kind === 'available' && half.candidate.inserters).toEqual(source.inserters.slice(0, 8));
+        // the units without marks are kept where they come first
+        const later = eightUnits();
+        [13, 15].forEach(index => { later.inserters[index].sink = { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } }; });
+        const unmarked = planRepeatedUnitConversion(later);
+        expect(unmarked.kind === 'available' && unmarked.candidate.inserters).toEqual(later.inserters.slice(0, 2));
     });
 
-    // a lane whose end is not known is run as a dead end and as a moving end, and its pickups get moving starts; one that ends dead
-    // does not: a candidate with and without the difference differs in the lanes the checks report, so the units stay apart
     it('refuses units whose own lanes end otherwise than the others\' lanes, and names them', () => {
         const source = byHand(4, 1);
         source.belts.push(...[3, 4, 5, 6].map(id => ({ id, type: 'transport-belt' as const, lanes: [{ ingredient: 'iron-plate', stack_size: 1,

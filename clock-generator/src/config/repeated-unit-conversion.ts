@@ -12,7 +12,7 @@ export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedCo
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
     | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs'
-    | 'side-loaded-drops-differ' | 'lane-ends-differ';
+    | 'lane-ends-differ';
 /** A unit the reason names, by the ids of its machines */
 export interface NamedConversionUnit { machines: number[] }
 export interface RepeatedUnitConversionReason {
@@ -277,9 +277,17 @@ function witness(config: Config, analysis: Analysis, component: Component): { pr
         });
     placed('machine', machines); placed('chest', chests); placed('drill', drills);
     placed('inserter', executionOrder.map(index => config.inserters[index]));
+    // a drop's side-load mark (`drop_capture`) is no part of what makes units copies: it changes the drop check, its note and
+    // the side-loaded drop notice, never the clock, so the candidate keeps the marks of the units it keeps
+    type Sink = Config['inserters'][number]['sink'];
+    const unmarked = (sink: Sink): Sink => {
+        if (sink.type !== 'belt' || sink.drop_capture === undefined) return sink;
+        const { drop_capture: _mark, ...rest } = sink;
+        return rest;
+    };
     const inserters = executionOrder.map(index => {
         const ins = config.inserters[index];
-        return withoutId({ ...ins, source: end(ins.source), sink: end(ins.sink) } as Row);
+        return withoutId({ ...ins, source: end(ins.source), sink: end(unmarked(ins.sink) as End) } as Row);
     });
     const proof = {
         machines: machines.map(withoutId), chests: chests.map(withoutId),
@@ -427,25 +435,15 @@ function without(value: unknown, key: string): unknown {
  */
 const NAMED_DIFFERENCES: {
     key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string;
-    /** The units named are those that have the property, where some have it and some do not; else those outside the largest class */
-    namesHolders?: boolean;
 }[] = [
     { key: 'near_lane', code: 'near-lane-differs', message: (named, others) =>
         `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from the other near lane than ${others}. A clock made for one unit can fall short on a unit that takes from the other lane.` },
-    // the mark changes the drop check (a marked drop is not checked), its note, and the side-loaded drop notice and advisory
-    { key: 'drop_capture', code: 'side-loaded-drops-differ', namesHolders: true, message: (named, others) =>
-        `${named} ${/^Unit /.test(named) ? 'drops' : 'drop'} onto a belt that side-loads onto another, as the export marks it; ${others} do${/^unit /.test(others) ? 'es' : ''} not. The drop check and its notes differ between them.` },
     // a lane of an end not known is run as a dead end and as a moving end, and its pickups get moving starts; the checked lanes
     // report each end as it is
     { key: 'lane_end', code: 'lane-ends-differ', message: (named, others) =>
         `${named} ${/^Unit /.test(named) ? 'takes' : 'take'} from lanes that end otherwise than the lanes of ${others} (a dead end, a moving belt or an end not known). The checks read each end otherwise.` },
 ];
-/** Whether a witness holds a property of the name at any depth */
-function holds(value: unknown, key: string): boolean {
-    if (Array.isArray(value)) return value.some(item => holds(item, key));
-    if (value === null || typeof value !== 'object') return false;
-    return Object.entries(value).some(([name, child]) => name === key || holds(child, key));
-}
+
 /**
  * Why units that look alike give no copies: a difference of NAMED_DIFFERENCES, the units that have it named; else the first unit
  * that differs from unit 1, where the copies check finds copies; else none (null).
@@ -465,8 +463,7 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
         const classes = new Map<string, WitnessedUnit[]>();
         units.forEach(unit => { const key = canonical(unit.witness); classes.set(key, [...(classes.get(key) ?? []), unit]); });
         const largest = [...classes.values()].reduce((best, set) => set.length > best.length ? set : best, classes.get(canonical(units[0].witness))!);
-        const holders = units.filter(unit => holds(unit.witness, difference.key));
-        const differ = difference.namesHolders && holders.length > 0 && holders.length < units.length ? holders : units.filter(unit => !largest.includes(unit));
+        const differ = units.filter(unit => !largest.includes(unit));
         const others = units.filter(unit => !differ.includes(unit));
         return named(difference.code, difference.message(describe(differ, true), describe(others, false)), differ);
     }
