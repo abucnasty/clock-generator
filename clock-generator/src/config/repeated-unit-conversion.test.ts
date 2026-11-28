@@ -284,12 +284,18 @@ describe('complete repeated-unit conversion', () => {
             message: 'A buffer chest or drill belongs to a subsystem without a machine.' } });
     });
 
-    it('refuses a belt that only an inserter from outside fills', () => {
+    // a candidate with such a belt and one without it do not give the same Check: nothing takes the belt's items off, which
+    // Check refuses, so the belt is not left out of the candidate; the refusal names it
+    it('refuses a belt that only an inserter from outside fills, and names it', () => {
         const source = infinityFedUnits();
         source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 3 } });
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.' } });
+            message: 'Belt 3 is filled from chests, and no unit takes from it.' } });
+        source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
+        source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
+            message: 'Belts 3 and 4 are filled from chests, and no unit takes from them.' } });
     });
 
     it('refuses units of a machine that places its results into a container', () => {

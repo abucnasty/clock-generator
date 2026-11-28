@@ -191,6 +191,14 @@ function analyze(config: Config): Analysis {
         // an infinity chest no copy uses: nothing drops into it here (an inserter that did belongs to a copy, or is refused
         // above), so it is supply from outside or nothing at all, and is left out
         if (usedBy.size === 0 && key.startsWith('chest:')) continue;
+        // a belt that only inserters from outside fill stays: a candidate without it passes Check where one with it (as the
+        // build is) does not, as nothing takes its items off; the refusal names every such belt
+        const chestFed = (belt: string): boolean => config.inserters.some((ins, index) => outside.has(index) && keyOf(ins.sink.type, ins.sink.id) === belt);
+        if (usedBy.size === 0 && chestFed(key)) {
+            const belts = [...users].filter(([belt, by]) => belt.startsWith('belt:') && by.size === 0 && chestFed(belt)).map(([belt]) => Number(belt.slice(5)));
+            refuse('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no unit takes from it.`
+                : `Belts ${listed(belts)} are filled from chests, and no unit takes from them.`);
+        }
         if (usedBy.size === 0) refuse('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.');
         if (key.startsWith('belt:')) {
             const belt = config.belts[ids.belts.get(Number(key.slice(5)))!];
