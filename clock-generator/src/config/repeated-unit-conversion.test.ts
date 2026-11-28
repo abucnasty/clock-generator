@@ -426,6 +426,22 @@ describe('a split of the copies: the build as fewer units times more copies', ()
             units: [{ machines: [1] }, { machines: [2] }] } });
     });
 
+    // a lane whose end is not known is run as a dead end and as a moving end, and its pickups get moving starts; one that ends dead
+    // does not: a candidate with and without the difference differs in the lanes the checks report, so the units stay apart
+    it('refuses units whose own lanes end otherwise than the others\' lanes, and names them', () => {
+        const source = byHand(4, 1);
+        source.belts.push(...[3, 4, 5, 6].map(id => ({ id, type: 'transport-belt' as const, lanes: [{ ingredient: 'iron-plate', stack_size: 1,
+            sharing: 'per_copy' as const, lane_end: { kind: id < 6 ? 'unknown' as const : 'dead_end' as const } }] as [Config['belts'][number]['lanes'][number]] })));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 0) inserter.source = { type: 'belt', id: 3 + index / 2, near_lane: 1 }; });
+        source.belts.shift();
+        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'lane-ends-differ',
+            message: 'Unit 4 (machine 4) takes from lanes that end otherwise than the lanes of units 1 to 3 (machines 1 to 3) (a dead end, a moving belt or an end not known). The checks read each end otherwise.',
+            units: [{ machines: [4] }] } });
+        // two units of each end are two copies of a unit of each: no difference to name
+        source.belts[3].lanes[0].lane_end = { kind: 'dead_end' };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', multiplicity: 2 });
+    });
+
     it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {
         // two ore voider cells side by side, as above: each recycler places its returns into a car of its own
         const cell = (n: number) => ({

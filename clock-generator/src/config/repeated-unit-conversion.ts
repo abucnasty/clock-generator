@@ -12,7 +12,7 @@ export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedCo
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
     | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs'
-    | 'side-loaded-drops-differ';
+    | 'side-loaded-drops-differ' | 'lane-ends-differ';
 /** A unit the reason names, by the ids of its machines */
 export interface NamedConversionUnit { machines: number[] }
 export interface RepeatedUnitConversionReason {
@@ -426,6 +426,10 @@ const NAMED_DIFFERENCES: {
     // the mark changes the drop check (a marked drop is not checked), its note, and the side-loaded drop notice and advisory
     { key: 'drop_capture', code: 'side-loaded-drops-differ', namesHolders: true, message: (named, others) =>
         `${named} ${/^Unit /.test(named) ? 'drops' : 'drop'} onto a belt that side-loads onto another, as the export marks it; ${others} do${/^unit /.test(others) ? 'es' : ''} not. The drop check and its notes differ between them.` },
+    // a lane of an end not known is run as a dead end and as a moving end, and its pickups get moving starts; the checked lanes
+    // report each end as it is
+    { key: 'lane_end', code: 'lane-ends-differ', message: (named, others) =>
+        `${named} ${/^Unit /.test(named) ? 'takes' : 'take'} from lanes that end otherwise than the lanes of ${others} (a dead end, a moving belt or an end not known). The checks read each end otherwise.` },
 ];
 /** Whether a witness holds a property of the name at any depth */
 function holds(value: unknown, key: string): boolean {
