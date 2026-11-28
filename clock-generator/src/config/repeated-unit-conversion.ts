@@ -437,11 +437,11 @@ const NAMED_DIFFERENCES: {
     key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string;
 }[] = [
     { key: 'near_lane', code: 'near-lane-differs', message: (named, others) =>
-        `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from the other near lane than ${others}. A clock made for one unit can fall short on a unit that takes from the other lane.` },
+        `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from a different near lane from ${others}. A clock made for one unit can fall short on a unit that picks up from the other lane.` },
     // a lane of an end not known is run as a dead end and as a moving end, and its pickups get moving starts; the checked lanes
     // report each end as it is
     { key: 'lane_end', code: 'lane-ends-differ', message: (named, others) =>
-        `${named} ${/^Unit /.test(named) ? 'takes' : 'take'} from lanes that end otherwise than the lanes of ${others} (a dead end, a moving belt or an end not known). The checks read each end otherwise.` },
+        `${named} ${/^Unit /.test(named) ? 'takes' : 'take'} from lanes that end differently from the lanes of ${others}: a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.` },
 ];
 
 /**
