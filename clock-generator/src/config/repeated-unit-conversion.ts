@@ -11,7 +11,8 @@ export interface RetainedConversionEntity { sourceIndex: number; sourceId?: numb
 export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedConversionEntity[]>;
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
-    | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs';
+    | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs'
+    | 'side-loaded-drops-differ';
 /** A unit the reason names, by the ids of its machines */
 export interface NamedConversionUnit { machines: number[] }
 export interface RepeatedUnitConversionReason {
@@ -407,10 +408,23 @@ function without(value: unknown, key: string): unknown {
  * The paste-only differences a refusal names: where the units are copies of each other but for this one property, the units
  * that differ are named. Each stays a refusal: a candidate with and without the difference does not give the same checks.
  */
-const NAMED_DIFFERENCES: { key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string }[] = [
+const NAMED_DIFFERENCES: {
+    key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string;
+    /** The units named are those that have the property, where some have it and some do not; else those outside the largest class */
+    namesHolders?: boolean;
+}[] = [
     { key: 'near_lane', code: 'near-lane-differs', message: (named, others) =>
         `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from the other near lane than ${others}. A clock made for one unit can fall short on a unit that takes from the other lane.` },
+    // the mark changes the drop check (a marked drop is not checked), its note, and the side-loaded drop notice and advisory
+    { key: 'drop_capture', code: 'side-loaded-drops-differ', namesHolders: true, message: (named, others) =>
+        `${named} ${/^Unit /.test(named) ? 'drops' : 'drop'} onto a belt that side-loads onto another, as the export marks it; ${others} do${/^unit /.test(others) ? 'es' : ''} not. The drop check and its notes differ between them.` },
 ];
+/** Whether a witness holds a property of the name at any depth */
+function holds(value: unknown, key: string): boolean {
+    if (Array.isArray(value)) return value.some(item => holds(item, key));
+    if (value === null || typeof value !== 'object') return false;
+    return Object.entries(value).some(([name, child]) => name === key || holds(child, key));
+}
 /**
  * Why units that look alike give no copies: a difference of NAMED_DIFFERENCES, the units that have it named; else the first unit
  * that differs from unit 1, where the copies check finds copies; else none (null).
@@ -430,8 +444,10 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
         const classes = new Map<string, WitnessedUnit[]>();
         units.forEach(unit => { const key = canonical(unit.witness); classes.set(key, [...(classes.get(key) ?? []), unit]); });
         const largest = [...classes.values()].reduce((best, set) => set.length > best.length ? set : best, classes.get(canonical(units[0].witness))!);
-        const differ = units.filter(unit => !largest.includes(unit));
-        return named(difference.code, difference.message(describe(differ, true), describe(largest, false)), differ);
+        const holders = units.filter(unit => holds(unit.witness, difference.key));
+        const differ = difference.namesHolders && holders.length > 0 && holders.length < units.length ? holders : units.filter(unit => !largest.includes(unit));
+        const others = units.filter(unit => !differ.includes(unit));
+        return named(difference.code, difference.message(describe(differ, true), describe(others, false)), differ);
     }
     if (findRepeatedUnits(config).gcd <= 1) return null;
     const first = units.find(unit => !equalWitness(unit.witness, units[0].witness))!;

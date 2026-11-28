@@ -410,6 +410,16 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'unavailable', reason: { code: 'near-lane-differs' } });
     });
 
+    // a mark the export gives a drop that side-loads changes the drop check, its note and the side-loaded drop notice of a
+    // candidate (a candidate with and without the mark do not give the same checks), so units with and without it are no copies
+    it('refuses units whose drops carry side-load marks unlike the others, and names the units with the marks', () => {
+        const source = eightUnits();
+        [1, 3].forEach((index, k) => { source.inserters[index].sink = { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 20 - 4 * k } }; });
+        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'side-loaded-drops-differ',
+            message: 'Units 1 and 2 (machines 1 and 2) drop onto a belt that side-loads onto another, as the export marks it; units 3 to 8 (machines 3 to 8) do not. The drop check and its notes differ between them.',
+            units: [{ machines: [1] }, { machines: [2] }] } });
+    });
+
     it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {
         // two ore voider cells side by side, as above: each recycler places its returns into a car of its own
         const cell = (n: number) => ({
