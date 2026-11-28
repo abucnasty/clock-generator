@@ -11,11 +11,30 @@ export interface RetainedConversionEntity { sourceIndex: number; sourceId?: numb
 export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedConversionEntity[]>;
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
-    | 'copies-not-representable' | 'candidate-still-repeated';
-export interface RepeatedUnitConversionReason { code: RepeatedUnitConversionReasonCode; message: string }
+    | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs';
+/** A unit the reason names, by the ids of its machines */
+export interface NamedConversionUnit { machines: number[] }
+export interface RepeatedUnitConversionReason {
+    code: RepeatedUnitConversionReasonCode; message: string;
+    /** The units that differ from the others, where the reason is that the units differ */
+    units?: NamedConversionUnit[];
+}
+/** A unit of the build as the proof finds it, in the order of its lowest machine: the ids of its entities, and whether the plan keeps it */
+export interface ConversionUnit { machines: number[]; inserters: number[]; chests: number[]; drills: number[]; kept: boolean }
 export interface RepeatedUnitConversionPlan {
-    kind: 'available'; sourceConfigKey: string; multiplicity: number; previousCopies: number; copies: number;
+    kind: 'available'; sourceConfigKey: string;
+    /** How many copies of one unit the build holds by the proof */
+    multiplicity: number;
+    /** How many copies the build is cut into: a divisor of the multiplicity, each copy `multiplicity / split` units */
+    split: number;
+    previousCopies: number; copies: number;
     candidate: Config; retained: RetainedConversionEntities;
+    /** Every unit the proof found, the kept ones marked */
+    units: ConversionUnit[];
+}
+export interface RepeatedUnitConversionOptions {
+    /** How many copies to cut the build into, a divisor of the multiplicity; the whole multiplicity by default (one unit), 1 for the whole build */
+    split?: number;
 }
 export type RepeatedUnitConversionResult = RepeatedUnitConversionPlan
     | { kind: 'unavailable'; reason: RepeatedUnitConversionReason };
@@ -345,22 +364,90 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
     return multiplicity > 1 ? { groups: next, multiplicity } : null;
 }
 
-/** A sufficient ordered structural proof; ordinary candidate planning remains a separate worker Check. */
-export function planRepeatedUnitConversion(given: Config): RepeatedUnitConversionResult {
+/** The units of a build grouped by their witnesses; units that are not exact copies of the first of their group are refused */
+function groupedUnits(config: Config, analysis: Analysis): Map<string, WitnessedUnit[]> {
+    const groups = new Map<string, WitnessedUnit[]>();
+    for (const component of analysis.components) {
+        const { proof, places } = witness(config, analysis, component), signature = canonical(proof);
+        const group = groups.get(signature) ?? [];
+        if (group.length > 0 && !equalWitness(group[0].witness, proof)) {
+            refuse('nonuniform-units', 'Complete ordered copy correspondence could not be verified.');
+        }
+        group.push({ component, witness: proof, places });
+        groups.set(signature, group);
+    }
+    return groups;
+}
+const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcd(value, group.length), 0);
+
+/** Numbers in a sentence, runs of three or more as "a to b": [1, 2, 4, 5, 6] is "1, 2 and 4 to 6" */
+function listed(numbers: readonly number[]): string {
+    const parts: string[] = [];
+    for (let at = 0; at < numbers.length;) {
+        let end = at;
+        while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end++;
+        if (end - at >= 2) parts.push(`${numbers[at]} to ${numbers[end]}`);
+        else for (let k = at; k <= end; k++) parts.push(String(numbers[k]));
+        at = end + 1;
+    }
+    return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+/** "Unit 3 (machine 3)", "units 1, 2 and 4 (machines 1, 2 and 4 to 9)": units by their place in the order of their lowest machine */
+function unitsText(numbers: readonly number[], machines: readonly number[], capital: boolean): string {
+    const word = numbers.length === 1 ? 'unit' : 'units';
+    return `${capital ? word.charAt(0).toUpperCase() + word.slice(1) : word} ${listed(numbers)} (${machines.length === 1 ? 'machine' : 'machines'} ${listed(machines)})`;
+}
+/** A copy of a witness without each property of the name, at every depth */
+function without(value: unknown, key: string): unknown {
+    if (Array.isArray(value)) return value.map(item => without(item, key));
+    if (value === null || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).filter(([name]) => name !== key).map(([name, child]) => [name, without(child, key)]));
+}
+/**
+ * The paste-only differences a refusal names: where the units are copies of each other but for this one property, the units
+ * that differ are named. Each stays a refusal: a candidate with and without the difference does not give the same checks.
+ */
+const NAMED_DIFFERENCES: { key: string; code: RepeatedUnitConversionReasonCode; message: (named: string, others: string) => string }[] = [
+    { key: 'near_lane', code: 'near-lane-differs', message: (named, others) =>
+        `${named} ${/^Unit /.test(named) ? 'picks' : 'pick'} up from the other near lane than ${others}. A clock made for one unit can fall short on a unit that takes from the other lane.` },
+];
+/**
+ * Why units that look alike give no copies: a difference of NAMED_DIFFERENCES, the units that have it named; else the first unit
+ * that differs from unit 1, where the copies check finds copies; else none (null).
+ */
+function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>): Refusal | null {
+    const units = [...groups.values()].flat().sort((a, b) => a.component.minimumMachine - b.component.minimumMachine);
+    if (units.length < 2) return null;
+    const machinesOf = (unit: WitnessedUnit): number[] => config.machines.filter(row => unit.component.nodes.has(keyOf('machine', row.id))).map(row => row.id);
+    const named = (code: RepeatedUnitConversionReasonCode, message: string, which: WitnessedUnit[]): Refusal =>
+        Object.assign(new Refusal(code, message), { units: which.map(unit => ({ machines: machinesOf(unit) })) });
+    const describe = (which: WitnessedUnit[], capital: boolean): string =>
+        unitsText(which.map(unit => units.indexOf(unit) + 1), which.flatMap(machinesOf), capital);
+    for (const difference of NAMED_DIFFERENCES) {
+        const alike = new Set(units.map(unit => canonical(without(unit.witness, difference.key))));
+        if (alike.size !== 1) continue;
+        // the units of the largest class of exact copies are the others; on a tie, the class of unit 1
+        const classes = new Map<string, WitnessedUnit[]>();
+        units.forEach(unit => { const key = canonical(unit.witness); classes.set(key, [...(classes.get(key) ?? []), unit]); });
+        const largest = [...classes.values()].reduce((best, set) => set.length > best.length ? set : best, classes.get(canonical(units[0].witness))!);
+        const differ = units.filter(unit => !largest.includes(unit));
+        return named(difference.code, difference.message(describe(differ, true), describe(largest, false)), differ);
+    }
+    if (findRepeatedUnits(config).gcd <= 1) return null;
+    const first = units.find(unit => !equalWitness(unit.witness, units[0].witness))!;
+    return named('nonuniform-units', `${describe([first], true)} differs from ${describe([units[0]], false)} in its wiring, resources or configuration.`, [first]);
+}
+
+/**
+ * A sufficient ordered structural proof; ordinary candidate planning remains a separate worker Check. With a split, the build is
+ * cut into that many copies of `multiplicity / split` units each; by default into one unit times the whole multiplicity.
+ */
+export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitConversionOptions = {}): RepeatedUnitConversionResult {
     const config = canonicalRate(given);
     try {
         const analysis = analyze(config);
-        const groups = new Map<string, WitnessedUnit[]>();
-        for (const component of analysis.components) {
-            const { proof, places } = witness(config, analysis, component), signature = canonical(proof);
-            const group = groups.get(signature) ?? [];
-            if (group.length > 0 && !equalWitness(group[0].witness, proof)) {
-                refuse('nonuniform-units', 'Complete ordered copy correspondence could not be verified.');
-            }
-            group.push({ component, witness: proof, places });
-            groups.set(signature, group);
-        }
-        let multiplicity = [...groups.values()].reduce((value, group) => gcd(value, group.length), 0);
+        const groups = groupedUnits(config, analysis);
+        let multiplicity = multiplicityOf(groups);
         // where the witnesses give no copies, they are compared without machine and drill speeds: units that match then are copies
         // where each makes its share (speed-as-capacity.ts), and the one of least capacity is kept
         let by_capacity = false;
@@ -374,11 +461,19 @@ export function planRepeatedUnitConversion(given: Config): RepeatedUnitConversio
             }
         }
         if (multiplicity <= 1) {
-            const detected = findRepeatedUnits(config).gcd > 1;
-            refuse(detected ? 'nonuniform-units' : 'not-repeated', detected
-                ? 'The complete ordered copies differ in their wiring, resources or configuration.' : 'No complete repeated modeled copy was found.');
+            const differ = differingUnits(config, groups);
+            if (differ !== null) throw differ;
+            refuse('not-repeated', 'No complete repeated modeled copy was found.');
         }
-        const keptNodes = new Set<string>(), keptInserters = new Set<number>();
+        const split = options.split ?? multiplicity;
+        if (!Number.isInteger(split) || split < 1 || multiplicity % split !== 0) {
+            refuse('split-not-divisor', `${split} is not a divisor of the ${multiplicity} copies found.`);
+        }
+        // copies found by their capacity are units that differ in speed: whether a group of them makes its share is not known
+        if (by_capacity && split !== multiplicity && split !== 1) {
+            refuse('split-by-capacity', 'Copies found by their capacity are offered as one unit or as the whole build only.');
+        }
+        const keptNodes = new Set<string>(), keptInserters = new Set<number>(), keptUnits = new Set<Component>();
         for (const group of groups.values()) {
             group.sort((a, b) => a.component.minimumMachine - b.component.minimumMachine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
@@ -386,7 +481,8 @@ export function planRepeatedUnitConversion(given: Config): RepeatedUnitConversio
             const capacity = (unit: { component: Component }) => unitCapacity(config, [...unit.component.nodes]);
             const kept = !by_capacity ? group : [...group].sort((a, b) => capacity(a)[0] - capacity(b)[0] || capacity(a)[1] - capacity(b)[1]
                 || a.component.minimumMachine - b.component.minimumMachine);
-            kept.slice(0, group.length / multiplicity).forEach(({ component }) => {
+            kept.slice(0, group.length / split).forEach(({ component }) => {
+                keptUnits.add(component);
                 component.nodes.forEach(key => keptNodes.add(key));
                 component.inserters.forEach(index => keptInserters.add(index));
             });
@@ -429,25 +525,40 @@ export function planRepeatedUnitConversion(given: Config): RepeatedUnitConversio
             const row = candidate.drills!.configs[it.sourceIndex];
             return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
         });
-        const copies = multipliedCopies(config.setpoint.copies, multiplicity);
+        const copies = multipliedCopies(config.setpoint.copies, split);
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
         // A stated copy_offset (pasted from the export) may be the gap of other copies than the ones found here, so it is
         // kept only where the copies found stand that far apart, which is the gap read here: one they do not agree with is
-        // replaced by it, and one they cannot confirm (a member without a place, copies mirrored) is left out
-        const offset = config.setpoint.copies === 1 ? copyOffsetOf(groups.values(), multiplicity) : undefined;
-        delete candidate.setpoint.copy_offset;
-        if (offset !== undefined) candidate.setpoint.copy_offset = offset;
+        // replaced by it, and one they cannot confirm (a member without a place, copies mirrored) is left out. The whole build
+        // (a split of 1) keeps the setpoint it has.
+        if (split > 1) {
+            const offset = config.setpoint.copies === 1 ? copyOffsetOf(groups.values(), split) : undefined;
+            delete candidate.setpoint.copy_offset;
+            if (offset !== undefined) candidate.setpoint.copy_offset = offset;
+        }
         if (!ConfigSchema.safeParse(candidate).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
-        analyze(candidate);
+        // the kept units repeat exactly multiplicity / split times by the proof's own count, never more: a split that keeps
+        // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
+        const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate, analyze(candidate)));
+        if (Math.max(1, repeats) !== multiplicity / split) {
+            refuse('candidate-still-repeated', `The retained units repeat ${Math.max(1, repeats)} times, not ${multiplicity / split}.`);
+        }
         // the unit kept is checked with its speeds: speed is read as a capacity on the whole build only, where copies differ in it
-        if (findRepeatedUnits(candidate, 'with-speed').gcd > 1) {
+        if (split === multiplicity && findRepeatedUnits(candidate, 'with-speed').gcd > 1) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
-        return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity,
-            previousCopies: config.setpoint.copies, copies, candidate, retained };
+        const unitOf = (component: Component): ConversionUnit => {
+            const ids = (kind: NodeKind, rows: { id: number }[]): number[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id))).map(row => row.id);
+            return { machines: ids('machine', config.machines), inserters: component.inserters.map(index => config.inserters[index].id ?? index + 1).sort((a, b) => a - b),
+                chests: ids('chest', config.chests ?? []), drills: ids('drill', config.drills?.configs ?? []), kept: keptUnits.has(component) };
+        };
+        const units = [...analysis.components].sort((a, b) => a.minimumMachine - b.minimumMachine).map(unitOf);
+        return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity, split,
+            previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;
-        return { kind: 'unavailable', reason: { code: error.code, message: error.message } };
+        const units = (error as Refusal & { units?: NamedConversionUnit[] }).units;
+        return { kind: 'unavailable', reason: { code: error.code, message: error.message, ...(units !== undefined && { units }) } };
     }
 }

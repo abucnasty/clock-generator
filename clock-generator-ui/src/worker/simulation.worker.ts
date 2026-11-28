@@ -17,7 +17,7 @@ import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
+import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 
 type ClockGenerator = typeof import('clock-generator/browser');
@@ -321,11 +321,10 @@ function requireValidConfig(config: Config): void {
     if (!parsed.success) throw new clockGenerator.ConfigValidationError(parsed.error, config);
 }
 
-function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConversion {
-    const plan = clockGenerator.planRepeatedUnitConversion(config);
-    // the test Check refuses a build with copies inside it by
-    const repeatedGroups = () => Math.max(1, clockGenerator.findRepeatedUnits(config).gcd);
-    if (plan.kind === 'unavailable') return { kind: 'unavailable', stage: 'proof', reason: plan.reason, repeatedGroups: repeatedGroups() };
+/** One split of the build through the proof and then Check (the whole multiplicity, one unit, without a split) */
+function checkRepeatedUnitSplit(config: Config, split?: number): RepeatedUnitSplitCheck {
+    const plan = clockGenerator.planRepeatedUnitConversion(config, split === undefined ? {} : { split });
+    if (plan.kind === 'unavailable') return { kind: 'unavailable', stage: 'proof', reason: plan.reason };
     try {
         requireValidConfig(plan.candidate);
         return { kind: 'available', plan, validation: clockGenerator.validateConfig(engineBuildOf(plan.candidate)) };
@@ -338,8 +337,20 @@ function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConvers
             && !(error instanceof clockGenerator.FeasibilityError)
             && !(error instanceof clockGenerator.AssertionError)) throw error;
         return { kind: 'unavailable', stage: 'check', reason: { code: 'candidate-check-failed',
-            message: error instanceof Error ? error.message : 'The check failed.' }, repeatedGroups: repeatedGroups() };
+            message: error instanceof Error ? error.message : 'The check failed.' } };
     }
+}
+
+function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConversion {
+    const one = checkRepeatedUnitSplit(config);
+    // the test Check refuses a build with copies inside it by
+    const repeatedGroups = () => Math.max(1, clockGenerator.findRepeatedUnits(config).gcd);
+    if (one.kind === 'unavailable') return { ...one, repeatedGroups: repeatedGroups() };
+    // each divisor of the copies found, above the whole build, as a split of its own; the last is the one unit above
+    const { multiplicity } = one.plan;
+    const splits = Array.from({ length: multiplicity }, (_, i) => i + 1).filter(split => split > 1 && multiplicity % split === 0)
+        .map(split => ({ split, ...(split === multiplicity ? one : checkRepeatedUnitSplit(config, split)) }) as CheckedRepeatedUnitSplit);
+    return { ...one, splits };
 }
 
 function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[] }[], config: Config): RepeatedUnitsRecovery {

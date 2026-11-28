@@ -175,6 +175,15 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         expect(config).toEqual(before);
     });
 
+    it('answers each split of the copies found: every divisor above the whole build, each with its plan and Check', async () => {
+        const answer = await send({ type: 'query', requestId: 3, query: { kind: 'repeated-unit-conversion', config: source } });
+        expect(answer).toMatchObject({ type: 'answer', answer: { kind: 'available', plan: { split: 8, copies: 4 }, splits: [
+            { split: 2, kind: 'available', plan: { split: 2, copies: 1, candidate: { machines: source.machines.slice(0, 4) } }, validation: expect.anything() },
+            { split: 4, kind: 'available', plan: { split: 4, copies: 2, candidate: { machines: source.machines.slice(0, 2) } }, validation: expect.anything() },
+            { split: 8, kind: 'available', plan: { split: 8, copies: 4 } },
+        ] } });
+    });
+
     // a target no clock can hold is a refusal of the build: the engine's opening once and each problem in its own words
     it('Check hands over the opening and each problem when no clock can hold the target', async () => {
         const unheld: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100, copies: 1 }, machines: [source.machines[0]], inserters: source.inserters.slice(0, 2) };

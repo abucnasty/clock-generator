@@ -45,3 +45,19 @@ describe('the one copy of a build whose input belt is filled from chests', () =>
         expect(converted.context.primary_stable).toBe(true);
     }, 300_000);
 });
+
+describe('a split of the eight gear units', () => {
+    it.each([[2, 4], [4, 2]])('in %i copies plans as the %i units written out by hand', (split, units) => {
+        const source = gearUnits(false);
+        const plan = planRepeatedUnitConversion(source, { split });
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, split, copies: 0.5 * split });
+        if (plan.kind !== 'available') return;
+        const byHand: Config = { ...source, setpoint: { ...source.setpoint, copies: 0.5 * split },
+            machines: source.machines.slice(0, units), inserters: source.inserters.slice(0, 2 * units) };
+        expect(plan.candidate).toEqual(byHand);
+        const converted = planClockAlternatives(plan.candidate, { logger: quiet });
+        const written = planClockAlternatives(byHand, { logger: quiet });
+        expect(converted.primary?.signature).toBe(written.primary?.signature);
+        expect(converted.context.primary_stable).toBe(true);
+    }, 300_000);
+});

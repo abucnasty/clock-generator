@@ -417,9 +417,21 @@ export interface ErrorResponse {
     recovery?: RepeatedUnitsRecovery;
 }
 
-/** `repeatedGroups` on a refusal: how many identical groups the config holds, which is 1 for a build of one copy */
-export type CheckedRepeatedUnitConversion =
+/** One split of a build the proof finds copies in (`plan.split` copies of `multiplicity / split` units): its plan with Check's
+ * validation, or its refusal at the proof or at Check */
+export type CheckedRepeatedUnitSplit = { split: number } & RepeatedUnitSplitCheck;
+/** A plan of the conversion with Check's validation of its candidate, or its refusal at the proof or at Check */
+export type RepeatedUnitSplitCheck =
     | { kind: 'available'; plan: RepeatedUnitConversionPlan; validation: ConfigValidation }
+    | { kind: 'unavailable'; stage: 'proof'; reason: RepeatedUnitConversionReason }
+    | { kind: 'unavailable'; stage: 'check'; reason: { code: 'candidate-check-failed'; message: string } };
+
+/**
+ * `repeatedGroups` on a refusal: how many identical groups the config holds, which is 1 for a build of one copy. Where one unit
+ * is available, `splits` holds every divisor of the multiplicity above 1 in ascending order (the last is the one unit of `plan`)
+ */
+export type CheckedRepeatedUnitConversion =
+    | { kind: 'available'; plan: RepeatedUnitConversionPlan; validation: ConfigValidation; splits: CheckedRepeatedUnitSplit[] }
     | { kind: 'unavailable'; stage: 'proof'; reason: RepeatedUnitConversionReason; repeatedGroups: number }
     | { kind: 'unavailable'; stage: 'check'; reason: { code: 'candidate-check-failed'; message: string }; repeatedGroups: number };
 
