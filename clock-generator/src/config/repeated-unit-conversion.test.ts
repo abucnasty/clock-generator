@@ -258,7 +258,7 @@ describe('complete repeated-unit conversion', () => {
         const intoInfinity = infinityFedUnits();
         intoInfinity.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 1 } });
         expect(planRepeatedUnitConversion(intoInfinity)).toEqual(unassigned);
-        // an inserter of a copy into the infinity chest: the chest is part of the build's flow
+        // an inserter of a copy into the infinity chest that also fills the belt from outside: the chest is part of the build's flow
         const fromCopy = infinityFedUnits();
         fromCopy.inserters.splice(1, 1, { ...fromCopy.inserters[1], sink: { type: 'chest', id: 1 } });
         expect(planRepeatedUnitConversion(fromCopy)).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary',
@@ -440,6 +440,39 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         // two units of each end are two copies of a unit of each: no difference to name
         source.belts[3].lanes[0].lane_end = { kind: 'dead_end' };
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', multiplicity: 2 });
+    });
+
+    /** The eight gear units, each dropping its gears into an infinity chest of its own that removes them: a sink for each unit */
+    function sinkUnits(): Config {
+        const source = eightUnits();
+        source.belts.pop();
+        source.chests = source.machines.map(machine => ({ id: machine.id, type: 'infinity-chest' as const, item_filter: [], remove_unfiltered_items: true }));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'chest', id: 1 + (index - 1) / 2 }; });
+        return source;
+    }
+
+    it('keeps the infinity chest that only an inserter of one unit drops into, as that unit\'s sink', () => {
+        const source = sinkUnits();
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.chests).toEqual([source.chests![0]]);
+        expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
+        expect(plan.units[0]).toEqual({ machines: [1], inserters: [1, 2], chests: [], drills: [], kept: true });
+        expect(() => validateConfig(plan.candidate)).not.toThrow();
+        const half = planRepeatedUnitConversion(source, { split: 2 });
+        expect(half.kind === 'available' && half.candidate.chests).toEqual(source.chests!.slice(0, 4));
+    });
+
+    it('still refuses an infinity chest that two units drop into, or that an inserter takes from', () => {
+        const refusal = { kind: 'unavailable', reason: { code: 'unsupported-boundary', message: 'Infinity chests are supported only as external sources.' } };
+        const shared = sinkUnits();
+        shared.inserters[3].sink = { type: 'chest', id: 1 };
+        expect(planRepeatedUnitConversion(shared)).toEqual(refusal);
+        const takenFrom = sinkUnits();
+        takenFrom.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }] });
+        takenFrom.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 2 } });
+        expect(planRepeatedUnitConversion(takenFrom)).toEqual(refusal);
     });
 
     it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {

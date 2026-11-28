@@ -170,6 +170,18 @@ function analyze(config: Config): Analysis {
     const users = new Map<string, Set<number>>();
     config.belts.forEach(row => users.set(keyOf('belt', row.id), new Set()));
     config.chests?.filter(row => row.type === 'infinity-chest').forEach(row => users.set(keyOf('chest', row.id), new Set()));
+    // an infinity chest that inserters of one unit alone drop into, and that nothing takes from, is that unit's sink: it goes with
+    // the unit as a resource of its own. One that two units drop into, or that an inserter takes from, is part of the build's flow
+    const sinkOf = new Map<string, Set<number>>();
+    config.inserters.forEach(ins => {
+        const from = componentOf.get(keyOf(ins.source.type, ins.source.id)), into = keyOf(ins.sink.type, ins.sink.id);
+        if (ins.sink.type === 'chest' && users.has(into) && from !== undefined) sinkOf.set(into, new Set([...(sinkOf.get(into) ?? []), from]));
+    });
+    for (const [chest, from] of sinkOf) {
+        if (from.size > 1 || config.inserters.some(ins => keyOf(ins.source.type, ins.source.id) === chest)) {
+            refuse('unsupported-boundary', 'Infinity chests are supported only as external sources.');
+        }
+    }
     const outside = new Set<number>();
     config.inserters.forEach((ins, index) => {
         const ends = [ins.source, ins.sink];
@@ -183,9 +195,6 @@ function analyze(config: Config): Analysis {
         if (touching.some(it => it !== component)) throw new Error('Incomplete component union');
         components[component].inserters.push(index);
         ends.forEach(end => users.get(keyOf(end.type, end.id))?.add(component));
-        if (ins.sink.type === 'chest' && users.has(keyOf('chest', ins.sink.id))) {
-            refuse('unsupported-boundary', 'Infinity chests are supported only as external sources.');
-        }
     });
     for (const [key, usedBy] of users) {
         // an infinity chest no copy uses: nothing drops into it here (an inserter that did belongs to a copy, or is refused
