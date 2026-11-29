@@ -8,7 +8,8 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, type FactorioData } from 'clock-generator/browser';
+import { encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
 import { templateOf } from '../utils/researchProfiles';
@@ -16,7 +17,13 @@ import { PASTE_PROMPTS } from '../utils/sidecarGuide';
 
 const validate = vi.hoisted(() => vi.fn());
 vi.mock('../hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
-vi.mock('../worker/engineClient', () => ({ askEngine: (request: unknown) => validate(request) }));
+vi.mock('../worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
+    const answer = await validate(request);
+    // Older paste tests stub only the import query. Their unspecified conversion check finds no repeated units.
+    return request.kind === 'repeated-unit-conversion' && answer.kind === undefined
+        ? { kind: 'unavailable', stage: 'proof', repeatedGroups: 1, reason: { code: 'not-repeated', message: 'No complete repeated modeled copy was found.' } }
+        : answer;
+} }));
 
 type Props = Parameters<typeof ConfigImportExport>[0];
 let props: Props, incoming: PastedEntities, entry: { current: BuildEntryHandle | null };
@@ -87,6 +94,153 @@ describe('a pasted blueprint', () => {
     }
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
+    function answerWithSplits() {
+        validate.mockImplementation(async (query: EngineQuery) => {
+            if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
+            if (query.kind !== 'repeated-unit-conversion') return incoming;
+            const plan = planRepeatedUnitConversion(query.config);
+            if (plan.kind !== 'available') return { ...plan, stage: 'proof', repeatedGroups: 9 };
+            return { kind: 'available', plan, validation: {}, splits: [3, 9].map(split => ({
+                split, kind: 'available', plan: planRepeatedUnitConversion(query.config, { split }), validation: {},
+            })) };
+        });
+    }
+
+    it('previews a worker split on the original layout and applies its candidate only on Import', async () => {
+        answerWithSplits();
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 54 machines' });
+        expect(whole.checked).toBe(true);
+        expect(within(dialog).queryByText('Use simpler version')).toBeNull();
+        expect(within(dialog).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
+        expect(dialog.querySelectorAll('[data-unit-frame]')).toHaveLength(9);
+        await user.click(within(dialog).getByRole('radio', { name: '3 units × 3 copies: 18 machines' }));
+        expect(dialog.textContent).toContain('Copies 1 → 3. Machines 54 → 18. Inserters 90 → 30.');
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(3);
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="false"]')).toHaveLength(6);
+        expect(within(dialog).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+        await user.click(apply());
+        const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(next.machines).toHaveLength(18);
+        expect(next.inserters).toHaveLength(30);
+        expect(next.chests).toHaveLength(0);
+        expect(next.setpoint).toMatchObject({ item: 'accumulator', copies: 3 });
+        expect(next.setpoint.copy_offset).toEqual({ x: 48, y: 0 });
+        const original = blueprintAnswer(lastBlueprintQuery());
+        if (original.kind !== 'build' || Option.isNone(original.suggested_target)) throw new Error('no suggested build');
+        expect(next.setpoint.items_per_second).toEqual(targetToFill(original.suggested_target.value).items_per_second);
+    });
+
+    it('restores the original paste, including unused chests, when Whole build is chosen again', async () => {
+        answerWithSplits();
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 54 machines' });
+        await user.click(within(dialog).getByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        await user.click(whole);
+        expect(dialog.textContent).toContain('Copies 1 → 1. Machines 54 → 54. Inserters 90 → 90. Belts 2 → 2. Chests 2 → 2.');
+        await user.click(apply());
+        const original = blueprintAnswer(lastBlueprintQuery());
+        if (original.kind !== 'build') throw new Error('no build');
+        const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(next.machines).toHaveLength(54);
+        expect(next.inserters).toHaveLength(90);
+        expect(next.chests.map(chest => chest.id)).toEqual(original.chests.map(chest => chest.id));
+        expect(next.chests).toHaveLength(2);
+        expect(next.setpoint.copies).toBe(1);
+    });
+
+    it('keeps the current build when a split preview is cancelled', async () => {
+        answerWithSplits();
+        const before = structuredClone(props.currentForm);
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(props.currentForm).toEqual(before);
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+        expect(props.onUndoable).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['profile', async (dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(within(dialog).getByRole('combobox', { name: 'Research profile' }));
+            await user.click(await screen.findByRole('option', { name: /^All research/ }));
+        }],
+        ['item', async (dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(within(dialog).getByRole('combobox', { name: 'Setpoint item' }));
+            await user.click(await screen.findByRole('option', { name: /^stone/i }));
+        }],
+        ['copies', async (dialog: HTMLElement) => {
+            const copies = within(dialog).getByRole('textbox', { name: 'Copies' });
+            fireEvent.change(copies, { target: { value: '2' } }); fireEvent.blur(copies);
+        }],
+    ] as const)('discards a selected split when the %s changes, gates the pending answer and plans from its new result', async (_name, change) => {
+        answerWithSplits();
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        const worker = validate.getMockImplementation()!;
+        let release: (() => void) | undefined;
+        validate.mockImplementation((query: EngineQuery) => query.kind === 'pasted-blueprint'
+            ? new Promise(resolve => { release = () => resolve(blueprintAnswer(query)); }) : worker(query));
+        await change(dialog, user);
+        expect(apply().disabled).toBe(true);
+        tryApply();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+        validate.mockImplementation(worker);
+        await act(async () => { release!(); });
+        if (_name === 'copies') {
+            // More than one stated copy asks how its belts are shared; that import gate remains in force.
+            expect(within(dialog).queryByRole('radio', { name: '1 unit × 9 copies: 6 machines' })).toBeNull();
+            expect(apply().disabled).toBe(true);
+            for (const radio of within(dialog).getAllByRole('radio', { name: 'Yes, one belt for all copies' })) fireEvent.click(radio);
+        }
+        const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 54 machines' });
+        expect(whole.checked).toBe(true);
+        if (_name === 'copies') {
+            await user.click(within(dialog).getByRole('radio', { name: '1 unit × 18 copies: 6 machines' }));
+            expect(dialog.textContent).toContain('Copies 2 → 18. Machines 54 → 6. Inserters 90 → 10.');
+        }
+        await user.click(apply());
+        const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(next.machines).toHaveLength(_name === 'copies' ? 6 : 54);
+        expect(next.inserters).toHaveLength(_name === 'copies' ? 10 : 90);
+        expect(next.chests).toHaveLength(_name === 'copies' ? 0 : 2);
+        expect(next.setpoint.copies).toBe(_name === 'copies' ? 18 : lastBlueprintQuery().inputs.setpoint?.copies);
+    });
+
+    it('resets a split after an answered lane is changed, even if the worker returns the same entity lists', async () => {
+        answerWithSplits();
+        const worker = validate.getMockImplementation()!;
+        let answerKey = '';
+        validate.mockImplementation(async (query: EngineQuery) => {
+            if (query.kind !== 'pasted-blueprint') return worker(query);
+            const answer = blueprintAnswer({ ...query, inputs: { ...query.inputs, answers: {} } });
+            if (answer.kind !== 'build') return answer;
+            const first = answer.layout.lines[0].first;
+            answerKey = `lane-item:${first}:1`;
+            return { ...answer, questions: query.inputs.answers?.[answerKey] ? [] : [{ key: answerKey, kind: 'lane-item',
+                subject: { label: 'Belt 1', entity_number: first, lane: 1 }, candidates: ['iron-plate', 'copper-ore'] }] };
+        });
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        fireEvent.click(await within(dialog).findByRole('button', { name: /^iron.plate$/i }));
+        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: /^copper.ore$/i }));
+        expect(lastBlueprintQuery().inputs.answers?.[answerKey]).toBe('copper-ore');
+        const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 54 machines' });
+        expect(whole.checked).toBe(true);
+        await user.click(apply());
+        expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines).toHaveLength(54);
+    });
 
     it('keeps the empty prompt for a blank text and asks nothing', async () => {
         Render();

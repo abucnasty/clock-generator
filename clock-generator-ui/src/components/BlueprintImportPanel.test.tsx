@@ -58,6 +58,22 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
 
 const LANES = (places: [number, number] = [1, 2]) => [laneQuestion(14, places[0], 1), laneQuestion(14, places[0], 2), laneQuestion(38, places[1], 1), laneQuestion(38, places[1], 2)];
 
+it('shows the proof numbered unit and named config belt on its layout line place without a question', () => {
+    const pasted = pastedOf({ places: [7, 9], written: true });
+    pasted.machines[0].id = 25;
+    const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}}
+        answers={{}} onAnswer={() => {}} itemNames={ITEMS} showLayout unitOutline={{
+            of: new Map([['machine:25', 3]]), twins: new Map(), count: 1,
+            frames: [{ unit: 3, kept: null, label: 'Unit 3: a different near lane' }], namedBelts: new Set([1]),
+            beltLabel: 'Belt 1: filled from chests, no unit takes from it',
+        }} />);
+    expect(within(container).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
+    expect(container.querySelector('[data-unit-frame="3"]')).not.toBeNull();
+    expect(container.querySelector('[data-layout-legend]')!.textContent).toContain('Unit 3: a different near lane: machines 25');
+    expect(container.querySelectorAll('[data-named-belt="7"]')).toHaveLength(1);
+    expect(container.querySelector('[data-named-belt="1"]')).toBeNull();
+});
+
 function draw(pasted: PastedBlueprint, props: { answers?: Record<string, string>; onAnswer?: (key: string, value: string) => void } = {}) {
     const onAnswer = props.onAnswer ?? vi.fn();
     const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={props.answers ?? {}} onAnswer={onAnswer} itemNames={ITEMS} />);

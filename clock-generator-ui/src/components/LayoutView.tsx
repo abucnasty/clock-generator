@@ -9,7 +9,7 @@ import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../util
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout } from '../utils/layoutOf';
-import { regionTintsOf } from '../utils/layoutRegions';
+import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
 import { tileSizeOf } from '../utils/layoutSizes';
 import type { EntityClickType } from './ConfigFlowDiagram';
 import type { LaneEditor } from '../utils/layoutLanes';
@@ -49,6 +49,8 @@ interface LayoutViewProps {
      * selected one shows an editor for them. An edit goes to its `onEdit`; the view changes no list
      */
     laneEditor?: LaneEditor | null;
+    /** The original paste's units and the subset selected for planning. */
+    unitOutline?: UnitOutline | null;
 }
 
 interface Transform { x: number; y: number; zoom: number }
@@ -87,6 +89,7 @@ function Swatch({ colour }: { colour: string }) {
 }
 
 interface LegendProps {
+    unitOutline?: UnitOutline | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
@@ -95,15 +98,16 @@ interface LegendProps {
     onSelectCombinator(combinator: LayoutCombinator): void;
 }
 
-function Legend({ layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
-    const regionNumbers = regions === null ? [] : Array.from({ length: regions.count }, (_, index) => index + 1);
+function Legend({ unitOutline, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
+    const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mt: 1 }} data-layout-legend>
             {regionNumbers.map(region => (
-                <Typography variant="caption" key={`region-${region}`}><Swatch colour={regionColour(region)} />Region {region}: machines {machinesIn(region).join(', ')}</Typography>
+                <Typography variant="caption" key={`region-${region}`}><Swatch colour={regionColour(region)} />{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
             ))}
-            {regions !== null && <Typography variant="caption"><Swatch colour={regionColour(0)} />Between the regions</Typography>}
+            {regions !== null && !regions.namedBelts && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Not in a unit' : 'Between the regions'}</Typography>}
+            {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             {combinators.map(combinator => (
                 <Typography variant="caption" key={`combinator-${combinator.key}`} component="button" type="button" onClick={() => onSelectCombinator(combinator)}
@@ -135,10 +139,10 @@ function Legend({ layout, regions, belts, combinators, selectedCombinator, onSel
  * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
  * numbers of its inserters and the belts they reach. It only reads: a click selects, as in the diagram, and nothing is edited.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests }, tileSizeOf), [machines, drills, inserters, belts, chests]);
-    const tints = useMemo(() => regionTintsOf(orbits), [orbits]);
+    const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     const bounds = useMemo(() => boundsOf(layout), [layout]);
     const combinatorList = useMemo(() => layoutCombinatorsOf(install), [install]);
     // null with no clock: the view is then exactly the view of the build alone
@@ -251,7 +255,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
             {laneEditor !== null && editedBelt !== null && editedLanes !== undefined && anchor !== null && (
                 <LayoutLanePopover beltId={editedBelt} belt={editedLanes} editor={laneEditor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
             )}
-            <Legend layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
+            <Legend unitOutline={unitOutline} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} />
             <Notes layout={layout} chests={chests} />
         </Box>

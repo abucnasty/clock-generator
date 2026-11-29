@@ -184,6 +184,23 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         ] } });
     });
 
+    it('passes the proof unit number and belt ids to a paste refusal, even without a repeated-group gcd', async () => {
+        const near = structuredClone(source);
+        near.belts[0].lanes.push({ ...near.belts[0].lanes[0] });
+        near.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
+        expect(await send({ type: 'query', requestId: 63, query: { kind: 'repeated-unit-conversion', config: near } })).toMatchObject({
+            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
+                reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
+        });
+        const fed = structuredClone(source);
+        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
+        fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
+        fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
+        expect(await send({ type: 'query', requestId: 64, query: { kind: 'repeated-unit-conversion', config: fed } })).toMatchObject({
+            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', reason: { code: 'unassigned-entities', belts: [3] } },
+        });
+    });
+
     // a target no clock can hold is a refusal of the build: the engine's opening once and each problem in its own words
     it('Check hands over the opening and each problem when no clock can hold the target', async () => {
         const unheld: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100, copies: 1 }, machines: [source.machines[0]], inserters: source.inserters.slice(0, 2) };

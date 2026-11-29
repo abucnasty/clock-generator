@@ -14,11 +14,13 @@ export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-refer
     | 'copies-not-representable' | 'candidate-still-repeated' | 'split-not-divisor' | 'split-by-capacity' | 'near-lane-differs'
     | 'lane-ends-differ';
 /** A unit the reason names, by the ids of its machines */
-export interface NamedConversionUnit { machines: number[] }
+export interface NamedConversionUnit { number: number; machines: number[] }
 export interface RepeatedUnitConversionReason {
     code: RepeatedUnitConversionReasonCode; message: string;
     /** The units that differ from the others, where the reason is that the units differ */
     units?: NamedConversionUnit[];
+    /** The belts the reason names, by their config ids */
+    belts?: number[];
 }
 /** A unit of the build as the proof finds it, in the order of its lowest machine: the ids of its entities, and whether the plan keeps it */
 export interface ConversionUnit { machines: number[]; inserters: number[]; chests: number[]; drills: number[]; kept: boolean }
@@ -205,8 +207,8 @@ function analyze(config: Config): Analysis {
         const chestFed = (belt: string): boolean => config.inserters.some((ins, index) => outside.has(index) && keyOf(ins.sink.type, ins.sink.id) === belt);
         if (usedBy.size === 0 && chestFed(key)) {
             const belts = [...users].filter(([belt, by]) => belt.startsWith('belt:') && by.size === 0 && chestFed(belt)).map(([belt]) => Number(belt.slice(5)));
-            refuse('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no unit takes from it.`
-                : `Belts ${listed(belts)} are filled from chests, and no unit takes from them.`);
+            throw Object.assign(new Refusal('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no unit takes from it.`
+                : `Belts ${listed(belts)} are filled from chests, and no unit takes from them.`), { belts });
         }
         if (usedBy.size === 0) refuse('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.');
         if (key.startsWith('belt:')) {
@@ -453,7 +455,7 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
     if (units.length < 2) return null;
     const machinesOf = (unit: WitnessedUnit): number[] => config.machines.filter(row => unit.component.nodes.has(keyOf('machine', row.id))).map(row => row.id);
     const named = (code: RepeatedUnitConversionReasonCode, message: string, which: WitnessedUnit[]): Refusal =>
-        Object.assign(new Refusal(code, message), { units: which.map(unit => ({ machines: machinesOf(unit) })) });
+        Object.assign(new Refusal(code, message), { units: which.map(unit => ({ number: units.indexOf(unit) + 1, machines: machinesOf(unit) })) });
     const describe = (which: WitnessedUnit[], capital: boolean): string =>
         unitsText(which.map(unit => units.indexOf(unit) + 1), which.flatMap(machinesOf), capital);
     for (const difference of NAMED_DIFFERENCES) {
@@ -592,7 +594,8 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;
-        const units = (error as Refusal & { units?: NamedConversionUnit[] }).units;
-        return { kind: 'unavailable', reason: { code: error.code, message: error.message, ...(units !== undefined && { units }) } };
+        const { units, belts } = error as Refusal & Pick<RepeatedUnitConversionReason, 'units' | 'belts'>;
+        return { kind: 'unavailable', reason: { code: error.code, message: error.message,
+            ...(units !== undefined && { units }), ...(belts !== undefined && { belts }) } };
     }
 }

@@ -8,6 +8,7 @@ import {
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor } from '../utils/layoutLanes';
+import type { UnitOutline } from '../utils/layoutRegions';
 import { questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
 import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
@@ -34,6 +35,8 @@ interface BlueprintImportPanelProps {
     answers: Readonly<Record<string, string>>;
     onAnswer: (key: string, value: string) => void;
     itemNames: readonly string[];
+    unitOutline?: UnitOutline | null;
+    showLayout?: boolean;
 }
 
 const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(entity => [entity.entity_number, entity]));
@@ -52,7 +55,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
@@ -82,6 +85,16 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         && (lane === null || !isLaneQuestion(question) || question.subject.lane === lane);
 
     const feed = questionLayoutFeed(pasted);
+    // The engine names config ids; this question layout draws each belt line and drill by its own place.
+    const outline = unitOutline === null ? null : {
+        ...unitOutline,
+        of: new Map([...unitOutline.of].map(([key, unit]): [string, number] => {
+            if (!key.startsWith('drill:')) return [key, unit];
+            const id = Number(key.slice(6));
+            return [`drill:${pasted.layout.drills.find(drill => drill.drill === id)?.place ?? id}`, unit];
+        })),
+        ...(unitOutline.namedBelts && { namedBelts: new Set(pasted.layout.lines.filter(line => line.belt !== null && unitOutline.namedBelts!.has(line.belt)).map(line => line.place)) }),
+    };
     const lanes = questionLanes(pasted, shown, answers);
     const laneEditor: LaneEditor = {
         belts: lanes.belts, itemNames, markedLane: selection?.kind === 'belt' ? lane : null,
@@ -99,7 +112,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {shown.size > 0 && <LayoutView machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+        {(shown.size > 0 || showLayout) && <LayoutView unitOutline={outline} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
             selection={selection} onSelectionChange={next => { setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null); }}
             height={400} laneEditor={laneEditor} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>

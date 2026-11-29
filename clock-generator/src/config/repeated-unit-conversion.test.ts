@@ -25,6 +25,20 @@ function eightUnits(): Config {
 }
 
 describe('complete repeated-unit conversion', () => {
+    it('numbers a named unit by proof order, even with sparse machine ids', () => {
+        const source = eightUnits();
+        source.belts[0].lanes.push({ ...source.belts[0].lanes[0] });
+        source.machines.forEach((machine, index) => { machine.id = 10 * index + 5; });
+        source.inserters.forEach(inserter => {
+            if (inserter.source.type === 'machine') inserter.source.id = 10 * (inserter.source.id - 1) + 5;
+            if (inserter.sink.type === 'machine') inserter.sink.id = 10 * (inserter.sink.id - 1) + 5;
+        });
+        source.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: {
+            code: 'near-lane-differs', units: [{ number: 3, machines: [25] }],
+        } });
+    });
+
     it('proves shared free-lane membership, preserves total, multiplies fractional Copies and passes real planning', () => {
         const source = eightUnits(), before = structuredClone(source);
         const plan = planRepeatedUnitConversion(source);
@@ -291,11 +305,11 @@ describe('complete repeated-unit conversion', () => {
         source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 3 } });
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'Belt 3 is filled from chests, and no unit takes from it.' } });
+            message: 'Belt 3 is filled from chests, and no unit takes from it.', belts: [3] } });
         source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'Belts 3 and 4 are filled from chests, and no unit takes from them.' } });
+            message: 'Belts 3 and 4 are filled from chests, and no unit takes from them.', belts: [3, 4] } });
     });
 
     it('refuses units of a machine that places its results into a container', () => {
@@ -403,7 +417,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         const source = twoBelts(3);
         expect(findRepeatedUnits(source).gcd).toBe(4);
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'nonuniform-units',
-            message: 'Unit 4 (machine 4) differs from unit 1 (machine 1) in its wiring, resources or configuration.', units: [{ machines: [4] }] } });
+            message: 'Unit 4 (machine 4) differs from unit 1 (machine 1) in its wiring, resources or configuration.', units: [{ number: 4, machines: [4] }] } });
     });
 
     it('refuses units that take from the other near lane, and names them', () => {
@@ -412,7 +426,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         source.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'near-lane-differs',
             message: 'Unit 3 (machine 3) picks up from a different near lane from units 1, 2 and 4 to 8 (machines 1, 2 and 4 to 8). A clock made for one unit can fall short on a unit that picks up from the other lane.',
-            units: [{ machines: [3] }] } });
+            units: [{ number: 3, machines: [3] }] } });
         expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'unavailable', reason: { code: 'near-lane-differs' } });
     });
 
@@ -442,7 +456,7 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         source.belts.shift();
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'lane-ends-differ',
             message: 'Unit 4 (machine 4) takes from lanes that end differently from the lanes of units 1 to 3 (machines 1 to 3): a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.',
-            units: [{ machines: [4] }] } });
+            units: [{ number: 4, machines: [4] }] } });
         // two units of each end are two copies of a unit of each: no difference to name
         source.belts[3].lanes[0].lane_end = { kind: 'dead_end' };
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', multiplicity: 2 });

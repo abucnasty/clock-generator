@@ -2,7 +2,7 @@ import { canonicalRate, configFormatProblem, withConfigFormat } from 'clock-gene
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useImperativeHandle, type ReactNode, type Ref } from 'react';
-import type { Config, SuggestedTarget } from 'clock-generator/browser';
+import type { Config, RepeatedUnitConversionPlan, SuggestedTarget } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { readConfigFile } from '../hooks/useConfigForm';
 import { useDismissMessage, useNotify } from '../hooks/useMessages';
@@ -42,6 +42,8 @@ import { RefusedConfigDialog, type RefusedKind } from './RefusedConfigDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 import { ExamplesDialog } from './ExamplesDialog';
 import { ImportSimplification } from './ImportSimplification';
+import { PlanAs } from './PlanAs';
+import { planUnitOutline, usePlanAs } from './planAsState';
 import { importReduction, type ImportReduction } from '../utils/importReduction';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
@@ -217,6 +219,7 @@ export function ConfigImportExport({
     // State for the import confirmation modal
     const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
     const [importSelections, setImportSelections] = useState<ImportSelections>(freshImportSelections);
+    const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan } | null>(null);
 
     // Consent belongs to this exact preview. Identity checks invalidate it in the same render as any change.
     const [acknowledged, setAcknowledged] = useState<{
@@ -256,7 +259,12 @@ export function ConfigImportExport({
         };
     }
 
-    const forceFullImport = simplificationConfig !== null && pendingImport?.repeatedSourceKey === JSON.stringify(canonicalRate(simplificationConfig));
+    const planAs = usePlanAs(pendingImport?.blueprint ? simplificationConfig : null);
+    const selectedPlan = planned?.source === pendingImport && simplificationConfig && planAs?.kind === 'available'
+        && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
+        && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
+    const unitOutline = planUnitOutline(planAs, selectedPlan);
+    const forceFullImport = !pendingImport?.blueprint && simplificationConfig !== null && pendingImport?.repeatedSourceKey === JSON.stringify(canonicalRate(simplificationConfig));
 
     // the Paste from Factorio dialog, open when the clipboard could not be used, with why
     const [pasteDialog, setPasteDialog] = useState<{ prompt: PastePrompt | null; id: number; session: number } | null>(null);
@@ -603,18 +611,23 @@ export function ConfigImportExport({
 
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
-        const currentPreview = pastePreview(currentForm, pendingImport, importSelections);
-        const hasWork = (importSelections.target && pendingImport.fill !== null) || currentPreview.counts.some(row => row.replacing);
+        const candidate = selectedPlan?.candidate;
+        const incoming = candidate ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
+            belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+            fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
+        const selections = candidate ? { ...importSelections, target: true } : importSelections;
+        const currentPreview = pastePreview(currentForm, incoming, selections);
+        const hasWork = (selections.target && incoming.fill !== null) || currentPreview.counts.some(row => row.replacing);
         if (!hasWork || currentPreview.geometryProblem || (currentPreview.crossings.length > 0 && !acknowledgedCurrent)) return;
 
-        const fill = importSelections.target ? pendingImport.fill : null;
+        const fill = selections.target ? incoming.fill : null;
         const parts = currentPreview.counts.filter(row => row.replacing)
             .map(row => countOf(row.incoming, row.category.slice(0, -1), row.category));
         if (fill !== null) parts.unshift('Setpoint');
         const blueprint = pendingImport.blueprint;
         if (blueprint && (blueprint.pasted.questions.length > 0 || blueprint.failed || blueprintAskOut)) return;
-        const next = applyPaste(currentForm, pendingImport, importSelections, fill?.values,
-            blueprint ? { research: blueprint.pasted.research, copy_offset: blueprint.pasted.copy_offset } : undefined);
+        const next = applyPaste(currentForm, incoming, selections, fill?.values,
+            blueprint ? { research: blueprint.pasted.research, copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined);
 
         resetPasteFlow();
 
@@ -622,7 +635,7 @@ export function ConfigImportExport({
         onUndoable(describePaste(parts));
         onApplyPaste(next);
         onBuildReplaced();
-    }, [pendingImport, importSelections, currentForm, acknowledgedCurrent, blueprintAskOut, onApplyPaste, onBuildReplaced, onUndoable, resetPasteFlow]);
+    }, [pendingImport, selectedPlan, importSelections, currentForm, acknowledgedCurrent, blueprintAskOut, onApplyPaste, onBuildReplaced, onUndoable, resetPasteFlow]);
 
     const handleCancelImport = resetPasteFlow;
 
@@ -639,6 +652,7 @@ export function ConfigImportExport({
     }, []);
 
     const handleSelectionChange = useCallback((key: keyof ImportSelections) => {
+        setPlanned(null);
         setImportSelections(prev => ({
             ...prev,
             [key]: !prev[key],
@@ -847,7 +861,7 @@ export function ConfigImportExport({
             />
 
             {/* Import Confirmation Dialog */}
-            <AppDialog open={pendingImport !== null} maxWidth={blueprintAsked ? 'md' : undefined} onClose={handleCancelImport} title="Confirm Import from Factorio" disableRestoreFocus onExited={handleConfirmExited}
+            <AppDialog open={pendingImport !== null} maxWidth={pendingImport?.blueprint ? 'lg' : blueprintAsked ? 'md' : undefined} onClose={handleCancelImport} title="Confirm Import from Factorio" disableRestoreFocus onExited={handleConfirmExited}
                 cancel="Cancel" actions={<Button
                     id="confirm-factorio-import"
                     onClick={handleConfirmImport}
@@ -866,7 +880,9 @@ export function ConfigImportExport({
                     (message: string) => <Alert severity="warning" sx={{ mb: 2 }}>{message}</Alert>,
                 )(pendingImport.guidance)}
 
-                {pendingImport && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
+                {pendingImport?.blueprint && simplificationConfig && planAs && <PlanAs config={simplificationConfig} checked={planAs} selected={selectedPlan}
+                    onSelect={plan => setPlanned(plan ? { source: pendingImport, plan } : null)} />}
+                {pendingImport && !pendingImport.blueprint && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
                     onRepeated={sourceKey => {
                         if (simplificationConfig && sourceKey === JSON.stringify(canonicalRate(simplificationConfig)) && pendingImport.repeatedSourceKey !== sourceKey)
                             setPendingImport(current => current === pendingImport ? { ...current, repeatedSourceKey: sourceKey } : current);
@@ -900,7 +916,7 @@ export function ConfigImportExport({
                         onProfileChange={id => { profileStore.select(id); changeBlueprint({ profileId: id }); }}
                         answers={pendingImport.blueprint.answers}
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
-                        itemNames={itemNames} />
+                        itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline} />
                 )}
                 {pendingImport && !pendingImport.reduction && (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
