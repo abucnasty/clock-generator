@@ -198,7 +198,7 @@ export function loopInserterWindows(
                     logger.log(`Loop enable windows of ${inserter.entity_id.id}: kept always enabled, a window for each of its ${hands} hands would leave it off under ${min_disabled_ticks} ticks at a time`);
                     continue;
                 }
-                const windows = OpenRange.reduceRanges(Array.from({ length: hands }, (_, k) => windowFrom(Math.round(k * slot), length, window_cycle_ticks)).flat());
+                const windows = OpenRange.reduceRanges(Array.from({ length: hands }, (_, k) => OpenRange.wrappedFromStartAndDuration(Math.round(k * slot), length, window_cycle_ticks)).flat());
                 logger.log(`Loop enable windows of ${inserter.entity_id.id}: ${sink_id} is under its output block in ${stretches} stretch${stretches === 1 ? "" : "es"} for its ${hands} hands, `
                     + `so ${length} ticks of every ${slot}, as long as ${sink_id} takes to draw a hand of each of its inserters under its insertion limit`);
                 result.set(inserter.entity_id.id, { windows, item_name: Array.from(inserter.filtered_items).sort().join(","), phase_slot: slot });
@@ -226,13 +226,6 @@ export function loopInserterWindows(
  *   dry: one short window for each hand of the window cycle.
  */
 export type InLoopRule = "turns" | "hands";
-
-/** Windows of `ticks` ticks from `start` on positions 0 to `span - 1` of the window cycle, wrapped */
-function windowFrom(start: number, ticks: number, span: number): OpenRange[] {
-    const first = ((start % span) + span) % span;
-    const last = first + ticks - 1;
-    return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
-}
 
 /** The positions of a window cycle windows can name: a whole window cycle's ticks, or every whole tick a fractional one reaches */
 function positionsOf(window_cycle_ticks: number): number {
@@ -344,7 +337,7 @@ export function inLoopInserterWindows(
             const anchors = output.length > taken.length ? output : taken;
             const slot = window_cycle_ticks / anchors.length;
             placed = OpenRange.reduceRanges(anchors.flatMap(anchor =>
-                windowFrom(anchor.start_inclusive + swing + Math.round(j * slot / n), Math.floor(slot / n) + 2, span)));
+                OpenRange.wrappedFromStartAndDuration(anchor.start_inclusive + swing + Math.round(j * slot / n), Math.floor(slot / n) + 2, span)));
         } else {
             const hands = handsPerWindowCycle(stock, id, window_cycle_ticks);
             if (hands < 1) {
@@ -356,7 +349,7 @@ export function inLoopInserterWindows(
                 : Math.round((output[0].start_inclusive + (output[1]?.start_inclusive ?? output[0].start_inclusive + window_cycle_ticks)) / 2) % Math.round(slot);
             const length = Math.min(Math.floor(slot) - 1, swing + 1);
             placed = length >= span ? [OpenRange.from(0, span - 1)] : OpenRange.reduceRanges(Array.from({ length: hands }, (_, k) =>
-                windowFrom(phase + Math.round(k * window_cycle_ticks / hands), length, span)).flat());
+                OpenRange.wrappedFromStartAndDuration(phase + Math.round(k * window_cycle_ticks / hands), length, span)).flat());
         }
         logger.log(`Loop enable windows of ${id} (${rule}): ${placed.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(", ")}`);
         result.set(id, { windows: placed, item_name: Array.from(inserter.filtered_items).sort().join(","), rule });

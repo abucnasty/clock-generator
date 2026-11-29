@@ -14,6 +14,35 @@ describe("OpenRange", () => {
         expect(range.end_inclusive).toBe(10);
     })
 
+    describe("::wrappedFromStartAndDuration", () => {
+        test.each([
+            { start: -2, ticks: 4, span: 10, expected: [[8, 9], [0, 1]] },
+            { start: 0, ticks: 1, span: 10, expected: [[0, 0]] },
+            { start: 0, ticks: 0, span: 10, expected: [[0, -1]] },
+            { start: 0, ticks: 10, span: 10, expected: [[0, 9]] },
+            { start: 8, ticks: 10, span: 10, expected: [[8, 9], [0, 7]] },
+            { start: 8, ticks: 25, span: 10, expected: [[8, 9], [0, 22]] },
+            { start: 10, ticks: 2, span: 10, expected: [[0, 1]] },
+            { start: 23, ticks: 3, span: 10, expected: [[3, 5]] },
+            { start: 3, ticks: -2, span: 10, expected: [[3, 0]] },
+            { start: 8, ticks: 4, span: 10.5, expected: [[8, 9.5], [0, 0.5]] },
+            { start: -2, ticks: 4, span: 10.5, expected: [[8.5, 9.5], [0, 1]] },
+            { start: 0, ticks: 1, span: 0, expected: [[NaN, -1], [0, NaN]] },
+            { start: 0, ticks: 1, span: NaN, expected: [[NaN, NaN], [0, NaN]] },
+            { start: Infinity, ticks: 1, span: 10, expected: [[NaN, 9], [0, NaN]] },
+            { start: 0, ticks: 1, span: Infinity, expected: [[NaN, Infinity], [0, NaN]] },
+        ])("preserves endpoints and order for $start, $ticks, $span", ({ start, ticks, span, expected }) => {
+            const ranges = OpenRange.wrappedFromStartAndDuration(start, ticks, span);
+            expect(ranges.map(range => [range.start_inclusive, range.end_inclusive])).toEqual(expected);
+        });
+
+        test.each([-0, -10])("normalizes start %s to positive zero", start => {
+            const [range] = OpenRange.wrappedFromStartAndDuration(start, 1, 10);
+            expect(Object.is(range.start_inclusive, 0)).toBe(true);
+            expect(Object.is(range.end_inclusive, 0)).toBe(true);
+        });
+    });
+
     test("calculates duration", () => {
         const range = OpenRange.from(3, 8);
         const duration = range.duration();
