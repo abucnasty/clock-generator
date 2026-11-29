@@ -14,6 +14,9 @@
 
 export type Point = { x: number; y: number };
 
+/** A vector as the game data writes it: a pair, or an object with x and y */
+export type PrototypeVector = readonly [number, number] | Point;
+
 /** A tile, by the whole-number coordinates of its top-left corner */
 export type Tile = { x: number; y: number };
 
@@ -205,6 +208,21 @@ const byNumber = (a: { entity_number: number }, b: { entity_number: number }) =>
 const ON_CENTRE_LINE = 1 / 256;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** Read finite coordinates without changing their signs; a missing or nonfinite vector has no point */
+export function prototypeVectorOf(value: PrototypeVector | undefined): Point | null {
+    if (value === undefined) return null;
+    const [x, y] = Array.isArray(value) ? value : [(value as Point).x, (value as Point).y];
+    return isNumber(x) && isNumber(y) ? { x, y } : null;
+}
+
+/** A prototype vector facing north, turned to a caller-checked cardinal direction, with zero made positive */
+export function turnedVector(v: Point, direction: number): Point {
+    let { x, y } = v;
+    for (let k = 0; k < direction / 4; k += 1) [x, y] = [-y, x];
+    return { x: x + 0, y: y + 0 };
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /** The lane of a belt piece that a drop lands on (see `BuildWorld.laneOfDrop`) */

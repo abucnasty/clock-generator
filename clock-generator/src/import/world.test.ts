@@ -8,6 +8,7 @@ import {
     DropLane,
     OUTSIDE_THE_PIN,
     Point,
+    PrototypeVector,
     PrototypeRow,
     SIDE_LOAD_MARK,
     WorldData,
@@ -15,12 +16,60 @@ import {
     WorldProblem,
     kindOfType,
     laneOfDrop,
+    prototypeVectorOf,
     tileOf,
+    turnedVector,
     worldOf,
 } from "./world";
 
 const ENGINE = path.resolve(__dirname, "../..");
 const SAMPLE = path.join(ENGINE, "resources", "config-samples", "science", "automation", "automation-240.scaffold");
+
+describe("prototype vector coordinates", () => {
+    it.each([[0, 0], [-2, 3], [1.25, -0.5]] as const)("reads tuple and object coordinates %j", (x, y) => {
+        expect(prototypeVectorOf([x, y])).toEqual({ x, y });
+        expect(prototypeVectorOf({ x, y })).toEqual({ x, y });
+    });
+
+    it("has no point for an absent vector", () => {
+        expect(prototypeVectorOf(undefined)).toBeNull();
+    });
+
+    it.each([NaN, Infinity, -Infinity])("rejects %s in either coordinate and either shape", (value) => {
+        for (const vector of [[value, 1], [1, value], { x: value, y: 1 }, { x: 1, y: value }] as PrototypeVector[]) expect(prototypeVectorOf(vector)).toBeNull();
+    });
+
+    it("keeps parsed negative zeros without mutating either vector shape", () => {
+        const tuple = Object.freeze([-0, -0] as const);
+        const object = Object.freeze({ x: -0, y: -0 });
+        for (const vector of [tuple, object]) {
+            const point = prototypeVectorOf(vector)!;
+            expect(Object.is(point.x, -0)).toBe(true);
+            expect(Object.is(point.y, -0)).toBe(true);
+        }
+        expect(tuple).toEqual([-0, -0]);
+        expect(object).toEqual({ x: -0, y: -0 });
+    });
+
+    it.each([
+        [0, { x: 1.25, y: -0.5 }],
+        [4, { x: 0.5, y: 1.25 }],
+        [8, { x: -1.25, y: 0.5 }],
+        [12, { x: -0.5, y: -1.25 }],
+    ] as const)("turns an asymmetric vector to %s without mutating it", (direction, expected) => {
+        const vector = Object.freeze({ x: 1.25, y: -0.5 });
+        expect(turnedVector(vector, direction)).toEqual(expected);
+        expect(vector).toEqual({ x: 1.25, y: -0.5 });
+    });
+
+    it.each([0, 4, 8, 12])("makes every turned zero positive at direction %s", (direction) => {
+        for (const x of [0, -0]) for (const y of [0, -0]) {
+            const point = turnedVector({ x, y }, direction);
+            expect(Object.is(point.x, 0)).toBe(true);
+            expect(Object.is(point.y, 0)).toBe(true);
+        }
+    });
+});
 
 // ---------------------------------------------------------------- the game's reads and the data slice
 
