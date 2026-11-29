@@ -12,6 +12,7 @@ import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, Min
 import type { ResearchBase } from "../config/research-block";
 import { suggestedTargetOf } from "../config/suggested-target";
 import type { FactorioData } from "../data/factorio-data-types";
+import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
@@ -20,7 +21,8 @@ import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryDa
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
 import { isPleaseCheck, READ_KINDS, SHARING_ANSWERS } from "./outcome";
-import { placesOf, questionLayoutOf } from "./question-layout";
+import { placesOf, questionLayoutOf, type Places } from "./question-layout";
+import { cutLaneRoles, partsOf, removedEntities, selectedUnits } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
 import { worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
@@ -242,10 +244,39 @@ function itemsOfFilters(rows: readonly FilterRead[] | undefined, onMissing: () =
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
-    return assemble(decoded.entities, inputs, data);
+    const whole = assemble(decoded.entities, inputs, data);
+    const model = { units: whole.units, parts: whole.parts };
+    const kept = selectedUnits(model.units, inputs.selection);
+    if (kept.length === 0) return whole;
+    const removed = removedEntities(model.units, kept);
+    const answers: Record<string, string> = {};
+    for (const line of whole.layout.lines) {
+        const belt = whole.belts.find(b => b.id === line.belt);
+        for (const [index, lane] of (belt?.lanes ?? []).entries()) {
+            const number = line.lane_lines?.[index];
+            if (number !== undefined && lane.ingredient !== "") answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
+        }
+    }
+    const keptMachines = new Set(kept.flatMap(u => u.machines));
+    const machineIds = new Set(whole.entities.filter(e => keptMachines.has(e.entity_number) && e.row?.list === "machines").map(e => e.row!.id));
+    const suggestion = O.toNullable(suggestedTargetOf(undefined, whole.machines.filter(m => machineIds.has(m.id))));
+    const target = inputs.setpoint?.item ?? suggestion?.target.item ?? "";
+    const cut = assemble(decoded.entities.filter(e => !removed.has(e.entity_number)), { ...inputs, answers: { ...answers, ...inputs.answers } }, data, {
+        target,
+        beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
+        drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
+    });
+    return {
+        ...cut,
+        ...model,
+        selection: { units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes },
+        whole: { machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities },
+    };
 }
 
-function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData): ImportBuild {
+type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & { target: string };
+
+function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, cut?: Cut): ImportBuild {
     // (a) each step's data, built from the game data and typed as the step takes it
     const worldData: WorldData = worldDataOf(data);
     const geometryData: GeometryData = geometryDataOf(data);
@@ -260,6 +291,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const flows: BuildFlows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
+    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
@@ -275,7 +307,11 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const endsOf = new Map(geometry.ends.map((e) => [e.inserter, e]));
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
-    const places = placesOf(world, geometry, DRILL_TYPES);
+    const ownPlaces = placesOf(world, geometry, DRILL_TYPES);
+    const places = { ...ownPlaces, ...(cut !== undefined && {
+        beltPlaces: cut.beltPlaces,
+        drillPlaces: new Map([...ownPlaces.drillPlaces].map(([n, place]) => [n, cut.drillPlaces.get(n) ?? place])),
+    }) };
     const { drillPlaces, armLines, beltPlaces, lineOfPiece } = places;
 
     const questions: ImportQuestion[] = flows.questions.map((q) => ({
@@ -304,7 +340,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         questions.push({ key, kind: "lane-sharing", subject: { label: `Belt ${beltPlaces.get(first)}`, entity_number: first }, candidates: [...SHARING_ANSWERS] });
     }
     // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate
-    const throttleLanes = [...new Set(throttles.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2]);
+    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && (l.item === "" || l.item !== cut.target));
+    const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2]);
     const rateOf = new Map<string, number>();
     for (const [first, lane] of throttleLanes) {
         const key = `lane-export:${first}:${lane}`;
@@ -378,6 +415,11 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             const rate = line === null ? undefined : lines.map((l) => rateOf.get(`${l.first}:${line}`)).find((r) => r !== undefined);
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             if (rate !== undefined) out.consumption_per_second = rate;
+            const takes = line !== null && cutLanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
+            if (takes) {
+                const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
+                if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
+            }
             if (pickups.length > 0 && !asked) {
                 out.lane_end = { kind: line === null ? "unknown" : mergedOf(pickups.map((p) => p.lane_ends[line - 1].value), "unknown") };
             }
@@ -629,7 +671,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         }),
     ].sort((a, b) => SPEED_LISTS.indexOf(a.list) - SPEED_LISTS.indexOf(b.list) || a.id - b.id);
 
-    return {
+    const build: ImportBuild = {
         kind: "build",
         machines: listed.machines,
         drills: listed.drills?.configs ?? [],
@@ -646,5 +688,20 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         layout: { drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills, inserter_lines: numbered.inserter_lines, held_back },
         entities: importEntities,
         speeds: importSpeeds,
+        units: [],
+        parts: [],
+        selection: cut === undefined ? null : {
+            units: [], parts: [],
+            lanes: cutLanes.map(l => ({
+                ...l,
+                place: beltPlaces.get(l.line)!,
+                capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
+                ...(l.role === "takes" && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
+                target: l.role === "drops" && l.item !== "" && l.item === cut.target,
+            })),
+        },
+        whole: null,
     };
+    if (cut === undefined) Object.assign(build, partsOf(build, world, geometry, flows));
+    return build;
 }

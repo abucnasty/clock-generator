@@ -1,0 +1,136 @@
+/** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
+import type { FactorioData } from "../data/factorio-data-types";
+import type { BlueprintEntityRead } from "./blueprint-entities";
+import type { BuildFlows } from "./flows";
+import type { BuildGeometry } from "./geometry";
+import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
+import type { BuildWorld } from "./world";
+
+const sorted = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
+const members = (unit: ImportUnit) => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
+
+/** The whole paste's units, including arms and drills held back by an open belt question. */
+export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows): { units: ImportUnit[]; parts: ImportPart[] } {
+    const numberOf = new Map<string, number>(build.entities.flatMap(e => e.row ? [[`${e.row.list}:${e.row.id}`, e.entity_number] as const] : []));
+    for (const i of build.layout.inserter_lines) if (i.held_back) numberOf.set(`held:${i.id}`, i.entity_number);
+    for (const d of build.layout.drills) if (d.drill === null) numberOf.set(`held-drill:${d.place}`, d.entity_number);
+    type Node = { number: number; kind: "machines" | "drills" | "chests"; recipe?: string };
+    const nodes = new Map<string, Node>();
+    const add = (key: string, kind: Node["kind"], number: number | undefined, recipe?: string) => {
+        if (number !== undefined) nodes.set(key, { number, kind, recipe });
+    };
+    for (const m of build.machines) add(`machine:${m.id}`, "machines", numberOf.get(`machines:${m.id}`), m.recipe);
+    for (const c of build.chests) if (c.type !== "infinity-chest") add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
+    for (const d of build.drills) add(`drill:${d.id}`, "drills", numberOf.get(`drills:${d.id}`));
+    for (const d of build.layout.held_back.drills) add(`held-drill:${d.id}`, "drills", numberOf.get(`held-drill:${d.id}`));
+    // A buffer with no known item can have no config row yet. Physical ends still put it in its unit.
+    const nodeAt = new Map([...nodes].map(([key, node]) => [node.number, key]));
+    for (const entity of world.entities) {
+        if (nodeAt.has(entity.entity_number)) continue;
+        const kind = entity.prototype === "mining-drill" ? "drills" : ["container", "logistic-container", "linked-container"].includes(entity.prototype ?? "") ? "chests" : null;
+        if (kind !== null) {
+            const key = `entity:${entity.entity_number}`;
+            add(key, kind, entity.entity_number);
+            nodeAt.set(entity.entity_number, key);
+        }
+    }
+    const parent = new Map([...nodes.keys()].map(k => [k, k]));
+    const find = (key: string): string => {
+        const p = parent.get(key)!;
+        if (p === key) return key;
+        const root = find(p);
+        parent.set(key, root);
+        return root;
+    };
+    const join = (a: string, b: string) => { if (nodes.has(a) && nodes.has(b)) parent.set(find(a), find(b)); };
+    const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : nodeAt.get(i.source.entity_number), sink: i.sink === null ? undefined : nodeAt.get(i.sink.entity_number) }));
+    for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
+    for (const d of flows.drills) {
+        const from = nodeAt.get(d.entity_number);
+        const to = nodeAt.get(d.target.entity_number);
+        if (from !== undefined && to !== undefined) join(from, to);
+    }
+    const groups = new Map<string, string[]>();
+    for (const key of nodes.keys()) groups.set(find(key), [...(groups.get(find(key)) ?? []), key]);
+    const units = [...groups.values()].filter(keys => keys.some(k => nodes.get(k)!.kind === "machines")).map(keys => {
+        const mine = new Set(keys);
+        const ofKind = (kind: Node["kind"]) => sorted(keys.filter(k => nodes.get(k)!.kind === kind).map(k => nodes.get(k)!.number));
+        const machines = ofKind("machines");
+        const inserters = sorted(arms.filter(i => (i.source !== undefined && mine.has(i.source)) || (i.sink !== undefined && mine.has(i.sink))).map(i => i.number));
+        return { key: machines[0], part: machines[0], machines, drills: ofKind("drills"), chests: ofKind("chests"), inserters };
+    }).sort((a, b) => a.key - b.key);
+    const partParent = new Map(units.map(u => [u.key, u.key]));
+    const rootOf = (key: number): number => {
+        const p = partParent.get(key)!;
+        if (p === key) return key;
+        const root = rootOf(p);
+        partParent.set(key, root);
+        return root;
+    };
+    const first = new Map<string, number>();
+    const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
+    for (const unit of units) {
+        const drops = geometry.drops.filter(i => unit.inserters.includes(i.inserter)).flatMap(i => lineOf.has(i.piece) ? [lineOf.get(i.piece)!] : []);
+        const recipes = [...new Set(build.machines.filter(m => unit.machines.includes(numberOf.get(`machines:${m.id}`)!)).map(m => m.recipe))].sort();
+        const keys = drops.length > 0 ? sorted(drops).map(n => `belt:${n}`) : [`recipes:${JSON.stringify(recipes)}`];
+        for (const key of keys) {
+            const previous = first.get(key);
+            if (previous === undefined) first.set(key, unit.key);
+            else partParent.set(rootOf(unit.key), rootOf(previous));
+        }
+    }
+    const partGroups = new Map<number, ImportUnit[]>();
+    for (const unit of units) partGroups.set(rootOf(unit.key), [...(partGroups.get(rootOf(unit.key)) ?? []), unit]);
+    const parts = [...partGroups.values()].map(group => {
+        const keys = sorted(group.map(u => u.key));
+        for (const unit of group) unit.part = keys[0];
+        return { key: keys[0], units: keys };
+    }).sort((a, b) => a.key - b.key);
+    return parts.length < 2 ? { units: [], parts: [] } : { units, parts };
+}
+
+/** A request is a set of whole units. Unknowns and entities outside units have no effect. */
+export function selectedUnits(units: readonly ImportUnit[], request: readonly number[] = []): ImportUnit[] {
+    const wanted = new Set(request);
+    const kept = units.filter(u => members(u).some(n => wanted.has(n)));
+    return kept.length === units.length ? [] : kept;
+}
+
+/** Entities outside every unit stay in every cut, including every beacon and machine-free group. */
+export function removedEntities(units: readonly ImportUnit[], kept: readonly ImportUnit[]): Set<number> {
+    const keys = new Set(kept.map(u => u.key));
+    return new Set(units.filter(u => !keys.has(u.key)).flatMap(members));
+}
+
+export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; item: string };
+
+/** Per physical transport lane, a kept dropper and taker close the lane; no outside actors are invented. */
+export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData): CutLaneRole[] {
+    const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
+    const itemOf = (line: number, lane: number) => {
+        const flow = flows.lanes.find(l => l.line === line && l.lane === lane);
+        return flow !== undefined && !flow.waiting && flow.items.length === 1 ? flow.items[0] : "";
+    };
+    const roles = new Map<string, { line: number; lane: 1 | 2; takes: boolean; drops: boolean }>();
+    const mark = (line: number | undefined, lane: number | null, role: "takes" | "drops") => {
+        if (line === undefined || (lane !== 1 && lane !== 2)) return;
+        const key = `${line}:${lane}`;
+        const row = roles.get(key) ?? { line, lane, takes: false, drops: false };
+        row[role] = true;
+        roles.set(key, row);
+    };
+    for (const drop of geometry.drops) mark(lineOf.get(drop.piece), drop.line.value, "drops");
+    for (const pickup of geometry.pickups) {
+        const line = lineOf.get(pickup.piece);
+        if (line === undefined) continue;
+        const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;
+        const recipe = end?.target === "machine" ? (flows.machines.find(m => m.entity_number === end.entity_number)?.recipe ?? entities.find(e => e.entity_number === end.entity_number)?.recipe) : undefined;
+        const ingredients = new Set((recipe ? data.recipe[recipe]?.ingredients : [])?.map(i => i.name) ?? []);
+        let lanes = ([1, 2] as const).filter(lane => ingredients.has(itemOf(line, lane)));
+        if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
+        if (lanes.length === 0) lanes = [pickup.near_lane.value ?? 1];
+        for (const lane of lanes) mark(line, lane, "takes");
+    }
+    return [...roles.values()].filter(r => r.takes !== r.drops).map(r => ({ line: r.line, lane: r.lane, role: r.takes ? "takes" as const : "drops" as const, item: itemOf(r.line, r.lane) }))
+        .sort((a, b) => a.line - b.line || a.lane - b.lane);
+}
