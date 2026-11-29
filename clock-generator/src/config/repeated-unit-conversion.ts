@@ -3,7 +3,7 @@ import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
-import { fraction } from '../data-types/fraction';
+import { fraction, gcdNumberSigned } from '../data-types/fraction';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
@@ -313,7 +313,6 @@ function equalWitness(a: unknown, b: unknown): boolean {
     return keys.length === other.length && keys.every(key => own(b, key)
         && equalWitness((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
-const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
 
 /**
  * Where the next copy stands from the one before it: the same step from every member of a copy to its counterpart in the
@@ -388,7 +387,7 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
             next.set(signature, [...(next.get(signature) ?? []), unit]);
         });
     }
-    const multiplicity = [...next.values()].reduce((value, group) => gcd(value, group.length), 0);
+    const multiplicity = [...next.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
     return multiplicity > 1 ? { groups: next, multiplicity } : null;
 }
 
@@ -406,7 +405,7 @@ function groupedUnits(config: Config, analysis: Analysis): Map<string, Witnessed
     }
     return groups;
 }
-const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcd(value, group.length), 0);
+const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
 
 /** Numbers in a sentence, runs of three or more as "a to b": [1, 2, 4, 5, 6] is "1, 2 and 4 to 6" */
 function listed(numbers: readonly number[]): string {

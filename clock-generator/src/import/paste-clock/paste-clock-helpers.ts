@@ -4,6 +4,7 @@
  * the test files read the blueprint, the answering file, the sample and the record, and pass them in.
  */
 import type { FactorioData } from "../../data/factorio-data-types";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import type { SetpointRate } from "../../config/setpoint-rate";
 import { withConfigFormat } from "../../config/format";
 import { parseConfig } from "../../config/loader";
@@ -148,8 +149,6 @@ export type SampleSetpoint = { item: string; counts?: "made" | "destroyed"; copi
 
 export type PasteSetpoint = { item: string; counts?: "made" | "destroyed"; copies: number; items_per_second: SetpointRate; copy_offset?: Point };
 
-const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-
 /** A positive number of at most 6 decimals as a numerator and a denominator */
 function fractionOf(value: number): [number, number] {
     for (let digits = 0; digits <= 6; digits += 1) {
@@ -179,7 +178,7 @@ export function pasteSetpointOf(sample: SampleSetpoint, units: number): PasteSet
     const copies = fractionOf(sample.copies);
     let numerator = rate[0] * units * copies[1];
     let denominator = rate[1] * copies[0];
-    const divisor = gcd(numerator, denominator);
+    const divisor = gcdNumberSigned(numerator, denominator);
     numerator /= divisor;
     denominator /= divisor;
     return { item: sample.item, ...counts, copies: 1, items_per_second: denominator === 1 ? numerator : { numerator, denominator } };

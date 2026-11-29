@@ -3,6 +3,7 @@ import { CopiesUnit } from './errors';
 import { assertInsertersInScope } from './inserter-scope';
 import { machineRuleOf } from './machine-prototype';
 import { unitsMakeTheirShare } from './speed-as-capacity';
+import { gcdNumberSigned } from '../data-types/fraction';
 
 // ============================================================================
 // Units of a build
@@ -202,10 +203,6 @@ function signatureOf(component: UnitNode[], edges: UnitEdge[], nodes: Map<string
         .join('\n');
 }
 
-function greatestCommonDivisor(a: number, b: number): number {
-    return b === 0 ? a : greatestCommonDivisor(b, a % b);
-}
-
 /** How units are compared: with speed, a machine's or drill's speed is part of the signature; as capacity (the default), units that
  * match only without their speeds are copies where each makes its share (speed-as-capacity.ts), once the signatures with speed find none */
 export type UnitSpeed = 'with-speed' | 'as-capacity';
@@ -234,7 +231,7 @@ export function findRepeatedUnits(config: Config, speed: UnitSpeed = 'as-capacit
         units.forEach((unit, index) => out.set(key(unit, index), [...(out.get(key(unit, index)) ?? []), unit]));
         return out;
     };
-    const gcdOf = (groups: Map<string, BuildUnit[]>) => [...groups.values()].reduce((g, group) => greatestCommonDivisor(g, group.length), 0) || 1;
+    const gcdOf = (groups: Map<string, BuildUnit[]>) => [...groups.values()].reduce((g, group) => gcdNumberSigned(g, group.length), 0) || 1;
     let bySignature = groupsOf(unit => unit.signature);
     let gcd = gcdOf(bySignature);
     if (gcd <= 1 && speed === 'as-capacity' && units.length > 1) {

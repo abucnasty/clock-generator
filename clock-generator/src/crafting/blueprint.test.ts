@@ -133,6 +133,24 @@ describe("combinator descriptions of the rocket fuel biochambers", async () => {
 });
 
 describe("mergedClockTicks", () => {
+    it("keeps signed and zero seeds, including an empty fold", () => {
+        expect(mergedClockTicks(-6, [4])).toBe(12);
+        expect(mergedClockTicks(-6, [])).toBe(-6);
+        expect(mergedClockTicks(0, [])).toBe(0);
+        expect(mergedClockTicks(0, [4])).toBe(0);
+        expect(Object.is(mergedClockTicks(-0, []), -0)).toBe(true);
+        expect(Object.is(mergedClockTicks(-0, [4]), -0)).toBe(true);
+    });
+
+    it("refuses invalid windows and fuel periods", () => {
+        for (const window of [NaN, Infinity, -Infinity, 1.5]) {
+            expect(mergedClockTicks(window, [])).toBeNull();
+        }
+        for (const fuel of [0, -1, 1.5, NaN, Infinity]) {
+            expect(mergedClockTicks(6, [fuel])).toBeNull();
+        }
+    });
+
     it("is the fewest ticks that hold a whole number of periods and of every fuel clock", () => {
         expect(mergedClockTicks(128, [95, 138])).toBe(839040);
         expect(mergedClockTicks(64, [96])).toBe(192);

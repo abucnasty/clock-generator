@@ -3,7 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { BuildFlows, FlowsData, FlowsInputs, flowsOf } from "./flows";
+import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, flowsOf } from "./flows";
 import { GeometryData, GeometryRow, geometryOf } from "./geometry";
 import { BuildWorld, PrototypeRow, WorldData, worldOf } from "./world";
 
@@ -84,6 +84,61 @@ function flowsFor(entities: BlueprintEntityRead[], inputs: FlowsInputs = { answe
     const world = worldOf(entities, WORLD_DATA);
     return flowsOf(world, geometryOf(world, entities, GEOMETRY_DATA), entities, inputs, DATA);
 }
+
+describe("prototype drop vector targets", () => {
+    function dropsFor(vector: FlowsVector | undefined, direction = 0, mirror = false, integerOrigin = false) {
+        const tiles = [[1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [1, -1], [0, 1], [0, 0]];
+        const entities: BlueprintEntityRead[] = [
+            { entity_number: 1, name: "drill", position: integerOrigin ? { x: 0, y: 0 } : { x: 0.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
+            { entity_number: 2, name: "recycler", position: integerOrigin ? { x: 10, y: 0 } : { x: 10.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
+            ...[0, 10].flatMap((shift, group) => tiles.map(([x, y], index) => ({ entity_number: 100 + group * 10 + index, name: "sink", position: { x: shift + x + 0.5, y: y + 0.5 }, direction: 0, mirror: false, quality: "normal", requests: [], filters: [], use_filters: false }))),
+        ];
+        // Drop targets can share the source's tile; sources have no footprint in this synthetic world.
+        const rows: GeometryData & WorldData = { drill: { type: "mining-drill" }, recycler: { type: "furnace" }, sink: { type: "container", tile_width: 1, tile_height: 1 } };
+        const world = worldOf(entities, rows);
+        const data: FlowsData = {
+            entity_types: { drill: "mining-drill", recycler: "furnace", sink: "container" },
+            mining_drills: vector === undefined ? {} : { drill: { resource_categories: ["basic-solid"], vector_to_place_result: vector } },
+            resources: { ore: { minable: { result: "ore" } } }, recipes: {}, items: ["ore"],
+            crafting_machines: { recycler: { type: "furnace", crafting_categories: ["recycling"], ...(vector === undefined ? {} : { vector_to_place_result: vector }) } },
+        };
+        return flowsOf(world, geometryOf(world, entities, rows), entities, { answers: {} }, data);
+    }
+
+    for (const [direction, plain, mirrored] of [[0, 100, 104], [4, 101, 105], [8, 102, 101], [12, 103, 106]]) {
+        for (const mirror of [false, true]) {
+            it(`chooses distinct tuple and object drop targets at ${direction}, mirror ${mirror}`, () => {
+                const flows = dropsFor([1.25, -0.5], direction, mirror);
+                expect(dropsFor({ x: 1.25, y: -0.5 }, direction, mirror)).toEqual(flows);
+                const target = mirror ? mirrored : plain;
+                expect(flows.left_out_drills).toEqual([]);
+                expect(flows.drills.map((drill) => drill.target)).toEqual([{ kind: "chest", entity_number: target }]);
+                expect(flows.recyclers).toEqual([{ entity_number: 2, mirrored: mirror, target: { kind: "chest", entity_number: target + 10 }, reason: null }]);
+            });
+        }
+    }
+
+    it.each([[NaN, 0], [0, Infinity], { x: -Infinity, y: 0 }, { x: 0, y: NaN }] as FlowsVector[])("keeps nonfinite vectors out of target lookup: %j", (vector) => {
+        const flows = dropsFor(vector);
+        expect(flows.drills).toEqual([]);
+        expect(flows.left_out_drills).toEqual([{ entity_number: 1, name: "drill", reason: "no-target" }]);
+        expect(flows.recyclers).toEqual([{ entity_number: 2, mirrored: false, target: null, reason: "no-data" }]);
+    });
+
+    it("retains absent drill data and an absent recycler vector", () => {
+        const flows = dropsFor(undefined);
+        expect(flows.drills).toEqual([]);
+        expect(flows.left_out_drills).toEqual([{ entity_number: 1, name: "drill", reason: "no-data" }]);
+        expect(flows.recyclers).toEqual([]);
+    });
+
+    it("looks up the preceding tile without snapping an offset just below its edge", () => {
+        const flows = dropsFor([1 - 1 / 1024, 0], 0, false, true);
+        expect(flows.left_out_drills).toEqual([]);
+        expect(flows.drills.map((drill) => drill.target)).toEqual([{ kind: "chest", entity_number: 107 }]);
+        expect(flows.recyclers[0].target).toEqual({ kind: "chest", entity_number: 117 });
+    });
+});
 
 /** The entities with every infinity chest's filters taken out, as a build cut out of a factory and fed from outside */
 const withoutFeeds = (entities: BlueprintEntityRead[]): BlueprintEntityRead[] =>

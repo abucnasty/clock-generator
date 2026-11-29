@@ -1,4 +1,5 @@
 import type { Ratio } from "../../entities/traits/ratio";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import { subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import type { EnableControlOverrideConfig } from "../../config/schema";
 import { controlRepeatOf, ControlRepeat, EnableControl } from "../../simulation/controls/enable-control";
@@ -41,10 +42,6 @@ function wholeTicksOf(window_cycle_ticks: number, exact?: Ratio): number | null 
     return subtickClockForWindowCycle(window_cycle_ticks, exact)?.window_cycle_ticks ?? null;
 }
 
-function gcd(a: number, b: number): number {
-    return b === 0 ? a : gcd(b, a % b);
-}
-
 /**
  * Whether the warm-up of a run on these controls can stop on a repeated state, and on what boundaries (see `WarmUpRepeat`).
  * The bin is the whole-tick repeat of the window cycle merged with that of every clock inside the controls and the
@@ -57,7 +54,7 @@ export function warmUpRepeatOf(window_cycle_ticks: number, controls: readonly In
     }
     let keyed_from_ticks = 0;
     const merge = (whole: number): boolean => {
-        bin = bin! / gcd(bin!, whole) * whole;
+        bin = bin! / gcdNumberSigned(bin!, whole) * whole;
         return bin <= warm_up_ticks;
     };
     for (const { control } of controls) {
