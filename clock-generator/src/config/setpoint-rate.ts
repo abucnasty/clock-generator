@@ -1,21 +1,16 @@
 import { AssertionError } from "../common/assert";
 import { TICKS_PER_SECOND } from "../data-types/constants";
-import Fraction, { fraction } from "../data-types/fraction";
+import Fraction, { fraction, gcdBigSigned } from "../data-types/fraction";
 import { decimalOf, fractionOf, ratioOf, type Ratio } from "../entities/traits/ratio";
 
 export type SetpointRate = number | Ratio;
-
-function gcd(a: bigint, b: bigint): bigint {
-    while (b !== 0n) [a, b] = [b, a % b];
-    return a;
-}
 
 export function isRatePair(value: unknown): value is Ratio {
     if (typeof value !== "object" || value === null || Object.keys(value).length !== 2
         || !Object.prototype.hasOwnProperty.call(value, "numerator") || !Object.prototype.hasOwnProperty.call(value, "denominator")) return false;
     const { numerator, denominator } = value as Ratio;
     return Number.isSafeInteger(numerator) && numerator > 0 && Number.isSafeInteger(denominator) && denominator > 0
-        && gcd(BigInt(numerator), BigInt(denominator)) === 1n;
+        && gcdBigSigned(BigInt(numerator), BigInt(denominator)) === 1n;
 }
 
 export function isPositiveRate(value: unknown): value is SetpointRate {
@@ -42,7 +37,7 @@ export function canonicalRate<T>(config: T): T {
 export const RATE_PRECISION_ERROR = "This rate exceeds the supported precision. Change the rate or Copies.";
 
 function reduce(n: bigint, d: bigint) {
-    const factor = gcd(n, d);
+    const factor = gcdBigSigned(n, d);
     return { n: n / factor, d: d / factor };
 }
 
@@ -90,7 +85,7 @@ export function exactCycleLcm(a: number, b: number, rate: Ratio): number {
     const message = `The cycle multiplier at ${rateText(rate)} items/s exceeds exact precision.`;
     if (![a, b].every(value => Number.isSafeInteger(value) && value > 0)) throw new AssertionError(message);
     const x = BigInt(a), y = BigInt(b);
-    return checked(x / gcd(x, y) * y, 1n, message).getNumerator;
+    return checked(x / gcdBigSigned(x, y) * y, 1n, message).getNumerator;
 }
 
 /** Compare to the sum of per-copy capacities without narrowing the sum. */

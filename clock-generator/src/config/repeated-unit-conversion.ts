@@ -3,7 +3,7 @@ import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
-import { fraction } from '../data-types/fraction';
+import { fraction, gcdNumberSigned } from '../data-types/fraction';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
@@ -266,7 +266,6 @@ function equalWitness(a: unknown, b: unknown): boolean {
     return keys.length === other.length && keys.every(key => own(b, key)
         && equalWitness((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
-const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
 
 /**
  * Where the next copy stands from the one before it: the same step from every member of a copy to its counterpart in the
@@ -341,7 +340,7 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
             next.set(signature, [...(next.get(signature) ?? []), unit]);
         });
     }
-    const multiplicity = [...next.values()].reduce((value, group) => gcd(value, group.length), 0);
+    const multiplicity = [...next.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
     return multiplicity > 1 ? { groups: next, multiplicity } : null;
 }
 
@@ -360,7 +359,7 @@ export function planRepeatedUnitConversion(given: Config): RepeatedUnitConversio
             group.push({ component, witness: proof, places });
             groups.set(signature, group);
         }
-        let multiplicity = [...groups.values()].reduce((value, group) => gcd(value, group.length), 0);
+        let multiplicity = [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
         // where the witnesses give no copies, they are compared without machine and drill speeds: units that match then are copies
         // where each makes its share (speed-as-capacity.ts), and the one of least capacity is kept
         let by_capacity = false;
