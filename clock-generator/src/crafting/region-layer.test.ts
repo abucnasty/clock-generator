@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { withBuildFeeders } from "./copies-verdict";
-import type { Config } from "../config/schema";
+import { ConfigSchema, type Config } from "../config/schema";
 import type { SerializableClockWindows } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run";
@@ -78,12 +78,41 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
         const build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
         const orbit = firstOrbitOf(buildRegionsOf(build));
         expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);
-        const cut = cutRegionConfig(build, orbit!, 0);
-        expect(cut.kind).toBe("cut");
-        if (cut.kind !== "cut") return;
-        const lanes = cut.config.belts.find(it => it.id === 2)!.lanes as { consumption_per_second?: number }[];
-        expect(lanes.map(it => it.consumption_per_second)).toEqual([20, 20]);
-        expect(() => assertFeasible(cut.config)).not.toThrow();
+        for (const k of [0, 1]) {
+            const cut = cutRegionConfig(build, orbit!, k);
+            expect(cut.kind).toBe("cut");
+            if (cut.kind !== "cut") continue;
+            const lanes = cut.config.belts.find(it => it.id === 2)!.lanes as { consumption_per_second?: number }[];
+            expect(lanes.map(it => it.consumption_per_second)).toEqual([20, 20]);
+            expect(() => assertFeasible(cut.config)).not.toThrow();
+        }
+    });
+
+    it("refuses an infeasible export share even when each group has the same number of arms on each belt", async () => {
+        const build = structuredClone(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
+        const high = build.belts.find(belt => belt.id === 2)!;
+        const low = structuredClone(high);
+        low.id = 6;
+        for (const lane of high.lanes) if ("consumption_per_second" in lane) lane.consumption_per_second = 36;
+        for (const lane of low.lanes) if ("consumption_per_second" in lane) lane.consumption_per_second = 1;
+        build.belts.push(low);
+        for (const id of [16, 17]) {
+            const arm = build.inserters.find(arm => arm.id === id)!;
+            const second = structuredClone(arm);
+            second.id = id + 9;
+            second.sink.id = 6;
+            second.position!.y += 1;
+            if (id === 16) arm.stack_size = 4;
+            else second.stack_size = 4;
+            build.inserters.push(second);
+        }
+        const config = ConfigSchema.parse(build);
+        expect(() => assertFeasible(config)).not.toThrow();
+        const orbit = firstOrbitOf(buildRegionsOf(config))!;
+        expect(orbit.shared_lanes).toEqual(["belt:2/lane:1", "belt:6/lane:1"]);
+        // Each region has one 4-item hand and one 16-item hand, with opposite destinations. Half of belt 2's
+        // 72/s export is more than inserter 16's 30/s capacity, though the whole build can supply both exports.
+        expect(cutRegionConfig(config, orbit, 0)).toMatchObject({ kind: "not_cut", reason: "infeasible" });
     });
 });
 

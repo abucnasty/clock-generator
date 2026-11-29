@@ -13,12 +13,14 @@
  * the groups, an arm lies in no group and is not the anchor's, a kept arm or drill has an end outside what is kept, the config
  * names output inserters by their number among all copies (`output_belt`), or the groups drop an item onto a shared belt that
  * exports it together with an arm outside them or with unequal numbers of arms (`shared_export`): their share is not known.
+ * A cut that shares out an export is also refused where the feasibility pass cannot carry its share (`infeasible`).
  */
 import type { Config } from "../../config";
-import { graphOf } from "../feasibility/assert-feasible";
+import { FeasibilityError } from "../../config/errors";
+import { assertFeasible, graphOf } from "../feasibility/assert-feasible";
 import type { RegionOrbit } from "./regions";
 
-export type RegionCutRefusal = "output_belt" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export";
+export type RegionCutRefusal = "output_belt" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export" | "infeasible";
 
 export type RegionCut =
     | {
@@ -142,5 +144,15 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
         ...(config.drills !== undefined && { drills: { ...config.drills, configs: drills } }),
         setpoint: { ...config.setpoint, items_per_second: rateOver(config.setpoint.items_per_second, orbit.regions.length) },
     };
+    // Equal arm counts do not imply equal capacity on each belt: matching hands may drop onto different shared belts.
+    // This is an optional planning input, so an infeasible share leaves the whole build's candidates in place.
+    if (shared_exports.size > 0) {
+        try {
+            assertFeasible(cut);
+        } catch (error) {
+            if (error instanceof FeasibilityError) return refuse("infeasible", error.message);
+            throw error;
+        }
+    }
     return { kind: "cut", config: cut, region: orbit.regions[k].key, kept_inserters: keys.filter(key => kept.has(key)), dropped_anchor_arms: dropped };
 }
