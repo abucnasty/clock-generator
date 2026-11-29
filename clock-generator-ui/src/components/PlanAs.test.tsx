@@ -2,12 +2,15 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import { applyResearch, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
 import { useState } from 'react';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import type { CheckedRepeatedUnitConversion } from '../worker/types';
 import { PlanAs } from './PlanAs';
-import { usePlanAs } from './planAsState';
+import { planUnitOutline, usePlanAs } from './planAsState';
+import { researchForPlan } from '../utils/importReduction';
+import { configToFormData } from '../utils/configForm/configMapping';
+import { LayoutView } from './LayoutView';
 import { ImportSimplification } from './ImportSimplification';
 
 const ask = vi.hoisted(() => vi.fn());
@@ -50,6 +53,72 @@ it('offers only worker-approved splits and explains a divisor refused by Check',
     expect(screen.getByText('4 copies: Unit 1 cannot reach the selected target.')).toBeDefined();
     await userEvent.setup().click(screen.getByRole('radio', { name: '2 units × 2 copies: 2 machines' }));
     expect(onSelect).toHaveBeenCalledWith(half);
+});
+
+it('counts the two kept units framed by a composite plan instead of dividing its multiplicity', () => {
+    const config = structuredClone(source);
+    config.machines.forEach((machine, index) => { machine.crafting_speed = index < 2 ? 1 : 2; machine.position = { x: index * 8, y: 0 }; });
+    const plan = planRepeatedUnitConversion(config);
+    if (plan.kind !== 'available') throw new Error(plan.reason.message);
+    const validation = validateConfig(plan.candidate);
+    expect(plan.multiplicity).toBe(2);
+    const checked: CheckedRepeatedUnitConversion = { kind: 'available', plan, validation, splits: [{ kind: 'available', split: 2, plan, validation }] };
+    const form = configToFormData(config);
+    const { container } = render(<><PlanAs config={config} selected={plan} onSelect={() => {}} checked={checked} />
+        <LayoutView {...form} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} unitOutline={planUnitOutline(checked, plan)} /></>);
+    expect.soft(screen.getByRole('radio', { name: '2 units × 2 copies: 2 machines' })).toBeDefined();
+    expect(container.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(2);
+});
+
+it('labels an individual refusal with the final attempted copies when the source already has copies', () => {
+    const config = { ...source, setpoint: { ...source.setpoint, copies: 2 } };
+    const plan = planRepeatedUnitConversion(config);
+    if (plan.kind !== 'available') throw new Error(plan.reason.message);
+    const validation = validateConfig(plan.candidate);
+    render(<PlanAs config={config} selected={null} onSelect={() => {}} checked={{ kind: 'available', plan, validation, splits: [
+        { kind: 'available', split: 4, plan, validation },
+        { kind: 'unavailable', split: 2, stage: 'check', reason: { code: 'candidate-check-failed', message: 'Unit 2 cannot reach the selected target.' } },
+    ] }} />);
+    expect(screen.getByText('4 copies: Unit 2 cannot reach the selected target.')).toBeDefined();
+});
+
+it('preserves distinct research values through real contiguous composite maps and a later profile', () => {
+    const config: Config = {
+        setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 },
+        machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', crafting_speed: i < 4 ? 1 : 2, productivity: 0, prototype: 'stone-furnace', fuel: 'coal' })),
+        chests: [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'buffer-chest' as const, storage_size: 2, item_filter: 'iron-plate' })),
+            { id: 7, type: 'infinity-chest', item_filter: [{ item_name: 'coal', request_count: 50 }] }],
+        drills: { configs: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: 'electric-mining-drill' as const, mined_item_name: 'iron-ore',
+            speed_bonus: 0, productivity: 40, target: { type: 'machine' as const, id: i + 1 } })) },
+        belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] }],
+        inserters: Array.from({ length: 6 }, (_, i) => [
+            { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: ['coal'] },
+            { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: ['iron-plate'] },
+            { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: ['iron-plate'] },
+        ]).flat(), overrides: { ignored_lcm_ingredients: ['coal'], kick_start_items: 0 },
+    };
+    const plan = planRepeatedUnitConversion(config);
+    if (plan.kind !== 'available') throw new Error(plan.reason.message);
+    const bonuses = { mining_drill_productivity_bonus: 20, inserter_stack_size_bonus: 2, bulk_inserter_capacity_bonus: 3,
+        belt_stack_size_bonus: 1, recipes: { 'iron-plate': { productivity_bonus: 15 } } };
+    const baseRows = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', productivity: (i + 1) * 10 }));
+    const block: ResearchBlock = { profile: 'Original', template: null, bonuses, base: {
+        machines: baseRows, drills: baseRows.map(({ id, productivity }) => ({ id, productivity })),
+        // Silo bases use the retained chest namespace even when this fixture's chests are buffers.
+        silos: baseRows, inserters: config.inserters.map(row => ({ id: row.id!, stack_size: row.id! })), belts: [{ id: 1 }],
+    } };
+    const mapped = researchForPlan(block, plan);
+    expect(mapped.base.machines).toEqual([{ id: 1, recipe: 'iron-plate', productivity: 10 }, { id: 2, recipe: 'iron-plate', productivity: 20 }, { id: 3, recipe: 'iron-plate', productivity: 50 }]);
+    expect(mapped.base.drills.map(row => [row.id, row.productivity])).toEqual([[1, 10], [2, 20], [3, 50]]);
+    expect(mapped.base.silos).toEqual(mapped.base.machines);
+    expect(mapped.base.inserters.map(row => [row.id, row.stack_size])).toEqual([[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 13], [8, 14], [9, 15]]);
+    expect(mapped.base.belts).toEqual([{ id: 1 }]);
+    const later = applyResearch(plan.candidate, mapped.base, { profile: 'Later', template: null, bonuses }, JSON.parse(factorioData));
+    expect(later.build.machines.map(row => row.productivity)).toEqual([25, 35, 65]);
+    expect(later.build.drills!.configs.map(row => row.productivity)).toEqual([30, 40, 70]);
+    expect(later.build.inserters.map(row => row.stack_size)).toEqual([1, 2, 3, 4, 5, 6, 13, 14, 15]);
+    expect(later.build.belts[0].lanes[0].stack_size).toBe(2);
+    expect(block.base.machines).toHaveLength(6);
 });
 
 it('shows a named refusal even with gcd one, as its own sentence', () => {

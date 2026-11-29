@@ -184,6 +184,19 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         ] } });
     });
 
+    it('keeps two complete units in a composite proof of multiplicity two', async () => {
+        const composite = { ...source, setpoint: { ...source.setpoint, items_per_second: 1, copies: 2 },
+            machines: source.machines.slice(0, 4).map((machine, index) => ({ ...machine, crafting_speed: index < 2 ? 1 : 2 })),
+            inserters: source.inserters.slice(0, 8) };
+        const checked = await ask({ kind: 'repeated-unit-conversion', config: composite });
+        expect(checked.kind).toBe('available');
+        if (checked.kind !== 'available') return;
+        expect(checked.plan.multiplicity).toBe(2);
+        expect(checked.plan.copies).toBe(4);
+        expect(checked.plan.units.filter(unit => unit.kept).map(unit => unit.machines)).toEqual([[1], [3]]);
+        expect(checked.plan.candidate.machines.map(machine => machine.crafting_speed)).toEqual([1, 2]);
+    });
+
     it('passes the proof unit number and belt ids to a paste refusal, even without a repeated-group gcd', async () => {
         const near = structuredClone(source);
         near.belts[0].lanes.push({ ...near.belts[0].lanes[0] });

@@ -5,6 +5,8 @@ import type { PastedEntities } from '../worker/types';
 
 export type PasteCategory = 'machines' | 'drills' | 'inserters' | 'belts' | 'chests';
 export interface ImportSelections extends Record<PasteCategory, boolean> { target: boolean }
+/** An explicit split supplies complete lists, including an empty list that replaces a selected category. */
+type PastePolicy = 'selected-parts' | 'complete-candidate';
 export interface PasteReferenceWarning {
     ownerType: 'inserter' | 'drill';
     ownerId: number;
@@ -16,13 +18,13 @@ export interface PasteReferenceWarning {
 }
 const categories: PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
 const endpointCategory = { machine: 'machines', belt: 'belts', chest: 'chests' } as const;
-const replacesCategory = (incoming: PastedEntities, selections: ImportSelections, category: PasteCategory) =>
-    selections[category] && incoming[category].length > 0;
+const replacesCategory = (incoming: PastedEntities, selections: ImportSelections, category: PasteCategory, policy: PastePolicy) =>
+    selections[category] && (incoming[category].length > 0 || policy === 'complete-candidate');
 
-/** Mirrors Apply's selected-and-nonempty replacement rule without changing either input. */
-export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections) {
+/** Mirrors Apply's replacement policy without changing either input; ordinary pastes retain empty categories. */
+export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections, policy: PastePolicy = 'selected-parts') {
     const existing = { ...current, drills: current.drills?.configs ?? [] };
-    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category);
+    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category, policy);
     const counts = categories.map(category => ({
         category,
         current: existing[category].length,
@@ -98,8 +100,8 @@ function withCopyOffset<Setpoint extends { copy_offset?: { x: number; y: number 
  * blueprint also writes its research block and the step between copies, and marks its machines as the blueprint's.
  */
 export function applyPaste(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections,
-    target?: TargetValues, blueprint?: BlueprintPaste): ConfigFormData {
-    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category);
+    target?: TargetValues, blueprint?: BlueprintPaste, policy: PastePolicy = 'selected-parts'): ConfigFormData {
+    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category, policy);
     const withUuid = <T,>(row: T) => ({ ...row, _uuid: crypto.randomUUID() });
     const setpoint = selections.target && target ? target : current.setpoint;
     const research = blueprint ? researchOfPaste(blueprint.research, incoming, replacing) : null;

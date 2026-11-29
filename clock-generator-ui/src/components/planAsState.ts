@@ -9,6 +9,7 @@ import type { UnitOutline } from '../utils/layoutRegions';
 export function usePlanAs(config: Config | null): CheckedRepeatedUnitConversion | null {
     const key = config ? JSON.stringify(canonicalRate(config)) : null;
     const [result, setResult] = useState<{ key: string; answer: CheckedRepeatedUnitConversion | null } | null>(null);
+    if (key === null && result !== null) setResult(null);
     useEffect(() => {
         if (!key) return;
         let current = true;

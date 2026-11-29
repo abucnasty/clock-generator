@@ -1,4 +1,4 @@
-import { canonicalRate, configFormatProblem, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, rateText, withConfigFormat } from 'clock-generator/light';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -44,7 +44,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { ImportSimplification } from './ImportSimplification';
 import { PlanAs } from './PlanAs';
 import { planUnitOutline, usePlanAs } from './planAsState';
-import { importReduction, type ImportReduction } from '../utils/importReduction';
+import { importReduction, researchForPlan, type ImportReduction } from '../utils/importReduction';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
@@ -263,6 +263,15 @@ export function ConfigImportExport({
     const selectedPlan = planned?.source === pendingImport && simplificationConfig && planAs?.kind === 'available'
         && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
         && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
+    const candidate = selectedPlan?.candidate;
+    const selectedIncoming = candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
+        belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+        fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
+    const selectedSelections = candidate ? { ...importSelections, target: true } : importSelections;
+    const selectedPreview = selectedIncoming ? pastePreview(currentForm, selectedIncoming, selectedSelections, candidate ? 'complete-candidate' : 'selected-parts') : null;
+    const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
+    const selectedInserters = candidate?.inserters ?? prospectiveInserters;
+    const selectedMachines = candidate?.machines ?? prospectiveMachines;
     const unitOutline = planUnitOutline(planAs, selectedPlan);
     const forceFullImport = !pendingImport?.blueprint && simplificationConfig !== null && pendingImport?.repeatedSourceKey === JSON.stringify(canonicalRate(simplificationConfig));
 
@@ -281,6 +290,7 @@ export function ConfigImportExport({
         pasteRequestRef.current++;
         pasteBusyRef.current = false;
         setPendingImport(null);
+        setPlanned(null);
         setBlueprintAskOut(false);
         setPasteDialog(null);
         setAcknowledged(null);
@@ -616,7 +626,8 @@ export function ConfigImportExport({
             belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
             fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
         const selections = candidate ? { ...importSelections, target: true } : importSelections;
-        const currentPreview = pastePreview(currentForm, incoming, selections);
+        const policy = candidate ? 'complete-candidate' : 'selected-parts';
+        const currentPreview = pastePreview(currentForm, incoming, selections, policy);
         const hasWork = (selections.target && incoming.fill !== null) || currentPreview.counts.some(row => row.replacing);
         if (!hasWork || currentPreview.geometryProblem || (currentPreview.crossings.length > 0 && !acknowledgedCurrent)) return;
 
@@ -627,7 +638,8 @@ export function ConfigImportExport({
         const blueprint = pendingImport.blueprint;
         if (blueprint && (blueprint.pasted.questions.length > 0 || blueprint.failed || blueprintAskOut)) return;
         const next = applyPaste(currentForm, incoming, selections, fill?.values,
-            blueprint ? { research: blueprint.pasted.research, copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined);
+            blueprint ? { research: selectedPlan ? researchForPlan(blueprint.pasted.research, selectedPlan) : blueprint.pasted.research,
+                copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined, policy);
 
         resetPasteFlow();
 
@@ -920,14 +932,19 @@ export function ConfigImportExport({
                 )}
                 {pendingImport && !pendingImport.reduction && (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                        <PickupGeometrySummary build={{ inserters: prospectiveInserters }} backedUp={null} />
+                        <PickupGeometrySummary build={{ inserters: selectedInserters }} backedUp={null} />
                         {preview?.geometryProblem && <Alert severity="error">{preview.geometryProblem}</Alert>}
                         {pendingImport.fill || pendingImport.blueprint ? (
                             <Box>
                                 {pendingImport.blueprint
-                                    ? <BlueprintSetpointRow setpoint={pendingImport.blueprint.setpoint} onSetpointChange={setpoint => changeBlueprint({ setpoint })} itemNames={itemNames}
-                                        checked={importSelections.target} onToggle={() => handleSelectionChange('target')}
-                                        describedBy={pendingImport.fill ? (maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
+                                    ? <BlueprintSetpointRow setpoint={displayedSetpoint!} onSetpointChange={setpoint => changeBlueprint({ setpoint: {
+                                        ...pendingImport.blueprint!.setpoint,
+                                        ...(setpoint.item !== displayedSetpoint!.item && { item: setpoint.item }),
+                                        ...(setpoint.items_per_second !== displayedSetpoint!.items_per_second && { items_per_second: setpoint.items_per_second }),
+                                        ...(setpoint.copies !== displayedSetpoint!.copies && { copies: setpoint.copies }),
+                                    } })} itemNames={itemNames}
+                                        checked={selectedSelections.target} locked={candidate !== undefined} onToggle={() => handleSelectionChange('target')}
+                                        describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
                                             <Checkbox
@@ -940,10 +957,12 @@ export function ConfigImportExport({
                                     />}
                                 {pendingImport.fill && <>
                                     <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-                                        {targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
-                                        {currentTarget.item !== '' && ` ${replacesTargetNote(currentTarget, recipeLabel)}`}
+                                        {candidate
+                                            ? `The chosen split imports ${candidate.setpoint.copies} copies at the same total output: ${rateText(candidate.setpoint.items_per_second)}/s ${nameInSentence(itemLabel(candidate.setpoint.item))}.`
+                                            : targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
+                                        {currentTarget.item !== '' && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(currentTarget, recipeLabel)}`}
                                     </Typography>
-                                    {maximumTargetNote(pendingImport.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                                    {!candidate && maximumTargetNote(pendingImport.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                                         {maximumTargetNote(pendingImport.fill.source)}
                                     </Typography>}
                                 </>}
@@ -958,18 +977,18 @@ export function ConfigImportExport({
                                 </Typography>
                             )
                         )}
-                        {preview?.counts.map(row => {
+                        {selectedPreview?.counts.map(row => {
                             const title = row.category[0].toUpperCase() + row.category.slice(1);
                             const counted = row.replacing
                                 ? `${row.current} in your build → ${row.incoming} after import.`
                                 : row.incoming === 0 ? row.current === 0 ? 'None in this export.' : `None in this export. Your ${row.current} stay unchanged.`
                                     : `Not selected. Keep the ${row.current} in your build.`;
                             // the chests are named by what they are: a car and an infinity chest are both "chests" here
-                            const consequence = row.category === 'chests' && row.incoming > 0 ? `${chestTypesText(pendingImport.chests)}. ${counted}` : counted;
+                            const consequence = row.category === 'chests' && row.incoming > 0 ? `${chestTypesText(selectedIncoming!.chests)}. ${counted}` : counted;
                             return (
                                 <Box key={row.category} data-paste-category={row.category}>
                                     <FormControlLabel
-                                        control={<Checkbox checked={importSelections[row.category]}
+                                        control={<Checkbox checked={selectedSelections[row.category]}
                                             onChange={() => handleSelectionChange(row.category)} disabled={row.incoming === 0}
                                             slotProps={{ input: { 'aria-describedby': `paste-${row.category}-counts` } }} />}
                                         label={`${title} (${row.incoming})`}
@@ -978,9 +997,10 @@ export function ConfigImportExport({
                                         {consequence}
                                     </Typography>
                                     {row.category === 'machines' && row.replacing && pendingImport.blueprint
-                                        && <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={pendingImport.machines}
+                                        && <>{candidate && <Typography variant="body2" color="text.secondary">Values in the pasted build. Changing a value returns to Whole build.</Typography>}
+                                            <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={pendingImport.machines}
                                             onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pendingImport.blueprint!.overrides,
-                                                [number]: { ...pendingImport.blueprint!.overrides[number], [field]: value } } })} />}
+                                                [number]: { ...pendingImport.blueprint!.overrides[number], [field]: value } } })} /></>}
                                 </Box>
                             );
                         })}
@@ -1006,10 +1026,10 @@ export function ConfigImportExport({
                         )}
                         <Disclosure summary="Import details" data-import-assumptions="" sx={{ mt: 1 }}>
                             <Box sx={{ mt: 1 }}>
-                                <InserterDetails inserters={prospectiveInserters} />
-                                {prospectiveInserters.flatMap((inserter, i) => inserter.sink.type === 'belt' && inserter.sink.drop
+                                <InserterDetails inserters={selectedInserters} />
+                                {selectedInserters.flatMap((inserter, i) => inserter.sink.type === 'belt' && inserter.sink.drop
                                     ? [<Typography key={`drop-${i}`} variant="body2">Inserter {inserter.id ?? i + 1}: imported drop on Belt {inserter.sink.id}, lane {inserter.sink.drop.lane}, position {inserter.sink.drop.position} (read-only).</Typography>] : [])}
-                                {prospectiveMachines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2" title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>Machine {machine.id}: imported fuel {nameInSentence(itemLabel(machine.fuel))} (read-only).</Typography>])}
+                                {selectedMachines.flatMap(machine => machine.fuel === undefined ? [] : [<Typography key={`fuel-${machine.id}`} variant="body2" title={nameWithId(itemLabel(machine.fuel), machine.fuel)}>Machine {machine.id}: imported fuel {nameInSentence(itemLabel(machine.fuel))} (read-only).</Typography>])}
                                 {currentForm.overrides && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Retained run overrides: {JSON.stringify(currentForm.overrides)}.</Typography>}
                             </Box>
                         </Disclosure>

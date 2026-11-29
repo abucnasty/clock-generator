@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configFormatProblem, Option } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities } from '../worker/types';
+import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import { formDataToConfig } from '../utils/configForm/configMapping';
 import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
@@ -105,6 +106,28 @@ describe('a pasted blueprint', () => {
             })) };
         });
     }
+    let workerPort: { postMessage: (response: WorkerResponse) => void; onmessage: ((event: { data: WorkerRequest }) => Promise<void>) | null } | undefined;
+    let workerResponse: WorkerResponse;
+    /** Drives the real worker handler at the transport boundary, restoring the browser's self before React sees its answer. */
+    async function answerWithRealWorker() {
+        const browserSelf = globalThis.self;
+        if (!workerPort) {
+            workerPort = { postMessage: response => { workerResponse = response; }, onmessage: null };
+            vi.stubGlobal('self', workerPort);
+            try { await import('../worker/simulation.worker'); } finally { vi.stubGlobal('self', browserSelf); }
+        }
+        const send = async (request: WorkerRequest) => {
+            vi.stubGlobal('self', workerPort);
+            try { await workerPort!.onmessage!({ data: request }); return workerResponse; }
+            finally { vi.stubGlobal('self', browserSelf); }
+        };
+        expect(await send({ type: 'initialize', factorioData })).toEqual({ type: 'initialized' });
+        validate.mockImplementation(async (query: EngineQuery) => {
+            const result = await send({ type: 'query', requestId: 99, query });
+            if (result.type !== 'answer') throw new Error(JSON.stringify(result));
+            return result.answer;
+        });
+    }
 
     it('previews a worker split on the original layout and applies its candidate only on Import', async () => {
         answerWithSplits();
@@ -152,6 +175,77 @@ describe('a pasted blueprint', () => {
         expect(next.chests.map(chest => chest.id)).toEqual(original.chests.map(chest => chest.id));
         expect(next.chests).toHaveLength(2);
         expect(next.setpoint.copies).toBe(1);
+    });
+
+    it('replaces an existing chest with the empty candidate and shows the same committed counts throughout', async () => {
+        await answerWithRealWorker();
+        props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: 'iron-plate', storage_size: 16 }];
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        await user.click(await within(dialog).findByRole('radio', { name: '3 units × 3 copies: 18 machines' }));
+        expect(dialog.textContent).toContain('Chests 2 → 0.');
+        expect.soft(dialog.querySelector('#paste-machines-counts')?.textContent).toContain('18 after import.');
+        expect.soft(dialog.querySelector('#paste-inserters-counts')?.textContent).toContain('30 after import.');
+        expect.soft(dialog.querySelector('#paste-chests-counts')?.textContent).toContain('0 after import.');
+        expect.soft(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('3');
+        expect.soft(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(accepted.machines).toHaveLength(18);
+        expect(accepted.inserters).toHaveLength(30);
+        expect(accepted.chests).toEqual([]);
+    });
+
+    it('remaps all ten retained inserters and their saved research from sparse source IDs', async () => {
+        await answerWithRealWorker();
+        const worker = validate.getMockImplementation()!;
+        validate.mockImplementation(async (query: EngineQuery) => {
+            const answer = await worker(query);
+            if (query.kind !== 'pasted-blueprint' || answer.kind !== 'build') return answer;
+            const sparse = <T extends { id: number }>(row: T): T => ({ ...row, id: row.id + 1000 });
+            return { ...answer, inserters: answer.inserters.map(sparse),
+                entities: answer.entities.map((entity: (typeof answer.entities)[number]) => entity.row?.list === 'inserters' ? { ...entity, row: sparse(entity.row) } : entity),
+                layout: { ...answer.layout, inserter_lines: answer.layout.inserter_lines.map(sparse) },
+                research: { ...answer.research, base: { ...answer.research.base, inserters: answer.research.base.inserters.map(sparse) } } };
+        });
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(accepted.inserters).toHaveLength(10);
+        expect(accepted.research!.base.inserters.map(row => row.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        const finite = templateOf('all-finite-research')!;
+        const later = applyResearch(formDataToConfig(accepted), accepted.research!.base,
+            { profile: finite.name, template: 'all-finite-research', bonuses: finite.bonuses }, data);
+        expect(later.block.base.inserters).toHaveLength(10);
+        expect(later.build.inserters.every(row => row.stack_size !== undefined)).toBe(true);
+    });
+
+    it('shows the split target as required, then restores original Copies when only its rate is edited', async () => {
+        await answerWithRealWorker();
+        props.currentForm.setpoint = { item: 'accumulator', items_per_second: 100, copies: 1 };
+        props.target = props.currentForm.setpoint;
+        const { user } = Render();
+        await pasteText(accumulatorScaffold.trim());
+        const dialog = await dialogOpen();
+        expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
+        await user.click(await within(dialog).findByRole('radio', { name: '3 units × 3 copies: 18 machines' }));
+        const targetBox = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
+        expect([targetBox.checked, targetBox.disabled]).toEqual([true, true]);
+        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('3');
+        expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).toContain('100/s');
+        expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).not.toContain('The target needs');
+        const rate = within(dialog).getByRole('textbox', { name: 'Items per second' });
+        fireEvent.change(rate, { target: { value: '123' } }); fireEvent.blur(rate);
+        expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 54 machines' })).checked).toBe(true);
+        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('1');
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(accepted.machines).toHaveLength(54);
+        expect(accepted.setpoint).toMatchObject({ copies: 1, items_per_second: 123 });
     });
 
     it('keeps the current build when a split preview is cancelled', async () => {

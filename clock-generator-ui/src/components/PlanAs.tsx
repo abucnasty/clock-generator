@@ -40,7 +40,7 @@ export function PlanAs({ config, checked, selected, onSelect }: {
             }}>
                 <FormControlLabel value={1} control={<Radio size="small" />} label={`Whole build: ${before.machines} machines`} />
                 {available.map(choice => {
-                    const units = checked.plan.multiplicity / choice.split;
+                    const units = choice.plan.units.filter(unit => unit.kept).length;
                     return <FormControlLabel key={choice.split} value={choice.split} control={<Radio size="small" />}
                         label={`${units} ${units === 1 ? 'unit' : 'units'} × ${choice.plan.copies} copies: ${choice.plan.candidate.machines.length} machines`} />;
                 })}
@@ -51,7 +51,7 @@ export function PlanAs({ config, checked, selected, onSelect }: {
         </Typography>
         <Typography variant="caption" color="text.secondary">Nothing changes until Import. Each unit is framed on the layout; the clock is made for the kept units (gold frame), and the faded units repeat them.</Typography>
         {checked.splits.filter(split => split.kind === 'unavailable').map(split => <Typography key={split.split} variant="body2" sx={{ mt: 1 }}>
-            {split.split} copies: {split.kind === 'unavailable' && split.reason.message}
+            {config.setpoint.copies * split.split} copies: {split.kind === 'unavailable' && split.reason.message}
         </Typography>)}
     </Box>;
 }
