@@ -3,6 +3,7 @@ import type { ClockRanking, ClockVerdict, Config } from 'clock-generator/browser
 import { combineClockAlternativeRuns } from 'clock-generator/light';
 import {
     RECOMMENDED_COPY,
+    fewestDecidersReason,
     heldOrderOf,
     partitionClockRows,
     pickRuleOf,
@@ -222,6 +223,32 @@ describe('recommendationReason', () => {
     it('prints the target rate as the rate warning does', () => {
         const at = (rate: number) => reason([{ ...clock('a'), assessment: { items_per_second: rate } }]);
         expect([at(240), at(12.5), at(1 / 3)]).toEqual(['240', '12.5', '0.33'].map(rate => `The only clock that holds ${rate}/s and has recovery.`));
+    });
+});
+
+describe('sentence numbers in recommendation text', () => {
+    it.each<[number, string]>([
+        [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'], [-0.004, '0'],
+        [-12.5, '-12.5'], [0, '0'], [-0, '0'], [1.005, '1'],
+        [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
+    ])('prints the rate %s in reasons and the Fewest deciders label', (rate, text) => {
+        const result = { ...clock('a'), assessment: { items_per_second: rate } };
+        expect(recommendationReason([result], 0, true)).toBe(`The only clock that holds ${text}/s and has recovery.`);
+        expect(fewestDecidersReason(result)).toBe(`Fewest deciders of the clocks that keep making ${text}/s and go back to it after a stop. This is the least wiring to do by hand.`);
+    });
+
+    it.each<[number, number, string, string, string]>([
+        [1.000049, 0.000049, '1', '1', 'under 0.01%'],
+        [1.00005, 0.00005, '1', '1', '0.01%'],
+        [1.000051, 0.000051, '1', '1', '0.01%'],
+        [12.5, 2.5, '10', '12.5', '25%'],
+        [-0.75, 0.25, '-1', '-0.75', 'under 0.01%'],
+        [1, 1, '0', '1', 'Infinity%'],
+        [0, 0, '0', '0', 'NaN%'],
+    ])('prints the stable-over rate %s and offset %s', (rate, off, target, shown, percent) => {
+        const result = short('a', off, true, { verdict: 'stable', stable_above_target: true });
+        result.assessment.items_per_second = rate;
+        expect(recommendationReason([result], 0, true)).toBe(`No clock holds ${target}/s and has recovery. This one is stable and runs over it, at ${shown}/s (${percent} over): a stable clock over the setpoint is picked before a clock nearer to it that is unstable or runs under it.`);
     });
 });
 
