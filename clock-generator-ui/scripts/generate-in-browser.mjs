@@ -159,8 +159,10 @@ async function startTextAt(browser, url, cold) {
         await page.getByRole('button', { name: 'Try an example' }).click();
         await page.getByRole('dialog').getByRole('button', { name: EXAMPLE }).click();
         if (cold) {
-            await page.getByRole('button', { name: /^Advanced/ }).click();
-            await page.getByRole('switch', { name: 'Judge from the cold start' }).click();
+            const advanced = page.locator('[data-build-anchor="advanced"]');
+            await advanced.getByRole('button', { name: /^Advanced/ }).click();
+            await advanced.locator(':scope > .MuiAccordion-root > .MuiCollapse-entered').waitFor({ state: 'visible', timeout: TIMEOUT_MS });
+            await advanced.getByRole('switch', { name: 'Judge from the cold start' }).click();
         }
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
