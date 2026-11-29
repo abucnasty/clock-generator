@@ -10,6 +10,13 @@ export class OpenRange {
         return new OpenRange(start, start + duration - 1);
     }
 
+    /** Inclusive ticks from a modulo-normalized start, split at most once at the span boundary. */
+    public static wrappedFromStartAndDuration(start: number, ticks: number, span: number): OpenRange[] {
+        const first = ((start % span) + span) % span;
+        const last = first + ticks - 1;
+        return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
+    }
+
     public static reduceRanges(ranges: OpenRange[], overlap_threshold: number = 1): OpenRange[] {
         if (ranges.length === 0) {
             return [];

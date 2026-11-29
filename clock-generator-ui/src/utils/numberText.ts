@@ -15,6 +15,16 @@ export const TICK_DECIMALS = 3;
 /** Decimals a number field shows while it is not focused */
 export const FIELD_DECIMALS = 3;
 
+/** A rate in a sentence: fixed to two decimals, without trailing zeros or locale formatting. */
+export function sentenceFigure(rate: number): string {
+    return Number(rate.toFixed(2)).toString();
+}
+
+/** A share in a sentence: "2.32%", or "under 0.01%" below the unrounded threshold. */
+export function sentencePercent(share: number): string {
+    return share * 100 < 0.005 ? 'under 0.01%' : `${Number((share * 100).toFixed(2))}%`;
+}
+
 /** Base UI uses fraction digits for validation and significant digits for lossless controlled-value text. */
 export const NUMBER_FIELD_INPUT_FORMAT: Intl.NumberFormatOptions = {
     maximumFractionDigits: 20,

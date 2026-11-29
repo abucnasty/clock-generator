@@ -7,7 +7,7 @@ import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpo
  */
 import type { Config } from "../../config";
 import type { OverLimitAction, PlanComposition } from "../../data-types/build-plan";
-import Fraction from "../../data-types/fraction";
+import Fraction, { gcdNumberSigned } from "../../data-types/fraction";
 import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { carriedItemsOf } from "../exhaust";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -39,8 +39,7 @@ export interface CycleMeasure {
     readonly main_window_cycle: Fraction;
 }
 
-const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
-const lcm = (a: number, b: number): number => a / gcd(a, b) * b;
+const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
 
 /**
  * The measure of a cycle plan over the groups; `group_of` gives the group (by its index) of an edge by its transfer key

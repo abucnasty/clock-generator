@@ -3,6 +3,7 @@ import { combineClockAlternativeRuns, signalsKey } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { shownRateOf } from './shownRate';
+import { sentenceFigure, sentencePercent } from './numberText';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /** What the selection rule is given by the config a generation ran with */
@@ -94,12 +95,6 @@ function othersText(others: number): string {
     return others === 1 ? 'One other clock is level with it' : `${others} other clocks are level with it`;
 }
 
-/** As the rate warning prints a rate: 240, 12.5, 0.33 */
-const figure = (rate: number) => Number(rate.toFixed(2)).toString();
-
-/** A share as a percentage, as the engine's labels print it: "2.32%", "under 0.01%" */
-const percentOf = (share: number) => share * 100 < 0.005 ? 'under 0.01%' : `${Number((share * 100).toFixed(2))}%`;
-
 /** Wake-ups as the selection compares them: to a thousandth */
 const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.round(wakeUps * 1000);
 
@@ -153,16 +148,16 @@ export function recommendationReason(
 export function fewestDecidersReason(
     clock: Pick<PickableClock, 'ranking' | 'deadlockRisk' | 'assessment' | 'counts'>,
 ): string {
-    const rate = figure(clock.assessment.items_per_second - clock.ranking.rate_off_target);
+    const rate = sentenceFigure(clock.assessment.items_per_second - clock.ranking.rate_off_target);
     const contenders = RECOMMENDED_COPY.contenders(rate, clock.deadlockRisk !== null, clock.counts);
     return RECOMMENDED_COPY.fewestDeciders(contenders);
 }
 
 function reasonOf(alternatives: PickableClock[], pick: PickableClock, start: JudgedStart): string {
     const { ranking } = pick;
-    const rate = figure(pick.assessment.items_per_second - ranking.rate_off_target);
+    const rate = sentenceFigure(pick.assessment.items_per_second - ranking.rate_off_target);
     if (pick.assessment.disturbance_trial === null && pick.assessment.start_dependence?.verdict !== 'start-dependent') {
-        return `Recommended by the engine's rule at ${figure(shownRateOf(pick))}/s. No usable recovery result is available.`;
+        return `Recommended by the engine's rule at ${sentenceFigure(shownRateOf(pick))}/s. No usable recovery result is available.`;
     }
     // on a build with a deadlock risk a clock that holds the rate meets it, recovering or not; elsewhere it is Stable
     const deadlock = pick.deadlockRisk !== null;
@@ -219,12 +214,12 @@ function tieOf(pick: PickableClock, others: PickableClock[]): string {
 function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate: string, deadlock: boolean, start: JudgedStart): string {
     const { ranking } = pick;
     if (pick.assessment.start_dependence?.verdict === 'start-dependent') {
-        return `No clock qualifies under the engine's ranking rule. This one is assessed at ${figure(shownRateOf(pick))}/s and reaches the setpoint from only some sampled starts. See Model and tested starts.`;
+        return `No clock qualifies under the engine's ranking rule. This one is assessed at ${sentenceFigure(shownRateOf(pick))}/s and reaches the setpoint from only some sampled starts. See Model and tested starts.`;
     }
     const lead = RECOMMENDED_COPY.noneHolds(rate, deadlock);
     if (ranking.stable_above_target === true) {
         const target = pick.assessment.items_per_second - ranking.rate_off_target;
-        return lead + RECOMMENDED_COPY.stableOver(figure(shownRateOf(pick)), percentOf(ranking.rate_off_target / target));
+        return lead + RECOMMENDED_COPY.stableOver(sentenceFigure(shownRateOf(pick)), sentencePercent(ranking.rate_off_target / target));
     }
     const counted = ranking.wake_ups_per_minute !== null;
     const near = offTargetKey(ranking.rate_off_target);
@@ -232,10 +227,10 @@ function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate:
         // at the rate as the selection compares it, so holding the output decided, then the wake-ups
         // the rate it shows: on a loss on a shared lane, what all the copies made, not the target
         return lead + (ranking.holds_expected_output
-            ? RECOMMENDED_COPY.atRateHolds(figure(shownRateOf(pick)), counted, start)
-            : RECOMMENDED_COPY.atRateRuns(figure(shownRateOf(pick)), counted));
+            ? RECOMMENDED_COPY.atRateHolds(sentenceFigure(shownRateOf(pick)), counted, start)
+            : RECOMMENDED_COPY.atRateRuns(sentenceFigure(shownRateOf(pick)), counted));
     }
-    const itsRate = figure(shownRateOf(pick));
+    const itsRate = sentenceFigure(shownRateOf(pick));
     const holdsOverEquallyNear = ranking.holds_expected_output && alternatives.some(other => other !== pick
         && offTargetKey(other.ranking.rate_off_target) === near && !other.ranking.holds_expected_output);
     return lead + (itsRate === rate ? RECOMMENDED_COPY.nearest : RECOMMENDED_COPY.nearestAt(itsRate))

@@ -8,18 +8,14 @@ Each side is a folder of job files (blast.sh run <out>) or a cache entry (<cache
 bare key before calling this. Files whose name starts with "_" (the job list) are not jobs. A job without a numeric
 `seconds` (an error job, say) is left out of the table and the sums, and counted.
 """
-import glob, json, os, sys
+import importlib.util, os, sys
 
-def load(d):
-    if os.path.exists(os.path.join(d, 'MANIFEST.json')):
-        d = os.path.join(d, 'jobs')
-    out = {}
-    for f in glob.glob(os.path.join(d, '*.json')):
-        if os.path.basename(f).startswith('_'):
-            continue
-        j = json.load(open(f))
-        out[f"{j['group']}:{j['name']}"] = j
-    return out
+# Isolated Python does not search the script directory for sibling modules.
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location('raw_jobs', os.path.join(os.path.dirname(__file__), 'raw_jobs.py'))
+raw_jobs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(raw_jobs)
+load = raw_jobs.load
 
 def seconds(j):
     s = j.get('seconds')

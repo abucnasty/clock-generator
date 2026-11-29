@@ -72,6 +72,18 @@ describe("inLoopInserterWindows", () => {
         expect(plain(got.get("inserter:8")?.windows)).toEqual([[15, 23], [60, 68]]);
     });
 
+    it("wraps fractional-cycle hand windows over ceiling positions with raw-cycle spacing", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+        const window_cycle_ticks = 90.25;
+        const windows = new Map<string, OpenRange[]>(["inserter:1", "inserter:3", "inserter:4", "inserter:6"].map(id =>
+            [id, [OpenRange.from(40, 40), OpenRange.from(46, 46)]]));
+        const got = inLoopInserterWindows(config, window_cycle_ticks, windows, new Set(), stockOf(["inserter:7", "inserter:8"], window_cycle_ticks, 2, 60), quiet);
+        for (const id of ["inserter:7", "inserter:8"]) {
+            expect(got.get(id)?.rule).toBe("hands");
+            expect(plain(got.get(id)?.windows)).toEqual([[0, 5], [43, 51], [88, 90]]);
+        }
+    });
+
     it("leaves an inserter of a loop that moved no hand always enabled", async () => {
         const config = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
         expect(inLoopInserterWindows(config, 1728 / 19, new Map(), new Set(), stockOf(["inserter:7", "inserter:8"], 1728 / 19, 0, 60), quiet).size).toBe(0);
