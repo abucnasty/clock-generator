@@ -33,9 +33,24 @@ vi.mock('../worker/engineClient', () => ({
 
 const none = { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} };
 
+/** The numbers All research held in a build saved before its mining number changed: written out here, not read from the templates */
+const SAVED_RECIPES = [
+    'carbonic-asteroid-crushing', 'oxide-asteroid-crushing', 'metallic-asteroid-crushing',
+    'advanced-carbonic-asteroid-crushing', 'advanced-oxide-asteroid-crushing', 'advanced-metallic-asteroid-crushing',
+    'processing-unit', 'scrap-recycling', 'steel-plate', 'casting-steel', 'low-density-structure', 'casting-low-density-structure',
+    'plastic-bar', 'bioplastic', 'rocket-fuel', 'rocket-fuel-from-jelly', 'ammonia-rocket-fuel', 'rocket-part',
+];
+const savedAllResearch = {
+    profile: 'All research', template: 'all-finite-research' as const,
+    bonuses: {
+        mining_drill_productivity_bonus: 20, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3,
+        recipes: Object.fromEntries(SAVED_RECIPES.map(recipe => [recipe, { productivity_bonus: 300 }])),
+    },
+};
+
 /** The iron build pasted as a blueprint with No research, as the paste writes it into a new build */
-function pastedIron(): ConfigFormData {
-    const outcome = importBlueprint(ironScaffold.trim(), { research: { profile: 'No research', template: 'no-research', bonuses: none }, answers: { 'drill-ore:1': 'iron-ore' } }, data);
+function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] = { profile: 'No research', template: 'no-research', bonuses: none }): ConfigFormData {
+    const outcome = importBlueprint(ironScaffold.trim(), { research, answers: { 'drill-ore:1': 'iron-ore' } }, data);
     if (outcome.kind !== 'build') throw new Error('no build');
     // with the defaults of the schema, as the worker gives them
     const incoming = { ...outcome, guidance: Option.none, suggested_target: Option.none,
@@ -95,11 +110,36 @@ describe('the research line of an open build', () => {
         const [next, message] = onApply.mock.calls[0];
         expect(message).toBe('Research profile set to "All research".');
         expect(next.research).toMatchObject({ profile: 'All research', template: 'all-finite-research', base: form.research!.base });
-        expect(next.drills!.configs.map(drill => drill.productivity)).toEqual(form.drills!.configs.map(drill => drill.productivity + 20));
+        expect(next.drills!.configs.map(drill => drill.productivity)).toEqual(form.drills!.configs.map(drill => drill.productivity + 30000));
         expect(next.belts.flatMap(belt => belt.lanes.map(lane => lane.stack_size))).toEqual(form.belts.flatMap(belt => belt.lanes.map(() => 4)));
         // each row keeps what only the form holds
         expect(next.machines.map(machine => machine._uuid)).toEqual(form.machines.map(machine => machine._uuid));
         expect(next.machines.map(machine => machine._prototype_source)).toEqual(form.machines.map(machine => machine._prototype_source));
+    });
+
+    it('keeps the numbers of a build saved on All research at mining 20, and gives 30000 only where the user picks the profile again', async () => {
+        const form = pastedIron(savedAllResearch);
+        const view = show(<BuildResearchLine form={form} onApply={onApply} storage={memory().storage} />);
+        await settled();
+        expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('All research');
+        expect(line().textContent).toContain('numbers used: mining +20 %');
+        expect(onApply).not.toHaveBeenCalled();
+        const user = view.user;
+        await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await user.click(await screen.findByRole('option', { name: /^No research/ }));
+        await settled();
+        expect(onApply).toHaveBeenCalledOnce();
+        const withNone = onApply.mock.calls[0][0];
+        expect(withNone.research).toMatchObject({ profile: 'No research', template: 'no-research' });
+        view.rerender(<BuildResearchLine form={withNone} onApply={onApply} storage={memory().storage} />);
+        await settled();
+        await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await user.click(await screen.findByRole('option', { name: /^All research/ }));
+        await settled();
+        expect(onApply).toHaveBeenCalledTimes(2);
+        const next = onApply.mock.calls[1][0];
+        expect(next.research).toMatchObject({ profile: 'All research', template: 'all-finite-research', bonuses: { mining_drill_productivity_bonus: 30000 } });
+        withNone.drills!.configs.forEach((drill, index) => expect(next.drills!.configs[index].productivity).toBeCloseTo(drill.productivity + 30000, 6));
     });
 
     it.each([
@@ -116,7 +156,7 @@ describe('the research line of an open build', () => {
         await user.click(await screen.findByRole('option', { name: /All research/ }));
         const dialog = await screen.findByRole('dialog', { name: RESEARCH_LINE.questionTitle });
         expect(dialog.textContent).toContain('1 value was changed by hand. The profile "All research" gives:');
-        expect(dialog.textContent).toContain(`drill ${drill.id} productivity ${drill.productivity + 20} % (yours ${drill.productivity + 5} %)`);
+        expect(dialog.textContent).toContain(`drill ${drill.id} productivity ${drill.productivity + 30000} % (yours ${drill.productivity + 5} %)`);
         expect(onApply).not.toHaveBeenCalled();
         await user.click(within(dialog).getByRole('button', { name: button }));
         if (outcome === null) {
@@ -126,7 +166,7 @@ describe('the research line of an open build', () => {
         expect(onApply).toHaveBeenCalledOnce();
         const next = onApply.mock.calls[0][0];
         expect(next.research!.profile).toBe('All research');
-        expect(next.drills!.configs[0].productivity).toBe(outcome === 'kept' ? drill.productivity + 5 : drill.productivity + 20);
+        expect(next.drills!.configs[0].productivity).toBe(outcome === 'kept' ? drill.productivity + 5 : drill.productivity + 30000);
         expect(next.belts[0].lanes[0].stack_size).toBe(4);
     });
 
