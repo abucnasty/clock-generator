@@ -15,7 +15,7 @@
  * product, with one exception: the entries of the beacon profile are snapped to their nearest 4-decimal value first, because the data file
  * carries float noise on some of them. The numbers that leave this module are fractions.
  */
-import Fraction from "../data-types/fraction";
+import Fraction, { gcdBig } from "../data-types/fraction";
 import { MiningDrillType } from "../common/entity-types";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BuildWorld, PlacedEntity, Tile } from "./world";
@@ -185,16 +185,9 @@ const DRILL_NAMES: readonly string[] = Object.values(MiningDrillType);
 
 type Ratio = { n: bigint; d: bigint };
 
-function gcd(a: bigint, b: bigint): bigint {
-    let x = a < 0n ? -a : a;
-    let y = b < 0n ? -b : b;
-    while (y !== 0n) [x, y] = [y, x % y];
-    return x;
-}
-
 function ratio(n: bigint, d: bigint = 1n): Ratio {
     const sign = d < 0n ? -1n : 1n;
-    const divisor = gcd(n, d) || 1n;
+    const divisor = gcdBig(n, d) || 1n;
     return { n: (sign * n) / divisor, d: (sign * d) / divisor };
 }
 

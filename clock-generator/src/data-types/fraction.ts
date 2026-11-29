@@ -104,6 +104,11 @@ function decimalToFraction(input: number): { numerator: number; denominator: num
     return { numerator: decimal, denominator };
 }
 
+/** Legacy signed recurrence; recursion also preserves the RangeError from nonfinite intermediate products. */
+export function gcdNumberSigned(a: number, b: number): number {
+    return b === 0 ? a : gcdNumberSigned(b, a % b);
+}
+
 function gcdNumber(a: number, b: number): number {
     a = Math.abs(a);
     b = Math.abs(b);
@@ -113,13 +118,16 @@ function gcdNumber(a: number, b: number): number {
     return a;
 }
 
-function gcdBig(a: bigint, b: bigint): bigint {
-    if (a < 0n) a = -a;
-    if (b < 0n) b = -b;
+export function gcdBigSigned(a: bigint, b: bigint): bigint {
     while (b !== 0n) {
         [a, b] = [b, a % b];
     }
     return a;
+}
+
+/** Nonnegative divisor for normalized ratios; signed callers use gcdBigSigned directly. */
+export function gcdBig(a: bigint, b: bigint): bigint {
+    return gcdBigSigned(a < 0n ? -a : a, b < 0n ? -b : b);
 }
 
 function absBig(a: bigint): bigint {

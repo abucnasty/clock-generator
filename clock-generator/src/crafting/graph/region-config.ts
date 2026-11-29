@@ -11,6 +11,7 @@
  * names output inserters by their number among all copies (`output_belt`).
  */
 import type { Config } from "../../config";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import type { RegionOrbit } from "./regions";
 
 export type RegionCutRefusal = "output_belt" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut";
@@ -43,8 +44,7 @@ export function inserterKeysOf(config: Pick<Config, "inserters">): string[] {
 /** The build's rate over n, reduced where it is a fraction */
 function rateOver(rate: Config["setpoint"]["items_per_second"], n: number): Config["setpoint"]["items_per_second"] {
     if (typeof rate === "number") return rate / n;
-    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-    const divisor = gcd(rate.numerator, rate.denominator * n);
+    const divisor = gcdNumberSigned(rate.numerator, rate.denominator * n);
     return { numerator: rate.numerator / divisor, denominator: rate.denominator * n / divisor };
 }
 

@@ -1,4 +1,5 @@
 import { exactCycleLcm } from "../../config/setpoint-rate";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import type { Ratio } from "../../entities/traits/ratio";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from "../../entities";
@@ -286,8 +287,6 @@ function wholeHands(count: number, cycles: number): number {
     return Math.ceil(count * cycles - 1e-9);
 }
 
-const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
-
 /**
  * The cycles of a clock made of grouped hands: what every inserter that takes an output out of the build needs to move
  * whole hands. The hands of the inserters that fill a machine, or a chest a machine is filled from, are made whole by
@@ -309,7 +308,7 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
         found = true;
         // the hands of the inserter in all, not each lane's or item's part: an export onto two lanes at 1/2 + 1/2 is one hand
         const denominator = transfer.total_transfer_count.getDenominator;
-        lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcd(lcm, denominator) * denominator;
+        lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcdNumberSigned(lcm, denominator) * denominator;
     }
     return found ? lcm : null;
 }
