@@ -1,4 +1,5 @@
 import { Config } from "../config";
+import { EntityId } from "../entities/entity-id";
 import { Recording } from "./recording";
 
 export interface EntityMatch {
@@ -10,6 +11,12 @@ export interface EntityMatch {
     unmatched_config_machines: number[];
     unmatched_recorded_inserters: number[];
     unmatched_config_inserters: number[];
+}
+
+/** The config machine id for a matched recording, or the recorded id when no match was requested. */
+export function recordedMachineId(recorded_id: number, match?: EntityMatch): string | null {
+    const id = match ? match.machines.get(recorded_id) : recorded_id;
+    return id === undefined ? null : EntityId.forMachine(id).id;
 }
 
 type Endpoint = { type: "machine" | "belt" | "chest"; id: number };
