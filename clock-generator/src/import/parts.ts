@@ -23,11 +23,13 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     for (const c of build.chests) if (c.type !== "infinity-chest") add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
     for (const d of build.drills) add(`drill:${d.id}`, "drills", numberOf.get(`drills:${d.id}`));
     for (const d of build.layout.held_back.drills) add(`held-drill:${d.id}`, "drills", numberOf.get(`held-drill:${d.id}`));
-    // A buffer with no known item can have no config row yet. Physical ends still put it in its unit.
+    // An unresolved machine or buffer can have no config row yet. Physical ends still put it in its unit.
     const nodeAt = new Map([...nodes].map(([key, node]) => [node.number, key]));
     for (const entity of world.entities) {
         if (nodeAt.has(entity.entity_number)) continue;
-        const kind = entity.prototype === "mining-drill" ? "drills" : ["container", "logistic-container", "linked-container"].includes(entity.prototype ?? "") ? "chests" : null;
+        const kind = ["assembling-machine", "furnace"].includes(entity.prototype ?? "") ? "machines"
+            : entity.prototype === "mining-drill" ? "drills"
+                : ["container", "logistic-container", "linked-container"].includes(entity.prototype ?? "") ? "chests" : null;
         if (kind !== null) {
             const key = `entity:${entity.entity_number}`;
             add(key, kind, entity.entity_number);
@@ -46,6 +48,7 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : nodeAt.get(i.source.entity_number), sink: i.sink === null ? undefined : nodeAt.get(i.sink.entity_number) }));
     for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
     for (const d of flows.drills) {
+        // The physical target is available even while the drill's ore (and its furnace's recipe) is pending.
         const from = nodeAt.get(d.entity_number);
         const to = nodeAt.get(d.target.entity_number);
         if (from !== undefined && to !== undefined) join(from, to);
@@ -105,7 +108,7 @@ export function removedEntities(units: readonly ImportUnit[], kept: readonly Imp
 export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; item: string };
 
 /** Per physical transport lane, a kept dropper and taker close the lane; no outside actors are invented. */
-export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData): CutLaneRole[] {
+export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData, selectedInserters: ReadonlySet<number>): CutLaneRole[] {
     const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
     const itemOf = (line: number, lane: number) => {
         const flow = flows.lanes.find(l => l.line === line && l.lane === lane);
@@ -119,8 +122,9 @@ export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entitie
         row[role] = true;
         roles.set(key, row);
     };
-    for (const drop of geometry.drops) mark(lineOf.get(drop.piece), drop.line.value, "drops");
+    for (const drop of geometry.drops) if (selectedInserters.has(drop.inserter)) mark(lineOf.get(drop.piece), drop.line.value, "drops");
     for (const pickup of geometry.pickups) {
+        if (!selectedInserters.has(pickup.inserter)) continue;
         const line = lineOf.get(pickup.piece);
         if (line === undefined) continue;
         const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;

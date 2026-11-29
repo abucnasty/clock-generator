@@ -263,6 +263,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const target = inputs.setpoint?.item ?? suggestion?.target.item ?? "";
     const cut = assemble(decoded.entities.filter(e => !removed.has(e.entity_number)), { ...inputs, answers: { ...answers, ...inputs.answers } }, data, {
         target,
+        selectedInserters: new Set(kept.flatMap(u => u.inserters)),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
     });
@@ -274,7 +275,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     };
 }
 
-type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & { target: string };
+type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & { target: string; selectedInserters: ReadonlySet<number> };
 
 function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, cut?: Cut): ImportBuild {
     // (a) each step's data, built from the game data and typed as the step takes it
@@ -291,7 +292,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const flows: BuildFlows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
-    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data);
+    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);

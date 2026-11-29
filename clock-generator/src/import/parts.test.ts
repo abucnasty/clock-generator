@@ -134,6 +134,32 @@ describe("parts and canonical unit selections", () => {
         const open = run(text, { selection: [4] });
         expect(open.questions.find(q => q.key === "drill-ore:4")?.subject.label).toBe("Drill 2");
     });
+    it("keeps a pending-ore drill and furnace in their physical unit before and after the ore answer", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const at = raw.blueprint.entities.findIndex((e: { entity_number: number }) => e.entity_number === 66);
+        raw.blueprint.entities[at] = { entity_number: 66, name: "electric-furnace", position: { x: -2.5, y: 1.5 } };
+        raw.blueprint.entities.push({ entity_number: 200, name: "electric-mining-drill", position: { x: -5.5, y: 1.5 }, direction: 4 });
+        const text = encode(raw);
+        const answerSets: Record<string, string>[] = [{}, { "drill-ore:200": "iron-ore" }];
+        for (const answers of answerSets) {
+            const whole = run(text, { answers });
+            expect(whole.notes.filter(n => n.code === "world:overlap" || n.code === "world:off-grid")).toEqual([]);
+            const unit = whole.units.find(u => u.key === 63);
+            expect(unit?.machines).toEqual([63, 66]);
+            expect(unit?.drills).toEqual([200]);
+            expect(unit?.inserters).toContain(67);
+            for (const member of [63, 66, 67, 200]) {
+                const cut = run(text, { answers, selection: [member] });
+                expect(cut.selection?.units).toEqual([63]);
+                expect(cut.entities.filter(e => [63, 66, 67, 200].includes(e.entity_number)).map(e => e.entity_number)).toEqual([63, 66, 67, 200]);
+                expect(cut.questions.some(q => q.key === "drill-ore:200")).toBe(answers["drill-ore:200"] === undefined);
+            }
+            const other = run(text, { answers, selection: [100] });
+            expect(other.selection?.units).toEqual([100]);
+            expect(other.entities.filter(e => [63, 66, 67, 200].includes(e.entity_number))).toEqual([]);
+            expect(other.questions.some(q => q.key === "drill-ore:200")).toBe(false);
+        }
+    });
 });
 
 describe("cut lane protocol", () => {
@@ -207,5 +233,20 @@ describe("cut lane protocol", () => {
         expect(cut.selection?.units).toEqual([100]);
         expect(cut.entities.filter(e => e.entity_number >= 200).map(e => e.entity_number)).toEqual([200, 201, 202, 203]);
         expect(cut.units.flatMap(u => [...u.drills, ...u.chests, ...u.inserters])).not.toContain(200);
+    });
+    it("retains independent equipment without calling its belt a boundary of the selected units", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        raw.blueprint.entities.push(
+            { entity_number: 200, name: "infinity-chest", position: { x: -30.5, y: 0.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, index: 1, mode: "at-least" }] } },
+            { entity_number: 201, name: "stack-inserter", position: { x: -29.5, y: 0.5 }, direction: 12 },
+            { entity_number: 202, name: "turbo-transport-belt", position: { x: -28.5, y: 0.5 }, direction: 8 },
+        );
+        const cut = run(encode(raw), { selection: [100, 105, 110] });
+        expect(cut.selection?.units).toEqual([100, 105, 110]);
+        expect(cut.entities.filter(e => e.entity_number >= 200).map(e => e.entity_number)).toEqual([200, 201, 202]);
+        expect(cut.units.flatMap(u => [...u.machines, ...u.drills, ...u.chests, ...u.inserters]).filter(n => n >= 200)).toEqual([]);
+        expect(cut.selection?.lanes.filter(l => l.line === 202)).toEqual([]);
+        expect(cut.questions.filter(q => q.key.startsWith("lane-export:202:"))).toEqual([]);
+        expect(cut.selection?.lanes).toEqual(run(MADE, { selection: [100, 105, 110] }).selection?.lanes);
     });
 });
