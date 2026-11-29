@@ -110,15 +110,27 @@ describe('the dialog', () => {
         expect(memory.setItem).not.toHaveBeenCalled();
     });
 
-    it('leaves the dialog on All research after Remove of the chosen profile, and chooses nothing', async () => {
+    it('leaves the dialog on All research after Remove, clears the old editor state, and chooses nothing', async () => {
         const memory = memoryStorage();
         const { user } = openDialog(memory.storage);
         await makeProfile(user, 'Kept');
         await makeProfile(user, 'Gone');
+        await user.clear(field('Inserter capacity'));
+        await user.type(field('Inserter capacity'), '2.5');
+        await user.tab();
+        expect(screen.getByText('Inserter capacity must be a whole number, 0 or more.')).toBeDefined();
+        await user.click(button('Add a recipe'));
+        expect(screen.getByRole('button', { name: 'Recipe to add' })).toBeDefined();
+        memory.setItem.mockClear();
         await user.click(button('Remove'));
         await user.click(within(screen.getByRole('dialog', { name: 'Remove "Gone"?' })).getByRole('button', { name: 'Remove' }));
         expect(profileBox().textContent).toContain('All research');
         expect(field('Mining productivity').value).toBe('30000');
+        expect(field('Inserter capacity').value).toBe('3');
+        expect(field('Inserter capacity').readOnly).toBe(true);
+        expect(screen.queryByText('Inserter capacity must be a whole number, 0 or more.')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Recipe to add' })).toBeNull();
+        expect(memory.setItem).toHaveBeenCalledTimes(1);
         const stored = JSON.parse(memory.items.get(PROFILES_KEY)!);
         expect(stored.profiles.map((profile: { name: string }) => profile.name)).toEqual(['Kept']);
         expect(stored.lastUsed).toBeNull();
