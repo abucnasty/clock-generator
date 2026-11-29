@@ -49,7 +49,7 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '../utils/blueprintPaste';
-import { openProfileStore, TEMPLATES } from '../utils/researchProfiles';
+import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { pageStorage, researchChoiceOf } from '../utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
@@ -396,7 +396,7 @@ export function ConfigImportExport({
     const [profileStore] = useState(() => openProfileStore(pageStorage));
     const blueprintAskRef = useRef(0);
     const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'profileId' | 'setpoint'>) => {
-        const entry = profileStore.find(session.profileId) ?? profileStore.find(TEMPLATES[0].id)!;
+        const entry = profileStore.find(session.profileId) ?? profileStore.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
             research, answers: session.answers, setpoint: { ...(session.setpoint.item !== '' && { item: session.setpoint.item }), copies: session.setpoint.copies },
@@ -441,8 +441,7 @@ export function ConfigImportExport({
     const startBlueprintPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
         // the profiles as the profiles dialog left them
         profileStore.reload();
-        const lastUsed = profileStore.snapshot().lastUsed;
-        const profileId = lastUsed !== null && profileStore.find(lastUsed) ? lastUsed : TEMPLATES[0].id;
+        const profileId = profileStore.startingId();
         const suggested = currentTarget.item === '';
         const asked = { text, answers: {}, profileId, overrides: {}, suggested,
             setpoint: { item: currentTarget.item, items_per_second: currentTarget.items_per_second, copies: currentTarget.copies } };

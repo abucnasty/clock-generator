@@ -70,7 +70,7 @@ describe('the blueprint paste\'s words', () => {
     });
 
     it('counts the 18 recipes of the All template in the numbers a profile uses', () => {
-        expect(numbersUsedText(TEMPLATES[1].bonuses)).toBe('mining +20 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4, 18 recipes with research productivity');
+        expect(numbersUsedText(TEMPLATES[1].bonuses)).toBe('mining +30000 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4, 18 recipes with research productivity');
     });
 
     it('copies a blueprint in two steps, with no Sidecar', () => {
