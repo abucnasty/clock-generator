@@ -50,6 +50,49 @@ describe('copyBlueprintLabelOf', () => {
     });
 });
 
+describe('sentence numbers in warning and Copy text', () => {
+    it.each<[number, string]>([
+        [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'], [-0.004, '0'],
+        [-12.5, '-12.5'], [0, '0'], [-0, '0'], [1.005, '1'],
+        [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
+    ])('prints the below-target rate %s on the Copy button', (rate, text) => {
+        const result = clock(rate, -1, false);
+        expect(copyBlueprintLabelOf(result, false)).toBe(`Copy blueprint (${text}/s, below setpoint)`);
+        expect(copyBlueprintLabelOf(result, false, true)).toBe(`Copy current best (${text}/s, below setpoint)`);
+    });
+
+    it.each<[number, number, string, string, string]>([
+        [1.000049, 0.000049, '1', '1', 'under 0.01%'],
+        [1.00005, 0.00005, '1', '1', '0.01%'],
+        [1.000051, 0.000051, '1', '1', '0.01%'],
+        [12.5, 2.5, '10', '12.5', '25%'],
+        [-0.75, 0.25, '-1', '-0.75', 'under 0.01%'],
+        [1, 1, '0', '1', 'Infinity%'],
+        [0, 0, '0', '0', 'NaN%'],
+    ])('prints the stable-over rate %s and offset %s', (rate, off, target, shown, percent) => {
+        const result = clock(rate, off, false);
+        result.ranking.stable_above_target = true;
+        expect(rateWarningOf(result)).toBe(`This clock runs over the setpoint: ${shown}/s for the ${target}/s requested, ${percent} over, in the simulator.`);
+    });
+
+    it.each<[number, string]>([
+        [0.000049, 'under 0.01%'], [0.00005, '0.01%'], [0.000051, '0.01%'],
+        [-0.1, 'under 0.01%'], [0, 'under 0.01%'],
+        [NaN, 'NaN%'], [Infinity, 'Infinity%'], [-Infinity, 'under 0.01%'],
+    ])('prints the rounded-clock share %s without changing three-decimal rates', (share, percent) => {
+        const result = clock(9.972299, 0.002299, true);
+        result.ranking.runs_fast = share;
+        expect(rateWarningOf(result)).toBe(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${percent} fast: 9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.`);
+    });
+
+    it.each<[number, number, string, string]>([
+        [12.5, -0.5, '12.5', '13'], [0.004, -1, '0', '1'],
+        [-12.5, -0.5, '-12.5', '-12'], [1.005, -1, '1', '2'],
+    ])('prints the off-target warning rate %s with offset %s', (rate, off, shown, target) => {
+        expect(rateWarningOf(clock(rate, off, false))).toBe(`This clock’s output rate differs from the setpoint: it runs at ${shown}/s; requested ${target}/s in the simulator.`);
+    });
+});
+
 describe('isBelowTarget', () => {
     it('counts a shortfall from the smallest the label prints', () => {
         expect(isBelowTarget(clock(239.99, -0.01))).toBe(true);

@@ -4,7 +4,7 @@ import { TrueStartStanding, trueStartStandingOf } from "../crafting/true-start-s
 import { Entity, EntityId, handSizeFor } from "../entities";
 import { beltLinesOf } from "../crafting/belt-lines";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/simulation-context";
-import { EntityMatch } from "./entity-matching";
+import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
 import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueStartsOfRecordedMachine } from "./recording-true-starts";
 
@@ -45,13 +45,9 @@ export function wakeUpsOfRecording(
     const return_ticks = new Map(configured.map(inserter => [inserter.entity_id.id, returnTicksOf(inserter.animation.rotation.ticks)] as const));
     // the rule "kept-lists" reads the hands and the outputs: a hand holds what the config gives it, else what the game recorded
     const hand_sizes = new Map(configured.map(inserter => [inserter.entity_id.id, (item_name: string) => handSizeFor(inserter, item_name)] as const));
-    const machineId = (recorded_id: number): string | null => {
-        const id = match ? match.machines.get(recorded_id) : recorded_id;
-        return id === undefined ? null : EntityId.forMachine(id).id;
-    };
     const machine_standings: RecordingWakeUps["machine_standings"] = [];
     const machines: WatchedMachine[] = recording.machines.flatMap(machine => {
-        const machine_id = machineId(machine.id);
+        const machine_id = recordedMachineId(machine.id, match);
         if (machine_id === null) {
             return [];
         }
@@ -77,8 +73,8 @@ export function wakeUpsOfRecording(
         const inserter_id = EntityId.forInserter(id).id;
         return [{
             inserter_id,
-            source_machine_id: inserter.source.type === "machine" ? machineId(inserter.source.id) : null,
-            sink_machine_id: inserter.sink.type === "machine" ? machineId(inserter.sink.id) : null,
+            source_machine_id: inserter.source.type === "machine" ? recordedMachineId(inserter.source.id, match) : null,
+            sink_machine_id: inserter.sink.type === "machine" ? recordedMachineId(inserter.sink.id, match) : null,
             states: expandChangeList(inserter.samples.status, recording.sample_count, ""),
             ...(return_ticks.has(inserter_id) && { held: inserter.samples.held_count, return_ticks: return_ticks.get(inserter_id) }),
             held: inserter.samples.held_count,

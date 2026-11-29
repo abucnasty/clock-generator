@@ -38,7 +38,7 @@ const mapFile = (text: string) => {
     fs.writeFileSync(f, text);
     return f;
 };
-const run = (...args: string[]) => spawnSync('python3', [compare, ...args], { encoding: 'utf8' });
+const run = (...args: string[]) => spawnSync('python3', ['-I', compare, ...args], { encoding: 'utf8' });
 
 describe('compare.py --map', () => {
     const before = () => side({ OLD: sha('c'), SAME: sha('d') });

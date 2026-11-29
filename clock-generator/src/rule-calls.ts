@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { argValue } from "./cli-arguments";
 import { dataVersionText } from "./data/data-version";
 import fs from "fs";
 import path from "path";
@@ -35,10 +36,6 @@ const SIMULATOR_NOTE = "Simulated. The simulator's count was laid against the ga
     + "scaffold two calls differ in both counts: the input of bioflux and nutrients into the science biochamber (game -184, simulator 218 "
     + "in true starts; -240 against 257 in the original count) and the pooled figure (106 against 213); why is not known "
     + "(GOALS.md, \"The rule's count and the clock-or-unwired advice\").";
-
-function argValue(name: string): string | undefined {
-    return process.argv.find(arg => arg.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
-}
 
 function usage(): never {
     console.error([
@@ -144,10 +141,10 @@ function print(removal: RuleRemoval, original: RuleRemoval, runs: { unwired: Rul
 }
 
 async function main() {
-    const sample = argValue("sample");
-    const unwired_at = argValue("unwired");
-    const clocked_at = argValue("clocked");
-    const json_at = argValue("json");
+    const sample = argValue(process.argv, "sample");
+    const unwired_at = argValue(process.argv, "unwired");
+    const clocked_at = argValue(process.argv, "clocked");
+    const json_at = argValue(process.argv, "json");
     if (sample === undefined && (unwired_at === undefined || clocked_at === undefined)) {
         usage();
     }
@@ -173,8 +170,8 @@ async function main() {
         + "input balance on four recorded builds (exact on the advanced circuit, battery, accumulator, low density structure casting and "
         + `slow plastic machines); known misses: ${TRUE_START_KNOWN_MISSES.join("; ")}. Machine types never recorded are not checked.`,
     ];
-    const unwired = await runOf(unwired_at!, argValue("unwired-samples"));
-    const clocked = await runOf(clocked_at!, argValue("clocked-samples"));
+    const unwired = await runOf(unwired_at!, argValue(process.argv, "unwired-samples"));
+    const clocked = await runOf(clocked_at!, argValue(process.argv, "clocked-samples"));
     const removal = removedBetween(unwired.run, clocked.run);
     const removal_original = removedBetween(unwired.run, clocked.run, "original");
     console.log(header);
