@@ -2,8 +2,8 @@ import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "./pl
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
 import { Config } from "../config";
 import { withoutOutsideSupply } from "../config/outside-supply";
-import { defaultLogger } from "../common/logger";
-import { roundRobinPollingClock } from "./candidates/round-robin-polling";
+import { defaultLogger, type Logger } from "../common/logger";
+import { roundRobinPollingClock, roundRobinPollingRefusedBeforeAnyCheck } from "./candidates/round-robin-polling";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { exhaustClockOfPlan } from "./candidates/exhaust-clock";
 import { BlueprintGenerationResult, GenerateClockOptions, UnclockedRun, PlannedClock, SwingAttemptResult, SwingBackoffReport, DEFAULT_WARMUP_WINDOW_CYCLES, checkedClock, clockOfPlan, clockOfWindows, handRoomInsideWindows, unclockedRun } from "./plan/unclocked-run";
@@ -57,7 +57,9 @@ export function generateClockForQuietFractionalAlternative(given: Config, option
     return generatePlannedClock(given, options, () => !fillsAreObserved() && progressIsUnobserved());
 }
 
-function generatePlannedClock(given: Config, options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
+function generatePlannedClock(given: Config, given_options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
+    // read here only: no maker or check below is given it
+    const { backoff_count, ...options } = given_options;
     // the build that is clocked: outside supply gets no window (outside-supply.ts)
     const config = withoutOutsideSupply(given);
     if (config.overrides?.derive_clock_windows) {
@@ -77,6 +79,9 @@ function generatePlannedClock(given: Config, options: GenerateClockOptions, tria
         const unmade = clockOfPlan(plan, { ...options, lane_hand_room: "always" });
         const unchecked = checkedClock(plan, unmade, unmade.windows, { ...options, verify_as_built: false, modulo_blueprint: false, fuel_consumption_view: false });
         return { ...unchecked, stability_check: { ...unchecked.stability_check, holds: false } };
+    }
+    if (backoff_count === true && options.verify_as_built === true && noPlannedMakerCanHold(plan, options)) {
+        return uncheckedClockOf(plan, options);
     }
     // what each clock below was made and checked on, for the shaping of the primary against ghost wakeups
     const made: MadeClocks = new Map();
@@ -101,6 +106,51 @@ function generatePlannedClock(given: Config, options: GenerateClockOptions, tria
     }
     const from_entry = clockWithPickupsFromTheirEntry(made, plan, options);
     return from_entry === null ? planned : withoutGhostWakeUps(made, from_entry, options);
+}
+
+const SILENT: Logger = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
+
+/**
+ * Whether no maker of the planned clock (`generatePlannedClock`) can make a clock that holds from a plan whose planning
+ * run does not hold, so that the verdict at the plan's count is false whatever the as-built checks find. Each maker on
+ * either side of the planned clock's as-built verdict is judged before any check, by what makes it unable to hold:
+ * - the windows by arithmetic are none (`arithmeticWindowsOf`): the primary stays the planned clock, whose verdict is the
+ *   planning run's and the check's;
+ * - the room for one hand inside the windows, and the shaping against ghost wakeups, copy the verdict of the planning run
+ *   they are made on, the planned clock's;
+ * - the grouped hands' clock is refused before it checks anything (`roundRobinPollingRefusedBeforeAnyCheck`);
+ * - the clock with pickups counted from their entry is not made (no pickup counted from a take), or its own planning run
+ *   does not hold either and counts what the plan's does, so that the count's attempt reads the same either way.
+ * It runs planning runs only, never a check, and logs nothing; where one of them throws, the makers run as they do.
+ */
+function noPlannedMakerCanHold(plan: UnclockedRun, options: GenerateClockOptions): boolean {
+    try {
+        const own = plan.run.stability_check;
+        if (own.holds) return false;
+        if (arithmeticWindowsOf({ ...plan, logger: SILENT }) !== null) return false;
+        if (!roundRobinPollingRefusedBeforeAnyCheck(plan, { ...options, logger: SILENT })) return false;
+        if (plan.run.pickups_from_the_take > 0) {
+            const from_entry = unclockedRun(plan.config, { ...options, logger: SILENT, pickup_start: "entry" }).run.stability_check;
+            if (from_entry.holds || from_entry.actual_output_items !== own.actual_output_items
+                || from_entry.expected_output_items !== own.expected_output_items) return false;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The clock of the plan, not checked as built, with the planning run's verdict (which does not hold): what a count of the
+ * backoff gives where no maker can hold (`noPlannedMakerCanHold`). The room for one more hand is not tried, since that
+ * costs a check.
+ */
+function uncheckedClockOf(plan: UnclockedRun, options: GenerateClockOptions): BlueprintGenerationResult {
+    plan.logger.log(`Swing count ${plan.config.overrides?.terminal_swing_count ?? "?"}: the planning run does not hold and no clock made from it can, `
+        + "so its clocks are not checked as built");
+    const lane_hand_room = options.lane_hand_room === undefined || options.lane_hand_room === "trial" ? "never" : options.lane_hand_room;
+    const clock = clockOfPlan(plan, { ...options, lane_hand_room });
+    return checkedClock(plan, clock, clock.windows, { ...options, verify_as_built: false, modulo_blueprint: false, fuel_consumption_view: false });
 }
 
 /**
@@ -267,7 +317,18 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         + ` -> ${it.shaped === null ? "dropped" : `${it.shaped.start_inclusive}-${it.shaped.end_inclusive}`}`).join(", ");
     // checked on a copy of the plan: the check writes the as-built result into the stability check of the plan it is given
     const ownPlan = (): UnclockedRun => ({ ...plan, run: { ...plan.run, stability_check: { ...plan.run.stability_check, as_built: undefined } } });
-    const checked = (shaped_windows: Map<string, OpenRange[]>) => checkedClock(ownPlan(), clock, shaped_windows, options);
+    // the rounds: one check of every window shaped, then, where that is not used and more than one inserter is shaped, one
+    // check for each shaped inserter. Each line of a round's check says which round it is
+    const inserters = Array.from(new Set(shaped.shaped.map(it => it.inserter_id)));
+    const most_rounds = 1 + (inserters.length > 1 ? inserters.length : 0);
+    let round = 0;
+    const roundOptions = (): GenerateClockOptions => {
+        const report = options.on_progress_detail;
+        if (report === undefined) return options;
+        const of_round = `Ghost round ${++round} of at most ${most_rounds}`;
+        return { ...options, on_progress_detail: detail => report(`${of_round}: ${detail}`) };
+    };
+    const checked = (shaped_windows: Map<string, OpenRange[]>) => checkedClock(ownPlan(), clock, shaped_windows, roundOptions());
     const fewer = (it: BlueprintGenerationResult, than: BlueprintGenerationResult) => (it.stability_check.as_built?.holds ?? false)
         && wake_ups(it) !== undefined && wake_ups(than) !== undefined && wake_ups(it)! < wake_ups(than)!;
     // every window shaped at once; where that does not hold or wake fewer, the windows of one inserter at a time, kept
@@ -277,7 +338,6 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     // A callback in the original check can change the inputs or register for progress before a retry begins.
     let unobserved_since_original = trialIsUnobserved?.() === true;
     const all = checked(shaped.windows);
-    const inserters = Array.from(new Set(shaped.shaped.map(it => it.inserter_id)));
     if (fewer(all, primary)) {
         best = all;
         moved.push(...shaped.shaped);
@@ -292,7 +352,7 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
             const previous_wakeups = unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
                 ? repeatedGhostTrialWakeups(plan, options, all, shaped.windows, own) : undefined;
             const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own)
-                : checkedClock(ownPlan(), clock, own, options, undefined, wakeups => {
+                : checkedClock(ownPlan(), clock, own, roundOptions(), undefined, wakeups => {
                     unobserved_since_original &&= trialIsUnobserved?.() === true;
                     return unobserved_since_original && wakeups === previous_wakeups && wakeups >= kept_wakeups;
                 });
@@ -412,7 +472,11 @@ export function generateClockWithSwingBackoff(
     const can_lower_refused_fractions = !swing_count_forced && options.fractional_swings === true;
     let first_fractional_refusal: FractionalSwingsRefusedError | undefined;
     const withCount = (count: number): Config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: count } });
-    const generateWithinBudget = (candidate: Config): BlueprintGenerationResult | null => {
+    // the counts tried after the first are told so where the clock is the planned one (GenerateClockOptions.backoff_count):
+    // its checks stop where its verdict is false whatever they find. The first count, a forced one, and every other way of
+    // making the clock are given the options as they are
+    const loop_options: GenerateClockOptions = generate === generateClockForConfig ? { ...options, backoff_count: true } : options;
+    const generateWithinBudget = (candidate: Config, in_loop: boolean = false): BlueprintGenerationResult | null => {
         let attempted = candidate;
         if (window_cycle_frontier !== undefined) {
             const ceiling = candidate.overrides?.terminal_swing_count ?? Infinity;
@@ -427,7 +491,7 @@ export function generateClockWithSwingBackoff(
             attempted = withCount(eligible);
         }
         try {
-            const generated = generate(attempted, options);
+            const generated = generate(attempted, in_loop ? loop_options : options);
             generated_count = attempted.overrides?.terminal_swing_count;
             return generated;
         } catch (error) {
@@ -436,7 +500,7 @@ export function generateClockWithSwingBackoff(
                 // the first whole count below the swings refused: 5 below 5 1/3, 4 below 5
                 const refused = error.swings_per_cycle;
                 const below = Math.ceil(refused.getNumerator / refused.getDenominator) - 1;
-                return below < 1 ? null : generateWithinBudget(withCount(below));
+                return below < 1 ? null : generateWithinBudget(withCount(below), in_loop);
             }
             if (!can_prune_window_cycles || !(error instanceof ClockWindowCycleLimitError) || error.arithmetic === undefined) throw error;
             const initial_refusal = first_window_cycle_refusal === undefined && attempted === config;
@@ -453,7 +517,7 @@ export function generateClockWithSwingBackoff(
                     return primitive.clock;
                 }
             }
-            return generateWithinBudget(withCount(below - 1));
+            return generateWithinBudget(withCount(below - 1), in_loop);
         }
     };
     const pruningReport = () => ({ ...(primitive_attempt === undefined ? {} : { primitive_grouped_attempt: primitive_attempt }),
@@ -521,7 +585,7 @@ export function generateClockWithSwingBackoff(
 
     for (let swings = initial_swing_count - 1; swings >= 1; swings--) {
         logger.log(`Attempting terminal_swing_count=${swings}...`);
-        const attempt_result = generateWithinBudget(withCount(swings));
+        const attempt_result = generateWithinBudget(withCount(swings), true);
         if (attempt_result === null) break;
         if ((window_cycle_frontier !== undefined || first_fractional_refusal !== undefined) && generated_count !== undefined) swings = generated_count;
 

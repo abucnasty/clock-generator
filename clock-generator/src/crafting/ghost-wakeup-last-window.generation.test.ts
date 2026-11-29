@@ -17,12 +17,16 @@ describe("ghost-wakeup shaping on a build where it would leave an inserter no wi
     const unclocked = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // without the room for one more hand: inserters 1 and 2 would get it, and shaping leaves windows with the room as they are;
     // without the windows of the egg loop (#516), which change the clock this case was found on
-    const result = generateClockWithSwingBackoff(unclocked, { verify_as_built: true, lane_hand_room: "never", loop_windows: false, logger: logger as never });
+    const result = generateClockWithSwingBackoff(unclocked, { verify_as_built: true, lane_hand_room: "never", loop_windows: false, logger: quiet });
+    // the shaping happens at 1 output swing a cycle, which the backoff no longer checks as built where it tries it (its planning
+    // run does not hold, and no clock made from it can): the count is forced, so that it is checked whole
+    const at_one = generateClockWithSwingBackoff({ ...unclocked, overrides: { ...unclocked.overrides, terminal_swing_count: 1 } },
+        { verify_as_built: true, lane_hand_room: "never", loop_windows: false, logger: logger as never });
 
     it("leaves every window of inserters 1 and 2 as planned", () => {
         expect(messages.some(it => it.includes("inserter:1: shaping would leave it no enable window"))).toBe(true);
         expect(messages.some(it => it.includes("inserter:2: shaping would leave it no enable window"))).toBe(true);
-        const shaped = (result.ghost_wakeup_windows ?? []).map(it => it.inserter_id);
+        const shaped = (at_one.ghost_wakeup_windows ?? []).map(it => it.inserter_id);
         expect(shaped).not.toContain("inserter:1");
         expect(shaped).not.toContain("inserter:2");
     });
