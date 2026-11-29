@@ -38,6 +38,8 @@ export interface Bonuses {
 
 export type TemplateId = 'no-research' | 'all-finite-research';
 
+export const STARTING_TEMPLATE_ID: TemplateId = 'all-finite-research';
+
 export interface ResearchProfile {
     id: string;
     name: string;
@@ -69,13 +71,13 @@ export const TEMPLATES: readonly Template[] = [
         setYours: { mining: false, recipes: false },
     },
     {
-        // the numbers of all the research that has a last step (mining 20 %, inserter 3, bulk inserter 11, belt 3) and, for each
-        // recipe that research changes, 300 %, the most a recipe can have. The id stays as first stored: a saved profile and
-        // a saved build name it.
+        // The final numbers of a force with all research that has a last step done. Each recipe's productivity is at its
+        // 300 % cap, and mining productivity is 30000 %, a bonus of 300 in the game's own unit. The id stays as first stored:
+        // a saved profile and a saved build name it.
         id: 'all-finite-research',
         name: 'All research',
         bonuses: {
-            mining_drill_productivity_bonus: 20,
+            mining_drill_productivity_bonus: 30000,
             inserter_stack_size_bonus: 3,
             bulk_inserter_capacity_bonus: 11,
             belt_stack_size_bonus: 3,
@@ -196,6 +198,8 @@ interface ProfileStore {
     readonly saved: boolean;
     /** The profiles as they are now; a new object after each change, the same one when nothing changed */
     snapshot(): ProfileStoreData;
+    /** The user's last choice, or the starting template when there is none; writes nothing */
+    startingId(): string;
     entries(): ProfileEntry[];
     find(id: string): ProfileEntry | undefined;
     /** Reads the storage again, after another tab wrote or cleared it */
@@ -408,6 +412,7 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
     return {
         get saved() { return saved; },
         snapshot: () => current,
+        startingId: () => current.lastUsed ?? STARTING_TEMPLATE_ID,
         entries,
         find: id => entries().find(entry => entry.id === id),
         reload: load,

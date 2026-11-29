@@ -214,8 +214,10 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'template',
         term: 'Template',
-        definition: 'A research profile that the page ships. Its numbers are fixed. There are two: No research, and All '
-            + 'research, which holds 300 % for every recipe that productivity research changes, the most a recipe can have. '
+        definition: 'A research profile that the page ships. Its numbers are fixed. There are two: No research, with all numbers 0, and All research. '
+            + 'All research holds mining productivity 30000 %, inserter capacity 3, bulk inserter capacity 11 and belt stack size bonus 3. '
+            + 'It holds 300 % for every recipe that productivity research changes, the most a recipe can have. '
+            + 'A page without a chosen profile starts on All research. '
             + 'Make a profile from a template, and use Revert to go back to its numbers.',
         insteadOf: 'default (for a template), preset',
     },

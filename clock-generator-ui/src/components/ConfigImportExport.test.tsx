@@ -11,7 +11,7 @@ import ironScaffold from '../../../clock-generator/resources/config-samples/smel
 import { encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, type FactorioData } from 'clock-generator/browser';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
-import { templateOf } from '../utils/researchProfiles';
+import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/sidecarGuide';
 
 const validate = vi.hoisted(() => vi.fn());
@@ -71,10 +71,19 @@ describe('a pasted blueprint', () => {
     };
     const asked = (kind: string) => validate.mock.calls.map(([query]) => query as EngineQuery).filter(query => query.kind === kind);
     const lastBlueprintQuery = () => asked('pasted-blueprint').at(-1) as Extract<EngineQuery, { kind: 'pasted-blueprint' }>;
+    /** Saves the store of research profiles as the page keeps it, with the profile or template the user chose last */
+    const seedProfiles = (lastUsed: string | null, profiles: unknown[] = []) =>
+        window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles, lastUsed }));
+    const ownProfile = (id: string, name: string, mining: number) => ({
+        id, name, template: 'no-research',
+        bonuses: { mining_drill_productivity_bonus: mining, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
+    });
     beforeEach(() => {
         // as the worker loads it: the suggested setpoint reads the data service
         FactorioDataService.initialize(data);
         window.localStorage.clear();
+        // the user chose No research before; the tests of the start with no choice clear this
+        seedProfiles('no-research');
         validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? blueprintAnswer(query) : incoming);
         props.currentForm = createDefaultConfig();
         props.target = props.currentForm.setpoint;
@@ -232,10 +241,69 @@ describe('a pasted blueprint', () => {
         const before = asked('pasted-blueprint').length;
         await user.click(within(dialog).getByRole('combobox', { name: 'Research profile' }));
         await user.click(await screen.findByRole('option', { name: /All research/ }));
-        await screen.findByText(/Numbers used: mining \+20 %/);
+        await screen.findByText(/Numbers used: mining \+30000 %/);
         expect(asked('pasted-blueprint').length).toBe(before + 1);
-        expect(lastBlueprintQuery().inputs.research).toMatchObject({ profile: 'All research', template: 'all-finite-research', bonuses: { mining_drill_productivity_bonus: 20 } });
+        expect(lastBlueprintQuery().inputs.research).toMatchObject({ profile: 'All research', template: 'all-finite-research', bonuses: { mining_drill_productivity_bonus: 30000 } });
         expect(JSON.parse(window.localStorage.getItem('clock-generator-research-profiles')!).lastUsed).toBe('all-finite-research');
+    });
+
+    describe('where the user has chosen no profile', () => {
+        beforeEach(() => window.localStorage.clear());
+        const researchOf = () => lastBlueprintQuery().inputs.research as unknown as { profile: string; template: string; bonuses: { mining_drill_productivity_bonus: number; recipes: Record<string, unknown> } };
+        const cancelAndWait = async (dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+            await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull());
+        };
+
+        it('starts the first paste on All research, shows its numbers and does not write the default as a choice', async () => {
+            Render();
+            await pasteText(iron);
+            const dialog = await dialogOpen();
+            const research = researchOf();
+            expect([research.profile, research.template, research.bonuses.mining_drill_productivity_bonus]).toEqual(['All research', 'all-finite-research', 30000]);
+            expect(Object.keys(research.bonuses.recipes)).toHaveLength(18);
+            expect(dialog.textContent).toMatch(/Numbers used: mining \+30000 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4/);
+            expect(dialog.textContent).toMatch(/18 recipes with research productivity/);
+            expect(window.localStorage.getItem(PROFILES_KEY)).toBeNull();
+        });
+
+        it('starts on the profile the user chose last, with its numbers', async () => {
+            seedProfiles('mine', [ownProfile('mine', 'Mine', 7)]);
+            Render();
+            await pasteText(iron);
+            const dialog = await dialogOpen();
+            expect(researchOf()).toMatchObject({ profile: 'Mine', template: 'no-research', bonuses: { mining_drill_productivity_bonus: 7 } });
+            expect(dialog.textContent).toMatch(/Numbers used: mining \+7 %/);
+        });
+
+        it('asks again with No research when the user picks it, and starts the next paste on it', async () => {
+            const { user } = Render();
+            await pasteText(iron);
+            const dialog = await dialogOpen();
+            expect(researchOf().template).toBe('all-finite-research');
+            const before = asked('pasted-blueprint').length;
+            await user.click(within(dialog).getByRole('combobox', { name: 'Research profile' }));
+            await user.click(await screen.findByRole('option', { name: /^No research/ }));
+            await vi.waitFor(() => expect(asked('pasted-blueprint').length).toBe(before + 1));
+            expect(researchOf()).toMatchObject({ profile: 'No research', template: 'no-research' });
+            expect(JSON.parse(window.localStorage.getItem(PROFILES_KEY)!).lastUsed).toBe('no-research');
+            await cancelAndWait(dialog, user);
+            await pasteText(iron);
+            await dialogOpen();
+            expect(researchOf()).toMatchObject({ profile: 'No research', template: 'no-research' });
+        });
+
+        it('starts on All research when another tab removed the profile that was last used, and keeps the other profiles', async () => {
+            seedProfiles('gone', [ownProfile('gone', 'Gone', 7), ownProfile('kept', 'Kept', 9)]);
+            Render();
+            // another tab removes the profile after this page opened its store
+            const written = JSON.stringify({ version: 1, profiles: [ownProfile('kept', 'Kept', 9)], lastUsed: 'gone' });
+            window.localStorage.setItem(PROFILES_KEY, written);
+            await pasteText(iron);
+            await dialogOpen();
+            expect(researchOf()).toMatchObject({ profile: 'All research', template: 'all-finite-research' });
+            expect(window.localStorage.getItem(PROFILES_KEY)).toBe(written);
+        });
     });
 
     // the answers the worker is asked for while they are held back, each as the function that gives it
