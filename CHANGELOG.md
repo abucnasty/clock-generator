@@ -21,6 +21,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Changed
 - simulation: game data now comes from Factorio 2.1.24
 - generation: builds whose copies share lanes take less time to generate
+- generation: builds whose lower output swing counts cannot hold reach their clocks sooner
+- ui: while a clock generates, the progress line counts the steps of its longest checks
 - ui: a configuration made before 0.33.0 no longer opens: paste a blueprint of the build instead
 
 ### Removed

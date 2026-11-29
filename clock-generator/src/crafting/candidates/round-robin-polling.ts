@@ -858,6 +858,40 @@ export function finishedClock(
 }
 
 /**
+ * The refusals of `roundRobinPollingClock` that come before it checks anything, in its order: inserters outside the plan,
+ * then a fractional window cycle of the plan its windows are made on. Returns that plan (made again for the cycles of
+ * `roundRobinPollingCycles` where those are not the plan's own and the config does not set them); throws
+ * RoundRobinPollingNotApplicable where the rule refuses the build.
+ */
+function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOptions): UnclockedRun {
+    if (plan.run.always_enabled_by_config.size > 0 || plan.run.inserter_clocks.size > 0 || alwaysEnabledInserters(plan.run.simulation_context.entity_registry).length > 0) {
+        refuse("the build has inserters outside the plan");
+    }
+    let made = plan;
+    const cycles = roundRobinPollingCycles(plan.run.simulation_context.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
+    if (cycles !== null && plan.config.overrides?.lcm === undefined && cycles !== plan.run.recipe_lcm) {
+        made = unclockedRun({ ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } }, options);
+    }
+    const { duration } = made.run;
+    if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${duration.ticks} ticks)`);
+    return made;
+}
+
+/**
+ * Whether `roundRobinPollingClock` refuses the plan before it checks any clock (`roundRobinPollingPlanRun`), so that it
+ * returns null. Runs at most the planning run of the refusal, never a check, and logs nothing of its own.
+ */
+export function roundRobinPollingRefusedBeforeAnyCheck(plan: UnclockedRun, options: GenerateClockOptions = {}): boolean {
+    try {
+        roundRobinPollingPlanRun(plan, options);
+        return false;
+    } catch (error) {
+        if (error instanceof RoundRobinPollingNotApplicable) return true;
+        throw error;
+    }
+}
+
+/**
  * The clock of a plan with the windows of roundRobinPollingWindows, checked as a clock with windows of its own is: by the
  * clock-only runs from the start phases and the long run, and by the margin of `holdsWithMargin`. The plan is made again
  * for the cycles of `roundRobinPollingCycles` where those are not its own and the config does not set them. The windows are
@@ -879,15 +913,8 @@ export function roundRobinPollingClock(
     const holding: HoldingWay[] = [];
     const reasons: string[] = [];
     try {
-        if (plan.run.always_enabled_by_config.size > 0 || plan.run.inserter_clocks.size > 0 || alwaysEnabledInserters(plan.run.simulation_context.entity_registry).length > 0) {
-            refuse("the build has inserters outside the plan");
-        }
-        const cycles = roundRobinPollingCycles(plan.run.simulation_context.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
-        if (cycles !== null && plan.config.overrides?.lcm === undefined && cycles !== plan.run.recipe_lcm) {
-            made = unclockedRun({ ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } }, options);
-        }
+        made = roundRobinPollingPlanRun(plan, options);
         const { simulation_context, swing_counts, recipe_lcm, duration } = made.run;
-        if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${duration.ticks} ticks)`);
         const tried = new Set<string>();
         const drops = dropTieBreak(made.config, duration.ticks);
         const losses_decide = options.shared_windows === true || sharedItemDeadlockRisks(simulation_context.entity_registry).length === 0;

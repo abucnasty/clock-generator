@@ -83,6 +83,8 @@ it("reports shifted starts to a progress callback registered during generation",
         stopObserving();
     }
     expect(reports).toHaveLength(24);
-    expect(reports.filter(report => report.step === "Euclidean Swings" && report.detail === "Checking clock-only output, clock start 2/12"))
+    expect(reports.filter(report => report.step === "Euclidean Swings"
+        // the ghost rounds' checks say which round they belong to before the check's own caption
+        && report.detail?.endsWith("Checking clock-only output, clock start 2/12") === true))
         .toHaveLength(3);
 });
