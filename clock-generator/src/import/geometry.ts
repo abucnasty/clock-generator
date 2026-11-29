@@ -16,7 +16,7 @@
  */
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BeltPickupLayout } from "../common/belt-pickup-layout";
-import { BeltPiece, BuildWorld, PlacedEntity, Point, Tile, kindOfType, tileOf } from "./world";
+import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, kindOfType, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 export type Basis = "game" | "unread" | "default";
 
@@ -24,7 +24,7 @@ export type Basis = "game" | "unread" | "default";
 export type Based<T> = { value: T; basis: Basis };
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
-export type DataVector = readonly [number, number] | { x: number; y: number };
+export type DataVector = PrototypeVector;
 
 /** What the geometry needs of one prototype, with the game's property names */
 export type GeometryRow = {
@@ -148,19 +148,6 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 /** The game keeps positions on a grid of 1/256 tile */
 const GRID = 256;
 const onGrid = (value: number) => Math.round(value * GRID) / GRID + 0;
-
-function vectorOf(value: DataVector | undefined): Point | null {
-    if (value === undefined) return null;
-    const [x, y] = Array.isArray(value) ? value : [(value as { x: number }).x, (value as { y: number }).y];
-    return isNumber(x) && isNumber(y) ? { x, y } : null;
-}
-
-/** A vector of a prototype facing north, turned to a cardinal direction */
-function turned(v: Point, direction: number): Point {
-    let { x, y } = v;
-    for (let k = 0; k < direction / 4; k += 1) [x, y] = [-y, x];
-    return { x: x + 0, y: y + 0 };
-}
 
 // ---------------------------------------------------------------- line lengths
 
@@ -306,8 +293,8 @@ function turnOf(orientation: number): { c: number; s: number } {
 
 function vehicleBox(entity: BlueprintEntityRead | undefined, placed: PlacedEntity, row: GeometryRow): Corners | null {
     const box = row.collision_box;
-    const a = box ? vectorOf(box[0]) : null;
-    const b = box ? vectorOf(box[1]) : null;
+    const a = box ? prototypeVectorOf(box[0]) : null;
+    const b = box ? prototypeVectorOf(box[1]) : null;
     if (!a || !b) return null;
     const orientation = entity?.orientation ?? 0;
     if (!isNumber(orientation)) return null;
@@ -678,7 +665,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     for (const e of world.entities) {
         if (e.prototype !== "inserter") continue;
         const row = rowOf(e.name);
-        const pick = vectorOf(row?.pickup_position), put = vectorOf(row?.insert_position);
+        const pick = prototypeVectorOf(row?.pickup_position), put = prototypeVectorOf(row?.insert_position);
         if (!pick || !put) {
             problem("no-vectors", e);
             continue;
@@ -690,7 +677,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         const arm: Arm = { position: e.position, direction: e.direction, mirror: e.mirror };
         armOf.set(e.entity_number, arm);
         const at = (v: Point): Point => {
-            const t = turned(v, e.direction);
+            const t = turnedVector(v, e.direction);
             return { x: e.position.x + onGrid(t.x), y: e.position.y + onGrid(t.y) };
         };
         const pickup = at(pick), drop = at(put);
