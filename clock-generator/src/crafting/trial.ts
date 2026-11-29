@@ -1680,7 +1680,7 @@ export function trialWithLoopWindows(
             const why = !passesAsBefore(own_run.check) ? "the as-built check with them does not pass as without"
                 : loopStockShortOf(config, Object.fromEntries(Array.from(with_own, ([id, ranges]) =>
                     [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))])), window_cycle_ticks)
-                    ?? loopWindowsMargin(config, with_own, [...own.keys(), ...(kept?.item_names.keys() ?? [])], window_cycle_ticks, logger, pickup_phase_cycles, swings);
+                    ?? loopWindowsMargin(config, with_own, [...own.keys(), ...(kept?.item_names.keys() ?? [])], window_cycle_ticks, logger, pickup_phase_cycles, swings, report);
             logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
             if (why === null) {
                 kept = { ...own_run, windows: with_own, in_loop_ids: Array.from(own.keys()),
@@ -1721,13 +1721,15 @@ export function loopWindowsMargin(
     pickup_phase_cycles: boolean = false,
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
+    /** Given a line before each move is checked: its number, of at most two a set of identical windows */
+    report?: (detail: string) => void,
 ): string | null {
     // the alternatives that make the same clock more than once judge its windows once
     const memo = currentRunMemo();
     const key = memo === undefined ? null : canonicalKey([config, swings.fractional_swings === true, swings.exact_window_cycle ?? window_cycle_ticks, pickup_phase_cycles, inserter_ids,
         Array.from(windows, ([id, ranges]) => [id, ranges.map(range => [range.start_inclusive, range.end_inclusive])])]);
-    return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings)
-        : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings));
+    return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report)
+        : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report));
 }
 
 function marginOfLoopWindows(
@@ -1738,6 +1740,7 @@ function marginOfLoopWindows(
     logger: Logger,
     pickup_phase_cycles: boolean,
     swings: FractionalSwings,
+    report?: (detail: string) => void,
 ): string | null {
     const span = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks : Math.ceil(window_cycle_ticks);
     const groups = new Map<string, string[]>();
@@ -1749,8 +1752,12 @@ function marginOfLoopWindows(
         const key = ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(",");
         groups.set(key, [...(groups.get(key) ?? []), id]);
     }
+    // the first move that does not hold ends the margin: the moves made are at most two a set of identical windows
+    const most_moves = 2 * groups.size;
+    let move = 0;
     for (const ids of groups.values()) {
         for (const ticks of [-1, 1]) {
+            report?.(`Checking the loop's enable windows moved a tick, margin move ${++move} of at most ${most_moves}`);
             const moved = new Map(windows);
             for (const id of ids) {
                 moved.set(id, OpenRange.reduceRanges(windows.get(id)!.flatMap(range => {
