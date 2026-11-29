@@ -288,7 +288,10 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
 
         {action === 'remove' && <AppDialog onClose={closeAction} maxWidth="xs" title={`Remove "${entry.name}"?`} focusCancel cancel="Cancel"
             description="The profile is deleted from this browser. This cannot be undone."
-            actions={<Button color="error" onClick={() => { finish(store.remove(entry.id), () => setChosen(store.startingId())); closeAction(); }}>Remove</Button>} />}
+            actions={<Button color="error" onClick={() => {
+                finish(store.remove(entry.id), () => { setChosen(store.startingId()); setProblems({}); setAdding(false); });
+                closeAction();
+            }}>Remove</Button>} />}
 
         {action === 'revert' && template && <AppDialog onClose={closeAction} maxWidth="xs" title={`Revert "${entry.name}" to "${template.name}"?`} focusCancel cancel="Cancel"
             description="Every number goes back to the template's. A recipe you added is removed."
