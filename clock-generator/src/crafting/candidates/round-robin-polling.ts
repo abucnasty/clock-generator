@@ -1,4 +1,5 @@
 import { exactCycleLcm } from "../../config/setpoint-rate";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import type { Ratio } from "../../entities/traits/ratio";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from "../../entities";
@@ -88,13 +89,6 @@ function refuse(reason: string): never {
     throw new RoundRobinPollingNotApplicable(reason);
 }
 
-/** The ticks of `ticks` long from `start` in a window cycle, as ranges that end inside it */
-function windowFrom(start: number, ticks: number, window_cycle_ticks: number): OpenRange[] {
-    const first = ((start % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
-    const last = first + ticks - 1;
-    return last < window_cycle_ticks ? [OpenRange.from(first, last)] : [OpenRange.from(first, window_cycle_ticks - 1), OpenRange.from(0, last - window_cycle_ticks)];
-}
-
 /**
  * The windows of the takers that open on the same tick made one: the earliest start and the latest end any of them needs,
  * which is the longest window from that tick. The takers that are left open all window cycle have none to share.
@@ -111,7 +105,7 @@ function sharedWindows(windows: Map<string, OpenRange[]>, takers: Taker[], windo
         open.set(key, known);
     }
     for (const [key, { ticks, ids }] of open) {
-        for (const id of ids) windows.set(id, windowFrom(Number(key), ticks, window_cycle_ticks));
+        for (const id of ids) windows.set(id, OpenRange.wrappedFromStartAndDuration(Number(key), ticks, window_cycle_ticks));
     }
 }
 
@@ -175,7 +169,7 @@ function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string
             if (turn === 0) return;
             const id = taker.inserter.entity_id.id;
             const shift = first + offsets[turn] - windows.get(id)![0].start_inclusive;
-            windows.set(id, windowFrom(first + offsets[turn], taker.window_ticks, window_cycle_ticks));
+            windows.set(id, OpenRange.wrappedFromStartAndDuration(first + offsets[turn], taker.window_ticks, window_cycle_ticks));
             if (moved.has(taker.sink.id)) return;
             moved.add(taker.sink.id);
             for (const out of hands_out) {
@@ -252,7 +246,7 @@ function turnsWithoutRoom(entity_registry: ReadableEntityRegistry, windows: Read
 /** The windows moved `ticks` later in the window cycle (earlier when negative) */
 function shiftedWindows(ranges: OpenRange[], ticks: number, window_cycle_ticks: number): OpenRange[] {
     return OpenRange.reduceRanges(ranges.flatMap(range =>
-        windowFrom(range.start_inclusive + ticks, range.end_inclusive - range.start_inclusive + 1, window_cycle_ticks)));
+        OpenRange.wrappedFromStartAndDuration(range.start_inclusive + ticks, range.end_inclusive - range.start_inclusive + 1, window_cycle_ticks)));
 }
 
 /**
@@ -286,8 +280,6 @@ function wholeHands(count: number, cycles: number): number {
     return Math.ceil(count * cycles - 1e-9);
 }
 
-const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
-
 /**
  * The cycles of a clock made of grouped hands: what every inserter that takes an output out of the build needs to move
  * whole hands. The hands of the inserters that fill a machine, or a chest a machine is filled from, are made whole by
@@ -309,7 +301,7 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
         found = true;
         // the hands of the inserter in all, not each lane's or item's part: an export onto two lanes at 1/2 + 1/2 is one hand
         const denominator = transfer.total_transfer_count.getDenominator;
-        lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcd(lcm, denominator) * denominator;
+        lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcdNumberSigned(lcm, denominator) * denominator;
     }
     return found ? lcm : null;
 }
@@ -600,14 +592,14 @@ export function roundRobinPollingPlan(
         // from the output: the output windows, the inputs of the output machines from belts, chests and the machines that
         // nothing fills, then those from machines that are filled, each stage when the one before ends
         const output_machines = new Set(outputs.map(it => it.source.entity_id.id));
-        for (const output of outputs) windows.set(output.entity_id.id, windowFrom(0, output_ticks(output), window_cycle_ticks));
+        for (const output of outputs) windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(0, output_ticks(output), window_cycle_ticks));
         const top = takers.filter(it => output_machines.has(it.sink.id));
         const filled = (taker: Taker): boolean => sinks.has(taker.source.id);
         // the first inputs open as the output's last hand starts, as in a build of one hand
         let next = Math.max(...outputs.map(it => (outputHands(it) - 1) * it.animation.total.ticks)) + INPUT_OFFSET_TICKS;
         for (const stage of [top.filter(it => !filled(it)), top.filter(filled)]) {
             if (stage.length === 0) continue;
-            for (const taker of stage) windows.set(taker.inserter.entity_id.id, windowFrom(next, taker.window_ticks, window_cycle_ticks));
+            for (const taker of stage) windows.set(taker.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(next, taker.window_ticks, window_cycle_ticks));
             next += Math.max(...stage.map(it => it.window_ticks));
         }
         const placed = (taker: Taker): boolean => windows.has(taker.inserter.entity_id.id);
@@ -616,7 +608,7 @@ export function roundRobinPollingPlan(
         const feed = (taker: Taker, depth: number): void => {
             if (depth > takers.length) refuse("the chain of machines loops");
             for (const feeder of takers.filter(it => it.sink.id === taker.source.id)) {
-                windows.set(feeder.inserter.entity_id.id, windowFrom(startOf(taker) + options.feeder_offset, feeder.window_ticks, window_cycle_ticks));
+                windows.set(feeder.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(startOf(taker) + options.feeder_offset, feeder.window_ticks, window_cycle_ticks));
                 feed(feeder, depth + 1);
             }
         };
@@ -628,7 +620,7 @@ export function roundRobinPollingPlan(
                 const next = new Set(path).add(site);
                 for (const feeder of takers.filter(it => it.sink.id === site)) {
                     const at = start + options.feeder_offset;
-                    windows.set(feeder.inserter.entity_id.id, windowFrom(at, feeder.window_ticks, window_cycle_ticks));
+                    windows.set(feeder.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(at, feeder.window_ticks, window_cycle_ticks));
                     feedSite(feeder.source.id, at, next);
                 }
                 for (const source of composition.direct_sources.get(site) ?? []) feedSite(source, start, next);
@@ -651,10 +643,10 @@ export function roundRobinPollingPlan(
     }
     const start_of = (machine: string): number => Math.round(group_of.get(machine)! * window_cycle_ticks / groups);
     for (const taker of takers) {
-        windows.set(taker.inserter.entity_id.id, windowFrom(start_of(taker.sink.id) + INPUT_OFFSET_TICKS, taker.window_ticks, window_cycle_ticks));
+        windows.set(taker.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(taker.sink.id) + INPUT_OFFSET_TICKS, taker.window_ticks, window_cycle_ticks));
     }
     for (const output of outputs) {
-        windows.set(output.entity_id.id, windowFrom(start_of(output.source.entity_id.id), output_ticks(output), window_cycle_ticks));
+        windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(output.source.entity_id.id), output_ticks(output), window_cycle_ticks));
     }
     if (options.share_windows) sharedWindows(windows, gated, window_cycle_ticks);
     // a drill's window is computed from what its machine takes of it, and the drills of one group have one window: the longest
@@ -668,7 +660,7 @@ export function roundRobinPollingPlan(
         drill_ticks.set(group, Math.max(drill_ticks.get(group) ?? 0, drillWindowTicks(drill, sink, mined)));
     }
     for (const drill of drills) {
-        windows.set(drill.entity_id.id, windowFrom(start_of(drill.sink_id.id) + INPUT_OFFSET_TICKS, drill_ticks.get(group_of.get(drill.sink_id.id)!)!, window_cycle_ticks));
+        windows.set(drill.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(drill.sink_id.id) + INPUT_OFFSET_TICKS, drill_ticks.get(group_of.get(drill.sink_id.id)!)!, window_cycle_ticks));
     }
     // each group's turn begins with its output swings; then its inputs, then its drills, each by entity number. The inserters left
     // enabled all the time are named as well: a window that one of them is given later stands in its group

@@ -3,7 +3,7 @@ import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { Basis, BuildGeometry, GeometryData, GeometryRow, geometryOf, lineLengthOf } from "./geometry";
+import { Basis, BuildGeometry, DataVector, GeometryData, GeometryRow, geometryOf, lineLengthOf } from "./geometry";
 import { ConfigSchema } from "../config/schema";
 import { BuildWorld, Point, PrototypeRow, WorldData, worldOf } from "./world";
 
@@ -32,6 +32,43 @@ function decoded(text: string): BlueprintEntityRead[] {
 }
 
 const built = (file: string): Built => buildOf(decoded(read(file).trim()));
+
+describe("prototype vector endpoints", () => {
+    function geometryFor(vector: DataVector | undefined, direction = 0, mirror = false) {
+        const entities: BlueprintEntityRead[] = [{ entity_number: 1, name: "arm", position: { x: 10, y: 20 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false }];
+        const data: GeometryData & WorldData = { arm: { type: "inserter", tile_width: 2, tile_height: 2, pickup_position: vector, insert_position: vector } };
+        return geometryOf(worldOf(entities, data), entities, data);
+    }
+
+    for (const [direction, point] of [
+        [0, { x: 11.25, y: 19.5 }],
+        [4, { x: 10.5, y: 21.25 }],
+        [8, { x: 8.75, y: 20.5 }],
+        [12, { x: 9.5, y: 18.75 }],
+    ] as const) {
+        for (const mirror of [false, true]) {
+            it(`turns tuple and object endpoints at ${direction}, mirror ${mirror}, without mirroring the vector`, () => {
+                const tuple = geometryFor([1.25, -0.5], direction, mirror);
+                expect(geometryFor({ x: 1.25, y: -0.5 }, direction, mirror)).toEqual(tuple);
+                expect(tuple.problems).toEqual([]);
+                expect(tuple.ends).toEqual([{ inserter: 1, pickup: point, drop: point, source: null, sink: null, source_candidates: [], sink_candidates: [], basis: "game" }]);
+            });
+        }
+    }
+
+    it.each([undefined, [NaN, 0], [0, Infinity], { x: -Infinity, y: 0 }, { x: 0, y: NaN }] as (DataVector | undefined)[])("keeps missing or nonfinite vectors out of the endpoints: %j", (vector) => {
+        const geometry = geometryFor(vector);
+        expect(geometry.ends).toEqual([]);
+        expect(geometry.problems).toEqual([{ code: "no-vectors", entity_number: 1, name: "arm" }]);
+    });
+
+    it("snaps an offset just below a tile edge before adding the integer origin", () => {
+        const geometry = geometryFor([1 - 1 / 1024, 0]);
+        expect(geometry.problems).toEqual([]);
+        expect(geometry.ends[0].pickup).toEqual({ x: 11, y: 20 });
+        expect(geometry.ends[0].drop).toEqual({ x: 11, y: 20 });
+    });
+});
 
 type Row = Record<string, string>;
 function table(file: string): Row[] {

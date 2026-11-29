@@ -12,6 +12,7 @@
 // figure if it is still in the record; a job no longer in the record (record/<job>.json) is dropped.
 const fs = require('node:fs');
 const path = require('node:path');
+const median = require('./median');
 
 const packageDir = path.resolve(__dirname, '..', '..');
 const target = path.join(packageDir, 'ci', 'record-durations.json');
@@ -37,11 +38,6 @@ if (dirs.length === 0) {
     process.exit(2);
 }
 
-const median = values => {
-    const sorted = [...values].sort((a, b) => a - b);
-    const middle = sorted.length >> 1;
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 const files = [];
 for (const dir of dirs) (function find(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

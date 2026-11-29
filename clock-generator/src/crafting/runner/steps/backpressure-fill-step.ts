@@ -1,4 +1,5 @@
 import { EnableControl } from "../../../simulation/controls/enable-control";
+import { gcdNumberSigned } from "../../../data-types/fraction";
 import { ContainerStorage } from "../../../simulation/components/container-storage";
 import { BeltPickupLane } from "../../../state/belt-pickup-lane";
 import { EntityState } from "../../../state";
@@ -64,10 +65,6 @@ export function fillStateKey(context: SimulationContext): string {
     return joined(labelledKey(context));
 }
 
-function gcd(a: number, b: number): number {
-    return b === 0 ? a : gcd(b, a % b);
-}
-
 /**
  * The ticks after which every independent moving lane of the build stands in its place again: the least common multiple
  * of their `phaseTicks` (1 where no lane moves independently). The only thing in a run tied to the tick the context counts.
@@ -78,7 +75,7 @@ export function lanePhaseTicks(context: SimulationContext): number {
         const source = context.state_registry.getStateByEntityIdOrThrow(inserter_state.inserter.source.entity_id);
         if (!EntityState.isBelt(source)) continue;
         for (const stock of source.pickupsOf(inserter_state.entity_id.id) ?? []) {
-            if (stock instanceof BeltPickupLane) ticks = ticks / gcd(ticks, stock.phaseTicks()) * stock.phaseTicks();
+            if (stock instanceof BeltPickupLane) ticks = ticks / gcdNumberSigned(ticks, stock.phaseTicks()) * stock.phaseTicks();
         }
     }
     return ticks;
@@ -145,7 +142,7 @@ export class BackpressureFillStep {
             const changing = hare_key.filter(([id, line]) => before.get(id) !== line).map(([id]) => id);
             return { ticks, end: "cap", period: null, phase_ticks: 0, changing };
         }
-        const every = lanePhaseTicks(context) / gcd(lanePhaseTicks(context), this.aligned_to) * this.aligned_to;
+        const every = lanePhaseTicks(context) / gcdNumberSigned(lanePhaseTicks(context), this.aligned_to) * this.aligned_to;
         while (context.tick_provider.getCurrentTick() % every !== 0) {
             tick.executeForTick();
             fill.ticks++;

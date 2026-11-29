@@ -42,6 +42,11 @@ describe("Fraction parsing", () => {
         expect(parts(fraction(6, -4))).toEqual([-3, 2]);
     });
 
+    it("normalizes negative zero with either denominator sign", () => {
+        expect(Object.is(fraction(-0, -4).getNumerator, 0)).toBe(true);
+        expect(Object.is(fraction(-0, 4).getNumerator, 0)).toBe(true);
+    });
+
     it("rejects a zero denominator and non-integer parts", () => {
         expect(() => fraction(1, 0)).toThrow("Denominator cannot be zero");
         expect(() => fraction(1.5, 2)).toThrow("Numerator and denominator must be integers");

@@ -7,6 +7,7 @@
 // A file that is in no report keeps its old figure if it still exists; a file in the reports no longer on disk is dropped.
 const fs = require('node:fs');
 const path = require('node:path');
+const median = require('./median');
 
 const packageDir = path.resolve(__dirname, '..', '..');
 const target = path.join(packageDir, 'ci', 'generation-durations.json');
@@ -16,11 +17,6 @@ if (reportsDirs.length === 0) {
     process.exit(2);
 }
 
-const median = values => {
-    const sorted = [...values].sort((a, b) => a - b);
-    const middle = sorted.length >> 1;
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 const reports = [];
 for (const dir of reportsDirs) (function find(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

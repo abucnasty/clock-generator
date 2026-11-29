@@ -42,7 +42,7 @@
  */
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
-import Fraction, { fraction } from "../../data-types/fraction";
+import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
@@ -655,7 +655,6 @@ export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: Balanc
 
 /** The cycles of the window cycle: the lcm of the denominators of every hand a cycle, those of `ignored_items` left out */
 export function windowCycleCyclesOf(transfers: readonly BalancedTransfer[], ignored_items: readonly string[] = []): number {
-    const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
     return transfers.flatMap(it => it.items).filter(it => !ignored_items.includes(it.item))
-        .reduce((lcm, it) => lcm / gcd(lcm, it.hands.getDenominator) * it.hands.getDenominator, 1);
+        .reduce((lcm, it) => lcm / gcdNumberSigned(lcm, it.hands.getDenominator) * it.hands.getDenominator, 1);
 }

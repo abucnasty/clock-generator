@@ -17,6 +17,7 @@
  */
 import type { Config } from "../../config";
 import { FeasibilityError } from "../../config/errors";
+import { gcdNumberSigned } from "../../data-types/fraction";
 import { assertFeasible, graphOf } from "../feasibility/assert-feasible";
 import type { RegionOrbit } from "./regions";
 
@@ -53,8 +54,7 @@ export function inserterKeysOf(config: Pick<Config, "inserters">): string[] {
 /** The build's rate over n, reduced where it is a fraction */
 function rateOver(rate: Config["setpoint"]["items_per_second"], n: number): Config["setpoint"]["items_per_second"] {
     if (typeof rate === "number") return rate / n;
-    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-    const divisor = gcd(rate.numerator, rate.denominator * n);
+    const divisor = gcdNumberSigned(rate.numerator, rate.denominator * n);
     return { numerator: rate.numerator / divisor, denominator: rate.denominator * n / divisor };
 }
 

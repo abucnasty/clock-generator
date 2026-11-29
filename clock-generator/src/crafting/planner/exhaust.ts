@@ -10,7 +10,7 @@ import assert from "../../common/assert";
 import type { ConfigOverrides } from "../../config";
 import type { Config } from "../../config/schema";
 import type { ExhaustDecision, ExhaustTerms } from "../../data-types/build-plan";
-import Fraction, { fraction } from "../../data-types/fraction";
+import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../entities";
 import { EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, resultsFitContainer, exhaustFeasible, exhaustPlan, sharedHandRefusal } from "../exhaust";
 import { destroyedTargetBalance, transfersOfBalance } from "../sequence/cycle/cycle-transfers";
@@ -134,14 +134,10 @@ function wholeHandsFit(
             if (Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === machine.result_target?.id
                 && planned.item_transfers.some(transfer => results.has(transfer.item_name))) {
                 const denominator = planned.total_transfer_count.getDenominator;
-                cycles = cycles / gcd(cycles, denominator) * denominator;
+                cycles = cycles / gcdNumberSigned(cycles, denominator) * denominator;
             }
         }
         return cycles * cycle_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS
             && resultsFitContainer(machine, entity_registry, cycle_ticks, craftsOf(machine), cycles);
     });
-}
-
-function gcd(a: number, b: number): number {
-    return b === 0 ? a : gcd(b, a % b);
 }
