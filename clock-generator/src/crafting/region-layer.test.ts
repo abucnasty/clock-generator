@@ -87,6 +87,52 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
     });
 });
 
+// A shared belt that also carries what the groups do not make alone: only the export that the groups alone fill, equally, is
+// shared out. The processing unit 80 build's anchor is machine:1 (iron plates); inserters 16 and 17, one of each group, drop
+// electronic circuits onto lane 1 of belt 2.
+describe("the cut of a group whose shared belt is also filled from outside the groups", () => {
+    let build: Config;
+    beforeAll(async () => {
+        build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    });
+    const lanesOf = (config: Config, belt: number) => (config.belts.find(it => it.id === belt)!.lanes as { ingredient?: string; consumption_per_second?: number }[])
+        .map(it => [it.ingredient, it.consumption_per_second]);
+    /** The build with one more arm, a copy of inserter 16 with another id and source */
+    const withArm = (config: Config, id: number, source: number): Config => ({ ...config,
+        inserters: [...config.inserters, { ...config.inserters.find(it => it.id === 16)!, id, source: { type: "machine", id: source } }] });
+
+    it("keeps whole an export of the anchor on the shared belt, and shares out the export the groups alone fill", () => {
+        // lane 2 of belt 2 exports 5 iron plates a second, which the anchor drops (inserter 25)
+        const mixed = withArm({ ...build, belts: build.belts.map(belt => belt.id !== 2 ? belt
+            : { ...belt, lanes: [belt.lanes[0], { ...belt.lanes[1], ingredient: "iron-plate", consumption_per_second: 5 }] as typeof belt.lanes }) }, 25, 1);
+        const orbit = firstOrbitOf(buildRegionsOf(mixed));
+        expect(orbit?.anchor.slice(0, 2)).toEqual(["machine:1", "belt:2/lane:2"]);
+        expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);
+        const cut = cutRegionConfig(mixed, orbit!, 0);
+        expect(cut.kind).toBe("cut");
+        if (cut.kind !== "cut") return;
+        expect(cut.kept_inserters).toContain("inserter:25");
+        expect(lanesOf(cut.config, 2)).toEqual([["electronic-circuit", 20], ["iron-plate", 5]]);
+        expect(() => assertFeasible(cut.config)).not.toThrow();
+    });
+
+    it("is refused where an arm outside the groups also fills the export the groups fill", () => {
+        // inserter 17 taken out of group 2 and given to the anchor: the circuits on belt 2 come from group 1 and from outside
+        const orbit = firstOrbitOf(buildRegionsOf(build))!;
+        const outside: RegionOrbit = { ...orbit, anchor: [...orbit.anchor, "inserter:17"],
+            regions: orbit.regions.map((region, k) => k === 0 ? region : { ...region, arms: region.arms.filter(it => it !== "inserter:17") }) };
+        expect(cutRegionConfig(build, outside, 0)).toMatchObject({ kind: "not_cut", reason: "shared_export", detail: "belt:2 electronic-circuit: inserter:17 outside the groups" });
+    });
+
+    it("is refused where the groups fill the export unequally", () => {
+        // a second arm of group 1 (inserter 25, from machine:5) onto belt 2: group 1 drops two arms of circuits, group 2 one
+        const unequal = withArm(build, 25, 5);
+        const orbit = firstOrbitOf(buildRegionsOf(build))!;
+        const more: RegionOrbit = { ...orbit, regions: orbit.regions.map((region, k) => k !== 0 ? region : { ...region, arms: [...region.arms, "inserter:25"] }) };
+        expect(cutRegionConfig(unequal, more, 0)).toMatchObject({ kind: "not_cut", reason: "shared_export", detail: "belt:2 electronic-circuit: 2 and 1 arms of the groups" });
+    });
+});
+
 describe("the lift of a group's clock onto every group", () => {
     let utility: Config;
     let grenade: Config;
