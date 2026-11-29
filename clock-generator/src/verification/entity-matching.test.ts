@@ -1,7 +1,36 @@
 import { describe, expect, test } from "vitest";
-import { matchRecordingToConfig } from "./entity-matching";
+import { EntityMatch, matchRecordingToConfig, recordedMachineId } from "./entity-matching";
+import { EntityId } from "../entities/entity-id";
 import { parseRecording } from "./recording";
 import { Config } from "../config";
+
+describe("recorded machine id projection", () => {
+    const match: EntityMatch = {
+        machines: new Map([[7, 0], [0, 7], [9, 9]]), inserters: new Map([[2, 4]]),
+        unmatched_recorded_machines: [12], unmatched_config_machines: [13],
+        unmatched_recorded_inserters: [14], unmatched_config_inserters: [15],
+    };
+
+    test.each([
+        { recorded: 0, match: undefined, expected: "machine:0" },
+        { recorded: 7, match: undefined, expected: "machine:7" },
+        { recorded: 7, match, expected: "machine:0" },
+        { recorded: 0, match, expected: "machine:7" },
+        { recorded: 9, match, expected: "machine:9" },
+        { recorded: 12, match, expected: null },
+    ])("projects recorded $recorded to $expected", ({ recorded, match, expected }) => {
+        const before = structuredClone(match);
+        expect(recordedMachineId(recorded, match)).toBe(expected);
+        expect(match).toEqual(before);
+    });
+
+    test("uses the entity id projection for both recorded and mapped ids", () => {
+        for (const id of [0, -0, -3, 17]) {
+            expect(recordedMachineId(id)).toBe(EntityId.forMachine(id).id);
+            expect(recordedMachineId(42, { ...match, machines: new Map([[42, id]]) })).toBe(EntityId.forMachine(id).id);
+        }
+    });
+});
 
 /** A build of one machine fed from a belt of two items and emptied onto a belt, as a recorder describes it */
 function recordingOf(filters: string[] | undefined) {

@@ -3,7 +3,7 @@ import { EndKind } from "../crafting/rule-count";
 import { EntityId } from "../entities";
 import { FactorioMachineState } from "../state/factorio-entity-state";
 import { trueStartsOfRecordedMachine } from "./recording-true-starts";
-import { EntityMatch } from "./entity-matching";
+import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
 
 /**
@@ -27,12 +27,8 @@ export function ruleCountInputOfRecording(
     wired: (inserter_id: string) => boolean,
     match?: EntityMatch,
 ): RuleCountInput {
-    const machineId = (recorded_id: number): string | null => {
-        const id = match ? match.machines.get(recorded_id) : recorded_id;
-        return id === undefined ? null : EntityId.forMachine(id).id;
-    };
     const machines = recording.machines.flatMap(machine => {
-        const machine_id = machineId(machine.id);
+        const machine_id = recordedMachineId(machine.id, match);
         if (machine_id === null) {
             return [];
         }
@@ -60,8 +56,8 @@ export function ruleCountInputOfRecording(
             inserter_id,
             source_kind: inserter.source.type satisfies EndKind,
             sink_kind: inserter.sink.type satisfies EndKind,
-            source_machine_id: source_is_machine ? machineId(inserter.source.id) : null,
-            sink_machine_id: sink_is_machine ? machineId(inserter.sink.id) : null,
+            source_machine_id: source_is_machine ? recordedMachineId(inserter.source.id, match) : null,
+            sink_machine_id: sink_is_machine ? recordedMachineId(inserter.sink.id, match) : null,
             items: [...items].sort(),
             wired: wired(inserter_id),
             states: expandChangeList(inserter.samples.status, recording.sample_count, ""),
