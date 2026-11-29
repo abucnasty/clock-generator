@@ -5,6 +5,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import type { StorageLike } from '../utils/buildLibrary';
 import {
     PROFILES_KEY,
+    STARTING_TEMPLATE_ID,
     TEMPLATES,
     checkBonuses,
     cloneBonuses,
@@ -104,7 +105,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
     // the store changes in place: a counter makes the panel read it again
     const [, setReads] = useState(0);
     const refresh = () => setReads(reads => reads + 1);
-    const [chosen, setChosen] = useState(() => store.snapshot().lastUsed ?? TEMPLATES[0].id);
+    const [chosen, setChosen] = useState(() => store.startingId());
     const [action, setAction] = useState<Action>(null);
     const [draftName, setDraftName] = useState('');
     const [draftTemplate, setDraftTemplate] = useState<TemplateId>('all-finite-research');
@@ -124,7 +125,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
     }, [store]);
 
     const entries = store.entries();
-    const entry = store.find(chosen) ?? entries[0];
+    const entry = store.find(chosen) ?? store.find(STARTING_TEMPLATE_ID)!;
     const template = entry.template === null ? undefined : templateOf(entry.template);
     // the template whose numbers the rows show: the chosen one, or the one the chosen profile was made from
     const shown = entry.isTemplate ? templateOf(entry.id) : template;
@@ -287,7 +288,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
 
         {action === 'remove' && <AppDialog onClose={closeAction} maxWidth="xs" title={`Remove "${entry.name}"?`} focusCancel cancel="Cancel"
             description="The profile is deleted from this browser. This cannot be undone."
-            actions={<Button color="error" onClick={() => { finish(store.remove(entry.id), () => choose(TEMPLATES[0].id)); closeAction(); }}>Remove</Button>} />}
+            actions={<Button color="error" onClick={() => { finish(store.remove(entry.id), () => setChosen(store.startingId())); closeAction(); }}>Remove</Button>} />}
 
         {action === 'revert' && template && <AppDialog onClose={closeAction} maxWidth="xs" title={`Revert "${entry.name}" to "${template.name}"?`} focusCancel cancel="Cancel"
             description="Every number goes back to the template's. A recipe you added is removed."
