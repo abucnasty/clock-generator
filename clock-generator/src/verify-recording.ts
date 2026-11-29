@@ -1,4 +1,5 @@
 import fs from "fs/promises";
+import { argValue } from "./cli-arguments";
 import { loadConfigFromFile } from "./config/loader";
 import "./data/factorio-data-file";
 import { EntityId } from "./entities";
@@ -13,13 +14,9 @@ import { matchOfSimulatedRecording, simulateRecording } from "./verification/sim
 const SIMULATED_TO_RECORDED_TICKS = 1.5;
 const SIMULATED_SETTLE_SHARE = 3;
 
-function argValue(name: string): string | undefined {
-    return process.argv.find(arg => arg.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
-}
-
 async function main() {
-    const config_path = argValue("config");
-    const recording_path = argValue("recording");
+    const config_path = argValue(process.argv, "config");
+    const recording_path = argValue(process.argv, "recording");
     if (!config_path || !recording_path) {
         console.error("Usage: npm run verify -- --config=<config.json> --recording=<recording.json> [--alternative=<id, label or index>] [--overrides='{\"terminal_swing_count\":2}'] [--items-tolerance=0.5] [--state-agreement=0.95]");
         console.error("  --alternative: the clock that was built, as listed by the UI (default: the one it selects), e.g. planned-belt-slack or 'Takt Batches: 5 output swings each output cycle'");
@@ -28,13 +25,13 @@ async function main() {
         process.exit(2);
     }
     const options = {
-        items_tolerance: Number(argValue("items-tolerance") ?? 0.5),
-        state_agreement: Number(argValue("state-agreement") ?? 0.95),
+        items_tolerance: Number(argValue(process.argv, "items-tolerance") ?? 0.5),
+        state_agreement: Number(argValue(process.argv, "state-agreement") ?? 0.95),
     };
 
     const loaded = await loadConfigFromFile(config_path);
     // e.g. the swing count of the clock alternative that was built in game
-    const overrides = argValue("overrides");
+    const overrides = argValue(process.argv, "overrides");
     const config = overrides ? { ...loaded, overrides: { ...loaded.overrides, ...JSON.parse(overrides) } } : loaded;
     const recording = parseRecording(JSON.parse(await fs.readFile(recording_path, "utf-8")));
 
@@ -55,7 +52,7 @@ async function main() {
     };
     const alternatives = quietly(() =>
         generateClockAlternatives(config, { verify_as_built: true, logger: { log: () => {}, warn: () => {}, error: console.error, debug: () => {} } }));
-    const wanted = argValue("alternative");
+    const wanted = argValue(process.argv, "alternative");
     const alternative = wanted === undefined
         ? alternatives.alternatives[alternatives.selected_index]
         : alternatives.alternatives.find((it, index) => it.id === wanted || it.label === wanted || it.label.startsWith(wanted) || String(index) === wanted);
