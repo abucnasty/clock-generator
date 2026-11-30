@@ -126,9 +126,13 @@ describe('a pasted blueprint', () => {
             if (query.kind !== 'repeated-unit-conversion') return incoming;
             const plan = planRepeatedUnitConversion(query.config);
             if (plan.kind !== 'available') return { ...plan, stage: 'proof', repeatedGroups: 9 };
-            return { kind: 'available', plan, validation: {}, splits: splits.map(split => ({
-                split, kind: 'available', plan: planRepeatedUnitConversion(query.config, { split }), validation: {},
-            })) };
+            // as the worker keeps it: each split has the planner's own answer, so a split the planner refuses (3 units cannot be split in 2)
+            // is unavailable with its reason, never an available choice with no units
+            return { kind: 'available', plan, validation: {}, splits: splits.map(split => {
+                const checked = planRepeatedUnitConversion(query.config, { split });
+                return checked.kind === 'available' ? { split, kind: 'available', plan: checked, validation: {} }
+                    : { split, kind: 'unavailable', stage: 'proof', reason: checked.reason };
+            }) };
         });
     }
     let workerPort: { postMessage: (response: WorkerResponse) => void; onmessage: ((event: { data: WorkerRequest }) => Promise<void>) | null } | undefined;
@@ -1074,7 +1078,18 @@ describe('a pasted blueprint', () => {
             expect(split.checked).toBe(true);
             await user.click(radio(dialog, PART_2));
             await within(dialog).findByText('Section 2 picked: 3 machines');
-            // Plan as is asked again of the new cut: the choice made for the other part is gone, and Import writes the cut as it is
+            // Plan as is asked again of the new cut: wait for the check of its 3 machines to be asked and its answer to be given, then let the
+            // dialog take it in. 3 units cannot be split in 2, so the worker's answer keeps the planner's refusal for that split and Plan as
+            // offers no choice. (Waiting on the answer, not on a delay, so that the render it would crash in has run.)
+            const cutCheck = await vi.waitFor(() => {
+                const index = validate.mock.calls.findIndex(([query]) => query.kind === 'repeated-unit-conversion' && query.config.machines.length === 3);
+                if (index < 0) throw new Error('the cut\'s check is not asked yet');
+                return index;
+            }, { timeout: 10_000 });
+            await act(async () => { await validate.mock.results[cutCheck].value; });
+            await act(async () => { await Promise.resolve(); });
+            expect(dialog.querySelector('[data-plan-as]')).toBeNull();
+            // the choice made for the other section is gone, and Import writes the cut as it is
             expect(within(dialog).queryByRole('radio', { name: /units? × 2 copies/ })).toBeNull();
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
