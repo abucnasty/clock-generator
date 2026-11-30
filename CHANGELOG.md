@@ -25,6 +25,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: builds whose lower output swing counts cannot hold reach their clocks sooner
 - ui: while a clock generates, the progress line counts the steps of its longest checks
 - ui: a configuration made before 0.33.0 no longer opens: paste a blueprint of the build instead
+- ui: the paste dialog of a build with many machines responds faster to each choice
 
 ### Removed
 - ui: the site no longer reads exports of the Clock Generator Sidecar mod

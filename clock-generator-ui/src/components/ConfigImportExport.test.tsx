@@ -23,6 +23,16 @@ import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/sidecarGuide';
 
 const validate = vi.hoisted(() => vi.fn());
+// each render of a machine row's field (its input named "Speed, …" or "Productivity, …"); the other fields are not counted
+const machineFieldRenders = vi.hoisted(() => [] as string[]);
+vi.mock('./NumberField', async importOriginal => {
+    const actual = await importOriginal<typeof import('./NumberField')>();
+    const Real = actual.NumberField;
+    return { ...actual, NumberField: (fieldProps: Parameters<typeof Real>[0]) => {
+        if (fieldProps.inputAriaLabel !== undefined && /^(Speed|Productivity), /.test(fieldProps.inputAriaLabel)) machineFieldRenders.push(fieldProps.inputAriaLabel);
+        return <Real {...fieldProps} />;
+    } };
+});
 vi.mock('../hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
 vi.mock('../worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
     const answer = await validate(request);
@@ -989,6 +999,78 @@ describe('a pasted blueprint', () => {
         fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 1, setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: [] })], 'build.json')] } });
         await vi.waitFor(() => expect(asked('config-file').length).toBe(1));
         expect(asked('pasted-blueprint')).toEqual([]);
+    });
+
+    describe('the machine rows', () => {
+        const speedFields = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / });
+        /** The machine name a row's fields carry after "Speed, " or "Productivity, " */
+        const rowOf = (field: string) => field.replace(/^(Speed|Productivity), /, '');
+
+        it('draw no row when a split is chosen, which keeps the paste and its machines', async () => {
+            answerWithSplits([2]);
+            const { user } = Render();
+            await pasteText(twoUnitScaffold.trim());
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+            const before = speedFields(dialog);
+            expect(before).toHaveLength(2);
+            machineFieldRenders.length = 0;
+            await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+            expect(dialog.textContent).toContain('Copies 1 → 2.');
+            // the rows are still there, the same fields
+            expect(speedFields(dialog)).toEqual(before);
+            expect(machineFieldRenders).toEqual([]);
+        });
+
+        it('draw only the row whose value is edited', async () => {
+            answerWithSplits([2]);
+            const { user } = Render();
+            await pasteText(twoUnitScaffold.trim());
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+            const [first, second] = speedFields(dialog);
+            await typeInto(user, first, '7.5');
+            machineFieldRenders.length = 0;
+            await typeInto(user, second, '8.5');
+            expect(second.value).toBe('8.5');
+            expect(machineFieldRenders.length).toBeGreaterThan(0);
+            expect(new Set(machineFieldRenders.map(rowOf))).toEqual(new Set([rowOf(second.getAttribute('aria-label')!)]));
+        });
+
+        it('send the values edited in two rows to the build', async () => {
+            answerWithSplits([2]);
+            const { user } = Render();
+            await pasteText(twoUnitScaffold.trim());
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+            const [first, second] = speedFields(dialog);
+            await typeInto(user, first, '7.5');
+            await typeInto(user, second, '8.5');
+            await user.click(apply());
+            const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            expect(next.machines.map(machine => machine.crafting_speed).sort()).toEqual([7.5, 8.5]);
+        });
+
+        it('return the dialog to Whole build when a value is edited after a split is chosen', async () => {
+            answerWithSplits([2]);
+            const { user } = Render();
+            await pasteText(twoUnitScaffold.trim());
+            const dialog = await dialogOpen();
+            const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
+            const split = within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 1 machines' });
+            await user.click(split);
+            expect([whole.checked, split.checked]).toEqual([false, true]);
+            // the same speed in both units, so that the edited paste still repeats and its choice comes back
+            const [first, second] = speedFields(dialog);
+            await typeInto(user, first, '7.5');
+            await typeInto(user, second, '7.5');
+            await vi.waitFor(() => expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' }).checked).toBe(true));
+            expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 1 machines' }).checked).toBe(false);
+            await user.click(apply());
+            const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            expect(next.machines.map(machine => machine.crafting_speed)).toEqual([7.5, 7.5]);
+            expect(next.inserters).toHaveLength(10);
+        });
     });
 });
 
