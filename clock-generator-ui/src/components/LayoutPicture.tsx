@@ -29,6 +29,8 @@ interface LayoutPictureProps {
     /** The name of each entity box, by key "machine:3": its label and, under it, what it makes */
     names: ReadonlyMap<string, BoxName>;
     tints: RegionTints | null;
+    /** The unit outlines of a plan, drawn over the tints; they are the tints' own where no part tint is given */
+    outline?: RegionTints | null;
     selection: { kind: EntityClickType; id: number } | null;
     onSelect(kind: EntityClickType, id: number): void;
     /**
@@ -267,7 +269,7 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ layout, names, tints, selection, onSelect, combinators = null, lanes = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ layout, names, tints, outline = null, selection, onSelect, combinators = null, lanes = null }: LayoutPictureProps) {
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
@@ -321,7 +323,7 @@ function LayoutPictureComponent({ layout, names, tints, selection, onSelect, com
                     </text>
                 );
             })}
-            {tints?.frames && <UnitFrames layout={layout} tints={tints} />}
+            {outline?.frames && <UnitFrames layout={layout} tints={outline} />}
             {/* the tags last, each after its number, clear of the numbers, the belt labels and the other tags */}
             {combinators !== null && [...marks.tags].map(([key, box]) => {
                 const combinator = combinators.get(key);

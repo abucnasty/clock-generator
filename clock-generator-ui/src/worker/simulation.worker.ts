@@ -435,6 +435,19 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         layout: outcome.layout,
         entities: outcome.entities,
         speeds: outcome.speeds,
+        units: outcome.units,
+        parts: outcome.parts,
+        selection: outcome.selection,
+        // the whole paste, where a selection cut it: its lists are checked as the cut's are
+        whole: outcome.whole === null ? null : {
+            machines: validateEntries(clockGenerator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
+            drills: validateEntries(clockGenerator.MiningDrillConfigSchema, outcome.whole.drills, 'drill'),
+            inserters: validateEntries(clockGenerator.InserterConfigSchema, outcome.whole.inserters, 'inserter'),
+            belts: validateEntries(clockGenerator.BeltConfigSchema, outcome.whole.belts, 'belt'),
+            chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.whole.chests, 'chest'),
+            layout: outcome.whole.layout,
+            entities: outcome.whole.entities,
+        },
     };
 }
 

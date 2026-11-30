@@ -9,11 +9,14 @@ import {
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor } from '../utils/layoutLanes';
 import type { UnitOutline } from '../utils/layoutRegions';
-import { questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
+import { pictureOf, questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
 import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemSelector } from './ItemSelector';
+import { PartPicker } from './PartPicker';
+import { partTintsOf } from '../utils/partTints';
+import { entityAtPicture, outlineToWhole } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
@@ -37,6 +40,8 @@ interface BlueprintImportPanelProps {
     itemNames: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
+    /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
+    onSelectUnits?: (units: readonly number[]) => void;
 }
 
 const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(entity => [entity.entity_number, entity]));
@@ -55,7 +60,7 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false, onSelectUnits }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
@@ -84,18 +89,22 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const marked = (question: ImportQuestion) => selection !== null && selection.kind === kindOfSelection(question) && placeOf(question) === selection.id
         && (lane === null || !isLaneQuestion(question) || question.subject.lane === lane);
 
-    const feed = questionLayoutFeed(pasted);
-    // The engine names config ids; this question layout draws each belt line and drill by its own place.
-    const outline = unitOutline === null ? null : {
-        ...unitOutline,
-        of: new Map([...unitOutline.of].map(([key, unit]): [string, number] => {
-            if (!key.startsWith('drill:')) return [key, unit];
-            const id = Number(key.slice(6));
-            return [`drill:${pasted.layout.drills.find(drill => drill.drill === id)?.place ?? id}`, unit];
-        })),
-        ...(unitOutline.namedBelts && { namedBelts: new Set(pasted.layout.lines.filter(line => line.belt !== null && unitOutline.namedBelts!.has(line.belt)).map(line => line.place)) }),
+    // the picture is the whole paste at every selection, so the extent of the view stays still across picks
+    const picture = pictureOf(pasted);
+    const feed = questionLayoutFeed(picture);
+    // The engine names config ids; this question layout draws each belt line, drill and entity by its own number.
+    const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
+    const picking = onSelectUnits !== undefined && pasted.parts.length >= 2;
+    const partTints = picking ? partTintsOf(pasted) : null;
+    // a click on a machine, inserter, chest or drill of a part picks that part; a part already picked is kept
+    const pickPartOf = (kind: string, id: number) => {
+        const number = entityAtPicture(picture, kind, id);
+        const unit = number === null ? undefined : pasted.units.find(candidate => [...candidate.machines, ...candidate.drills, ...candidate.chests, ...candidate.inserters].includes(number));
+        const part = unit === undefined ? undefined : pasted.parts.find(candidate => candidate.key === unit.part);
+        const taken = pasted.selection?.units ?? [];
+        if (part !== undefined && !(taken.length === part.units.length && part.units.every(key => taken.includes(key)))) onSelectUnits?.(part.units);
     };
-    const lanes = questionLanes(pasted, shown, answers);
+    const lanes = questionLanes({ ...picture, questions: pasted.questions }, shown, answers);
     const laneEditor: LaneEditor = {
         belts: lanes.belts, itemNames, markedLane: selection?.kind === 'belt' ? lane : null,
         onEdit: (beltId, laneId, item) => { const target = lanes.keyOf(beltId, laneId); if (target !== null) onAnswer(target.key, item); },
@@ -112,9 +121,13 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout) && <LayoutView unitOutline={outline} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
-            selection={selection} onSelectionChange={next => { setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null); }}
+        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+            selection={selection} onSelectionChange={next => {
+                if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
+                setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
+            }}
             height={400} laneEditor={laneEditor} />}
+        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}

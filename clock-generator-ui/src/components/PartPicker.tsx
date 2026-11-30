@@ -1,0 +1,101 @@
+import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
+import { useGameNames } from '../hooks/useGameNames';
+import { entityLabel } from '../utils/entityLabel';
+import { regionColour } from '../utils/layoutColours';
+import { PLEASE_CHECK } from '../utils/blueprintPaste';
+import { pictureOf } from '../utils/questionLayoutFeed';
+import type { PastedBlueprint } from '../worker/types';
+import { FactorioIcon } from './FactorioIcon';
+import { NumberField } from './NumberField';
+
+interface PartPickerProps {
+    pasted: PastedBlueprint;
+    answers: Readonly<Record<string, string>>;
+    onAnswer: (key: string, value: string) => void;
+    /** Asks for exactly these unit keys; none is the whole paste */
+    onSelect: (units: readonly number[]) => void;
+}
+
+const WHOLE = 'whole';
+const machinesText = (count: number) => `${count} ${count === 1 ? 'machine' : 'machines'}`;
+const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every(value => b.includes(value));
+const listed = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+const laneText = (lane: ImportCutLane) => `Belt ${lane.place}, lane ${lane.lane}`;
+
+function Swatch({ part }: { part: number }) {
+    return <Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, bgcolor: regionColour(part), border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
+}
+
+/** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
+function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: string | undefined; onAnswer: (key: string, value: string) => void }) {
+    const { itemLabel } = useGameNames();
+    const typed = Number(answer);
+    const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
+    const shown = stated ? typed : lane.capacity;
+    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">its item is asked below</Typography> : <>
+        <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
+    return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
+        {item}
+        {lane.role === 'takes' && lane.supply_key !== undefined && <>
+            <NumberField label="Supply, items a second" size="small" min={0} sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
+                onValueCommitted={(value: number | null) => { if (value !== shown) onAnswer(lane.supply_key!, value === null ? '' : String(value)); }} />
+            {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
+            {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
+        </>}
+        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this part</Typography>}
+    </Box>;
+}
+
+/**
+ * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. It reads one thing, the engine's
+ * `selection`; every control asks for a set of unit keys and the answer comes back through it.
+ */
+export function PartPicker({ pasted, answers, onAnswer, onSelect }: PartPickerProps) {
+    const { recipeLabel } = useGameNames();
+    if (pasted.parts.length < 2) return null;
+    const picture = pictureOf(pasted);
+    const { parts, units, selection } = pasted;
+    const wholeId = (number: number) => picture.entities.find(entity => entity.entity_number === number)?.row?.id ?? number;
+    const machineOf = (number: number) => picture.machines.find(machine => machine.id === wholeId(number));
+    const unitsOf = (part: ImportPart): ImportUnit[] => units.filter(unit => part.units.includes(unit.key)).sort((a, b) => a.key - b.key);
+    const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + unit.machines.length, 0);
+    const total = machineCount(units.map(unit => unit.key));
+    const taken = selection?.units ?? [];
+    const pickedPart = selection === null ? undefined : parts.findIndex(part => sameSet(part.units, taken));
+    const value = selection === null ? WHOLE : pickedPart !== undefined && pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
+    const partName = (part: ImportPart) => {
+        const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
+        return `Part ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
+    };
+    const status = selection === null ? `The whole paste: ${machinesText(total)}`
+        : pickedPart !== undefined && pickedPart >= 0 ? `Part ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
+            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(selection.parts.map(key => `part ${parts.findIndex(part => part.key === key) + 1}`))}`;
+    const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
+    const custom = selection !== null && value === '';
+    return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Typography variant="subtitle2">Part to clock</Typography>
+        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a part on the layout or here.</Typography>
+        <RadioGroup aria-label="Part to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
+            <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
+            {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
+                label={<span><Swatch part={index + 1} />{partName(part)}</span>} />)}
+        </RadioGroup>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Typography variant="body2" role="status" aria-live="polite" data-part-status="">{status}</Typography>
+            {custom && <Button size="small" onClick={() => onSelect([])}>Clear selection</Button>}
+        </Box>
+        {parts.map((part, index) => <Box key={part.key} component="details">
+            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Units of part {index + 1}</Typography>
+            {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
+                <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)} />}
+                    label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />
+            </Box>)}
+        </Box>)}
+        {selection !== null && selection.lanes.length > 0 && <Box role="group" aria-label="Where the selection is cut" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+            <Typography variant="subtitle2">Where the selection is cut: the belts it touches</Typography>
+            {selection.lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane} answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} />)}
+        </Box>}
+    </Box>;
+}

@@ -10,6 +10,7 @@ import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout } from '../utils/layoutOf';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
+import type { PartTints } from '../utils/partTints';
 import { tileSizeOf } from '../utils/layoutSizes';
 import type { EntityClickType } from './ConfigFlowDiagram';
 import type { LaneEditor } from '../utils/layoutLanes';
@@ -51,6 +52,8 @@ interface LayoutViewProps {
     laneEditor?: LaneEditor | null;
     /** The original paste's units and the subset selected for planning. */
     unitOutline?: UnitOutline | null;
+    /** The parts of a paste cut at its belts: each is a fill on the picture and a line in the legend, and the unit outlines stay the stroke */
+    partTints?: PartTints | null;
 }
 
 interface Transform { x: number; y: number; zoom: number }
@@ -90,6 +93,7 @@ function Swatch({ colour }: { colour: string }) {
 
 interface LegendProps {
     unitOutline?: UnitOutline | null;
+    partTints?: PartTints | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
@@ -98,11 +102,14 @@ interface LegendProps {
     onSelectCombinator(combinator: LayoutCombinator): void;
 }
 
-function Legend({ unitOutline, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
+function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mt: 1 }} data-layout-legend>
+            {partTints !== null && Array.from({ length: partTints.count }, (_, index) => index + 1).map(part => (
+                <Typography variant="caption" key={`part-${part}`} data-layout-part={part}><Swatch colour={regionColour(part)} />Part {part}: machines {[...partTints.of].flatMap(([key, number]) => number === part && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b).join(', ')}{partTints.picked.has(part) && ' (picked)'}</Typography>
+            ))}
             {regionNumbers.map(region => (
                 <Typography variant="caption" key={`region-${region}`}><Swatch colour={regionColour(region)} />{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
             ))}
@@ -139,10 +146,12 @@ function Legend({ unitOutline, layout, regions, belts, combinators, selectedComb
  * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
  * numbers of its inserters and the belts they reach. It only reads: a click selects, as in the diagram, and nothing is edited.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests }, tileSizeOf), [machines, drills, inserters, belts, chests]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
+    // the fill is the part's where parts are given, else the tints' own
+    const fill = partTints ?? tints;
     const bounds = useMemo(() => boundsOf(layout), [layout]);
     const combinatorList = useMemo(() => layoutCombinatorsOf(install), [install]);
     // null with no clock: the view is then exactly the view of the build alone
@@ -243,7 +252,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
                     onClickCapture={event => { if (drag.current?.moved) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture layout={layout} names={names} tints={tints} selection={selection} onSelect={onSelect} combinators={combinators} lanes={lanes} />
+                        <LayoutPicture layout={layout} names={names} tints={fill} outline={unitOutline} selection={selection} onSelect={onSelect} combinators={combinators} lanes={lanes} />
                     </g>
                 </svg>
                 <Box sx={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
@@ -255,7 +264,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
             {laneEditor !== null && editedBelt !== null && editedLanes !== undefined && anchor !== null && (
                 <LayoutLanePopover beltId={editedBelt} belt={editedLanes} editor={laneEditor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
             )}
-            <Legend unitOutline={unitOutline} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
+            <Legend unitOutline={unitOutline} partTints={partTints} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} />
             <Notes layout={layout} chests={chests} />
         </Box>

@@ -5,6 +5,9 @@ import type { ImportQuestion } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
 import { BlueprintImportPanel } from './BlueprintImportPanel';
+import { settledMadeBuild } from '../test/madeBuild';
+import { pictureKeyOf } from '../utils/selectionIds';
+import { pictureOf } from '../utils/questionLayoutFeed';
 
 const ITEMS = ['iron-plate', 'copper-plate', 'inserter', 'transport-belt'];
 const PROFILES = [{ id: 'none', name: 'No research', isTemplate: true }];
@@ -41,7 +44,7 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
         questions, notes: [], read: [{ name: 'belt', count: 2 }], ignored: [], copy_offset: null,
         research: { profile: 'No research', template: 'no-research', bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } },
         entities: [{ entity_number: 14, name: 'transport-belt' }, { entity_number: 38, name: 'transport-belt' }, { entity_number: 300, name: 'electric-mining-drill' }],
-        speeds: [],
+        speeds: [], units: [], parts: [], selection: null, whole: null,
         layout: {
             drop_lanes: [], drop_positions: [], output_lines: [],
             lines: [lineAt(14, one, 0, written ? 1 : null), lineAt(38, two, 10)],
@@ -262,3 +265,87 @@ describe('the rate of a lane', () => {
     });
 });
 
+
+describe('a paste cut into parts', () => {
+    const NAMES = { item: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' }, recipe: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' } };
+    const whole = settledMadeBuild();
+    const cut = settledMadeBuild({ selection: [100, 105, 110] });
+    const wholeId = (pasted: PastedBlueprint, number: number) => Number(pictureKeyOf(pictureOf(pasted), number)!.split(':')[1]);
+    function drawParts(pasted: PastedBlueprint, props: { unitOutline?: Parameters<typeof BlueprintImportPanel>[0]['unitOutline'] } = {}) {
+        const onSelectUnits = vi.fn();
+        const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS}
+            onSelectUnits={onSelectUnits} {...props} />, { names: NAMES });
+        return { ...shown, onSelectUnits };
+    }
+
+    it('shows the picker and the layout where two parts are found, with no question asked, and no picker for one part', () => {
+        expect(whole.questions).toEqual([]);
+        const { container } = drawParts(whole);
+        expect(container.querySelector('[data-part-picker]')).not.toBeNull();
+        expect(within(container).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
+        const single = drawParts({ ...whole, parts: [], units: [] });
+        expect(single.container.querySelector('[data-part-picker]')).toBeNull();
+        expect(single.container.querySelector('svg[aria-label="The layout of the build"]')).toBeNull();
+    });
+
+    it('draws the whole paste at every selection, every part tinted at once, and names the parts in the legend', () => {
+        for (const pasted of [whole, cut]) {
+            const { container } = drawParts(pasted);
+            expect(container.querySelectorAll('svg[aria-label="The layout of the build"] g[role="button"][aria-label^="Machine"]')).toHaveLength(7);
+            expect(container.querySelectorAll('rect[fill="#cde1fa"]').length).toBeGreaterThan(0);
+            expect(container.querySelectorAll('rect[fill="#fde2be"]').length).toBeGreaterThan(0);
+            const legend = container.querySelector('[data-layout-legend]')!.textContent!;
+            expect(legend).toContain('Part 1: machines 1, 2, 3, 4');
+            expect(legend).toContain('Part 2: machines 5, 6, 7');
+        }
+        expect(drawParts(cut).container.querySelector('[data-layout-legend]')!.textContent).toContain('Part 2: machines 5, 6, 7 (picked)');
+    });
+
+    it('labels a machine by its whole id in the picture and in the picker, whatever the cut renumbers', () => {
+        const { container } = drawParts(cut);
+        const id = wholeId(cut, 100);
+        expect(id).toBe(5);
+        expect(cut.entities.find(entity => entity.entity_number === 100)!.row!.id).not.toBe(id);
+        expect(within(container).getByRole('button', { name: `Machine ${id}` })).toBeDefined();
+        expect(container.querySelector('[data-unit-key="100"]')!.textContent).toBe(`Unit 1 (Machine ${id})`);
+    });
+
+    it('picks the part of a machine, an inserter or a chest that is clicked, and keeps the pick on a click in the picked part', () => {
+        const { container, onSelectUnits } = drawParts(whole);
+        fireEvent.click(within(container).getByRole('button', { name: `Machine ${wholeId(whole, 105)}` }));
+        expect(onSelectUnits).toHaveBeenLastCalledWith([100, 105, 110]);
+        const inserter = whole.units[0].inserters[0];
+        fireEvent.click(within(container).getByRole('button', { name: `Inserter ${wholeId(whole, inserter)}` }));
+        expect(onSelectUnits).toHaveBeenLastCalledWith([63, 68, 73, 78]);
+        const chest = whole.units.find(unit => unit.chests.length > 0)?.chests[0];
+        if (chest !== undefined) {
+            fireEvent.click(within(container).getByRole('button', { name: `Chest ${wholeId(whole, chest)}` }));
+            expect(onSelectUnits).toHaveBeenCalledTimes(3);
+        }
+        const picked = drawParts(cut);
+        fireEvent.click(within(picked.container).getByRole('button', { name: `Machine ${wholeId(cut, 110)}` }));
+        expect(picked.onSelectUnits).not.toHaveBeenCalled();
+    });
+
+    it('picks a part from a machine box by the keyboard', () => {
+        const { container, onSelectUnits } = drawParts(whole);
+        fireEvent.keyDown(within(container).getByRole('button', { name: `Machine ${wholeId(whole, 68)}` }), { key: 'Enter' });
+        expect(onSelectUnits).toHaveBeenLastCalledWith([63, 68, 73, 78]);
+    });
+
+    it('draws the outlines of a plan, which carry cut rows, on the whole ids of the machines of those units', () => {
+        const outline = { of: new Map([['machine:1', 1], ['machine:2', 2], ['machine:3', 3]]), twins: new Map(), count: 3,
+            frames: [1, 2, 3].map(unit => ({ unit, kept: unit === 1 ? true : false, label: `Unit ${unit}` })) };
+        const { container } = drawParts(cut, { unitOutline: outline });
+        const frames = [...container.querySelectorAll('[data-unit-frame]')];
+        expect(frames).toHaveLength(3);
+        // unit 1 of the plan is the cut's machine 1, which is the whole's machine 5: its frame stands on machine 5's box
+        const box = container.querySelectorAll('g[role="button"][aria-label="Machine 5"] rect')[1];
+        const frame = frames[0].querySelector('rect')!;
+        expect(Number(frame.getAttribute('x'))).toBeLessThan(Number(box.getAttribute('x')));
+        expect(Number(frame.getAttribute('x')) + Number(frame.getAttribute('width'))).toBeGreaterThan(Number(box.getAttribute('x')) + Number(box.getAttribute('width')));
+        // and not on a machine of the first part
+        const other = container.querySelectorAll('g[role="button"][aria-label="Machine 1"] rect')[1];
+        expect(Number(frame.getAttribute('x'))).toBeGreaterThan(Number(other.getAttribute('x')) + Number(other.getAttribute('width')));
+    });
+});

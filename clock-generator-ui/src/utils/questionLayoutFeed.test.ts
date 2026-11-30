@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { questionLanes, questionLayoutFeed, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
+import { questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
+import { madeBuild } from '../test/madeBuild';
 import { tileKey } from './layoutLanes';
 
 const machine = (id: number) => ({ id, recipe: '', productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
@@ -165,5 +166,35 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
     it('has no belt for a line that no inserter end reaches', () => {
         const lines = [{ first: 10, place: 1, belt: null, lane_lines: [1, 2], pieces: [] }];
         expect(questionLanes({ ...asking(), layout: { ...paste().layout, lines } } as never, shownOf(), {}).belts.size).toBe(0);
+    });
+});
+
+describe('the picture of a selection is the whole paste', () => {
+    const whole = madeBuild();
+    const cut = madeBuild({ selection: [100, 105, 110] });
+    // each row of the feed has a fresh uuid
+    const plain = (feed: unknown) => JSON.parse(JSON.stringify(feed, (key, value) => key === '_uuid' ? undefined : value));
+    const boundsOf = (feed: ReturnType<typeof questionLayoutFeed>) => feed.machines.map(machine => machine.position);
+
+    it('draws the whole paste at every selection, with the whole\'s ids, so the extent of the picture does not move across picks', () => {
+        expect(cut.machines).toHaveLength(3);
+        const feed = questionLayoutFeed(pictureOf(cut));
+        expect(plain(feed)).toEqual(plain(questionLayoutFeed(pictureOf(whole))));
+        expect(feed.machines).toHaveLength(7);
+        expect(boundsOf(feed)).toEqual(boundsOf(questionLayoutFeed(whole)));
+        // the cut's own lists draw less: that is why the picture is not fed from them
+        expect(questionLayoutFeed(cut).machines).toHaveLength(3);
+    });
+
+    it('numbers the lines of the picture by the whole paste\'s places, with the cut\'s questions on its lanes', () => {
+        const questions = new Map(cut.questions.map(question => [question.key, question] as const));
+        expect(questions.size).toBeGreaterThan(0);
+        const lanes = questionLanes({ ...pictureOf(cut), questions: cut.questions }, questions, {});
+        const wholeLanes = questionLanes({ ...pictureOf(whole), questions: [] }, new Map(), {});
+        expect([...lanes.belts.keys()]).toEqual([...wholeLanes.belts.keys()]);
+        const asked = cut.questions.find(question => question.kind === 'lane-item')!;
+        const place = pictureOf(cut).layout.lines.find(line => line.first === asked.subject.entity_number)!.place;
+        expect(lanes.keyOf(place, asked.subject.lane!)).toEqual({ first: asked.subject.entity_number, key: asked.key });
+        expect(lanes.belts.get(place)!.lanes.find(lane => lane.id === asked.subject.lane)!.candidates).not.toBeNull();
     });
 });
