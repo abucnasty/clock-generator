@@ -101,6 +101,21 @@ describe('the part picker', () => {
         expect(typed.onAnswer).toHaveBeenLastCalledWith(lane.supply_key, '');
     });
 
+    it('writes a supply typed equal to the capacity, so the check mark can go, and writes nothing for a pass through the field', async () => {
+        const unit = madeBuild({ selection: [100] });
+        const lane = unit.selection!.lanes.find(row => row.role === 'takes' && row.line === 24 && row.lane === 2)!;
+        const { container, user, onAnswer } = draw(unit);
+        const field = within(container.querySelector<HTMLElement>(`[data-cut-lane="${lane.supply_key}"]`)!).getByRole<HTMLInputElement>('textbox', { name: `Supply of Belt ${lane.place}, lane 2` });
+        await user.click(field);
+        await user.tab();
+        expect(onAnswer).not.toHaveBeenCalled();
+        await user.click(field);
+        await user.clear(field);
+        await user.type(field, String(lane.capacity));
+        await user.tab();
+        expect(onAnswer).toHaveBeenLastCalledWith(lane.supply_key, String(lane.capacity));
+    });
+
     it('says a dropped lane is the setpoint of the part when it carries the target, and shows no row for an internal lane', () => {
         const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: 'advanced-circuit' } }));
         const drops = part.container.querySelector<HTMLElement>('[data-cut-lane^="drops:"]')!;

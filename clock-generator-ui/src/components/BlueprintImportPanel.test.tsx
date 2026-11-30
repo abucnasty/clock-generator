@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ImportQuestion } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
-import { BlueprintImportPanel } from './BlueprintImportPanel';
+import { BlueprintImportPanel, BlueprintMachineValues } from './BlueprintImportPanel';
 import { settledMadeBuild } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
 import { pictureOf } from '../utils/questionLayoutFeed';
@@ -308,6 +308,22 @@ describe('a paste cut into parts', () => {
         expect(cut.entities.find(entity => entity.entity_number === 100)!.row!.id).not.toBe(id);
         expect(within(container).getByRole('button', { name: `Machine ${id}` })).toBeDefined();
         expect(container.querySelector('[data-unit-key="100"]')!.textContent).toBe(`Unit 1 (Machine ${id})`);
+    });
+
+    it('labels the machine rows by the whole id too, so the picture, the rows and the unit boxes say the same number, and typing still goes by the entity number', async () => {
+        const onOverride = vi.fn();
+        const { container, user } = show(<BlueprintMachineValues pasted={cut} machines={cut.machines} onOverride={onOverride} />);
+        const rows = [...container.querySelectorAll('[data-machine-values]')];
+        expect(rows).toHaveLength(3);
+        const pictured = drawParts(cut).container.querySelectorAll('svg[aria-label="The layout of the build"] g[role="button"][aria-label^="Machine"]');
+        const labels = [...pictured].map(box => box.getAttribute('aria-label')!);
+        for (const row of rows) expect(labels).toContain(row.querySelector('p')!.textContent);
+        expect(rows.map(row => row.querySelector('p')!.textContent)).toEqual(['Machine 5', 'Machine 6', 'Machine 7']);
+        const speed = within(container).getByRole('textbox', { name: 'Speed, Machine 5' });
+        await user.clear(speed);
+        await user.type(speed, '9');
+        await user.tab();
+        expect(onOverride).toHaveBeenLastCalledWith(100, 'crafting_speed', 9);
     });
 
     it('picks the part of a machine, an inserter or a chest that is clicked, and keeps the pick on a click in the picked part', () => {

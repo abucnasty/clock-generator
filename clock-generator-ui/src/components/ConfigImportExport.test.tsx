@@ -927,6 +927,83 @@ describe('a pasted blueprint', () => {
             for (const field of ['whole', 'units', 'parts', 'selection']) expect(field in next).toBe(false);
         });
 
+        it('brings back the answered rows of the whole paste when it is chosen again after a part', async () => {
+            const { user } = Render();
+            await pasteText(made);
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            const first = await vi.waitFor(() => { const row = dialog.querySelector<HTMLElement>('[data-question="lane-item:1:1"]'); if (!row) throw new Error('not asked'); return row; });
+            fireEvent.click(within(first).getAllByRole('button')[0]);
+            await vi.waitFor(() => expect(dialog.querySelector('[data-question="lane-item:1:1"][data-answered]')).not.toBeNull());
+            await user.click(radio(dialog, PART_2));
+            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await user.click(radio(dialog, 'The whole paste (7 machines)'));
+            await within(dialog).findByText('The whole paste: 7 machines');
+            // the engine no longer asks the lane, and its row, its mark and its lane in the editor are back
+            expect(dialog.querySelector('[data-question="lane-item:1:1"][data-answered]')).not.toBeNull();
+        });
+
+        describe('across a pick', () => {
+            const settledAnswers = new Map<string, Record<string, string>>();
+            const answersFor = (selection: number[] | undefined) => {
+                const key = (selection ?? []).join(',');
+                if (!settledAnswers.has(key)) settledAnswers.set(key, answersOf(selection ?? []));
+                return settledAnswers.get(key)!;
+            };
+            const settleEverySelection = () => {
+                const plain = validate.getMockImplementation()!;
+                validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint'
+                    ? plain({ ...query, inputs: { ...query.inputs, answers: { ...answersFor(query.inputs.selection as number[] | undefined), ...query.inputs.answers } } }) : plain(query));
+            };
+            const setpointOf = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+            const itemOf = (dialog: HTMLElement) => setpointOf(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value;
+
+            it('keeps a typed machine value and a typed setpoint, by entity number', async () => {
+                settleEverySelection();
+                const { user } = Render();
+                await pasteText(made);
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                const wholeItem = itemOf(dialog);
+                await typeInto(user, within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole('textbox', { name: 'Speed, Machine 5' }), '7.5');
+                await typeInto(user, setpointOf(dialog).getByRole('textbox', { name: 'Items per second' }), '3');
+                await user.click(radio(dialog, PART_1));
+                await within(dialog).findByText('Part 1 picked: 4 machines');
+                expect(itemOf(dialog)).toBe(wholeItem);
+                await user.click(radio(dialog, PART_2));
+                await within(dialog).findByText('Part 2 picked: 3 machines');
+                expect(itemOf(dialog)).toBe(wholeItem);
+                expect(setpointOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3');
+                // entity 100 is machine 5 of the whole paste; its typed speed is still on it
+                expect(within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 5' }).value).toBe('7.5');
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.setpoint.items_per_second).toBe(3);
+                expect(next.machines.map(machine => machine.crafting_speed)).toContain(7.5);
+            });
+
+            it('moves an untyped setpoint to the suggestion of each selection', async () => {
+                settleEverySelection();
+                const { user } = Render();
+                await pasteText(made);
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                const wholeItem = itemOf(dialog);
+                await user.click(radio(dialog, PART_1));
+                await within(dialog).findByText('Part 1 picked: 4 machines');
+                await vi.waitFor(() => expect(itemOf(dialog)).toMatch(/advanced.circuit/i));
+                await user.click(radio(dialog, PART_2));
+                await within(dialog).findByText('Part 2 picked: 3 machines');
+                await vi.waitFor(() => expect(itemOf(dialog)).toMatch(/chemical.science/i));
+                await user.click(radio(dialog, 'The whole paste (7 machines)'));
+                await within(dialog).findByText('The whole paste: 7 machines');
+                await vi.waitFor(() => expect(itemOf(dialog)).toBe(wholeItem));
+            });
+        });
+
         it('asks Plan as of the cut\'s config and returns it to the whole build when the selection changes', async () => {
             answerWithSplits([2]);
             const plain = validate.getMockImplementation()!;

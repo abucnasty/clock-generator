@@ -16,7 +16,7 @@ import { FactorioIcon } from './FactorioIcon';
 import { ItemSelector } from './ItemSelector';
 import { PartPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
-import { entityAtPicture, outlineToWhole } from '../utils/selectionIds';
+import { entityAtPicture, outlineToWhole, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
@@ -50,6 +50,7 @@ const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(enti
 type Selected = { kind: 'belt' | 'drill'; id: number };
 
 const kindOfSelection = (question: ImportQuestion): Selected['kind'] => question.kind === 'drill-ore' ? 'drill' : 'belt';
+const NO_ROWS: ReadonlyMap<string, ImportQuestion> = new Map();
 const QUESTION_ORDER: readonly ImportQuestion['kind'][] = ['drill-ore', 'lane-item', 'lane-export', 'lane-sharing'];
 /** The kinds of question that ask about one lane of a belt, and keep their row once answered */
 const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-item' || question.kind === 'lane-export';
@@ -67,14 +68,12 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const notRead = notReadText(pasted.ignored, itemLabel);
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
-    const [seen, setSeen] = useState<ReadonlyMap<string, ImportQuestion>>(new Map());
-    // a row belongs to the selection it was asked under: another selection starts the rows again, so the whole paste shows its own
+    // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
     const selectionKey = pasted.selection?.units.join(',') ?? '';
-    const [seenUnder, setSeenUnder] = useState(selectionKey);
-    const kept = seenUnder === selectionKey ? seen : new Map<string, ImportQuestion>();
-    const shown = pasted.questions.every(question => kept.get(question.key) === question) ? kept : new Map([...kept, ...pasted.questions.map(question => [question.key, question] as const)]);
-    if (shown !== seen) setSeen(shown);
-    if (seenUnder !== selectionKey) setSeenUnder(selectionKey);
+    const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
+    const seen = seenBy.get(selectionKey) ?? NO_ROWS;
+    const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
+    if (shown !== seen) setSeenBy(new Map(seenBy).set(selectionKey, shown));
     const asked = new Set(pasted.questions.map(question => question.key));
     const rows = [...shown.values()].filter(question => asked.has(question.key) || (isLaneQuestion(question) && answers[question.key] !== undefined))
         .sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
@@ -180,6 +179,8 @@ export function BlueprintMachineValues({ pasted, machines, onOverride }: Bluepri
     // what each row reads of the paste, worked out once per paste
     const numberOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
     const speedOf = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
+    // a machine is labelled by its whole paste's id, the number the picture and the unit boxes use; a selection renumbers the cut's rows
+    const wholeIdOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, toWholeRow(pasted, entity.row)?.id ?? entity.row.id] as const] : [])), [pasted]);
     const checked = useMemo(() => new Set(pasted.notes.flatMap(note => note.please_check && note.code.startsWith('speeds') ? [note.entity_number] : [])), [pasted]);
     // the rows get one function for the dialog's life, which calls the latest one the dialog gave: a row draws again only when its own values change
     const latestOverride = useRef(onOverride);
@@ -190,7 +191,7 @@ export function BlueprintMachineValues({ pasted, machines, onOverride }: Bluepri
         {machines.map(machine => {
             const number = numberOf.get(`machines:${machine.id}`);
             return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} speed={machine.crafting_speed} productivity={machine.productivity}
-                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', machine.id)} check={number !== undefined && checked.has(number)}
+                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', wholeIdOf.get(machine.id) ?? machine.id)} check={number !== undefined && checked.has(number)}
                 number={number} onOverride={override} />;
         })}
     </Box>;

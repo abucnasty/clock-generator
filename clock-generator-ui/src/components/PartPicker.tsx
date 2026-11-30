@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
@@ -33,6 +34,8 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
     const typed = Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
+    // a pass through the field writes nothing; an edit, even to the lane's own capacity, is a value the user stated
+    const edited = useRef(false);
     const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">its item is asked below</Typography> : <>
         <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -40,7 +43,12 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
         {item}
         {lane.role === 'takes' && lane.supply_key !== undefined && <>
             <NumberField label="Supply, items a second" size="small" min={0} sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
-                onValueCommitted={(value: number | null) => { if (value !== shown) onAnswer(lane.supply_key!, value === null ? '' : String(value)); }} />
+                onValueChange={() => { edited.current = true; }}
+                onValueCommitted={(value: number | null) => {
+                    const wasEdited = edited.current;
+                    edited.current = false;
+                    if (wasEdited) onAnswer(lane.supply_key!, value === null ? '' : String(value));
+                }} />
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
