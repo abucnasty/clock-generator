@@ -14,6 +14,7 @@ import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/fo
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
+import { templateOf } from '../utils/researchProfiles';
 import { Option } from 'clock-generator/light';
 import type { ClockAlternativeView } from './types';
 
@@ -868,6 +869,23 @@ describe('a pasted blueprint', () => {
         if (pasted.kind !== 'build') throw new Error('no build');
         expect(pasted.notes).toContainEqual(expect.objectContaining({ code: 'chest:no-slots', entity_number: chest.entity_number }));
         expect(pasted.chests.map(row => row.position)).not.toContainEqual(chest.position);
+    });
+
+    it('imports the iron build with All research: drills at base plus 30000, lists each schema takes, and a build the worker\'s check takes', async () => {
+        const all = templateOf('all-finite-research')!;
+        const research: ImportInputs['research'] = { profile: all.name, template: all.id, bonuses: all.bonuses };
+        const answers = { 'drill-ore:1': 'iron-ore' };
+        const none = await pastedOf(iron, answers);
+        const pasted = await ask({ kind: 'pasted-blueprint', text: iron, inputs: { research, answers } });
+        if (none.kind !== 'build' || pasted.kind !== 'build') throw new Error('no build');
+        expect(pasted.drills.length).toBeGreaterThan(0);
+        pasted.drills.forEach((drill, index) => expect(drill.productivity).toBeCloseTo(none.drills[index].productivity + 30000, 6));
+        const schemas = [[MachineConfigurationSchema, pasted.machines], [MiningDrillConfigSchema, pasted.drills], [InserterConfigSchema, pasted.inserters],
+            [BeltConfigSchema, pasted.belts], [ChestConfigSchema, pasted.chests]] as const;
+        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        const config = { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: pasted.machines, drills: { configs: pasted.drills },
+            inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests } as unknown as Config;
+        expect(await send({ type: 'validate', requestId: 330, config })).toMatchObject({ type: 'validated' });
     });
 
     it('puts another profile on a build from its block, and finds the values changed by hand', async () => {

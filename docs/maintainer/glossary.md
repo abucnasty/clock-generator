@@ -114,9 +114,9 @@ _Avoid_: research level, technology set, preset
 
 **Template**:
 A research profile that the page ships, with fixed numbers, that the user cannot change, rename or remove. There are two:
-**No research** (all numbers 0) and **All research** (the finite bonuses: 20 %
-mining productivity, inserter capacity 3, bulk inserter capacity 11, belt stack size bonus 3; and 300 %, the most a
-recipe can have, for every recipe that productivity research changes). The user makes a profile from a template and uses
+**No research** (all numbers 0) and **All research**. All research holds mining productivity 30000 %, inserter capacity 3,
+bulk inserter capacity 11 and belt stack size bonus 3. It holds 300 %, the most a recipe can have, for every recipe that
+productivity research changes. A page without a chosen profile starts on All research. The user makes a profile from a template and uses
 **Revert** to set its numbers back to those of the template.
 _Avoid_: default (for a template), preset
 
