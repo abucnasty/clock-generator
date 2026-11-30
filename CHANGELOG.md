@@ -18,6 +18,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: change the research profile of a build made from a blueprint
 - ui: keep your research numbers as named profiles in this browser, started from two templates
 - ui: choose how many repeated units to plan together when pasting a blueprint
+- ui: pick one section of a large pasted blueprint to clock, cut at its belts
+- ui: draw a box on the paste's layout to take the units whose machines lie in it
+- ui: state how many items a second feed each belt where a section is cut
 
 ### Changed
 - simulation: game data now comes from Factorio 2.1.24
