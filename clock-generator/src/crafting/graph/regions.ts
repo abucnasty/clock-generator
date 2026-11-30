@@ -5,6 +5,10 @@
  *   the rest of the group into two or more parts.
  * - **Regions:** the parts with equal labels that hold at least two machines each. An orbit is a set of such parts. The anchor
  *   is the removed machine, with every part that matches no other and the arms into or out of the removed machine.
+ * - **Shared drop lanes:** only in a group where no anchor gives parts with equal labels, the finder tries again with the lanes
+ *   that arms of two or more parts drop onto, and that nothing in the group takes from, left out of the group
+ *   (`partsWithoutDropLanes`). Those lanes are then outside: a drop onto one is a label of its arm (its item, not which lane), so
+ *   one drop onto one shared lane and two onto another map to two and one. The regions share the lanes (`shared_lanes`).
  * - **Labels:** a node's kind, its recipe and its lane item, the two lanes of one belt related; on each edge its item, `lands_in`, hand, floor cycle, ceiling,
  *   terminal kind, and for a belt pickup the side of the lane it takes from, near or far as the arm's `near_lane` says. The
  *   lane index and the machine speed are not labels: the speed is a capacity check (`capacity_short`).
@@ -46,6 +50,11 @@ export interface RegionOrbit {
     regions: Region[];
     /** `maps[i]` sends region 0's node keys and inserter ids to region i's (`maps[0]` is the identity) */
     maps: Record<string, string>[];
+    /**
+     * The lanes that arms of two or more regions drop onto and that nothing in the group takes from, in id order: the regions share
+     * them, and they lie in no region and not in the anchor. Absent where the regions share no lane.
+     */
+    shared_lanes?: string[];
 }
 
 export type OrbitRefusal = "capacity_short" | "no_map";
@@ -274,7 +283,7 @@ function mapBetween(
 
 /**
  * The orbits of copied regions of a build, in the order of their anchor's place in the graph's order; null where no anchor's
- * removal leaves two or more parts with equal labels.
+ * removal leaves two or more parts with equal labels, with the shared drop lanes left out where the group has none without that.
  */
 export function regionOrbitsOf(
     facts: PlannerFacts, graph: PlannerGraph, sides: ReadonlyMap<string, number>, utilizations: readonly GroupUtilization[],
@@ -291,67 +300,92 @@ export function regionOrbitsOf(
     const capacity = new Map(facts.nodes.flatMap(node => node.kind === "machine" || node.kind === "drill" ? [[node.key, exact(node.production.crafts_per_second)] as const] : []));
     const found: FoundOrbit[] = [];
     let any = false;
+    /** The orbits about one anchor of a group, from its parts; null where no two parts have equal labels. `members` holds no shared lane. */
+    const orbitsAbout = (group: string, members: ReadonlySet<string>, anchor: string, parts: string[][], shared_lanes: string[]): FoundOrbit[] | null => {
+        const g = cutGraphOf(facts, graph, members, anchor, sides);
+        const colours = refine(g, initialColours(g), steps);
+        // each part with its arms: the inserters with an edge on its nodes that do not touch the anchor
+        const anchor_arms = g.nodes.filter(node => g.arms.has(node) && (g.out.get(node) ?? []).some(r => r.to === ANCHOR));
+        const with_arms = parts.map(nodes => {
+            const set = new Set(nodes);
+            const arms = g.nodes.filter(node => g.arms.has(node) && !anchor_arms.includes(node) && (g.out.get(node) ?? []).some(r => set.has(r.to)));
+            return { nodes, arms };
+        });
+        const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
+        const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
+        const by_invariant = new Map<string, typeof with_arms>();
+        for (const part of with_arms) {
+            const key = invariant(part);
+            if (!by_invariant.has(key)) by_invariant.set(key, []);
+            by_invariant.get(key)!.push(part);
+        }
+        const orbits = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(part => machines(part) >= REGION_MIN_MACHINES));
+        if (orbits.length === 0) return null;
+        const out: FoundOrbit[] = [];
+        const in_orbit = new Set(orbits.flat());
+        const unmatched = with_arms.filter(part => !in_orbit.has(part)).flatMap(part => part.nodes);
+        const first = (part: { nodes: string[] }) => Math.min(...part.nodes.map(node => place.get(node) ?? Infinity));
+        for (const orbit of orbits) {
+            const sorted = [...orbit].sort((a, b) => first(a) - first(b));
+            const regions: Region[] = sorted.map((part, i) => ({ key: `${anchor}/region:${i + 1}`,
+                nodes: [...part.nodes].sort((a, b) => (place.get(a) ?? Infinity) - (place.get(b) ?? Infinity) || idOrder(a, b)), arms: [...part.arms].sort(idOrder) }));
+            const anchor_list = [anchor, ...unmatched, ...anchor_arms.sort(idOrder)];
+            const maps: Record<string, string>[] = [];
+            const zero = new Set([...regions[0].nodes, ...regions[0].arms]);
+            for (const region of regions) {
+                const map = mapBetween(g, colours, zero, new Set([...region.nodes, ...region.arms]), takers, source_of, steps);
+                if (map === null) break;
+                maps.push(map);
+            }
+            if (maps.length !== regions.length) {
+                out.push({ kind: "refused", reason: "no_map", group, anchor: anchor_list, regions });
+                continue;
+            }
+            // the capacity: each machine group whose machines all lie in the regions gives each region its share
+            const short = utilizations.some(use => {
+                const kind = use.group.split(":")[0];
+                const keys = use.machines.map(n => `${kind}:${n}`);
+                const of_region = regions.map(region => keys.filter(key => region.nodes.includes(key)));
+                if (of_region.flat().length !== keys.length) return false;
+                const share = use.crafts_needed.divide(regions.length);
+                return of_region.some(keys_in => keys_in.reduce((sum, key) => sum.add(capacity.get(key)!), fraction(0)).subtract(share).getNumerator < 0);
+            });
+            if (short) {
+                out.push({ kind: "refused", reason: "capacity_short", group, anchor: anchor_list, regions });
+                continue;
+            }
+            out.push({ kind: "orbit", orbit: { group, anchor: anchor_list, regions, maps, ...(shared_lanes.length > 0 && { shared_lanes }) } });
+        }
+        return out;
+    };
     for (const group of groupsOf(facts, graph).groups) {
         const members = new Set(group.vertices.map(nodeOf).filter(node => kinds.has(node)));
         const anchors = [...members].filter(node => kinds.get(node) === "machine").sort((a, b) => place.get(a)! - place.get(b)!);
+        let in_group = false;
         for (const anchor of anchors) {
             const parts = partsOf(graph, members, anchor);
             if (parts.length < 2) continue;
-            const g = cutGraphOf(facts, graph, members, anchor, sides);
-            const colours = refine(g, initialColours(g), steps);
-            // each part with its arms: the inserters with an edge on its nodes that do not touch the anchor
-            const anchor_arms = g.nodes.filter(node => g.arms.has(node) && (g.out.get(node) ?? []).some(r => r.to === ANCHOR));
-            const with_arms = parts.map(nodes => {
-                const set = new Set(nodes);
-                const arms = g.nodes.filter(node => g.arms.has(node) && !anchor_arms.includes(node) && (g.out.get(node) ?? []).some(r => set.has(r.to)));
-                return { nodes, arms };
-            });
-            const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
-            const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
-            const by_invariant = new Map<string, typeof with_arms>();
-            for (const part of with_arms) {
-                const key = invariant(part);
-                if (!by_invariant.has(key)) by_invariant.set(key, []);
-                by_invariant.get(key)!.push(part);
-            }
-            const orbits = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(part => machines(part) >= REGION_MIN_MACHINES));
-            if (orbits.length === 0) continue;
-            any = true;
-            const in_orbit = new Set(orbits.flat());
-            const unmatched = with_arms.filter(part => !in_orbit.has(part)).flatMap(part => part.nodes);
-            const first = (part: { nodes: string[] }) => Math.min(...part.nodes.map(node => place.get(node) ?? Infinity));
-            for (const orbit of orbits) {
-                const sorted = [...orbit].sort((a, b) => first(a) - first(b));
-                const regions: Region[] = sorted.map((part, i) => ({ key: `${anchor}/region:${i + 1}`,
-                    nodes: [...part.nodes].sort((a, b) => (place.get(a) ?? Infinity) - (place.get(b) ?? Infinity) || idOrder(a, b)), arms: [...part.arms].sort(idOrder) }));
-                const anchor_list = [anchor, ...unmatched, ...anchor_arms.sort(idOrder)];
-                const maps: Record<string, string>[] = [];
-                const zero = new Set([...regions[0].nodes, ...regions[0].arms]);
-                for (const region of regions) {
-                    const map = mapBetween(g, colours, zero, new Set([...region.nodes, ...region.arms]), takers, source_of, steps);
-                    if (map === null) break;
-                    maps.push(map);
-                }
-                if (maps.length !== regions.length) {
-                    found.push({ kind: "refused", reason: "no_map", group: group.key, anchor: anchor_list, regions });
-                    continue;
-                }
-                // the capacity: each machine group whose machines all lie in the regions gives each region its share
-                const short = utilizations.some(use => {
-                    const kind = use.group.split(":")[0];
-                    const keys = use.machines.map(n => `${kind}:${n}`);
-                    const of_region = regions.map(region => keys.filter(key => region.nodes.includes(key)));
-                    if (of_region.flat().length !== keys.length) return false;
-                    const share = use.crafts_needed.divide(regions.length);
-                    return of_region.some(keys_in => keys_in.reduce((sum, key) => sum.add(capacity.get(key)!), fraction(0)).subtract(share).getNumerator < 0);
-                });
-                if (short) {
-                    found.push({ kind: "refused", reason: "capacity_short", group: group.key, anchor: anchor_list, regions });
-                    continue;
-                }
-                found.push({ kind: "orbit", orbit: { group: group.key, anchor: anchor_list, regions, maps } });
+            const about = orbitsAbout(group.key, members, anchor, parts, []);
+            if (about === null) continue;
+            in_group = true;
+            found.push(...about);
+        }
+        // a group with no two parts of equal labels about any anchor: again, with the lanes that arms of two or more parts drop
+        // onto and that nothing in the group takes from left out of the group, for the regions to share. Only an orbit is kept:
+        // where the regions cannot share the lanes (no map, a machine short), the group stays as it was, with no orbit
+        if (!in_group) {
+            for (const anchor of anchors) {
+                const { parts, joining } = partsWithoutDropLanes(graph, members, anchor, kinds);
+                if (parts.length < 2 || joining.length === 0) continue;
+                const shared = new Set(joining);
+                const orbits = (orbitsAbout(group.key, new Set([...members].filter(node => !shared.has(node))), anchor, parts, [...joining].sort(idOrder)) ?? [])
+                    .filter(it => it.kind === "orbit");
+                if (orbits.length === 0) continue;
+                in_group = true;
+                found.push(...orbits);
             }
         }
+        any ||= in_group;
     }
     return any ? found : null;
 }
@@ -386,7 +420,7 @@ export interface JoinedRegions {
 /**
  * The parts of the group's nodes without the anchor, as `partsOf` makes them once every lane that receives drops and that nothing
  * inside the group takes from is left out of the joins; with the left-out lanes whose drops come from arms of two or more parts.
- * A probe only: no orbit is made from it.
+ * The finder's second try in a group (`regionOrbitsOf`), and the notice's probe where that try gives no orbit (`joinedRegionsOf`).
  */
 function partsWithoutDropLanes(graph: PlannerGraph, members: ReadonlySet<string>, anchor: string, kinds: ReadonlyMap<string, string>):
     { parts: string[][]; joining: string[] } {

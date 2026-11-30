@@ -1,0 +1,151 @@
+{
+  "meaning": "Superseded native recordings of the processing unit 80 cases that carry the selected clock, per configuration, oldest first: each recorded on a clock a later PR changed and recorded again (the current one is in processing-unit-80-circuit-export-clock-controls.json). The clocks moved when the region finder gave the build regions across the output lane its two groups share",
+  "cases": {
+    "generated-as-is": [
+      {
+        "recorded": {
+          "pr": 852,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 24,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7200,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4798,
+            "expected": 4800,
+            "min": 4792,
+            "max": 4808,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 4798,
+              "expected": 4800,
+              "stock_start": 34,
+              "stock_end": 32,
+              "net": 4800
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut plastic-bar",
+              "start": 10800,
+              "drop": 11004,
+              "release": 11004,
+              "recovered": 15145
+            },
+            {
+              "kind": "block output and export",
+              "start": 15145,
+              "drop": 15191,
+              "release": 15191,
+              "recovered": 18823
+            }
+          ],
+          "stock": {
+            "lowest": 2,
+            "end": 12,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 18823
+        },
+        "generation": {
+          "period": 24,
+          "expected": 32,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 80,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace"
+        }
+      }
+    ],
+    "generated-backed-up": [
+      {
+        "recorded": {
+          "pr": 852,
+          "commit": "214bd7ad",
+          "frozen_head": "214bd7ad",
+          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 24,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7200,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4798,
+            "expected": 4800,
+            "min": 4792,
+            "max": 4808,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 4798,
+              "expected": 4800,
+              "stock_start": 34,
+              "stock_end": 32,
+              "net": 4800
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut plastic-bar",
+              "start": 10800,
+              "drop": 11004,
+              "release": 11004,
+              "recovered": 15145
+            },
+            {
+              "kind": "block output and export",
+              "start": 15145,
+              "drop": 15191,
+              "release": 15191,
+              "recovered": 18823
+            }
+          ],
+          "stock": {
+            "lowest": 2,
+            "end": 12,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 18823
+        },
+        "generation": {
+          "period": 24,
+          "expected": 32,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 80,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace"
+        }
+      }
+    ]
+  }
+}

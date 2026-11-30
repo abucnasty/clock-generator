@@ -1,7 +1,7 @@
 import fs from "fs";
 import {describe, expect, test} from "vitest";
 import {ConfigPaths} from "../../../src/config/config-paths";
-import {ClockControl, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
+import {ClockControl, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, readRecordJob, RecordJob, recordMismatches, RecordLink, searchPickMismatches} from "./clock-controls";
 import {coldStart} from "./pickup-clock-cold-start-runs";
 import {scaffoldClockPins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
@@ -15,7 +15,7 @@ import {GENERATED_ALTERNATIVE as PRODUCTIVITY_ALTERNATIVE} from "./productivity-
 import {GENERATED_ALTERNATIVE as UTILITY_ALTERNATIVE} from "./utility-science-480-lds-foundry-chain-clock-fixtures";
 import {PROCESSING_UNIT_80_CIRCUIT_EXPORT_CASES} from "./processing-unit-80-circuit-export-clock-fixtures";
 import {MISSING_RECORDING_CASES, SEARCH_CONTROLS_FILE} from "./missing-recordings-clock-fixtures";
-import {searchPicks} from "./filled-start-search-clock-fixtures";
+import {SEARCH_FAMILY_CASES, searchPicks} from "./filled-start-search-clock-fixtures";
 
 /**
  * Every game test that runs a generated clock compares what the game did with a recording, and the recording belongs to
@@ -259,6 +259,14 @@ describe("the fixtures name the alternative their pin is of", () => {
             expect(Object.keys(named).filter(name => controls[name] === undefined)).toEqual([]);
         });
     });
+    test(`${SEARCH_CONTROLS_FILE}: every entry the search family's own probes record names the alternative of its pin`, () => {
+        // the file also holds the picks the generic protocol records (missing-recordings-clock-fixtures.ts), which record the selection and name no alternative
+        const family = SEARCH_FAMILY_CASES.filter(it => it.fell_short === undefined);
+        const controls = readControls(SEARCH_FAMILY).cases;
+        const own = Object.fromEntries(family.map(it => [it.name, controls[it.name]]).filter(([, control]) => control !== undefined));
+        expect(Object.keys(own).sort()).toEqual(family.map(it => it.name).sort());
+        expect(fixtureAlternativeMismatches(own, Object.fromEntries(family.map(it => [it.name, it.alternative])))).toEqual([]);
+    });
     test("a fixture and a pin that name different alternatives, or a pin with no fixture alternative, are found, with the entry and both ids", () => {
         const pin = (id: string) => ({generation: {selection: {id}}}) as unknown as ClockControl;
         expect(fixtureAlternativeMismatches({one: pin("swings-2")}, {one: "swings-2"})).toEqual([]);
@@ -289,16 +297,32 @@ describe("the record", () => {
         test("every entry is a case of the search from every stable clock, and every case has an entry", () => {
             expect(Object.keys(controls).sort()).toEqual([...jobs.keys()].sort());
         });
-        test("each pin is a clock the record's job does not select (the switch moved it), of an alternative the record's job lists", () => {
-            const found: string[] = [];
-            for (const [name, control] of Object.entries(controls)) {
-                const made = readRecordJob(jobs.get(name)!);
-                if (made === undefined) { found.push(`${name}: record job ${jobs.get(name)} has no result in the record`); continue; }
-                const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (control.generation!.clock_sha256 === selected.clock_sha256) found.push(`${name}: the pin is the clock the record selects for ${made.job}: the switch does not move it`);
-                if (!made.alternatives.some(it => it.id === control.generation!.selection.id)) found.push(`${name}: record job ${made.job} lists no alternative ${control.generation!.selection.id}`);
-            }
-            expect(found).toEqual([]);
+        test("each pin is a clock the record's job does not select (the switch moved it), of an alternative the record's job lists or the region layer's lift of one", () => {
+            expect(searchPickMismatches(controls, jobs)).toEqual([]);
+        });
+        test("a pin of the clock the record selects, or of an alternative the record's job does not list, is found", () => {
+            const alternative = (id: string, clock_sha256: string) => ({id, verdict: "stable", holds: true, rate: 80, supply: null, window_cycle_ticks: 24, clock_sha256});
+            const record: RecordJob = {job: "job", selected: "coordinated_sources",
+                alternatives: [alternative("coordinated_sources", "a".repeat(64)), alternative("round_robin_polling_swings_1_region", "b".repeat(64))]};
+            const pin = (id: string, clock_sha256: string) => ({generation: {clock_sha256, selection: {id}}}) as unknown as ClockControl;
+            const check = (control: ClockControl) => searchPickMismatches({one: control}, new Map([["one", "job"]]), () => record);
+            expect(check(pin("coordinated_sources", "c".repeat(64)))).toEqual([]);
+            expect(check(pin("coordinated_sources", "a".repeat(64)))).toEqual(["one: the pin is the clock the record selects for job: the switch does not move it"]);
+            expect(check(pin("takt_batches_observed_swings_6", "c".repeat(64)))).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6"]);
+            expect(searchPickMismatches({one: pin("coordinated_sources", "c".repeat(64))}, new Map([["one", "job"]]), () => undefined)).toEqual(["one: record job job has no result in the record"]);
+        });
+        test("a pin of the region layer's lift of a strategy the record's job lists is of an alternative the job makes; a lift of one it does not list is found", () => {
+            const alternative = (id: string, clock_sha256: string) => ({id, verdict: "stable", holds: true, rate: 80, supply: null, window_cycle_ticks: 24, clock_sha256});
+            const record: RecordJob = {job: "job", selected: "coordinated_sources",
+                alternatives: [alternative("coordinated_sources", "a".repeat(64)), alternative("round_robin_polling_swings_1_region", "b".repeat(64))]};
+            const pin = (id: string) => ({generation: {clock_sha256: "c".repeat(64), selection: {id}}}) as unknown as ClockControl;
+            const check = (control: ClockControl) => searchPickMismatches({one: control}, new Map([["one", "job"]]), () => record);
+            expect(check(pin("coordinated_sources_region"))).toEqual([]);
+            expect(check(pin("takt_batches_observed_swings_6_region"))).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6_region"]);
+            // a lift is listed only where the region step runs on the job: a record with no region alternative does not vouch for one
+            const without: RecordJob = {...record, alternatives: [alternative("coordinated_sources", "a".repeat(64))]};
+            expect(searchPickMismatches({one: pin("coordinated_sources_region")}, new Map([["one", "job"]]), () => without))
+                .toEqual(["one: record job job lists no alternative coordinated_sources_region"]);
         });
     });
 
