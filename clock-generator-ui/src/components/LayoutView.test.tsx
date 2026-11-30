@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { within } from '@testing-library/react';
+import { fireEvent, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -236,5 +236,142 @@ describe('selecting in the view', () => {
         expect(onSelectionChange).toHaveBeenCalledOnce();
         await user.tab();
         expect(first.hasAttribute('data-focused')).toBe(false);
+    });
+});
+
+describe('the box mode of the Layout view', () => {
+    const FRAME = { left: 40, top: 30 };
+    const machines = [1, 2, 3].map(id => machine(id, { prototype: 'assembling-machine-3', position: { x: id * 10, y: 0 } }));
+    const boxProp = () => ({ onPreview: vi.fn(), onCommit: vi.fn() });
+    function drawBox(box: ReturnType<typeof boxProp> | null = boxProp()) {
+        const view = show(<LayoutView machines={machines} inserters={[]} belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} box={box ?? undefined} />);
+        const svg = view.container.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
+        svg.getBoundingClientRect = () => ({ left: FRAME.left, top: FRAME.top, right: FRAME.left + 800, bottom: FRAME.top + 640, width: 800, height: 640, x: FRAME.left, y: FRAME.top, toJSON: () => ({}) });
+        const capture = { set: vi.fn(), release: vi.fn() };
+        Object.assign(svg, { setPointerCapture: capture.set, releasePointerCapture: capture.release });
+        const transform = () => {
+            const [x, y, zoom] = /translate\((-?[\d.e+-]+) (-?[\d.e+-]+)\) scale\((-?[\d.e+-]+)\)/.exec(view.container.querySelector('svg g[transform^="translate"]')!.getAttribute('transform')!)!.slice(1).map(Number);
+            return { x, y, zoom };
+        };
+        /** The client position of a machine's centre */
+        const centre = (id: number) => { const t = transform(); return { x: FRAME.left + t.x + id * 10 * LAYOUT_TILE_PX * t.zoom, y: FRAME.top + t.y }; };
+        const down = (at: { x: number; y: number }) => fireEvent.pointerDown(svg, { clientX: at.x, clientY: at.y, pointerId: 7, button: 0 });
+        const move = (at: { x: number; y: number }) => fireEvent.pointerMove(svg, { clientX: at.x, clientY: at.y, pointerId: 7 });
+        const up = (at: { x: number; y: number }) => fireEvent.pointerUp(svg, { clientX: at.x, clientY: at.y, pointerId: 7 });
+        const toggle = () => within(view.container).getByRole('button', { name: 'Draw a box' });
+        return { ...view, svg, capture, transform, centre, down, move, up, toggle, box };
+    }
+    /** From just left of machine 1's centre to just right of machine 2's, and 20 pixels down and up */
+    const acrossFirstTwo = (view: ReturnType<typeof drawBox>) => ({ from: { x: view.centre(1).x - 10, y: view.centre(1).y - 20 }, to: { x: view.centre(2).x + 10, y: view.centre(2).y + 20 } });
+
+    it('has the Draw a box toggle in the tool strip only where a box is asked for, off at first', () => {
+        const { toggle } = drawBox();
+        expect(toggle().getAttribute('aria-pressed')).toBe('false');
+        expect(within(drawBox(null).container).queryByRole('button', { name: 'Draw a box' })).toBeNull();
+    });
+
+    it('pans on a drag while the mode is off, as before', () => {
+        const view = drawBox();
+        const before = view.transform();
+        view.down({ x: 300, y: 300 });
+        view.move({ x: 340, y: 330 });
+        view.up({ x: 340, y: 330 });
+        expect(view.transform()).toEqual({ ...before, x: before.x + 40, y: before.y + 30 });
+        expect(view.container.querySelector('[data-layout-box]')).toBeNull();
+        expect(view.box!.onCommit).not.toHaveBeenCalled();
+    });
+
+    it('draws a rectangle in frame pixels instead of panning, holds the pointer, takes the machines whose centre is inside, and is off again after one box', () => {
+        const view = drawBox();
+        fireEvent.click(view.toggle());
+        expect(view.toggle().getAttribute('aria-pressed')).toBe('true');
+        const before = view.transform();
+        const { from, to } = acrossFirstTwo(view);
+        view.down(from);
+        expect(view.capture.set).toHaveBeenCalledWith(7);
+        view.move(to);
+        expect(view.transform()).toEqual(before);
+        const drawn = view.container.querySelector('[data-layout-box]')!;
+        expect(Number(drawn.getAttribute('x'))).toBeCloseTo(from.x - FRAME.left);
+        expect(Number(drawn.getAttribute('y'))).toBeCloseTo(from.y - FRAME.top);
+        expect(Number(drawn.getAttribute('width'))).toBeCloseTo(to.x - from.x);
+        expect(view.box!.onPreview).toHaveBeenLastCalledWith([1, 2]);
+        view.up(to);
+        expect(view.capture.release).toHaveBeenCalledWith(7);
+        expect(view.box!.onCommit).toHaveBeenCalledTimes(1);
+        expect(view.box!.onCommit).toHaveBeenCalledWith([1, 2]);
+        expect(view.box!.onPreview).toHaveBeenLastCalledWith(null);
+        expect(view.container.querySelector('[data-layout-box]')).toBeNull();
+        expect(view.toggle().getAttribute('aria-pressed')).toBe('false');
+        expect(view.transform()).toEqual(before);
+    });
+
+    it('takes a drag under 4 pixels for a click: it takes nothing, and the mode stays on', () => {
+        const view = drawBox();
+        fireEvent.click(view.toggle());
+        const at = view.centre(1);
+        view.down(at);
+        view.move({ x: at.x + 2, y: at.y + 1 });
+        view.up({ x: at.x + 2, y: at.y + 1 });
+        expect(view.box!.onCommit).not.toHaveBeenCalled();
+        expect(view.toggle().getAttribute('aria-pressed')).toBe('true');
+        expect(view.capture.release).toHaveBeenCalled();
+    });
+
+    it('ends the mode and an unfinished box on Escape, and lets go of the pointer', () => {
+        const view = drawBox();
+        fireEvent.click(view.toggle());
+        const { from, to } = acrossFirstTwo(view);
+        view.down(from);
+        view.move(to);
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(view.container.querySelector('[data-layout-box]')).toBeNull();
+        expect(view.toggle().getAttribute('aria-pressed')).toBe('false');
+        expect(view.capture.release).toHaveBeenCalledWith(7);
+        expect(view.box!.onPreview).toHaveBeenLastCalledWith(null);
+        view.up(to);
+        expect(view.box!.onCommit).not.toHaveBeenCalled();
+    });
+
+    it('lets go of the pointer when the browser cancels it, and commits nothing', () => {
+        const view = drawBox();
+        fireEvent.click(view.toggle());
+        const { from, to } = acrossFirstTwo(view);
+        view.down(from);
+        view.move(to);
+        fireEvent.pointerCancel(view.svg, { pointerId: 7 });
+        expect(view.capture.release).toHaveBeenCalledWith(7);
+        expect(view.box!.onCommit).not.toHaveBeenCalled();
+        expect(view.container.querySelector('[data-layout-box]')).toBeNull();
+    });
+
+    it('still zooms with the buttons and the wheel in the mode, and Fit View brings the view back', () => {
+        const view = drawBox();
+        fireEvent.click(view.toggle());
+        const fitted = view.transform();
+        fireEvent.click(within(view.container).getByRole('button', { name: 'Zoom in' }));
+        expect(view.transform().zoom).toBeGreaterThan(fitted.zoom);
+        const zoomed = view.transform().zoom;
+        const wheel = new WheelEvent('wheel', { deltaY: 200, bubbles: true, cancelable: true });
+        Object.defineProperties(wheel, { clientX: { value: 300 }, clientY: { value: 300 } });
+        fireEvent(view.svg, wheel);
+        expect(view.transform().zoom).toBeLessThan(zoomed);
+        fireEvent.click(within(view.container).getByRole('button', { name: 'Fit View' }));
+        expect(view.transform()).toEqual(fitted);
+        expect(view.toggle().getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('reads the box through a pan and a zoom, so the machines in it are the ones drawn there', () => {
+        const view = drawBox();
+        fireEvent.click(within(view.container).getByRole('button', { name: 'Zoom in' }));
+        view.down({ x: 500, y: 400 });
+        view.move({ x: 540, y: 380 });
+        view.up({ x: 540, y: 380 });
+        fireEvent.click(view.toggle());
+        const { from, to } = acrossFirstTwo(view);
+        view.down(from);
+        view.move(to);
+        view.up(to);
+        expect(view.box!.onCommit).toHaveBeenCalledWith([1, 2]);
     });
 });

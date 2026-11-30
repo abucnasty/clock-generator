@@ -19,6 +19,8 @@ const SELECTED = '#e6007e';
 const FOCUS = '#ffffff';
 const WARNING = '#ff6b5e';
 const HAND = '#f5c400';
+/** The stroke of a unit that the selection takes, the colour of the box that is drawn */
+const TAKEN = '#4fc3f7';
 /** An outline that shows on the dark ground */
 const RIM = '#e4e4e4';
 const BOX_COLOURS = { machine: '#8fbf8f', drill: '#c9b48a', chest: '#b9b9c9' } as const;
@@ -31,6 +33,8 @@ interface LayoutPictureProps {
     tints: RegionTints | null;
     /** The unit outlines of a plan, drawn over the tints; they are the tints' own where no part tint is given */
     outline?: RegionTints | null;
+    /** The entities of the units a selection takes, or a box would take, by picture key "machine:3", each with its unit's key: a stroke is drawn round each unit */
+    taken?: ReadonlyMap<string, number> | null;
     selection: { kind: EntityClickType; id: number } | null;
     onSelect(kind: EntityClickType, id: number): void;
     /**
@@ -89,6 +93,25 @@ function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
                 {frame.kept === false && <Rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
                 <Rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
                 <text x={px(minX) + 4} y={px(minY) + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
+            </g>;
+        })}
+    </g>;
+}
+
+/** A stroke round each unit that a selection takes: the box of everything of it that the picture draws */
+function TakenFrames({ layout, taken }: { layout: Layout; taken: ReadonlyMap<string, number> }) {
+    return <g pointerEvents="none" data-taken-frames>
+        {[...new Set(taken.values())].sort((a, b) => a - b).map(unit => {
+            const parts = [
+                ...layout.boxes.filter(box => taken.get(`${box.kind}:${box.id}`) === unit).map(box => ({ x: box.x, y: box.y, w: Math.max(box.width, box.height), h: Math.max(box.width, box.height) })),
+                ...layout.inserters.filter(inserter => taken.get(`inserter:${inserter.id}`) === unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
+            ];
+            if (parts.length === 0) return null;
+            const minX = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.7, maxX = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.7;
+            const minY = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.7, maxY = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.7;
+            return <g key={unit} data-taken-unit={unit}>
+                <Rect x={(minX + maxX) / 2} y={(minY + maxY) / 2} width={maxX - minX} height={maxY - minY} fill="none" stroke={INK} strokeWidth={6} rx={7} />
+                <Rect x={(minX + maxX) / 2} y={(minY + maxY) / 2} width={maxX - minX} height={maxY - minY} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />
             </g>;
         })}
     </g>;
@@ -269,7 +292,7 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ layout, names, tints, outline = null, selection, onSelect, combinators = null, lanes = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ layout, names, tints, outline = null, taken = null, selection, onSelect, combinators = null, lanes = null }: LayoutPictureProps) {
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
@@ -324,6 +347,7 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, selectio
                 );
             })}
             {outline?.frames && <UnitFrames layout={layout} tints={outline} />}
+            {taken !== null && taken.size > 0 && <TakenFrames layout={layout} taken={taken} />}
             {/* the tags last, each after its number, clear of the numbers, the belt labels and the other tags */}
             {combinators !== null && [...marks.tags].map(([key, box]) => {
                 const combinator = combinators.get(key);

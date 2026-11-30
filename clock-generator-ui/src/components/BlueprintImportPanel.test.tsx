@@ -5,7 +5,7 @@ import type { ImportQuestion } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
 import { BlueprintImportPanel, BlueprintMachineValues } from './BlueprintImportPanel';
-import { settledMadeBuild } from '../test/madeBuild';
+import { madeBuild, settledMadeBuild } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
 import { pictureOf } from '../utils/questionLayoutFeed';
 
@@ -367,5 +367,107 @@ describe('a paste cut into parts', () => {
         // and not on a machine of the first part
         const other = container.querySelectorAll('g[role="button"][aria-label="Machine 1"] rect')[1];
         expect(Number(frame.getAttribute('x'))).toBeGreaterThan(Number(other.getAttribute('x')) + Number(other.getAttribute('width')));
+    });
+
+    describe('with a box', () => {
+        const FRAME = { left: 20, top: 10 };
+        /** The box the user would draw from the corner of one machine's centre to another's, in client pixels, and the events to draw it */
+        function boxer(container: HTMLElement) {
+            const svg = container.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
+            svg.getBoundingClientRect = () => ({ left: FRAME.left, top: FRAME.top, right: FRAME.left + 800, bottom: FRAME.top + 640, width: 800, height: 640, x: FRAME.left, y: FRAME.top, toJSON: () => ({}) });
+            Object.assign(svg, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
+            const [x, y, zoom] = /translate\((-?[\d.e+-]+) (-?[\d.e+-]+)\) scale\((-?[\d.e+-]+)\)/.exec(container.querySelector('svg g[transform^="translate"]')!.getAttribute('transform')!)!.slice(1).map(Number);
+            const centre = (machine: number) => {
+                const rect = container.querySelectorAll(`g[role="button"][aria-label="Machine ${machine}"] rect`)[1];
+                return { x: FRAME.left + x + (Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2) * zoom, y: FRAME.top + y + (Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2) * zoom };
+            };
+            const toggle = () => fireEvent.click(within(container).getByRole('button', { name: 'Draw a box' }));
+            const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', at: { x: number; y: number }) => fireEvent[type](svg, { clientX: at.x, clientY: at.y, pointerId: 3, button: 0 });
+            return { centre, toggle, pointer, svg };
+        }
+
+        it('is offered in the tool strip with the picker, and a box over one machine takes its whole unit and says what is taken, live and after', () => {
+            const onSelectUnits = vi.fn();
+            const view = show(<BlueprintImportPanel pasted={whole} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
+            const { centre, toggle, pointer } = boxer(view.container);
+            toggle();
+            const at = centre(5);
+            pointer('pointerDown', { x: at.x - 6, y: at.y - 6 });
+            pointer('pointerMove', { x: at.x + 6, y: at.y + 6 });
+            const count = () => view.container.querySelector('[data-box-count]')!.textContent;
+            expect(count()).toBe('The selection takes 1 of 7 machines (1 unit)');
+            expect(view.container.querySelector('[data-box-count]')!.getAttribute('aria-live')).toBe('polite');
+            // the units that would be taken carry a stroke on the picture, and the box is drawn
+            expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
+            expect(view.container.querySelector('[data-layout-box]')).not.toBeNull();
+            pointer('pointerUp', { x: at.x + 6, y: at.y + 6 });
+            expect(onSelectUnits).toHaveBeenCalledWith([100]);
+            expect(count()).toBe('');
+            // the engine's answer for that set: the count stays, from the engine's selection, with the stroke on the unit and the box gone
+            view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+            expect(count()).toBe('The selection takes 1 of 7 machines (1 unit)');
+            expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
+            expect(view.container.querySelector('[data-layout-box]')).toBeNull();
+            expect(within(view.container).getByRole('status').textContent).toContain('Custom selection: 1 of 7 units, 1 of 7 machines, from part 2');
+            expect(within(view.container).getAllByRole('button', { name: 'Clear selection' })).toHaveLength(1);
+        });
+
+        it('takes the units of both parts when a box lies across the belt between them, and the status and the legend name both', () => {
+            const onSelectUnits = vi.fn();
+            const view = show(<BlueprintImportPanel pasted={whole} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
+            const { centre, toggle, pointer } = boxer(view.container);
+            toggle();
+            const from = centre(4), to = centre(5);
+            pointer('pointerDown', { x: from.x - 6, y: from.y - 6 });
+            pointer('pointerMove', { x: to.x + 6, y: to.y + 6 });
+            pointer('pointerUp', { x: to.x + 6, y: to.y + 6 });
+            expect(onSelectUnits).toHaveBeenCalledWith([78, 100]);
+            view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [78, 100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+            expect(within(view.container).getByRole('status').textContent).toContain('from part 1 and part 2');
+            const legend = view.container.querySelector('[data-layout-legend]')!.textContent!;
+            expect(legend).toContain('(picked)');
+            expect(legend.match(/\(picked\)/g)).toHaveLength(2);
+        });
+
+        it('keeps the selection when the box holds no machine, and when the drag is under 4 pixels', () => {
+            const onSelectUnits = vi.fn();
+            const view = show(<BlueprintImportPanel pasted={cut} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
+            const { centre, toggle, pointer } = boxer(view.container);
+            toggle();
+            const empty = centre(1);
+            pointer('pointerDown', { x: empty.x + 40, y: empty.y + 160 });
+            pointer('pointerMove', { x: empty.x + 60, y: empty.y + 180 });
+            expect(view.container.querySelector('[data-box-count]')!.textContent).toBe('');
+            pointer('pointerUp', { x: empty.x + 60, y: empty.y + 180 });
+            expect(onSelectUnits).not.toHaveBeenCalled();
+            toggle();
+            const near = centre(5);
+            pointer('pointerDown', near);
+            pointer('pointerUp', { x: near.x + 1, y: near.y + 1 });
+            expect(onSelectUnits).not.toHaveBeenCalled();
+            expect(within(view.container).getByRole('status').textContent).toBe('Part 2 picked: 3 machines');
+        });
+
+        it('keeps an answered export rate in the row and in the lane editor across part A, part B and part A', () => {
+            // the setpoint is the other part's product, so part 1's lane to the common belt is an export lane that asks its rate
+            const A = { selection: [63, 68, 73, 78], setpoint: { item: 'chemical-science-pack' } };
+            const asked = madeBuild(A);
+            const exportKey = 'lane-export:24:2';
+            expect(asked.questions.map(question => question.key)).toContain(exportKey);
+            const answeredA = madeBuild({ ...A, answers: { [exportKey]: '5' } });
+            expect(answeredA.questions.map(question => question.key)).not.toContain(exportKey);
+            const B = madeBuild({ selection: [100, 105, 110], setpoint: { item: 'chemical-science-pack' } });
+            const props = { profiles: PROFILES, profileId: 'none', onProfileChange: () => {}, answers: { [exportKey]: '5' }, onAnswer: () => {}, itemNames: ITEMS, onSelectUnits: () => {} };
+            const view = show(<BlueprintImportPanel pasted={asked} {...props} />, { names: NAMES });
+            view.rerender(<BlueprintImportPanel pasted={answeredA} {...props} />);
+            expect(view.container.querySelector(`[data-question="${exportKey}"][data-answered]`)).not.toBeNull();
+            view.rerender(<BlueprintImportPanel pasted={B} {...props} />);
+            expect(view.container.querySelector(`[data-question="${exportKey}"]`)).toBeNull();
+            view.rerender(<BlueprintImportPanel pasted={answeredA} {...props} />);
+            expect(view.container.querySelector(`[data-question="${exportKey}"][data-answered]`)).not.toBeNull();
+            fireEvent.click(within(view.container).getAllByRole('button', { name: 'Belt 2' })[0]);
+            const editor = view.container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
+            expect(within(editor).getByRole<HTMLInputElement>('textbox', { name: 'Items a second for lane 2' }).value).toBe('5');
+        });
     });
 });

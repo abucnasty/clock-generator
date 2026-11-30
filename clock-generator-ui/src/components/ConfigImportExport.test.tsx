@@ -1004,6 +1004,57 @@ describe('a pasted blueprint', () => {
             });
         });
 
+        it('asks the import for the units a box takes, whole, across both parts, and shows the engine\'s selection and its count', async () => {
+            const { user } = Render();
+            await pasteText(made);
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            const svg = dialog.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
+            svg.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400, x: 0, y: 0, toJSON: () => ({}) });
+            Object.assign(svg, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
+            const [x, y, zoom] = /translate\((-?[\d.e+-]+) (-?[\d.e+-]+)\) scale\((-?[\d.e+-]+)\)/.exec(dialog.querySelector('svg g[transform^="translate"]')!.getAttribute('transform')!)!.slice(1).map(Number);
+            const centre = (machine: number) => {
+                const rect = dialog.querySelectorAll(`g[role="button"][aria-label="Machine ${machine}"] rect`)[1];
+                return { x: x + (Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2) * zoom, y: y + (Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2) * zoom };
+            };
+            await user.click(within(dialog).getByRole('button', { name: 'Draw a box' }));
+            const from = centre(4), to = centre(5);
+            fireEvent.pointerDown(svg, { clientX: from.x - 6, clientY: from.y - 6, pointerId: 2, button: 0 });
+            fireEvent.pointerMove(svg, { clientX: to.x + 6, clientY: to.y + 6, pointerId: 2 });
+            expect(dialog.querySelector('[data-box-count]')!.textContent).toBe('The selection takes 2 of 7 machines (2 units)');
+            fireEvent.pointerUp(svg, { clientX: to.x + 6, clientY: to.y + 6, pointerId: 2 });
+            expect(lastBlueprintQuery().inputs.selection).toEqual([78, 100]);
+            await within(dialog).findByText(/^Custom selection: 2 of 7 units, 2 of 7 machines, from part 1 and part 2/);
+            expect(dialog.querySelector('[data-box-count]')!.textContent).toBe('The selection takes 2 of 7 machines (2 units)');
+            expect(dialog.querySelectorAll('[data-taken-unit]')).toHaveLength(2);
+            expect(within(dialog).getByRole('button', { name: 'Draw a box' }).getAttribute('aria-pressed')).toBe('false');
+            await user.click(within(dialog).getByRole('button', { name: 'Clear selection' }));
+            await within(dialog).findByText('The whole paste: 7 machines');
+            expect(lastBlueprintQuery().inputs.selection).toBeUndefined();
+            expect(dialog.querySelector('[data-box-count]')!.textContent).toBe('');
+        });
+
+        it('ends the box on Escape and keeps the dialog, its selection and its answers; a second Escape cancels as before', async () => {
+            const { user } = Render();
+            await pasteText(made);
+            const dialog = await dialogOpen();
+            await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
+            await within(dialog).findByText('Part 2 picked: 3 machines');
+            const toggle = within(dialog).getByRole('button', { name: 'Draw a box' });
+            await user.click(toggle);
+            expect(toggle.getAttribute('aria-pressed')).toBe('true');
+            await user.keyboard('{Escape}');
+            // the box mode is off, and the dialog, the selection and the question rows are as they were
+            expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).not.toBeNull();
+            expect(within(dialog).getByRole('button', { name: 'Draw a box' }).getAttribute('aria-pressed')).toBe('false');
+            expect(within(dialog).getByText('Part 2 picked: 3 machines')).toBeDefined();
+            expect(radio(dialog, PART_2).checked).toBe(true);
+            // with the mode off, Escape cancels the paste
+            await user.keyboard('{Escape}');
+            await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull());
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+        });
+
         it('asks Plan as of the cut\'s config and returns it to the whole build when the selection changes', async () => {
             answerWithSplits([2]);
             const plain = validate.getMockImplementation()!;

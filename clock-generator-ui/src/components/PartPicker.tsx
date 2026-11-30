@@ -16,6 +16,8 @@ interface PartPickerProps {
     onAnswer: (key: string, value: string) => void;
     /** Asks for exactly these unit keys; none is the whole paste */
     onSelect: (units: readonly number[]) => void;
+    /** The unit keys a box takes, live while it is drawn and after: the count says what they hold. Null where no box is in play */
+    counted?: readonly number[] | null;
 }
 
 const WHOLE = 'whole';
@@ -60,7 +62,7 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
  * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. It reads one thing, the engine's
  * `selection`; every control asks for a set of unit keys and the answer comes back through it.
  */
-export function PartPicker({ pasted, answers, onAnswer, onSelect }: PartPickerProps) {
+export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null }: PartPickerProps) {
     const { recipeLabel } = useGameNames();
     if (pasted.parts.length < 2) return null;
     const picture = pictureOf(pasted);
@@ -81,10 +83,10 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect }: PartPickerPr
         : pickedPart !== undefined && pickedPart >= 0 ? `Part ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
             : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(selection.parts.map(key => `part ${parts.findIndex(part => part.key === key) + 1}`))}`;
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
-    const custom = selection !== null && value === '';
+    const clearable = selection !== null;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Typography variant="subtitle2">Part to clock</Typography>
-        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a part on the layout or here.</Typography>
+        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a part on the layout or here, or draw a box on the layout: a unit with a machine whose centre is in the box is taken whole.</Typography>
         <RadioGroup aria-label="Part to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
@@ -92,8 +94,12 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect }: PartPickerPr
         </RadioGroup>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <Typography variant="body2" role="status" aria-live="polite" data-part-status="">{status}</Typography>
-            {custom && <Button size="small" onClick={() => onSelect([])}>Clear selection</Button>}
+            {clearable && <Button size="small" onClick={() => onSelect([])}>Clear selection</Button>}
         </Box>
+        {/* the line always takes its room, so that the count appearing while a box is drawn moves nothing under the pointer */}
+        <Typography variant="body2" aria-live="polite" data-box-count="" sx={{ minHeight: '1.5em' }}>
+            {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines (${counted.length} ${counted.length === 1 ? 'unit' : 'units'})`}
+        </Typography>
         {parts.map((part, index) => <Box key={part.key} component="details">
             <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Units of part {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>

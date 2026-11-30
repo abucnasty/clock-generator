@@ -16,7 +16,7 @@ import { FactorioIcon } from './FactorioIcon';
 import { ItemSelector } from './ItemSelector';
 import { PartPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
-import { entityAtPicture, outlineToWhole, toWholeRow } from '../utils/selectionIds';
+import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
@@ -100,6 +100,28 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
     const picking = onSelectUnits !== undefined && pasted.parts.length >= 2;
     const partTints = picking ? partTintsOf(pasted) : null;
+    // the box: the units that hold a machine in it are taken whole; the count is of the machines of those units, not of what the box touched
+    const [preview, setPreview] = useState<readonly number[] | null>(null);
+    const [boxed, setBoxed] = useState<string | null>(null);
+    const unitsOfMachines = (ids: readonly number[]) => {
+        const numbers = new Set(ids.map(id => entityAtPicture(picture, 'machine', id)));
+        return pasted.units.filter(unit => unit.machines.some(number => numbers.has(number))).map(unit => unit.key).sort((a, b) => a - b);
+    };
+    const box = picking ? {
+        onPreview: (ids: readonly number[] | null) => setPreview(ids === null ? null : unitsOfMachines(ids).length > 0 ? unitsOfMachines(ids) : null),
+        onCommit: (ids: readonly number[]) => {
+            const keys = unitsOfMachines(ids);
+            // a box that holds no machine keeps the selection
+            if (keys.length === 0) return;
+            setBoxed(keys.join(','));
+            const taken = pasted.selection?.units ?? [];
+            if (!(taken.length === keys.length && keys.every(key => taken.includes(key)))) onSelectUnits?.(keys);
+        },
+    } : undefined;
+    const countedUnits = preview ?? (boxed !== null && boxed === selectionKey ? pasted.selection?.units ?? null : null);
+    const takenUnits = preview ?? pasted.selection?.units ?? [];
+    const taken = picking && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
+        [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
     // a click on a machine, inserter, chest or drill of a part picks that part; a part already picked is kept
     const pickPartOf = (kind: string, id: number) => {
         const number = entityAtPicture(picture, kind, id);
@@ -125,13 +147,13 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
             selection={selection} onSelectionChange={next => {
                 if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
             }}
             height={400} laneEditor={laneEditor} />}
-        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} />}
+        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} counted={countedUnits} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
