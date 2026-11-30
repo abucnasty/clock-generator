@@ -122,7 +122,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mt: 1 }} data-layout-legend>
             {partTints !== null && Array.from({ length: partTints.count }, (_, index) => index + 1).map(part => (
-                <Typography variant="caption" key={`part-${part}`} data-layout-part={part}><Swatch colour={regionColour(part)} />Part {part}: machines {[...partTints.of].flatMap(([key, number]) => number === part && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b).join(', ')}{partTints.picked.has(part) && ' (picked)'}</Typography>
+                <Typography variant="caption" key={`part-${part}`} data-layout-part={part}><Swatch colour={regionColour(part)} />Section {part}: machines {[...partTints.of].flatMap(([key, number]) => number === part && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b).join(', ')}{partTints.picked.has(part) && ' (picked)'}</Typography>
             ))}
             {regionNumbers.map(region => (
                 <Typography variant="caption" key={`region-${region}`}>{partTints === null ? <Swatch colour={regionColour(region)} /> : <OutlineMark />}{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>

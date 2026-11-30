@@ -54,7 +54,7 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
-        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this part</Typography>}
+        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
     </Box>;
 }
 
@@ -77,17 +77,17 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const value = selection === null ? WHOLE : pickedPart !== undefined && pickedPart >= 0 ? `part:${parts[pickedPart].key}` : '';
     const partName = (part: ImportPart) => {
         const recipes = [...new Set(unitsOf(part).flatMap(unit => unit.machines.map(number => machineOf(number)?.recipe ?? '')).filter(recipe => recipe !== ''))];
-        return `Part ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
+        return `Section ${parts.indexOf(part) + 1}: ${machinesText(machineCount(part.units))}${recipes.length > 0 ? `, ${recipes.map(recipeLabel).join(', ')}` : ''}`;
     };
     const status = selection === null ? `The whole paste: ${machinesText(total)}`
-        : pickedPart !== undefined && pickedPart >= 0 ? `Part ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
-            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(selection.parts.map(key => `part ${parts.findIndex(part => part.key === key) + 1}`))}`;
+        : pickedPart !== undefined && pickedPart >= 0 ? `Section ${pickedPart + 1} picked: ${machinesText(machineCount(taken))}`
+            : `Custom selection: ${taken.length} of ${units.length} units, ${machineCount(taken)} of ${total} machines, from ${listed(selection.parts.map(key => `section ${parts.findIndex(part => part.key === key) + 1}`))}`;
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
     const clearable = selection !== null;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Typography variant="subtitle2">Part to clock</Typography>
-        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a part on the layout or here, or draw a box on the layout: a unit with a machine whose centre is in the box is taken whole.</Typography>
-        <RadioGroup aria-label="Part to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
+        <Typography variant="subtitle2">Section to clock</Typography>
+        <Typography variant="caption" color="text.secondary">The paste is cut at its belts. Pick a section on the layout or here, or draw a box on the layout: a unit with a machine whose centre is in the box is taken whole.</Typography>
+        <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
                 label={<span><Swatch part={index + 1} />{partName(part)}</span>} />)}
@@ -101,7 +101,7 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
             {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines (${counted.length} ${counted.length === 1 ? 'unit' : 'units'})`}
         </Typography>
         {parts.map((part, index) => <Box key={part.key} component="details">
-            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Units of part {index + 1}</Typography>
+            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>Units of section {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)} />}
                     label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />

@@ -25,18 +25,18 @@ describe('the part picker', () => {
 
     it('lists the whole paste and each part, with the whole paste checked while nothing is selected', () => {
         const { container } = draw(madeBuild());
-        expect(within(container).getByRole('radiogroup', { name: 'Part to clock' })).toBeDefined();
+        expect(within(container).getByRole('radiogroup', { name: 'Section to clock' })).toBeDefined();
         expect(radios(container).map(radio => radio.closest('label')?.textContent)).toEqual(
-            ['The whole paste (7 machines)', 'Part 1: 4 machines, Advanced circuit', 'Part 2: 3 machines, Chemical science pack']);
+            ['The whole paste (7 machines)', 'Section 1: 4 machines, Advanced circuit', 'Section 2: 3 machines, Chemical science pack']);
         expect(checkedNames(container)).toEqual(['The whole paste (7 machines)']);
         expect(within(container).getByRole('status').textContent).toBe('The whole paste: 7 machines');
     });
 
     it('picks a part by replacing the selection with exactly its unit keys, and the whole paste by the empty set', async () => {
         const { container, user, onSelect } = draw(madeBuild());
-        await user.click(within(container).getByRole('radio', { name: 'Part 2: 3 machines, Chemical science pack' }));
+        await user.click(within(container).getByRole('radio', { name: 'Section 2: 3 machines, Chemical science pack' }));
         expect(onSelect).toHaveBeenLastCalledWith([100, 105, 110]);
-        await user.click(within(container).getByRole('radio', { name: 'Part 1: 4 machines, Advanced circuit' }));
+        await user.click(within(container).getByRole('radio', { name: 'Section 1: 4 machines, Advanced circuit' }));
         expect(onSelect).toHaveBeenLastCalledWith([63, 68, 73, 78]);
         const picked = draw(madeBuild({ selection: [100, 105, 110] }));
         await picked.user.click(within(picked.container).getByRole('radio', { name: 'The whole paste (7 machines)' }));
@@ -45,15 +45,15 @@ describe('the part picker', () => {
 
     it('checks the part that the engine\'s selection equals, and says so', () => {
         const { container } = draw(madeBuild({ selection: [100, 105, 110] }));
-        expect(checkedNames(container)).toEqual(['Part 2: 3 machines, Chemical science pack']);
-        expect(within(container).getByRole('status').textContent).toBe('Part 2 picked: 3 machines');
+        expect(checkedNames(container)).toEqual(['Section 2: 3 machines, Chemical science pack']);
+        expect(within(container).getByRole('status').textContent).toBe('Section 2 picked: 3 machines');
     });
 
     it('checks no radio for a set of units that is not exactly a part, and offers Clear selection', async () => {
         const { container, user, onSelect } = draw(madeBuild({ selection: [73, 78, 100] }));
         expect(checkedNames(container)).toEqual([]);
         const status = within(container).getByRole('status');
-        expect(status.textContent).toContain('Custom selection: 3 of 7 units, 3 of 7 machines, from part 1 and part 2');
+        expect(status.textContent).toContain('Custom selection: 3 of 7 units, 3 of 7 machines, from section 1 and section 2');
         expect(status.getAttribute('aria-live')).toBe('polite');
         await user.click(within(container).getByRole('button', { name: 'Clear selection' }));
         expect(onSelect).toHaveBeenLastCalledWith([]);
@@ -120,7 +120,7 @@ describe('the part picker', () => {
         const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: 'advanced-circuit' } }));
         const drops = part.container.querySelector<HTMLElement>('[data-cut-lane^="drops:"]')!;
         expect(drops.textContent).toContain('Drops on Belt 2, lane 2');
-        expect(drops.textContent).toContain('the setpoint of this part');
+        expect(drops.textContent).toContain('the setpoint of this section');
         // units 73 and 78 with unit 100: belt 2 lane 2 keeps droppers and a taker, so it is internal and has no row
         const across = draw(settledMadeBuild({ selection: [73, 78, 100] }));
         expect(across.container.textContent).not.toContain('Belt 2, lane 2');

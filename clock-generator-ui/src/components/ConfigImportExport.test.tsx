@@ -800,7 +800,7 @@ describe('a pasted blueprint', () => {
     describe('cut into parts', () => {
         const made = madeScaffold.trim();
         // the dialog's own page names the recipes; here they show as their ids
-        const PART_2 = /^Part 2: 3 machines/, PART_1 = /^Part 1: 4 machines/;
+        const PART_2 = /^Section 2: 3 machines/, PART_1 = /^Section 1: 4 machines/;
         const radio = (dialog: HTMLElement, name: string | RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
         /** The answers that leave a pick with no open question */
         const answersOf = (selection: number[]) => {
@@ -825,7 +825,7 @@ describe('a pasted blueprint', () => {
             const { user } = Render();
             await pasteText(made);
             const dialog = await dialogOpen();
-            expect(radio(await within(dialog).findByRole('radiogroup', { name: 'Part to clock' }), 'The whole paste (7 machines)').checked).toBe(true);
+            expect(radio(await within(dialog).findByRole('radiogroup', { name: 'Section to clock' }), 'The whole paste (7 machines)').checked).toBe(true);
             expect(selectionsAsked().every(selection => selection === undefined)).toBe(true);
             // the answer to the next ask is held, as when the worker is slow
             let release!: () => void;
@@ -839,7 +839,7 @@ describe('a pasted blueprint', () => {
             expect(radio(dialog, PART_2).checked).toBe(false);
             expect(apply().disabled).toBe(true);
             await act(async () => { release(); await held; });
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             expect(radio(dialog, PART_2).checked).toBe(true);
             expect(radio(dialog, 'The whole paste (7 machines)').checked).toBe(false);
         });
@@ -849,7 +849,7 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             // the cut asks again about the lane the whole paste leaves empty
             const question = await vi.waitFor(() => { const row = dialog.querySelector<HTMLElement>('[data-question="lane-item:24:1"]'); if (!row) throw new Error('not asked'); return row; });
             fireEvent.click(within(question).getAllByRole('button')[0]);
@@ -865,7 +865,7 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             const rowsOf = () => [...dialog.querySelectorAll('[data-question]')].map(row => `${row.getAttribute('data-question')}${row.hasAttribute('data-answered') ? ' answered' : ''}`);
-            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
             const before = rowsOf();
             await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
             const question = await vi.waitFor(() => { const row = dialog.querySelector<HTMLElement>('[data-question="lane-item:24:1"]'); if (!row) throw new Error('not asked'); return row; });
@@ -902,11 +902,11 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
             await pasteText(made);
             const again = await dialogOpen();
-            await within(again).findByRole('radiogroup', { name: 'Part to clock' });
+            await within(again).findByRole('radiogroup', { name: 'Section to clock' });
             expect(lastBlueprintQuery().inputs.selection).toBeUndefined();
             expect(radio(again, 'The whole paste (7 machines)').checked).toBe(true);
         });
@@ -919,7 +919,7 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
             const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
@@ -931,12 +931,12 @@ describe('a pasted blueprint', () => {
             const { user } = Render();
             await pasteText(made);
             const dialog = await dialogOpen();
-            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
             const first = await vi.waitFor(() => { const row = dialog.querySelector<HTMLElement>('[data-question="lane-item:1:1"]'); if (!row) throw new Error('not asked'); return row; });
             fireEvent.click(within(first).getAllByRole('button')[0]);
             await vi.waitFor(() => expect(dialog.querySelector('[data-question="lane-item:1:1"][data-answered]')).not.toBeNull());
             await user.click(radio(dialog, PART_2));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             await user.click(radio(dialog, 'The whole paste (7 machines)'));
             await within(dialog).findByText('The whole paste: 7 machines');
             // the engine no longer asks the lane, and its row, its mark and its lane in the editor are back
@@ -963,16 +963,16 @@ describe('a pasted blueprint', () => {
                 const { user } = Render();
                 await pasteText(made);
                 const dialog = await dialogOpen();
-                await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+                await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 const wholeItem = itemOf(dialog);
                 await typeInto(user, within(within(dialog).getByRole('group', { name: 'Machine values' })).getByRole('textbox', { name: 'Speed, Machine 5' }), '7.5');
                 await typeInto(user, setpointOf(dialog).getByRole('textbox', { name: 'Items per second' }), '3');
                 await user.click(radio(dialog, PART_1));
-                await within(dialog).findByText('Part 1 picked: 4 machines');
+                await within(dialog).findByText('Section 1 picked: 4 machines');
                 expect(itemOf(dialog)).toBe(wholeItem);
                 await user.click(radio(dialog, PART_2));
-                await within(dialog).findByText('Part 2 picked: 3 machines');
+                await within(dialog).findByText('Section 2 picked: 3 machines');
                 expect(itemOf(dialog)).toBe(wholeItem);
                 expect(setpointOf(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3');
                 // entity 100 is machine 5 of the whole paste; its typed speed is still on it
@@ -989,14 +989,14 @@ describe('a pasted blueprint', () => {
                 const { user } = Render();
                 await pasteText(made);
                 const dialog = await dialogOpen();
-                await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+                await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 const wholeItem = itemOf(dialog);
                 await user.click(radio(dialog, PART_1));
-                await within(dialog).findByText('Part 1 picked: 4 machines');
+                await within(dialog).findByText('Section 1 picked: 4 machines');
                 await vi.waitFor(() => expect(itemOf(dialog)).toMatch(/advanced.circuit/i));
                 await user.click(radio(dialog, PART_2));
-                await within(dialog).findByText('Part 2 picked: 3 machines');
+                await within(dialog).findByText('Section 2 picked: 3 machines');
                 await vi.waitFor(() => expect(itemOf(dialog)).toMatch(/chemical.science/i));
                 await user.click(radio(dialog, 'The whole paste (7 machines)'));
                 await within(dialog).findByText('The whole paste: 7 machines');
@@ -1008,7 +1008,7 @@ describe('a pasted blueprint', () => {
             const { user } = Render();
             await pasteText(made);
             const dialog = await dialogOpen();
-            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
             const svg = dialog.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
             svg.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400, x: 0, y: 0, toJSON: () => ({}) });
             Object.assign(svg, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
@@ -1024,7 +1024,7 @@ describe('a pasted blueprint', () => {
             expect(dialog.querySelector('[data-box-count]')!.textContent).toBe('The selection takes 2 of 7 machines (2 units)');
             fireEvent.pointerUp(svg, { clientX: to.x + 6, clientY: to.y + 6, pointerId: 2 });
             expect(lastBlueprintQuery().inputs.selection).toEqual([78, 100]);
-            await within(dialog).findByText(/^Custom selection: 2 of 7 units, 2 of 7 machines, from part 1 and part 2/);
+            await within(dialog).findByText(/^Custom selection: 2 of 7 units, 2 of 7 machines, from section 1 and section 2/);
             expect(dialog.querySelector('[data-box-count]')!.textContent).toBe('The selection takes 2 of 7 machines (2 units)');
             expect(dialog.querySelectorAll('[data-taken-unit]')).toHaveLength(2);
             expect(within(dialog).getByRole('button', { name: 'Draw a box' }).getAttribute('aria-pressed')).toBe('false');
@@ -1039,7 +1039,7 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             const toggle = within(dialog).getByRole('button', { name: 'Draw a box' });
             await user.click(toggle);
             expect(toggle.getAttribute('aria-pressed')).toBe('true');
@@ -1047,7 +1047,7 @@ describe('a pasted blueprint', () => {
             // the box mode is off, and the dialog, the selection and the question rows are as they were
             expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).not.toBeNull();
             expect(within(dialog).getByRole('button', { name: 'Draw a box' }).getAttribute('aria-pressed')).toBe('false');
-            expect(within(dialog).getByText('Part 2 picked: 3 machines')).toBeDefined();
+            expect(within(dialog).getByText('Section 2 picked: 3 machines')).toBeDefined();
             expect(radio(dialog, PART_2).checked).toBe(true);
             // with the mode off, Escape cancels the paste
             await user.keyboard('{Escape}');
@@ -1064,7 +1064,7 @@ describe('a pasted blueprint', () => {
             await pasteText(made);
             const dialog = await dialogOpen();
             await user.click(await within(dialog).findByRole('radio', { name: PART_1 }));
-            await within(dialog).findByText('Part 1 picked: 4 machines');
+            await within(dialog).findByText('Section 1 picked: 4 machines');
             // the check is of the cut's four machines, not of the paste's seven
             const split = await within(dialog).findByRole<HTMLInputElement>('radio', { name: /units? × 2 copies/ });
             const configs = asked('repeated-unit-conversion').map(query => (query as Extract<EngineQuery, { kind: 'repeated-unit-conversion' }>).config.machines.length);
@@ -1073,7 +1073,7 @@ describe('a pasted blueprint', () => {
             await user.click(split);
             expect(split.checked).toBe(true);
             await user.click(radio(dialog, PART_2));
-            await within(dialog).findByText('Part 2 picked: 3 machines');
+            await within(dialog).findByText('Section 2 picked: 3 machines');
             // Plan as is asked again of the new cut: the choice made for the other part is gone, and Import writes the cut as it is
             expect(within(dialog).queryByRole('radio', { name: /units? × 2 copies/ })).toBeNull();
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
@@ -1103,8 +1103,8 @@ describe('a pasted blueprint', () => {
             const { user } = Render();
             await pasteText(logistic);
             const dialog = await dialogOpen();
-            await user.click(await within(dialog).findByRole('radio', { name: /^Part 1:/ }));
-            await within(dialog).findByText(/^Part 1 picked: 10 machines/);
+            await user.click(await within(dialog).findByRole('radio', { name: /^Section 1:/ }));
+            await within(dialog).findByText(/^Section 1 picked: 10 machines/);
             const sizes = () => asked('repeated-unit-conversion').map(query => (query as Extract<EngineQuery, { kind: 'repeated-unit-conversion' }>).config.machines.length);
             await vi.waitFor(() => expect(sizes().at(-1)).toBe(10));
             expect(whole.machines).toHaveLength(22);

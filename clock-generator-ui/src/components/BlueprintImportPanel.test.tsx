@@ -295,10 +295,10 @@ describe('a paste cut into parts', () => {
             expect(container.querySelectorAll('rect[fill="#cde1fa"]').length).toBeGreaterThan(0);
             expect(container.querySelectorAll('rect[fill="#fde2be"]').length).toBeGreaterThan(0);
             const legend = container.querySelector('[data-layout-legend]')!.textContent!;
-            expect(legend).toContain('Part 1: machines 1, 2, 3, 4');
-            expect(legend).toContain('Part 2: machines 5, 6, 7');
+            expect(legend).toContain('Section 1: machines 1, 2, 3, 4');
+            expect(legend).toContain('Section 2: machines 5, 6, 7');
         }
-        expect(drawParts(cut).container.querySelector('[data-layout-legend]')!.textContent).toContain('Part 2: machines 5, 6, 7 (picked)');
+        expect(drawParts(cut).container.querySelector('[data-layout-legend]')!.textContent).toContain('Section 2: machines 5, 6, 7 (picked)');
     });
 
     it('labels a machine by its whole id in the picture and in the picker, whatever the cut renumbers', () => {
@@ -408,7 +408,7 @@ describe('a paste cut into parts', () => {
             expect(count()).toBe('The selection takes 1 of 7 machines (1 unit)');
             expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
             expect(view.container.querySelector('[data-layout-box]')).toBeNull();
-            expect(within(view.container).getByRole('status').textContent).toContain('Custom selection: 1 of 7 units, 1 of 7 machines, from part 2');
+            expect(within(view.container).getByRole('status').textContent).toContain('Custom selection: 1 of 7 units, 1 of 7 machines, from section 2');
             expect(within(view.container).getAllByRole('button', { name: 'Clear selection' })).toHaveLength(1);
         });
 
@@ -423,7 +423,7 @@ describe('a paste cut into parts', () => {
             pointer('pointerUp', { x: to.x + 6, y: to.y + 6 });
             expect(onSelectUnits).toHaveBeenCalledWith([78, 100]);
             view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [78, 100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
-            expect(within(view.container).getByRole('status').textContent).toContain('from part 1 and part 2');
+            expect(within(view.container).getByRole('status').textContent).toContain('from section 1 and section 2');
             const legend = view.container.querySelector('[data-layout-legend]')!.textContent!;
             expect(legend).toContain('(picked)');
             expect(legend.match(/\(picked\)/g)).toHaveLength(2);
@@ -445,11 +445,11 @@ describe('a paste cut into parts', () => {
             pointer('pointerDown', near);
             pointer('pointerUp', { x: near.x + 1, y: near.y + 1 });
             expect(onSelectUnits).not.toHaveBeenCalled();
-            expect(within(view.container).getByRole('status').textContent).toBe('Part 2 picked: 3 machines');
+            expect(within(view.container).getByRole('status').textContent).toBe('Section 2 picked: 3 machines');
         });
 
         it('keeps an answered export rate in the row and in the lane editor across part A, part B and part A', () => {
-            // the setpoint is the other part's product, so part 1's lane to the common belt is an export lane that asks its rate
+            // the setpoint is the other section's product, so section 1's lane to the common belt is an export lane that asks its rate
             const A = { selection: [63, 68, 73, 78], setpoint: { item: 'chemical-science-pack' } };
             const asked = madeBuild(A);
             const exportKey = 'lane-export:24:2';
