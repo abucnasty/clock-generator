@@ -344,6 +344,10 @@ describe('a paste cut into parts', () => {
         const frame = frames[0].querySelector('rect')!;
         expect(Number(frame.getAttribute('x'))).toBeLessThan(Number(box.getAttribute('x')));
         expect(Number(frame.getAttribute('x')) + Number(frame.getAttribute('width'))).toBeGreaterThan(Number(box.getAttribute('x')) + Number(box.getAttribute('width')));
+        // the legend marks a unit by its outline, not by a colour that a part's fill already has
+        const legend = container.querySelector('[data-layout-legend]')!;
+        expect(legend.querySelectorAll('[data-outline-mark]')).toHaveLength(3);
+        expect(legend.textContent).not.toContain('Not in a unit');
         // and not on a machine of the first part
         const other = container.querySelectorAll('g[role="button"][aria-label="Machine 1"] rect')[1];
         expect(Number(frame.getAttribute('x'))).toBeGreaterThan(Number(other.getAttribute('x')) + Number(other.getAttribute('width')));

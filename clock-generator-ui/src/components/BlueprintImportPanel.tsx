@@ -68,8 +68,13 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     const [seen, setSeen] = useState<ReadonlyMap<string, ImportQuestion>>(new Map());
-    const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
+    // a row belongs to the selection it was asked under: another selection starts the rows again, so the whole paste shows its own
+    const selectionKey = pasted.selection?.units.join(',') ?? '';
+    const [seenUnder, setSeenUnder] = useState(selectionKey);
+    const kept = seenUnder === selectionKey ? seen : new Map<string, ImportQuestion>();
+    const shown = pasted.questions.every(question => kept.get(question.key) === question) ? kept : new Map([...kept, ...pasted.questions.map(question => [question.key, question] as const)]);
     if (shown !== seen) setSeen(shown);
+    if (seenUnder !== selectionKey) setSeenUnder(selectionKey);
     const asked = new Set(pasted.questions.map(question => question.key));
     const rows = [...shown.values()].filter(question => asked.has(question.key) || (isLaneQuestion(question) && answers[question.key] !== undefined))
         .sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));

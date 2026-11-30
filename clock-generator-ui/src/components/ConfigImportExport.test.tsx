@@ -16,6 +16,7 @@ import accumulatorScaffold from '../../../clock-generator/resources/config-sampl
 import twoUnitScaffold from '../../../clock-generator/resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold?raw';
 import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import logisticScaffold from '../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
 import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
@@ -833,7 +834,7 @@ describe('a pasted blueprint', () => {
             expect(radio(dialog, 'The whole paste (7 machines)').checked).toBe(false);
         });
 
-        it('keeps the answers and the copies across a change of selection, and returns to the whole paste with the empty set', async () => {
+        it('keeps the answers across a change of selection, and returns to the whole paste with the empty set', async () => {
             const { user } = Render();
             await pasteText(made);
             const dialog = await dialogOpen();
@@ -847,6 +848,22 @@ describe('a pasted blueprint', () => {
             await user.click(radio(dialog, 'The whole paste (7 machines)'));
             expect(lastBlueprintQuery().inputs.selection).toBeUndefined();
             expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:24:1': answered });
+        });
+
+        it('restores the whole paste\'s questions as they were when the whole paste is chosen again', async () => {
+            const { user } = Render();
+            await pasteText(made);
+            const dialog = await dialogOpen();
+            const rowsOf = () => [...dialog.querySelectorAll('[data-question]')].map(row => `${row.getAttribute('data-question')}${row.hasAttribute('data-answered') ? ' answered' : ''}`);
+            await within(dialog).findByRole('radiogroup', { name: 'Part to clock' });
+            const before = rowsOf();
+            await user.click(await within(dialog).findByRole('radio', { name: PART_2 }));
+            const question = await vi.waitFor(() => { const row = dialog.querySelector<HTMLElement>('[data-question="lane-item:24:1"]'); if (!row) throw new Error('not asked'); return row; });
+            fireEvent.click(within(question).getAllByRole('button')[0]);
+            await vi.waitFor(() => expect(dialog.querySelector('[data-question="lane-item:24:1"][data-answered]')).not.toBeNull());
+            await user.click(radio(dialog, 'The whole paste (7 machines)'));
+            await within(dialog).findByText('The whole paste: 7 machines');
+            expect(rowsOf()).toEqual(before);
         });
 
         it('clears the requested units when the engine answers the whole paste, so no part looks picked and the next ask carries none', async () => {
@@ -924,6 +941,35 @@ describe('a pasted blueprint', () => {
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             await user.click(apply());
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines).toHaveLength(3);
+        });
+
+        it('asks Plan as of the cut\'s ten machines on the first part of a larger paste, not of its twenty-two', async () => {
+            const logistic = logisticScaffold.trim();
+            const research = JSON.parse(allResearchJson);
+            const whole = importBlueprint(logistic, { research, answers: {} }, data);
+            if (whole.kind !== 'build') throw new Error('no build');
+            const first = whole.units.filter(unit => unit.part === whole.parts[0].key).map(unit => unit.key);
+            expect(first).toHaveLength(10);
+            const settled = (() => {
+                const answers: Record<string, string> = {};
+                for (let round = 0; round < 20; round++) {
+                    const build = importBlueprint(logistic, { research, answers, selection: first }, data);
+                    if (build.kind !== 'build' || build.questions.length === 0) break;
+                    for (const question of build.questions) answers[question.key] = question.kind === 'lane-export' ? '10' : question.candidates[0];
+                }
+                return answers;
+            })();
+            const plain = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint'
+                ? plain({ ...query, inputs: { ...query.inputs, answers: { ...(query.inputs.selection ? settled : {}), ...query.inputs.answers } } }) : plain(query));
+            const { user } = Render();
+            await pasteText(logistic);
+            const dialog = await dialogOpen();
+            await user.click(await within(dialog).findByRole('radio', { name: /^Part 1:/ }));
+            await within(dialog).findByText(/^Part 1 picked: 10 machines/);
+            const sizes = () => asked('repeated-unit-conversion').map(query => (query as Extract<EngineQuery, { kind: 'repeated-unit-conversion' }>).config.machines.length);
+            await vi.waitFor(() => expect(sizes().at(-1)).toBe(10));
+            expect(whole.machines).toHaveLength(22);
         });
     });
 
