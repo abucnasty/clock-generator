@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
@@ -159,32 +159,57 @@ interface BlueprintMachineValuesProps {
 
 /** Under the Machines row: each machine's speed and productivity with what they are made of, and the fields to type over them */
 export function BlueprintMachineValues({ pasted, machines, onOverride }: BlueprintMachineValuesProps) {
-    const numberOf = new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : []));
-    const speedOf = new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row]));
+    // what each row reads of the paste, worked out once per paste
+    const numberOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
+    const speedOf = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
+    const checked = useMemo(() => new Set(pasted.notes.flatMap(note => note.please_check && note.code.startsWith('speeds') ? [note.entity_number] : [])), [pasted]);
+    // the rows get one function for the dialog's life, which calls the latest one the dialog gave: a row draws again only when its own values change
+    const latestOverride = useRef(onOverride);
+    useLayoutEffect(() => { latestOverride.current = onOverride; }, [onOverride]);
+    const override = useCallback<MachineValuesRowProps['onOverride']>((number, field, value) => latestOverride.current(number, field, value), []);
     if (machines.length === 0) return null;
     return <Box role="group" aria-label="Machine values" sx={{ display: 'flex', flexDirection: 'column', gap: 1, ml: 4, mt: 1 }}>
         {machines.map(machine => {
             const number = numberOf.get(`machines:${machine.id}`);
-            const row: ImportSpeed | undefined = speedOf.get(`machines:${machine.id}`);
-            const label = entityLabel('machine', machine.id);
-            const check = pasted.notes.some(note => note.entity_number === number && note.please_check && note.code.startsWith('speeds'));
-            return <Box key={machine.id} data-machine-values={machine.id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-                {machine.prototype && <FactorioIcon name={machine.prototype} size={20} />}
-                <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
-                    {speedText(machine.crafting_speed, row)}; {productivityText(machine.productivity, row)}
-                    {check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
-                </Typography>
-                {number !== undefined && <>
-                    <NumberField label="Speed" size="small" min={0} sx={{ width: 120 }} value={machine.crafting_speed} inputAriaLabel={`Speed, ${label}`}
-                        onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onOverride(number, 'crafting_speed', value); }} />
-                    <NumberField label="Productivity %" size="small" min={0} sx={{ width: 140 }} value={machine.productivity} inputAriaLabel={`Productivity, ${label}`}
-                        onValueCommitted={(value: number | null) => { if (value !== null && value >= 0) onOverride(number, 'productivity', value); }} />
-                </>}
-            </Box>;
+            return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} speed={machine.crafting_speed} productivity={machine.productivity}
+                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', machine.id)} check={number !== undefined && checked.has(number)}
+                number={number} onOverride={override} />;
         })}
     </Box>;
 }
+
+interface MachineValuesRowProps {
+    id: number;
+    prototype: string | undefined;
+    speed: number;
+    productivity: number;
+    /** What the speed and productivity are made of, from the paste */
+    row: ImportSpeed | undefined;
+    label: string;
+    /** A note asks the user to check the machine's values */
+    check: boolean;
+    /** The machine's entity number in the blueprint; without one its values cannot be typed over */
+    number: number | undefined;
+    onOverride: BlueprintMachineValuesProps['onOverride'];
+}
+
+/** One machine's values and its fields; it gets only its own values, so that a change in another row or elsewhere in the dialog does not draw it */
+const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, productivity, row, label, check, number, onOverride }: MachineValuesRowProps) {
+    return <Box data-machine-values={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+        {prototype && <FactorioIcon name={prototype} size={20} />}
+        <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
+            {speedText(speed, row)}; {productivityText(productivity, row)}
+            {check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
+        </Typography>
+        {number !== undefined && <>
+            <NumberField label="Speed" size="small" min={0} sx={{ width: 120 }} value={speed} inputAriaLabel={`Speed, ${label}`}
+                onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onOverride(number, 'crafting_speed', value); }} />
+            <NumberField label="Productivity %" size="small" min={0} sx={{ width: 140 }} value={productivity} inputAriaLabel={`Productivity, ${label}`}
+                onValueCommitted={(value: number | null) => { if (value !== null && value >= 0) onOverride(number, 'productivity', value); }} />
+        </>}
+    </Box>;
+});
 
 /** The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about */
 export function BlueprintNotes({ pasted }: { pasted: PastedBlueprint }) {
