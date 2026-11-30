@@ -170,22 +170,22 @@ describe('a pasted blueprint', () => {
     });
 
     it('restores the original paste, including unused chests, when Whole build is chosen again', async () => {
-        answerWithSplits();
+        answerWithSplits([2]);
         const { user } = Render();
-        await pasteText(accumulatorScaffold.trim());
+        await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
-        const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 54 machines' });
-        await user.click(within(dialog).getByRole('radio', { name: '1 unit × 9 copies: 6 machines' }));
+        const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+        await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
         await user.click(whole);
-        expect(dialog.textContent).toContain('Copies 1 → 1. Machines 54 → 54. Inserters 90 → 90. Belts 2 → 2. Chests 2 → 2.');
+        expect(dialog.textContent).toContain('Copies 1 → 1. Machines 2 → 2. Inserters 10 → 10. Belts 3 → 3. Chests 5 → 5.');
         await user.click(apply());
         const original = blueprintAnswer(lastBlueprintQuery());
         if (original.kind !== 'build') throw new Error('no build');
         const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-        expect(next.machines).toHaveLength(54);
-        expect(next.inserters).toHaveLength(90);
+        expect(next.machines).toHaveLength(2);
+        expect(next.inserters).toHaveLength(10);
         expect(next.chests.map(chest => chest.id)).toEqual(original.chests.map(chest => chest.id));
-        expect(next.chests).toHaveLength(2);
+        expect(next.chests).toHaveLength(5);
         expect(next.setpoint.copies).toBe(1);
     });
 
@@ -197,6 +197,8 @@ describe('a pasted blueprint', () => {
         const dialog = await dialogOpen();
         await user.click(await within(dialog).findByRole('radio', { name: '3 units × 3 copies: 18 machines' }));
         expect(dialog.textContent).toContain('Chests 2 → 0.');
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(3);
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="false"]')).toHaveLength(6);
         expect.soft(dialog.querySelector('#paste-machines-counts')?.textContent).toContain('18 after import.');
         expect.soft(dialog.querySelector('#paste-inserters-counts')?.textContent).toContain('30 after import.');
         expect.soft(dialog.querySelector('#paste-chests-counts')?.textContent).toContain('0 after import.');
@@ -207,6 +209,7 @@ describe('a pasted blueprint', () => {
         expect(accepted.machines).toHaveLength(18);
         expect(accepted.inserters).toHaveLength(30);
         expect(accepted.chests).toEqual([]);
+        expect(accepted.setpoint.copy_offset).toEqual({ x: 48, y: 0 });
     });
 
     it('remaps all ten retained inserters and their saved research from sparse source IDs', async () => {
