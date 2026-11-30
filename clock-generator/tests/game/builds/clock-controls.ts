@@ -366,6 +366,32 @@ export function fixtureAlternativeMismatches(cases: Record<string, ClockControl>
                 : [`${name}: the fixture records ${named[name]} and the pin is of ${control.generation!.selection.id}`]);
 }
 
+/** The id the region layer gives a lifted clock: the id of the clock it lifts with this suffix (src/crafting/alternatives.ts) */
+const REGION_SUFFIX = "_region";
+
+/**
+ * The entries of the controls of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) whose pin the record, made with the
+ * switch off, contradicts: the pin is the clock the record's job selects (the switch does not move it), or it is of an alternative the
+ * job does not list. The region layer's lift of a listed strategy (`<id>_region`) counts as listed where the job lists a region
+ * alternative (the region step runs on it): with the switch off, the lift of that strategy may not hold or may be a clock listed
+ * before, so the record leaves it out. Which clock the switch on makes is tied by the generation test of the picks
+ * (src/crafting/filled-start-search.generation.test.ts). `jobs` names each entry's record job. Lines to read.
+ */
+export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: ReadonlyMap<string, string>, record: (job: string) => RecordJob | undefined = readRecordJob): string[] {
+    const found: string[] = [];
+    for (const [name, control] of Object.entries(cases)) {
+        const made = record(jobs.get(name)!);
+        if (made === undefined) { found.push(`${name}: record job ${jobs.get(name)} has no result in the record`); continue; }
+        const selected = made.alternatives.find(it => it.id === made.selected)!;
+        if (control.generation!.clock_sha256 === selected.clock_sha256) found.push(`${name}: the pin is the clock the record selects for ${made.job}: the switch does not move it`);
+        const id = control.generation!.selection.id;
+        const listed = (of: string) => made.alternatives.some(it => it.id === of);
+        const lift = id.endsWith(REGION_SUFFIX) && made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)) && listed(id.slice(0, -REGION_SUFFIX.length));
+        if (!listed(id) && !lift) found.push(`${name}: record job ${made.job} lists no alternative ${id}`);
+    }
+    return found;
+}
+
 /**
  * The entries of a family's controls whose generation pin differs from the record: the pin is of the record job's alternative
  * with the pin's `selection.id` (its clock hash, window cycle, verdict, holds, rate and supply), the selection where the entry is not
