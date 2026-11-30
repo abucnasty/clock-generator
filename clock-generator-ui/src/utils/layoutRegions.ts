@@ -11,7 +11,14 @@ export interface RegionTints {
     twins: Map<number, number[]>;
     /** How many regions there are of the most */
     count: number;
+    /** Frames of the paste's units: kept (true), repeated (false, faded), or the whole build/refusal (null). */
+    frames?: { unit: number; kept: boolean | null; label: string }[];
+    /** Belts named by a conversion refusal, using the layout's numbering. */
+    namedBelts?: ReadonlySet<number>;
 }
+
+/** A Plan as overlay, with its legend names in the proof's stable unit numbering. */
+export interface UnitOutline extends RegionTints { frames: NonNullable<RegionTints['frames']>; beltLabel?: string }
 
 const inserterNumber = (key: string): number | null => {
     const match = /^inserter:(\d+)$/.exec(key);

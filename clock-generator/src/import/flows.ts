@@ -11,10 +11,10 @@
  */
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import { BeltPiece, BuildWorld, PlacedEntity, Point, Tile, tileOf } from "./world";
+import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
-export type FlowsVector = readonly [number, number] | { x: number; y: number };
+export type FlowsVector = PrototypeVector;
 
 /** One ingredient or result of a recipe, or one result of a resource; an entry with no `type` is an item */
 export type FlowsEntry = { type?: string; name: string };
@@ -133,24 +133,10 @@ const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-
 const DROP_TILE_REACH = 12 / 256;
 /** A list the data should hold: a value that is no list (the data's empty recipe holds an empty object) reads as empty */
 const listOf = <T>(value: readonly T[] | undefined | null): readonly T[] => (Array.isArray(value) ? value : []);
-const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const sortedOf = (set: ReadonlySet<string>): string[] => [...set].sort(compareText);
 const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
 const intersect = (a: ReadonlySet<string>, b: ReadonlySet<string>): Set<string> => new Set([...a].filter((x) => b.has(x)));
-
-function vectorOf(value: FlowsVector | undefined): Point | null {
-    if (value === undefined) return null;
-    const [x, y] = Array.isArray(value) ? value : [(value as { x: number }).x, (value as { y: number }).y];
-    return isNumber(x) && isNumber(y) ? { x, y } : null;
-}
-
-/** A vector of a prototype facing north, turned to a cardinal direction */
-function turned(v: Point, direction: number): Point {
-    let { x, y } = v;
-    for (let k = 0; k < direction / 4; k += 1) [x, y] = [-y, x];
-    return { x: x + 0, y: y + 0 };
-}
 
 /** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
 function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
@@ -283,9 +269,9 @@ export function flowsOf(
     };
     /** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
     const dropOf = (e: PlacedEntity, vector: FlowsVector | undefined): Point | null => {
-        const v = vectorOf(vector);
+        const v = prototypeVectorOf(vector);
         if (!v || ![0, 4, 8, 12].includes(e.direction)) return null;
-        const t = turned({ x: e.mirror ? -v.x : v.x, y: v.y }, e.direction);
+        const t = turnedVector({ x: e.mirror ? -v.x : v.x, y: v.y }, e.direction);
         return { x: e.position.x + t.x, y: e.position.y + t.y };
     };
     const targetKindOf = (n: number): "machine" | "chest" => (world.entity(n)?.kind === "machine" ? "machine" : "chest");

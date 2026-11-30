@@ -6,6 +6,7 @@ import { effectiveInserterStackSize } from './inserterMetadata';
 import {
     INSERTER_HANDS,
     PROFILES_KEY,
+    STARTING_TEMPLATE_ID,
     TEMPLATES,
     checkBonuses,
     inserterHand,
@@ -195,7 +196,7 @@ describe('the store', () => {
             expect(store.revert(template.id)).toEqual({ ok: false, reason: 'read-only' });
         }
         expect(setItem).not.toHaveBeenCalled();
-        expect(TEMPLATES[1].bonuses.mining_drill_productivity_bonus).toBe(20);
+        expect(TEMPLATES[1].bonuses.mining_drill_productivity_bonus).toBe(30000);
     });
 
     it('remembers the last used profile or template, and drops one that is gone', () => {
@@ -388,14 +389,37 @@ describe('the templates', () => {
         expect(TEMPLATES[0].setYours).toEqual({ mining: false, recipes: false });
     });
 
-    it('give a mining productivity of 20 in percent, not 0.2, and no recipe for No research', () => {
+    it('give a mining productivity of 30000 in percent, which is 300 in the game\'s own unit, and no recipe for No research', () => {
         const all = TEMPLATES[1];
-        expect(all.bonuses.mining_drill_productivity_bonus).toBe(20);
+        expect(all.bonuses.mining_drill_productivity_bonus).toBe(30000);
         expect(all.bonuses.inserter_stack_size_bonus).toBe(3);
         expect(all.bonuses.bulk_inserter_capacity_bonus).toBe(11);
         expect(all.bonuses.belt_stack_size_bonus).toBe(3);
         expect(all.setYours).toEqual({ mining: true, recipes: true });
         expect(TEMPLATES[0].bonuses.recipes).toEqual({});
+    });
+
+    it('keep the ids, the names and the order', () => {
+        expect(TEMPLATES.map(template => template.id)).toEqual(['no-research', 'all-finite-research']);
+        expect(TEMPLATES.map(template => template.name)).toEqual(['No research', 'All research']);
+    });
+
+    it('give a profile made from All research its 30000, and leave the template\'s when the profile changes', () => {
+        const { store } = open();
+        store.create('Mine', 'all-finite-research');
+        const id = store.snapshot().profiles[0].id;
+        expect(store.find(id)!.bonuses.mining_drill_productivity_bonus).toBe(30000);
+        store.setBonuses(id, { ...store.find(id)!.bonuses, mining_drill_productivity_bonus: 5 });
+        expect(store.find(id)!.bonuses.mining_drill_productivity_bonus).toBe(5);
+        expect(TEMPLATES[1].bonuses.mining_drill_productivity_bonus).toBe(30000);
+    });
+
+    it.each([[0, 30000], [50, 30050]])('give a drill of base %s a productivity of %s', (base, expected) => {
+        const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
+        const build = { machines: [], drills: { configs: [{ id: 1, productivity: 0 }] }, inserters: [], belts: [] };
+        const rows = { machines: [], drills: [{ id: 1, productivity: base }], silos: [], inserters: [], belts: [] };
+        const result = applyResearch(build as unknown as ResearchBuild, rows, choice as never, DATA);
+        expect((result.build.drills as unknown as { configs: { productivity: number }[] }).configs[0].productivity).toBe(expected);
     });
 
     it('give the All template 300 for each of the 18 recipes that research changes', () => {
@@ -434,5 +458,106 @@ describe('the templates', () => {
         expect(PROTOTYPES.map(prototype => inserterHand(prototype, TEMPLATES[1].bonuses))).toEqual([16, 12, 4, 4, 4]);
         expect(laneStack(TEMPLATES[1].bonuses)).toBe(4);
         expect(laneStack(TEMPLATES[0].bonuses)).toBe(1);
+    });
+});
+
+describe('the starting profile', () => {
+    const own = (id: string, mining: number) => ({ id, name: 'Own', template: 'all-finite-research', bonuses: { ...zero(), mining_drill_productivity_bonus: mining } });
+    const stored = (lastUsed: string | null, profiles: unknown[] = [], version = 1) => JSON.stringify({ version, profiles, lastUsed });
+
+    it('is All research, a template id', () => {
+        expect(STARTING_TEMPLATE_ID).toBe('all-finite-research');
+        expect(TEMPLATES.some(template => template.id === STARTING_TEMPLATE_ID)).toBe(true);
+    });
+
+    it('is All research with no storage', () => {
+        expect(openProfileStore(null).startingId()).toBe('all-finite-research');
+    });
+
+    it('is All research when the storage throws, with nothing written', () => {
+        const setItem = vi.fn();
+        const blocked: StorageLike = {
+            getItem: () => { throw new Error('blocked'); },
+            setItem,
+            removeItem: () => { throw new Error('blocked'); },
+            key: () => { throw new Error('blocked'); },
+            get length(): number { throw new Error('blocked'); },
+        };
+        expect(openProfileStore(blocked).startingId()).toBe('all-finite-research');
+        expect(setItem).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the key is missing', {} as Record<string, string>],
+        ['the text cannot be read', { [PROFILES_KEY]: '{not json' }],
+        ['no last used id is stored', { [PROFILES_KEY]: stored(null) }],
+        ['the last used id is one no row has', { [PROFILES_KEY]: stored('gone', [own('p', 20)]) }],
+    ])('is All research when %s, and writes nothing', (_name, initial) => {
+        const { store, setItem } = open(initial);
+        expect(store.startingId()).toBe('all-finite-research');
+        expect(setItem).not.toHaveBeenCalled();
+        if (_name === 'the last used id is one no row has') expect(store.snapshot().profiles).toEqual([own('p', 20)]);
+    });
+
+    it.each([['no-research'], ['all-finite-research']])('is the template %s when the user chose it', id => {
+        const { store, storage, setItem } = open();
+        store.select(id);
+        setItem.mockClear();
+        expect(store.startingId()).toBe(id);
+        expect(openProfileStore(storage).startingId()).toBe(id);
+        expect(setItem).not.toHaveBeenCalled();
+    });
+
+    it('is the own profile the user chose, with its saved numbers unchanged', () => {
+        const text = stored('p', [own('p', 20)]);
+        const { store, setItem, items } = open({ [PROFILES_KEY]: text });
+        expect(store.startingId()).toBe('p');
+        expect(store.find('p')!.bonuses.mining_drill_productivity_bonus).toBe(20);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(items.get(PROFILES_KEY)).toBe(text);
+    });
+
+    it('is All research when the last used profile is removed, and the other profiles stay', () => {
+        const { store, setItem } = open();
+        store.create('A', 'no-research');
+        store.create('B', 'no-research');
+        const [a, b] = store.snapshot().profiles;
+        store.select(a.id);
+        expect(store.startingId()).toBe(a.id);
+        store.remove(a.id);
+        setItem.mockClear();
+        expect(store.startingId()).toBe('all-finite-research');
+        expect(store.snapshot().profiles.map(profile => profile.id)).toEqual([b.id]);
+        expect(store.snapshot().lastUsed).toBeNull();
+        expect(setItem).not.toHaveBeenCalled();
+    });
+
+    it('is the last used id of a store a newer page wrote, and writes nothing', () => {
+        const text = stored('p', [own('p', 20)], 2);
+        const { store, setItem, items } = open({ [PROFILES_KEY]: text });
+        expect(store.startingId()).toBe('p');
+        expect(store.saved).toBe(false);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(items.get(PROFILES_KEY)).toBe(text);
+    });
+
+    it('keeps an own profile made from All research at mining 20 until the user reverts it', () => {
+        const text = stored('p', [own('p', 20)]);
+        const { store, setItem, items } = open({ [PROFILES_KEY]: text });
+        expect(store.startingId()).toBe('p');
+        expect(store.find('p')).toMatchObject({ id: 'p', name: 'Own' });
+        expect(store.find('p')!.bonuses.mining_drill_productivity_bonus).toBe(20);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(items.get(PROFILES_KEY)).toBe(text);
+        expect(store.revert('p')).toMatchObject({ ok: true });
+        expect(store.find('p')!.bonuses.mining_drill_productivity_bonus).toBe(30000);
+    });
+
+    it('keeps a stored No research choice, and the stored text is the same after the read', () => {
+        const text = stored('no-research');
+        const { store, items, setItem } = open({ [PROFILES_KEY]: text });
+        expect(store.startingId()).toBe('no-research');
+        expect(setItem).not.toHaveBeenCalled();
+        expect(items.get(PROFILES_KEY)).toBe(text);
     });
 });

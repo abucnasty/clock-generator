@@ -14,6 +14,7 @@ import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/fo
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
+import { templateOf } from '../utils/researchProfiles';
 import { Option } from 'clock-generator/light';
 import type { ClockAlternativeView } from './types';
 
@@ -173,6 +174,45 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         const before = structuredClone(config);
         expect(await send({ type: 'query', requestId: 2, query: { kind: 'repeated-unit-conversion', config } })).toMatchObject({ requestId: 2, ...response });
         expect(config).toEqual(before);
+    });
+
+    it('answers each split of the copies found: every divisor above the whole build, each with its plan and Check', async () => {
+        const answer = await send({ type: 'query', requestId: 3, query: { kind: 'repeated-unit-conversion', config: source } });
+        expect(answer).toMatchObject({ type: 'answer', answer: { kind: 'available', plan: { split: 8, copies: 4 }, splits: [
+            { split: 2, kind: 'available', plan: { split: 2, copies: 1, candidate: { machines: source.machines.slice(0, 4) } }, validation: expect.anything() },
+            { split: 4, kind: 'available', plan: { split: 4, copies: 2, candidate: { machines: source.machines.slice(0, 2) } }, validation: expect.anything() },
+            { split: 8, kind: 'available', plan: { split: 8, copies: 4 } },
+        ] } });
+    });
+
+    it('keeps two complete units in a composite proof of multiplicity two', async () => {
+        const composite = { ...source, setpoint: { ...source.setpoint, items_per_second: 1, copies: 2 },
+            machines: source.machines.slice(0, 4).map((machine, index) => ({ ...machine, crafting_speed: index < 2 ? 1 : 2 })),
+            inserters: source.inserters.slice(0, 8) };
+        const checked = await ask({ kind: 'repeated-unit-conversion', config: composite });
+        expect(checked.kind).toBe('available');
+        if (checked.kind !== 'available') return;
+        expect(checked.plan.multiplicity).toBe(2);
+        expect(checked.plan.copies).toBe(4);
+        expect(checked.plan.units.filter(unit => unit.kept).map(unit => unit.machines)).toEqual([[1], [3]]);
+        expect(checked.plan.candidate.machines.map(machine => machine.crafting_speed)).toEqual([1, 2]);
+    });
+
+    it('passes the proof unit number and belt ids to a paste refusal, even without a repeated-group gcd', async () => {
+        const near = structuredClone(source);
+        near.belts[0].lanes.push({ ...near.belts[0].lanes[0] });
+        near.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
+        expect(await send({ type: 'query', requestId: 63, query: { kind: 'repeated-unit-conversion', config: near } })).toMatchObject({
+            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
+                reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
+        });
+        const fed = structuredClone(source);
+        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
+        fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }];
+        fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
+        expect(await send({ type: 'query', requestId: 64, query: { kind: 'repeated-unit-conversion', config: fed } })).toMatchObject({
+            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', reason: { code: 'unassigned-entities', belts: [3] } },
+        });
     });
 
     // a target no clock can hold is a refusal of the build: the engine's opening once and each problem in its own words
@@ -868,6 +908,23 @@ describe('a pasted blueprint', () => {
         if (pasted.kind !== 'build') throw new Error('no build');
         expect(pasted.notes).toContainEqual(expect.objectContaining({ code: 'chest:no-slots', entity_number: chest.entity_number }));
         expect(pasted.chests.map(row => row.position)).not.toContainEqual(chest.position);
+    });
+
+    it('imports the iron build with All research: drills at base plus 30000, lists each schema takes, and a build the worker\'s check takes', async () => {
+        const all = templateOf('all-finite-research')!;
+        const research: ImportInputs['research'] = { profile: all.name, template: all.id, bonuses: all.bonuses };
+        const answers = { 'drill-ore:1': 'iron-ore' };
+        const none = await pastedOf(iron, answers);
+        const pasted = await ask({ kind: 'pasted-blueprint', text: iron, inputs: { research, answers } });
+        if (none.kind !== 'build' || pasted.kind !== 'build') throw new Error('no build');
+        expect(pasted.drills.length).toBeGreaterThan(0);
+        pasted.drills.forEach((drill, index) => expect(drill.productivity).toBeCloseTo(none.drills[index].productivity + 30000, 6));
+        const schemas = [[MachineConfigurationSchema, pasted.machines], [MiningDrillConfigSchema, pasted.drills], [InserterConfigSchema, pasted.inserters],
+            [BeltConfigSchema, pasted.belts], [ChestConfigSchema, pasted.chests]] as const;
+        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        const config = { setpoint: { item: 'iron-plate', items_per_second: 1, copies: 1 }, machines: pasted.machines, drills: { configs: pasted.drills },
+            inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests } as unknown as Config;
+        expect(await send({ type: 'validate', requestId: 330, config })).toMatchObject({ type: 'validated' });
     });
 
     it('puts another profile on a build from its block, and finds the values changed by hand', async () => {

@@ -1,13 +1,10 @@
 import fs from "fs/promises";
+import { argValue } from "./cli-arguments";
 import path from "path";
 import { loadConfigFromFile } from "./config/loader";
 import "./data/factorio-data-file";
 import { clockOfBlueprintString, recordInFactorio, Seed } from "./harness/factorio-harness";
 import { summarizeRecording } from "./harness/recording-summary";
-
-function argValue(name: string): string | undefined {
-    return process.argv.find(arg => arg.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
-}
 
 function argFlag(name: string): boolean {
     return process.argv.includes(`--${name}`);
@@ -49,10 +46,10 @@ function usage(): never {
 }
 
 async function main() {
-    const blueprint = argValue("blueprint");
-    const factorio = argValue("factorio") ?? process.env.FACTORIO_PATH;
-    const save = argValue("save") ?? process.env.FACTORIO_HARNESS_SAVE;
-    const out = argValue("out");
+    const blueprint = argValue(process.argv, "blueprint");
+    const factorio = argValue(process.argv, "factorio") ?? process.env.FACTORIO_PATH;
+    const save = argValue(process.argv, "save") ?? process.env.FACTORIO_HARNESS_SAVE;
+    const out = argValue(process.argv, "out");
     if (!blueprint || !out) {
         usage();
     }
@@ -63,32 +60,32 @@ async function main() {
         process.exit(2);
     }
 
-    const clock = argValue("clock");
-    const config_path = argValue("config");
-    const seed = argValue("seed");
-    const lua = argValue("lua");
-    const position = argValue("position")?.split(",").map(Number);
-    const work_dir = argValue("work-dir");
+    const clock = argValue(process.argv, "clock");
+    const config_path = argValue(process.argv, "config");
+    const seed = argValue(process.argv, "seed");
+    const lua = argValue(process.argv, "lua");
+    const position = argValue(process.argv, "position")?.split(",").map(Number);
+    const work_dir = argValue(process.argv, "work-dir");
 
     const result = await recordInFactorio({
         factorio,
         save: path.resolve(save),
         blueprint: await fileOrText(blueprint),
         out,
-        ticks: Number(argValue("ticks") ?? 600),
-        warmup_ticks: Number(argValue("warmup") ?? 0),
-        settle_ticks: Number(argValue("settle") ?? 0),
+        ticks: Number(argValue(process.argv, "ticks") ?? 600),
+        warmup_ticks: Number(argValue(process.argv, "warmup") ?? 0),
+        settle_ticks: Number(argValue(process.argv, "settle") ?? 0),
         seed: seed ? JSON.parse(await fileOrText(seed)) as Seed[] : [],
         clock: clock ? clockOfBlueprintString(await fileOrText(clock)) : undefined,
         config: config_path ? await loadConfigFromFile(config_path) : undefined,
         unclocked: argFlag("unclocked"),
-        surface: argValue("surface"),
+        surface: argValue(process.argv, "surface"),
         position: position ? { x: position[0], y: position[1] } : undefined,
         lua: lua ? await fileOrText(lua) : undefined,
         work_dir: work_dir ? path.resolve(work_dir) : undefined,
-        game_speed: Number(argValue("speed") ?? (argFlag("watch") ? 1 : 1000)),
+        game_speed: Number(argValue(process.argv, "speed") ?? (argFlag("watch") ? 1 : 1000)),
         watch: argFlag("watch"),
-        timeout_seconds: Number(argValue("timeout") ?? 900),
+        timeout_seconds: Number(argValue(process.argv, "timeout") ?? 900),
         // this command exists to make a recording in the game, for a clock that is new to it
         cache: false,
         log: message => console.error(message),

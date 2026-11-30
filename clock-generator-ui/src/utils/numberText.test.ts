@@ -11,11 +11,48 @@ import {
     makesHeader,
     maxRateLabel,
     shownNumberText,
+    sentenceFigure,
+    sentencePercent,
     NUMBER_FIELD_INPUT_FORMAT,
     isUneditedPrecisionLoss,
 } from './numberText';
 
 const locale = 'en-US';
+
+describe('sentenceFigure', () => {
+    it.each<[number, string]>([
+        [12.5, '12.5'], [240, '240'], [1 / 3, '0.33'],
+        [0.004, '0'], [-0.004, '0'], [0, '0'], [-0, '0'],
+        [-12.5, '-12.5'], [1.005, '1'],
+        [NaN, 'NaN'], [Infinity, 'Infinity'], [-Infinity, '-Infinity'],
+    ])('prints %s with fixed two-decimal rounding and no trailing zeros', (value, text) => {
+        expect(sentenceFigure(value)).toBe(text);
+    });
+});
+
+describe('sentencePercent', () => {
+    it.each<[number, string]>([
+        [0.025, '2.5%'], [1, '100%'],
+        [0.000049, 'under 0.01%'], [0.00005, '0.01%'], [0.000051, '0.01%'],
+        [-0.025, 'under 0.01%'], [0, 'under 0.01%'], [-0, 'under 0.01%'],
+        [NaN, 'NaN%'], [Infinity, 'Infinity%'], [-Infinity, 'under 0.01%'],
+    ])('prints the share %s using the unrounded percentage threshold', (share, text) => {
+        expect(sentencePercent(share)).toBe(text);
+    });
+});
+
+describe('sentence and localized number formats', () => {
+    it.each([
+        ['en-US', '22.97', '0.004'],
+        ['de-DE', '22,97', '0,004'],
+    ])('keeps sentence decimals separate from %s display decimals and tiny values', (locale, rounded, tiny) => {
+        expect(formatNumberText(22.9687, { locale })).toBe(rounded);
+        expect(formatNumberText(0.004, { locale })).toBe(tiny);
+        expect(sentenceFigure(22.9687)).toBe('22.97');
+        expect(sentenceFigure(0.004)).toBe('0');
+        expect(sentencePercent(0.025)).toBe('2.5%');
+    });
+});
 
 describe('formatNumberText', () => {
     it.each<[string, number, number | undefined, string]>([
