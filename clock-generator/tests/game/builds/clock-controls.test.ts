@@ -15,7 +15,7 @@ import {GENERATED_ALTERNATIVE as PRODUCTIVITY_ALTERNATIVE} from "./productivity-
 import {GENERATED_ALTERNATIVE as UTILITY_ALTERNATIVE} from "./utility-science-480-lds-foundry-chain-clock-fixtures";
 import {PROCESSING_UNIT_80_CIRCUIT_EXPORT_CASES} from "./processing-unit-80-circuit-export-clock-fixtures";
 import {MISSING_RECORDING_CASES, SEARCH_CONTROLS_FILE} from "./missing-recordings-clock-fixtures";
-import {searchPicks} from "./filled-start-search-clock-fixtures";
+import {SEARCH_FAMILY_CASES, searchPicks} from "./filled-start-search-clock-fixtures";
 
 /**
  * Every game test that runs a generated clock compares what the game did with a recording, and the recording belongs to
@@ -258,6 +258,14 @@ describe("the fixtures name the alternative their pin is of", () => {
         test("every fixture that names an alternative has an entry in the controls", () => {
             expect(Object.keys(named).filter(name => controls[name] === undefined)).toEqual([]);
         });
+    });
+    test(`${SEARCH_CONTROLS_FILE}: every entry the search family's own probes record names the alternative of its pin`, () => {
+        // the file also holds the picks the generic protocol records (missing-recordings-clock-fixtures.ts), which record the selection and name no alternative
+        const family = SEARCH_FAMILY_CASES.filter(it => it.fell_short === undefined);
+        const controls = readControls(SEARCH_FAMILY).cases;
+        const own = Object.fromEntries(family.map(it => [it.name, controls[it.name]]).filter(([, control]) => control !== undefined));
+        expect(Object.keys(own).sort()).toEqual(family.map(it => it.name).sort());
+        expect(fixtureAlternativeMismatches(own, Object.fromEntries(family.map(it => [it.name, it.alternative])))).toEqual([]);
     });
     test("a fixture and a pin that name different alternatives, or a pin with no fixture alternative, are found, with the entry and both ids", () => {
         const pin = (id: string) => ({generation: {selection: {id}}}) as unknown as ClockControl;

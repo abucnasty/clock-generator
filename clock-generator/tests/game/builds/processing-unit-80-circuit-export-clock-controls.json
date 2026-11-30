@@ -3,11 +3,11 @@
  "cases": {
   "generated-as-is": {
    "recorded": {
-    "pr": 852,
-    "commit": "214bd7ad",
-    "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
-    "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace",
+    "pr": 0,
+    "commit": "d6d25688",
+    "frozen_head": "d6d25688",
+    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+    "clock_sha256": "2194b533726479ac56dfc21a68b9a510d844be682f0986184dfc3e95069ef627",
     "clock_basis": "capture"
    },
    "native": {
@@ -41,23 +41,23 @@
       "start": 10800,
       "drop": 11004,
       "release": 11004,
-      "recovered": 15145
+      "recovered": 14756
      },
      {
       "kind": "block output and export",
-      "start": 15145,
-      "drop": 15191,
-      "release": 15191,
-      "recovered": 18823
+      "start": 14756,
+      "drop": 14805,
+      "release": 14805,
+      "recovered": 18417
      }
     ],
     "stock": {
      "lowest": 2,
-     "end": 12,
+     "end": 16,
      "holds": true
     },
     "result": "holds",
-    "ended": 18823
+    "ended": 18417
    },
    "generation": {
     "period": 24,
@@ -69,16 +69,16 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace"
+    "clock_sha256": "2194b533726479ac56dfc21a68b9a510d844be682f0986184dfc3e95069ef627"
    }
   },
   "generated-backed-up": {
    "recorded": {
-    "pr": 852,
-    "commit": "214bd7ad",
-    "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
-    "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace",
+    "pr": 0,
+    "commit": "d6d25688",
+    "frozen_head": "d6d25688",
+    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+    "clock_sha256": "2194b533726479ac56dfc21a68b9a510d844be682f0986184dfc3e95069ef627",
     "clock_basis": "capture"
    },
    "native": {
@@ -112,23 +112,23 @@
       "start": 10800,
       "drop": 11004,
       "release": 11004,
-      "recovered": 15145
+      "recovered": 14756
      },
      {
       "kind": "block output and export",
-      "start": 15145,
-      "drop": 15191,
-      "release": 15191,
-      "recovered": 18823
+      "start": 14756,
+      "drop": 14805,
+      "release": 14805,
+      "recovered": 18417
      }
     ],
     "stock": {
      "lowest": 2,
-     "end": 12,
+     "end": 16,
      "holds": true
     },
     "result": "holds",
-    "ended": 18823
+    "ended": 18417
    },
    "generation": {
     "period": 24,
@@ -140,7 +140,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "5259f325f605154be10b5ee75d5255e846d9020bb10a92264d9156beab4e3ace"
+    "clock_sha256": "2194b533726479ac56dfc21a68b9a510d844be682f0986184dfc3e95069ef627"
    }
   },
   "per-hand-as-is": {

@@ -373,8 +373,10 @@ const REGION_SUFFIX = "_region";
  * The entries of the controls of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) whose pin the record, made with the
  * switch off, contradicts: the pin is the clock the record's job selects (the switch does not move it), or it is of an alternative the
  * job does not list. The region layer's lift of a listed strategy (`<id>_region`) counts as listed where the job lists a region
- * alternative (the region step runs on it): with the switch off, the lift of that strategy may not hold or may be a clock listed
- * before, so the record leaves it out. Which clock the switch on makes is tied by the generation test of the picks
+ * alternative (the region step runs on it). The record is made with the switch off, and the region step lists a lift only where the
+ * cut group's clock is its recommended one or a stable one with fewer wakeups than the whole build's (`clocksToLift`,
+ * src/crafting/region-layer.ts), the lifted clock is stable, and it is not a clock listed before (`runRegionLayerTask`,
+ * src/crafting/alternatives.ts): so the switch-on lift need not be in the record. Which clock the switch on makes is tied by the generation test of the picks
  * (src/crafting/filled-start-search.generation.test.ts). `jobs` names each entry's record job. Lines to read.
  */
 export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: ReadonlyMap<string, string>, record: (job: string) => RecordJob | undefined = readRecordJob): string[] {
