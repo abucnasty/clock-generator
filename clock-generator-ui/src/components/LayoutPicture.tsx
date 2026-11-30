@@ -68,6 +68,30 @@ function Pickable({ label, selected, onPick, anchorRef, children }: { label: str
     );
 }
 
+/** Frames and fading are drawn over the original entities, so the selected units keep their places. */
+function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
+    return <g pointerEvents="none" data-unit-frames>
+        {layout.beltTiles.filter(tile => tints.namedBelts?.has(tile.beltId)).map(tile =>
+            <Rect key={`named-${tile.beltId}-${tile.x}-${tile.y}`} data-named-belt={tile.beltId} x={tile.x} y={tile.y} width={1.1} height={1.1} fill="none" stroke={WARNING} strokeWidth={3} />)}
+        {(tints.frames ?? []).map(frame => {
+            const parts = [
+                ...layout.boxes.filter(box => tints.of.get(`${box.kind}:${box.id}`) === frame.unit).map(box => ({ x: box.x, y: box.y, w: Math.max(box.width, box.height), h: Math.max(box.width, box.height) })),
+                ...layout.inserters.filter(inserter => tints.of.get(`inserter:${inserter.id}`) === frame.unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
+            ];
+            if (parts.length === 0) return null;
+            const minX = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.4, maxX = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.4;
+            const minY = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.4, maxY = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.4;
+            const bounds = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, width: maxX - minX, height: maxY - minY };
+            const colour = frame.kept === true ? '#ffc400' : frame.kept === false ? '#9e9e9e' : WARNING;
+            return <g key={frame.unit} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
+                {frame.kept === false && <Rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
+                <Rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
+                <text x={px(minX) + 4} y={px(minY) + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
+            </g>;
+        })}
+    </g>;
+}
+
 function Rect({ x, y, width, height, ...props }: { x: number; y: number; width: number; height: number } & SVGProps<SVGRectElement>) {
     return <rect x={px(x - width / 2)} y={px(y - height / 2)} width={px(width)} height={px(height)} {...props} />;
 }
@@ -297,6 +321,7 @@ function LayoutPictureComponent({ layout, names, tints, selection, onSelect, com
                     </text>
                 );
             })}
+            {tints?.frames && <UnitFrames layout={layout} tints={tints} />}
             {/* the tags last, each after its number, clear of the numbers, the belt labels and the other tags */}
             {combinators !== null && [...marks.tags].map(([key, box]) => {
                 const combinator = combinators.get(key);
