@@ -25,6 +25,20 @@ function eightUnits(): Config {
 }
 
 describe('complete repeated-unit conversion', () => {
+    it('numbers a named unit by proof order, even with sparse machine ids', () => {
+        const source = eightUnits();
+        source.belts[0].lanes.push({ ...source.belts[0].lanes[0] });
+        source.machines.forEach((machine, index) => { machine.id = 10 * index + 5; });
+        source.inserters.forEach(inserter => {
+            if (inserter.source.type === 'machine') inserter.source.id = 10 * (inserter.source.id - 1) + 5;
+            if (inserter.sink.type === 'machine') inserter.sink.id = 10 * (inserter.sink.id - 1) + 5;
+        });
+        source.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: {
+            code: 'near-lane-differs', units: [{ number: 3, machines: [25] }],
+        } });
+    });
+
     it('proves shared free-lane membership, preserves total, multiplies fractional Copies and passes real planning', () => {
         const source = eightUnits(), before = structuredClone(source);
         const plan = planRepeatedUnitConversion(source);
@@ -258,7 +272,7 @@ describe('complete repeated-unit conversion', () => {
         const intoInfinity = infinityFedUnits();
         intoInfinity.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 1 } });
         expect(planRepeatedUnitConversion(intoInfinity)).toEqual(unassigned);
-        // an inserter of a copy into the infinity chest: the chest is part of the build's flow
+        // an inserter of a copy into the infinity chest that also fills the belt from outside: the chest is part of the build's flow
         const fromCopy = infinityFedUnits();
         fromCopy.inserters.splice(1, 1, { ...fromCopy.inserters[1], sink: { type: 'chest', id: 1 } });
         expect(planRepeatedUnitConversion(fromCopy)).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary',
@@ -284,12 +298,18 @@ describe('complete repeated-unit conversion', () => {
             message: 'A buffer chest or drill belongs to a subsystem without a machine.' } });
     });
 
-    it('refuses a belt that only an inserter from outside fills', () => {
+    // a candidate with such a belt and one without it do not give the same Check: nothing takes the belt's items off, which
+    // Check refuses, so the belt is not left out of the candidate; the refusal names it
+    it('refuses a belt that only an inserter from outside fills, and names it', () => {
         const source = infinityFedUnits();
         source.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
         source.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 3 } });
         expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
-            message: 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.' } });
+            message: 'Belt 3 is filled from chests, and no unit takes from it.', belts: [3] } });
+        source.belts.push({ id: 4, type: 'transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 1 }] });
+        source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
+            message: 'Belts 3 and 4 are filled from chests, and no unit takes from them.', belts: [3, 4] } });
     });
 
     it('refuses units of a machine that places its results into a container', () => {
@@ -320,5 +340,185 @@ describe('complete repeated-unit conversion', () => {
         const reordered = eightUnits();
         reordered.machines.reverse();
         expect(planRepeatedUnitConversion(reordered)).toMatchObject({ kind: 'unavailable', reason: { code: 'unsupported-order' } });
+    });
+});
+
+describe('a split of the copies: the build as fewer units times more copies', () => {
+    /** The first `units` gear units of eightUnits written out by hand, as `split` copies of the build would give them */
+    function byHand(units: number, copies: number): Config {
+        const source = eightUnits();
+        return { ...source, setpoint: { ...source.setpoint, copies }, machines: source.machines.slice(0, units), inserters: source.inserters.slice(0, 2 * units) };
+    }
+
+    it('offers each divisor of the copies found, each candidate the units written out by hand at its copies', () => {
+        const source = eightUnits();
+        for (const [split, units, copies] of [[2, 4, 1], [4, 2, 2], [8, 1, 4]] as const) {
+            const plan = planRepeatedUnitConversion(source, { split });
+            expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, split, copies });
+            if (plan.kind !== 'available') return;
+            expect(plan.candidate).toEqual(byHand(units, copies));
+            expect(plan.units.filter(unit => unit.kept).map(unit => unit.machines)).toEqual(Array.from({ length: units }, (_, i) => [i + 1]));
+        }
+        // the default is the whole multiplicity, as before
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', split: 8, copies: 4 });
+        // a split of 1 is the whole build
+        const whole = planRepeatedUnitConversion(source, { split: 1 });
+        expect(whole).toMatchObject({ kind: 'available', multiplicity: 8, split: 1, copies: 0.5 });
+        expect(whole.kind === 'available' && whole.candidate).toEqual(source);
+        for (const split of [3, 16, 0]) {
+            expect(planRepeatedUnitConversion(source, { split })).toMatchObject({ kind: 'unavailable', reason: { code: 'split-not-divisor' } });
+        }
+    });
+
+    it('lists every unit with its entities and marks the ones the split keeps', () => {
+        const plan = planRepeatedUnitConversion(eightUnits(), { split: 4 });
+        expect(plan.kind).toBe('available');
+        if (plan.kind !== 'available') return;
+        expect(plan.units).toHaveLength(8);
+        expect(plan.units[2]).toEqual({ machines: [3], inserters: [5, 6], chests: [], drills: [], kept: false });
+        expect(plan.units.map(unit => unit.kept)).toEqual([true, true, false, false, false, false, false, false]);
+    });
+
+    it('reads the gap between the copies of a split from the units each copy holds', () => {
+        const source = eightUnits();
+        source.setpoint.copies = 1;
+        source.machines.forEach((machine, i) => { machine.position = { x: 12 * i, y: 3 }; });
+        source.inserters.forEach((inserter, index) => { inserter.position = { x: 12 * Math.floor(index / 2) + 1.5 * (index % 2), y: 5 }; });
+        const offset = (split: number) => { const plan = planRepeatedUnitConversion(source, { split }); return plan.kind === 'available' ? plan.candidate.setpoint.copy_offset : plan.reason.code; };
+        expect(offset(2)).toEqual({ x: 48, y: 0 });
+        expect(offset(4)).toEqual({ x: 24, y: 0 });
+        expect(offset(8)).toEqual({ x: 12, y: 0 });
+    });
+
+    it('splits four units on one shared belt in two or in four', () => {
+        const source = byHand(4, 1);
+        expect(planRepeatedUnitConversion(source, { split: 4 })).toMatchObject({ kind: 'available', multiplicity: 4, copies: 4 });
+        expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'available', multiplicity: 4, copies: 2 });
+    });
+
+    /** Four gear units; units 1 to `onA` take plates from belt 1, the others from belt 3, a belt like it; all drop onto belt 2 */
+    function twoBelts(onA: number): Config {
+        const source = byHand(4, 1);
+        source.belts.push({ ...structuredClone(source.belts[0]), id: 3 });
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 0 && index / 2 >= onA) inserter.source = { type: 'belt', id: 3, near_lane: 1 }; });
+        return source;
+    }
+
+    it('refuses a split whose kept units still repeat by the proof\'s count', () => {
+        const source = twoBelts(2);
+        expect(findRepeatedUnits(source).gcd).toBe(4);
+        // two groups of two: the proof finds 2 copies; the kept units, one on each belt, are copies of each other again
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'candidate-still-repeated' } });
+        expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'unavailable', reason: { code: 'candidate-still-repeated' } });
+        expect(planRepeatedUnitConversion(source, { split: 4 })).toMatchObject({ kind: 'unavailable', reason: { code: 'split-not-divisor' } });
+    });
+
+    it('names the first unit that differs where the groups of units give no copies', () => {
+        const source = twoBelts(3);
+        expect(findRepeatedUnits(source).gcd).toBe(4);
+        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'nonuniform-units',
+            message: 'Unit 4 (machine 4) differs from unit 1 (machine 1) in its wiring, resources or configuration.', units: [{ number: 4, machines: [4] }] } });
+    });
+
+    it('refuses units that take from the other near lane, and names them', () => {
+        const source = eightUnits();
+        source.belts[0].lanes = [source.belts[0].lanes[0], structuredClone(source.belts[0].lanes[0])];
+        source.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
+        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'near-lane-differs',
+            message: 'Unit 3 (machine 3) picks up from a different near lane from units 1, 2 and 4 to 8 (machines 1, 2 and 4 to 8). A clock made for one unit can fall short on a unit that picks up from the other lane.',
+            units: [{ number: 3, machines: [3] }] } });
+        expect(planRepeatedUnitConversion(source, { split: 2 })).toMatchObject({ kind: 'unavailable', reason: { code: 'near-lane-differs' } });
+    });
+
+    // a mark the export gives a drop that side-loads changes the drop check, its note and the side-loaded drop notice of a
+    // candidate, but not its clock: units with and without it are copies, and the candidate keeps the marks of the units it keeps
+    it('takes units whose drops carry side-load marks unlike the others as copies, the kept units with their own marks', () => {
+        const source = eightUnits();
+        [1, 3].forEach((index, k) => { source.inserters[index].sink = { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 20 - 4 * k } }; });
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
+        const half = planRepeatedUnitConversion(source, { split: 2 });
+        expect(half.kind === 'available' && half.candidate.inserters).toEqual(source.inserters.slice(0, 8));
+        // the units without marks are kept where they come first
+        const later = eightUnits();
+        [13, 15].forEach(index => { later.inserters[index].sink = { type: 'belt', id: 2, drop_capture: { status: 'side-loaded', tiles: 3 } }; });
+        const unmarked = planRepeatedUnitConversion(later);
+        expect(unmarked.kind === 'available' && unmarked.candidate.inserters).toEqual(later.inserters.slice(0, 2));
+    });
+
+    it('refuses units whose own lanes end otherwise than the others\' lanes, and names them', () => {
+        const source = byHand(4, 1);
+        source.belts.push(...[3, 4, 5, 6].map(id => ({ id, type: 'transport-belt' as const, lanes: [{ ingredient: 'iron-plate', stack_size: 1,
+            sharing: 'per_copy' as const, lane_end: { kind: id < 6 ? 'unknown' as const : 'dead_end' as const } }] as [Config['belts'][number]['lanes'][number]] })));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 0) inserter.source = { type: 'belt', id: 3 + index / 2, near_lane: 1 }; });
+        source.belts.shift();
+        expect(planRepeatedUnitConversion(source)).toEqual({ kind: 'unavailable', reason: { code: 'lane-ends-differ',
+            message: 'Unit 4 (machine 4) takes from lanes that end differently from the lanes of units 1 to 3 (machines 1 to 3): a dead end, a moving belt or an end not known. Give these lanes the same end to plan the build as copies.',
+            units: [{ number: 4, machines: [4] }] } });
+        // two units of each end are two copies of a unit of each: no difference to name
+        source.belts[3].lanes[0].lane_end = { kind: 'dead_end' };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'available', multiplicity: 2 });
+    });
+
+    /** The eight gear units, each dropping its gears into an infinity chest of its own that removes them: a sink for each unit */
+    function sinkUnits(): Config {
+        const source = eightUnits();
+        source.belts.pop();
+        source.chests = source.machines.map(machine => ({ id: machine.id, type: 'infinity-chest' as const, item_filter: [], remove_unfiltered_items: true }));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'chest', id: 1 + (index - 1) / 2 }; });
+        return source;
+    }
+
+    it('keeps the infinity chest that only an inserter of one unit drops into, as that unit\'s sink', () => {
+        const source = sinkUnits();
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.chests).toEqual([source.chests![0]]);
+        expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
+        expect(plan.units[0]).toEqual({ machines: [1], inserters: [1, 2], chests: [], drills: [], kept: true });
+        expect(() => validateConfig(plan.candidate)).not.toThrow();
+        const half = planRepeatedUnitConversion(source, { split: 2 });
+        expect(half.kind === 'available' && half.candidate.chests).toEqual(source.chests!.slice(0, 4));
+    });
+
+    it('still refuses an infinity chest that two units drop into, or that an inserter takes from', () => {
+        const refusal = { kind: 'unavailable', reason: { code: 'unsupported-boundary', message: 'Infinity chests are supported only as external sources.' } };
+        const shared = sinkUnits();
+        shared.inserters[3].sink = { type: 'chest', id: 1 };
+        expect(planRepeatedUnitConversion(shared)).toEqual(refusal);
+        const takenFrom = sinkUnits();
+        takenFrom.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1 }] });
+        takenFrom.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 2 } });
+        expect(planRepeatedUnitConversion(takenFrom)).toEqual(refusal);
+    });
+
+    it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {
+        // two ore voider cells side by side, as above: each recycler places its returns into a car of its own
+        const cell = (n: number) => ({
+            machine: { id: n, recipe: 'iron-ore-recycling', crafting_speed: 16.875, productivity: 0, prototype: 'recycler', result_target: { type: 'chest' as const, id: 2 * n } },
+            inserters: [
+                { id: 2 * n - 1, source: { type: 'chest' as const, id: 2 * n }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: ['iron-ore'] },
+                { id: 2 * n, source: { type: 'chest' as const, id: 2 * n - 1 }, sink: { type: 'machine' as const, id: n }, stack_size: 16, filters: ['iron-ore'] },
+            ],
+            chests: [{ type: 'infinity-chest', id: 2 * n - 1, item_filter: [{ item_name: 'iron-ore', request_count: 100 }] }, { type: 'car', id: 2 * n }],
+        });
+        const cells = [cell(1), cell(2)];
+        const target = ConfigSchema.parse({ setpoint: { item: 'iron-ore', items_per_second: 400, copies: 1, counts: 'destroyed' },
+            machines: cells.map(it => it.machine), inserters: cells.flatMap(it => it.inserters), belts: [], chests: cells.flatMap(it => it.chests) }) as Config;
+        const exported = eightUnits();
+        exported.belts[1] = { id: 2, type: 'transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-gear-wheel', stack_size: 1, consumption_per_second: 3.5 }] } as Config['belts'][number];
+        const coupled = eightUnits();
+        coupled.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'belt', id: 2, drop: { lane: 1, position: -0.5 } }; });
+        const messages = [
+            [target, 'A machine that places its results into a container is not supported in repeated copies.'],
+            [exported, 'Export belts have fixed external demand and cannot be converted automatically.'],
+            [coupled, 'A shared belt has coupled drop coordinates. Select one complete copy in Factorio.'],
+        ] as const;
+        for (const [config, message] of messages) for (const split of [undefined, 2]) {
+            expect(planRepeatedUnitConversion(config, split === undefined ? {} : { split })).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary', message } });
+        }
     });
 });

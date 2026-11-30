@@ -85,6 +85,21 @@ describe('selective Paste preview', () => {
 });
 
 describe('atomic selective Paste', () => {
+    it('replaces selected empty lists only for an explicit complete candidate, preserving unselected raw rows', () => {
+        const form = { ...current(), machines: [formMachine(1)], inserters: [formInserter(1)], belts: [belt(4)],
+            chests: [bufferChest(75)], drills: { configs: [formDrill(1)] } };
+        const selections = { ...all, belts: false, target: false };
+        const preview = pastePreview(form, empty(), selections, 'complete-candidate');
+        expect(preview.counts.filter(row => row.replacing).map(row => [row.category, row.result])).toEqual([
+            ['machines', 0], ['drills', 0], ['inserters', 0], ['chests', 0],
+        ]);
+        const next = applyPaste(form, empty(), selections, undefined, undefined, 'complete-candidate');
+        expect(next.machines).toEqual([]); expect(next.inserters).toEqual([]); expect(next.chests).toEqual([]);
+        expect(next.drills?.configs).toEqual([]);
+        expect(next.belts).toBe(form.belts); expect(next.setpoint).toBe(form.setpoint);
+        expect(form.chests[0].id).toBe(75);
+    });
+
     const categories: PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
     const populated = (): PastedEntities => ({
         ...empty(),
