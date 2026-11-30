@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## Regions for groups that drop onto the same output lanes
+## Regions for groups that drop onto the same output lanes (#934)
 3 jobs moved. Where the region finder found no repeated groups, it now leaves out the output lanes that two or more groups drop onto and nothing in the group takes from, and labels a drop onto one by its item. A build whose groups share such a lane gets regions: the region step lists a lifted clock, and Coordinated Sources plans with the regions. No selected clock got worse.
 - config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP (the fix: the two groups drop onto belt 2 lane 1): the selected coordinated_sources moves to a new clock, 5259f325f605 -> 2194b5337264, wake-ups 3,311.25 -> 3,195 a minute (better); verdict stable, `holds`, rate 80 and window cycle 24 do not move; the windows of inserters 10, 18, 19, 20 and 22 move. Recorded again in the game (Factorio 2.1.24, from the backpressure start): 4,800 of 4,800 in the baseline, both losses recovered. Added round_robin_polling_swings_1_region (stable, 80, 24 ticks, 6,279.375 a minute, not selected). `results_sha256` of 7 other clocks (insights)
 - config-LDS_240 (the fix: the groups drop onto belt 1 lane 1): the selected takt_batches_observed_swings_6 does not move (190.791 a minute). Added round_robin_polling_swings_1_region (stable, 240, 48 ticks, 309.375 a minute, not selected). `results_sha256` of 10 other clocks (insights)

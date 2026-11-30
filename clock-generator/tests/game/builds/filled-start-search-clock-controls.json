@@ -556,10 +556,10 @@
   },
   "processing-unit-80-backed-up-from-every-start": {
    "recorded": {
-    "pr": 0,
+    "pr": 934,
     "commit": "d6d25688",
     "frozen_head": "d6d25688",
-    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
     "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
     "clock_basis": "capture"
    },
@@ -627,10 +627,10 @@
   },
   "processing-unit-80-from-every-start": {
    "recorded": {
-    "pr": 0,
+    "pr": 934,
     "commit": "d6d25688",
     "frozen_head": "d6d25688",
-    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
     "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
     "clock_basis": "capture"
    },
