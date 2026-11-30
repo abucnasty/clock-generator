@@ -1,0 +1,252 @@
+import fs from "node:fs";
+import path from "node:path";
+import pako from "pako";
+import { describe, expect, it } from "vitest";
+import type { FactorioData } from "../data/factorio-data-types";
+import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
+
+const ENGINE = path.resolve(__dirname, "../..");
+const DATA = JSON.parse(fs.readFileSync(path.join(ENGINE, "resources/data-filtered.json"), "utf8")) as FactorioData;
+const textOf = (file: string) => fs.readFileSync(path.join(ENGINE, file), "utf8").trim();
+const MADE = textOf("src/import/fixtures/parts/chemical-blade.scaffold");
+const BEACON = textOf("src/import/fixtures/parts/chemical-blade-beacon.scaffold");
+const PUBLIC = textOf("resources/config-samples/science/automation/automation-120-foundries-feed-belt-to-assembler.scaffold");
+const RESEARCH = JSON.parse(textOf("src/import/fixtures/parts/all-research.json")) as ImportInputs["research"];
+const INPUTS: ImportInputs = { research: RESEARCH, answers: {} };
+function run(text = MADE, change: Partial<ImportInputs> = {}): ImportBuild {
+    const build = importBlueprint(text, { ...INPUTS, ...change }, DATA);
+    if (build.kind !== "build") throw new Error(build.problem);
+    return build;
+}
+function settleRun(text = MADE, change: Partial<ImportInputs> = {}): { build: ImportBuild; answers: Record<string, string> } {
+    const answers = { ...change.answers };
+    for (let round = 0; round < 20; round++) {
+        const build = run(text, { ...change, answers });
+        if (build.questions.length === 0) return { build, answers };
+        for (const q of build.questions) answers[q.key] = q.kind === "lane-export" ? "10" : q.kind === "lane-sharing" ? "per_copy" : q.candidates[0];
+    }
+    throw new Error("questions did not settle");
+}
+const settle = (text = MADE, change: Partial<ImportInputs> = {}) => settleRun(text, change).build;
+const numbers = (b: ImportBuild, list: string) => b.entities.filter(e => e.row?.list === list).map(e => e.entity_number);
+const inputLane = (b: ImportBuild, first = 24, lane = 2) => b.selection?.lanes.find(l => l.line === first && l.lane === lane);
+const beltLane = (b: ImportBuild, first = 24, lane: 1 | 2 = 2): { ingredient: string; stack_size: number; supply_rate?: number; consumption_per_second?: number } | undefined => {
+    const line = b.layout.lines.find(l => l.first === first)!;
+    const belt = b.belts.find(b => b.id === line.belt);
+    return belt?.lanes[line.lane_lines?.indexOf(lane) ?? -1];
+};
+const keysets = [[63, 68, 73, 78], [100, 105, 110]];
+const encode = (raw: unknown) => "0" + Buffer.from(pako.deflate(JSON.stringify(raw))).toString("base64");
+
+describe("parts and canonical unit selections", () => {
+    it("pins the made build's original machine keys before answers and after answers", () => {
+        for (const b of [run(), settle()]) {
+            expect(b.units.map(u => u.key)).toEqual(keysets.flat());
+            expect(b.parts).toEqual([{ key: 63, units: keysets[0] }, { key: 100, units: keysets[1] }]);
+            expect(b.units.map(u => u.machines)).toEqual(keysets.flat().map(n => [n]));
+        }
+    });
+    it("merges producers on opposite lanes of the public build's common belt", () => {
+        expect(settle(PUBLIC).parts).toEqual([{ key: 5, units: [5, 6] }, { key: 30, units: [30] }]);
+    });
+    it.each([
+        "resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold",
+        "tests/game/mechanics/input-lane-gap/fixtures/gear-row-2-at-3.scaffold",
+    ])("offers no picker for one part: %s", file => {
+        const b = settle(textOf(file));
+        expect(b.parts).toEqual([]);
+        expect(b.units).toEqual([]);
+    });
+    it.each([[], [999999], [1], keysets.flat()].map(selection => ({ selection })))("normalises $selection to the unchanged whole paste", ({ selection }) => {
+        expect(run(MADE, { selection })).toEqual(run());
+    });
+    it("takes a whole unit from any of its entities and removes unknowns and duplicates", () => {
+        const unit = run().units.find(u => u.key === 63)!;
+        expect(unit?.inserters.length).toBe(3);
+        expect(run(MADE, { selection: [unit.inserters[0], 63, 99999, 1] }).selection?.units).toEqual([63]);
+    });
+    it.each(keysets)("cuts exactly the requested machines %j", (...selection) => {
+        const { build: cut, answers } = settleRun(MADE, { selection });
+        const whole = run(MADE, { answers });
+        expect(numbers(cut, "machines")).toEqual(selection);
+        expect(cut.selection?.units).toEqual(selection);
+        expect(cut.selection?.parts).toEqual([selection[0]]);
+        expect(cut.whole?.machines).toEqual(whole.machines);
+        expect(cut.whole?.entities).toEqual(whole.entities);
+        const removed = whole.units.filter(u => !selection.includes(u.key)).flatMap(u => [...u.machines, ...u.drills, ...u.chests, ...u.inserters]);
+        expect(cut.entities.filter(e => removed.includes(e.entity_number))).toEqual([]);
+        const outside = whole.entities.filter(e => !whole.units.some(u => [...u.machines, ...u.drills, ...u.chests, ...u.inserters].includes(e.entity_number)));
+        expect(outside.every(e => cut.entities.some(k => k.entity_number === e.entity_number))).toBe(true);
+    });
+    it("cuts a sub-part and treats its circuit output as the target", () => {
+        const cut = settle(MADE, { selection: [68, 63] });
+        expect(numbers(cut, "machines")).toEqual([63, 68]);
+        expect(cut.selection?.units).toEqual([63, 68]);
+        expect(inputLane(cut)).toMatchObject({ role: "drops", item: "advanced-circuit", target: true });
+        expect(cut.suggested_target?.target.item).toBe("advanced-circuit");
+    });
+    it("treats a mixed cross-part lane as closed after both outside suppliers and consumers are removed", () => {
+        const cut = settle(MADE, { selection: [100, 78, 73] });
+        expect(numbers(cut, "machines")).toEqual([73, 78, 100]);
+        expect(cut.selection?.parts).toEqual([63, 100]);
+        expect(inputLane(cut)).toBeUndefined();
+        expect(cut.questions.find(q => q.key === "lane-export:24:2")).toBeUndefined();
+        expect(beltLane(cut)?.supply_rate).toBeUndefined();
+        expect(beltLane(cut)?.consumption_per_second).toBeUndefined();
+    });
+    it("preserves the whole's shared beacon effects on both sides of the cut", () => {
+        const whole = settle(BEACON);
+        expect(whole.speeds.filter(s => s.list === "machines" && s.beacons > 0).length).toBeGreaterThanOrEqual(2);
+        for (const selection of keysets) {
+            const cut = settle(BEACON, { selection });
+            expect(numbers(cut, "machines")).toEqual(selection);
+            expect(cut.entities.filter(e => e.name === "beacon")).toEqual(whole.entities.filter(e => e.name === "beacon"));
+            for (const n of selection) {
+                const machine = (b: ImportBuild) => b.machines.find(m => m.id === b.entities.find(e => e.entity_number === n)?.row?.id)!;
+                expect(machine(cut).crafting_speed).toBe(machine(whole).crafting_speed);
+                expect(machine(cut).productivity).toBe(machine(whole).productivity);
+            }
+        }
+    });
+    it("takes a buffer chest's whole unit by its entity number", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        raw.blueprint.entities.find((e: { entity_number: number }) => e.entity_number === 66).name = "steel-chest";
+        const b = run(encode(raw), { selection: [66] });
+        expect(b.selection?.units).toEqual([63]);
+        expect(b.units.find(u => u.key === 63)?.chests).toEqual([66]);
+        // The chest's unknown item can keep its config row out; it still belongs to, and is kept with, this unit.
+        expect(b.entities.some(e => e.entity_number === 66)).toBe(true);
+    });
+    it("keeps drill labels while removing another unit's drill from the cut layout", () => {
+        const text = encode({ blueprint: { item: "blueprint", version: 562949957025793, entities: [
+            { entity_number: 1, name: "electric-furnace", position: { x: 1.5, y: 1.5 } },
+            { entity_number: 2, name: "electric-furnace", position: { x: 11.5, y: 1.5 } },
+            { entity_number: 3, name: "electric-mining-drill", position: { x: 1.5, y: 4.5 } },
+            { entity_number: 4, name: "electric-mining-drill", position: { x: 11.5, y: 4.5 } },
+        ] } });
+        const answers = { "drill-ore:3": "iron-ore", "drill-ore:4": "copper-ore" };
+        const whole = run(text, { answers });
+        expect(whole.units.map(u => u.drills)).toEqual([[3], [4]]);
+        const cut = run(text, { answers, selection: [4] });
+        expect(cut.selection?.units).toEqual([2]);
+        expect(numbers(cut, "drills")).toEqual([4]);
+        expect(cut.layout.drills.map(d => [d.entity_number, d.place])).toEqual([[4, 2]]);
+        const open = run(text, { selection: [4] });
+        expect(open.questions.find(q => q.key === "drill-ore:4")?.subject.label).toBe("Drill 2");
+    });
+    it("keeps a pending-ore drill and furnace in their physical unit before and after the ore answer", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const at = raw.blueprint.entities.findIndex((e: { entity_number: number }) => e.entity_number === 66);
+        raw.blueprint.entities[at] = { entity_number: 66, name: "electric-furnace", position: { x: -2.5, y: 1.5 } };
+        raw.blueprint.entities.push({ entity_number: 200, name: "electric-mining-drill", position: { x: -5.5, y: 1.5 }, direction: 4 });
+        const text = encode(raw);
+        const answerSets: Record<string, string>[] = [{}, { "drill-ore:200": "iron-ore" }];
+        for (const answers of answerSets) {
+            const whole = run(text, { answers });
+            expect(whole.notes.filter(n => n.code === "world:overlap" || n.code === "world:off-grid")).toEqual([]);
+            const unit = whole.units.find(u => u.key === 63);
+            expect(unit?.machines).toEqual([63, 66]);
+            expect(unit?.drills).toEqual([200]);
+            expect(unit?.inserters).toContain(67);
+            for (const member of [63, 66, 67, 200]) {
+                const cut = run(text, { answers, selection: [member] });
+                expect(cut.selection?.units).toEqual([63]);
+                expect(cut.entities.filter(e => [63, 66, 67, 200].includes(e.entity_number)).map(e => e.entity_number)).toEqual([63, 66, 67, 200]);
+                expect(cut.questions.some(q => q.key === "drill-ore:200")).toBe(answers["drill-ore:200"] === undefined);
+            }
+            const other = run(text, { answers, selection: [100] });
+            expect(other.selection?.units).toEqual([100]);
+            expect(other.entities.filter(e => [63, 66, 67, 200].includes(e.entity_number))).toEqual([]);
+            expect(other.questions.some(q => q.key === "drill-ore:200")).toBe(false);
+        }
+    });
+});
+
+describe("cut lane protocol", () => {
+    it("carries known lane items, retaining the empty lane's ordinary question", () => {
+        const b = run(MADE, { selection: [100] });
+        expect(inputLane(b)).toMatchObject({ role: "takes", item: "advanced-circuit", capacity: 120, supply_key: "lane-supply:24:2" });
+        expect(b.questions.filter(q => q.kind === "lane-item").map(q => q.key)).toContain("lane-item:24:1");
+        expect(b.questions.map(q => q.key)).not.toContain("lane-item:24:2");
+    });
+    it("uses the current research for lane capacity: turbo stacks 4 then stacks 1", () => {
+        expect(inputLane(settle(MADE, { selection: [100] }))?.capacity).toBe(120);
+        const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, belt_stack_size_bonus: 0 } };
+        expect(inputLane(settle(MADE, { selection: [100], research }))?.capacity).toBe(30);
+    });
+    it.each(["", "0", "-1", "NaN", "Infinity"])("ignores invalid supply %s", answer => {
+        expect(beltLane(settle(MADE, { selection: [100], answers: { "lane-supply:24:2": answer } }))?.supply_rate).toBeUndefined();
+    });
+    it("writes positive supply, including above capacity, only on a taking lane", () => {
+        expect(beltLane(settle(MADE, { selection: [100], answers: { "lane-supply:24:2": "150" } }))?.supply_rate).toBe(150);
+        for (const selection of [[63, 68], [73, 78, 100], undefined]) {
+            expect(beltLane(settle(MADE, { selection, answers: { "lane-supply:24:2": "12" } }))?.supply_rate).toBeUndefined();
+        }
+    });
+    it("asks only the public cut's non-target output, applying and then dropping an export answer when its target changes", () => {
+        const b = run(PUBLIC, { selection: [5, 6], setpoint: { item: "iron-gear-wheel" } });
+        const q = b.questions.find(q => q.kind === "lane-export")!;
+        expect(q?.subject.item).toBe("copper-plate");
+        const cut = settle(PUBLIC, { selection: [5, 6], setpoint: { item: "iron-gear-wheel" }, answers: { [q.key]: "17" } });
+        const lane = cut.selection!.lanes.find(l => l.item === "copper-plate")!;
+        expect(beltLane(cut, lane.line, lane.lane)?.consumption_per_second).toBe(17);
+        expect(cut.belts.find(b => b.id === cut.layout.lines.find(l => l.first === lane.line)?.belt)?.strategy).toBe("export");
+        const changed = settle(PUBLIC, { selection: [5, 6], setpoint: { item: "copper-plate" }, answers: { [q.key]: "17" } });
+        expect(beltLane(changed, lane.line, lane.lane)?.consumption_per_second).toBeUndefined();
+        expect(run(PUBLIC).questions.filter(q => q.kind === "lane-export")).toEqual([]);
+        expect(settle(PUBLIC, { selection: [30] }).selection?.lanes.filter(l => l.role === "takes" && l.place === 1).map(l => l.lane)).toEqual([1, 2]);
+    });
+    it("uses each cut's suggestion unless the user has chosen an item", () => {
+        expect(settle(MADE, { selection: keysets[0] }).suggested_target?.target.item).toBe("advanced-circuit");
+        expect(settle(MADE, { selection: keysets[1] }).suggested_target?.target.item).toBe("chemical-science-pack");
+        const cut = run(MADE, { selection: keysets[0], setpoint: { item: "chemical-science-pack" } });
+        expect(inputLane(cut)?.target).toBe(false);
+        expect(cut.questions.map(q => q.key)).toContain("lane-export:24:2");
+    });
+    it.each([MADE, PUBLIC])("keeps whole belt labels while sharing follows only the cut's arms", text => {
+        const whole = run(text, { setpoint: { copies: 2 } });
+        const cut = run(text, { selection: [text === MADE ? 63 : 30], setpoint: { copies: 2 } });
+        expect(cut.selection).not.toBeNull();
+        for (const line of cut.layout.lines) expect(line.place).toBe(whole.layout.lines.find(l => l.first === line.first)?.place);
+        const reached = new Set(cut.layout.inserter_lines.flatMap(i => [i.source_line, i.sink_line]).filter(n => n !== null));
+        expect(cut.questions.filter(q => q.kind === "lane-sharing").map(q => q.subject.entity_number)).toEqual([...reached].sort((a, b) => a! - b!));
+        expect(whole.questions.filter(q => q.kind === "lane-sharing").length).toBeGreaterThanOrEqual(reached.size);
+        if (text === MADE) expect(whole.questions.filter(q => q.kind === "lane-sharing").length).toBeGreaterThan(reached.size);
+        for (const q of cut.questions) expect(q.subject.label).toBe(`Belt ${whole.layout.lines.find(l => l.first === q.subject.entity_number)?.place}`);
+        for (const lane of cut.selection!.lanes) expect(lane.place).toBe(whole.layout.lines.find(l => l.first === lane.line)?.place);
+    });
+    it("ignores a beacon entity as a requested unit", () => {
+        const whole = run(BEACON);
+        const beacon = whole.entities.find(e => e.name === "beacon")!;
+        expect(run(BEACON, { selection: [beacon.entity_number] })).toEqual(whole);
+    });
+    it("keeps machine-free drill/chest groups and belt-to-belt arms in every cut", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        raw.blueprint.entities.push(
+            { entity_number: 200, name: "electric-mining-drill", position: { x: -20.5, y: 1.5 }, direction: 0 },
+            { entity_number: 201, name: "steel-chest", position: { x: -20.5, y: -0.5 } },
+            { entity_number: 202, name: "stack-inserter", position: { x: 0.5, y: -1.5 }, direction: 8 },
+            { entity_number: 203, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+        );
+        const text = "0" + Buffer.from(pako.deflate(JSON.stringify(raw))).toString("base64");
+        const cut = run(text, { selection: [100] });
+        expect(cut.selection?.units).toEqual([100]);
+        expect(cut.entities.filter(e => e.entity_number >= 200).map(e => e.entity_number)).toEqual([200, 201, 202, 203]);
+        expect(cut.units.flatMap(u => [...u.drills, ...u.chests, ...u.inserters])).not.toContain(200);
+    });
+    it("retains independent equipment without calling its belt a boundary of the selected units", () => {
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        raw.blueprint.entities.push(
+            { entity_number: 200, name: "infinity-chest", position: { x: -30.5, y: 0.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, index: 1, mode: "at-least" }] } },
+            { entity_number: 201, name: "stack-inserter", position: { x: -29.5, y: 0.5 }, direction: 12 },
+            { entity_number: 202, name: "turbo-transport-belt", position: { x: -28.5, y: 0.5 }, direction: 8 },
+        );
+        const cut = run(encode(raw), { selection: [100, 105, 110] });
+        expect(cut.selection?.units).toEqual([100, 105, 110]);
+        expect(cut.entities.filter(e => e.entity_number >= 200).map(e => e.entity_number)).toEqual([200, 201, 202]);
+        expect(cut.units.flatMap(u => [...u.machines, ...u.drills, ...u.chests, ...u.inserters]).filter(n => n >= 200)).toEqual([]);
+        expect(cut.selection?.lanes.filter(l => l.line === 202)).toEqual([]);
+        expect(cut.questions.filter(q => q.key.startsWith("lane-export:202:"))).toEqual([]);
+        expect(cut.selection?.lanes).toEqual(run(MADE, { selection: [100, 105, 110] }).selection?.lanes);
+    });
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
-import { Add, CenterFocusStrong, Remove } from '@mui/icons-material';
+import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
@@ -10,6 +10,8 @@ import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout } from '../utils/layoutOf';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
+import type { PartTints } from '../utils/partTints';
+import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import { tileSizeOf } from '../utils/layoutSizes';
 import type { EntityClickType } from './ConfigFlowDiagram';
 import type { LaneEditor } from '../utils/layoutLanes';
@@ -51,6 +53,16 @@ interface LayoutViewProps {
     laneEditor?: LaneEditor | null;
     /** The original paste's units and the subset selected for planning. */
     unitOutline?: UnitOutline | null;
+    /** The parts of a paste cut at its belts: each is a fill on the picture and a line in the legend, and the unit outlines stay the stroke */
+    partTints?: PartTints | null;
+    /**
+     * Where this is given, the tool strip has a "Draw a box" toggle: while it is on, a drag draws a rectangle instead of panning. The
+     * view reports the machines (by their id in the picture) whose centre is inside it, live while it is drawn and once when it is
+     * done; the mode is off again after one box. The view changes no list and no selection.
+     */
+    box?: { onPreview(machines: readonly number[] | null): void; onCommit(machines: readonly number[]): void };
+    /** The entities of the units the selection takes, by picture key, each with its unit's key: each unit is drawn with a stroke round it */
+    taken?: ReadonlyMap<string, number> | null;
 }
 
 interface Transform { x: number; y: number; zoom: number }
@@ -88,8 +100,14 @@ function Swatch({ colour }: { colour: string }) {
     return <Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, bgcolor: colour, border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
 }
 
+/** The mark of a unit in the legend where the fill is the part's: an outline with no fill, as the units are drawn */
+function OutlineMark() {
+    return <Box component="span" data-outline-mark="" sx={{ display: 'inline-block', width: 14, height: 14, border: '2px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
+}
+
 interface LegendProps {
     unitOutline?: UnitOutline | null;
+    partTints?: PartTints | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
@@ -98,15 +116,18 @@ interface LegendProps {
     onSelectCombinator(combinator: LayoutCombinator): void;
 }
 
-function Legend({ unitOutline, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
+function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mt: 1 }} data-layout-legend>
-            {regionNumbers.map(region => (
-                <Typography variant="caption" key={`region-${region}`}><Swatch colour={regionColour(region)} />{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
+            {partTints !== null && Array.from({ length: partTints.count }, (_, index) => index + 1).map(part => (
+                <Typography variant="caption" key={`part-${part}`} data-layout-part={part}><Swatch colour={regionColour(part)} />Section {part}: machines {[...partTints.of].flatMap(([key, number]) => number === part && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b).join(', ')}{partTints.picked.has(part) && ' (picked)'}</Typography>
             ))}
-            {regions !== null && !regions.namedBelts && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Not in a unit' : 'Between the regions'}</Typography>}
+            {regionNumbers.map(region => (
+                <Typography variant="caption" key={`region-${region}`}>{partTints === null ? <Swatch colour={regionColour(region)} /> : <OutlineMark />}{unitOutline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
+            ))}
+            {regions !== null && !regions.namedBelts && partTints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unitOutline ? 'Not in a unit' : 'Between the regions'}</Typography>}
             {unitOutline?.beltLabel && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unitOutline.beltLabel}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             {combinators.map(combinator => (
@@ -139,10 +160,12 @@ function Legend({ unitOutline, layout, regions, belts, combinators, selectedComb
  * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
  * numbers of its inserters and the belts they reach. It only reads: a click selects, as in the diagram, and nothing is edited.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests }, tileSizeOf), [machines, drills, inserters, belts, chests]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
+    // the fill is the part's where parts are given, else the tints' own
+    const fill = partTints ?? tints;
     const bounds = useMemo(() => boundsOf(layout), [layout]);
     const combinatorList = useMemo(() => layoutCombinatorsOf(install), [install]);
     // null with no clock: the view is then exactly the view of the build alone
@@ -169,6 +192,11 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
     // what the user has panned or zoomed to, for the extent and the measured canvas it was made for; else the fit
     const [moved, setMoved] = useState<{ key: string; transform: Transform } | null>(null);
     const drag = useRef<{ x: number; y: number; moved: boolean; down: boolean } | null>(null);
+    // the box mode: a rectangle drawn in the frame's pixels, a pointer held for it, and a click that a box drag must not make
+    const [boxMode, setBoxMode] = useState(false);
+    const [drawn, setDrawn] = useState<PixelRect | null>(null);
+    const boxDrag = useRef<{ from: { x: number; y: number }; pointerId: number; frame: SVGSVGElement } | null>(null);
+    const swallowClick = useRef(false);
 
     useEffect(() => {
         if (!frame || typeof ResizeObserver === 'undefined') return;
@@ -214,8 +242,53 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
         const ratio = zoom / before.zoom;
         return { zoom, x: centre.x - (centre.x - before.x) * ratio, y: centre.y - (centre.y - before.y) * ratio };
     });
-    const onPointerDown = (event: PointerEvent<SVGSVGElement>) => { drag.current = { x: event.clientX, y: event.clientY, moved: false, down: true }; };
+    const machineCentres = useMemo(() => layout.boxes.filter(entity => entity.kind === 'machine'), [layout]);
+    /** The box dragged so far as pixels of the frame, and the machines it holds */
+    const boxOf = (event: PointerEvent<SVGSVGElement>) => {
+        const start = boxDrag.current!;
+        const rect = pixelRectIn(start.frame.getBoundingClientRect(), start.from, { x: event.clientX, y: event.clientY });
+        return { rect, machines: machineIdsInBox(machineCentres, tileRectOf(rect, transform)) };
+    };
+    const endBox = (preview: boolean) => {
+        const held = boxDrag.current;
+        if (held !== null) { try { held.frame.releasePointerCapture?.(held.pointerId); } catch { /* the pointer was already let go */ } }
+        boxDrag.current = null;
+        setDrawn(null);
+        if (preview) box?.onPreview(null);
+    };
+    // Escape ends the mode and a box not yet finished. It is taken in the capture phase and stopped, before a dialog round the view
+    // sees it: the box ends, and the dialog stays open
+    useEffect(() => {
+        if (!boxMode) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            endBox(true);
+            setBoxMode(false);
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
+    // endBox reads only refs and the box callbacks of this render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [boxMode, box]);
+    const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+        swallowClick.current = false;
+        if (boxMode && box) {
+            const frameElement = event.currentTarget;
+            boxDrag.current = { from: { x: event.clientX, y: event.clientY }, pointerId: event.pointerId, frame: frameElement };
+            frameElement.setPointerCapture?.(event.pointerId);
+            return;
+        }
+        drag.current = { x: event.clientX, y: event.clientY, moved: false, down: true };
+    };
     const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+        if (boxDrag.current !== null) {
+            const { rect, machines } = boxOf(event);
+            const dragged = isBoxDrag(rect);
+            setDrawn(dragged ? rect : null);
+            box?.onPreview(dragged ? machines : null);
+            return;
+        }
         const start = drag.current;
         if (!start?.down) return;
         const dx = event.clientX - start.x, dy = event.clientY - start.y;
@@ -225,6 +298,16 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
         setTransform(before => ({ ...before, x: before.x + dx, y: before.y + dy }));
     };
     const onPointerEnd = () => { if (drag.current) drag.current = { ...drag.current, down: false }; };
+    const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+        if (boxDrag.current === null) { onPointerEnd(); return; }
+        const { rect, machines } = boxOf(event);
+        endBox(true);
+        // a drag under 4 pixels is a click: it takes nothing and the mode stays on
+        if (!isBoxDrag(rect)) return;
+        swallowClick.current = true;
+        setBoxMode(false);
+        box?.onCommit(machines);
+    };
 
     if (bounds === null) {
         return <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 3 }} data-layout-empty>{NO_POSITIONS}</Typography>;
@@ -237,25 +320,30 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
                 </Typography>
             )}
             <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
-                <svg ref={setFrame} width="100%" height="100%" role="group" aria-label="The layout of the build" style={{ display: 'block', touchAction: 'none', cursor: 'grab', background: LAYOUT_GROUND }}
-                    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerLeave={onPointerEnd}
-                    // a drag that panned is not a click on what was under it
-                    onClickCapture={event => { if (drag.current?.moved) event.stopPropagation(); }}>
+                <svg ref={setFrame} width="100%" height="100%" role="group" aria-label="The layout of the build" style={{ display: 'block', touchAction: 'none', cursor: boxMode ? 'crosshair' : 'grab', userSelect: boxMode ? 'none' : undefined, background: LAYOUT_GROUND }}
+                    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={() => { if (boxDrag.current === null) onPointerEnd(); }}
+                    onPointerCancel={() => endBox(true)}
+                    // a drag that panned, or drew a box, is not a click on what was under it
+                    onClickCapture={event => { if (drag.current?.moved || swallowClick.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture layout={layout} names={names} tints={tints} selection={selection} onSelect={onSelect} combinators={combinators} lanes={lanes} />
+                        <LayoutPicture layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} combinators={combinators} lanes={lanes} />
                     </g>
+                    {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
+                        stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
                 </svg>
                 <Box sx={{ position: 'absolute', left: 8, bottom: 8, display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                     <IconButton size="small" aria-label="Zoom in" onClick={() => zoomBy(1.25)}><Add fontSize="small" /></IconButton>
                     <IconButton size="small" aria-label="Zoom out" onClick={() => zoomBy(0.8)}><Remove fontSize="small" /></IconButton>
                     <IconButton size="small" aria-label="Fit View" title="Fit View" onClick={fit}><CenterFocusStrong fontSize="small" /></IconButton>
+                    {box && <IconButton size="small" aria-label="Draw a box" title="Draw a box" aria-pressed={boxMode} onClick={() => { if (boxMode) endBox(true); setBoxMode(on => !on); }}
+                        sx={boxMode ? { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } } : undefined}><HighlightAlt fontSize="small" /></IconButton>}
                 </Box>
             </Box>
             {laneEditor !== null && editedBelt !== null && editedLanes !== undefined && anchor !== null && (
                 <LayoutLanePopover beltId={editedBelt} belt={editedLanes} editor={laneEditor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
             )}
-            <Legend unitOutline={unitOutline} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
+            <Legend unitOutline={unitOutline} partTints={partTints} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} />
             <Notes layout={layout} chests={chests} />
         </Box>

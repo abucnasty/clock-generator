@@ -3,6 +3,8 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
+import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
@@ -891,6 +893,37 @@ describe('a pasted blueprint', () => {
         expect({ notes: second.notes, research: second.research, read: second.read, ignored: second.ignored, copy_offset: second.copy_offset, entities: second.entities, speeds: second.speeds })
             .toEqual({ notes: direct.notes, research: direct.research, read: direct.read, ignored: direct.ignored, copy_offset: direct.copy_offset, entities: direct.entities, speeds: direct.speeds });
         expect(second.guidance).toEqual(Option.none);
+    });
+
+    it('gives the units, the parts, the selection and the whole paste of a selection, its lists checked as the cut\'s are', async () => {
+        const research = JSON.parse(allResearchJson) as ImportInputs['research'];
+        const answers = {};
+        const whole = await ask({ kind: 'pasted-blueprint', text: madeScaffold.trim(), inputs: { research, answers } });
+        const cut = await ask({ kind: 'pasted-blueprint', text: madeScaffold.trim(), inputs: { research, answers, selection: [100, 105, 110] } });
+        if (whole.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
+        expect(whole.parts.map(part => part.key)).toEqual([63, 100]);
+        expect(whole.units.map(unit => unit.key)).toEqual([63, 68, 73, 78, 100, 105, 110]);
+        expect(whole.selection).toBeNull();
+        expect(whole.whole).toBeNull();
+        expect(cut.selection?.units).toEqual([100, 105, 110]);
+        expect(cut.selection?.parts).toEqual([100]);
+        expect(cut.units).toEqual(whole.units);
+        expect(cut.machines.length).toBe(3);
+        // the whole paste's lists are the whole's, and each row is read by its schema
+        expect(cut.whole?.machines.length).toBe(whole.machines.length);
+        expect(cut.whole?.layout).toEqual(whole.layout);
+        expect(cut.whole?.entities).toEqual(whole.entities);
+        const schemas = [[MachineConfigurationSchema, cut.whole!.machines], [MiningDrillConfigSchema, cut.whole!.drills], [InserterConfigSchema, cut.whole!.inserters],
+            [BeltConfigSchema, cut.whole!.belts], [ChestConfigSchema, cut.whole!.chests]] as const;
+        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        expect(cut.whole!.inserters).toEqual(whole.inserters);
+        // the whole's lists as each schema reads them, with its defaults, as the cut's are
+        const direct = importBlueprint(madeScaffold.trim(), { research, answers, selection: [100, 105, 110] }, data);
+        if (direct.kind !== 'build' || direct.whole === null) throw new Error('no cut');
+        const parsed = <T,>(schema: { parse: (row: unknown) => T }, rows: readonly unknown[]) => rows.map(row => schema.parse(row));
+        expect(cut.whole!.machines).toEqual(parsed(MachineConfigurationSchema, direct.whole.machines));
+        expect(cut.whole!.inserters).toEqual(parsed(InserterConfigSchema, direct.whole.inserters));
+        expect(cut.whole!.belts).toEqual(parsed(BeltConfigSchema, direct.whole.belts));
     });
 
     it.each([

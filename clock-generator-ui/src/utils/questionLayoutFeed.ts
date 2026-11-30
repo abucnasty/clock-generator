@@ -1,10 +1,13 @@
 import * as O from 'fp-ts/Option';
 import type { ImportQuestion } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import type { PastedBlueprint } from '../worker/types';
+import type { PastedBlueprint, PastedWhole } from '../worker/types';
 import { createDefaultConfig } from './configForm/formData';
 import { tileKey, type LaneEditorBelt, type LaneEditorLane } from './layoutLanes';
 import { applyPaste } from './pastePreview';
+
+/** What the picture is drawn from: the whole paste's lists and layout, whatever the selection is. */
+export const pictureOf = (pasted: PastedBlueprint): PastedWhole => pasted.whole ?? pasted;
 
 /** The five lists that the layout view draws */
 interface LayoutFeed {

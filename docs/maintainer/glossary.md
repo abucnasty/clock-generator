@@ -90,7 +90,14 @@ _Avoid_: map, floor plan, plan view
 **Region** (provisional):
 One of several parts of a build that the generator finds to be copies of each other, in the same machines, inserters and
 belts. The **Layout** view tints each region. No source has the word for this: it is the project's own technical noun.
-_Avoid_: zone, area, section
+_Avoid_: zone, area, section (a **Section** is a different thing)
+
+**Section**:
+One piece of a pasted blueprint, cut at every belt the pieces share, that the user picks to clock alone. The paste dialog
+lists the sections and the **Layout** tints each one; a box drawn on the layout takes units from one or more sections.
+Not a **Region**: a region is a copy the generator finds, a section is what the user picks. Not the "parts" of the
+paste dialog's first line, which are the kinds of entity (machines, inserters, belts, chests).
+_Avoid_: part (for this meaning), piece (of a paste)
 
 **Check**:
 A test of a configuration that shows whether it can be clocked, without making any clocks. A noun only: "do a check of

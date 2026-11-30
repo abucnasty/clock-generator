@@ -16,6 +16,11 @@ export interface ImportInputs {
     answers: Readonly<Record<string, string>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
     setpoint?: { item?: string; copies?: number };
+    /**
+     * Blueprint entity numbers, each inside the unit to take (a machine, drill, chest or inserter of it). The cut takes each
+     * unit that holds one of them, whole. Absent, empty, only unknown numbers, or every unit: the whole paste.
+     */
+    selection?: readonly number[];
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
@@ -172,6 +177,66 @@ export interface ImportSpeed {
     productivity: { base: number; modules: number; research: number; cap: number | null };
 }
 
+/**
+ * A unit: machines, buffer chests and drills joined by inserters, as entity numbers. Belts and infinity chests never join.
+ * `key` is its lowest machine entity number; `part` the key of the part it belongs to. An inserter belongs to the unit that
+ * holds either of its ends; one with a belt or an infinity chest at both ends belongs to none.
+ */
+export interface ImportUnit {
+    key: number;
+    part: number;
+    machines: number[];
+    drills: number[];
+    chests: number[];
+    inserters: number[];
+}
+
+/** A part: the units that drop on one belt line, merged (a unit that drops on no belt joins those that make the same recipes). `key` is its lowest machine entity number; `units` are unit keys */
+export interface ImportPart {
+    key: number;
+    units: number[];
+}
+
+/** A lane of the cut where items enter (`takes`) or leave (`drops`) the selection */
+export interface ImportCutLane {
+    /** The first piece of the belt line */
+    line: number;
+    /** The line's "Belt N" of the whole paste */
+    place: number;
+    /** The transport line, 1 or 2, as the dialog numbers it */
+    lane: 1 | 2;
+    /** The item of the lane; "" while that lane's item is asked */
+    item: string;
+    role: "takes" | "drops";
+    /** The items a second of that lane at its belt type and the research */
+    capacity: number;
+    /** `lane-supply:<line>:<lane>`, only for a `takes` lane */
+    supply_key?: string;
+    /** True for a `drops` lane that carries the setpoint's item */
+    target: boolean;
+}
+
+/** What a selection took, as the engine normalised it */
+export interface ImportSelection {
+    /** Unit keys, sorted */
+    units: number[];
+    /** Keys of the parts those units belong to; more than one where the selection crossed parts */
+    parts: number[];
+    /** The lanes where items enter or leave the selection; a lane that keeps a dropper and a taker is internal and is not listed */
+    lanes: ImportCutLane[];
+}
+
+/** The lists and layout of the whole paste, kept where a selection is cut */
+export interface ImportWhole {
+    machines: MachineConfiguration[];
+    drills: MiningDrillConfig[];
+    inserters: InserterConfig[];
+    belts: BeltConfig[];
+    chests: ChestConfig[];
+    layout: ImportLayout;
+    entities: ImportEntity[];
+}
+
 export interface ImportBuild {
     kind: "build";
     /** The five lists, in the configuration's own types, each sorted by id */
@@ -198,6 +263,13 @@ export interface ImportBuild {
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */
     speeds: ImportSpeed[];
+    /** The units and parts of the whole paste, whatever the selection is; both empty where the paste has fewer than two parts */
+    units: ImportUnit[];
+    parts: ImportPart[];
+    /** Null for the whole paste */
+    selection: ImportSelection | null;
+    /** Null for the whole paste; with a selection, every other field is the cut's and this holds the whole paste's lists */
+    whole: ImportWhole | null;
 }
 
 export type ImportOutcome = { kind: "problem"; problem: ImportProblem } | ImportBuild;

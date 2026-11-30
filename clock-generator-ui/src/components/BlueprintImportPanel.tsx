@@ -9,11 +9,14 @@ import {
 import { entityLabel } from '../utils/entityLabel';
 import type { LaneEditor } from '../utils/layoutLanes';
 import type { UnitOutline } from '../utils/layoutRegions';
-import { questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
+import { pictureOf, questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
 import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemSelector } from './ItemSelector';
+import { PartPicker } from './PartPicker';
+import { partTintsOf } from '../utils/partTints';
+import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
 import { NumberField } from './NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
@@ -37,6 +40,8 @@ interface BlueprintImportPanelProps {
     itemNames: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
+    /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
+    onSelectUnits?: (units: readonly number[]) => void;
 }
 
 const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(entity => [entity.entity_number, entity]));
@@ -45,6 +50,7 @@ const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(enti
 type Selected = { kind: 'belt' | 'drill'; id: number };
 
 const kindOfSelection = (question: ImportQuestion): Selected['kind'] => question.kind === 'drill-ore' ? 'drill' : 'belt';
+const NO_ROWS: ReadonlyMap<string, ImportQuestion> = new Map();
 const QUESTION_ORDER: readonly ImportQuestion['kind'][] = ['drill-ore', 'lane-item', 'lane-export', 'lane-sharing'];
 /** The kinds of question that ask about one lane of a belt, and keep their row once answered */
 const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-item' || question.kind === 'lane-export';
@@ -55,16 +61,19 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false, onSelectUnits }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
     const notRead = notReadText(pasted.ignored, itemLabel);
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
-    const [seen, setSeen] = useState<ReadonlyMap<string, ImportQuestion>>(new Map());
+    // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
+    const selectionKey = pasted.selection?.units.join(',') ?? '';
+    const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
+    const seen = seenBy.get(selectionKey) ?? NO_ROWS;
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
-    if (shown !== seen) setSeen(shown);
+    if (shown !== seen) setSeenBy(new Map(seenBy).set(selectionKey, shown));
     const asked = new Set(pasted.questions.map(question => question.key));
     const rows = [...shown.values()].filter(question => asked.has(question.key) || (isLaneQuestion(question) && answers[question.key] !== undefined))
         .sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
@@ -84,18 +93,44 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const marked = (question: ImportQuestion) => selection !== null && selection.kind === kindOfSelection(question) && placeOf(question) === selection.id
         && (lane === null || !isLaneQuestion(question) || question.subject.lane === lane);
 
-    const feed = questionLayoutFeed(pasted);
-    // The engine names config ids; this question layout draws each belt line and drill by its own place.
-    const outline = unitOutline === null ? null : {
-        ...unitOutline,
-        of: new Map([...unitOutline.of].map(([key, unit]): [string, number] => {
-            if (!key.startsWith('drill:')) return [key, unit];
-            const id = Number(key.slice(6));
-            return [`drill:${pasted.layout.drills.find(drill => drill.drill === id)?.place ?? id}`, unit];
-        })),
-        ...(unitOutline.namedBelts && { namedBelts: new Set(pasted.layout.lines.filter(line => line.belt !== null && unitOutline.namedBelts!.has(line.belt)).map(line => line.place)) }),
+    // the picture is the whole paste at every selection, so the extent of the view stays still across picks
+    const picture = pictureOf(pasted);
+    const feed = questionLayoutFeed(picture);
+    // The engine names config ids; this question layout draws each belt line, drill and entity by its own number.
+    const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
+    const picking = onSelectUnits !== undefined && pasted.parts.length >= 2;
+    const partTints = picking ? partTintsOf(pasted) : null;
+    // the box: the units that hold a machine in it are taken whole; the count is of the machines of those units, not of what the box touched
+    const [preview, setPreview] = useState<readonly number[] | null>(null);
+    const [boxed, setBoxed] = useState<string | null>(null);
+    const unitsOfMachines = (ids: readonly number[]) => {
+        const numbers = new Set(ids.map(id => entityAtPicture(picture, 'machine', id)));
+        return pasted.units.filter(unit => unit.machines.some(number => numbers.has(number))).map(unit => unit.key).sort((a, b) => a - b);
     };
-    const lanes = questionLanes(pasted, shown, answers);
+    const box = picking ? {
+        onPreview: (ids: readonly number[] | null) => setPreview(ids === null ? null : unitsOfMachines(ids).length > 0 ? unitsOfMachines(ids) : null),
+        onCommit: (ids: readonly number[]) => {
+            const keys = unitsOfMachines(ids);
+            // a box that holds no machine keeps the selection
+            if (keys.length === 0) return;
+            setBoxed(keys.join(','));
+            const taken = pasted.selection?.units ?? [];
+            if (!(taken.length === keys.length && keys.every(key => taken.includes(key)))) onSelectUnits?.(keys);
+        },
+    } : undefined;
+    const countedUnits = preview ?? (boxed !== null && boxed === selectionKey ? pasted.selection?.units ?? null : null);
+    const takenUnits = preview ?? pasted.selection?.units ?? [];
+    const taken = picking && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
+        [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
+    // a click on a machine, inserter, chest or drill of a part picks that part; a part already picked is kept
+    const pickPartOf = (kind: string, id: number) => {
+        const number = entityAtPicture(picture, kind, id);
+        const unit = number === null ? undefined : pasted.units.find(candidate => [...candidate.machines, ...candidate.drills, ...candidate.chests, ...candidate.inserters].includes(number));
+        const part = unit === undefined ? undefined : pasted.parts.find(candidate => candidate.key === unit.part);
+        const taken = pasted.selection?.units ?? [];
+        if (part !== undefined && !(taken.length === part.units.length && part.units.every(key => taken.includes(key)))) onSelectUnits?.(part.units);
+    };
+    const lanes = questionLanes({ ...picture, questions: pasted.questions }, shown, answers);
     const laneEditor: LaneEditor = {
         belts: lanes.belts, itemNames, markedLane: selection?.kind === 'belt' ? lane : null,
         onEdit: (beltId, laneId, item) => { const target = lanes.keyOf(beltId, laneId); if (target !== null) onAnswer(target.key, item); },
@@ -112,9 +147,13 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout) && <LayoutView unitOutline={outline} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
-            selection={selection} onSelectionChange={next => { setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null); }}
+        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+            selection={selection} onSelectionChange={next => {
+                if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
+                setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
+            }}
             height={400} laneEditor={laneEditor} />}
+        {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} counted={countedUnits} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
@@ -162,6 +201,8 @@ export function BlueprintMachineValues({ pasted, machines, onOverride }: Bluepri
     // what each row reads of the paste, worked out once per paste
     const numberOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
     const speedOf = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
+    // a machine is labelled by its whole paste's id, the number the picture and the unit boxes use; a selection renumbers the cut's rows
+    const wholeIdOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, toWholeRow(pasted, entity.row)?.id ?? entity.row.id] as const] : [])), [pasted]);
     const checked = useMemo(() => new Set(pasted.notes.flatMap(note => note.please_check && note.code.startsWith('speeds') ? [note.entity_number] : [])), [pasted]);
     // the rows get one function for the dialog's life, which calls the latest one the dialog gave: a row draws again only when its own values change
     const latestOverride = useRef(onOverride);
@@ -172,7 +213,7 @@ export function BlueprintMachineValues({ pasted, machines, onOverride }: Bluepri
         {machines.map(machine => {
             const number = numberOf.get(`machines:${machine.id}`);
             return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} speed={machine.crafting_speed} productivity={machine.productivity}
-                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', machine.id)} check={number !== undefined && checked.has(number)}
+                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', wholeIdOf.get(machine.id) ?? machine.id)} check={number !== undefined && checked.has(number)}
                 number={number} onOverride={override} />;
         })}
     </Box>;

@@ -70,6 +70,8 @@ interface BlueprintSession {
     profileId: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
+    /** The unit keys the user asked for, as the engine last normalised them; none is the whole paste. The dialog shows `pasted.selection`, never this */
+    selection: readonly number[];
     /** The setpoint is the import's suggestion, which follows each answer, until the user types one */
     suggested: boolean;
     pasted: PastedBlueprint;
@@ -395,11 +397,12 @@ export function ConfigImportExport({
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
     const [profileStore] = useState(() => openProfileStore(pageStorage));
     const blueprintAskRef = useRef(0);
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'profileId' | 'setpoint'>) => {
+    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'profileId' | 'setpoint' | 'selection'>) => {
         const entry = profileStore.find(session.profileId) ?? profileStore.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
             research, answers: session.answers, setpoint: { ...(session.setpoint.item !== '' && { item: session.setpoint.item }), copies: session.setpoint.copies },
+            ...(session.selection.length > 0 && { selection: session.selection }),
         } });
     }, [profileStore]);
 
@@ -443,7 +446,7 @@ export function ConfigImportExport({
         profileStore.reload();
         const profileId = profileStore.startingId();
         const suggested = currentTarget.item === '';
-        const asked = { text, answers: {}, profileId, overrides: {}, suggested,
+        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested,
             setpoint: { item: currentTarget.item, items_per_second: currentTarget.items_per_second, copies: currentTarget.copies } };
         const ask = ++blueprintAskRef.current;
         let settled: Awaited<ReturnType<typeof settle>>;
@@ -466,13 +469,13 @@ export function ConfigImportExport({
     }, [settle, currentTarget, pendingOf, profileStore]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
-    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'overrides'>>) => {
+    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'overrides' | 'selection'>>) => {
         const current = pendingImport?.blueprint;
         if (!current) return;
         // a setpoint the user typed is theirs: it no longer follows the suggestion
         const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: false }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
-        const asks = change.answers !== undefined || change.profileId !== undefined
+        const asks = change.answers !== undefined || change.profileId !== undefined || change.selection !== undefined
             || (change.setpoint !== undefined && (change.setpoint.item !== current.setpoint.item || change.setpoint.copies !== current.setpoint.copies));
         setPendingImport(pendingOf(next));
         if (!asks) return;
@@ -491,7 +494,7 @@ export function ConfigImportExport({
         settle(next).then(({ session, answer }) => {
             if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
             setBlueprintAskOut(false);
-            setPendingImport(answer.kind === 'build' ? keepTyped({ ...session, pasted: answer, failed: false }) : failed);
+            setPendingImport(answer.kind === 'build' ? keepTyped({ ...session, selection: answer.selection?.units ?? [], pasted: answer, failed: false }) : failed);
         }, error => {
             if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
             console.error('Blueprint paste error:', error);
@@ -927,7 +930,8 @@ export function ConfigImportExport({
                         onProfileChange={id => { profileStore.select(id); changeBlueprint({ profileId: id }); }}
                         answers={pendingImport.blueprint.answers}
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
-                        itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline} />
+                        itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline}
+                        onSelectUnits={units => changeBlueprint({ selection: units })} />
                 )}
                 {pendingImport && !pendingImport.reduction && (
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
