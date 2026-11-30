@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { buildRegionsOf } from "./graph/build-regions";
+import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { regionsJoinedInsights } from "./insights";
 
 const notices = (config: Config) => regionsJoinedInsights(config, buildRegionsOf(config));
@@ -27,24 +27,20 @@ describe("the notice where repeated groups of machines are joined by a lane", ()
         utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
     });
 
-    it("names the one lane that the output inserters of both groups drop on, and the inserters by number", () => {
+    // the groups now share the lane out: the finder gives them an orbit, so the notice is not given
+    it("is not given where the output inserters of both groups drop onto one lane: the groups share it", () => {
         const one_lane = withOutputs(utility, { 11: 4, 18: 4, 19: 4 });
-        const [notice, ...more] = notices(one_lane);
-        expect(more).toEqual([]);
-        expect(notice.title).toBe("Lane 1 of belt 4 keeps the repeated groups of machines from sharing one clock");
-        expect(notice.what).toBe("The build has groups of machines that repeat, but inserters 1, 4, 11, 13, 18 and 19 of more than one group drop onto lane 1 of belt 4. "
-            + "So the generator plans the build as one group.");
+        expect(firstOrbitOf(buildRegionsOf(one_lane))?.shared_lanes).toEqual(["belt:4/lane:1"]);
+        expect(notices(one_lane)).toEqual([]);
     });
 
-    it("names both belts where each of two output belts has inserters of both groups, and a belt where its two lanes list the item", () => {
+    it("is not given where each of two output belts has inserters of both groups: the groups share both", () => {
         const two_belts = withOutputs(utility, { 1: 4, 11: 4, 4: 3, 13: 3, 18: 3, 19: 3 }, config => {
             const belt = config.belts.find(it => it.id === 4)!;
             belt.lanes = [belt.lanes[0], { ...belt.lanes[0] }];
         });
-        const [notice, ...more] = notices(two_belts);
-        expect(more).toEqual([]);
-        expect(notice.title).toBe("Lane 1 of belt 3 and belt 4 keep the repeated groups of machines from sharing one clock");
-        expect(notice.what).toContain("inserters 1, 4, 11, 13, 18 and 19 of more than one group drop onto lane 1 of belt 3 and belt 4");
+        expect(firstOrbitOf(buildRegionsOf(two_belts))?.shared_lanes).toEqual(["belt:3/lane:1", "belt:4/lane:1"]);
+        expect(notices(two_belts)).toEqual([]);
     });
 
     it("is not given where the finder finds the repeated groups", async () => {
@@ -52,11 +48,24 @@ describe("the notice where repeated groups of machines are joined by a lane", ()
         expect(notices(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY))).toEqual([]);
     });
 
-    it("is not given where the build converts to one unit with copies, and is given where it does not", async () => {
+    // the slow assemblers' build does not convert, and its groups now share the lane they drop on: the finder gives them an orbit
+    it("is not given where the build converts to one unit with copies, nor where its groups share the lane they drop on", async () => {
         const fixture = (name: string) => loadConfigFromFile(path.join(__dirname, "..", "config", "fixtures", name));
         expect(notices(await fixture("grenade-240-seven-units.json"))).toEqual([]);
-        const slow = notices(await fixture("grenade-240-seven-units-slow-assemblers.json"));
-        expect(slow.length).toBeGreaterThan(0);
-        expect(slow[0].what).toMatch(/inserters [\d, and]+ of more than one group drop onto (lane \d of )?belt \d/);
+        const slow = await fixture("grenade-240-seven-units-slow-assemblers.json");
+        expect(firstOrbitOf(buildRegionsOf(slow))?.shared_lanes).toBeDefined();
+        expect(notices(slow)).toEqual([]);
+    });
+
+    it("is still given where the groups that drop onto one lane cannot share one clock: a foundry too slow for its group's share", () => {
+        const slowed = withOutputs(utility, { 11: 4, 18: 4, 19: 4 }, config => {
+            config.machines.find(it => it.id === 7)!.crafting_speed = 80;
+        });
+        expect(buildRegionsOf(slowed).orbits).toBeNull();
+        const [notice, ...more] = notices(slowed);
+        expect(more).toEqual([]);
+        expect(notice.title).toBe("Lane 1 of belt 4 keeps the repeated groups of machines from sharing one clock");
+        expect(notice.what).toBe("The build has groups of machines that repeat, but inserters 1, 4, 11, 13, 18 and 19 of more than one group drop onto lane 1 of belt 4. "
+            + "So the generator plans the build as one group.");
     });
 });

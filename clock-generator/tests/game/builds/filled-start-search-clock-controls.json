@@ -556,11 +556,11 @@
   },
   "processing-unit-80-backed-up-from-every-start": {
    "recorded": {
-    "pr": 834,
-    "commit": "ef68712b",
-    "frozen_head": "ef68712b",
+    "pr": 934,
+    "commit": "d6d25688",
+    "frozen_head": "d6d25688",
     "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
-    "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2",
+    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
     "clock_basis": "capture"
    },
    "native": {
@@ -570,68 +570,68 @@
     "period": 24,
     "window": 3600,
     "expected": 4800,
-    "steady": 7204,
+    "steady": 7207,
     "baseline": {
      "ticks": 3600,
      "total": 4800,
      "expected": 4800,
-     "min": 4796,
-     "max": 4804,
+     "min": 4790,
+     "max": 4810,
      "held": false,
      "meets": true,
      "measured": {
       "ticks": 3600,
       "items": 4800,
       "expected": 4800,
-      "stock_start": 36,
-      "stock_end": 36,
+      "stock_start": 8,
+      "stock_end": 8,
       "net": 4800
      }
     },
     "disturbances": [
      {
       "kind": "cut plastic-bar",
-      "start": 10804,
-      "drop": 11071,
-      "release": 11071,
-      "recovered": 15175
+      "start": 10807,
+      "drop": 11078,
+      "release": 11078,
+      "recovered": 15103
      },
      {
       "kind": "block output and export",
-      "start": 15175,
-      "drop": 15212,
-      "release": 15212,
-      "recovered": 18847
+      "start": 15103,
+      "drop": 15145,
+      "release": 15145,
+      "recovered": 18799
      }
     ],
     "stock": {
-     "lowest": 4,
+     "lowest": 0,
      "end": 8,
      "holds": true
     },
     "result": "holds",
-    "ended": 18847
+    "ended": 18799
    },
    "generation": {
     "period": 24,
     "expected": 32,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "coordinated_sources_region",
      "holds": true,
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2"
+    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9"
    }
   },
   "processing-unit-80-from-every-start": {
    "recorded": {
-    "pr": 834,
-    "commit": "ef68712b",
-    "frozen_head": "ef68712b",
+    "pr": 934,
+    "commit": "d6d25688",
+    "frozen_head": "d6d25688",
     "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
-    "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2",
+    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
     "clock_basis": "capture"
    },
    "native": {
@@ -641,59 +641,59 @@
     "period": 24,
     "window": 3600,
     "expected": 4800,
-    "steady": 7204,
+    "steady": 7207,
     "baseline": {
      "ticks": 3600,
      "total": 4800,
      "expected": 4800,
-     "min": 4796,
-     "max": 4804,
+     "min": 4790,
+     "max": 4810,
      "held": false,
      "meets": true,
      "measured": {
       "ticks": 3600,
       "items": 4800,
       "expected": 4800,
-      "stock_start": 36,
-      "stock_end": 36,
+      "stock_start": 8,
+      "stock_end": 8,
       "net": 4800
      }
     },
     "disturbances": [
      {
       "kind": "cut plastic-bar",
-      "start": 10804,
-      "drop": 11071,
-      "release": 11071,
-      "recovered": 15175
+      "start": 10807,
+      "drop": 11078,
+      "release": 11078,
+      "recovered": 15103
      },
      {
       "kind": "block output and export",
-      "start": 15175,
-      "drop": 15212,
-      "release": 15212,
-      "recovered": 18847
+      "start": 15103,
+      "drop": 15145,
+      "release": 15145,
+      "recovered": 18799
      }
     ],
     "stock": {
-     "lowest": 4,
+     "lowest": 0,
      "end": 8,
      "holds": true
     },
     "result": "holds",
-    "ended": 18847
+    "ended": 18799
    },
    "generation": {
     "period": 24,
     "expected": 32,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "coordinated_sources_region",
      "holds": true,
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2"
+    "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9"
    }
   }
  }
