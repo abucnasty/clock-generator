@@ -172,13 +172,21 @@ export class JoinModel {
         this.order = this.movementOrder(splitters);
     }
 
-    /** Puts on the tick's stacks, moves every stack once, and returns the ids of the stacks put on, in the input's order */
+    /**
+     * Puts on the tick's stacks, moves every stack once, and returns the ids of the stacks put on, in the input's order.
+     * An end opens ("opening") only from a change made here, and every opening end is a loader again by the tick's end:
+     * so the lines are searched for one only in a tick that opened one. A tick with nothing to put on keeps no record of
+     * ids, and the empty list of changes stays as it is.
+     */
     tick(input: TickInput = {}): number[] {
+        let opened = false;
         for (const change of this.pending) {
             const line = this.line(change.line);
             line.end = change.end === "loader" && line.end === "shut" ? "opening" : change.end;
+            if (line.end === "opening") opened = true;
         }
-        this.pending = (input.end_changes ?? []).map(change => this.endChange(change));
+        const changes = input.end_changes ?? [];
+        if (changes.length > 0 || this.pending.length > 0) this.pending = changes.map(change => this.endChange(change));
         const put_ons = input.put_ons ?? [];
         for (const put_on of put_ons) {
             const line = this.line(put_on.line);
@@ -186,6 +194,11 @@ export class JoinModel {
             if (put_on.position < 0 || put_on.position >= line.length) {
                 throw new Error(`a put-on at ${put_on.position} is not on line ${put_on.line} of length ${line.length}`);
             }
+        }
+        if (put_ons.length === 0) {
+            for (const line of this.order) this.move(line);
+            if (opened) this.takeAtOpenings();
+            return [];
         }
         const ids = new Map<PutOn, number>();
         const put = (time: PutOn["time"]) => {
@@ -198,13 +211,18 @@ export class JoinModel {
         put("before-movement");
         for (const line of this.order) this.move(line);
         put("after-movement");
+        if (opened) this.takeAtOpenings();
+        return put_ons.map(put_on => ids.get(put_on)!);
+    }
+
+    /** At the end of a tick: an opening loader takes its stacks below LOADER_TAKE_POSITION and is a loader again */
+    private takeAtOpenings(): void {
         for (const line of this.lines.values()) {
             if (line.end === "opening") {
                 line.stacks = line.stacks.filter(stack => stack.position >= LOADER_TAKE_POSITION);
                 line.end = "loader";
             }
         }
-        return put_ons.map(put_on => ids.get(put_on)!);
     }
 
     /**
@@ -294,16 +312,29 @@ export class JoinModel {
         return order;
     }
 
+    /**
+     * Moves the stacks of one line, front first, in place: a stack that stays on the line gets its new position and goes
+     * to the next kept slot of the same list (never ahead of the stack being moved), and the list is cut to the kept
+     * stacks at the end. Nothing this calls reads or changes this line: a head lands on its receiving lane, goes onto a
+     * splitter's output or onto the line it feeds, and the stack ahead on the path is on the lines it feeds; a sender of a
+     * side load, a splitter's input and a line in a layout without loops are none of those. The stacks are this model's
+     * own (`stacks` and `positionsOn` give copies), so changing them in place is the same as making new ones.
+     */
     private move(line: Line): void {
-        const keep: Stack[] = [];
-        for (const stack of line.stacks) {
-            if (!keep.length && stack.position - STEP < 0 && (line.side || line.splitter_input)) {
+        const stacks = line.stacks;
+        const count = stacks.length;
+        if (count === 0) return;
+        let kept = 0;
+        for (let at = 0; at < count; at++) {
+            const stack = stacks[at];
+            if (kept === 0 && stack.position - STEP < 0 && (line.side || line.splitter_input)) {
                 // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
                 if (line.side ? this.land(line, stack) : this.handOver(line, stack)) continue;
-                keep.push({ id: stack.id, position: 0 });
+                stack.position = 0;
+                stacks[kept++] = stack;
                 continue;
             }
-            const ahead = keep.length ? keep[keep.length - 1].position : this.aheadOnPath(line);
+            const ahead = kept > 0 ? stacks[kept - 1].position : this.aheadOnPath(line);
             let position = stack.position - STEP;
             if (ahead !== null) position = Math.min(stack.position, Math.max(position, ahead + GAP));
             if (line.end === "loader" && position < LOADER_TAKE_POSITION) continue;
@@ -314,9 +345,10 @@ export class JoinModel {
                 }
                 position = 0;
             }
-            keep.push({ id: stack.id, position });
+            stack.position = position;
+            stacks[kept++] = stack;
         }
-        line.stacks = keep;
+        stacks.length = kept;
     }
 
     /** The last stack on the lines that `line` feeds in-line (moved already in this tick), in `line`'s positions */

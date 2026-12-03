@@ -3,7 +3,7 @@ import { Config } from "../config";
 import type { ItemName } from "../data";
 import { copySpacingOf, outputBeltGeometry } from "../config/output-belt";
 import { BeltSpeed } from "../entities/belt";
-import { EndChange, JoinModel, PutOn } from "../entities/belt/join/join-model";
+import { EndChange, JoinModel, PutOn, TickInput } from "../entities/belt/join/join-model";
 import { GAP, STEP } from "../entities/belt/join/join-rules";
 import { OutputBeltJoin, outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
 import { EntityId } from "../entities";
@@ -33,6 +33,9 @@ import type { SimulationContext } from "./sequence/simulation-context";
  * stacks as they stand after the movement of tick t; its stack is then given to the model as put on before the movement
  * of tick t + 1, which places it the same: it stands where it was put in tick t and moves in tick t + 1.
  */
+
+/** The input of a tick with nothing put down and no cut (the model reads it only) */
+const NO_INPUT: TickInput = Object.freeze({ put_ons: Object.freeze([]) as unknown as PutOn[], end_changes: Object.freeze([]) as unknown as EndChange[] });
 
 /** One hand of a copy's output inserter: the tick of its first try to put a stack down, of its last stack, and its stacks */
 export interface OutputHand {
@@ -67,14 +70,21 @@ export class OutputBeltRun {
         return [...this.join.drops.keys()].sort((a, b) => a - b);
     }
 
-    /** Makes the movement of every tick up to `tick` */
+    /**
+     * Makes the movement of every tick up to `tick`. A tick with no stack put down and no cut gives the model no input
+     * to copy: the model keeps neither list, so the empty ones stay.
+     */
     private advanceTo(tick: number): void {
         assert(tick >= this.done, "The output belt cannot move backwards in time");
         while (this.done < tick) {
-            const put_ons: PutOn[] = this.put.map(it => ({ ...it, time: "before-movement" }));
-            this.model.tick({ put_ons, end_changes: this.ends });
-            this.put = [];
-            this.ends = [];
+            if (this.put.length === 0 && this.ends.length === 0) {
+                this.model.tick(NO_INPUT);
+            } else {
+                const put_ons: PutOn[] = this.put.map(it => ({ ...it, time: "before-movement" }));
+                this.model.tick({ put_ons, end_changes: this.ends });
+                this.put = [];
+                this.ends = [];
+            }
             this.done++;
         }
     }
@@ -107,9 +117,11 @@ export class OutputBeltRun {
         return true;
     }
 
-    /** Records a hand of an output inserter of the copy once its last stack is down */
+    /** Records a hand of an output inserter of the copy once its last stack is down (added to the copy's list in place) */
     public handDone(copy: number, hand: OutputHand): void {
-        this.hands.set(copy, [...this.hands.get(copy) ?? [], hand]);
+        const hands = this.hands.get(copy);
+        if (hands === undefined) this.hands.set(copy, [hand]);
+        else hands.push(hand);
     }
 
     /**
