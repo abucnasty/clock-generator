@@ -148,6 +148,13 @@ export class SharedLane {
     private readonly infinite_end: Ratio | null;
     /** The stacks from the head (furthest downstream) to the tail */
     private stacks: LaneStack[] = [];
+    /**
+     * The settled head: stacks 0 to `settled - 1` each stand at or past the limit `move` gives it (the end for the head, a
+     * spacing behind the stack ahead for the others), so `move` leaves them where they are as long as no stack ahead of
+     * them changes. `move` walks from here; a take, a splice or a shift ahead of it lowers it. It is a cache of what `move`
+     * would find, never part of the state: `key` does not read it.
+     */
+    private settled = 0;
     private supply_bank = 0;
     private infinite_end_bank = 0;
     private tick = 0;
@@ -223,6 +230,8 @@ export class SharedLane {
     /** One tick of a lane in lines (`SharedLaneLines`): the lines on the list move, then the entry puts its stacks on */
     private stepLines(): void {
         const stacks = this.stacks;
+        // the lines move their stacks here, not through `move`: its settled head is not kept for them
+        this.settled = 0;
         // what the takes of the tick before put on the list, downstream first, then the entry's stacks
         for (const x of this.taken_at.sort((a, b) => b - a)) {
             const line = this.lineOf(x);
@@ -337,6 +346,8 @@ export class SharedLane {
                 this.infinite_end_bank -= stacks[0].count * unit;
                 this.drained += stacks[0].count;
                 stacks.shift();
+                // every stack has a new one ahead of it, the new head the end
+                this.settled = 0;
             }
         }
         this.move();
@@ -368,13 +379,18 @@ export class SharedLane {
     private move(): boolean {
         const stacks = this.stacks, speed = this.speed;
         let moved = false;
-        for (let index = 0; index < stacks.length; index++) {
+        // the settled head stands (see `settled`): the walk starts behind it, and the head grows while the stacks walked
+        // end at their limit, each having seen the one ahead of it where this tick left it, as the whole walk does
+        let settled = this.settled;
+        for (let index = settled; index < stacks.length; index++) {
             const stack = stacks[index];
             const limit = index === 0 ? this.end : stacks[index - 1].x - STACK_SPACING;
             const x = Math.max(stack.x, Math.min(stack.x + speed, limit));
             if (x !== stack.x) moved = true;
             stack.x = x;
+            if (index === settled && x >= limit) settled++;
         }
+        this.settled = settled;
         return moved;
     }
 
@@ -398,6 +414,8 @@ export class SharedLane {
             while (index > 0 && stacks[index - 1].x < landing) index--;
             const count = Math.min(this.stack_size, feeder.hand);
             stacks.splice(index, 0, { x: landing, count });
+            // the new stack and every one behind it have a new stack ahead of them
+            if (index < this.settled) this.settled = index;
             if (this.cuts !== null) this.put_on_at.push(landing);
             this.supplied += count;
             fed = true;
@@ -434,7 +452,11 @@ export class SharedLane {
         // in lines, a take puts its line on the list (a take of part of a stack too: not established for a part)
         if (this.cuts !== null && taken > 0) this.taken_at.push(stack.x);
         stack.count -= taken;
-        if (stack.count === 0) this.stacks.splice(index, 1);
+        if (stack.count === 0) {
+            this.stacks.splice(index, 1);
+            // the stacks behind the taken one have a new stack ahead of them
+            if (index < this.settled) this.settled = index;
+        }
         return taken;
     }
 
