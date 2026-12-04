@@ -1,10 +1,12 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import radius from './core/pickup-radius.json?raw';
+import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { describe, expect, it } from 'vitest';
-import { coreModule as module } from '../test/coreWasm';
+import { coreMissing, coreModule } from '../test/coreWasm';
 import { coreOf, openCoreJob } from './coreSession';
 
-describe('the Rust core as WebAssembly, loaded without Node', () => {
+const module = coreModule as WebAssembly.Module;
+
+describe.skipIf(coreMissing !== undefined)(`the Rust core as WebAssembly, loaded without Node${coreMissing ? ` (skipped: ${coreMissing})` : ''}`, () => {
     it('opens a job on the game data and the pickup radius table, and refuses a request it cannot read, as an answer', () => {
         const session = coreOf(module);
         const opened = JSON.parse(session.openJobText(factorioData, radius));

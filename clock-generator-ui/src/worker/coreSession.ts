@@ -1,7 +1,8 @@
 /**
  * The Rust core's session as WebAssembly: the loader of core/engine_wasm_session.wasm, the core's job session built for
- * WebAssembly in release and stripped (no path of the building machine in it; the Rust source is not in this repository).
- * The module imports nothing and runs without Node. core/pickup-radius.json is the pickup radius table it opens a job with.
+ * WebAssembly in release and stripped (no path of the building machine in it) from clock-generator-core/crates/wasm-session
+ * by `npm run build:core`. The module imports nothing and runs without Node. core/pickup-radius.json is the pickup radius
+ * table it opens a job with (copied from clock-generator-core/data by the same build).
  *
  * Text goes in as UTF-8 written into a buffer the module hands out (`input_alloc`), and comes out as the bytes at
  * `out_ptr()`, decoded, then freed (`out_free`). Views of the memory are taken after every call (a call that grows the

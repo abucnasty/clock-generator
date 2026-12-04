@@ -1,15 +1,16 @@
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
-import radius from './core/pickup-radius.json?raw';
+import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
-import { coreModule as module } from '../test/coreWasm';
+import { coreMissing, coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import type { CoreTaskCounts } from './coreTally';
 import type { CoreAssets } from './types';
 
+const module = coreModule as WebAssembly.Module;
 const core: CoreAssets = { module, radius };
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -32,7 +33,7 @@ function formsOf(requests: string[]): Record<string, number> {
 // the examples as the page sends them: read into the form, and the build made from the form
 const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));
 
-describe('the Rust core in a generation worker (?core=on)', () => {
+describe.skipIf(coreMissing !== undefined)(`the Rust core in a generation worker (?core=on)${coreMissing ? ` (skipped: ${coreMissing})` : ''}`, () => {
     const utility = example(utilitySample);
 
     it('utility science 120: the same results as TypeScript alone, with runs the core answered, and its job opened again after the generation ends', async () => {

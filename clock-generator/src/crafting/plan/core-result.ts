@@ -136,15 +136,15 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
         for (const belt of belts) {
             const id = `belt:${String(belt.id)}`;
             if (belt.strategy != null && !(parts.exports && (belt.strategy === "normal" || belt.strategy === "export"))) {
-                return `${id}: a belt strategy (refused by the core: config.rs belt_of)`;
+                return `${id}: a belt strategy (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
             }
             for (const lane of belt.lanes ?? []) {
-                if (lane.supply_rate != null) return `${id}: a lane's supply_rate (refused by the core: config.rs belt_of)`;
+                if (lane.supply_rate != null) return `${id}: a lane's supply_rate (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
                 if (lane.sharing != null && !(parts.sharing && (lane.sharing === "shared" || lane.sharing === "per_copy"))) {
-                    return `${id}: a lane's sharing (refused by the core: config.rs belt_of)`;
+                    return `${id}: a lane's sharing (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
                 }
                 if (lane.consumption_per_second != null) {
-                    if (!(parts.exports && isNumber(lane.consumption_per_second))) return `${id}: a lane's consumption_per_second (refused by the core: config.rs belt_of)`;
+                    if (!(parts.exports && isNumber(lane.consumption_per_second))) return `${id}: a lane's consumption_per_second (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
                     export_lane = true;
                 }
                 if (lane.supply_tiles !== undefined) return `${id}: a lane's supply_tiles (refused by the core: no such member)`;
@@ -154,7 +154,7 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     const chests = (config as { chests?: readonly { id?: unknown; type?: unknown; recipe_quality?: unknown }[] }).chests;
     for (const chest of Array.isArray(chests) ? chests : []) {
         if (!["car", "tank", "cargo-wagon", "buffer-chest", "infinity-chest"].includes(String(chest.type))) {
-            return `chest:${String(chest.id)}: a chest of type ${String(chest.type)} (refused by the core: config.rs chest_of)`;
+            return `chest:${String(chest.id)}: a chest of type ${String(chest.type)} (refused by the core: clock-generator-core/crates/core/src/config.rs chest_of)`;
         }
         // a rocket silo's recipe quality (LITHIUM_PLATE_80_SILO_CHEST): a member the core's chest has not
         if (chest.recipe_quality !== undefined) return `chest:${String(chest.id)}: a chest's recipe_quality (refused by the core: no such member)`;
@@ -165,19 +165,19 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
         const inserters = (config as { inserters?: readonly { id?: unknown; overrides?: { enable_control?: { mode?: unknown } } }[] }).inserters;
         for (const [index, inserter] of (Array.isArray(inserters) ? inserters : []).entries()) {
             const mode = inserter.overrides?.enable_control?.mode;
-            if (mode === undefined || mode === null || mode === "AUTO") return `inserter:${String(inserter.id ?? index + 1)}: a planning control in a run (refused by the core: config.rs control_of)`;
+            if (mode === undefined || mode === null || mode === "AUTO") return `inserter:${String(inserter.id ?? index + 1)}: a planning control in a run (refused by the core: clock-generator-core/crates/core/src/config.rs control_of)`;
         }
     }
     const output_belt = (config as { output_belt?: unknown }).output_belt;
     if (output_belt != null) {
         if (!parts.output_belt) return "an output belt (CORE_ADAPTER_OUTPUT_BELT off)";
-        if (run.copies === true) return "a run of the copies with an output belt (refused by the core: run.rs, installOutputBelt not ported)";
-        if (run.options?.output_belt === true && run.options.disturbance_trial !== undefined) return "a loss trial with the output belt (refused by the core: run.rs, shutInfiniteEnd not ported)";
+        if (run.copies === true) return "a run of the copies with an output belt (refused by the core: clock-generator-core/crates/core/src/run.rs, installOutputBelt not ported)";
+        if (run.options?.output_belt === true && run.options.disturbance_trial !== undefined) return "a loss trial with the output belt (refused by the core: clock-generator-core/crates/core/src/run.rs, shutInfiniteEnd not ported)";
     }
-    if (export_lane && run.copies === true) return "a run of the copies with an export lane (refused by the core: run.rs)";
+    if (export_lane && run.copies === true) return "a run of the copies with an export lane (refused by the core: clock-generator-core/crates/core/src/run.rs)";
     // the stock asked (`membersAsked`: machine_stock) in the detail no core run records (the detail full, or none given)
     const detail = run.options?.stock_detail;
-    if (run.options?.machine_stock === true && (detail === undefined || detail === "full")) return "stock: the stock detail full (refused by the core: run.rs, no run records it)";
+    if (run.options?.machine_stock === true && (detail === undefined || detail === "full")) return "stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)";
     return undefined;
 }
 
@@ -189,13 +189,13 @@ export function unprovenFallbackOf(config: Config): string | undefined {
     const belt = (config as { output_belt?: Record<string, unknown> | null }).output_belt;
     if (belt == null || typeof belt !== "object") return undefined;
     for (const key of ["side_belt", "side_belts", "splitter", "stretch_groups"]) {
-        if (belt[key] != null) return `output belt ${key} (not proven on the core: the engine's probe)`;
+        if (belt[key] != null) return `output belt ${key} (not proven on the core: no run compared it with TypeScript)`;
     }
     const stretches = Array.isArray(belt.stretches) ? belt.stretches as { points?: Record<string, unknown>[] }[] : [];
     for (const stretch of stretches) {
         for (const point of stretch.points ?? []) {
-            if (point.side_load != null) return "output belt side load (not proven on the core: the engine's probe)";
-            if (point.splitter_input != null || point.splitter_output != null) return "output belt splitter (not proven on the core: the engine's probe)";
+            if (point.side_load != null) return "output belt side load (not proven on the core: no run compared it with TypeScript)";
+            if (point.splitter_input != null || point.splitter_output != null) return "output belt splitter (not proven on the core: no run compared it with TypeScript)";
         }
     }
     return undefined;

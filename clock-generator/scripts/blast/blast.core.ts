@@ -4,8 +4,9 @@
 //
 //   CORE_ADAPTER=shadow|core      shadow: TypeScript makes every run, the core's is compared (with the second shadow);
 //                                 core: the core makes the runs it can answer, TypeScript the rest (run-backend.ts)
-//   CORE_ADAPTER_ADDON=<file>     the Rust core built as a Node add-on, copied to a .node file
-//   CORE_ADAPTER_RADIUS=<file>    the pickup radius table the core takes (as clock-generator-ui/src/worker/core/pickup-radius.json)
+//   CORE_ADAPTER_ADDON=<file>     the Rust core built as a Node add-on (default: clock-generator-core/target/engine-node.node,
+//                                 which `npm run build:core-addon` builds from the workspace)
+//   CORE_ADAPTER_RADIUS=<file>    the pickup radius table the core takes (default: clock-generator-core/data/pickup-radius.json)
 //   CORE_ADAPTER_LOG=<folder>     per job: <job>.jsonl (every difference, refusal and live member; in core mode a line a run)
 //                                 and <job>.counts.json
 //   CORE_ADAPTER_NEGATIVE=final-history   the negative control: every answer's first transfer of its final history ends a
@@ -53,6 +54,9 @@ export function loadCore(file: string): CoreBinding {
 }
 
 export const DATA_FILE = path.resolve(__dirname, '../../resources/data-filtered.json');
+const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
+const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
+const RADIUS_FILE = path.join(CORE_WORKSPACE, 'data/pickup-radius.json');
 
 /** A job of the core: its handle, bound as the backend calls it */
 export function openCoreJob(binding: CoreBinding, radius: string, data: string = DATA_FILE): { handle: number; call: CoreCall; close(): void } {
@@ -76,8 +80,9 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
     const mode = env.CORE_ADAPTER;
     if (!mode) return undefined;
     if (mode !== 'shadow' && mode !== 'core') throw new Error(`CORE_ADAPTER=${mode}: shadow or core`);
-    const addon = env.CORE_ADAPTER_ADDON, radius = env.CORE_ADAPTER_RADIUS, dir = env.CORE_ADAPTER_LOG;
-    if (!addon || !radius || !dir) throw new Error(`CORE_ADAPTER=${mode} needs CORE_ADAPTER_ADDON, CORE_ADAPTER_RADIUS and CORE_ADAPTER_LOG`);
+    const addon = env.CORE_ADAPTER_ADDON ?? ADDON_FILE, radius = env.CORE_ADAPTER_RADIUS ?? RADIUS_FILE, dir = env.CORE_ADAPTER_LOG;
+    if (!dir) throw new Error(`CORE_ADAPTER=${mode} needs CORE_ADAPTER_LOG`);
+    if (!fs.existsSync(addon)) throw new Error(`CORE_ADAPTER=${mode}: no add-on at ${addon}: build it with \`npm run build:core-addon\` or set CORE_ADAPTER_ADDON`);
     const negative = env.CORE_ADAPTER_NEGATIVE;
     if (negative !== undefined && negative !== 'final-history') throw new Error(`CORE_ADAPTER_NEGATIVE=${negative}: only final-history`);
     fs.mkdirSync(dir, { recursive: true });

@@ -23,6 +23,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:core-addon": "node ../clock-generator-core/scripts/build.mjs addon",
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
     "calls": "tsc && node dist/rule-calls.js",

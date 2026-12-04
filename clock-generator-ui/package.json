@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:deps && tsc -b && vite build",
+    "build": "npm run build:deps && npm run build:core && tsc -b && vite build",
     "build:deps": "cd ../clock-generator && npm ci && npm run build",
+    "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "check:icons": "node scripts/check-icons.mjs",
