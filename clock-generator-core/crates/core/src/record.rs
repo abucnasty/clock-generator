@@ -145,8 +145,8 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
             out.push(line);
             out.push(position);
         }
-        // no end change is ever pending here (output_belt.rs)
-        out.extend_from_slice(&[0.0, 0.0]);
+        // the run's cuts and the model's pending end changes (`run.ends.length`, `model.pending.length`)
+        out.extend_from_slice(&[o.ends.cuts.len() as f64, o.ends.pending.len() as f64]);
         for l in &o.lines {
             assert!(l.stacks.len() <= l.cap, "a join line of {} stacks beyond its {} slots", l.stacks.len(), l.cap);
             out.push(l.end.code());

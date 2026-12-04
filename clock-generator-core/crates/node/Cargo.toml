@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 engine = { path = "../core" }
+engine-batch = { path = "../batch" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 napi = { version = "=3.16.3", default-features = false, features = ["napi4"] }
 napi-derive = "=3.7.2"

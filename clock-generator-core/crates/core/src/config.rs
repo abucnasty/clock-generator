@@ -55,6 +55,9 @@ pub struct LaneConfig {
     /// Where the copies' shared lane is cut into lines (read by `copies::install_shared_lanes` only, as by
     /// `installSharedLanes`; the World's build does not read it)
     pub underground_entrances: Option<Vec<f64>>,
+    /// The belt before copy 1's pickup (schema.ts 624): read only above the run (`sharedLaneLayoutOf`, a copies run's row
+    /// entry, which comes in its request); nothing on the run's path reads it
+    pub supply_tiles: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -744,6 +747,9 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
         }
         if l.consumption_per_second.as_ref().is_some_and(|c| c.as_f64().is_none()) {
             return Err(format!("{id}: a lane's consumption_per_second that is no number"));
+        }
+        if l.supply_tiles.is_some_and(|t| !(t.is_finite() && t > 0.0)) {
+            return Err(format!("{id}: a lane's supply_tiles that is no positive number"));
         }
     }
     // consumes (lane-facts.ts): an export lane that states no end has an infinite end, whatever its role or the switch

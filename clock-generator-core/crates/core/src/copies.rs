@@ -8,7 +8,7 @@ use crate::belts::{SharedCaps, Stock};
 use crate::config::{Config, Labels};
 use crate::fraction::Fraction;
 use crate::numbers::js_round;
-use crate::shared_lane::{Ratio, SharedLane, SharedLaneArgs};
+use crate::shared_lane::{FeederArgs, Ratio, SharedLane, SharedLaneArgs};
 use crate::world::{Pickup, World};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -165,12 +165,23 @@ pub struct LaneRow {
     pub copies: u64,
     pub length_tiles: f64,
     pub takers: Vec<RowTaker>,
-    /// The feeders of the lane (`SharedLaneFeeder`): refused by name where there are any
-    pub feeders: Option<Vec<Value>>,
+    /// The feeders of the lane (`SharedLaneFeeder`, `laneFeedersOf`): the shared lane's entry
+    pub feeders: Option<Vec<RowFeeder>>,
     // labels installSharedLanes does not read
     pub flow: Option<Value>,
     pub step_tiles: Option<f64>,
     pub step_stated: Option<bool>,
+}
+
+/// A feeder of a row (`SharedLaneFeeder`, shared-lane-model.ts 103-106): an outside supply inserter dropping on the lane,
+/// its spot in tiles downstream of the most upstream one (the lane's entry)
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct RowFeeder {
+    pub spot_tiles: f64,
+    pub hand_items: f64,
+    pub rotation_ticks: f64,
+    pub pickup_ticks: f64,
 }
 
 /// The rows of a layout (`SharedLaneLayout.rows`)
@@ -188,10 +199,49 @@ pub struct Copies {
 impl Copies {
     /// From the run's config value and a copies record's layout (`{rows, copies: {later}}`)
     pub fn of(config: &Value, layout: &Value) -> Res<Copies> {
+        // `runOnSharedLanes` runs on `withoutOutsideSupply(config)`: not ported, refused where it would drop an inserter
+        // (`outside_supply_of` below names the inserters it would drop)
+        let supply = outside_supply_of(config);
+        if !supply.is_empty() {
+            let numbers: Vec<String> = supply.iter().map(|k| (k + 1).to_string()).collect();
+            return Err(format!("a copies record's config with outside supply (withoutOutsideSupply, not ported): inserters at places {}", numbers.join(", ")));
+        }
         let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
         let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
         Ok(Copies { all, rows: rows_of(layout)? })
     }
+}
+
+/// `outsideSupplyOf(config).inserters` (config/outside-supply.ts 24-45) on a config value: the places in `inserters` of
+/// each inserter from a chest nothing drops into (no inserter, no machine that places its results, no drill) onto a belt;
+/// from a buffer chest only where every inserter that takes from it fills a belt so
+pub fn outside_supply_of(config: &Value) -> Vec<usize> {
+    let list = |v: Option<&Value>| v.and_then(Value::as_array).cloned().unwrap_or_default();
+    let inserters = list(config.get("inserters"));
+    let chests = list(config.get("chests"));
+    let is_chest = |end: &Value| end.get("type").and_then(Value::as_str) == Some("chest");
+    // ids compared as numbers (a JavaScript Set of numbers)
+    let id = |v: &Value| v["id"].as_f64();
+    let mut filled: Vec<Option<f64>> = Vec::new();
+    for a in &inserters {
+        if is_chest(&a["sink"]) {
+            filled.push(id(&a["sink"]));
+        }
+    }
+    for m in list(config.get("machines")) {
+        if let Some(t) = m.get("result_target").filter(|t| is_chest(t)) {
+            filled.push(id(t));
+        }
+    }
+    for d in list(config.get("drills").and_then(|d| d.get("configs"))) {
+        if is_chest(&d["target"]) {
+            filled.push(id(&d["target"]));
+        }
+    }
+    let fills_belt = |a: &Value| is_chest(&a["source"]) && a["sink"].get("type").and_then(Value::as_str) == Some("belt") && !filled.contains(&id(&a["source"]));
+    let apart = |chest: Option<f64>| !filled.contains(&chest) && inserters.iter().all(|a| !is_chest(&a["source"]) || id(&a["source"]) != chest || fills_belt(a));
+    let buffer = |chest: Option<f64>| chests.iter().any(|c| id(c) == chest && c.get("type").and_then(Value::as_str) == Some("buffer-chest"));
+    inserters.iter().enumerate().filter(|(_, a)| fills_belt(a) && (!buffer(id(&a["source"])) || apart(id(&a["source"])))).map(|(k, _)| k).collect()
 }
 
 /// The lanes a trial of the copies holds (`runOnSharedLanes`' `copies.lanes`, shared-lane-model.ts 458-459): per row in
@@ -243,10 +293,82 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
     // each taker's reaches by the run's inserter, in the order the rows first name it: (inserter id, [(lane 1 or 2, shared lane, edge, length)])
     let mut reaches: Vec<(String, Vec<(u8, usize, f64, f64)>)> = Vec::new();
     for row in rows {
+        let args = lane_args(config, row)?;
+        let feeder_count = args.feeders.len();
+        let lane = SharedLane::new(args);
+        let index = world.belts.shared_lanes.len();
+        for taker in &row.takers {
+            let n: u64 = taker.inserter_id.strip_prefix("inserter:").and_then(|n| n.parse().ok()).ok_or(format!("a taker {}", taker.inserter_id))?;
+            let id = format!("inserter:{}", taker.copy * COPY_NUMBER_STRIDE + n);
+            // reachOf
+            let edge = js_round(taker.edge_tiles * 256.0);
+            let length = js_round(taker.length_tiles * 256.0);
+            if !(edge - length >= 0.0 && edge <= lane.end) {
+                return Err(format!("A reach of {}-{} tiles is not on a lane of {} tiles", taker.edge_tiles - taker.length_tiles, taker.edge_tiles, lane.end / 256.0));
+            }
+            match reaches.iter_mut().find(|(i, _)| *i == id) {
+                Some((_, of)) => match of.iter_mut().find(|r| r.0 == row.lane) {
+                    Some(r) => *r = (row.lane, index, edge, length),
+                    None => of.push((row.lane, index, edge, length)),
+                },
+                None => reaches.push((id, vec![(row.lane, index, edge, length)])),
+            }
+        }
+        // the exporter's slots: a stack every 64 units and two more, one more a feeder; a lane in lines its lists (the
+        // reaches on it are counted below, once every taker's reach is in)
+        let lines = lane.cuts.as_ref().map_or(0, |c| c.len() + 1);
+        world.belts.shared_caps.push(SharedCaps {
+            stacks: (lane.end / 64.0).ceil() as usize + 2 + feeder_count,
+            active: lines,
+            taken_at: 0,
+            put_on_at: if lines > 0 { feeder_count + 1 } else { 0 },
+        });
+        world.belts.shared_lanes.push(lane);
+    }
+    for (id, of) in &reaches {
+        let k = labels.inserters.iter().position(|(i, _)| i == id).ok_or(format!("No inserter {id} in the simulation"))?;
+        let Pickup::Belt { stocks, .. } = &world.inserters[k].pickup else {
+            return Err(format!("{id} does not take from a belt"));
+        };
+        for (lane_index, &s) in stocks.clone().iter().enumerate() {
+            if let Some(&(_, shared, edge, length)) = of.iter().find(|r| r.0 as usize == lane_index + 1) {
+                world.belts.stocks[s] = Stock::Reach { lane: shared, edge, length, last_take_tick: f64::NEG_INFINITY };
+                world.belts.stock_caps[s] = 0;
+            }
+        }
+    }
+    // as the build description has it: a lane in lines has a taken_at slot for each reach on it
+    for (k, caps) in world.belts.shared_caps.iter_mut().enumerate() {
+        if world.belts.shared_lanes[k].cuts.is_some() {
+            caps.taken_at = world.belts.stocks.iter().filter(|s| matches!(s, Stock::Reach { lane, .. } if *lane == k)).count();
+        }
+    }
+    Ok(())
+}
+
+/// The fed lanes of a run of the copies made once before the run: a lane its feeders do
+/// not fill is refused with the TypeScript's text (`The feeders never filled the lane`, state/shared-lane.ts 296)
+pub fn feeders_fill(config: &Config, rows: &[LaneRow]) -> Res<()> {
+    for row in rows.iter().filter(|r| r.feeders.as_ref().is_some_and(|f| !f.is_empty())) {
+        SharedLane::try_new(lane_args(config, row)?)?;
+    }
+    Ok(())
+}
+
+/// A row's `SharedLane` arguments (`installSharedLanes` 389-400) on the config with its copies
+fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
+    {
         let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
         let lane_config = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
-        if row.feeders.as_ref().is_some_and(|f| !f.is_empty()) {
-            return Err(format!("belt {} lane {}: a shared lane fed by feeders (not ported)", row.belt_id, row.lane));
+        // installSharedLanes 398: the row's feeders, where it has them, as the lane's entry
+        let feeders: Vec<FeederArgs> = row
+            .feeders
+            .iter()
+            .flatten()
+            .map(|f| FeederArgs { spot_tiles: f.spot_tiles, hand_items: f.hand_items, rotation_ticks: f.rotation_ticks, pickup_ticks: f.pickup_ticks })
+            .collect();
+        if !feeders.iter().all(|f| f.hand_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0) {
+            return Err(format!("belt {} lane {}: A feeder carries a hand and turns forwards", row.belt_id, row.lane));
         }
         // laneFactsOf: a stated end as it is; the end a lane's role gives is not ported
         let infinite = match lane_config.lane_end.as_ref().map(|e| e.kind.as_str()) {
@@ -271,53 +393,11 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
             supply: lane_capacity(belt_speed, capacity_stack)?,
             infinite_end: if infinite { Some(lane_capacity(belt_speed, stack_size)?) } else { None },
             length_tiles: row.length_tiles,
-            feeders: Vec::new(),
+            feeders,
             cuts_tiles,
         };
-        let lane = SharedLane::new(args);
-        let index = world.belts.shared_lanes.len();
-        for taker in &row.takers {
-            let n: u64 = taker.inserter_id.strip_prefix("inserter:").and_then(|n| n.parse().ok()).ok_or(format!("a taker {}", taker.inserter_id))?;
-            let id = format!("inserter:{}", taker.copy * COPY_NUMBER_STRIDE + n);
-            // reachOf
-            let edge = js_round(taker.edge_tiles * 256.0);
-            let length = js_round(taker.length_tiles * 256.0);
-            if !(edge - length >= 0.0 && edge <= lane.end) {
-                return Err(format!("A reach of {}-{} tiles is not on a lane of {} tiles", taker.edge_tiles - taker.length_tiles, taker.edge_tiles, lane.end / 256.0));
-            }
-            match reaches.iter_mut().find(|(i, _)| *i == id) {
-                Some((_, of)) => match of.iter_mut().find(|r| r.0 == row.lane) {
-                    Some(r) => *r = (row.lane, index, edge, length),
-                    None => of.push((row.lane, index, edge, length)),
-                },
-                None => reaches.push((id, vec![(row.lane, index, edge, length)])),
-            }
-        }
-        // the exporter's slots: a stack every 64 units and two more, one more a feeder; a lane in lines its lists (the
-        // reaches on it are counted below, once every taker's reach is in)
-        let lines = lane.cuts.as_ref().map_or(0, |c| c.len() + 1);
-        world.belts.shared_caps.push(SharedCaps { stacks: (lane.end / 64.0).ceil() as usize + 2, active: lines, taken_at: 0, put_on_at: if lines > 0 { 1 } else { 0 } });
-        world.belts.shared_lanes.push(lane);
+        Ok(args)
     }
-    for (id, of) in &reaches {
-        let k = labels.inserters.iter().position(|(i, _)| i == id).ok_or(format!("No inserter {id} in the simulation"))?;
-        let Pickup::Belt { stocks, .. } = &world.inserters[k].pickup else {
-            return Err(format!("{id} does not take from a belt"));
-        };
-        for (lane_index, &s) in stocks.clone().iter().enumerate() {
-            if let Some(&(_, shared, edge, length)) = of.iter().find(|r| r.0 as usize == lane_index + 1) {
-                world.belts.stocks[s] = Stock::Reach { lane: shared, edge, length, last_take_tick: f64::NEG_INFINITY };
-                world.belts.stock_caps[s] = 0;
-            }
-        }
-    }
-    // as the build description has it: a lane in lines has a taken_at slot for each reach on it
-    for (k, caps) in world.belts.shared_caps.iter_mut().enumerate() {
-        if world.belts.shared_lanes[k].cuts.is_some() {
-            caps.taken_at = world.belts.stocks.iter().filter(|s| matches!(s, Stock::Reach { lane, .. } if *lane == k)).count();
-        }
-    }
-    Ok(())
 }
 
 /// `lineEndsOf` (shared-lane-model.ts 359-370): where a row's lane is cut into lines, in tiles from its entry, from the
@@ -387,5 +467,36 @@ mod tests {
         assert_eq!(later_of(&json!({"later": [{"~set": ["machine:1", "inserter:7"]}]})).unwrap(), vec![Holds::Part(vec!["machine:1".into(), "inserter:7".into()])]);
         assert!(later_of(&json!({"later": [{"~map": []}]})).is_err());
         assert!(later_of(&json!({"later": [{"~set": [1]}]})).is_err());
+    }
+
+    /// outside-supply.test.ts's cases in their shape
+    #[test]
+    fn outside_supply_is_each_inserter_from_a_chest_nothing_fills_onto_a_belt() {
+        let onto_belt = |chest: u64| json!({"source": {"type": "chest", "id": chest}, "sink": {"type": "belt", "id": 1}});
+        let row = vec![json!({"source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}}), json!({"source": {"type": "machine", "id": 1}, "sink": {"type": "belt", "id": 2}})];
+        let infinity = |id: u64| json!({"type": "infinity-chest", "id": id});
+        // fed: four infinity chests each onto the belt, then the row
+        let mut fed: Vec<Value> = (1..=4).map(onto_belt).collect();
+        fed.extend(row.clone());
+        let config = json!({"chests": [infinity(1), infinity(2), infinity(3), infinity(4)], "machines": [{"id": 1}], "inserters": fed});
+        assert_eq!(outside_supply_of(&config), vec![0, 1, 2, 3]);
+        assert!(Copies::of(&config, &json!({"rows": [], "copies": {"later": []}})).err().unwrap().contains("withoutOutsideSupply"));
+        // bare: none
+        assert!(outside_supply_of(&json!({"machines": [{"id": 1}], "inserters": row.clone()})).is_empty());
+        // a buffer chest an inserter fills is part of the build
+        let buffer = json!({"chests": [{"type": "buffer-chest", "id": 1}], "machines": [{"id": 1}], "inserters": [
+            row[0], {"source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}}, onto_belt(1)]});
+        assert!(outside_supply_of(&buffer).is_empty());
+        // a buffer chest nothing fills, which also feeds a machine: not apart, so not outside supply
+        let shared = json!({"chests": [{"type": "buffer-chest", "id": 1}], "machines": [{"id": 1}], "inserters": [
+            onto_belt(1), {"source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}}]});
+        assert!(outside_supply_of(&shared).is_empty());
+        // an infinity chest that also feeds a machine: its inserter onto the belt is still outside supply
+        let mixed = json!({"chests": [infinity(1)], "machines": [{"id": 1}], "inserters": [
+            onto_belt(1), {"source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}}]});
+        assert_eq!(outside_supply_of(&mixed), vec![0]);
+        // a machine that places its results into the chest fills it
+        let placed = json!({"chests": [infinity(1)], "machines": [{"id": 1, "result_target": {"type": "chest", "id": 1}}], "inserters": [onto_belt(1)]});
+        assert!(outside_supply_of(&placed).is_empty());
     }
 }

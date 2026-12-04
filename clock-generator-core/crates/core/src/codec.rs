@@ -177,8 +177,8 @@ pub fn world_key(config: &Value) -> String {
 /// What one prepared planned build is kept for: the world and the options that change the plan (prepared once a session)
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
-        "{}|fractional_swings={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}",
-        world_key, opts.fractional_swings, opts.competing_takers_order, opts.moving_pickup_phases
+        "{}|fractional_swings={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
+        world_key, opts.fractional_swings, opts.competing_takers_order, opts.moving_pickup_phases, opts.pickup_leads()
     )
 }
 
@@ -752,7 +752,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut out = json!({
         "recipe_lcm": codec_number(t.recipe_lcm),
         "computed_lcm": codec_number(t.computed_lcm),
         "serializable_transfer_plan": {"entities": entities, "computed_lcm": codec_number(t.computed_lcm)},
@@ -762,11 +762,19 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
             Err(why) => json!({"refused": why}),
         },
         "late_output_hands": t.late_output_hands,
-    })
+    });
+    // only in a run with `fill_late_output_hands` (a trailing key): `{repeat_window_cycles, output_items, expected_items,
+    // holds}`, nothing counted where the warm-up proved no repeat
+    if let Some(holds) = t.late_output_hands_check {
+        out["late_output_hands_check"] = json!({
+            "repeat_window_cycles": undefined(), "output_items": undefined(), "expected_items": undefined(), "holds": holds,
+        });
+    }
+    out
 }
 
 /// The members a request asks for: `{"transfers", "final_history", "transitions", "stock", "stock_runs",
-/// "stock_periods", "shadow", "transfer_plan", "copies", "output_cycle_plan", "drops"}`, each a boolean, absent as false; an unknown member is refused
+/// "stock_periods", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
 /// by name, as are `stock_runs` and `stock_periods` together
 pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     let mut m = Members::default();
@@ -785,6 +793,7 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
             "transfer_plan" => m.transfer_plan = on,
             "copies" => m.copies = on,
             "output_cycle_plan" => m.output_cycle_plan = on,
+            "plan_marks" => m.plan_marks = on,
             "drops" => m.drops = on,
             other => return Err(format!("members.{other}: not a member the core returns")),
         }
@@ -860,6 +869,10 @@ pub fn outcome_as_value_with(outcome: &RunOutcome, members: Members) -> Value {
         Some(Err(why)) => value["output_cycle_plan"] = json!({"refused": why}),
         None => {}
     }
+    // the plan's side marks and each entity's counts (plan_member.rs)
+    if let Some(m) = &outcome.plan_marks {
+        value["plan_marks"] = m.as_value();
+    }
     // what the lane check's run of one copy alone reads (drops_record.rs)
     if let Some(d) = &outcome.drops {
         value["drops"] = d.clone();
@@ -873,6 +886,15 @@ pub fn outcome_as_value_with(outcome: &RunOutcome, members: Members) -> Value {
 
 /// One job's core: the game data and the radius table, every config text parsed once (with its world key), and the planned
 /// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
+/// A run `Session::admit` took in: what `Session::run_admitted` ticks
+pub struct Admitted {
+    config_text: String,
+    options: RunOptions,
+    key: String,
+    members: Members,
+    copies: Option<crate::copies::Copies>,
+}
+
 pub struct Session {
     data: Value,
     radius: RadiusTable,
@@ -890,6 +912,15 @@ impl Session {
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
     /// `outcome_as_value` of it, or the reason it is refused
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Value, String> {
+        let admitted = self.admit(config_text, options_text, copies_text, members)?;
+        self.run_admitted(&admitted)
+    }
+
+    /// The first half of `run`, the only one that changes the session: the copies made, the config parsed (kept), the
+    /// options parsed, and the planned build prepared where none is kept for its world and options (with what the config
+    /// and the options refuse before that). A batch admits its runs one after another, then ticks them (`run_admitted`)
+    /// against the session shared read-only.
+    pub fn admit(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Admitted, String> {
         // the copies, made for each run as `runOnSharedLanes` makes them inside the run
         let copies = match copies_text {
             None => None,
@@ -907,17 +938,27 @@ impl Session {
         let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = RunOptions::parse(options_text)?;
         let key = prepared_key(world, &opts);
-        let mut input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
         if !prepared.contains_key(&key) {
+            let input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
             // what the config and the options refuse, before the preparation ticks
             run::refused_before_the_run(&input, None)?;
             if let Ok(p) = run::prepared(&input) {
                 prepared.insert(key.clone(), p);
             }
         }
-        input.prepared = prepared.get(&key);
+        Ok(Admitted { config_text: config_text.to_string(), options: opts, key, members, copies })
+    }
+
+    /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
+    /// tick at once on threads of their own, each run on one thread)
+    pub fn run_admitted(&self, admitted: &Admitted) -> Result<Value, String> {
+        let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
+            return Err("a run that was not admitted".into());
+        };
+        let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
+            prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
         let outcome = run::clock_run(&input, None)?;
-        Ok(outcome_as_value_with(&outcome, members))
+        Ok(outcome_as_value_with(&outcome, admitted.members))
     }
 
     /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)

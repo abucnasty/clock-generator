@@ -194,6 +194,8 @@ enum Gate {
     BeltRefused(usize),
     /// A shared lane's entry, closed by the cut (a supply loss in a trial of the copies)
     LaneEntry(usize),
+    /// The output belt's infinite end, shut by the cut (an output loss of the item it takes away)
+    OutputBeltEnd,
 }
 
 /// `itemsCarried` (disturbance-trial.ts 540-546): its `filtered_items` (inserter.ts `carriedItems`: the config's filters,
@@ -206,7 +208,8 @@ fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<String> {
     b.machines.iter().find(|m| m.key == a.source).map_or(vec![], |m| m.outputs.iter().map(|o| o.item.clone()).collect())
 }
 
-/// `switchOf` (disturbance-trial.ts 559-599) with no output belt (config.rs refuses one): every belt withholds a supply's
+/// `switchOf` (disturbance-trial.ts 559-599; the output belt of one copy: an output loss of
+/// the item it takes away shuts its end last, and no belt with a lane of that item refuses it): every belt withholds a supply's
 /// item and refuses an output's; every infinity chest withholds a supply's item; the chests the output ends in (some hand
 /// drops it there, none takes from them) refuse it. In a trial of the copies a supply loss closes the entry of each shared
 /// lane of its item instead, and the belts of those lanes (and their twins) neither withhold nor refuse; the entries
@@ -219,8 +222,12 @@ fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies:
     };
     let entries: Vec<usize> = if supply { copies.unwrap_or_default().iter().enumerate().filter(|(_, e)| e.item == *item).map(|(k, _)| k).collect() } else { vec![] };
     let entry_belt = |k: usize| entries.iter().any(|&e| copies.unwrap_or_default()[e].belt == crate::copies::twin_of(&labels.belts[k]));
+    // an output loss of the item the output belt takes away shuts its end; no belt with a lane of the item refuses it
+    let index = world.items.iter().position(|i| i == item);
+    let output_belt = !supply && index.is_some() && world.belts.output_belt.as_ref().is_some_and(|o| o.ends.item == index);
+    let on_output_belt = |k: usize| output_belt && world.belts.belts[k].lanes.iter().any(|&l| Some(world.belts.lanes[l].item) == index);
     let mut gates: Vec<Gate> =
-        (0..world.belts.belts.len()).filter(|&k| !entry_belt(k)).map(|k| if supply { Gate::BeltWithheld(k) } else { Gate::BeltRefused(k) }).collect();
+        (0..world.belts.belts.len()).filter(|&k| !entry_belt(k) && !on_output_belt(k)).map(|k| if supply { Gate::BeltWithheld(k) } else { Gate::BeltRefused(k) }).collect();
     for (c, container) in world.containers.iter().enumerate() {
         if supply && matches!(container.kind, ContainerKind::Constant) {
             gates.push(Gate::ContainerWithheld(c));
@@ -232,6 +239,9 @@ fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies:
         }
     }
     gates.extend(entries.into_iter().map(Gate::LaneEntry));
+    if output_belt {
+        gates.push(Gate::OutputBeltEnd);
+    }
     gates
 }
 
@@ -242,6 +252,11 @@ fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool) {
             Gate::LaneEntry(lane) => {
                 let lane = &mut world.belts.shared_lanes[lane];
                 if on { lane.close_entry(tick) } else { lane.open_entry(tick) }
+                continue;
+            }
+            Gate::OutputBeltEnd => {
+                let belt = world.belts.output_belt.as_mut().expect("a gate on the output belt without one");
+                if on { belt.shut_infinite_end(tick) } else { belt.open_infinite_end(tick) }
                 continue;
             }
             Gate::BeltWithheld(k) => {
@@ -261,7 +276,8 @@ fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool) {
             list.push(item);
         }
     }
-    // a container's gate changes what it takes from a placer: every machine wakes (the wake list)
+    // a container's gate changes what it takes from a placer: every machine wakes (the wake list);
+    // the output belt's end is read by no visit the table skips, told here all the same
     world.machines_changed();
 }
 

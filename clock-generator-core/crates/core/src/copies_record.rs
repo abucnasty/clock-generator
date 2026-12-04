@@ -87,6 +87,10 @@ pub struct CopiesRecord {
     /// The target's item, where the ends are known
     target: Option<Item>,
     stops: Vec<Stops>,
+    /// The tick of the last tick recorded, every tick, takers or none: the ticker of `copiesSpanOf` and `ladderRunOf`
+    /// (shared-lane-verdict.ts 1072, 1108). `last_tick` is the takers' latest, as `copyLaneTakes` reads it; the two are
+    /// one where there is a taker, and `last_tick` is 0 where there is none
+    run_last_tick: i64,
 }
 
 fn number_of(id: &str) -> Result<u64, String> {
@@ -165,7 +169,13 @@ impl CopiesRecord {
             stops.push(Stops { copy, inserter_id, inserter: k, reaches, machine, held: 0.0, stopped: vec![], pickups: vec![] });
         }
         let target = ends.and_then(|(item, _)| item_of(item));
-        Ok(CopiesRecord { takers, rows: row_takers, machines, outputs, target, stops })
+        Ok(CopiesRecord { takers, rows: row_takers, machines, outputs, target, stops, run_last_tick: 0 })
+    }
+
+    /// A record of no taker, machine or output inserter: the ticker alone (tests)
+    #[cfg(test)]
+    pub(crate) fn ticker_only() -> CopiesRecord {
+        CopiesRecord { takers: vec![], rows: vec![], machines: vec![], outputs: vec![], target: None, stops: vec![], run_last_tick: 0 }
     }
 
     /// `recordCopiesMade`'s recorders alone (each machine's crafts, each output inserter's drops), for a run that reads
@@ -199,6 +209,7 @@ impl CopiesRecord {
     /// One tick, after the inserters' update and before the machines
     pub fn tick(&mut self, world: &mut World) {
         let tick = world.tick;
+        self.run_last_tick = tick;
         for (_, _, d) in &mut self.takers {
             d.tick(&world.inserters[d.inserter], tick);
         }
@@ -237,7 +248,8 @@ impl CopiesRecord {
         }
     }
 
-    /// What `copyLaneTakes` returns, in its shape (no `output_belt`: a config that states one is refused before a run)
+    /// What `copyLaneTakes` returns, in its shape (no `output_belt`: a config that states one is refused before a run),
+    /// and last `run_last_tick`, which `copiesRunOf` reads in place of `last_tick`
     pub fn value(&self, items: &[String]) -> Value {
         let name = |i: Option<Item>| i.map_or(String::new(), |i| items[i].clone());
         let hands = |h: &[Hand]| Value::Array(h.iter().map(|&(tick, item, n)| json!({"tick": tick, "item": name(item), "items": n})).collect());
@@ -273,6 +285,6 @@ impl CopiesRecord {
             })
             .collect();
         let taker_hands: Vec<Value> = self.takers.iter().map(|(copy, id, d)| json!([format!("{copy}|{id}"), hands(&d.hands)])).collect();
-        json!({"takes": takes, "made": made, "last_tick": last_tick, "stops": stops, "taker_hands": taker_hands})
+        json!({"takes": takes, "made": made, "last_tick": last_tick, "stops": stops, "taker_hands": taker_hands, "run_last_tick": self.run_last_tick})
     }
 }

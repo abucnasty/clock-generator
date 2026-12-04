@@ -1,0 +1,14 @@
+[package]
+name = "engine-batch"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# A job's requests as the Node add-on takes them (crates/node): one run (`run_one`, the add-on's `runJob`) or a batch of runs
+# made on threads (`run_batch`, `runJobBatch`). Native only: never built for wasm32 (threads); the core (crates/core) has none.
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+engine = { path = "../core" }
+serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -2,8 +2,8 @@
 //! (entities/belt/join/join-model.ts, the numbers of join-rules.ts). Positions and lengths are whole 1/256 tiles, held as
 //! integers here and as doubles in the TypeScript; every value stays a whole number far below 2^53, so both agree.
 //! The run is lazy as the TypeScript's: it moves only when a drop asks it (`has_room`, `put_down`), up to that tick.
-//! An end change (`shutInfiniteEnd`, `openInfiniteEnd`) comes only from a disturbance trial, outside this subset: the
-//! exporter refuses one pending, and nothing here makes one.
+//! An end change (`shutInfiniteEnd`, `openInfiniteEnd`) comes only from a disturbance trial (loss.rs: an output loss
+//! of the item the belt takes away); the exporter refuses one pending, so a described build has none.
 #![forbid(unsafe_code)]
 
 /// join-rules.ts: a turbo belt's step a tick, the gap between stacks, where a loader takes, a lane across a splitter
@@ -90,6 +90,24 @@ pub struct OutputBelt {
     pub splitters: Vec<JoinSplitter>,
     /// Each drop number's line and spot (output-belt-join.ts `drops`)
     pub drops: Vec<(i64, usize, i64)>,
+    /// The infinite end and its changes
+    pub ends: Ends,
+    /// The output inserters' hands on the belt (output_belt_hands.rs)
+    pub hands: crate::output_belt_hands::Hands,
+}
+
+/// The infinite end of the run (`shutInfiniteEnd`, `openInfiniteEnd`) and the changes not yet acting; none in a described
+/// build (its end words are then empty and constant)
+#[derive(Debug, Clone, Default)]
+pub struct Ends {
+    /// The infinite-end lines (output-belt-join.ts `infinite_end_lines`), in the join's order
+    pub loaders: Vec<usize>,
+    /// `OutputBeltRun.ends`: the cuts made in tick `done`, given with the next model tick (they act from the tick after)
+    pub cuts: Vec<(usize, End)>,
+    /// `JoinModel.pending`: the end changes the next model tick applies, in order
+    pub pending: Vec<(usize, End)>,
+    /// The item the belt takes away (`outputBeltOfOneCopy`'s `item`: the setpoint's), where put in from a config
+    pub item: Option<usize>,
 }
 
 /// join-model.ts `insert`: after the stacks at smaller positions, and at an equal one after the smaller ids
@@ -105,8 +123,15 @@ fn insert(line: &mut JoinLine, stack: JoinStack) {
 }
 
 impl OutputBelt {
-    /// JoinModel.tick with the stacks put down in tick `done`, given as put on before the next movement; no end changes
+    /// JoinModel.tick with the stacks put down in tick `done`, given as put on before the next movement, and the cuts of
+    /// tick `done` as its end changes: the pending changes act first (a loader change on a shut end opens it), the cuts
+    /// are then the pending ones
     fn model_tick(&mut self) {
+        for (line, end) in std::mem::take(&mut self.ends.pending) {
+            let l = &mut self.lines[line];
+            l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
+        }
+        self.ends.pending = std::mem::take(&mut self.ends.cuts);
         let put = std::mem::take(&mut self.put);
         for &(line, position) in &put {
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
@@ -303,6 +328,16 @@ impl OutputBelt {
     /// ascending. Equal words where the TypeScript's text is equal: each part is a fixed function of the same state.
     pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
         self.advance_to(tick);
+        // the end words: each infinite-end line's `endKey` (its end, then its pending changes), then the cuts'
+        // ends (the text names no line of a cut)
+        for &line in &self.ends.loaders {
+            out.push(self.lines[line].end.code() as u64);
+            let pending: Vec<u64> = self.ends.pending.iter().filter(|p| p.0 == line).map(|p| p.1.code() as u64).collect();
+            out.push(pending.len() as u64);
+            out.extend(pending);
+        }
+        out.push(self.ends.cuts.len() as u64);
+        out.extend(self.ends.cuts.iter().map(|c| c.1.code() as u64));
         let mut put = self.put.clone();
         put.sort_unstable();
         out.push(put.len() as u64);
@@ -325,6 +360,23 @@ impl OutputBelt {
 
     pub fn has_room(&mut self, at: i64, tick: i64) -> bool {
         self.landing(at, tick).is_some()
+    }
+
+    /// OutputBeltRun.shutInfiniteEnd: a shut per infinite-end line among the cuts of this tick, acting from the tick after
+    /// the next
+    pub fn shut_infinite_end(&mut self, tick: i64) {
+        self.advance_to(tick);
+        let loaders = self.ends.loaders.clone();
+        self.ends.cuts.extend(loaders.into_iter().map(|line| (line, End::Shut)));
+    }
+
+    /// OutputBeltRun.openInfiniteEnd: the cuts of this tick dropped (they never act), and a loader change per infinite-end
+    /// line pending (`changeEnd`), acting from the next tick
+    pub fn open_infinite_end(&mut self, tick: i64) {
+        self.advance_to(tick);
+        self.ends.cuts.clear();
+        let loaders = self.ends.loaders.clone();
+        self.ends.pending.extend(loaders.into_iter().map(|line| (line, End::Loader)));
     }
 
     /// OutputBeltRun.putDown
@@ -354,7 +406,7 @@ mod tests {
         let mut belt = OutputBelt {
             done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
             lines: vec![line(256, Some(1), End::None), line(128, None, End::Loader)],
-            splitters: vec![], drops: vec![(1, 0, 128)],
+            splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
         belt.lines[1].ups = vec![0];
         assert!(belt.put_down(1, 0));
@@ -383,7 +435,7 @@ mod tests {
     fn a_shut_end_holds_the_stacks_a_gap_apart() {
         let mut belt = OutputBelt {
             done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
-            lines: vec![line(256, None, End::Shut)], splitters: vec![], drops: vec![(1, 0, 128)],
+            lines: vec![line(256, None, End::Shut)], splitters: vec![], drops: vec![(1, 0, 128)], ends: Ends::default(), hands: Default::default(),
         };
         for tick in 0..12 {
             belt.put_down(1, tick);
@@ -392,5 +444,88 @@ mod tests {
         let positions: Vec<i64> = belt.lines[0].stacks.iter().map(|s| s.position).collect();
         assert_eq!(positions, vec![0, 64, 128]);
         assert!(!belt.has_room(1, 40));
+    }
+
+    /// output-belt-run.test.ts `JOIN`: one copy's side belt (551) side-loads onto an underground exit (128, its downstream
+    /// point 67) that runs into the infinite end's loader (128)
+    fn join() -> OutputBelt {
+        let mut lines = vec![line(551, None, End::None), line(128, Some(2), End::None), line(128, None, End::Loader)];
+        lines[0].side = Some((1, 67));
+        lines[1].senders = vec![0];
+        lines[2].ups = vec![1];
+        let ends = Ends { loaders: vec![2], ..Ends::default() };
+        OutputBelt { done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![2, 1, 0], lines, splitters: vec![], drops: vec![(1, 0, 551 - 128)], ends, hands: Default::default() }
+    }
+
+    fn put_downs(belt: &mut OutputBelt, ticks: i64) -> Vec<i64> {
+        (1..=ticks).filter(|&tick| belt.put_down(1, tick)).collect()
+    }
+
+    /// output-belt-run.test.ts: "takes a hand's four stacks 0, 1, 2 and 4 ticks after it comes, on a free side belt"
+    #[test]
+    fn a_free_side_belt_takes_four_stacks_in_ticks_1_2_3_5() {
+        assert_eq!(put_downs(&mut join(), 5), vec![1, 2, 3, 5]);
+    }
+
+    /// output-belt-run.test.ts: "holds a stack only when the side belt is full: 8 stacks, with the infinite end shut"
+    #[test]
+    fn a_shut_end_holds_eight_stacks_on_the_side_belt() {
+        let mut belt = join();
+        belt.shut_infinite_end(0);
+        let down = put_downs(&mut belt, 400);
+        belt.advance_to(400);
+        assert_eq!(belt.lines[0].stacks.len(), 8);
+        assert!(down.len() > 8);
+        assert!(!belt.has_room(1, 401));
+    }
+
+    /// output-belt-run.test.ts: "drains again when the infinite end opens"
+    #[test]
+    fn an_opened_end_drains_again() {
+        let mut belt = join();
+        belt.shut_infinite_end(0);
+        put_downs(&mut belt, 400);
+        belt.open_infinite_end(400);
+        assert!(!belt.has_room(1, 401));
+        belt.advance_to(600);
+        assert!(belt.lines.iter().all(|l| l.stacks.is_empty()));
+        assert!(belt.has_room(1, 600));
+    }
+
+    /// output-belt-run.test.ts: "keys the infinite end shut and the end change not yet acting"
+    #[test]
+    fn the_key_holds_the_shut_end_and_its_pending_change() {
+        let (mut open, mut shut) = (join(), join());
+        let key = |belt: &mut OutputBelt, tick: i64| {
+            let mut out = vec![];
+            belt.key_into(tick, &mut out);
+            out
+        };
+        shut.shut_infinite_end(5);
+        assert_ne!(key(&mut shut, 5), key(&mut open, 5));
+        shut.open_infinite_end(6);
+        assert_eq!(key(&mut shut, 8), key(&mut open, 8));
+    }
+
+    /// The end's steps one by one: a shut made in tick 0 is given with tick 1 and acts in tick 2; an open made in tick 2
+    /// makes it opening in tick 3 and a loader by that tick's end; a cut opened in its own tick never acts
+    #[test]
+    fn the_end_acts_on_the_ticks_the_typescript_gives() {
+        let mut belt = join();
+        belt.shut_infinite_end(0);
+        assert_eq!(belt.ends.cuts.len(), 1);
+        belt.advance_to(1);
+        assert_eq!((belt.lines[2].end, belt.ends.pending.len(), belt.ends.cuts.len()), (End::Loader, 1, 0));
+        belt.advance_to(2);
+        assert_eq!((belt.lines[2].end, belt.ends.pending.len()), (End::Shut, 0));
+        belt.open_infinite_end(2);
+        assert_eq!(belt.ends.pending, vec![(2, End::Loader)]);
+        belt.advance_to(3);
+        assert_eq!((belt.lines[2].end, belt.ends.pending.len()), (End::Loader, 0));
+        let mut never = join();
+        never.shut_infinite_end(4);
+        never.open_infinite_end(4);
+        never.advance_to(10);
+        assert_eq!((never.lines[2].end, never.ends.pending.len(), never.ends.cuts.len()), (End::Loader, 0, 0));
     }
 }

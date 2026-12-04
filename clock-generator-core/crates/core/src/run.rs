@@ -72,6 +72,26 @@ pub struct RunOptions {
     /// Where a run of the copies is asked whether to go on (`RunOptions.go_on_at`), with the answers as data: the run
     /// returns what the copies made at each end asked (`RunOutcome.copies_at_ends`)
     pub go_on_at: Option<GoOnAt>,
+    /// Where a belt-fed inserter's pickup after a wait at its machine's output block is recorded from
+    /// (`RunOptions.pickup_start`, unclocked-run.ts 3265-3375): "take" (the default) keeps the counters' leads, "entry"
+    /// makes none, on both builds
+    pub pickup_start: Option<String>,
+    /// Hold the output inserters whose hand is filled late to their planned hand alone, and count the output over the
+    /// warm-up's repeat (`RunOptions.fill_late_output_hands`): only `true`
+    /// is asked. Refused by name: a chest-fed input on its latch alone, the count over a proven repeat, a run that is
+    /// not a planning run
+    pub fill_late_output_hands: Option<bool>,
+}
+
+impl RunOptions {
+    /// Whether the run's builds get the pickup leads (`PickupStartAtTheTake`): "take" or none, yes; "entry", no
+    pub fn pickup_leads(&self) -> Res<bool> {
+        match self.pickup_start.as_deref() {
+            None | Some("take") => Ok(true),
+            Some("entry") => Ok(false),
+            Some(other) => Err(format!("run option pickup_start {other:?}: neither \"take\" nor \"entry\"")),
+        }
+    }
 }
 
 /// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and
@@ -187,7 +207,7 @@ fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&
     }
     let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false)?;
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
-    planned.leads = Some(Leads::of(&planned));
+    planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
     planned.transfers = Some(Transfers::of(&planned));
     prepare_controls(&mut planned)?;
     tell("prepare_start", &planned);
@@ -341,6 +361,8 @@ pub struct RunOutcome {
     pub copies: Option<serde_json::Value>,
     /// The output cycle plan as a caller reads it (plan_member.rs), where `Members::output_cycle_plan` asked for it
     pub output_cycle_plan: Option<Res<crate::plan_member::OutputCyclePlanRead>>,
+    /// The plan's side marks and each entity's counts (plan_member.rs `PlanMarks`), where `Members::plan_marks` asked
+    pub plan_marks: Option<crate::plan_member::PlanMarks>,
     /// What `runAlone`'s recorders give, in the member's shape (drops_record.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
@@ -373,6 +395,9 @@ pub struct Members {
     pub copies: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (plan_member.rs)
     pub output_cycle_plan: bool,
+    /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
+    /// needed counts (plan_member.rs `PlanMarks`)
+    pub plan_marks: bool,
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; drops_record.rs)
     pub drops: bool,
@@ -390,6 +415,9 @@ pub struct TransferPlan {
     pub crafting_shares: Res<Vec<(String, f64)>>,
     /// `late_output_hands` (`EnableControlFactory.late_output_hands`): the ids, sorted
     pub late_output_hands: Vec<String>,
+    /// `late_output_hands_check` (`lateOutputHandsCheckOf`), only in a run with `fill_late_output_hands`: where the
+    /// warm-up proved no repeat, nothing counted and `holds` false (the core refuses the run where it proved one)
+    pub late_output_hands_check: Option<bool>,
 }
 
 impl TransferPlan {
@@ -401,6 +429,7 @@ impl TransferPlan {
                 s
             }),
             late_output_hands,
+            late_output_hands_check: None,
             recipe_lcm: plan.recipe_lcm,
             computed_lcm: plan.computed_lcm,
             entities: plan
@@ -773,15 +802,11 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     }
     // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
-        if input.copies.is_some() {
-            return Err("a run of the copies with an output belt (installOutputBelt, not ported)".into());
-        }
+        // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`)
         if o.output_belt == Some(true) && planning {
             return Err("a planning run with the output belt (withTheOutputBelt on the planned build)".into());
         }
-        if o.output_belt == Some(true) && o.disturbance_trial.is_some() {
-            return Err("a loss trial with the output belt (shutInfiniteEnd, not ported)".into());
-        }
+        // a one-copy loss trial with the belt shuts its end (loss.rs)
     }
     // an export lane (export.rs): its fillers in a run of the copies are every copy's (not read); its check reads the
     // final history, refused below as the member is
@@ -867,6 +892,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
         }
     }
+    // a fed lane its feeders never fill throws in `installSharedLanes`: refused here, before the prepare
+    if let Some(c) = input.copies {
+        crate::copies::feeders_fill(input.config, &c.rows)?;
+    }
     Ok(())
 }
 
@@ -916,10 +945,12 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }
         None => &build,
     };
-    // `withEnableControls` makes the unplanned clocks over the cold build's registry: every copy's
+    // `withEnableControls` makes the unplanned clocks over the cold build's registry: every copy's. Always from the run's
+    // own config (`always_enabled_by_config`): the prepared plan's were made from the config that prepared the world,
+    // whose controls the world's key leaves out
     let inserter_clocks = match copies {
         Some(_) => plan::unplanned_inserter_clocks(&cold_build.plan_build(), plan.window_cycle_ticks()?)?,
-        None => plan.inserter_clocks.clone()?,
+        None => plan.window_cycle_ticks().and_then(|w| plan::unplanned_inserter_clocks(&build.plan_build(), w))?,
     };
 
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
@@ -928,7 +959,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         prep.planned.clone().ok_or("a planning run of a target that counts an item destroyed")?
     } else {
         let (mut world, mut labels) = o.world_of(cold_build, input.data, input.radius, true)?;
-        world.leads = Some(Leads::of(&world));
+        world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
         if copies.is_none() && o.output_belt == Some(true) {
@@ -937,6 +968,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         // the rows' lanes, before the first tick (`on_context`: installSharedLanes)
         if let Some(c) = copies {
             crate::copies::install_shared_lanes(&mut world, &labels, input.config, &c.rows)?;
+            // `installSharedLanes` ends with the config's output belt
+            crate::output_belt_config::install_copies(&mut world, &mut labels, input.config)?;
             // what the lanes verdict reads (`copyLaneTakes`'s recorders), where asked, and where a run asked at ends reads
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
@@ -958,6 +991,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         world.states = Some(crate::states::States::of(world.inserters.len(), world.machines.len(), world.drills.len(), o.factorio_states != Some(false)));
     }
     let counter_runs_through = o.counter_runs_through == Some(true);
+    // `fill_late_output_hands`: only `true` is asked (`=== true` in TypeScript); false stands as not asked
+    let fill_late = o.fill_late_output_hands == Some(true);
+    if fill_late && !planning {
+        return Err("run option fill_late_output_hands outside a planning run".into());
+    }
     // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it)
     let latencies: Vec<i64> = installed(&world).map(|c| if let ControlKind::Clock { dark_until, .. } = c.kind { dark_until } else { 0 }).collect();
     let outputs: Vec<usize> = plan
@@ -1019,7 +1057,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
-        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, relative_start, &drill_always)?;
+        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, &drill_always, fill_late)?;
         late_output_hands = planned.late_output_hands;
         for (k, control) in planned.inserters.into_iter().enumerate() {
             use_control(&mut world.inserters[k], control, false);
@@ -1123,6 +1161,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         crate::step(&mut world);
     }
     let warm_up_ran = (world.tick - start) as u64;
+    // `lateOutputHandsCheckOf` counts the output over a repeat the warm-up proved (`outputDropsOf`): not ported; with no
+    // repeat it counts nothing (`holds` false), the only case a checked run asks
+    if fill_late && repeat_ticks.is_some() {
+        return Err("a late output hands check over a repeat the warm-up proved (outputDropsOf, not ported)".into());
+    }
     tell("warmup_end", &world);
     // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
     // after WarmupStep.execute returns)
@@ -1406,15 +1449,32 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         loss: loss_ticks,
     };
     // the copies record goes in for `go_on_at` too; the member only where asked
-    let copies_made = world.copies_record.take().filter(|_| input.members.copies).map(|r| r.value(&world.items));
+    let mut copies_made = world.copies_record.take().filter(|_| input.members.copies).map(|r| r.value(&world.items));
+    // `copyLaneTakes`' `output_belt`, as its hands
+    if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
+        // after `last_tick`, in the member order of `copyLaneTakes`' return
+        let mut ordered = serde_json::Map::new();
+        for (k, v) in std::mem::take(member) {
+            let after = k == "last_tick";
+            ordered.insert(k, v);
+            if after {
+                ordered.insert("output_belt".into(), belt.hands.value());
+            }
+        }
+        *member = ordered;
+    }
     let drops = world.drops_record.take().map(|r| r.value(&world));
     Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), shadow,
         copies: copies_made,
-        transfer_plan: input.members.transfer_plan.then(|| TransferPlan::of(plan, crate::plan::crafting_shares(&build.plan_build(), plan), late_output_hands)),
+        transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
+            late_output_hands_check: fill_late.then_some(false),
+            ..TransferPlan::of(plan, crate::plan::crafting_shares(&build.plan_build(), plan), late_output_hands)
+        }),
         output_cycle_plan: input.members.output_cycle_plan.then(|| {
             let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
             crate::plan_member::OutputCyclePlanRead::of(plan, &setpoint.item)
         }),
+        plan_marks: input.members.plan_marks.then(|| crate::plan_member::PlanMarks::of(plan, input.options.fractional_swings == Some(true))),
         drops,
         copies_at_ends })
 }
