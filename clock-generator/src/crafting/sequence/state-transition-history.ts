@@ -133,8 +133,8 @@ export class StateTransitionHistory {
     }
 }
 
-/** The labels of an entity of a history, and the items it is about */
-function describedEntity(entity: Entity, entity_id: EntityId, entity_registry: ReadableEntityRegistry):
+/** The labels of an entity of a history, and the items it is about (exported for the run backend's core mode, which seals none) */
+export function describedEntity(entity: Entity, entity_id: EntityId, entity_registry: ReadableEntityRegistry):
     Pick<CompactEntityStateTransitions, "entity_id" | "label" | "source" | "sink" | "items"> {
     let label: string;
     let source: HistoryEntityEnd | undefined;

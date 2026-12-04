@@ -19,7 +19,8 @@ import { BuildCopies, copyNumberOf } from "./sequence/build-copies";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import { SimulationContext } from "./sequence/simulation-context";
-import { runClockOnBuild } from "./trial";
+import { clockSeamInputs, runClockOnBuild, type ClockTrialOptions } from "./trial";
+import { copiesLossRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow } from "./shared-lane-lanes";
 import type { CopiesOnSharedLanes, DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
@@ -448,19 +449,77 @@ export function runOnSharedLanes(
     const copies: CopiesOnSharedLanes = { lanes: [] };
     // the copies run without the outside supply (its feeders are the rows' entries, laid out once for the row)
     const clocked = withoutOutsideSupply(config);
-    const run = runClockOnBuild({ ...clocked, overrides: { ...clocked.overrides, derive_clock_windows: false } }, windows, window_cycle, logger, {
-        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, build_copies: layout.copies,
-        shared_lanes: copies,
-        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial, copies } }),
-        ...(go_on_at !== undefined && { go_on_at }),
-        on_context: context => {
+    const run = runClockOnBuild(copiesRunConfigOf(clocked), windows, window_cycle, logger, copiesRunOptionsOf(layout, window_cycles, copies, disturbance_trial,
+        go_on_at, context => {
             model = installSharedLanes(context, clocked, layout.rows);
             copies.lanes = model.rows.map((row, index) => ({ belt_entity_id: EntityId.forBelt(row.belt_id).id,
                 item: config.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient, lane: model!.lanes[index] }));
             if (model.output_belt !== undefined) copies.output_belt = { item: config.setpoint.item, belt: model.output_belt };
             on_context?.(context, model);
-        },
-    });
+        }));
     assert(model !== undefined, "The run made no context");
     return run.disturbance_trial === undefined ? model : { ...model, disturbance_trial: run.disturbance_trial };
+}
+
+/** The config a run of the copies is made on (`runOnSharedLanes`), from the config without its outside supply: its clock windows not derived */
+function copiesRunConfigOf(clocked: Config): Config {
+    return { ...clocked, overrides: { ...clocked.overrides, derive_clock_windows: false } };
+}
+
+/**
+ * The options a run of the copies is made with (`runOnSharedLanes`), in their order: `copies` is both the run's shared lanes and
+ * the trial's (`on_context` fills it before the first tick)
+ */
+function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, copies: CopiesOnSharedLanes, disturbance_trial: DisturbanceTrialOptions | undefined,
+    go_on_at: RunOptions["go_on_at"] | undefined, on_context: (context: SimulationContext) => void): ClockTrialOptions {
+    return {
+        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, build_copies: layout.copies,
+        shared_lanes: copies,
+        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial, copies } }),
+        ...(go_on_at !== undefined && { go_on_at }),
+        on_context,
+    };
+}
+
+/**
+ * What the loss trials on the copies found (`runOnSharedLanes(...).disturbance_trial` with no reader of the caller): the run of
+ * the copies, through the run backend's hook above the run seam (plan/run-backend.ts `copiesLossRun`). With no backend installed
+ * it is `runOnSharedLanes` as it is. The hook is given the run's seam input, made by the same steps `runOnSharedLanes` and
+ * `runClockOnBuild` take before the seam (`clockSeamInputs`), and the layout, which the core expands itself.
+ */
+export function lossOutcomeOnSharedLanes(
+    config: Config,
+    windows: Map<string, OpenRange[]>,
+    window_cycle: WindowCycle,
+    layout: SharedLaneLayout,
+    window_cycles: number,
+    logger: Logger,
+    disturbance_trial: DisturbanceTrialOptions,
+): LossOutcome {
+    return copiesLossRun(() => copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial),
+        () => runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, undefined, disturbance_trial).disturbance_trial!);
+}
+
+/**
+ * The seam input of the ladder run of the copies `runOnSharedLanes` makes with these arguments, a reader and its stops
+ * (`go_on_at`, its `goOn` the caller's: the request sends the stop asked in its place), and no loss trials: as
+ * `copiesLossSeamInput`, through `clockSeamInputs`, with the layout as given
+ */
+export function ladderSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
+    window_cycles: number, logger: Logger, go_on_at: NonNullable<RunOptions["go_on_at"]>): { config: Config; options: RunOptions; layout: SharedLaneLayout } {
+    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, undefined, go_on_at, () => { });
+    const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
+    return { config: seam_config, options: seam_options, layout };
+}
+
+/**
+ * The seam input of the loss run on the copies `runOnSharedLanes` makes with these arguments, no reader and no stops of its own
+ * (`go_on_at`): the config and options it gives `runClockOnBuild` (with an `on_context` of its own: the request names a function,
+ * not which), through the steps `runClockOnBuild` takes before the seam (`clockSeamInputs`), and the layout as given
+ */
+export function copiesLossSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
+    window_cycles: number, logger: Logger, disturbance_trial: DisturbanceTrialOptions): { config: Config; options: RunOptions; layout: SharedLaneLayout } {
+    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, disturbance_trial, undefined, () => { });
+    const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
+    return { config: seam_config, options: seam_options, layout };
 }

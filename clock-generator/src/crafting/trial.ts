@@ -16,10 +16,11 @@ import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, L
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
 import { canonicalKey, currentRunMemo } from "./plan/run-memo";
+import { withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
-import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, coldControlledTrialBuild, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
+import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, coldControlledTrialBuild, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import { SimulationTick } from "./runner/simulation-tick";
 import { simulationStateKey } from "./runner/steady-state";
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
@@ -291,6 +292,19 @@ export function runClockOnBuild(
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") options = { ...options, exact_window_cycle: window_cycle };
     return trialRunOf(clockBuildRun(config, windows, window_cycle_ticks, logger, options, fuel_clocks));
+}
+
+/**
+ * The config and options a run of `runClockOnBuild` (without fuel clocks) enters the run seam with: its own steps before the
+ * seam (`exact_window_cycle` where the window cycle is a ratio, `clockBuildInputs`, then `runBuild`'s start rule), composed of
+ * the same functions. For a hook above the seam that asks another simulator for the run (run-backend.ts `copiesLossRun`).
+ */
+export function clockSeamInputs(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, logger: Logger,
+    options: ClockTrialOptions = {}): [Config, RunOptions] {
+    const window_cycle_ticks = windowCycleTicks(window_cycle);
+    if (typeof window_cycle !== "number") options = { ...options, exact_window_cycle: window_cycle };
+    const [as_built, entered] = clockBuildInputs(config, windows, window_cycle_ticks, logger, options);
+    return [as_built, seamOptionsOf(as_built, entered)];
 }
 
 /** The run of `runClockOnBuild` before its projection into a trial: for what the trial leaves out */
@@ -1402,15 +1416,16 @@ function afterTheLongRun(
         }
     }
     for (const offset of start_shifts) {
-        // only its output count is read
+        // only its output count is read: the run is made with no final history and no transitions where the run backend
+        // can leave them out (run-backend.ts `withMembersUnread`)
         const shifted = withTickPurpose("start_phase", () => {
             const options = { ...swings, factorio_states: false, main_clock_shift: offset };
             if (sampled_start_owner === undefined || prove_phases || !Number.isInteger(window_cycle_ticks)
                 || !Reflect.ownKeys(options).every(key => key === "fractional_swings" || key === "factorio_states" || key === "main_clock_shift")) {
-                return firstClockSpan(config, decider_windows, window_cycle_ticks, logger, options).stability_check;
+                return withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, options)).stability_check;
             }
-            return measureSampledStart(...clockBuildInputs(config, decider_windows, window_cycle_ticks, logger, options),
-                { owner: sampled_start_owner, save: !strict, enable_windows: decider_windows, offset });
+            return withMembersUnread(() => measureSampledStart(...clockBuildInputs(config, decider_windows, window_cycle_ticks, logger, options),
+                { owner: sampled_start_owner, save: !strict, enable_windows: decider_windows, offset }));
         });
         check.start_phases_checked++;
         report?.(check.start_phases_checked, total);
@@ -1506,7 +1521,8 @@ function heldUnderOtherTakerOrders(
     const underOrder = <T>(work: () => T): T => withTickPurpose("taker_order", work, { claim: true });
     for (const order of orders) {
         check.taker_orders_checked++;
-        const run = underOrder(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, { ...swings, factorio_states: false, competing_takers_order: order }));
+        // only its stability check is read (below): made with no final history and no transitions where the run backend can leave them out
+        const run = underOrder(() => withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, { ...swings, factorio_states: false, competing_takers_order: order })));
         let failed: { actual_output_items: number; full_output_chests?: FullOutputChest[]; export_shortfalls?: ExportShortfall[];
             repeat_window_cycles?: number; repeat_output_items?: number } | null = run.stability_check.holds ? null : run.stability_check;
         let amount: ReturnType<typeof measuredAmountOf> | null = null;

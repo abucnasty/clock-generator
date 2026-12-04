@@ -24,14 +24,15 @@ import { createEntityRegistryFromConfig, SimulationContext } from "./sequence/si
 import { buildToNameOf } from "./build-names";
 import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from "./entity-name";
 import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
-import { DropRecorder, HandDropped, LaidOutLane, LaneFeeders, LaneRow, recordInserters, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf, type SharedLaneRun } from "./shared-lane-model";
+import { DropRecorder, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, recordInserters, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf, type SharedLaneRun } from "./shared-lane-model";
 import type { OutputBeltRun } from "./output-belt-run";
 import { recordHandConditions, TakerConditions } from "./hand-conditions";
 import { InserterTimetableRecord, recordTimetable, timetableOf as timetableLineOf, windowRangesOf } from "./timetable";
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillOf, LoggedRun, missedSwingsOf, MissedSwings, movedAtReach, pickupPhasesOf,
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
-import { longRunWindowCyclesOf, runClockOnBuild } from "./trial";
+import { clockSeamInputs, longRunWindowCyclesOf, runClockOnBuild } from "./trial";
+import { aloneLaneRun, ladderLaneRun } from "./plan/run-backend";
 import { lossLimitOf } from "./disturbance-trial";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 
@@ -808,21 +809,29 @@ export interface AloneRun {
 
 /**
  * Runs one copy alone, with a stock of each lane of its own, recording the takers named and the output inserters named
- * (`output_ids`: the copy's output swings alone, for a loss whose cause is the output belt); recorders change nothing in the run
+ * (`output_ids`: the copy's output swings alone, for a loss whose cause is the output belt); recorders change nothing in the run.
+ * Through the run backend's hook above the seam (plan/run-backend.ts `aloneLaneRun`), given the run's seam input
+ * (`clockSeamInputs`, the steps `runClockOnBuild` takes before the seam); with no backend installed, the run as it is.
  */
 export function runAlone(under: Config, taker_ids: readonly string[], windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
     window_cycles: number, logger: Logger, output_ids: readonly string[] = []): AloneRun {
-    let recorders = new Map<string, DropRecorder>();
-    let takers = new Map<string, Inserter>();
-    runClockOnBuild({ ...under, overrides: { ...under.overrides, derive_clock_windows: false } }, windows, window_cycle, logger, {
-        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false,
-        on_context: context => {
-            recorders = recordInserters(context, [...new Set([...taker_ids, ...output_ids])]);
+    const config: Config = { ...under, overrides: { ...under.overrides, derive_clock_windows: false } };
+    const ids = [...new Set([...taker_ids, ...output_ids])];
+    const optionsWith = (on_context: (context: SimulationContext) => void) => ({
+        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, on_context });
+    return aloneLaneRun(() => {
+        const [seam_config, seam_options] = clockSeamInputs(config, windows, window_cycle, logger, optionsWith(() => { }));
+        return { config: seam_config, options: seam_options, ids, taker_ids };
+    }, (): AloneRun => {
+        let recorders = new Map<string, DropRecorder>();
+        let takers = new Map<string, Inserter>();
+        runClockOnBuild(config, windows, window_cycle, logger, optionsWith(context => {
+            recorders = recordInserters(context, ids);
             takers = new Map(context.inserters.filter(it => taker_ids.includes(it.entity_id.id)).map(it => [it.entity_id.id, it.inserter_state.inserter]));
-        },
+        }));
+        const last_tick = Math.max(0, ...[...recorders.values()].map(recorder => recorder.last_tick));
+        return { recorders, last_tick, handOf: (inserter_id, item) => handSizeFor(takers.get(inserter_id)!, item) };
     });
-    const last_tick = Math.max(0, ...[...recorders.values()].map(recorder => recorder.last_tick));
-    return { recorders, last_tick, handOf: (inserter_id, item) => handSizeFor(takers.get(inserter_id)!, item) };
 }
 
 /** One run of the copies, read over its judged window cycles: the takers short of the run of one copy, and what each copy made */
@@ -1096,6 +1105,27 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
     window_cycles: number, logger: Logger, ends: OutputEnds | null, for_log: { reading: number; errors: string[] } | null,
     goOn: (run: RunOfCopies, multiple: 1 | 2) => boolean, aloneOf: () => AloneRun): { spans: CopiesSpan[]; four?: CopiesSpan & { alone: AloneRun } } {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
+    const end_counts = [window_cycles, 2 * window_cycles];
+    const judge = (span: CopiesSpan, count: number) => goOn(span.run, count === window_cycles ? 1 : 2);
+    // through the run backend's hook above the seam (plan/run-backend.ts `ladderLaneRun`); with none installed, the run as it is
+    return ladderLaneRun<CopiesSpan, CopiesSpan & { alone: AloneRun }>({
+        input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, goOn: () => true }),
+        window_cycles: end_counts,
+        ...(for_log !== null && { unasked: "the maker log's recorders (for_log)" }),
+        // the core refuses a run of the copies with an output belt: a span the hook builds has none
+        spanOf: (made, last_tick) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, undefined), last_tick }),
+        fourOf: taken => {
+            const alone = aloneOf();
+            return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken as unknown as CopyLaneTakes, null), alone };
+        },
+    }, judge, asked => ladderOnTypeScript(under, lanes, layout, windows, window_cycle, window_cycles, logger, ends, for_log, asked, aloneOf));
+}
+
+/** `ladderRunOf` as TypeScript makes it: `judge` asked at each end (the caller's `goOn`, or the hook's recording of it) */
+function ladderOnTypeScript(under: Config, lanes: readonly ModelLane[], layout: SharedLaneLayout, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
+    window_cycles: number, logger: Logger, ends: OutputEnds | null, for_log: { reading: number; errors: string[] } | null,
+    judge: (span: CopiesSpan, count: number) => boolean, aloneOf: () => AloneRun): { spans: CopiesSpan[]; four?: CopiesSpan & { alone: AloneRun } } {
+    const window_cycle_ticks = windowCycleTicks(window_cycle);
     let installed: SharedLaneRun | undefined;
     let recorded: TakesRecorders | undefined;
     let last_tick = 0;
@@ -1111,7 +1141,7 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
         const made = recorded!.madeOf().map(it => ({ ...it, counts: it.counts.map(entry => ({ ...entry })) }));
         const span = { run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, installed!.output_belt), last_tick };
         spans.push(span);
-        stopped = !goOn(span.run, count === window_cycles ? 1 : 2);
+        stopped = !judge(span, count);
         return !stopped;
     } });
     if (stopped) return { spans };

@@ -29,7 +29,7 @@ import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
 import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, type SkippedTrial, trialCountOf, type TrialCount, withEveryTrialCounted } from "./disturbance-trial";
 import { canonicalKey } from "./plan/run-memo";
 import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
-import { LaneFeeders, runOnSharedLanes } from "./shared-lane-model";
+import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { deciderBuildOrderOf } from "./trial";
@@ -170,8 +170,9 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     let recovered = 0;
     for (const { under, layouts } of readings) {
         for (const layout of layouts) {
-            const runOf = (loss: DisturbanceTrial, skipped?: readonly SkippedTrial[]): LossOutcome => runOnSharedLanes(under, windows, window_cycle, layout, 1, logger, undefined,
-                { loss, window_cycle_ticks, expected_output_items, loss_limit_ticks: loss_limit?.ticks, ...(skipped !== undefined && { skipped_trials: skipped }) }).disturbance_trial!;
+            // `runOnSharedLanes(...).disturbance_trial`, through the run backend's hook above the seam where one is installed
+            const runOf = (loss: DisturbanceTrial, skipped?: readonly SkippedTrial[]): LossOutcome => lossOutcomeOnSharedLanes(under, windows, window_cycle, layout, 1, logger,
+                { loss, window_cycle_ticks, expected_output_items, loss_limit_ticks: loss_limit?.ticks, ...(skipped !== undefined && { skipped_trials: skipped }) });
             // a loss a copy is not back from has every trial of its plan counted (withEveryTrialCounted)
             const outcomeOf = (loss: DisturbanceTrial): LossOutcome => withEveryTrialCounted(runOf(loss), skipped => runOf(loss, skipped));
             // the run with nothing cut, judged as the others: copies that are not at the expected output in every window
