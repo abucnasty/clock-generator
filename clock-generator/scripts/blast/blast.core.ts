@@ -2,8 +2,15 @@
 // and installs it, where CORE_ADAPTER is set. Unset, `coreFromEnv` returns undefined: nothing is loaded, installed or written.
 // Used by blast.blastrun.ts (by path, where CORE_ADAPTER is set) and by core-adapter.test.ts.
 //
+// A blast in core mode with every proven part of the core (the add-on built first with `npm run build:core-addon`):
+//
+//   CORE_ADAPTER=core CORE_ADAPTER_PROVEN=1 CORE_ADAPTER_LOG=<folder> bash scripts/blast/blast.sh run ...
+//
 //   CORE_ADAPTER=shadow|core      shadow: TypeScript makes every run, the core's is compared (with the second shadow);
 //                                 core: the core makes the runs it can answer, TypeScript the rest (run-backend.ts)
+//   CORE_ADAPTER_PROVEN=1         the proven set (core-result.ts `PROVEN_CORE_PARTS`): EXACT, PLANNING, EXPORT, SHARING,
+//                                 OUTPUT_BELT, SUPPLY_TILES, COPIES_BELT, COPIES_SHAPES, ALONE, LADDER and SPAN on; each of
+//                                 those flags below, set to 0, turns its part off again (to find a part with a difference)
 //   CORE_ADAPTER_ADDON=<file>     the Rust core built as a Node add-on (default: clock-generator-core/target/engine-node.node,
 //                                 which `npm run build:core-addon` builds from the workspace)
 //   CORE_ADAPTER_RADIUS=<file>    the pickup radius table the core takes (default: clock-generator-core/data/pickup-radius.json)
@@ -37,7 +44,8 @@
 //   CORE_ADAPTER_LADDER=1         the hook for the rate judge's ladder run of the copies (run-backend.ts `ladderLaneRun`: go_on_at
 //                                 with stop_at, the judge asked between the core's calls; counts.json `ladder_hook`); unset, those
 //                                 runs pass the seam as readers
-//   The later parts of the core (core-result.ts `MergedParts`), each 1 or unset (unset: to TypeScript):
+//   The later parts of the core (core-result.ts `MergedParts`), each 1, 0 or unset (unset: as CORE_ADAPTER_PROVEN says;
+//   off, to TypeScript). The flags above (ALONE, EXACT, EXPORT, SHARING, OUTPUT_BELT, LADDER) take 0 the same way:
 //   CORE_ADAPTER_SUPPLY_TILES=1   a lane's supply_tiles
 //   CORE_ADAPTER_COPIES_BELT=1    the output belt on a run of the copies (the loss hook; the ladder hook with the belt's hands)
 //   CORE_ADAPTER_BELT_LOSS=1      a loss trial with a plain output belt installed on a run of one copy
@@ -53,7 +61,7 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 import { installRunBackend, runBackendCounts, type CoreCall, type RunBackend } from '../../src/crafting/plan/run-backend';
-import { setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from '../../src/crafting/plan/core-result';
+import { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from '../../src/crafting/plan/core-result';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
 export interface CoreBinding {
@@ -120,23 +128,26 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
     if (unread_flag !== '0' && unread_flag !== '1') throw new Error(`CORE_ADAPTER_UNREAD=${unread_flag}: 1 (default) or 0`);
     const ahead_flag = env.CORE_ADAPTER_AHEAD ?? '1';
     if (ahead_flag !== '0' && ahead_flag !== '1') throw new Error(`CORE_ADAPTER_AHEAD=${ahead_flag}: 1 (default) or 0`);
-    const alone_flag = env.CORE_ADAPTER_ALONE;
-    if (alone_flag !== undefined && alone_flag !== '1') throw new Error(`CORE_ADAPTER_ALONE=${alone_flag}: 1 or unset`);
-    const exact_flag = env.CORE_ADAPTER_EXACT;
-    if (exact_flag !== undefined && exact_flag !== '1') throw new Error(`CORE_ADAPTER_EXACT=${exact_flag}: 1 or unset`);
-    setExactRuns(exact_flag === '1');
-    const flagOf = (name: string): boolean => {
+    const proven_flag = env.CORE_ADAPTER_PROVEN;
+    if (proven_flag !== undefined && proven_flag !== '1') throw new Error(`CORE_ADAPTER_PROVEN=${proven_flag}: 1 or unset`);
+    const proven = proven_flag === '1';
+    // a part's flag: 1 on, 0 off, unset as CORE_ADAPTER_PROVEN says for a part of the proven set (off for any other)
+    const flagOf = (name: string, in_proven_set = false): boolean => {
         const value = env[name];
-        if (value !== undefined && value !== '1') throw new Error(`${name}=${value}: 1 or unset`);
-        return value === '1';
+        if (value !== undefined && value !== '1' && value !== '0') throw new Error(`${name}=${value}: 1, 0 or unset`);
+        return value === undefined ? proven && in_proven_set : value === '1';
     };
-    setMergedParts({ exports: flagOf('CORE_ADAPTER_EXPORT'), sharing: flagOf('CORE_ADAPTER_SHARING'), output_belt: flagOf('CORE_ADAPTER_OUTPUT_BELT'),
-        supply_tiles: flagOf('CORE_ADAPTER_SUPPLY_TILES'), copies_belt: flagOf('CORE_ADAPTER_COPIES_BELT'), belt_loss: flagOf('CORE_ADAPTER_BELT_LOSS'),
-        copies_shapes: flagOf('CORE_ADAPTER_COPIES_SHAPES'), stated_shapes: flagOf('CORE_ADAPTER_STATED_SHAPES') });
-    const ladder = flagOf('CORE_ADAPTER_LADDER');
-    const span = flagOf('CORE_ADAPTER_SPAN');
+    const parts = PROVEN_CORE_PARTS, merged = parts.merged;
+    const alone = flagOf('CORE_ADAPTER_ALONE', parts.hooks.alone);
+    setExactRuns(flagOf('CORE_ADAPTER_EXACT', parts.exact));
+    setMergedParts({ exports: flagOf('CORE_ADAPTER_EXPORT', merged.exports), sharing: flagOf('CORE_ADAPTER_SHARING', merged.sharing),
+        output_belt: flagOf('CORE_ADAPTER_OUTPUT_BELT', merged.output_belt), supply_tiles: flagOf('CORE_ADAPTER_SUPPLY_TILES', merged.supply_tiles),
+        copies_belt: flagOf('CORE_ADAPTER_COPIES_BELT', merged.copies_belt), belt_loss: flagOf('CORE_ADAPTER_BELT_LOSS'),
+        copies_shapes: flagOf('CORE_ADAPTER_COPIES_SHAPES', merged.copies_shapes), stated_shapes: flagOf('CORE_ADAPTER_STATED_SHAPES') });
+    const ladder = flagOf('CORE_ADAPTER_LADDER', parts.hooks.ladder);
+    const span = flagOf('CORE_ADAPTER_SPAN', parts.hooks.span);
     const skipped = new Set((env.CORE_ADAPTER_SKIP ?? '').split(',').map(key => key.trim()).filter(key => key.length > 0));
-    const planning = flagOf('CORE_ADAPTER_PLANNING');
+    const planning = flagOf('CORE_ADAPTER_PLANNING', parts.planning);
     const planning_skipped = new Set((env.CORE_ADAPTER_PLANNING_SKIP ?? '').split(',').map(key => key.trim()).filter(key => key.length > 0));
     setStockForm(stock_form);
     const binding = loadCore(addon);
@@ -155,7 +166,7 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
             const events: unknown[] = [];
             const backend: RunBackend = { mode, core: core.call, log: event => { events.push(event); },
                 ...(unread_flag === '1' && { unread: true }), ...(stock_check === '1' && { checkStockForms: true }),
-                ...(ahead_flag === '1' && { refuseAhead: true }), ...(alone_flag === '1' && { alone: true }), ...(ladder && { ladder: true }), ...(span && { span: true }),
+                ...(ahead_flag === '1' && { refuseAhead: true }), ...(alone && { alone: true }), ...(ladder && { ladder: true }), ...(span && { span: true }),
                 ...(negative === 'final-history' && { alterAnswer: laterFirstTransfer }) };
             if (planning && planning_skipped.has(job)) setPlanningRuns(false, 'planning run of a job left to TypeScript (CORE_ADAPTER_PLANNING_SKIP)');
             else setPlanningRuns(planning);

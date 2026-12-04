@@ -183,6 +183,23 @@ export function setMergedParts(next: MergedParts): MergedParts {
     return was;
 }
 
+/**
+ * The parts of the core whose answers equalled TypeScript's on every job of a full blast, planning runs included: what the
+ * blast's CORE_ADAPTER_PROVEN and the site's switch turn on. Left out: a loss trial with the output belt on a run of one copy
+ * and the shapes a run of one copy only states (CORE_ADAPTER_BELT_LOSS, CORE_ADAPTER_STATED_SHAPES: not proven), and the
+ * batch call (the add-on's threads: the blast's alone).
+ */
+export const PROVEN_CORE_PARTS = {
+    /** `setExactRuns` */
+    exact: true,
+    /** `setPlanningRuns` */
+    planning: true,
+    /** `setMergedParts` */
+    merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true } satisfies MergedParts,
+    /** The hooks above the run seam (run-backend.ts `RunBackend`) */
+    hooks: { alone: true, ladder: true, span: true },
+} as const;
+
 const isNumber = (value: unknown): boolean => typeof value === "number";
 
 /** Where the config is a run of the copies (`copies` true): the hooks' runs, which the core refuses with an output belt or an export lane */
