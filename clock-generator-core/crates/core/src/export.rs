@@ -1,0 +1,158 @@
+//! Export belts (crafting/export-delivery.ts): the belt lanes with a consumption rate, which consumers outside the build
+//! empty, and whether the inserters that fill them delivered that rate: over a window cycle from the final history
+//! (`checkOutput`), over bins from the fillers' drops (the loss trials).
+#![forbid(unsafe_code)]
+
+use crate::plan::PlanBuild;
+use serde_json::{json, Value};
+
+/// `LCM_STABILITY_TOLERANCE` and `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts 111): an item
+const TOLERANCE: f64 = 1.0;
+
+/// `ExportedItem`: a belt with a consumption of an item, and the inserters that fill it with the item
+#[derive(Debug, Clone, PartialEq)]
+pub struct Exported {
+    pub belt_number: f64,
+    pub item: String,
+    /// The consumption rates of the belt's lanes of the item, summed in lane order
+    pub items_per_second: f64,
+    /// The fillers' keys ("inserter:16"), in the registry's (the config's) order
+    pub fillers: Vec<String>,
+    pub filler_numbers: Vec<f64>,
+    /// The largest configured hand of the fillers, at least 1
+    pub hand: f64,
+}
+
+/// `ExportShortfall`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shortfall {
+    pub belt_id: f64,
+    pub item: String,
+    pub item_label: String,
+    pub expected_per_second: f64,
+    pub delivered_per_second: f64,
+    pub inserter_ids: Vec<f64>,
+}
+
+fn number_of(key: &str) -> f64 {
+    key.rsplit(':').next().and_then(|n| n.parse().ok()).unwrap_or(f64::NAN)
+}
+
+/// `exportedItemsOf(registry, output_inserter_ids)`: per belt in the config's order, per item in the order its lanes
+/// first carry it (`if (lane.consumption_per_second)`: none or 0 is no consumption); a belt item none fills, or that an
+/// output inserter fills, is left out
+pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
+    let mut out = Vec::new();
+    for (belt, lanes) in &b.belt_lane_exports {
+        let mut rates: Vec<(String, f64)> = Vec::new();
+        for (item, consumption) in lanes {
+            let Some(c) = consumption.filter(|c| *c != 0.0 && !c.is_nan()) else { continue };
+            match rates.iter_mut().find(|(i, _)| i == item) {
+                Some(r) => r.1 += c,
+                None => rates.push((item.clone(), 0.0 + c)),
+            }
+        }
+        for (item, items_per_second) in rates {
+            let fillers: Vec<&crate::plan::PlanInserter> = b.inserters.iter().filter(|a| a.sink == *belt && a.items.contains(&item)).collect();
+            if fillers.is_empty() || fillers.iter().any(|a| output_ids.contains(&a.key)) {
+                continue;
+            }
+            out.push(Exported {
+                belt_number: number_of(belt),
+                item,
+                items_per_second,
+                fillers: fillers.iter().map(|a| a.key.clone()).collect(),
+                filler_numbers: fillers.iter().map(|a| number_of(&a.key)).collect(),
+                hand: fillers.iter().fold(1.0, |m, a| crate::numbers::js_max(m, a.stack_size)),
+            });
+        }
+    }
+    out
+}
+
+/// `itemNameInSentence`: the data's English name of the item (`names.item`), else the id with dashes as spaces and its
+/// first letter upper case; then its first letter lower case
+pub fn item_label(data: &Value, id: &str) -> String {
+    let name = match data["names"]["item"].get(id).and_then(Value::as_str) {
+        Some(n) => n.to_string(),
+        None => {
+            let words = id.replace('-', " ");
+            let mut c = words.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+        }
+    };
+    let mut c = name.chars();
+    c.next().map_or(String::new(), |f| f.to_lowercase().collect::<String>() + c.as_str())
+}
+
+/// An export the loss trials watch (`WatchedExport`): its item's label made once, and its fillers' places in the World's
+/// inserters (`inserter_states.get(id) ?? []`: a filler the World has not is left out)
+#[derive(Debug, Clone, PartialEq)]
+pub struct Watched {
+    pub exported: Exported,
+    pub label: String,
+    pub fillers: Vec<usize>,
+}
+
+pub fn watched(data: &Value, exported: Vec<Exported>, labels: &crate::config::Labels) -> Vec<Watched> {
+    exported
+        .into_iter()
+        .map(|e| Watched {
+            label: item_label(data, &e.item),
+            fillers: e.fillers.iter().filter_map(|id| labels.inserters.iter().position(|(l, _)| l == id)).collect(),
+            exported: e,
+        })
+        .collect()
+}
+
+fn shortfall_of(data: &Value, e: &Exported, delivered_per_second: f64) -> Shortfall {
+    shortfall_labelled(item_label(data, &e.item), e, delivered_per_second)
+}
+
+fn shortfall_labelled(item_label: String, e: &Exported, delivered_per_second: f64) -> Shortfall {
+    Shortfall {
+        belt_id: e.belt_number,
+        item: e.item.clone(),
+        item_label,
+        expected_per_second: e.items_per_second,
+        delivered_per_second,
+        inserter_ids: e.filler_numbers.clone(),
+    }
+}
+
+/// `exportShortfallsOfWindowCycle` with `LCM_STABILITY_TOLERANCE`: `moved(filler, item)` the items of the final history
+pub fn shortfalls_of_window_cycle(data: &Value, exported: &[Exported], moved: impl Fn(&str, &str) -> f64, window_cycle_ticks: f64) -> Vec<Shortfall> {
+    let mut short = Vec::new();
+    for e in exported {
+        let delivered = e.fillers.iter().fold(0.0, |sum, id| sum + moved(id, &e.item));
+        let expected = e.items_per_second * window_cycle_ticks / 60.0;
+        if expected - delivered > TOLERANCE {
+            short.push(shortfall_of(data, e, delivered * 60.0 / window_cycle_ticks));
+        }
+    }
+    short
+}
+
+/// `exportShortfallOfBins`: short if a bin is more than a hand under, or the bins as a whole more than a hand under (an
+/// item where `proven`)
+pub fn shortfall_of_bins(w: &Watched, delivered: &[f64], bin_ticks: f64, proven: bool) -> Option<Shortfall> {
+    let e = &w.exported;
+    let expected_per_bin = e.items_per_second * bin_ticks / 60.0;
+    let total = delivered.iter().fold(0.0, |sum, items| sum + items);
+    let bin_short = delivered.iter().any(|items| expected_per_bin - items > e.hand);
+    let total_short = expected_per_bin * delivered.len() as f64 - total > if proven { TOLERANCE } else { e.hand };
+    (bin_short || total_short).then(|| shortfall_labelled(w.label.clone(), e, total * 60.0 / (bin_ticks * delivered.len() as f64)))
+}
+
+/// A shortfall as the codec writes it, members in `shortfallOf`'s order
+pub fn shortfall_as_codec(s: &Shortfall) -> Value {
+    let n = crate::codec::codec_number;
+    json!({
+        "belt_id": n(s.belt_id),
+        "item": s.item,
+        "item_label": s.item_label,
+        "expected_per_second": n(s.expected_per_second),
+        "delivered_per_second": n(s.delivered_per_second),
+        "inserter_ids": s.inserter_ids.iter().map(|&x| n(x)).collect::<Vec<_>>(),
+    })
+}

@@ -1,0 +1,934 @@
+//! The loss trials of a run (crafting/disturbance-trial.ts `runLossTrials` 808-1127 and the verdict 630-765,
+//! crafting/terminal-rate.ts, plan/unclocked-run.ts `disturbanceTrialOf`).
+//! A disturbance is data: a switch of gate entries the cut sets and the restore clears, or placements of an
+//! excess. The verdict reads the engine's counters. What is not ported is refused by name.
+#![forbid(unsafe_code)]
+
+use crate::config::{self, Config, Labels};
+use crate::keys;
+use crate::numbers::{js_max, js_min};
+use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
+use crate::world::{ContainerKind, ControlKind, Target, World};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashMap;
+
+type Res<T> = Result<T, String>;
+
+/// `MAX_LOSS_WINDOW_CYCLES`, `MAX_RECOVERY_WINDOW_CYCLES`, `RECOVERY_HOLD_WINDOW_CYCLES`, `RUN_ON_EXACT_WINDOW_CYCLES`,
+/// `MAX_RUN_ON_WINDOW_CYCLES`, `LATE_AFTER_WINDOW_CYCLES`, `MULTI_CYCLE_HOLD_BINS` (disturbance-trial.ts 215-286)
+const MAX_LOSS_WINDOW_CYCLES: f64 = 200.0;
+const MAX_RECOVERY_WINDOW_CYCLES: f64 = 40.0;
+const RECOVERY_HOLD_WINDOW_CYCLES: f64 = 8.0;
+const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
+const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
+const LATE_AFTER_WINDOW_CYCLES: f64 = MAX_RECOVERY_WINDOW_CYCLES - RECOVERY_HOLD_WINDOW_CYCLES;
+const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
+/// `LOSS_PLACES`, `LOSS_SHARES`
+const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
+const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
+/// terminal-rate.ts `EPSILON`
+const EPSILON: f64 = 1e-9;
+
+/// A place of an excess (`ExcessAt`)
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Place {
+    pub machine_id: String,
+    pub item: String,
+    pub count: f64,
+}
+
+/// `DisturbanceTrial`: what is cut (its other members are not read, as in the TypeScript)
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Loss {
+    None,
+    Supply { item: String },
+    Output { item: String },
+    Excess { at: Vec<Place> },
+}
+
+/// A trial left out by the caller, and the ticks it took to stop
+#[derive(Debug, Clone, Deserialize)]
+pub struct Skipped {
+    pub plan_index: usize,
+    pub stopped_after_ticks: Option<f64>,
+}
+
+/// `DisturbanceTrialOptions` as a run records them; a member not read is refused by name
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrialOptions {
+    /// The option's `loss` as it was given (the outcome echoes it)
+    #[serde(skip)]
+    pub loss_value: Value,
+    pub loss: Loss,
+    pub window_cycle_ticks: f64,
+    pub expected_output_items: f64,
+    pub loss_limit_ticks: Option<f64>,
+    #[serde(default)]
+    pub skipped_trials: Vec<Skipped>,
+    /// `CopiesOnSharedLanes`: a trial of the copies, its lanes filled by the run (the World's shared lanes)
+    pub copies: Option<CopiesOption>,
+}
+
+/// The trial's `copies` as a run records it: `{lanes: []}`, the lanes being put in by `runOnSharedLanes` after the seam
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopiesOption {
+    lanes: Vec<Value>,
+    output_belt: Option<Value>,
+}
+
+/// A lane the copies share, as the trial of the copies holds it: the belt of its row ("belt:<id>") and its item
+#[derive(Debug, Clone, PartialEq)]
+pub struct SharedEntry {
+    pub belt: String,
+    pub item: String,
+}
+
+impl TrialOptions {
+    pub fn parse(value: &Value) -> Res<TrialOptions> {
+        let mut v = value.clone();
+        config::strip_undefined(&mut v)?;
+        // a null limit is a number to the TypeScript (Math.ceil(null)): refused, not read as absent
+        if v.get("loss_limit_ticks") == Some(&Value::Null) {
+            return Err("disturbance_trial loss_limit_ticks: not a number".into());
+        }
+        let mut options: TrialOptions =
+            serde_json::from_value(v).map_err(|e| format!("disturbance_trial: {}", e.to_string().split(", expected").next().unwrap_or_default()))?;
+        options.loss_value = value.get("loss").cloned().ok_or("disturbance_trial: no loss")?;
+        if let Some(c) = &options.copies {
+            if !c.lanes.is_empty() {
+                return Err("disturbance_trial copies: lanes given by the caller (the core takes the run's shared lanes)".into());
+            }
+            if c.output_belt.is_some() {
+                return Err("disturbance_trial copies: an output belt (not ported)".into());
+            }
+        }
+        Ok(options)
+    }
+}
+
+/// A terminal branch (`TerminalBranch`): the outputs that take from one source and their share
+#[derive(Debug, Clone, PartialEq)]
+pub struct Branch {
+    pub source_id: String,
+    pub inserter_ids: Vec<String>,
+    pub share_per_window_cycle: f64,
+    pub hand: f64,
+}
+
+/// What `disturbanceTrialOf` gives `runLossTrials`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Args {
+    pub bin_ticks: i64,
+    pub window_cycles: i64,
+    pub quiet_ticks: f64,
+    pub proof_stride: Option<u64>,
+    /// `neverBlockingBranchesOf`: empty where the output is judged exactly
+    pub terminal_branches: Vec<Branch>,
+    pub clock_counts_one_at: Option<i64>,
+    pub start_tick: i64,
+    /// The ids of the output inserters the trials count
+    pub output_ids: Vec<String>,
+    /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (export.rs; the
+    /// run puts them in, as they need the game data's item names)
+    pub watched_exports: Vec<crate::export::Watched>,
+}
+
+/// What a trial's output is judged to have done (`JudgedRecovery`)
+#[derive(Debug, Clone, PartialEq)]
+pub struct Judged {
+    pub recovers: bool,
+    pub recovered_after_bins: Option<f64>,
+    pub proven: bool,
+    pub ends_in: Vec<f64>,
+    pub ends_in_on_the_clock: Option<Vec<f64>>,
+}
+
+/// `LossTrial` (one copy)
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trial {
+    pub plan_index: f64,
+    pub cut_at: f64,
+    pub restore_at: f64,
+    pub until_stopped: bool,
+    pub loss_ticks: f64,
+    pub ended_at_limit: bool,
+    pub output_during_loss: f64,
+    pub stopped_after_ticks: Option<f64>,
+    pub output_per_bin: Vec<f64>,
+    pub judged: Judged,
+    pub ran_on_bins: Option<f64>,
+    /// In a trial of the copies, each copy judged (`CopyAfterLoss`: copy from 1, recovers, ends_in)
+    pub copies: Option<Vec<(f64, bool, Vec<f64>)>>,
+    /// In a trial of the copies, the part copies whose output is not judged (from 1); empty: absent
+    pub copies_not_judged: Vec<f64>,
+    /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
+    pub export_shortfalls: Vec<crate::export::Shortfall>,
+}
+
+/// `LossOutcome`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome {
+    pub loss: Value,
+    pub bin_ticks: f64,
+    pub window_cycles_per_bin: f64,
+    pub expected_per_bin: f64,
+    pub trials: Vec<Trial>,
+    pub planned_trials: f64,
+    pub recovers: bool,
+    /// None is null; -Infinity where no trial ran and every one recovers (Math.max of none)
+    pub recovered_after_bins: Option<f64>,
+    pub stopped_after_ticks: Option<f64>,
+    pub ticks: f64,
+}
+
+/// One gate entry of the switch (`switchOf`): a set a cut puts the item into
+#[derive(Debug, Clone, Copy)]
+enum Gate {
+    ContainerWithheld(usize),
+    ContainerRefused(usize),
+    BeltWithheld(usize),
+    BeltRefused(usize),
+    /// A shared lane's entry, closed by the cut (a supply loss in a trial of the copies)
+    LaneEntry(usize),
+}
+
+/// `itemsCarried` (disturbance-trial.ts 540-546): its `filtered_items` (inserter.ts `carriedItems`: the config's filters,
+/// else what its sink takes of what its source gives, the plan's `items`), or without any, what the machine it takes from
+/// makes
+fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<String> {
+    if !a.items.is_empty() {
+        return a.items.clone();
+    }
+    b.machines.iter().find(|m| m.key == a.source).map_or(vec![], |m| m.outputs.iter().map(|o| o.item.clone()).collect())
+}
+
+/// `switchOf` (disturbance-trial.ts 559-599) with no output belt (config.rs refuses one): every belt withholds a supply's
+/// item and refuses an output's; every infinity chest withholds a supply's item; the chests the output ends in (some hand
+/// drops it there, none takes from them) refuse it. In a trial of the copies a supply loss closes the entry of each shared
+/// lane of its item instead, and the belts of those lanes (and their twins) neither withhold nor refuse; the entries
+/// close after the sets, as the TypeScript's cut orders them. `b` is the run's cold build (every copy's inserters).
+fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies: Option<&[SharedEntry]>) -> Vec<Gate> {
+    let (supply, item) = match loss {
+        Loss::Supply { item } => (true, item),
+        Loss::Output { item } => (false, item),
+        Loss::None | Loss::Excess { .. } => return vec![],
+    };
+    let entries: Vec<usize> = if supply { copies.unwrap_or_default().iter().enumerate().filter(|(_, e)| e.item == *item).map(|(k, _)| k).collect() } else { vec![] };
+    let entry_belt = |k: usize| entries.iter().any(|&e| copies.unwrap_or_default()[e].belt == crate::copies::twin_of(&labels.belts[k]));
+    let mut gates: Vec<Gate> =
+        (0..world.belts.belts.len()).filter(|&k| !entry_belt(k)).map(|k| if supply { Gate::BeltWithheld(k) } else { Gate::BeltRefused(k) }).collect();
+    for (c, container) in world.containers.iter().enumerate() {
+        if supply && matches!(container.kind, ContainerKind::Constant) {
+            gates.push(Gate::ContainerWithheld(c));
+        }
+        let id = &labels.containers[c].0;
+        let emptied = b.inserters.iter().any(|a| a.source == *id);
+        if !supply && !emptied && b.inserters.iter().any(|a| a.sink == *id && items_carried(b, a).contains(item)) {
+            gates.push(Gate::ContainerRefused(c));
+        }
+    }
+    gates.extend(entries.into_iter().map(Gate::LaneEntry));
+    gates
+}
+
+fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool) {
+    let tick = world.tick;
+    for &g in gates {
+        let list = match g {
+            Gate::LaneEntry(lane) => {
+                let lane = &mut world.belts.shared_lanes[lane];
+                if on { lane.close_entry(tick) } else { lane.open_entry(tick) }
+                continue;
+            }
+            Gate::BeltWithheld(k) => {
+                world.belts.belts[k].withheld[item] = on;
+                continue;
+            }
+            Gate::BeltRefused(k) => {
+                world.belts.belts[k].refused[item] = on;
+                continue;
+            }
+            Gate::ContainerWithheld(c) => &mut world.containers[c].withheld,
+            Gate::ContainerRefused(c) => &mut world.containers[c].refused,
+        };
+        if !on {
+            list.retain(|&i| i != item);
+        } else if !list.contains(&item) {
+            list.push(item);
+        }
+    }
+    // a container's gate changes what it takes from a placer: every machine wakes (the wake list)
+    world.machines_changed();
+}
+
+/// `localeCompare(b, undefined, { numeric: true })` on ids `<kind>:<number>`: the kind by character, then the number by
+/// value (the branch order reaches no result; the argument compare reads it)
+fn numeric_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let split = |s: &str| s.find(':').and_then(|i| Some((s[..=i].to_string(), s[i + 1..].parse::<u128>().ok()?)));
+    match (split(a), split(b)) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        _ => a.cmp(b),
+    }
+}
+
+/// `disturbanceTrialOf`'s arguments (unclocked-run.ts 1785-1825) and `neverBlockingBranchesOf` (terminal-rate.ts 53-82)
+#[allow(clippy::too_many_arguments)]
+pub fn args_of(world: &World, config: &Config, plan: &Plan, b: &PlanBuild, labels: &Labels, opts: &TrialOptions, clocks: &[InserterClock], outputs: &[usize]) -> Res<Args> {
+    let w = opts.window_cycle_ticks;
+    let (bin_ticks, window_cycles) = if w.fract() == 0.0 {
+        (w as i64, 1)
+    } else {
+        config::subtick_clock_for_window_cycle(w).ok_or(format!("threw: a clock of {w} ticks does not repeat in whole ticks"))?
+    };
+    let quiet_ticks = clocks.iter().filter(|c| c.own_clock).fold(w.ceil(), |m, c| js_max(m, c.modulus));
+    let proof_stride = crate::run::proven_repeat_bin(config, w)?.and_then(|(ticks, _)| {
+        let s = ticks / bin_ticks as f64;
+        (s.fract() == 0.0).then_some(s as u64)
+    });
+    if world.inserters.iter().any(|a| matches!(a.control.kind, ControlKind::Planned(_) | ControlKind::Latch { .. })) {
+        return Err("a loss trial over a latched or planner's control (its key would hold a controls part)".into());
+    }
+    // clockCountsOneAt (disturbance-trial.ts 685-690): the inserters' clocks of the loss's window cycle
+    // (`windowCycleDuration.ticks`: p/q ticks for a clock of q window cycles in p whole ticks, within 1e-9 as the
+    // TypeScript compares them), those of the game where there are any; their counts must agree
+    let of_the_cycle: Vec<(bool, i64)> = world
+        .inserters
+        .iter()
+        .filter_map(|ins| match &ins.control.kind {
+            ControlKind::Clock { window_cycle_ticks, scale, offset, .. } if ((*window_cycle_ticks as f64 / *scale as f64) - w).abs() < 1e-9 => {
+                Some((ins.control.is_game_clock, *offset))
+            }
+            _ => None,
+        })
+        .collect();
+    let game = of_the_cycle.iter().any(|(g, _)| *g);
+    let mut starts: Vec<i64> = of_the_cycle.iter().filter(|(g, _)| *g || !game).map(|(_, offset)| ((-offset) % bin_ticks + bin_ticks) % bin_ticks).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    let clock_counts_one_at = (starts.len() == 1).then(|| starts[0]);
+    // neverBlockingBranchesOf: every output inserter drops into an infinity chest (`neverRefuses`) and has a planned share
+    let planned = |id: &str| plan.transfers.iter().rev().find(|t| t.entity == id).map(|t| (t.total.to_decimal() * t.stack * plan.recipe_lcm, t.stack));
+    let output_ids: Vec<String> = outputs.iter().map(|&k| labels.inserters[k].0.clone()).collect();
+    let registry_outputs: Vec<&PlanInserter> = b.inserters.iter().filter(|a| output_ids.contains(&a.key)).collect();
+    let never_refuses = |sink: &str| labels.containers.iter().position(|(id, _)| id == sink).is_some_and(|c| matches!(world.containers[c].kind, ContainerKind::Constant));
+    let mut terminal_branches: Vec<Branch> = Vec::new();
+    if !registry_outputs.is_empty() && registry_outputs.iter().all(|a| never_refuses(&a.sink) && planned(&a.key).is_some()) {
+        for a in registry_outputs {
+            let (share, hand) = planned(&a.key).expect("planned");
+            match terminal_branches.iter_mut().find(|br| br.source_id == a.source) {
+                Some(br) => {
+                    br.inserter_ids.push(a.key.clone());
+                    br.share_per_window_cycle += share;
+                    br.hand += hand;
+                }
+                None => terminal_branches.push(Branch { source_id: a.source.clone(), inserter_ids: vec![a.key.clone()], share_per_window_cycle: share, hand }),
+            }
+        }
+        terminal_branches.sort_by(|x, y| numeric_order(&x.source_id, &y.source_id));
+    }
+    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, watched_exports: vec![] })
+}
+
+/// A branch's rate (`BranchBins` without its bins): its share a bin, the hand it may fall behind by, and whether its sink
+/// takes a surplus
+#[derive(Debug, Clone, Copy)]
+struct Rate {
+    share: f64,
+    hand: f64,
+    surplus: bool,
+}
+
+impl Rate {
+    /// `aheadLimit`
+    fn ahead_limit(self) -> f64 {
+        if self.surplus { f64::INFINITY } else { self.hand }
+    }
+
+    /// `branchAtRateFrom` (terminal-rate.ts 103-112) over the bins given
+    fn holds<'a>(self, bins: impl Iterator<Item = &'a f64>) -> bool {
+        let (mut ahead, mut best) = (0.0, 0.0);
+        for items in bins {
+            ahead += items - self.share;
+            if self.surplus {
+                best = js_max(best, ahead);
+            }
+            if ahead < best - self.hand - EPSILON || ahead > self.ahead_limit() + EPSILON {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// The bins from `from` on (none past the end, as `slice` gives)
+fn tail(bins: &[f64], from: usize) -> &[f64] {
+    bins.get(from..).unwrap_or(&[])
+}
+
+/// `atRateFrom`
+fn at_rate_from<B: AsRef<[f64]>>(rates: &[Rate], bins: &[B], from: usize) -> bool {
+    rates.iter().zip(bins).all(|(r, b)| r.holds(tail(b.as_ref(), from).iter()))
+}
+
+/// `firstBinAtRate` (terminal-rate.ts 123-146)
+fn first_bin_at_rate<B: AsRef<[f64]>>(rates: &[Rate], bins: &[B]) -> usize {
+    let n = bins.iter().map(|b| b.as_ref().len()).max().unwrap_or(0);
+    let mut valid = vec![true; n];
+    for (r, b) in rates.iter().zip(bins) {
+        let mut prefix = vec![0.0f64; n + 1];
+        for index in 0..n {
+            prefix[index + 1] = prefix[index] + b.as_ref().get(index).copied().unwrap_or(0.0) - r.share;
+        }
+        let (mut lowest_after, mut highest_after, mut deepest_fall) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+        for from in (0..n).rev() {
+            lowest_after = js_min(lowest_after, prefix[from + 1]);
+            highest_after = js_max(highest_after, prefix[from + 1]);
+            deepest_fall = js_max(deepest_fall, prefix[from] - lowest_after);
+            let off = if r.surplus {
+                deepest_fall > r.hand + EPSILON
+            } else {
+                prefix[from] > lowest_after + r.hand + EPSILON || prefix[from] < highest_after - r.ahead_limit() - EPSILON
+            };
+            if off {
+                valid[from] = false;
+            }
+        }
+    }
+    valid.iter().position(|&v| v).unwrap_or(n)
+}
+
+/// `cycleAtRate` (terminal-rate.ts 154-161): into a sink that takes a surplus, the cycle judged twice over
+fn cycle_at_rate<B: AsRef<[f64]>>(rates: &[Rate], bins: &[B]) -> bool {
+    rates.iter().zip(bins).all(|(r, b)| {
+        let b = b.as_ref();
+        let over = b.iter().fold(0.0, |sum, &items| sum + items) - r.share * b.len() as f64;
+        let again = if r.surplus { b } else { &[] };
+        r.holds(b.iter().chain(again)) && over > -1.0 && (r.surplus || over < 1.0)
+    })
+}
+
+/// `judgeRecovery` (disturbance-trial.ts 630-645)
+fn judge_recovery(output_per_bin: &[f64], repeats_from: Option<usize>, hold_bins: usize, rates: &[Rate], bins: &[Vec<f64>]) -> Judged {
+    let len = output_per_bin.len();
+    let ends_in = match repeats_from {
+        Some(r) => tail(output_per_bin, r.min(len)).to_vec(),
+        None => output_per_bin[len.saturating_sub(hold_bins)..].to_vec(),
+    };
+    let from = first_bin_at_rate(rates, bins);
+    let recovers = !ends_in.is_empty()
+        && match repeats_from {
+            Some(r) => cycle_at_rate(rates, &bins.iter().map(|b| tail(b, r)).collect::<Vec<_>>()) && from <= r,
+            None => len >= hold_bins && from <= len - hold_bins && at_rate_from(rates, bins, len - hold_bins),
+        };
+    Judged { recovers, recovered_after_bins: recovers.then_some(from as f64), proven: repeats_from.is_some(), ends_in, ends_in_on_the_clock: None }
+}
+
+/// `judgedTogether` (disturbance-trial.ts 756-765): one copy as it is judged; more, back where every copy is, after the
+/// most bins a copy took, ending in the copies' summed bins of the repeat or the last `hold`
+fn judged_together(each: &[Judged], output_per_bin: &[f64], repeats_from: Option<usize>, hold: usize) -> Judged {
+    if each.len() == 1 {
+        return each[0].clone();
+    }
+    let recovers = each.iter().all(|j| j.recovers);
+    let ends_in = match repeats_from {
+        Some(r) => tail(output_per_bin, r),
+        None => &output_per_bin[output_per_bin.len().saturating_sub(hold)..],
+    };
+    Judged {
+        recovers,
+        recovered_after_bins: recovers.then(|| each.iter().map(|j| j.recovered_after_bins.unwrap_or(f64::NAN)).fold(f64::NEG_INFINITY, js_max)),
+        proven: repeats_from.is_some(),
+        ends_in: ends_in.to_vec(),
+        ends_in_on_the_clock: None,
+    }
+}
+
+/// `repeatOnTheClock` (disturbance-trial.ts 698-704): a branch's repeat counted from the tick the clock counts 1
+fn repeat_on_the_clock(starts: &[f64], marks: &[f64], repeats_from: usize) -> Vec<f64> {
+    let bins = marks.len();
+    let mut window_cycles: Vec<f64> = (repeats_from..bins.saturating_sub(1)).map(|bin| marks[bin + 1] - marks[bin]).collect();
+    let last = if bins == 0 { f64::NAN } else { marks[bins - 1] };
+    window_cycles.push(starts[bins] - last + marks.get(repeats_from).copied().unwrap_or(f64::NAN) - starts[repeats_from]);
+    window_cycles
+}
+
+/// `runsOn` (disturbance-trial.ts 332-345)
+fn runs_on(repeats_from: Option<usize>, late_after_bins: usize, back_bins: usize, rates: &[Rate], bins: &[Vec<f64>]) -> bool {
+    if repeats_from.is_some() || late_after_bins < back_bins || back_bins < 1 {
+        return false;
+    }
+    let before_the_mark: Vec<&[f64]> = bins.iter().map(|b| &b[(late_after_bins - back_bins).min(b.len())..late_after_bins.min(b.len())]).collect();
+    first_bin_at_rate(rates, bins) >= late_after_bins && at_rate_from(rates, &before_the_mark, 0)
+}
+
+/// `recoveryBinsOf` (disturbance-trial.ts 295-307)
+fn recovery_bins_of(window_cycles_per_bin: f64) -> (usize, usize) {
+    let recovery = js_max(1.0, (MAX_RECOVERY_WINDOW_CYCLES / window_cycles_per_bin).ceil());
+    let hold = js_max(1.0, (RECOVERY_HOLD_WINDOW_CYCLES / window_cycles_per_bin).ceil());
+    if window_cycles_per_bin <= 1.0 {
+        return (recovery as usize, hold as usize);
+    }
+    let hold_bins = js_max(hold, MULTI_CYCLE_HOLD_BINS);
+    (js_max(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
+}
+
+/// `wholeWindowCyclesAfter` (disturbance-trial.ts 314-321)
+fn whole_window_cycles_after(elapsed: f64, bin_ticks: f64, window_cycles: f64) -> f64 {
+    if elapsed <= 0.0 {
+        return 0.0;
+    }
+    let cycles = (((elapsed - 1.0) * window_cycles) / bin_ticks).floor() + 1.0;
+    ((cycles * bin_ticks) / window_cycles).ceil()
+}
+
+/// What a trial's recovery has counted so far: the output of the judged copies in every bin, each copy's, the bin of each
+/// state keyed, the repeat
+struct Recovery {
+    output_per_bin: Vec<f64>,
+    copies: Vec<CopyBins>,
+    by_state: HashMap<Vec<u64>, usize>,
+    repeats_from: Option<usize>,
+    key: Vec<u64>,
+    /// `export_per_bin`: each watched export's fillers' drops in every bin
+    exports: Vec<Vec<f64>>,
+}
+
+/// One copy's count (`CopyBins`): its output and each branch's in every bin, the branches' running totals at each bin's
+/// start and at the clock's count of 1 in it
+#[derive(Clone, Default)]
+struct CopyBins {
+    bins: Vec<f64>,
+    branches: Vec<Vec<f64>>,
+    starts: Vec<Vec<f64>>,
+    marks: Vec<Vec<f64>>,
+}
+
+/// A trial's plan (`LossTrialPlan`): its cut's place, and until the build stopped (restored at the cut's place) or for
+/// some ticks
+#[derive(Debug, Clone, Copy)]
+struct PlanOf {
+    cut_at: f64,
+    until_stopped: bool,
+    loss_ticks: f64,
+}
+
+/// The sums a comparison of the loss trials reads after each tick: drops and pickups over every inserter, finished crafts over every
+/// machine
+pub type TickSums = [f64; 3];
+
+/// A tick of the trials (`SimulationTick.executeForTick`), its sums kept where the caller asked for them
+fn step(world: &mut World, series: &mut Option<Vec<TickSums>>) {
+    crate::step(world);
+    if let Some(s) = series {
+        let (dropped, picked) = world.inserters.iter().fold((0.0, 0.0), |(d, p), a| (d + a.items_dropped, p + a.items_picked_up));
+        s.push([dropped, picked, world.machines.iter().fold(0.0, |f, m| f + m.products_finished as f64)]);
+    }
+}
+
+/// `runLossTrials` (disturbance-trial.ts 808-1127), from where the run stands. `tell` is told the
+/// points where a segment starts or ends: `loss_start`, `cut`, `quiet`, `restore`, `recovery_start`, `key`, `key_repeat`,
+/// `loss_end`. With `record`, the sums after every tick come back beside the outcome. `copies`: the lanes of a trial of
+/// the copies, one a shared lane of the World in its order (`CopiesOnSharedLanes.lanes`); None for a trial of one copy.
+#[allow(clippy::too_many_arguments)]
+pub fn loss_trials(
+    world: &mut World,
+    labels: &Labels,
+    b: &PlanBuild,
+    outputs: &[usize],
+    opts: &TrialOptions,
+    args: &Args,
+    copies: Option<&[SharedEntry]>,
+    record: bool,
+    tell: &mut dyn FnMut(&str, &World),
+) -> Res<(Outcome, Option<Vec<TickSums>>)> {
+    if copies.is_some_and(|lanes| lanes.len() != world.belts.shared_lanes.len()) {
+        return Err("a trial of the copies whose lanes are not the World's shared lanes".into());
+    }
+    // with any drill, each machine's stock is watched too (`watch_stock`); a drill into a container adds its hold and
+    // its chest (`chest_drills`, in the drills' order)
+    let watch_stock = !world.drills.is_empty();
+    let chest_drills: Vec<(usize, usize)> = world
+        .drills
+        .iter()
+        .enumerate()
+        .filter_map(|(d, drill)| match drill.target {
+            crate::world::Target::Container { container } => Some((d, container)),
+            _ => None,
+        })
+        .collect();
+    let item_of = |name: &str| world.items.iter().position(|i| i == name).ok_or(format!("a loss of {name}, an item the World has no index for"));
+    let item = match &opts.loss {
+        Loss::Supply { item } | Loss::Output { item } => Some(item_of(item)?),
+        _ => None,
+    };
+    let excess: Vec<(usize, usize, f64)> = match &opts.loss {
+        Loss::Excess { at } => at
+            .iter()
+            .filter_map(|p| labels.machines.iter().position(|m| *m == p.machine_id).map(|m| Ok((m, item_of(&p.item)?, p.count))))
+            .collect::<Res<_>>()?,
+        _ => vec![],
+    };
+    let gates = switch_of(world, labels, b, &opts.loss, copies);
+    let bin = args.bin_ticks;
+    let (bin_f, wc) = (bin as f64, args.window_cycles as f64);
+    // into sinks that never block each branch at its rate, its surplus taken; otherwise the output exactly in every bin
+    let takes_surplus = !args.terminal_branches.is_empty();
+    let (branch_ids, rates): (Vec<&[String]>, Vec<Rate>) = if !takes_surplus {
+        (vec![&args.output_ids[..]], vec![Rate { share: opts.expected_output_items * wc, hand: 0.0, surplus: false }])
+    } else {
+        // branchesScaledTo
+        let planned = args.terminal_branches.iter().fold(0.0, |sum, br| sum + br.share_per_window_cycle);
+        let scale = planned > 0.0 && (planned - opts.expected_output_items).abs() >= EPSILON;
+        args.terminal_branches
+            .iter()
+            .map(|br| {
+                let share = if scale { br.share_per_window_cycle * opts.expected_output_items / planned } else { br.share_per_window_cycle };
+                (&br.inserter_ids[..], Rate { share: share * wc, hand: br.hand, surplus: true })
+            })
+            .unzip()
+    };
+    // outputsOfCopies: the output inserters as one copy, or in a trial of the copies each copy's twins of them by its number
+    // (World order, copies ascending); a copy that holds only some of them is left out and named
+    let mut groups: Vec<(u64, Vec<usize>)> = if copies.is_some() { vec![] } else { vec![(0, outputs.to_vec())] };
+    for (k, (id, number)) in labels.inserters.iter().enumerate().filter(|_| copies.is_some()) {
+        if args.output_ids.contains(&crate::copies::twin_of(id)) {
+            let copy = number / crate::copies::COPY_NUMBER_STRIDE;
+            match groups.iter_mut().find(|g| g.0 == copy) {
+                Some(g) => g.1.push(k),
+                None => groups.push((copy, vec![k])),
+            }
+        }
+    }
+    if groups.is_empty() {
+        return Err("a trial of the copies with no output inserter (judgedTogether of no copy)".into());
+    }
+    groups.sort_by_key(|g| g.0);
+    let copies_not_judged: Vec<f64> = groups.iter().filter(|g| g.1.len() != args.output_ids.len()).map(|g| g.0 as f64 + 1.0).collect();
+    groups.retain(|g| g.1.len() == args.output_ids.len());
+    // each copy's members of each branch: its twins of the branch's inserters
+    let members: Vec<Vec<Vec<usize>>> =
+        groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(&labels.inserters[k].0))).collect()).collect()).collect();
+    let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + world.inserters[k].items_dropped);
+    let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| dropped_of(world, &g.1)).collect() };
+    let dropped = |world: &World| group_dropped(world).iter().fold(0.0, |sum, d| sum + d);
+    let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
+    let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| js_max(1.0, l.ceil() - 1.0));
+    let max_loss_ticks = js_min(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
+    let (max_recovery_bins, hold_bins) = recovery_bins_of(wc);
+    let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
+    let run_on_bins = js_max(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
+    let late_after_bins = (LATE_AFTER_WINDOW_CYCLES / wc).floor() as usize;
+    let at_places = |until_stopped| LOSS_PLACES.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
+    let mut plans: Vec<PlanOf> = match &opts.loss {
+        Loss::None => vec![PlanOf { cut_at: 0.0, until_stopped: false, loss_ticks: 0.0 }],
+        Loss::Excess { .. } => at_places(false),
+        _ => at_places(true),
+    };
+    let mut part_of_the_way_planned = matches!(opts.loss, Loss::None | Loss::Excess { .. });
+    // planPartOfTheWay: the trials that end part of the way, once the last that runs its course is done or left out
+    let plan_part_of_the_way = |plans: &mut Vec<PlanOf>, planned: &mut bool, trials: &[Trial], index: usize| {
+        if *planned || index != plans.len() - 1 {
+            return;
+        }
+        *planned = true;
+        let stops = trials.iter().map(|t| t.stopped_after_ticks).chain(opts.skipped_trials.iter().filter(|s| s.plan_index <= index).map(|s| s.stopped_after_ticks));
+        let stops_after_ticks = stops.map(|s| s.unwrap_or(max_loss_ticks)).fold(f64::NEG_INFINITY, js_max);
+        for share in LOSS_SHARES.iter().filter(|&&s| s < 1.0) {
+            for place in LOSS_PLACES {
+                plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: js_max(1.0, (share * stops_after_ticks).ceil()) });
+            }
+        }
+    };
+
+    let start_tick = world.tick;
+    let mut series = record.then(Vec::new);
+    tell("loss_start", world);
+    let run_until_phase = |world: &mut World, series: &mut Option<Vec<TickSums>>, phase: i64| {
+        let wanted = ((phase % bin) + bin) % bin;
+        while (world.tick - start_tick) % bin != wanted {
+            step(world, series);
+        }
+    };
+    // didSomething (disturbance-trial.ts 902-936): what every inserter moved, every machine finished and progressed, against
+    // the last tick asked; the two buffers are swapped
+    let (mut current, mut last_seen) = (Vec::new(), Vec::new());
+    let mut seen_before = false;
+    let mut did_something = |world: &World| -> bool {
+        current.clear();
+        for a in &world.inserters {
+            current.extend([a.items_picked_up, a.items_dropped]);
+        }
+        for m in &world.machines {
+            current.extend([m.products_finished as f64, m.seconds / m.recipe_seconds, m.bonus_progress]);
+            if watch_stock {
+                // `inventoryState.getTotalQuantity()`: its records summed in their order
+                current.push(m.inventory.records.iter().fold(0.0, |sum, r| sum + r.1));
+            }
+        }
+        for &(d, container) in &chest_drills {
+            // the drill's held total, then the chest's getCurrentQuantity()
+            current.push(world.drills[d].held.records.iter().fold(0.0, |sum, r| sum + r.1));
+            current.push(world.containers[container].current_total());
+        }
+        let changed = !seen_before || current.iter().zip(&last_seen).any(|(a, b)| a != b);
+        seen_before = true;
+        std::mem::swap(&mut current, &mut last_seen);
+        changed
+    };
+    // countedOnTheClock: the run with nothing cut is judged in its bins only
+    let on_the_clock = args.clock_counts_one_at.filter(|_| opts.loss != Loss::None);
+    let run_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World), r: &mut Recovery| -> Res<()> {
+        let before = group_dropped(world);
+        let branch_before: Vec<Vec<f64>> = (0..groups.len()).map(|g| branch_dropped(world, g)).collect();
+        let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| dropped_of(world, &w.fillers)).collect();
+        // a step from tick t runs tick t + 1: the clock counts 1 in the step `mark` of the bin
+        let mark = on_the_clock.map_or(-1, |at| ((at - world.tick - 1) % bin + bin) % bin);
+        for tick in 0..bin {
+            if tick == mark {
+                for (g, c) in r.copies.iter_mut().enumerate() {
+                    c.marks.push(branch_dropped(world, g));
+                }
+            }
+            step(world, series);
+        }
+        let items: Vec<f64> = group_dropped(world).iter().zip(&before).map(|(after, before)| after - before).collect();
+        r.output_per_bin.push(items.iter().fold(0.0, |sum, it| sum + it));
+        for (g, (c, before)) in r.copies.iter_mut().zip(branch_before).enumerate() {
+            c.bins.push(items[g]);
+            for ((bins, after), before) in c.branches.iter_mut().zip(branch_dropped(world, g)).zip(&before) {
+                bins.push(after - before);
+            }
+            if on_the_clock.is_some() {
+                c.starts.push(before);
+            }
+        }
+        for ((bins, w), before) in r.exports.iter_mut().zip(&args.watched_exports).zip(&exported_before) {
+            bins.push(dropped_of(world, &w.fillers) - before);
+        }
+        // only boundaries a whole stride apart have every clock standing at the same place
+        if let Some(stride) = args.proof_stride {
+            let len = r.output_per_bin.len();
+            if len as u64 % stride == 0 {
+                keys::key_into(world, false, &mut r.key)?;
+                r.repeats_from = r.by_state.get(&r.key).copied();
+                tell(if r.repeats_from.is_some() { "key_repeat" } else { "key" }, world);
+                r.by_state.insert(r.key.clone(), len);
+            }
+        }
+        Ok(())
+    };
+    // judgedCopies: each copy judged in its bins, its repeat counted again on the clock (judgedOnTheClock) where its bins
+    // are not at the rate; the trial judged together (one copy: as that copy is)
+    let judged_run = |world: &World, r: &Recovery, hold: usize| -> (Vec<Judged>, Judged) {
+        let each: Vec<Judged> = r
+            .copies
+            .iter()
+            .enumerate()
+            .map(|(g, c)| {
+                let judged = judge_recovery(&c.bins, r.repeats_from, hold, &rates, &c.branches);
+                let (Some(from), Some(_), false) = (r.repeats_from, on_the_clock, judged.recovers) else { return judged };
+                let end = branch_dropped(world, g);
+                let counted: Vec<Vec<f64>> = (0..rates.len())
+                    .map(|k| {
+                        let starts: Vec<f64> = c.starts.iter().map(|it| it[k]).chain([end[k]]).collect();
+                        repeat_on_the_clock(&starts, &c.marks.iter().map(|it| it[k]).collect::<Vec<_>>(), from)
+                    })
+                    .collect();
+                let window_cycles = (0..counted[0].len()).map(|at| counted.iter().fold(0.0, |sum, b| sum + b[at])).collect();
+                let recovers = cycle_at_rate(&rates, &counted);
+                Judged { recovers, recovered_after_bins: recovers.then_some(from as f64), ends_in_on_the_clock: Some(window_cycles), ..judged }
+            })
+            .collect();
+        let together = judged_together(&each, &r.output_per_bin, r.repeats_from, hold);
+        (each, together)
+    };
+    // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
+    let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().map(|c| first_bin_at_rate(&rates, &c.branches)).max().unwrap_or(0);
+
+    let mut trials: Vec<Trial> = Vec::new();
+    let mut index = 0;
+    while index < plans.len() {
+        if opts.skipped_trials.iter().any(|s| s.plan_index == index) {
+            plan_part_of_the_way(&mut plans, &mut part_of_the_way_planned, &trials, index);
+            index += 1;
+            continue;
+        }
+        let plan = plans[index];
+        let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
+        if let Loss::Excess { .. } = opts.loss {
+            run_until_phase(world, &mut series, plan.cut_at as i64);
+            // placeExcess (disturbance-trial.ts 771-789)
+            for &(m, item, count) in excess.iter().filter(|e| !(e.2 <= 0.0)) {
+                match world.machines[m].target {
+                    Some(Target::Container { container }) => {
+                        let room = world.containers[container].accepts_item(item, count);
+                        if room > 0.0 {
+                            world.containers[container].insert(item, room);
+                        }
+                    }
+                    _ => {
+                        let inventory = &mut world.machines[m].inventory;
+                        inventory.set(item, inventory.get(item) + count);
+                    }
+                }
+            }
+        } else if let Some(item) = item {
+            run_until_phase(world, &mut series, plan.cut_at as i64);
+            set_gates(world, &gates, item, true);
+            tell("cut", world);
+            let cut_tick = world.tick;
+            let dropped_at_cut = dropped(world);
+            let lasts_ticks = if plan.until_stopped { max_loss_ticks } else { plan.loss_ticks };
+            let mut last_done_tick = cut_tick;
+            did_something(world);
+            while ((world.tick - cut_tick) as f64) < lasts_ticks {
+                step(world, &mut series);
+                if did_something(world) {
+                    last_done_tick = world.tick;
+                } else if (world.tick - last_done_tick) as f64 >= args.quiet_ticks {
+                    if stopped_after_ticks.is_none() {
+                        tell("quiet", world);
+                    }
+                    stopped_after_ticks = Some((last_done_tick - cut_tick) as f64);
+                    if plan.until_stopped {
+                        break;
+                    }
+                }
+            }
+            if plan.until_stopped {
+                // back at the cut's place in the window cycle: whole window cycles after the cut, or at the limit first
+                let restore_tick = cut_tick as f64 + whole_window_cycles_after((world.tick - cut_tick) as f64, bin_f, wc);
+                while (world.tick as f64) < restore_tick && ((world.tick - cut_tick) as f64) < limit_ticks {
+                    step(world, &mut series);
+                }
+                ended_at_limit = stopped_after_ticks.is_none() && ((world.tick - cut_tick) as f64) >= limit_ticks;
+            }
+            loss_ticks = (world.tick - cut_tick) as f64;
+            output_during_loss = dropped(world) - dropped_at_cut;
+            set_gates(world, &gates, item, false);
+            tell("restore", world);
+        }
+        let restore_at = ((world.tick - start_tick) % bin) as f64;
+
+        let mut r = Recovery {
+            output_per_bin: vec![],
+            copies: vec![CopyBins { branches: vec![vec![]; rates.len()], ..CopyBins::default() }; groups.len()],
+            by_state: HashMap::new(),
+            repeats_from: None,
+            key: Vec::new(),
+            exports: vec![vec![]; args.watched_exports.len()],
+        };
+        if args.proof_stride.is_some() {
+            keys::key_into(world, false, &mut r.key)?;
+            tell("recovery_start", world);
+            r.by_state.insert(std::mem::take(&mut r.key), 0);
+        }
+        while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
+            run_bin(world, &mut series, tell, &mut r)?;
+        }
+        let (mut each, mut judged) = judged_run(world, &r, hold_bins);
+        let window_bins = r.output_per_bin.len();
+        let mut judged_hold_bins = hold_bins;
+        // a trial short late in its window runs on where every copy not back is short late
+        if !judged.recovers
+            && window_bins < max_run_on_bins
+            && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
+        {
+            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
+                run_bin(world, &mut series, tell, &mut r)?;
+            }
+            judged_hold_bins = run_on_bins;
+            (each, judged) = judged_run(world, &r, run_on_bins);
+        }
+        // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
+        if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
+            while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
+                run_bin(world, &mut series, tell, &mut r)?;
+            }
+            if r.repeats_from.is_none() {
+                judged_hold_bins = run_on_bins;
+            }
+            (each, judged) = judged_run(world, &r, judged_hold_bins);
+        }
+        let ran_on_bins = r.output_per_bin.len() - window_bins;
+        // an excess has to cost the build nothing: at its expected output from the first window cycle on
+        if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
+            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
+        }
+        // judgedWithExports (disturbance-trial.ts 652-665): the bins of the repeat, else the last the build was held to
+        let export_shortfalls: Vec<crate::export::Shortfall> = args
+            .watched_exports
+            .iter()
+            .zip(&r.exports)
+            .filter_map(|(w, bins)| {
+                let judged_bins = match r.repeats_from {
+                    Some(from) => tail(bins, from),
+                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
+                };
+                if judged_bins.is_empty() {
+                    return None;
+                }
+                crate::export::shortfall_of_bins(w, judged_bins, bin_f, judged.proven)
+            })
+            .collect();
+        if !export_shortfalls.is_empty() {
+            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
+        }
+        let recovers = judged.recovers;
+        trials.push(Trial {
+            plan_index: index as f64,
+            cut_at: plan.cut_at,
+            restore_at,
+            until_stopped: plan.until_stopped,
+            loss_ticks,
+            ended_at_limit,
+            output_during_loss,
+            stopped_after_ticks,
+            output_per_bin: r.output_per_bin,
+            judged,
+            ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
+            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| (g.0 as f64 + 1.0, j.recovers, j.ends_in)).collect()),
+            copies_not_judged: copies_not_judged.clone(),
+            export_shortfalls,
+        });
+        if !recovers {
+            break;
+        }
+        plan_part_of_the_way(&mut plans, &mut part_of_the_way_planned, &trials, index);
+        index += 1;
+    }
+    tell("loss_end", world);
+
+    let recovers = trials.iter().all(|t| t.judged.recovers);
+    let ran_their_course: Vec<&Trial> = trials.iter().filter(|t| t.until_stopped).collect();
+    let never_stopped = ran_their_course.iter().any(|t| t.stopped_after_ticks.is_none());
+    let planned_trials = match opts.loss {
+        Loss::None => 1.0,
+        Loss::Excess { .. } => LOSS_PLACES.len() as f64,
+        _ => (LOSS_PLACES.len() + LOSS_PLACES.len() * LOSS_SHARES.iter().filter(|&&s| s < 1.0).count()) as f64,
+    };
+    let outcome = Outcome {
+        loss: opts.loss_value.clone(),
+        bin_ticks: bin_f,
+        window_cycles_per_bin: wc,
+        expected_per_bin: opts.expected_output_items * wc,
+        recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, js_max)),
+        stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, js_max)),
+        trials,
+        planned_trials,
+        recovers,
+        ticks: (world.tick - start_tick) as f64,
+    };
+    Ok((outcome, series))
+}
+
+/// The ticks the loss trials ran and the pickups counted before them, for the run's fields; the counters that feed the
+/// histories are taken off the World first (`detachHistoryObservers`)
+pub fn detach_history(world: &mut World) -> u64 {
+    world.transfers = None;
+    world.leads.take().map_or(0, |l| l.given)
+}

@@ -1,0 +1,17 @@
+[package]
+name = "engine-node"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The Node add-on: built by cargo alone (no build.rs, no @napi-rs/cli), with `--profile addon` (panic = "unwind", so that a
+# panic of the core is caught and returned as a refusal), then copied to a `.node` file. Never built for wasm32.
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+engine = { path = "../core" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+napi = { version = "=3.16.3", default-features = false, features = ["napi4"] }
+napi-derive = "=3.7.2"

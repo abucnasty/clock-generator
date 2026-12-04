@@ -1,0 +1,565 @@
+//! The update list and the wake lists: a port of `simulation/active-scheduler.ts` (ActiveScheduler),
+//! `simulation/wake-subscriptions.ts` (WakeSubscriptions) and the member side of `simulation/inserter-scheduling.ts`
+//! (alarm, notify). Members, channels and links are indices; the linked lists are kept exactly as the TypeScript keeps
+//! them, so that every order (the list from its front, each channel's waiters, the walk) is the same.
+//! Without observers: the TypeScript's `observing` is false in every run this engine serves (the exporter checks it).
+#![forbid(unsafe_code)]
+
+/// A member's place in the update list (`ScheduledNode`)
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub active: bool,
+    pub previous: Option<usize>,
+    pub next: Option<usize>,
+    pub pending_phase: i64,
+    pub updated_phase: i64,
+}
+
+/// One waiter on one channel (`WakeLink`)
+#[derive(Debug, Clone)]
+struct Link {
+    member: usize,
+    channel: usize,
+    previous: Option<usize>,
+    next: Option<usize>,
+}
+
+/// One wake list (`WakeChannel`)
+#[derive(Debug, Clone, Default)]
+pub struct Channel {
+    first: Option<usize>,
+    last: Option<usize>,
+    pub size: usize,
+}
+
+/// One inserter of the scheduling (`InserterScheduling`'s Member, with its `WakeEntry`)
+#[derive(Debug, Clone)]
+pub struct Member {
+    pub inserter: usize,
+    pub machine_source: Option<usize>,
+    pub machine_sink: Option<usize>,
+    pub polling_sink: bool,
+    pub waits_for_source: Vec<usize>,
+    pub waits_for_both: Vec<usize>,
+    pub waits_for_sink: Vec<usize>,
+    pub leaving: bool,
+    /// Its links on the channels it waits on, in the order registered
+    links: Vec<usize>,
+    /// Every link it ever had, one a channel
+    made: Vec<usize>,
+}
+
+impl Member {
+    pub fn new(inserter: usize, machine_source: Option<usize>, machine_sink: Option<usize>, polling_sink: bool,
+        waits_for_source: Vec<usize>, waits_for_both: Vec<usize>, waits_for_sink: Vec<usize>) -> Member {
+        Member { inserter, machine_source, machine_sink, polling_sink, waits_for_source, waits_for_both, waits_for_sink,
+            leaving: false, links: Vec::new(), made: Vec::new() }
+    }
+
+    pub fn waits_on_anything(&self) -> bool {
+        !self.links.is_empty()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Scheduling {
+    pub nodes: Vec<Node>,
+    front: Option<usize>,
+    walk: Vec<usize>,
+    cursor: usize,
+    open: bool,
+    pub phase: i64,
+    /// `woken_in_walk` "same-tick"
+    pub same_tick: bool,
+    pub channels: Vec<Channel>,
+    links: Vec<Link>,
+    /// In the order given (built order): the order finishControls delivers in
+    pub members: Vec<Member>,
+    /// The member of each inserter (by the inserter's index)
+    pub member_of: Vec<usize>,
+    pub updating: Option<usize>,
+    pub updating_pickups_before: f64,
+    /// `leaves` "next-update"
+    pub leaves_next_update: bool,
+}
+
+/// `InserterListing`: where the update list has an inserter
+pub const LISTED_ELSEWHERE: u8 = 0;
+pub const LISTED_UPDATE_LIST: u8 = 1;
+pub const LISTED_ASLEEP_FOR_ITEMS: u8 = 2;
+
+impl Scheduling {
+    /// `InserterScheduling.listingOf`: on the update list, asleep on its source machine's channel, or elsewhere
+    pub fn listing_of(&self, inserter: usize) -> u8 {
+        let Some(&member) = self.member_of.get(inserter).filter(|&&m| m != usize::MAX) else { return LISTED_ELSEWHERE };
+        if self.nodes[member].active {
+            return LISTED_UPDATE_LIST;
+        }
+        let Some(source) = self.members[member].machine_source else { return LISTED_ELSEWHERE };
+        if self.members[member].links.iter().any(|&l| self.links[l].channel == source) {
+            LISTED_ASLEEP_FOR_ITEMS
+        } else {
+            LISTED_ELSEWHERE
+        }
+    }
+
+    /// The scheduling with its members, every node out of the list; `active_order` (members, front first) attached as
+    /// the TypeScript constructor does: from the back, each to the front
+    pub fn new(members: Vec<Member>, channel_count: usize, inserter_count: usize, active_order: &[usize], phase: i64,
+        same_tick: bool, leaves_next_update: bool) -> Scheduling {
+        let mut member_of = vec![usize::MAX; inserter_count];
+        for (index, member) in members.iter().enumerate() {
+            member_of[member.inserter] = index;
+        }
+        let nodes = (0..members.len())
+            .map(|_| Node { active: false, previous: None, next: None, pending_phase: -1, updated_phase: -1 })
+            .collect();
+        let mut scheduling = Scheduling {
+            nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
+            channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
+            updating: None, updating_pickups_before: 0.0, leaves_next_update,
+        };
+        for &member in active_order.iter().rev() {
+            assert!(!scheduling.nodes[member].active, "Duplicate active member");
+            scheduling.attach(member);
+        }
+        scheduling
+    }
+
+    // ---- ActiveScheduler ----
+
+    fn attach(&mut self, node: usize) {
+        let front = self.front;
+        let n = &mut self.nodes[node];
+        n.active = true;
+        n.previous = None;
+        n.next = front;
+        if let Some(f) = front {
+            self.nodes[f].previous = Some(node);
+        }
+        self.front = Some(node);
+    }
+
+    pub fn activate_node(&mut self, node: usize) {
+        if self.nodes[node].active {
+            return;
+        }
+        self.attach(node);
+        if self.open {
+            if self.same_tick && self.nodes[node].updated_phase != self.phase {
+                self.walk.push(node);
+            } else {
+                self.nodes[node].pending_phase = self.phase;
+            }
+        }
+    }
+
+    pub fn deactivate_node(&mut self, node: usize) {
+        if !self.nodes[node].active {
+            return;
+        }
+        let (previous, next) = (self.nodes[node].previous, self.nodes[node].next);
+        self.nodes[node].active = false;
+        match previous {
+            None => self.front = next,
+            Some(p) => self.nodes[p].next = next,
+        }
+        if let Some(n) = next {
+            self.nodes[n].previous = previous;
+        }
+        let n = &mut self.nodes[node];
+        n.previous = None;
+        n.next = None;
+        n.pending_phase = -1;
+    }
+
+    pub fn begin_updates(&mut self) {
+        assert!(!self.open, "Update phase is already open");
+        self.open = true;
+        self.phase += 1;
+        self.walk.clear();
+        let mut node = self.front;
+        while let Some(n) = node {
+            self.walk.push(n);
+            node = self.nodes[n].next;
+        }
+        self.cursor = 0;
+    }
+
+    pub fn next_update_node(&mut self) -> Option<usize> {
+        assert!(self.open, "No Update phase is open");
+        while self.cursor < self.walk.len() {
+            let node = self.walk[self.cursor];
+            self.cursor += 1;
+            if !self.nodes[node].active || self.nodes[node].pending_phase == self.phase {
+                continue;
+            }
+            if self.same_tick {
+                self.nodes[node].updated_phase = self.phase;
+            }
+            return Some(node);
+        }
+        None
+    }
+
+    pub fn end_updates(&mut self) {
+        assert!(self.open && self.cursor == self.walk.len(), "Update phase is not exhausted");
+        self.open = false;
+        self.walk.clear();
+        self.cursor = 0;
+    }
+
+    /// The list from its front (`state().active_order`)
+    pub fn active_order(&self) -> Vec<usize> {
+        let mut order = Vec::new();
+        let mut node = self.front;
+        while let Some(n) = node {
+            order.push(n);
+            node = self.nodes[n].next;
+        }
+        order
+    }
+
+    /// The walk's members not yet consumed while a phase is open (`state().remaining_updates`)
+    pub fn remaining_updates(&self) -> Option<&[usize]> {
+        if self.open {
+            Some(&self.walk[self.cursor..])
+        } else {
+            None
+        }
+    }
+
+    /// Whether a member in the list waits for the next phase (`state().pending_next_phase`)
+    pub fn is_pending(&self, member: usize) -> bool {
+        self.nodes[member].active && self.nodes[member].pending_phase == self.phase
+    }
+
+    // ---- WakeSubscriptions ----
+
+    fn link_of(&mut self, member: usize, channel: usize) -> usize {
+        for &link in &self.members[member].made {
+            if self.links[link].channel == channel {
+                return link;
+            }
+        }
+        let link = self.links.len();
+        self.links.push(Link { member, channel, previous: None, next: None });
+        self.members[member].made.push(link);
+        link
+    }
+
+    pub fn clear_entry(&mut self, member: usize) {
+        while let Some(link) = self.members[member].links.pop() {
+            let Link { channel, previous, next, .. } = self.links[link];
+            match previous {
+                None => self.channels[channel].first = next,
+                Some(p) => self.links[p].next = next,
+            }
+            match next {
+                None => self.channels[channel].last = previous,
+                Some(n) => self.links[n].previous = previous,
+            }
+            self.links[link].previous = None;
+            self.links[link].next = None;
+            self.channels[channel].size -= 1;
+        }
+    }
+
+    /// Registers the member on each channel, first in its list; a channel named twice counts once
+    pub fn register_entry(&mut self, member: usize, channels: &[usize]) {
+        self.clear_entry(member);
+        for &channel in channels {
+            if self.members[member].links.iter().any(|&l| self.links[l].channel == channel) {
+                continue;
+            }
+            let link = self.link_of(member, channel);
+            let first = self.channels[channel].first;
+            self.links[link].previous = None;
+            self.links[link].next = first;
+            match first {
+                None => self.channels[channel].last = Some(link),
+                Some(f) => self.links[f].previous = Some(link),
+            }
+            self.channels[channel].first = Some(link);
+            self.channels[channel].size += 1;
+            self.members[member].links.push(link);
+        }
+    }
+
+    /// Collecting one channel unlinks the collected members from every channel before dispatch
+    pub fn take_entries(&mut self, channel: usize) -> Vec<usize> {
+        if self.channels[channel].size == 0 {
+            return Vec::new();
+        }
+        let taken = self.waiters(channel);
+        for &member in &taken {
+            self.clear_entry(member);
+        }
+        taken
+    }
+
+    /// Who waits on a channel, the first to be told first
+    pub fn waiters(&self, channel: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut link = self.channels[channel].first;
+        while let Some(l) = link {
+            out.push(self.links[l].member);
+            link = self.links[l].next;
+        }
+        out
+    }
+
+    // ---- InserterScheduling: alarm and notify (nobody observes) ----
+
+    pub fn alarm(&mut self, member: usize) {
+        // in the list, waiting on nothing and not leaving: the Alarm changes nothing
+        if self.nodes[member].active && !self.members[member].waits_on_anything() && !self.members[member].leaving {
+            return;
+        }
+        self.clear_entry(member);
+        self.members[member].leaving = false;
+        self.activate_node(member);
+    }
+
+    pub fn notify(&mut self, channel: usize) {
+        if self.channels[channel].size == 0 {
+            return;
+        }
+        for member in self.take_entries(channel) {
+            self.alarm(member);
+        }
+    }
+
+    /// An inserter's Hand moved items (`HandNotifications.transferred`)
+    pub fn hand_transferred(&mut self, inserter: usize) {
+        let member = self.member_of[inserter];
+        self.alarm(member);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Cases mirrored from `src/simulation/active-scheduler.test.ts` and `src/simulation/wake-subscriptions.test.ts`
+    //! (the policy each describes, on index members)
+    use super::*;
+
+    fn members(n: usize) -> Vec<Member> {
+        (0..n).map(|i| Member::new(i, None, None, false, vec![], vec![], vec![])).collect()
+    }
+
+    fn scheduler(n: usize, active: &[usize]) -> Scheduling {
+        Scheduling::new(members(n), 3, n, active, 0, false, false)
+    }
+
+    fn phase(s: &mut Scheduling) -> Vec<usize> {
+        s.begin_updates();
+        let mut out = vec![];
+        while let Some(m) = s.next_update_node() {
+            out.push(m);
+        }
+        s.end_updates();
+        out
+    }
+
+    #[test]
+    fn new_attachments_precede_older_members() {
+        let mut s = scheduler(3, &[0]);
+        s.activate_node(1);
+        s.activate_node(2);
+        assert_eq!(s.active_order(), vec![2, 1, 0]);
+        assert_eq!(phase(&mut s), vec![2, 1, 0]);
+    }
+
+    #[test]
+    fn an_attachment_during_an_open_phase_waits_for_the_next_phase() {
+        let mut s = scheduler(3, &[0, 1]);
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(0));
+        s.activate_node(2);
+        assert!(s.is_pending(2));
+        assert_eq!(s.next_update_node(), Some(1));
+        assert_eq!(s.next_update_node(), None);
+        s.end_updates();
+        assert_eq!(phase(&mut s), vec![2, 0, 1]);
+    }
+
+    #[test]
+    fn a_member_deactivated_in_the_walk_is_skipped_and_reattaches_at_the_front() {
+        let mut s = scheduler(3, &[0, 1, 2]);
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(0));
+        s.deactivate_node(1);
+        assert_eq!(s.next_update_node(), Some(2));
+        assert_eq!(s.next_update_node(), None);
+        s.end_updates();
+        s.activate_node(1);
+        assert_eq!(s.active_order(), vec![1, 0, 2]);
+    }
+
+    #[test]
+    fn same_tick_wakes_are_updated_after_the_remaining_members_when_not_yet_updated() {
+        let mut s = Scheduling::new(members(3), 1, 3, &[0, 1], 0, true, false);
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(0));
+        s.deactivate_node(0);
+        s.activate_node(2);
+        s.activate_node(0); // already updated in this phase: waits for the next
+        assert_eq!(s.next_update_node(), Some(1));
+        assert_eq!(s.next_update_node(), Some(2));
+        assert_eq!(s.next_update_node(), None);
+        s.end_updates();
+    }
+
+    #[test]
+    fn registration_goes_first_in_each_list_and_an_alarm_clears_every_list() {
+        let mut s = scheduler(3, &[]);
+        s.register_entry(0, &[0, 1]);
+        s.register_entry(1, &[0]);
+        s.register_entry(2, &[1, 1]);
+        assert_eq!(s.waiters(0), vec![1, 0]);
+        assert_eq!(s.waiters(1), vec![2, 0]);
+        assert_eq!(s.channels[1].size, 2);
+        s.alarm(0);
+        assert_eq!(s.waiters(0), vec![1]);
+        assert_eq!(s.waiters(1), vec![2]);
+        assert!(s.nodes[0].active);
+    }
+
+    #[test]
+    fn notify_wakes_a_channel_in_list_order_and_unlinks_them_from_other_channels() {
+        let mut s = scheduler(3, &[]);
+        s.register_entry(0, &[0, 2]);
+        s.register_entry(1, &[0, 2]);
+        s.register_entry(2, &[2]);
+        s.notify(0);
+        // woken first-in-list first (1 then 0); each goes to the front, so 0 ends in front
+        assert_eq!(s.active_order(), vec![0, 1]);
+        assert_eq!(s.waiters(2), vec![2]);
+        assert_eq!(s.channels[0].size, 0);
+    }
+
+    #[test]
+    fn a_later_sleep_registers_anew_and_changes_its_place() {
+        let mut s = scheduler(2, &[]);
+        s.register_entry(0, &[0]);
+        s.register_entry(1, &[0]);
+        assert_eq!(s.waiters(0), vec![1, 0]);
+        s.register_entry(0, &[0]);
+        assert_eq!(s.waiters(0), vec![0, 1]);
+    }
+
+    #[test]
+    fn an_alarm_to_an_active_member_waiting_on_nothing_changes_nothing() {
+        let mut s = scheduler(2, &[0, 1]);
+        s.alarm(1);
+        assert_eq!(s.active_order(), vec![0, 1]);
+    }
+
+    // ---- mirrored from src/simulation/active-scheduler.test.ts (members: 0 "output", 1 "input") ----
+
+    /// "Alarm delivery does not imply Activation or move an already-active entity"
+    #[test]
+    fn ts_alarm_delivery_does_not_move_an_already_active_entity() {
+        let mut s = scheduler(2, &[0, 1]);
+        s.alarm(1);
+        s.alarm(1);
+        assert_eq!(s.active_order(), vec![0, 1]);
+    }
+
+    /// "an output-take reattachment waits for the following phase rather than updating twice"
+    #[test]
+    fn ts_an_output_take_reattachment_waits_for_the_following_phase() {
+        let (output, input) = (0, 1);
+        let mut s = scheduler(2, &[input, output]);
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(input));
+        s.deactivate_node(input);
+        assert_eq!(s.next_update_node(), Some(output));
+        s.alarm(input);
+        assert_eq!(s.next_update_node(), None);
+        s.end_updates();
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(input));
+        assert_eq!(s.next_update_node(), Some(output));
+        assert_eq!(s.next_update_node(), None);
+        s.end_updates();
+    }
+
+    /// "a member reattached before its old snapshot turn also waits for the next phase"
+    #[test]
+    fn ts_a_member_reattached_before_its_old_snapshot_turn_waits() {
+        let (output, input) = (0, 1);
+        let mut s = scheduler(2, &[output, input]);
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(output));
+        s.deactivate_node(input);
+        s.activate_node(input);
+        assert_eq!(s.next_update_node(), None);
+        assert_eq!(s.remaining_updates(), Some(&[][..]));
+        s.end_updates();
+        s.begin_updates();
+        assert_eq!(s.next_update_node(), Some(input));
+    }
+
+    /// "later control activation puts output ahead of an earlier activated input"
+    #[test]
+    fn ts_later_control_activation_puts_output_ahead() {
+        let (output, input) = (0, 1);
+        let mut s = scheduler(2, &[]);
+        s.alarm(input);
+        s.alarm(output);
+        s.begin_updates();
+        assert_eq!([s.next_update_node(), s.next_update_node(), s.next_update_node()], [Some(output), Some(input), None]);
+    }
+
+    /// "rejects ... an overlapping or prematurely ended phase"
+    #[test]
+    #[should_panic(expected = "already open")]
+    fn ts_rejects_an_overlapping_phase() {
+        let mut s = scheduler(1, &[0]);
+        s.begin_updates();
+        s.begin_updates();
+    }
+
+    #[test]
+    #[should_panic(expected = "not exhausted")]
+    fn ts_rejects_a_prematurely_ended_phase() {
+        let mut s = scheduler(1, &[0]);
+        s.begin_updates();
+        s.end_updates();
+    }
+
+    // ---- mirrored from src/simulation/wake-subscriptions.test.ts (members: 0 "a", 1 "b"; channels: 0 "source",
+    // 1 "destination-b", 2 "destination") ----
+
+    /// "a destination Alarm clears both waits and the next sleep changes source delivery order"
+    #[test]
+    fn ts_a_destination_alarm_clears_both_waits_and_the_next_sleep_changes_source_order() {
+        let (a, b) = (0, 1);
+        let (source, destination_b) = (0, 1);
+        let mut waits = scheduler(2, &[]);
+        waits.register_entry(b, &[destination_b, source]);
+        waits.register_entry(a, &[source]);
+        let mut copy = waits.clone();
+        assert_eq!(copy.take_entries(source), vec![a, b]);
+        assert_eq!(copy.channels.iter().map(|c| c.size).sum::<usize>(), 0);
+        assert_eq!(waits.take_entries(destination_b), vec![b]);
+        waits.register_entry(b, &[source]);
+        assert_eq!(waits.take_entries(source), vec![b, a]);
+        assert_eq!(waits.channels.iter().map(|c| c.size).sum::<usize>(), 0);
+    }
+
+    /// "an unrelated Alarm unlinks every registration without changing the independent hydrated copy"
+    #[test]
+    fn ts_an_unrelated_alarm_unlinks_every_registration() {
+        let a = 0;
+        let (source, destination) = (0, 2);
+        let mut waits = scheduler(2, &[]);
+        waits.register_entry(a, &[source, destination]);
+        let mut copy = waits.clone();
+        waits.clear_entry(a);
+        assert_eq!(waits.take_entries(source), Vec::<usize>::new());
+        assert_eq!(copy.take_entries(destination), vec![a]);
+        assert_eq!(copy.take_entries(source), Vec::<usize>::new());
+    }
+}

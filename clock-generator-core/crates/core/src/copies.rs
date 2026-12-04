@@ -1,0 +1,391 @@
+//! The copies of a build on the lanes they share (the copies config to world): the config with its later
+//! copies (`copyEntriesOf`, crafting/sequence/build-copies.ts) and the rows' shared lanes put into the World of that
+//! config in place of the takers' own stocks (`installSharedLanes`, crafting/shared-lane-model.ts 378-423). What the
+//! checked builds do not state (feeders, a lane end its role gives) is refused by name.
+#![forbid(unsafe_code)]
+
+use crate::belts::{SharedCaps, Stock};
+use crate::config::{Config, Labels};
+use crate::fraction::Fraction;
+use crate::numbers::js_round;
+use crate::shared_lane::{Ratio, SharedLane, SharedLaneArgs};
+use crate::world::{Pickup, World};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+type Res<T> = Result<T, String>;
+
+/// `COPY_NUMBER_STRIDE`: the numbers of copy `k` are the config's plus `k` strides
+pub const COPY_NUMBER_STRIDE: u64 = 100_000;
+
+/// What one later copy holds (`BuildCopies.later`): every entity of the config, or the config's ids a part copy holds
+#[derive(Debug, Clone, PartialEq)]
+pub enum Holds {
+    Whole,
+    Part(Vec<String>),
+}
+
+impl Holds {
+    /// `"whole"`, or the config's entity ids a part copy holds: the `ReadonlySet` as the corpus codec and the adapter's
+    /// request write it, `{"~set": [id, ...]}`, or a bare list of them
+    pub fn of(value: &Value) -> Res<Holds> {
+        let ids = |ids: &Vec<Value>| ids.iter().map(|id| id.as_str().map(String::from).ok_or(format!("a part copy's id {id}"))).collect::<Res<_>>().map(Holds::Part);
+        match value {
+            Value::String(s) if s == "whole" => Ok(Holds::Whole),
+            Value::Array(list) => ids(list),
+            Value::Object(o) if o.len() == 1 => match o.get("~set") {
+                Some(Value::Array(list)) => ids(list),
+                _ => Err(format!("a later copy {value}")),
+            },
+            other => Err(format!("a later copy {other}")),
+        }
+    }
+
+    fn has(&self, id: &str) -> bool {
+        match self {
+            Holds::Whole => true,
+            Holds::Part(ids) => ids.iter().any(|i| i == id),
+        }
+    }
+}
+
+/// The later copies of `build_copies` (`{"later": [...]}`)
+pub fn later_of(build_copies: &Value) -> Res<Vec<Holds>> {
+    let o = build_copies.as_object().filter(|o| o.len() == 1).ok_or(format!("build_copies {build_copies}: not {{later}}"))?;
+    o.get("later").and_then(Value::as_array).ok_or(format!("build_copies {build_copies}: no later list"))?.iter().map(Holds::of).collect()
+}
+
+fn number(v: &Value, what: &str) -> Res<u64> {
+    v.as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0).map(|x| x as u64).ok_or(format!("{what}: an id {v}"))
+}
+
+/// `copyEntriesOf` for every later copy, appended to the config's own lists: the config value (before `parse_config`)
+/// with each copy's belts, machines, chests and inserters after the config's, each id and each id it names moved to the
+/// copy's numbers, every other member as it is
+pub fn config_with_copies(config: &Value, later: &[Holds]) -> Res<Value> {
+    let o = config.as_object().ok_or("a config that is not an object")?;
+    let list = |key: &str| -> Vec<Value> { o.get(key).and_then(Value::as_array).cloned().unwrap_or_default() };
+    let (belts, machines, chests, inserters) = (list("belts"), list("machines"), list("chests"), list("inserters"));
+    let drills: Vec<Value> = o.get("drills").and_then(|d| d.get("configs")).and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut largest = 0;
+    for (what, entries) in [("belt", &belts), ("machine", &machines), ("chest", &chests), ("drill", &drills)] {
+        for e in entries {
+            largest = largest.max(number(&e["id"], what)?);
+        }
+    }
+    for (k, a) in inserters.iter().enumerate() {
+        largest = largest.max(if a["id"].is_null() { k as u64 + 1 } else { number(&a["id"], "inserter")? });
+    }
+    if largest >= COPY_NUMBER_STRIDE {
+        return Err(format!("The copies of a run need the config's ids below {COPY_NUMBER_STRIDE}"));
+    }
+    let mut out = o.clone();
+    let (mut all_belts, mut all_machines, mut all_chests, mut all_inserters) = (belts.clone(), machines.clone(), chests.clone(), inserters.clone());
+    let mut all_drills = drills.clone();
+    for (index, holds) in later.iter().enumerate() {
+        let copy = index as u64 + 1;
+        let moved = |n: u64| Value::from(copy * COPY_NUMBER_STRIDE + n);
+        let with_id = |e: &Value, n: u64| -> Map<String, Value> {
+            let mut m = e.as_object().cloned().unwrap_or_default();
+            m.insert("id".into(), moved(n));
+            m
+        };
+        let end = |e: &Value, what: &str| -> Res<Value> { Ok(Value::Object(with_id(e, number(&e["id"], what)?))) };
+        for b in &belts {
+            let n = number(&b["id"], "belt")?;
+            if holds.has(&format!("belt:{n}")) {
+                all_belts.push(Value::Object(with_id(b, n)));
+            }
+        }
+        for m in &machines {
+            let n = number(&m["id"], "machine")?;
+            if holds.has(&format!("machine:{n}")) {
+                let mut e = with_id(m, n);
+                if let Some(t) = m.get("result_target").filter(|t| !t.is_null()) {
+                    e.insert("result_target".into(), end(t, "a result target")?);
+                }
+                all_machines.push(Value::Object(e));
+            }
+        }
+        for c in &chests {
+            let n = number(&c["id"], "chest")?;
+            if holds.has(&format!("chest:{n}")) {
+                all_chests.push(Value::Object(with_id(c, n)));
+            }
+        }
+        for (k, a) in inserters.iter().enumerate() {
+            let n = if a["id"].is_null() { k as u64 + 1 } else { number(&a["id"], "inserter")? };
+            if holds.has(&format!("inserter:{n}")) {
+                let mut e = with_id(a, n);
+                e.insert("source".into(), end(&a["source"], "a source")?);
+                e.insert("sink".into(), end(&a["sink"], "a sink")?);
+                all_inserters.push(Value::Object(e));
+            }
+        }
+        // the copy's drills, each with its target moved to the copy's (build-copies.ts 59)
+        for d in &drills {
+            let n = number(&d["id"], "drill")?;
+            if holds.has(&format!("drill:{n}")) {
+                let mut e = with_id(d, n);
+                e.insert("target".into(), end(&d["target"], "a drill's target")?);
+                all_drills.push(Value::Object(e));
+            }
+        }
+    }
+    if let Some(Value::Object(d)) = o.get("drills") {
+        let mut d = d.clone();
+        d.insert("configs".into(), Value::Array(all_drills));
+        out.insert("drills".into(), Value::Object(d));
+    }
+    out.insert("belts".into(), Value::Array(all_belts));
+    out.insert("machines".into(), Value::Array(all_machines));
+    if o.get("chests").is_some_and(|c| !c.is_null()) {
+        out.insert("chests".into(), Value::Array(all_chests));
+    }
+    out.insert("inserters".into(), Value::Array(all_inserters));
+    Ok(Value::Object(out))
+}
+
+/// A taker of a row: the config's inserter it is a copy of, the copy, its reach on the lane in tiles from the entry
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct RowTaker {
+    pub copy: u64,
+    pub inserter_id: String,
+    pub edge_tiles: f64,
+    pub length_tiles: f64,
+}
+
+/// A row of the layout (`LaneRow`): one lane of a belt the copies take from, laid out from its entry
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct LaneRow {
+    pub belt_id: u64,
+    pub lane: u8,
+    pub copies: u64,
+    pub length_tiles: f64,
+    pub takers: Vec<RowTaker>,
+    /// The feeders of the lane (`SharedLaneFeeder`): refused by name where there are any
+    pub feeders: Option<Vec<Value>>,
+    // labels installSharedLanes does not read
+    pub flow: Option<Value>,
+    pub step_tiles: Option<f64>,
+    pub step_stated: Option<bool>,
+}
+
+/// The rows of a layout (`SharedLaneLayout.rows`)
+pub fn rows_of(layout: &Value) -> Res<Vec<LaneRow>> {
+    serde_json::from_value(layout.get("rows").cloned().ok_or("a layout with no rows")?).map_err(|e| format!("a layout row: {e}"))
+}
+
+/// A run of the copies (`runOnSharedLanes`) as the core makes it: the run's config with the layout's later copies
+/// (`config_with_copies`, parsed) and the layout's rows, which `install_shared_lanes` puts in
+pub struct Copies {
+    pub all: Config,
+    pub rows: Vec<LaneRow>,
+}
+
+impl Copies {
+    /// From the run's config value and a copies record's layout (`{rows, copies: {later}}`)
+    pub fn of(config: &Value, layout: &Value) -> Res<Copies> {
+        let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
+        let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
+        Ok(Copies { all, rows: rows_of(layout)? })
+    }
+}
+
+/// The lanes a trial of the copies holds (`runOnSharedLanes`' `copies.lanes`, shared-lane-model.ts 458-459): per row in
+/// order, its belt and the item of the config belt's lane, beside the shared lane `install_shared_lanes` made of it
+pub fn trial_lanes(rows: &[LaneRow], config: &Config) -> Res<Vec<crate::loss::SharedEntry>> {
+    rows.iter()
+        .map(|row| {
+            let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
+            let lane = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
+            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone() })
+        })
+        .collect()
+}
+
+/// `twinOf` (build-copies.ts): the config's entity a copy's is a copy of, by its number less the copy's strides
+pub fn twin_of(id: &str) -> String {
+    match id.rsplit_once(':').and_then(|(kind, n)| n.parse::<u64>().ok().map(|n| (kind, n))) {
+        Some((kind, n)) => format!("{kind}:{}", n % COPY_NUMBER_STRIDE),
+        None => id.to_string(),
+    }
+}
+
+/// The engine's belt speed of a belt prototype (belt-speed.ts `beltSpeedOf`)
+fn belt_speed_of(kind: &str) -> Res<f64> {
+    match kind {
+        "transport-belt" => Ok(15.0),
+        "fast-transport-belt" => Ok(30.0),
+        "express-transport-belt" => Ok(45.0),
+        "turbo-transport-belt" => Ok(60.0),
+        other => Err(format!("{other} is not a belt of the game")),
+    }
+}
+
+/// `ratioOf(laneItemsPerSecond(speed, stack))`: half the belt's speed times the stack size, reduced
+fn lane_capacity(belt_speed: f64, stack_size: f64) -> Res<Ratio> {
+    let f: Fraction = Fraction::parse(belt_speed)?.div(&Fraction::parse(2.0)?)?.mul(&Fraction::parse(stack_size)?)?;
+    Ok(Ratio { numerator: f.numerator(), denominator: f.denominator() })
+}
+
+/// `installSharedLanes` on a World of the config with its copies (`config_with_copies`), before its first tick: each row's
+/// lane as one `SharedLane`, each taker's reach on it in place of its own stock on that lane
+pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config, rows: &[LaneRow]) -> Res<()> {
+    if world.tick != 0 {
+        return Err("The shared lanes go in before the first tick".into());
+    }
+    if !world.belts.shared_lanes.is_empty() {
+        return Err("shared lanes put in twice".into());
+    }
+    // each taker's reaches by the run's inserter, in the order the rows first name it: (inserter id, [(lane 1 or 2, shared lane, edge, length)])
+    let mut reaches: Vec<(String, Vec<(u8, usize, f64, f64)>)> = Vec::new();
+    for row in rows {
+        let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
+        let lane_config = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
+        if row.feeders.as_ref().is_some_and(|f| !f.is_empty()) {
+            return Err(format!("belt {} lane {}: a shared lane fed by feeders (not ported)", row.belt_id, row.lane));
+        }
+        // laneFactsOf: a stated end as it is; the end a lane's role gives is not ported
+        let infinite = match lane_config.lane_end.as_ref().map(|e| e.kind.as_str()) {
+            Some("dead_end") => false,
+            Some("infinite") => true,
+            Some(other) => return Err(format!("belt {} lane {}: a shared lane of a {other} end", row.belt_id, row.lane)),
+            None => return Err(format!("belt {} lane {}: a shared lane whose end its role gives (laneRolesOf, not ported)", row.belt_id, row.lane)),
+        };
+        let belt_speed = belt_speed_of(&belt.kind)?;
+        // laneStackFor: a belt that lists one lane has the second at the same stack size
+        let capacity_stack = belt.lanes[(row.lane as usize).min(belt.lanes.len()) - 1].stack_size;
+        let stack_size = lane_config.stack_size;
+        // the lines run to a dead end only: a lane with another end runs as one line, whatever entrances it states
+        let cuts_tiles = if infinite { None } else { line_ends_of(row, lane_config.underground_entrances.as_deref())? };
+        if let Some(cuts) = &cuts_tiles {
+            check_line_ends(cuts, row.length_tiles)?;
+        }
+        let args = SharedLaneArgs {
+            speed: belt_speed / 15.0 * 8.0,
+            stack_size,
+            // the supply rate a lane states is refused by belt_of: its capacity
+            supply: lane_capacity(belt_speed, capacity_stack)?,
+            infinite_end: if infinite { Some(lane_capacity(belt_speed, stack_size)?) } else { None },
+            length_tiles: row.length_tiles,
+            feeders: Vec::new(),
+            cuts_tiles,
+        };
+        let lane = SharedLane::new(args);
+        let index = world.belts.shared_lanes.len();
+        for taker in &row.takers {
+            let n: u64 = taker.inserter_id.strip_prefix("inserter:").and_then(|n| n.parse().ok()).ok_or(format!("a taker {}", taker.inserter_id))?;
+            let id = format!("inserter:{}", taker.copy * COPY_NUMBER_STRIDE + n);
+            // reachOf
+            let edge = js_round(taker.edge_tiles * 256.0);
+            let length = js_round(taker.length_tiles * 256.0);
+            if !(edge - length >= 0.0 && edge <= lane.end) {
+                return Err(format!("A reach of {}-{} tiles is not on a lane of {} tiles", taker.edge_tiles - taker.length_tiles, taker.edge_tiles, lane.end / 256.0));
+            }
+            match reaches.iter_mut().find(|(i, _)| *i == id) {
+                Some((_, of)) => match of.iter_mut().find(|r| r.0 == row.lane) {
+                    Some(r) => *r = (row.lane, index, edge, length),
+                    None => of.push((row.lane, index, edge, length)),
+                },
+                None => reaches.push((id, vec![(row.lane, index, edge, length)])),
+            }
+        }
+        // the exporter's slots: a stack every 64 units and two more, one more a feeder; a lane in lines its lists (the
+        // reaches on it are counted below, once every taker's reach is in)
+        let lines = lane.cuts.as_ref().map_or(0, |c| c.len() + 1);
+        world.belts.shared_caps.push(SharedCaps { stacks: (lane.end / 64.0).ceil() as usize + 2, active: lines, taken_at: 0, put_on_at: if lines > 0 { 1 } else { 0 } });
+        world.belts.shared_lanes.push(lane);
+    }
+    for (id, of) in &reaches {
+        let k = labels.inserters.iter().position(|(i, _)| i == id).ok_or(format!("No inserter {id} in the simulation"))?;
+        let Pickup::Belt { stocks, .. } = &world.inserters[k].pickup else {
+            return Err(format!("{id} does not take from a belt"));
+        };
+        for (lane_index, &s) in stocks.clone().iter().enumerate() {
+            if let Some(&(_, shared, edge, length)) = of.iter().find(|r| r.0 as usize == lane_index + 1) {
+                world.belts.stocks[s] = Stock::Reach { lane: shared, edge, length, last_take_tick: f64::NEG_INFINITY };
+                world.belts.stock_caps[s] = 0;
+            }
+        }
+    }
+    // as the build description has it: a lane in lines has a taken_at slot for each reach on it
+    for (k, caps) in world.belts.shared_caps.iter_mut().enumerate() {
+        if world.belts.shared_lanes[k].cuts.is_some() {
+            caps.taken_at = world.belts.stocks.iter().filter(|s| matches!(s, Stock::Reach { lane, .. } if *lane == k)).count();
+        }
+    }
+    Ok(())
+}
+
+/// `lineEndsOf` (shared-lane-model.ts 359-370): where a row's lane is cut into lines, in tiles from its entry, from the
+/// lane's underground entrances, stated in tiles from the middle of copy 1's pickup tile (the row's first taker). None
+/// for a lane that states none or a row of one copy; an entrance at or upstream of the entry is left out; one at or past
+/// the lane's end is refused with the TypeScript's text.
+pub fn line_ends_of(row: &LaneRow, entrances: Option<&[f64]>) -> Res<Option<Vec<f64>>> {
+    let Some(entrances) = entrances else { return Ok(None) };
+    if row.copies < 2 {
+        return Ok(None);
+    }
+    let first = row.takers.first().ok_or(format!("Lane {} of belt {}: a row with no taker", row.lane, row.belt_id))?;
+    let middle = first.edge_tiles - first.length_tiles / 2.0;
+    let cuts: Vec<f64> = entrances.iter().map(|entrance| middle + entrance).collect();
+    let past: Vec<String> = entrances.iter().zip(&cuts).filter(|(_, &cut)| cut >= row.length_tiles - 1e-9).map(|(e, _)| e.to_string()).collect();
+    if !past.is_empty() {
+        return Err(format!(
+            "Lane {} of belt {} states underground entrances at {} tiles from copy 1's pickup, at or past the lane's end at {} tiles, the last copy's reach. Remove them: only an entrance with an exit after it, upstream of the last copy, cuts the lane.",
+            row.lane,
+            row.belt_id,
+            past.join(", "),
+            row.length_tiles - middle
+        ));
+    }
+    let inside: Vec<f64> = cuts.into_iter().filter(|&cut| cut > 1e-9).collect();
+    Ok(if inside.is_empty() { None } else { Some(inside) })
+}
+
+/// The SharedLane constructor's check of its lines (shared-lane.ts 202-204), made before the constructor so a lane the
+/// TypeScript refuses is refused by name here, not a panic: each end rounded to 1/256 tiles, inside the lane, rising
+fn check_line_ends(cuts_tiles: &[f64], length_tiles: f64) -> Res<()> {
+    let end = js_round(length_tiles * 256.0);
+    let cuts: Vec<f64> = cuts_tiles.iter().map(|t| js_round(t * 256.0)).collect();
+    if cuts.iter().enumerate().all(|(at, &cut)| cut > 0.0 && cut < end && (at == 0 || cut > cuts[at - 1])) {
+        Ok(())
+    } else {
+        Err(format!("The line ends of a lane of {} tiles go up inside it", end / 256.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn copies_move_ids_and_ends_and_a_part_copy_holds_its_ids_alone() {
+        let config = json!({
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": []}],
+            "machines": [{"id": 1, "result_target": {"type": "chest", "id": 2}}],
+            "chests": [{"id": 2}],
+            "inserters": [{"source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}}, {"id": 7, "source": {"type": "machine", "id": 1}, "sink": {"type": "belt", "id": 1}}],
+        });
+        let later = [Holds::Whole, Holds::Part(vec!["inserter:7".into(), "machine:1".into()])];
+        let all = config_with_copies(&config, &later).unwrap();
+        let ids = |key: &str| all[key].as_array().unwrap().iter().map(|e| e["id"].clone()).collect::<Vec<_>>();
+        assert_eq!(ids("belts"), vec![json!(1), json!(100001)]);
+        assert_eq!(ids("machines"), vec![json!(1), json!(100001), json!(200001)]);
+        assert_eq!(all["machines"][2]["result_target"], json!({"type": "chest", "id": 200002}));
+        assert_eq!(ids("chests"), vec![json!(2), json!(100002)]);
+        // the config's own inserter keeps no id; a copy's gets its place's, moved
+        assert_eq!(ids("inserters"), vec![Value::Null, json!(7), json!(100001), json!(100007), json!(200007)]);
+        assert_eq!(all["inserters"][4]["source"], json!({"type": "machine", "id": 200001}));
+        assert!(config_with_copies(&json!({"belts": [{"id": 100000}], "machines": [], "inserters": []}), &later).is_err());
+        assert_eq!(later_of(&json!({"later": ["whole", ["inserter:7"]]})).unwrap(), vec![Holds::Whole, Holds::Part(vec!["inserter:7".into()])]);
+        // the codec's Set marker, as the corpus and the adapter write a part copy; any other object is refused
+        assert_eq!(later_of(&json!({"later": [{"~set": ["machine:1", "inserter:7"]}]})).unwrap(), vec![Holds::Part(vec!["machine:1".into(), "inserter:7".into()])]);
+        assert!(later_of(&json!({"later": [{"~map": []}]})).is_err());
+        assert!(later_of(&json!({"later": [{"~set": [1]}]})).is_err());
+    }
+}

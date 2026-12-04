@@ -1,0 +1,663 @@
+//! Belts and their lanes: flat arrays of the World, each part catching up to a tick
+//! only when asked, at the call sites where the TypeScript asks (`advance_to`). Positions are in 1/256 tile, whole numbers
+//! held in doubles; speeds 8, 16, 24 or 32 a tick. Every double operation is in the TypeScript's order.
+//! TypeScript: state/lane-traffic.ts, backpressure-pickup-lane.ts, belt-pickup-lane.ts, belt-line-motion.ts,
+//! belt-pickup-arm.ts; simulation/components/belt-lane.ts; simulation/archetypes/transport-belt.ts.
+#![forbid(unsafe_code)]
+
+use crate::keys::{inventory_words, word};
+use crate::numbers::{js_max, js_min, js_round};
+use crate::output_belt::OutputBelt;
+use crate::shared_lane::{reach_peek, reach_take, SharedLane};
+use crate::world::{Inventory, Item};
+
+/// The room one stack takes on a lane, and how far behind its spot a stack may land (lane-traffic.ts)
+const STACK_SPACING: f64 = 64.0;
+const DROP_REACH: f64 = 64.0;
+
+/// A belt: its constant inventory, its supply gate (by item: withheld, refused) and its lanes (indices into `lanes`)
+#[derive(Debug, Clone)]
+pub struct Belt {
+    pub inventory: Inventory,
+    pub withheld: Vec<bool>,
+    pub refused: Vec<bool>,
+    pub lanes: Vec<usize>,
+}
+
+/// One lane: what it carries, its shared traffic (an index into `traffics`) and whether it moves
+#[derive(Debug, Clone)]
+pub struct Lane {
+    pub item: Item,
+    pub stack_size: f64,
+    pub shared: usize,
+    pub motion: Motion,
+}
+
+/// Stacks put down on a freely draining lane (LaneTraffic): positions in the order kept, the tick they stand at
+#[derive(Debug, Clone)]
+pub struct Traffic {
+    pub positions: Vec<f64>,
+    pub tick: i64,
+    pub last_spot_units: f64,
+    pub speed: f64,
+    /// An OutputBeltDrop (output-belt-run.ts 186-228): its number on the output belt, where its stacks go instead; its
+    /// own fields above stay as built
+    pub output_drop: Option<i64>,
+}
+
+fn sort_descending(values: &mut [f64]) {
+    // the TypeScript's (a, b) => b - a, a stable sort as V8's
+    values.sort_by(|a, b| b.partial_cmp(a).expect("a lane position is NaN"));
+}
+
+impl Traffic {
+    fn spot_units(&self, spot_ticks: f64) -> f64 {
+        js_round(spot_ticks * self.speed)
+    }
+
+    pub fn register_spot(&mut self, spot_ticks: f64) {
+        self.last_spot_units = js_max(self.last_spot_units, self.spot_units(spot_ticks));
+    }
+
+    /// Puts one stack down at the spot in this tick if there is room for it
+    pub fn try_place(&mut self, tick: i64, spot_ticks: f64) -> bool {
+        match self.landing_at(tick, spot_ticks) {
+            None => false,
+            Some(landing) => {
+                self.positions.push(landing);
+                true
+            }
+        }
+    }
+
+    pub fn has_room(&mut self, tick: i64, spot_ticks: f64) -> bool {
+        self.landing_at(tick, spot_ticks).is_some()
+    }
+
+    fn landing_at(&mut self, tick: i64, spot_ticks: f64) -> Option<f64> {
+        self.register_spot(spot_ticks);
+        self.advance_to(tick);
+        let spot = self.spot_units(spot_ticks);
+        let mut landing = spot + self.speed;
+        let mut ahead = self.positions.clone();
+        sort_descending(&mut ahead);
+        for a in ahead {
+            if a >= landing - self.speed {
+                landing = js_min(landing, a - STACK_SPACING);
+            }
+        }
+        if landing <= spot - DROP_REACH {
+            None
+        } else {
+            Some(landing)
+        }
+    }
+
+    pub fn advance_to(&mut self, tick: i64) {
+        assert!(tick >= self.tick, "Output lane traffic cannot move backwards in time");
+        let travel = (tick - self.tick) as f64 * self.speed;
+        if travel == 0.0 {
+            return;
+        }
+        let mut ahead = f64::INFINITY;
+        sort_descending(&mut self.positions);
+        for p in self.positions.iter_mut() {
+            let moved = js_max(*p, js_min(*p + travel, ahead - STACK_SPACING));
+            ahead = moved;
+            *p = moved;
+        }
+        let last = self.last_spot_units + 128.0;
+        self.positions.retain(|&p| p <= last);
+        self.tick = tick;
+    }
+}
+
+/// A hand's reach on one lane (the BeltPickupStock interface): a dead end under backpressure, or a moving stream
+#[derive(Debug, Clone)]
+pub enum Stock {
+    /// BackpressurePickupLane: (position, count) stacks, a fixed number of them
+    Backpressure { stock: Vec<(f64, f64)>, speed: f64, length: f64, stack_size: f64, head_offset: f64, tick: i64, last_take_tick: f64 },
+    /// BeltPickupLane: the counts of the stacks taken from, by stack id, in the order first written
+    Moving { remaining: Vec<(f64, f64)>, speed: f64, length: f64, stack_size: f64, phase: f64, last_take_tick: f64 },
+    /// SharedLaneReach: a stretch of a shared lane (an index into `shared_lanes`) from `edge - length` to `edge`
+    Reach { lane: usize, edge: f64, length: f64, last_take_tick: f64 },
+}
+
+impl Stock {
+    pub fn has_taken_at(&self, tick: i64) -> bool {
+        match self {
+            Stock::Backpressure { last_take_tick, .. } | Stock::Moving { last_take_tick, .. } | Stock::Reach { last_take_tick, .. } => {
+                *last_take_tick == tick as f64
+            }
+        }
+    }
+
+    /// The next reachable stack, (position, count), without taking it; a reach brings its shared lane up to the tick
+    pub fn peek_with(&mut self, tick: i64, shared: &mut [SharedLane]) -> Option<(f64, f64)> {
+        match self {
+            Stock::Reach { lane, edge, length, .. } => reach_peek(&mut shared[*lane], *edge, *length, tick),
+            _ => self.peek(tick),
+        }
+    }
+
+    pub fn take_with(&mut self, tick: i64, capacity: f64, shared: &mut [SharedLane]) -> f64 {
+        match self {
+            Stock::Reach { lane, edge, length, last_take_tick } => reach_take(&mut shared[*lane], *edge, *length, last_take_tick, tick, capacity),
+            _ => self.take(tick, capacity),
+        }
+    }
+
+    /// The next reachable stack of a stock that stands alone (not a reach)
+    pub fn peek(&mut self, tick: i64) -> Option<(f64, f64)> {
+        match self {
+            Stock::Reach { .. } => panic!("a reach is asked through peek_with"),
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, .. } = self else { unreachable!() };
+                stock.iter().rev().find(|s| s.0 < *length).copied()
+            }
+            Stock::Moving { .. } => self.candidate(tick).map(|(_, position, count)| (position, count)),
+        }
+    }
+
+    pub fn take(&mut self, tick: i64, capacity: f64) -> f64 {
+        match self {
+            Stock::Reach { .. } => panic!("a reach is taken from through take_with"),
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, stack_size, last_take_tick, .. } = self else { unreachable!() };
+                if *last_take_tick == tick as f64 || capacity <= 0.0 {
+                    return 0.0;
+                }
+                for index in (0..stock.len()).rev() {
+                    if stock[index].0 >= *length {
+                        continue;
+                    }
+                    let taken = js_min(stock[index].1, capacity);
+                    stock[index].1 -= taken;
+                    *last_take_tick = tick as f64;
+                    if stock[index].1 == 0.0 {
+                        stock.remove(index);
+                        let tail = stock[stock.len() - 1].0 + 64.0;
+                        stock.push((tail, *stack_size));
+                    }
+                    return taken;
+                }
+                0.0
+            }
+            Stock::Moving { .. } => {
+                if self.has_taken_at(tick) || capacity <= 0.0 {
+                    return 0.0;
+                }
+                let Some((id, _, count)) = self.candidate(tick) else { return 0.0 };
+                let Stock::Moving { remaining, last_take_tick, .. } = self else { unreachable!() };
+                let taken = js_min(count, capacity);
+                match remaining.iter_mut().find(|e| e.0 == id) {
+                    Some(entry) => entry.1 = count - taken,
+                    None => remaining.push((id, count - taken)),
+                }
+                *last_take_tick = tick as f64;
+                taken
+            }
+        }
+    }
+
+    /// `stateKey(tick)` (backpressure-pickup-lane.ts 58-61, belt-pickup-lane.ts 78-83): a backpressure stock brought up
+    /// to the tick, a moving one rid of the stacks that have passed (`forgetPassed`), then their words
+    fn key_into(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<u64>) -> Result<(), String> {
+        let now = tick as f64;
+        match self {
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, head_offset, last_take_tick, .. } = self else { unreachable!() };
+                out.extend([word(*head_offset), (*last_take_tick == now) as u64, stock.len() as u64]);
+                out.extend(stock.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            }
+            Stock::Moving { remaining, speed, phase, last_take_tick, .. } => {
+                let first = ((now * *speed - *phase) / 64.0).ceil();
+                remaining.retain(|e| e.0 >= first);
+                let mut holes = remaining.clone();
+                holes.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("a stack id is NaN"));
+                out.extend([word(((now * *speed - *phase) % 64.0 + 64.0) % 64.0), (*last_take_tick == now) as u64, holes.len() as u64]);
+                out.extend(holes.iter().flat_map(|h| [word(h.0 - first), word(h.1)]));
+            }
+            // SharedLaneReach.stateKey (shared-lane.ts 499-503): the lane brought up to the tick, the reach's own take;
+            // the lane's words are keyed once, by the lane (`Belts::lanes_key_into`)
+            Stock::Reach { lane, last_take_tick, .. } => {
+                shared[*lane].advance_to(tick);
+                out.push((*last_take_tick == now) as u64);
+            }
+        }
+        Ok(())
+    }
+
+    /// BackpressurePickupLane.advanceTo: the head clamps at its offset, each follower 64 behind its place
+    fn advance_to(&mut self, tick: i64) {
+        let Stock::Backpressure { stock, speed, head_offset, tick: at, .. } = self else { return };
+        assert!(tick >= *at, "Backpressure pickup stock cannot move backwards in time");
+        let travel = (tick - *at) as f64 * *speed;
+        if travel == 0.0 {
+            return;
+        }
+        for (index, s) in stock.iter_mut().enumerate() {
+            s.0 = js_max(s.0 - travel, *head_offset + index as f64 * 64.0);
+        }
+        *at = tick;
+    }
+
+    /// BeltPickupLane.candidate: (id, position, count) of the stack nearest the end of the reach that holds items
+    fn candidate(&mut self, tick: i64) -> Option<(f64, f64, f64)> {
+        let Stock::Moving { remaining, speed, length, stack_size, phase, .. } = self else { unreachable!() };
+        let travelled = tick as f64 * *speed;
+        let first = ((travelled - *phase) / 64.0).ceil();
+        remaining.retain(|e| e.0 >= first); // forgetPassed
+        let last = ((travelled - *phase + *length) / 64.0).ceil() - 1.0;
+        let mut id = last;
+        while id >= first {
+            let count = remaining.iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or(*stack_size);
+            if count > 0.0 {
+                return Some((id, *phase + id * 64.0 - travelled, count));
+            }
+            id -= 1.0;
+        }
+        None
+    }
+}
+
+/// Whether a belt line is moving (BeltLineMotion): kept only once a hand tracks it
+#[derive(Debug, Clone)]
+pub struct Motion {
+    pub tracked: bool,
+    pub speed: f64,
+    pub gap: f64,
+    pub moving: bool,
+    pub at: i64,
+}
+
+impl Motion {
+    pub fn taken(&mut self, tick: i64, stacks: f64) {
+        if !self.tracked || stacks <= 0.0 {
+            return;
+        }
+        self.advance_to(tick);
+        self.gap += stacks * STACK_SPACING;
+        self.moving = true;
+    }
+
+    pub fn moving_at(&mut self, tick: i64) -> bool {
+        self.advance_to(tick);
+        self.moving
+    }
+
+    fn advance_to(&mut self, tick: i64) {
+        assert!(tick >= self.at, "A belt line cannot move backwards in time");
+        let ticks = (tick - self.at) as f64;
+        self.at = tick;
+        if ticks == 0.0 || !self.moving {
+            return;
+        }
+        self.moving = ticks <= (self.gap / self.speed).ceil();
+        self.gap = js_max(0.0, self.gap - ticks * self.speed);
+    }
+}
+
+impl Lane {
+    /// BeltLane.take: a take that empties the stack it takes from sets a tracked line moving
+    pub fn take(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, limit: f64) -> f64 {
+        if !self.motion.tracked {
+            return stock.take_with(tick, limit, shared);
+        }
+        let stack = stock.peek_with(tick, shared).map(|s| s.1).unwrap_or(0.0);
+        let taken = stock.take_with(tick, limit, shared);
+        if taken > 0.0 && taken == stack {
+            self.motion.taken(tick, 1.0);
+        }
+        taken
+    }
+
+    /// BeltLane.movingAt: false where the motion is not kept
+    pub fn moving_at(&mut self, tick: i64) -> bool {
+        self.motion.tracked && self.motion.moving_at(tick)
+    }
+}
+
+/// The pickup arm of a calibrated inserter (BeltPickupArm): its reach moves by `extension` a tick towards its target
+#[derive(Debug, Clone)]
+pub struct Arm {
+    pub extension: f64,
+    pub radius: Option<f64>,
+    pub last_move_tick: f64,
+}
+
+impl Arm {
+    pub fn try_collect(&mut self, tick: i64, target: f64, new_hand: bool) -> bool {
+        let now = tick as f64;
+        let Some(mut radius) = self.radius.filter(|_| !new_hand) else {
+            self.radius = Some(target);
+            self.last_move_tick = now;
+            return true;
+        };
+        assert!(now >= self.last_move_tick, "Pickup arm cannot move backwards in time");
+        if self.last_move_tick != now {
+            let travel = self.extension;
+            radius += js_max(-travel, js_min(travel, target - radius));
+            self.radius = Some(radius);
+            self.last_move_tick = now;
+        }
+        if (target - radius).abs() > self.extension + 1e-9 {
+            return false;
+        }
+        self.radius = Some(target);
+        true
+    }
+}
+
+/// The belt parts of a world, in the exporter's flat order
+#[derive(Debug, Clone, Default)]
+pub struct Belts {
+    pub belts: Vec<Belt>,
+    pub lanes: Vec<Lane>,
+    pub traffics: Vec<Traffic>,
+    pub stocks: Vec<Stock>,
+    /// The lanes the copies share (a copies world only), which the reaches among `stocks` take from
+    pub shared_lanes: Vec<SharedLane>,
+    /// Record slots the exporter fixed for what varies in length: a traffic's positions, each stock's entries, each
+    /// shared lane's stacks, line list, takes and puts of a tick
+    pub traffic_cap: usize,
+    pub stock_caps: Vec<usize>,
+    pub shared_caps: Vec<SharedCaps>,
+    /// The output belt run the OutputBeltDrops put on (output_belt.rs), if the build has one
+    pub output_belt: Option<OutputBelt>,
+}
+
+impl Belts {
+    /// The belts' part of a state key (`TransportBelt.stateKey(tick)` of every belt, as the keys are
+    /// ported"): each belt's inventory and gate, every traffic, every stock, every lane's motion. Taking it changes what
+    /// the TypeScript's does: every traffic and backpressure stock brought up to the tick, every moving stock's passed
+    /// stacks forgotten, every tracked motion brought up to the tick. Each part changes only itself, so the order is free;
+    /// the structure is fixed for a run, so this order splits states as the text's does.
+    pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) -> Result<(), String> {
+        for b in &self.belts {
+            inventory_words(&b.inventory, out);
+            out.extend(b.withheld.iter().chain(&b.refused).map(|&x| x as u64));
+        }
+        // an OutputBeltDrop's key is the run's on one drop and "" on the others: the run's
+        // words once, at the first drop traffic, and no words of the drop traffics' own
+        let mut run_keyed = false;
+        for t in &mut self.traffics {
+            if t.output_drop.is_some() {
+                if !run_keyed {
+                    run_keyed = true;
+                    self.output_belt.as_mut().expect("an output belt drop without its run").key_into(tick, out);
+                }
+                continue;
+            }
+            // LaneTraffic.stateKey: 1 - position / speed, ascending
+            t.advance_to(tick);
+            let mut values: Vec<f64> = t.positions.iter().map(|p| 1.0 - p / t.speed).collect();
+            values.sort_by(|a, b| a.partial_cmp(b).expect("a lane position is NaN"));
+            out.push(values.len() as u64);
+            out.extend(values.into_iter().map(word));
+        }
+        for s in &mut self.stocks {
+            s.key_into(tick, &mut self.shared_lanes, out)?;
+        }
+        for l in &mut self.lanes {
+            // BeltLineMotion.key: the ticks the line still moves, -1 while still; nothing untracked
+            if l.motion.tracked {
+                l.motion.advance_to(tick);
+                out.push(word(if l.motion.moving { (l.motion.gap / l.motion.speed).ceil() } else { -1.0 }));
+            }
+        }
+        Ok(())
+    }
+
+    /// The lanes' part of `stateKeyWithLanes` (crafting/runner/shared-lanes-key.ts): each shared lane in the rows' order,
+    /// brought up to the tick and keyed (`SharedLane.key`); nothing in a world without them
+    pub fn lanes_key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
+        out.push(self.shared_lanes.len() as u64);
+        for lane in &mut self.shared_lanes {
+            lane.key_into(tick, out);
+        }
+    }
+
+    /// `snapshot(tick).length === 0` of stock `s` (the stop recorder's read, shared-lane-verdict.ts 232): it brings the
+    /// stock up to the tick as the snapshot does. A backpressure stock shows a stack before its length, a moving one a
+    /// stack between the first and the last it reaches with items left, a reach a stack of its lane in `(edge - length, edge]`
+    pub fn stock_shows_nothing(&mut self, s: usize, tick: i64) -> bool {
+        match &mut self.stocks[s] {
+            Stock::Reach { lane, edge, length, .. } => {
+                let lane = &mut self.shared_lanes[*lane];
+                lane.advance_to(tick);
+                let low = *edge - *length;
+                !lane.stacks.iter().any(|x| x.0 > low && x.0 <= *edge)
+            }
+            stock => stock.peek(tick).is_none(),
+        }
+    }
+
+    /// LaneTraffic.hasRoom, or OutputBeltDrop's: the output belt's room at its number's drop tile
+    pub fn traffic_has_room(&mut self, traffic: usize, tick: i64, spot_ticks: f64) -> bool {
+        match self.traffics[traffic].output_drop {
+            None => self.traffics[traffic].has_room(tick, spot_ticks),
+            Some(at) => self.output_belt.as_mut().expect("an output belt drop without its run").has_room(at, tick),
+        }
+    }
+
+    /// LaneTraffic.tryPlace, or OutputBeltDrop's: a stack put down on the output belt
+    pub fn traffic_try_place(&mut self, traffic: usize, tick: i64, spot_ticks: f64) -> bool {
+        match self.traffics[traffic].output_drop {
+            None => self.traffics[traffic].try_place(tick, spot_ticks),
+            Some(at) => self.output_belt.as_mut().expect("an output belt drop without its run").put_down(at, tick),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SharedCaps {
+    pub stacks: usize,
+    pub active: usize,
+    pub taken_at: usize,
+    pub put_on_at: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    //! Cases mirrored from src/state/lane-traffic.test.ts, backpressure-pickup-lane.test.ts, belt-pickup-lane.test.ts,
+    //! belt-line-motion.test.ts and belt-pickup-arm.test.ts. Speeds: a belt's speed / 15 * 8 (turbo 32, express 24,
+    //! transport 8).
+    use super::*;
+
+    fn traffic() -> Traffic {
+        Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed: 32.0, output_drop: None }
+    }
+
+    #[test]
+    fn ts_traffic_puts_a_lone_hand_down_at_0_1_2_and_4() {
+        let mut lane = traffic();
+        lane.register_spot(100.0);
+        let ticks: Vec<i64> = (0..5).filter(|&t| lane.try_place(t, 100.0)).collect();
+        assert_eq!(ticks, vec![0, 1, 2, 4]);
+    }
+
+    #[test]
+    fn ts_traffic_makes_a_hand_wait_for_a_train_and_go_in_behind_it() {
+        let mut lane = traffic();
+        lane.register_spot(140.0);
+        for origin in [0, 2, 4, 6] {
+            assert!(lane.try_place(origin + 52, 52.0));
+        }
+        let ticks: Vec<i64> = (0..14).map(|i| 140 + i).filter(|&t| lane.try_place(t, 140.0)).collect();
+        assert_eq!(&ticks[..4], &[146, 148, 150, 152]);
+    }
+
+    /// "forgets the stacks that have passed the last spot" (the key "-101" is 1 - position / speed: 3264)
+    #[test]
+    fn ts_traffic_forgets_the_stacks_that_passed_the_last_spot() {
+        let mut lane = traffic();
+        lane.register_spot(100.0);
+        lane.try_place(0, 100.0);
+        lane.advance_to(1);
+        assert_eq!(lane.positions, vec![3264.0]);
+        lane.advance_to(500);
+        assert!(lane.positions.is_empty());
+    }
+
+    #[test]
+    fn ts_traffic_forgets_by_the_last_spot_when_every_position_is_negative() {
+        let mut lane = traffic();
+        lane.register_spot(-752.0);
+        assert!(lane.try_place(0, -752.0));
+        lane.advance_to(1);
+        assert_eq!(lane.positions, vec![-24000.0]); // key "751"
+        lane.advance_to(10);
+        assert!(lane.positions.is_empty());
+    }
+
+    fn backpressure(speed: f64, length_tiles: f64, stack_size: f64) -> Stock {
+        let length = length_tiles * 256.0;
+        let n = (length / 64.0).ceil() as usize + 1;
+        Stock::Backpressure { stock: (0..n).map(|i| (i as f64 * 64.0, stack_size)).collect(), speed, length, stack_size, head_offset: 0.0, tick: 0,
+            last_take_tick: f64::NEG_INFINITY }
+    }
+
+    fn visible(s: &mut Stock, tick: i64) -> Vec<(f64, f64)> {
+        s.advance_to(tick);
+        let Stock::Backpressure { stock, length, .. } = s else { unreachable!() };
+        stock.iter().filter(|x| x.0 < *length).copied().collect()
+    }
+
+    #[test]
+    fn ts_backpressure_refill_after_a_long_pause_equals_advancing_each_tick() {
+        let mut skipped = backpressure(8.0, 0.5, 4.0);
+        let mut stepped = backpressure(8.0, 0.5, 4.0);
+        for lane in [&mut skipped, &mut stepped] {
+            let taken: Vec<f64> = (0..4).map(|t| lane.take(t, 4.0)).collect();
+            assert_eq!(taken, vec![4.0, 4.0, 4.0, 0.0]);
+        }
+        for t in 4..=100 {
+            stepped.advance_to(t);
+        }
+        skipped.advance_to(100);
+        assert_eq!(format!("{skipped:?}"), format!("{stepped:?}"));
+        assert_eq!(visible(&mut skipped, 1_000_000_000), vec![(0.0, 4.0), (64.0, 4.0)]);
+    }
+
+    #[test]
+    fn ts_backpressure_partial_stacks_remain_and_one_take_a_tick() {
+        let mut lane = backpressure(8.0, 0.5, 4.0);
+        assert_eq!(lane.take(0, 2.0), 2.0);
+        assert_eq!(visible(&mut lane, 0), vec![(0.0, 4.0), (64.0, 2.0)]);
+        assert_eq!(lane.take(0, 4.0), 0.0);
+        assert_eq!(lane.take(1, 4.0), 2.0);
+        assert_eq!(lane.take(2, 4.0), 4.0);
+    }
+
+    #[test]
+    #[should_panic(expected = "backwards in time")]
+    fn ts_backpressure_refuses_to_move_backwards() {
+        let mut lane = backpressure(8.0, 0.5, 4.0);
+        lane.take(2, 4.0);
+        lane.advance_to(1);
+    }
+
+    fn moving(speed: f64, length_tiles: f64, stack_size: f64, phase: f64) -> Stock {
+        Stock::Moving { remaining: vec![], speed, length: length_tiles * 256.0, stack_size, phase: phase * 8.0, last_take_tick: f64::NEG_INFINITY }
+    }
+
+    fn grabs(lane: &mut Stock, count: usize, start: i64) -> Vec<i64> {
+        let mut ticks = vec![];
+        let mut tick = start;
+        while tick < start + 100 && ticks.len() < count {
+            if lane.take(tick, 4.0) > 0.0 {
+                ticks.push(tick - start);
+            }
+            tick += 1;
+        }
+        ticks
+    }
+
+    #[test]
+    fn ts_moving_reproduces_both_turbo_underground_patterns() {
+        assert_eq!(grabs(&mut moving(32.0, 0.5, 4.0, 0.0), 4, 0), vec![0, 1, 3, 5]);
+        assert_eq!(grabs(&mut moving(32.0, 0.5, 4.0, 4.0), 4, 0), vec![0, 1, 2, 4]);
+    }
+
+    #[test]
+    fn ts_moving_takes_four_consecutive_stacks_on_a_straight_turbo_belt() {
+        for phase in [0.0, 4.0] {
+            assert_eq!(grabs(&mut moving(32.0, 1.0, 4.0, phase), 4, 0), vec![0, 1, 2, 3]);
+        }
+    }
+
+    #[test]
+    fn ts_moving_predicts_an_express_belts_non_integral_interval() {
+        assert_eq!(grabs(&mut moving(24.0, 0.5, 4.0, 0.0), 4, 0), vec![0, 1, 3, 6]);
+    }
+
+    #[test]
+    fn ts_moving_keeps_holes_across_a_closed_window_but_forgets_passed_stacks() {
+        let mut lane = moving(32.0, 0.5, 4.0, 0.0);
+        assert_eq!(grabs(&mut lane, 2, 0), vec![0, 1]);
+        assert_eq!(lane.take(2, 4.0), 0.0);
+        assert_eq!(lane.take(3, 4.0), 4.0);
+        assert_eq!(grabs(&mut lane, 4, 20), vec![0, 1, 3, 5]);
+    }
+
+    #[test]
+    fn ts_moving_no_second_grab_in_a_tick_and_keeps_a_partial_stack() {
+        let mut lane = moving(8.0, 0.5, 4.0, 0.0);
+        assert_eq!(lane.take(0, 2.0), 2.0);
+        assert_eq!(lane.take(0, 4.0), 0.0);
+        assert_eq!(lane.take(1, 4.0), 4.0);
+        assert_eq!(lane.take(2, 4.0), 2.0);
+    }
+
+    fn moving_ticks(speed: f64, takes: &[(i64, f64)], to: i64) -> Vec<i64> {
+        let mut m = Motion { tracked: true, speed, gap: 0.0, moving: false, at: 0 };
+        let mut out = vec![];
+        for tick in 0..to {
+            m.taken(tick, takes.iter().find(|t| t.0 == tick).map(|t| t.1).unwrap_or(0.0));
+            if m.moving_at(tick) {
+                out.push(tick);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn ts_motion_moves_a_turbo_line_two_ticks_a_stack() {
+        assert_eq!(moving_ticks(32.0, &[(10, 1.0)], 20), vec![10, 11, 12]);
+        assert_eq!(moving_ticks(32.0, &[(0, 1.0), (1, 1.0), (2, 1.0), (3, 1.0)], 30).len(), 9);
+        assert_eq!(moving_ticks(32.0, &[(0, 2.0), (1, 2.0), (2, 2.0), (3, 2.0)], 30).len(), 17);
+    }
+
+    #[test]
+    fn ts_motion_closes_a_gap_at_the_belts_speed() {
+        assert_eq!(moving_ticks(8.0, &[(0, 1.0)], 30).len(), 9);
+        assert_eq!(moving_ticks(24.0, &[(0, 1.0)], 30).len(), 4);
+    }
+
+    #[test]
+    fn ts_motion_untracked_keeps_nothing() {
+        let mut m = Motion { tracked: false, speed: 32.0, gap: 0.0, moving: false, at: 0 };
+        m.taken(2, 1.0);
+        assert!(!m.moving_at(2));
+        m.tracked = true;
+        m.taken(5, 0.0);
+        assert!(!m.moving_at(5));
+        m.taken(6, 1.0);
+        assert!(m.moving_at(6) && m.moving_at(8) && !m.moving_at(9));
+    }
+
+    #[test]
+    fn ts_arm_advances_its_extension_once_a_tick() {
+        let mut arm = Arm { extension: 64.0, radius: None, last_move_tick: f64::NEG_INFINITY };
+        assert!(arm.try_collect(0, 196.0, true));
+        assert!(!arm.try_collect(100, 334.0, false));
+        assert!(!arm.try_collect(100, 334.0, false));
+        assert!(arm.try_collect(101, 334.0, false));
+        assert_eq!((arm.radius, arm.last_move_tick), (Some(334.0), 101.0));
+    }
+}
+

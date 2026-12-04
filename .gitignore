@@ -54,6 +54,9 @@ vite.config.ts.timestamp-*
 .env*
 !.env.example
 
+# cargo's output in the Rust core's workspace
+clock-generator-core/target/
+
 # copied from clock-generator/resources by `npm run dev` and `npm run build` in the UI
 clock-generator-ui/public/data-filtered.json
 clock-generator-ui/public/examples/

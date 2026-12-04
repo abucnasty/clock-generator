@@ -1,0 +1,396 @@
+//! The output belt of a build's run (crafting/output-belt-run.ts `OutputBeltRun`) and the join model that moves it
+//! (entities/belt/join/join-model.ts, the numbers of join-rules.ts). Positions and lengths are whole 1/256 tiles, held as
+//! integers here and as doubles in the TypeScript; every value stays a whole number far below 2^53, so both agree.
+//! The run is lazy as the TypeScript's: it moves only when a drop asks it (`has_room`, `put_down`), up to that tick.
+//! An end change (`shutInfiniteEnd`, `openInfiniteEnd`) comes only from a disturbance trial, outside this subset: the
+//! exporter refuses one pending, and nothing here makes one.
+#![forbid(unsafe_code)]
+
+/// join-rules.ts: a turbo belt's step a tick, the gap between stacks, where a loader takes, a lane across a splitter
+pub const STEP: i64 = 32;
+pub const GAP: i64 = 64;
+pub const LOADER_TAKE_POSITION: i64 = 32;
+pub const SPLITTER_LANE_LENGTH: i64 = 256;
+
+/// A line's end (join-model.ts `EndState`), by the exporter's code: 0 none, 1 loader, 2 shut, 3 a shut loader opening
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum End {
+    None,
+    Loader,
+    Shut,
+    Opening,
+}
+
+impl End {
+    pub fn of_code(code: i64) -> End {
+        match code {
+            0 => End::None,
+            1 => End::Loader,
+            2 => End::Shut,
+            3 => End::Opening,
+            other => panic!("build description: a join line end {other}"),
+        }
+    }
+
+    pub fn code(self) -> f64 {
+        match self {
+            End::None => 0.0,
+            End::Loader => 1.0,
+            End::Shut => 2.0,
+            End::Opening => 3.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoinStack {
+    pub id: i64,
+    pub position: i64,
+}
+
+/// A line of the model (join-model.ts `Line`), its links as indices into the lines
+#[derive(Debug, Clone)]
+pub struct JoinLine {
+    pub length: i64,
+    pub feeds: Option<usize>,
+    pub end: End,
+    /// As a sender of a side load that lands: its receiving line and side-load point
+    pub side: Option<(usize, i64)>,
+    /// As a splitter's input: the splitter and its lane (0, 1)
+    pub splitter_input: Option<(usize, usize)>,
+    pub ups: Vec<usize>,
+    pub senders: Vec<usize>,
+    /// Front (small position) first
+    pub stacks: Vec<JoinStack>,
+    /// Record slots for its stacks
+    pub cap: usize,
+}
+
+/// A splitter by its lines: `[side][lane]`, side 0 left and 1 right; the priorities as a side
+#[derive(Debug, Clone)]
+pub struct JoinSplitter {
+    pub inputs: [[usize; 2]; 2],
+    pub outputs: [[usize; 2]; 2],
+    pub input_priority: usize,
+    pub output_priority: usize,
+}
+
+/// The output belt run with its model
+#[derive(Debug, Clone)]
+pub struct OutputBelt {
+    /// The last tick whose movement the model has made
+    pub done: i64,
+    pub next_id: i64,
+    /// Stacks put down in tick `done`, after its movement: (line, position)
+    pub put: Vec<(usize, i64)>,
+    pub put_cap: usize,
+    /// The movement order (join-model.ts `movementOrder`, as the TypeScript built it)
+    pub order: Vec<usize>,
+    pub lines: Vec<JoinLine>,
+    pub splitters: Vec<JoinSplitter>,
+    /// Each drop number's line and spot (output-belt-join.ts `drops`)
+    pub drops: Vec<(i64, usize, i64)>,
+}
+
+/// join-model.ts `insert`: after the stacks at smaller positions, and at an equal one after the smaller ids
+fn insert(line: &mut JoinLine, stack: JoinStack) {
+    let stacks = &mut line.stacks;
+    let mut index = stacks.len();
+    while index > 0
+        && (stacks[index - 1].position > stack.position || (stacks[index - 1].position == stack.position && stacks[index - 1].id > stack.id))
+    {
+        index -= 1;
+    }
+    stacks.insert(index, stack);
+}
+
+impl OutputBelt {
+    /// JoinModel.tick with the stacks put down in tick `done`, given as put on before the next movement; no end changes
+    fn model_tick(&mut self) {
+        let put = std::mem::take(&mut self.put);
+        for &(line, position) in &put {
+            assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
+        }
+        for (line, position) in put {
+            let id = self.next_id;
+            self.next_id += 1;
+            insert(&mut self.lines[line], JoinStack { id, position });
+        }
+        for k in 0..self.order.len() {
+            let line = self.order[k];
+            self.move_line(line);
+        }
+        for line in &mut self.lines {
+            if line.end == End::Opening {
+                line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
+                line.end = End::Loader;
+            }
+        }
+    }
+
+    /// join-model.ts `move`
+    fn move_line(&mut self, l: usize) {
+        let stacks = std::mem::take(&mut self.lines[l].stacks);
+        let (side, splitter_input, end, feeds) = {
+            let line = &self.lines[l];
+            (line.side, line.splitter_input, line.end, line.feeds)
+        };
+        let mut keep: Vec<JoinStack> = Vec::with_capacity(stacks.len());
+        for stack in stacks {
+            if keep.is_empty() && stack.position - STEP < 0 && (side.is_some() || splitter_input.is_some()) {
+                // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
+                let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
+                if !gone {
+                    keep.push(JoinStack { id: stack.id, position: 0 });
+                }
+                continue;
+            }
+            let ahead = match keep.last() {
+                Some(last) => Some(last.position),
+                None => self.ahead_on_path(l),
+            };
+            let mut position = stack.position - STEP;
+            if let Some(ahead) = ahead {
+                position = stack.position.min(position.max(ahead + GAP));
+            }
+            if end == End::Loader && position < LOADER_TAKE_POSITION {
+                continue;
+            }
+            if position < 0 {
+                if let Some(next) = feeds {
+                    let length = self.lines[next].length;
+                    insert(&mut self.lines[next], JoinStack { id: stack.id, position: length + position });
+                    continue;
+                }
+                position = 0;
+            }
+            keep.push(JoinStack { id: stack.id, position });
+        }
+        self.lines[l].stacks = keep;
+    }
+
+    /// join-model.ts `aheadOnPath`: the last stack on the lines `l` feeds in-line, in `l`'s positions
+    fn ahead_on_path(&self, l: usize) -> Option<i64> {
+        let mut offset = 0;
+        let mut next = self.lines[l].feeds;
+        while let Some(n) = next {
+            offset -= self.lines[n].length;
+            if let Some(last) = self.lines[n].stacks.last() {
+                return Some(last.position + offset);
+            }
+            next = self.lines[n].feeds;
+        }
+        None
+    }
+
+    /// join-model.ts `land`
+    fn land(&mut self, sender: usize, stack: JoinStack) -> bool {
+        let (receiver, point) = self.lines[sender].side.expect("a sender");
+        let mut spot = point - STEP + stack.position;
+        let near = self.receiving_lane(receiver, spot - GAP, point + GAP - 1);
+        let mut moved = true;
+        while moved {
+            moved = false;
+            for &position in &near {
+                if spot - GAP < position && (position <= spot || position <= point) {
+                    spot = position + GAP;
+                    moved = true;
+                }
+            }
+        }
+        if spot > point + GAP - 1 {
+            return false;
+        }
+        let mut line = receiver;
+        while spot >= self.lines[line].length && !self.lines[line].ups.is_empty() {
+            spot -= self.lines[line].length;
+            line = self.lines[line].ups[0];
+        }
+        insert(&mut self.lines[line], JoinStack { id: stack.id, position: spot });
+        true
+    }
+
+    /// join-model.ts `receivingLane`: the positions from `low` to `high`, ascending
+    fn receiving_lane(&self, receiver: usize, low: i64, high: i64) -> Vec<i64> {
+        let mut positions = Vec::new();
+        let add = |positions: &mut Vec<i64>, line: usize, offset: i64| {
+            for s in &self.lines[line].stacks {
+                if s.position + offset >= low && s.position + offset <= high {
+                    positions.push(s.position + offset);
+                }
+            }
+        };
+        add(&mut positions, receiver, 0);
+        let (mut line, mut offset) = (receiver, 0);
+        while !self.lines[line].ups.is_empty() && offset <= high {
+            offset += self.lines[line].length;
+            line = self.lines[line].ups[0];
+            add(&mut positions, line, offset);
+        }
+        let (mut line, mut offset) = (receiver, 0);
+        while let Some(next) = self.lines[line].feeds {
+            if offset <= low {
+                break;
+            }
+            line = next;
+            offset -= self.lines[line].length;
+            add(&mut positions, line, offset);
+        }
+        positions.sort();
+        positions
+    }
+
+    /// join-model.ts `handOver`
+    fn hand_over(&mut self, input: usize, stack: JoinStack) -> bool {
+        let (s, lane) = self.lines[input].splitter_input.expect("a splitter's input");
+        let splitter = self.splitters[s].clone();
+        let priority = splitter.inputs[splitter.input_priority][lane] == input;
+        let natural = SPLITTER_LANE_LENGTH - self.lines[input].length + stack.position - STEP;
+        for side in [splitter.output_priority, 1 - splitter.output_priority] {
+            let output = splitter.outputs[side][lane];
+            let back = self.lines[output].length - 1;
+            let last = match self.lines[output].stacks.last() {
+                Some(l) => Some(l.position),
+                None => self.ahead_on_path(output),
+            };
+            let mut spot = Some(match last {
+                None => natural,
+                Some(last) => natural.max(last + GAP),
+            });
+            if spot.unwrap() > back {
+                // `last! < back` in JavaScript: a null last compares as 0
+                spot = if priority && last.unwrap_or(0) < back { Some(back) } else { None };
+            }
+            if let Some(spot) = spot {
+                insert(&mut self.lines[output], JoinStack { id: stack.id, position: spot });
+                return true;
+            }
+        }
+        false
+    }
+
+    /// OutputBeltRun.advanceTo
+    fn advance_to(&mut self, tick: i64) {
+        assert!(tick >= self.done, "The output belt cannot move backwards in time");
+        while self.done < tick {
+            self.model_tick();
+            self.done += 1;
+        }
+    }
+
+    /// OutputBeltRun.landing: where a stack put down on number `at`'s drop tile in this tick lands, or None
+    fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
+        self.advance_to(tick);
+        let &(_, line, spot) = self.drops.iter().find(|d| d.0 == at).unwrap_or_else(|| panic!("Number {at} drops on no point of the output belt"));
+        let mut positions: Vec<i64> = self.lines[line].stacks.iter().map(|s| s.position).collect();
+        positions.extend(self.put.iter().filter(|p| p.0 == line).map(|p| p.1));
+        positions.sort();
+        let mut landing = spot - STEP;
+        for position in positions {
+            if position <= landing + STEP {
+                landing = landing.max(position + GAP);
+            }
+        }
+        if landing >= spot + GAP {
+            None
+        } else {
+            Some((line, landing))
+        }
+    }
+
+    /// `OutputBeltRun.key` as words: the run brought up to the tick, then the stacks not yet
+    /// given to the model as a sorted multiset, then each line with stacks, in the layout's order, with its positions
+    /// ascending. Equal words where the TypeScript's text is equal: each part is a fixed function of the same state.
+    pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
+        self.advance_to(tick);
+        let mut put = self.put.clone();
+        put.sort_unstable();
+        out.push(put.len() as u64);
+        for (line, position) in put {
+            out.push(line as u64);
+            out.push(position as u64);
+        }
+        for (k, line) in self.lines.iter().enumerate() {
+            if line.stacks.is_empty() {
+                continue;
+            }
+            let mut positions: Vec<i64> = line.stacks.iter().map(|s| s.position).collect();
+            positions.sort_unstable();
+            out.push(k as u64);
+            out.push(positions.len() as u64);
+            out.extend(positions.into_iter().map(|p| p as u64));
+        }
+        out.push(u64::MAX);
+    }
+
+    pub fn has_room(&mut self, at: i64, tick: i64) -> bool {
+        self.landing(at, tick).is_some()
+    }
+
+    /// OutputBeltRun.putDown
+    pub fn put_down(&mut self, at: i64, tick: i64) -> bool {
+        match self.landing(at, tick) {
+            None => false,
+            Some(landing) => {
+                self.put.push(landing);
+                true
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
+        JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 8 }
+    }
+
+    /// One straight tile into a loader: a stack put down at the middle moves a step a tick, crosses onto the loader's
+    /// line and is taken below LOADER_TAKE_POSITION (join-model.ts `move`)
+    #[test]
+    fn a_stack_moves_a_step_a_tick_onto_the_loader_and_is_taken() {
+        let mut belt = OutputBelt {
+            done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![1, 0],
+            lines: vec![line(256, Some(1), End::None), line(128, None, End::Loader)],
+            splitters: vec![], drops: vec![(1, 0, 128)],
+        };
+        belt.lines[1].ups = vec![0];
+        assert!(belt.put_down(1, 0));
+        assert_eq!(belt.put, vec![(0, 96)]);
+        // a second stack the same tick lands GAP behind the first
+        assert!(belt.put_down(1, 0));
+        assert_eq!(belt.put[1], (0, 160));
+        assert!(!belt.has_room(1, 0));
+        belt.advance_to(1);
+        assert_eq!(belt.lines[0].stacks, vec![JoinStack { id: 1, position: 64 }, JoinStack { id: 2, position: 128 }]);
+        belt.advance_to(3);
+        assert_eq!(belt.lines[0].stacks, vec![JoinStack { id: 1, position: 0 }, JoinStack { id: 2, position: 64 }]);
+        // 0 - 32: onto the loader at 128 - 32 = 96; the second stays GAP behind it across the lines' join
+        belt.advance_to(4);
+        assert_eq!(belt.lines[1].stacks, vec![JoinStack { id: 1, position: 96 }]);
+        assert_eq!(belt.lines[0].stacks, vec![JoinStack { id: 2, position: 32 }]);
+        belt.advance_to(6);
+        assert_eq!(belt.lines[1].stacks, vec![JoinStack { id: 1, position: 32 }, JoinStack { id: 2, position: 96 }]);
+        // 32 - 32 is below LOADER_TAKE_POSITION: taken
+        belt.advance_to(7);
+        assert_eq!(belt.lines[1].stacks, vec![JoinStack { id: 2, position: 64 }]);
+    }
+
+    /// A shut end holds its stacks GAP apart from position 0
+    #[test]
+    fn a_shut_end_holds_the_stacks_a_gap_apart() {
+        let mut belt = OutputBelt {
+            done: 0, next_id: 1, put: vec![], put_cap: 1, order: vec![0],
+            lines: vec![line(256, None, End::Shut)], splitters: vec![], drops: vec![(1, 0, 128)],
+        };
+        for tick in 0..12 {
+            belt.put_down(1, tick);
+        }
+        belt.advance_to(40);
+        let positions: Vec<i64> = belt.lines[0].stacks.iter().map(|s| s.position).collect();
+        assert_eq!(positions, vec![0, 64, 128]);
+        assert!(!belt.has_room(1, 40));
+    }
+}

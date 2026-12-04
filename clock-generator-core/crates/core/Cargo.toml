@@ -1,0 +1,22 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# the wake list's counters (measuring builds only)
+wakecount = []
+# the wake list beside the full walk, a panic at the first entity that would have acted while asleep
+wakecheck = []
+
+[dependencies]
+# the build description: JSON read with serde_json's Value; doubles cross as u64 bit patterns in hex text. The config
+# is read with serde derive; preserve_order writes a description in the exporter's key order
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+# data-types/fraction.ts's exact path (BigInt there): a ratio that grows from u64 to BigUint where it must
+fraction = { version = "0.17", default-features = false, features = ["with-bigint", "with-dynaint"] }
