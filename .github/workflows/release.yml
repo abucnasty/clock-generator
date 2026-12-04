@@ -209,6 +209,11 @@ jobs:
         with:
           node-version: 24
 
+      # the Rust core's module, which the UI's `npm run build` compiles from clock-generator-core: a failed compile fails
+      # the build, so nothing is deployed without it. Needs no file of the tag: a tag from before the core builds no module
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
       - name: Build and deploy
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -263,6 +268,25 @@ jobs:
         if: steps.cloudflare.outputs.ready == 'true'
         with:
           node-version: 24
+
+      # the Rust core's module, which `npm run build` compiles from clock-generator-core: a failed compile fails the build,
+      # so no preview goes up without it. The cache key is that of the UI jobs of test.yml: an entry saved on master is one
+      # that pull requests can restore
+      - name: Rust 1.92.0
+        if: steps.cloudflare.outputs.ready == 'true'
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
+      - name: Cargo registry and target folder
+        if: steps.cloudflare.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-wasm-${{ runner.os }}-
 
       # A version of the Worker that is not deployed: production keeps serving its own. Its address is the alias
       # master-clock-generator.<account subdomain>.workers.dev, which each push to master moves to its own version.
