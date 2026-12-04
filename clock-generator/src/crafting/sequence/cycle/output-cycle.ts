@@ -88,6 +88,22 @@ export function plannedWithFractionalSwings(plan: OutputCyclePlan): boolean {
     return planned_with_fractional_swings.has(plan);
 }
 
+/**
+ * Sets what `plannedTerminalSwingCount` reads of a plan made from data rather than by `createPlan` (a run answered by the
+ * core: its `plan_marks.planned_terminal_swing_count`)
+ */
+export function setPlannedTerminalSwingCount(plan: OutputCyclePlan, count: number): void {
+    planned_terminal_counts.set(plan, count);
+}
+
+/**
+ * Marks a plan made from data rather than by `createPlan` as made with fractional swings asked for (a run answered by the
+ * core: its `plan_marks.planned_with_fractional_swings` true), as `plannedWithFractionalSwings` then reads
+ */
+export function markPlannedWithFractionalSwings(plan: OutputCyclePlan): void {
+    planned_with_fractional_swings.add(plan);
+}
+
 function withPlannedTerminalCount(plan: OutputCyclePlan, count: Fraction): OutputCyclePlan {
     planned_terminal_counts.set(plan, count.toDecimal());
     return plan;

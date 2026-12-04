@@ -13,7 +13,15 @@ import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
 import { Entity, EntityId, EntityType, type EntityRegistry, type Machine } from "../../entities";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/simulation-context";
+import Fraction from "../../data-types/fraction";
+import { TargetProductionRate } from "../target-production-rate";
+import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
+import type { SwingDistributionMap } from "../sequence/cycle/swing-distribution";
+import { markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
+import { composedPeriod } from "../../config/setpoint-rate";
+import { EntityState, type InserterState } from "../../state";
+import type { CraftingMachineArchetype } from "../../simulation/archetypes/crafting-machine";
 import { describedEntity, type StateTransitionEntityType } from "../sequence/state-transition-history";
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from "../sequence/compact-history";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
@@ -23,11 +31,14 @@ import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { reasonId, reasonText } from "../../state/reason-table";
 import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
 import { reportFill, type FillReport } from "../runner/steps/backpressure-fill-step";
+import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
     trialRunOf(run: BuildRun): TrialRun;
     alwaysEnabledByConfig(config: Config): Set<string>;
+    /** unclocked-run.ts `setFractionalStart`: the mark `fractionalStartOf` reads of a plan rebuilt from a planning run's answer */
+    setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
 }
 
 /**
@@ -69,18 +80,60 @@ export function exactFallbackOf(config: Config, options: RunOptions, needs_durat
 }
 
 /**
+ * Whether a planning run (a run with no cold start, `unclockedRun`'s) is asked of the core and its plan rebuilt from the
+ * answer (`planningRunOf`; the installer's CORE_ADAPTER_PLANNING)
+ */
+let planning_runs = false;
+const PLANNING_OFF = "planning run (no cold start: the plan's live objects are read)";
+/** The reason a planning run goes to TypeScript where `planning_runs` is off */
+let planning_off = PLANNING_OFF;
+
+/**
+ * Sets whether planning runs are asked of the core (`planning_runs`), and where off the reason they go to TypeScript by (a
+ * job left out by name: the installer's CORE_ADAPTER_PLANNING_SKIP); returns whether they were
+ */
+export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF): boolean {
+    const was = planning_runs;
+    planning_runs = next;
+    planning_off = off_reason;
+    return was;
+}
+
+/** The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the contract's runs */
+const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands"]);
+/** Options that give a run a window cycle of its own, which the contract leaves out */
+const OWN_WINDOW_CYCLE = new Set(["window_cycle_ticks", "exact_window_cycle", "timeline_recording"]);
+
+/** Why a run with no cold start goes to TypeScript, by name; undefined where it is a planning run of the contract */
+function planningFallbackOf(options: RunOptions): string | undefined {
+    if (!planning_runs) return planning_off;
+    for (const [key, value] of Object.entries(options)) {
+        if (value === undefined) continue;
+        if (OWN_WINDOW_CYCLE.has(key)) return "planning run with a window cycle of its own (outside the planning contract)";
+        if (!PLANNING_OPTIONS.has(key)) return `planning run with the option ${key} (outside the planning contract)`;
+    }
+    return undefined;
+}
+
+/**
  * Why a run goes to TypeScript before the core is asked, from its options (and, where given, its config: `exactFallbackOf`);
  * undefined where the core can answer it
  */
 export function fallbackReasonOf(options: RunOptions, config?: Config): string | undefined {
-    if (options.cold_start !== true) return "planning run (no cold start: the plan's live objects are read)";
+    if (options.cold_start !== true) {
+        const planning = planningFallbackOf(options);
+        if (planning !== undefined) return planning;
+        // a planning run under a rate pair makes its composed window cycle from the plan (`planningRunOf`), as `runWindowCyclesOf` does
+        return config === undefined ? undefined : unprovenFallbackOf(config, { options }) ?? exactFallbackOf(config, options, false);
+    }
     // the reader's own stops (#906, the ladder of the copies on shared lanes): a function the run calls at its ends; the core has none
     if (options.go_on_at !== undefined) return "go_on_at (the reader's stops: a function of the run)";
     if (options.on_context !== undefined) return "reader (on_context: a live context)";
     if (options.fuel_levels === true) return "fuel_levels (not recorded by the core)";
     if (options.timeline_recording !== undefined) return "timeline_recording (not recorded by the core)";
-    if (options.fill_late_output_hands === true) return "fill_late_output_hands (not in the core)";
-    return config === undefined ? undefined : unprovenFallbackOf(config) ?? exactFallbackOf(config, options);
+    // `pickup_start` and `fill_late_output_hands` are passed as given: both are asked by planning runs only, which the first
+    // rule decides
+    return config === undefined ? undefined : unprovenFallbackOf(config, { options }) ?? exactFallbackOf(config, options);
 }
 
 /** The belt members the core refuses when it reads a config, as a config states them */
@@ -102,6 +155,23 @@ export interface MergedParts {
     sharing: boolean;
     /** CORE_ADAPTER_OUTPUT_BELT: a config's output belt on a run of one copy, of the proven parts only */
     output_belt: boolean;
+    /**
+     * The parts after those, each by its own flag, so that a part with a difference is turned off by name.
+     * CORE_ADAPTER_SUPPLY_TILES: a lane's `supply_tiles` (proven on every run kind)
+     */
+    supply_tiles?: boolean;
+    /** CORE_ADAPTER_COPIES_BELT: the output belt on a run of the copies (the loss hook; the ladder with the member's belt hands) */
+    copies_belt?: boolean;
+    /** CORE_ADAPTER_BELT_LOSS: a loss trial with the output belt installed on a run of one copy, of a plain belt only */
+    belt_loss?: boolean;
+    /** CORE_ADAPTER_COPIES_SHAPES: stretch groups, side belts, splitters and side loads on a run of the copies */
+    copies_shapes?: boolean;
+    /**
+     * CORE_ADAPTER_STATED_SHAPES: those shapes stated by a run of one copy that does not install the belt (no `output_belt`
+     * option: the belt takes no part in the run). Installed on a run of one copy they always go to TypeScript (unproven
+     * there)
+     */
+    stated_shapes?: boolean;
 }
 
 let merged_parts: MergedParts = { exports: false, sharing: false, output_belt: false };
@@ -147,7 +217,7 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
                     if (!(parts.exports && isNumber(lane.consumption_per_second))) return `${id}: a lane's consumption_per_second (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
                     export_lane = true;
                 }
-                if (lane.supply_tiles !== undefined) return `${id}: a lane's supply_tiles (refused by the core: no such member)`;
+                if (lane.supply_tiles !== undefined && parts.supply_tiles !== true) return `${id}: a lane's supply_tiles (CORE_ADAPTER_SUPPLY_TILES off)`;
             }
         }
     }
@@ -171,8 +241,10 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     const output_belt = (config as { output_belt?: unknown }).output_belt;
     if (output_belt != null) {
         if (!parts.output_belt) return "an output belt (CORE_ADAPTER_OUTPUT_BELT off)";
-        if (run.copies === true) return "a run of the copies with an output belt (refused by the core: clock-generator-core/crates/core/src/run.rs, installOutputBelt not ported)";
-        if (run.options?.output_belt === true && run.options.disturbance_trial !== undefined) return "a loss trial with the output belt (refused by the core: clock-generator-core/crates/core/src/run.rs, shutInfiniteEnd not ported)";
+        if (run.copies === true && parts.copies_belt !== true) return "a run of the copies with an output belt (CORE_ADAPTER_COPIES_BELT off)";
+        if (run.copies !== true && run.options?.output_belt === true && run.options.disturbance_trial !== undefined && parts.belt_loss !== true) {
+            return "a loss trial with the output belt (CORE_ADAPTER_BELT_LOSS off)";
+        }
     }
     if (export_lane && run.copies === true) return "a run of the copies with an export lane (refused by the core: clock-generator-core/crates/core/src/run.rs)";
     // the stock asked (`membersAsked`: machine_stock) in the detail no core run records (the detail full, or none given)
@@ -181,24 +253,37 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     return undefined;
 }
 
-/**
- * The parts of an output belt the core reads but no run has proven against TypeScript (by the core's own probe: side load and splitter run by unit tests only; side belts and stretch groups by no run; `stretch_groups` is
- * parsed and read by nothing): a run of such a config always goes to TypeScript, whatever the flags
- */
-export function unprovenFallbackOf(config: Config): string | undefined {
-    const belt = (config as { output_belt?: Record<string, unknown> | null }).output_belt;
-    if (belt == null || typeof belt !== "object") return undefined;
+/** The first part of an output belt that is more than a plain belt (side belts, a splitter, stretch groups, a side load), by name */
+function beltShapeOf(belt: Record<string, unknown>): string | undefined {
     for (const key of ["side_belt", "side_belts", "splitter", "stretch_groups"]) {
-        if (belt[key] != null) return `output belt ${key} (not proven on the core: no run compared it with TypeScript)`;
+        if (belt[key] != null) return key;
     }
     const stretches = Array.isArray(belt.stretches) ? belt.stretches as { points?: Record<string, unknown>[] }[] : [];
     for (const stretch of stretches) {
         for (const point of stretch.points ?? []) {
-            if (point.side_load != null) return "output belt side load (not proven on the core: no run compared it with TypeScript)";
-            if (point.splitter_input != null || point.splitter_output != null) return "output belt splitter (not proven on the core: no run compared it with TypeScript)";
+            if (point.side_load != null) return "side load";
+            if (point.splitter_input != null || point.splitter_output != null) return "splitter";
         }
     }
     return undefined;
+}
+
+/**
+ * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
+ * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
+ * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES); on a run of one copy that installs the belt (`output_belt` option) only
+ * a plain belt is, so such a run always goes to TypeScript, whatever the flags; a run of one copy that only states the belt is
+ * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
+ */
+export function unprovenFallbackOf(config: Config, run: RuleRun = {}): string | undefined {
+    const belt = (config as { output_belt?: Record<string, unknown> | null }).output_belt;
+    if (belt == null || typeof belt !== "object") return undefined;
+    const shape = beltShapeOf(belt);
+    if (shape === undefined) return undefined;
+    const parts = merged_parts;
+    if (run.copies === true) return parts.copies_shapes === true ? undefined : `output belt ${shape} on a run of the copies (CORE_ADAPTER_COPIES_SHAPES off)`;
+    if (run.options?.output_belt === true) return `output belt ${shape} installed on a run of one copy (not proven on the core: no run compared it with TypeScript)`;
+    return parts.stated_shapes === true ? undefined : `output belt ${shape} stated on a run of one copy (CORE_ADAPTER_STATED_SHAPES off)`;
 }
 
 /**
@@ -226,12 +311,25 @@ export function stockFormNow(): StockForm {
  * for neither (`UNREAD_MEMBERS`).
  */
 export function membersAsked(options: RunOptions, unread = false): Record<string, boolean> {
-    return { ...(!unread && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
+    // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
+    const planning = options.cold_start !== true;
+    return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
+        ...(planning && { output_cycle_plan: true, plan_marks: true }),
         ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }) };
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
 export function answerRefusalOf(answer: any, options: RunOptions, unread = false): string | undefined {
+    if (options.cold_start !== true) {
+        unread = false;
+        for (const member of ["output_cycle_plan", "plan_marks"]) {
+            const refused = answer?.[member]?.refused;
+            if (refused !== undefined) return `${member} refused: ${refused}`;
+            if (answer?.[member] === undefined) return `${member} not given`;
+        }
+        const shares = answer?.transfer_plan?.crafting_shares?.refused;
+        if (shares !== undefined) return `crafting_shares refused: ${shares}`;
+    }
     for (const member of [...(unread ? [] : ["final_history", "transitions"]), "stock"]) {
         const refused = answer?.[member]?.refused;
         if (refused !== undefined) return `${member} refused: ${refused}`;
@@ -620,13 +718,40 @@ export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "
 }
 
 /**
+ * The output belt of a run of the copies as its readers read it (shared-lane-verdict.ts `joinFullOf`, `joinWaitsOf`,
+ * `outputSwingsOf`: `hands` and `held`), from the core's `copies.output_belt` (`{hands: [[copy, [{arrival,
+ * last, stacks}, ...]], ...]}`, copies in the order each first had a hand done). `up_to`: only the hands done by that tick (the
+ * belt as it stood at an end of a ladder run, which the core runs on past); a copy with none then is left out, as TypeScript's
+ * Map has no copy before its first hand. `held` is `OutputBeltRun.held` on the hand's stacks (`freeSpanOf`).
+ */
+export function outputBeltOf(member: any, up_to?: number): OutputBeltRun {
+    if (member === null || typeof member !== "object" || !Array.isArray(member.hands)) throw new Error("the core's copies.output_belt has no hands");
+    const hands = new Map<number, OutputHand[]>();
+    for (const [copy, list] of member.hands as [unknown, any[]][]) {
+        const kept = list.map(it => ({ arrival: Number(it.arrival), last: Number(it.last), stacks: Number(it.stacks) }))
+            .filter(hand => up_to === undefined || hand.last <= up_to);
+        if (kept.length > 0) hands.set(Number(copy), kept);
+    }
+    const free_spans = new Map<number, number>();
+    const held = (hand: OutputHand): boolean => {
+        let free = free_spans.get(hand.stacks);
+        if (free === undefined) {
+            free = freeSpanOf(hand.stacks);
+            free_spans.set(hand.stacks, free);
+        }
+        return hand.last - hand.arrival > free;
+    };
+    return { hands, held } as unknown as OutputBeltRun;
+}
+
+/**
  * What `copyLaneTakes` reads of a run of the copies over (`recorded.read`, shared-lane-verdict.ts), from the core's `copies`
  * member: its lists as they are; a stop record's `pickups` and the `taker_hands`, given as
- * `[key, value]` pairs, as the Maps TypeScript keeps them in. No `output_belt` (the core refuses a run of the copies with one),
- * no `conditions` and no `timetable` (the maker log's: such a run is not asked).
+ * `[key, value]` pairs, as the Maps TypeScript keeps them in; the `output_belt` where the run has one (`outputBeltOf`, every
+ * hand: the run's end). No `conditions` and no `timetable` (the maker log's: such a run is not asked).
  */
 export function copiesTakesOf(copies: any): {
-    takes: unknown[]; made: unknown[]; last_tick: number; stops: unknown[]; taker_hands: Map<string, unknown[]>;
+    takes: unknown[]; made: unknown[]; last_tick: number; output_belt?: OutputBeltRun; stops: unknown[]; taker_hands: Map<string, unknown[]>;
 } {
     if (copies === undefined || copies === null || typeof copies !== "object") throw new Error("the core's answer has no copies");
     if (copies.refused !== undefined) throw new Error(`the core's copies refused: ${String(copies.refused)}`);
@@ -636,6 +761,7 @@ export function copiesTakesOf(copies: any): {
         made: (copies.made as any[]).map(entry => ({ copy: entry.copy, kind: entry.kind, id: entry.id,
             counts: (entry.counts as any[]).map(it => ({ tick: Number(it.tick), amount: Number(it.amount) })) })),
         last_tick: Number(copies.last_tick),
+        ...(copies.output_belt !== undefined && { output_belt: outputBeltOf(copies.output_belt) }),
         stops: (copies.stops as any[]).map(stop => ({ copy: stop.copy, inserter_id: stop.inserter_id,
             stopped: (stop.stopped as any[]).map(it => ({ tick: Number(it.tick), item: String(it.item), stop: it.stop })),
             pickups: new Map((stop.pickups as [string, number[]][]).map(([item, ticks]) => [item, ticks.map(Number)])) })),
@@ -669,6 +795,7 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
  * `unread`: asked without the final history and the transitions, whose members are traps (`UNREAD_RUN_MEMBERS`)
  */
 export function builtRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations, unread = false): BuildRun {
+    if (options.cold_start !== true) return planningRunOf(config, options, answer, derive);
     const world = worldOf(config);
     const fields = decoded(answer.fields);
     const plan = decoded(answer.transfer_plan);
@@ -706,6 +833,174 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         disturbance_trial: fields.disturbance_trial,
         pickups_from_the_take: fields.pickups_from_the_take,
         late_output_hands: trapOf("late_output_hands"),
+        // only in a run with `fill_late_output_hands`: undefined where absent
+        ...(plan.late_output_hands_check !== undefined && { late_output_hands_check: plan.late_output_hands_check }),
+    };
+    return run as unknown as BuildRun;
+}
+
+/** A pair `[numerator, denominator]` of the answer as a Fraction */
+const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
+
+/**
+ * A planning run's result made from the core's answer alone. Identity (I1 to I9): one fresh context of the config a run,
+ * and every EntityId of the run its registry's object (the final history's keys, the transfer map's keys, each swing
+ * distribution's and each inserter clock's id), each count's entity and each output the registry's or the context's object, the
+ * plan's rate the run's target, `swing_counts` the plan's transfer map. The three marks of the plan through their setters.
+ * The context handed out answers `entity_registry` and `machines` only. The state transitions as `builtRunOf` makes them.
+ */
+function planningRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations): BuildRun {
+    if (options.window_cycle_ticks !== undefined || options.exact_window_cycle !== undefined || options.timeline_recording !== undefined) {
+        throw new Error("a planning run with a window cycle of its own (outside the planning contract)");
+    }
+    // one fresh context of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one
+    const context = SimulationContext.fromConfig(config);
+    const registry = context.entity_registry as EntityRegistry;
+    const world: World = { registry, machines: context.machines };
+    const entityOf = (id: string): Entity => {
+        const entity = registry.get(id);
+        if (entity === undefined) throw new Error(`planning: ${id} is not in the config's registry`);
+        return entity;
+    };
+    const idOf = (id: string): EntityId => entityOf(id).entity_id;
+    const fields = decoded(answer.fields);
+    const plan_member = decoded(answer.output_cycle_plan);
+    const marks = decoded(answer.plan_marks);
+    const transfer_plan = decoded(answer.transfer_plan);
+    if (plan_member === undefined || plan_member.refused !== undefined) throw new Error(`planning: output_cycle_plan ${JSON.stringify(plan_member)?.slice(0, 80)}`);
+    if (marks === undefined || marks.refused !== undefined) throw new Error("planning: plan_marks not given");
+    if (transfer_plan.crafting_shares?.refused !== undefined) throw new Error(`planning: crafting_shares refused: ${transfer_plan.crafting_shares.refused}`);
+    if (plan_member.counts !== "made") throw new Error("planning: a destroyed target's planning run (outside the planning contract)");
+
+    // the target: one object for the run and its plan (I8)
+    const target_production_rate = TargetProductionRate.fromConfig(config.setpoint);
+    // the transfer map in the plan's order: `serializable_transfer_plan`'s entities with `plan_marks.transfer_counts`
+    const counts = new Map<string, { total: [number, number]; needed?: [number, number] }>(
+        (marks.transfer_counts as [string, [number, number], [number, number] | undefined][]).map(([id, total, needed]) => [id, { total, needed }]));
+    const entries: [EntityId, EntityTransferCount][] = (transfer_plan.serializable_transfer_plan.entities as any[]).map(e => {
+        const c = counts.get(e.entity_id);
+        if (c === undefined) throw new Error(`planning: plan_marks has no counts of ${e.entity_id}`);
+        const value = {
+            entity: entityOf(e.entity_id),
+            item_transfers: (e.item_transfers as any[]).map(t => ({ item_name: t.item_name, transfer_count: new Fraction(t.numerator, t.denominator) })),
+            total_transfer_count: pairOf(c.total),
+            ...(c.needed !== undefined && { needed_transfer_count: pairOf(c.needed) }),
+            stack_size: e.stack_size,
+        } as EntityTransferCount;
+        return [idOf(e.entity_id), value];
+    });
+    if (entries.length !== marks.transfer_counts.length) throw new Error("planning: plan_marks and the transfer plan hold other entities");
+    const entity_transfer_map = new EntityTransferCountMap(entries);
+    // the swing distribution in the transfer map's order (the member sends it sorted by id), each entity's id the map's key (I5)
+    let swing_distribution: SwingDistributionMap | undefined;
+    if (plan_member.swing_distribution !== undefined) {
+        const by_id = new Map<string, unknown>(plan_member.swing_distribution);
+        swing_distribution = new Map();
+        for (const [key, value] of entries) {
+            const swings = by_id.get(key.id);
+            if (swings === undefined) throw new Error(`planning: swing_distribution has no ${key.id}`);
+            swing_distribution.set(key.id, { entity_id: key, swings_per_subcycle: swings,
+                total_swings: Math.round(value.total_transfer_count.multiply(plan_member.cycle_multiplier).toDecimal()),
+                cycle_multiplier: plan_member.cycle_multiplier } as any);
+        }
+        if (swing_distribution.size !== by_id.size) throw new Error("planning: swing_distribution holds an entity the plan does not");
+    }
+    const total_duration_ticks = pairOf(plan_member.total_duration_ticks);
+    const exact = target_production_rate.exact_setpoint;
+    const output_cycle_plan: OutputCyclePlan = {
+        total_duration: Duration.ofTicks(total_duration_ticks.toDecimal(), exact && ratioOf(total_duration_ticks)),
+        total_duration_ticks,
+        entity_transfer_map,
+        production_rate: target_production_rate,
+        fractional_swings_enabled: plan_member.fractional_swings_enabled,
+        ...(swing_distribution !== undefined && { swing_distribution, cycle_multiplier: plan_member.cycle_multiplier }),
+        terminal_swing_count_overridden: plan_member.terminal_swing_count_overridden,
+    };
+    // the three marks, through their setters
+    if (marks.fractional_start !== undefined) derive.setFractionalStart(output_cycle_plan, pairOf(marks.fractional_start));
+    if (marks.planned_terminal_swing_count !== undefined) setPlannedTerminalSwingCount(output_cycle_plan, marks.planned_terminal_swing_count);
+    if (marks.planned_with_fractional_swings === true) markPlannedWithFractionalSwings(output_cycle_plan);
+
+    // the run's window cycle as `runWindowCyclesOf` makes it for a run with no window cycle of its own
+    const recipe_lcm: number = transfer_plan.recipe_lcm;
+    const period = exact ? composedPeriod(total_duration_ticks, recipe_lcm, exact) : undefined;
+    const duration = Duration.ofTicks(period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm));
+    if (period) duration.exact_ticks = ratioOf(period);
+    if (duration.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${duration.ticks} against the core's ${plan_member.window_cycle_ticks}`);
+
+    // the outputs by id, from the fresh context (static facts only: the callers read `inserter`, `machine_state.machine`)
+    const states = context.state_registry.getAllStates().filter(EntityState.isInserter);
+    const stateOf = (id: string): InserterState => {
+        const state = states.find(s => s.entity_id.id === id);
+        if (state === undefined) throw new Error(`planning: no inserter state ${id}`);
+        return state;
+    };
+    const machineOf = (id: string): CraftingMachineArchetype => {
+        const machine = context.machines.find(m => m.machine_state.entity_id.id === id);
+        if (machine === undefined) throw new Error(`planning: no machine ${id}`);
+        return machine;
+    };
+    const all_output_inserters = (plan_member.all_output_inserters as string[]).map(stateOf);
+    const output_inserters = (plan_member.output_inserters as string[]).map(stateOf);
+    const output_machine_state_machines = (plan_member.output_machines as string[]).map(machineOf);
+
+    // the final history keyed by the registry's ids (I1)
+    const history = new Map<EntityId, InventoryTransfer[]>();
+    for (const [id, rows] of decoded(answer.final_history) as [string, unknown[][]][]) {
+        history.set(idOf(id), rows.map((row): InventoryTransfer => {
+            const [item_name, start, end, amount] = row as [string, number, number, number];
+            if (row.length === 4) return { item_name, tick_range: OpenRange.from(start, end), amount };
+            if (row.length !== 5) throw new Error(`the core's final history: a row of ${row.length} elements`);
+            const before_run = row[4] as number | null;
+            return { item_name, tick_range: OpenRange.from(start, end), amount, pickup_tick_before_run: before_run === null ? undefined : before_run };
+        }));
+    }
+    const clocks = (fields.inserter_clocks ?? {}) as Record<string, { kind: InserterClock["kind"]; modulus: number; own_clock: boolean; window: { start: number; end: number } }>;
+    const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
+        inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
+    }]));
+    // the late output hands in the order the controls were made, the context's inserters' (the member sends them sorted as text)
+    const inserter_order = new Map(context.inserters.map((it, at) => [it.inserter_state.entity_id.id, at]));
+    const late_ids = transfer_plan.late_output_hands as string[];
+    for (const id of late_ids) if (!inserter_order.has(id)) throw new Error(`planning: late_output_hands: ${id} is no inserter of the context`);
+    // the crafting shares in the registry's machine order, as `plannedCraftingShares` makes them (the member sends them sorted as text)
+    const registry_order = new Map(registry.getAll().map((e, at) => [e.entity_id.id, at]));
+    const shares = transfer_plan.crafting_shares as [string, unknown][];
+    for (const [id] of shares) if (!registry_order.has(id)) throw new Error(`planning: crafting_shares: ${id} is not in the registry`);
+    const late = transfer_plan.late_output_hands_check;
+    const run = {
+        clock_tick_at_start: fields.clock_tick_at_start,
+        every_clock_runs_through: fields.every_clock_runs_through,
+        simulation_context: contextOf(world),
+        target_production_rate,
+        output_machine_state_machines,
+        output_inserters,
+        all_output_inserters,
+        output_inserter_ids: new Set(plan_member.all_output_inserters as string[]),
+        output_cycle_plan,
+        swing_counts: entity_transfer_map,
+        recipe_lcm,
+        computed_lcm: transfer_plan.computed_lcm,
+        serializable_transfer_plan: transfer_plan.serializable_transfer_plan,
+        crafting_shares: new Map([...shares].sort((a, b) => registry_order.get(a[0])! - registry_order.get(b[0])!)),
+        always_enabled_by_config: derive.alwaysEnabledByConfig(config),
+        inserter_clocks,
+        duration,
+        recorded_duration: Duration.ofTicks(fields["recorded_duration.ticks"]),
+        ticks_simulated: fields.ticks_simulated,
+        state_repeat: fields.state_repeat,
+        final_history: new InventoryTransferHistory(history),
+        state_transition_history: transitionsOf(world, answer.transitions),
+        fuel_levels: undefined,
+        machine_stock: undefined,
+        timeline_recording: undefined,
+        stability_check: fields.stability_check,
+        total_expected_output: fields.total_expected_output,
+        used_terminal_swing_count: fields.used_terminal_swing_count,
+        disturbance_trial: fields.disturbance_trial,
+        pickups_from_the_take: fields.pickups_from_the_take,
+        late_output_hands: new Set([...late_ids].sort((a, b) => inserter_order.get(a)! - inserter_order.get(b)!)),
+        ...(late !== undefined && { late_output_hands_check: late }),
     };
     return run as unknown as BuildRun;
 }
@@ -847,7 +1142,7 @@ export function valueDifferences(ts: unknown, core: unknown, member: string, lim
  * `SKIPPED_MEMBERS` left out by name), and what callers read off the context through `trialRunOf`, whole. At most `limit`
  * differences a member.
  */
-export function runDifferences(ts: BuildRun, built: BuildRun, derive: RunDerivations, limit = 3): Difference[] {
+export function runDifferences(ts: BuildRun, built: BuildRun, derive: Pick<RunDerivations, "trialRunOf">, limit = 3): Difference[] {
     const out: Difference[] = [];
     // a run asked without its final history and transitions (`builtRunOf`'s `unread`): those members, and what `trialRunOf`
     // makes of them, are left out by name; every other member is compared as always

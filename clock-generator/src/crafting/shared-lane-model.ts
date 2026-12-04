@@ -513,6 +513,17 @@ export function ladderSeamInput(config: Config, windows: Map<string, OpenRange[]
 }
 
 /**
+ * The seam input of the span run of the copies `runOnSharedLanes` makes with these arguments and a reader (`copiesSpanOf`), no
+ * stops and no loss trials: as `ladderSeamInput`, with no `go_on_at`
+ */
+export function copiesSpanSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
+    window_cycles: number, logger: Logger): { config: Config; options: RunOptions; layout: SharedLaneLayout } {
+    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, undefined, undefined, () => { });
+    const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
+    return { config: seam_config, options: seam_options, layout };
+}
+
+/**
  * The seam input of the loss run on the copies `runOnSharedLanes` makes with these arguments, no reader and no stops of its own
  * (`go_on_at`): the config and options it gives `runClockOnBuild` (with an `on_context` of its own: the request names a function,
  * not which), through the steps `runClockOnBuild` takes before the seam (`clockSeamInputs`), and the layout as given
