@@ -6,6 +6,8 @@ import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeed
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
+import { coreSwitch, generationCore } from '../worker/coreClient';
+import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
 import { pickRuleOf, recommendedIndexOf, type PickRule } from '../utils/recommendedClock';
@@ -214,6 +216,18 @@ interface Generation {
     generatedFor: GeneratedFor;
     pickRule: PickRule;
     searchedDeeper: boolean;
+    /** What the Rust core did, where the address sets its switch (coreTally.ts); absent on every other page */
+    core?: CoreTally;
+}
+
+/**
+ * The end of a generation where the address sets the core's switch: its console line, and with the core on, every worker
+ * drops its core session, so that the module's memory goes back to the browser between generations
+ */
+function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 'stopped' | 'failed'): void {
+    if (generation.core === undefined) return;
+    if (generation.core.core === 'on') workers.forEach(worker => worker.postMessage({ type: 'core-end' } satisfies WorkerRequest));
+    console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
 }
 
 /** The result fields published together, including the clocks of an in-progress run. */
@@ -455,6 +469,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const stopGeneration = useCallback((generation: Generation): RunStop['kept'] => {
         replace(busyWorkersFor(generation));
         generationRef.current = null;
+        endCore(generation, workersRef.current, 'stopped');
         progressStore.set(null);
         updateResults({ pendingAlternatives: [] });
         setIsRunning(false);
@@ -482,6 +497,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
         replace(busyWorkersFor(generation).filter(worker => worker !== except));
         generationRef.current = null;
+        endCore(generation, workersRef.current, 'failed');
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
         setError(message);
@@ -551,6 +567,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             return;
         }
         generationRef.current = null;
+        endCore(generation, workersRef.current, 'done');
         progressStore.set(null);
         setIsRunning(false);
         if (generation.assumptions) {
@@ -584,6 +601,11 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             return;
         }
         const generation = generationRef.current;
+        // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
+        if (response.type === 'core-counts') {
+            if (generation?.core !== undefined && response.runId === generation.runId) addCoreCounts(generation.core, response.counts);
+            return;
+        }
         if (response.type === 'initialized' || !generation || response.runId !== generation.runId) {
             if (response.type === 'error' && response.runId === undefined) {
                 setError(response.message);
@@ -713,12 +735,23 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 }
                 handleCrash(worker, message, started);
             };
-            loadFactorioData().then(
-                data => {
-                    if (current()) worker.postMessage({ type: 'initialize', factorioData: data } satisfies WorkerRequest);
-                },
-                reject,
-            );
+            // the Rust core goes to the pool's workers only, where the address switches it on; it never holds up or fails a start
+            const core = generationCore();
+            if (core === null) {
+                loadFactorioData().then(
+                    data => {
+                        if (current()) worker.postMessage({ type: 'initialize', factorioData: data } satisfies WorkerRequest);
+                    },
+                    reject,
+                );
+            } else {
+                Promise.all([loadFactorioData(), core]).then(
+                    ([data, assets]) => {
+                        if (current()) worker.postMessage({ type: 'initialize', factorioData: data, ...(assets !== null && { core: assets }) } satisfies WorkerRequest);
+                    },
+                    reject,
+                );
+            }
         });
         // all startup failures end what a replacement was given, without starting an automatic retry loop
         ready.catch((error: Error) => {
@@ -794,10 +827,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setErrorRecovery(null);
         setLogs([]);
         const runId = ++runIdRef.current;
+        const core = coreSwitch();
         generationRef.current = {
             runId, config: engineConfig, debugSteps, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
+            ...(core !== null && { core: newCoreTally(core, performance.now()) }),
         };
         worker.postMessage({ type: 'plan', runId, config: engineConfig, debugSteps, streamLogs } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);

@@ -7,7 +7,7 @@ name: Test
 # docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
 # The two heavy suites, the generation shards and the record shards, do not run on a draft pull request (GitHub's free plan runs
-# 20 jobs at once, and a pull request starts about 22): the checks "Gen summary" and "Rec summary" run and fail there, with the
+# 20 jobs at once, and a pull request starts about 23): the checks "Gen summary" and "Rec summary" run and fail there, with the
 # way to run them, rather than pass or skip, which a required check counts as passing. Marking the pull request ready runs everything.
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
@@ -151,6 +151,38 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+  # The Rust core's own tests (clock-generator-core): `cargo test` of the workspace, with the Rust of its rust-toolchain.toml.
+  # rustup is on the runner image, so no action installs it. The registry and the target folder are cached by the lock file.
+  core:
+    name: Rust core
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: clock-generator-core
+    steps:
+      - uses: actions/checkout@v4
+
+      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target the site's build needs
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
+      - name: Cargo registry and target folder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-test-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-test-${{ runner.os }}-
+
+      - name: Tests
+        run: cargo test --locked --workspace
 
   # The check "Unit tests": one name for the code checks and the shards, whatever their number. It is skipped, which satisfies
   # a required check, when the pull request changes documentation only (the shards are skipped then), and fails when a shard or the
@@ -642,7 +674,23 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      # installs and builds clock-generator first, then type-checks and bundles the UI
+      # the Rust core's module, which `npm run build` makes from clock-generator-core (`build:core`): the version of its
+      # rust-toolchain.toml, with the WebAssembly target. A failed compile fails the build
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
+      - name: Cargo registry and target folder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-wasm-${{ runner.os }}-
+
+      # installs and builds clock-generator first, then the Rust core's module, then type-checks and bundles the UI
       - run: npm run build
 
       # after the build, which knip needs to see the engine as the dependency it is
@@ -719,6 +767,25 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
+      # core.samples.test.ts generates with the Rust core's module: built here, as the UI build makes it
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
+      - name: Cargo registry and target folder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-wasm-${{ runner.os }}-
+
+      - name: Build the Rust core's module
+        working-directory: clock-generator-ui
+        run: npm run build:core
+
       - name: Sample tests
         working-directory: clock-generator-ui
         run: npm run test:samples -- --reporter=default
@@ -726,13 +793,16 @@ jobs:
   # Generate in the UI in headless Chromium, on the dev server and on the production build, failing on any error the
   # page or a worker reports. The UI's unit tests run under Node and the UI build runs nothing, so neither saw #258 read
   # process.env in the engine, which the browser's worker does not have: every Generate on the dev server failed with
-  # "process is not defined" while every check passed.
+  # "process is not defined" while every check passed. On the production build it also generates three examples with the
+  # Rust core off and on, one worker each: the whole check took 207 s on a 16-core machine (92 s of it the core part). The
+  # limit allows twice that on the runner's 4 vCPUs, with the install, the Chromium and the build (the Rust core's module
+  # cold) before it, and margin.
   browser:
     name: UI browser
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: clock-generator-ui
@@ -771,7 +841,23 @@ jobs:
       - name: Chromium
         run: npx playwright install --only-shell chromium
 
-      # installs and builds clock-generator, copies the game data and the examples into public/ and bundles the UI
+      # the Rust core's module, which `npm run build` makes (`build:core`)
+      - name: Rust 1.92.0
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+
+      - name: Cargo registry and target folder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-wasm-${{ runner.os }}-
+
+      # installs and builds clock-generator, builds the Rust core's module, copies the game data and the examples into
+      # public/ and bundles the UI
       - run: npm run build
 
       - name: Generate in a browser

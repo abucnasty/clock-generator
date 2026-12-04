@@ -267,11 +267,28 @@ export function withTickMaker<T>(maker: string, work: () => T, options: { held?:
  */
 export function withTickPurpose<T>(purpose: TickPurpose, work: () => T, options: { claim?: boolean } = {}): T {
     purposes_running.push(purpose);
+    // the purpose as the ledger counts it (the claim rule of `countedUnderPurpose`), kept where no ledger is open too
+    const before = purpose_now, claimed_before = purpose_claimed;
+    if (!purpose_claimed) {
+        purpose_now = purpose;
+        purpose_claimed = options.claim === true;
+    }
     try {
         return countedUnderPurpose(purpose, work, options);
     } finally {
         purposes_running.pop();
+        purpose_now = before;
+        purpose_claimed = claimed_before;
     }
+}
+
+/** The purpose a ledger would count the runs of the work running now under (its claim rule), whether a ledger is open or not */
+let purpose_now: TickPurpose = "no_purpose";
+let purpose_claimed = false;
+
+/** The purpose of the runs made now, as an open ledger would count them; "no_purpose" outside every `withTickPurpose` (the run backend's counts) */
+export function tickPurposeRunning(): TickPurpose {
+    return purpose_now;
 }
 
 /** The purposes of the work running now, outermost first, whether a ledger is open or not (see `runsThatMakeWindows`) */
@@ -306,7 +323,8 @@ function countedUnderPurpose<T>(purpose: TickPurpose, work: () => T, options: { 
 export function beginTickLoop(loop: TickLoop, ticks: () => number): OpenTickLoop | undefined {
     const own = scope;
     const counted = sampled_run === undefined ? undefined : sampledRunLoop(sampled_run, loop, ticks);
-    if (own === undefined) return counted;
+    const watched = loopWatchOf(loop, ticks);
+    if (own === undefined) return watched === undefined ? counted : { close: () => { counted?.close(); watched.close(); } };
     const open: OpenLoop = {
         maker: own.maker,
         purpose: own.purpose,
@@ -314,11 +332,59 @@ export function beginTickLoop(loop: TickLoop, ticks: () => number): OpenTickLoop
         ticks,
         close: () => {
             counted?.close();
+            watched?.close();
             if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks());
         },
     };
     own.open.add(open);
     return open;
+}
+
+/** The maker and purpose of the ledger's scope now, where a ledger is open */
+export function tickScopeNow(): { maker: string | null; purpose: TickPurpose } | undefined {
+    return scope === undefined ? undefined : { maker: scope.maker, purpose: scope.purpose };
+}
+
+/** The ticks and runs of one tick loop of one run */
+export interface LoopCount {
+    ticks: number;
+    loops: number;
+}
+
+/** The runs whose loops the run backend watches (plan/run-backend.ts), innermost last; undefined while it watches none (the default) */
+let loop_watches: Map<TickLoop, LoopCount>[] | undefined;
+
+/**
+ * Runs `work` and counts the tick loops begun in it, by loop: for the run backend's shadow, which compares them with the core's.
+ * It only reads: no ledger row and no sampled work is counted by it. A loop counts to the innermost watch open when it begins.
+ * Where `work` throws, nothing is returned and the error goes on.
+ */
+export function withLoopsWatched<T>(work: () => T): { result: T; loops: Record<string, LoopCount> } {
+    const frame = new Map<TickLoop, LoopCount>();
+    const frames = loop_watches ??= [];
+    frames.push(frame);
+    try {
+        const result = work();
+        return { result, loops: Object.fromEntries(frame) };
+    } finally {
+        frames.splice(frames.lastIndexOf(frame), 1);
+        if (frames.length === 0) loop_watches = undefined;
+    }
+}
+
+function loopWatchOf(loop: TickLoop, ticks: () => number): OpenTickLoop | undefined {
+    const frames = loop_watches;
+    if (frames === undefined || frames.length === 0) return undefined;
+    const frame = frames[frames.length - 1];
+    let closed = false;
+    return { close: () => {
+        if (closed) return;
+        closed = true;
+        const at = frame.get(loop) ?? { ticks: 0, loops: 0 };
+        at.ticks += ticks();
+        at.loops++;
+        frame.set(loop, at);
+    } };
 }
 
 /** Counts a run the run memo handed out again to the purpose that asked, where a ledger is open */

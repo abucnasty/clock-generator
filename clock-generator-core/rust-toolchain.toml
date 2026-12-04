@@ -1,0 +1,6 @@
+# The Rust the core is built with; CI installs the same version. rustup reads this file in this folder. Without rustup,
+# use this version too: the WebAssembly module's bytes depend on it.
+[toolchain]
+channel = "1.92.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

@@ -6,6 +6,9 @@ import { assertOutputTransferGenerationSupported } from "../../config/output-tra
 import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
 import { makerLogOn, type MakerLogSink } from "../maker-log";
+import { corpusFieldValues } from "./run-corpus";
+import { backendRun } from "./run-backend";
+import { isUnreadValue } from "./core-result";
 import { Config } from "../../config";
 import { EnableControlOverrideConfig, judgedStartOf } from "../../config/schema";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
@@ -745,13 +748,25 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
 
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
-    if (memo === undefined || !RunMemo.accepts(options)) return simulateBuild(configuration, options);
+    // below the run memo: a run it hands out again is not made, by either simulator (run-backend.ts, off by default)
+    const kept = memo !== undefined && RunMemo.accepts(options);
+    // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
+    const made = () => backendRun(configuration, options, () => simulateBuild(configuration, options),
+        run => corpusFieldValues(run, serializeInserterClocks), RUN_DERIVATIONS,
+        kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
+    if (memo === undefined || !kept) return made();
     // a run the memo hands out again simulates no tick: the tick ledger counts it as a run asked and not made
     const hits_before = memo.hits;
-    const run = memo.run(configuration, options, () => simulateBuild(configuration, options));
+    const run = memo.run(configuration, options, made);
     if (memo.hits > hits_before) countRunMemoHit();
     return run;
 }
+
+/** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
+const RUN_DERIVATIONS = {
+    trialRunOf: (run: BuildRun) => trialRunOf(run),
+    alwaysEnabledByConfig: (config: Config) => alwaysEnabledByConfig(config),
+};
 
 const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings"]);
 
@@ -791,6 +806,11 @@ export function measureSampledStart(configuration: Config, asked: RunOptions, st
 function withTheStartOf(config: Config, options: RunOptions): RunOptions {
     if (options.cold_start !== true || options.fill_start === true || judgedStartOf(config.overrides) !== "backpressure" || runsThatMakeWindows()) return options;
     return { ...options, fill_start: true };
+}
+
+/** The options `runBuild` enters the run seam with (the start rule, `withTheStartOf`): for a hook above the seam (run-backend.ts) */
+export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
+    return withTheStartOf(config, asked);
 }
 
 function simulateBuild(config: Config, options: RunOptions): BuildRun {
@@ -1919,7 +1939,10 @@ export function trialRunOf(run: BuildRun): TrialRun {
         stability_check: run.stability_check,
         simulation_duration: run.duration,
         transfer_history: run.final_history,
-        serializable_transfer_history: serializeTransferHistory(run.final_history, run.simulation_context.entity_registry, run.recorded_duration.ticks),
+        // a run made without its final history (the run backend's core mode, for a caller that reads none: core-result.ts
+        // `isUnreadValue`) passes on the member it has, which throws where it is read
+        serializable_transfer_history: isUnreadValue(run.final_history) ? run.final_history as never
+            : serializeTransferHistory(run.final_history, run.simulation_context.entity_registry, run.recorded_duration.ticks),
         serializable_state_transition_history: run.state_transition_history,
         machine_facts: machineFactsOfContext(run.simulation_context),
         fuel_levels: run.fuel_levels,

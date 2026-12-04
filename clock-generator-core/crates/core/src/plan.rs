@@ -1,0 +1,1915 @@
+//! The plan of a clock run for a target that counts an item made (plan/unclocked-run.ts `planOutputCycle`,
+//! `transferPlanOf`; sequence/cycle/output-cycle.ts `createMadePlan`; planner/balance.ts `balanceMade`): what every
+//! inserter moves a cycle, the cycle's ticks and the lcm of the window cycle. Made from the config's entities
+//! (`PlanBuild`) and the crafts of the prepared World, not from traits, facts and graph: the balance reads of the graph
+//! only each inserter's edges (one per carried item, in the config's order) and each placer's, and of a machine its
+//! results' amounts a craft and its ingredients. Every Fraction operation is the TypeScript's (fraction.rs).
+#![forbid(unsafe_code)]
+
+pub use crate::fraction::Fraction;
+use crate::numbers::{js_min, js_round};
+use serde_json::Value;
+
+type Res<T> = Result<T, String>;
+
+pub struct PlanOutput {
+    pub item: String,
+    /// `yieldOf`: the amount a roll, its chance, the extra count fraction
+    pub amount: f64,
+    pub chance: f64,
+    pub extra: f64,
+    /// `expectedAmount`
+    pub expected: f64,
+    /// `amountIgnoredByProductivity`
+    pub ignored: f64,
+    pub stack: f64,
+}
+
+pub struct PlanMachine {
+    pub key: String,
+    pub productivity: f64,
+    pub crafting_speed: f64,
+    pub energy_required: f64,
+    /// Item ingredients (name, amount) in the recipe's order
+    pub ingredients: Vec<(String, f64)>,
+    /// Each ingredient's automated insertion limit, in the same order (`AutomatedInsertionLimit.fromIngredient`)
+    pub limits: Vec<f64>,
+    /// The main product first
+    pub outputs: Vec<PlanOutput>,
+    /// `metadata.places_results`: the prototype places its results itself
+    pub places_results: bool,
+    /// The machine or the chest it places its results into ("machine:N", "chest:N")
+    pub target: Option<String>,
+    /// A burner's fuel
+    pub fuel: Option<PlanFuel>,
+}
+
+/// A burner machine's fuel (traits/energy.ts `BurnedFuel`): its item, the items a craft burns (`per_craft`), the items a
+/// tick burns (`per_tick`, a double) and the fuel slot's automated insertion limit (`slot_limit`)
+pub struct PlanFuel {
+    pub item: String,
+    pub per_craft: f64,
+    pub per_tick: f64,
+    pub slot_limit: f64,
+}
+
+pub struct PlanInserter {
+    pub key: String,
+    /// "machine:N", "chest:N" or "belt:N"
+    pub source: String,
+    pub sink: String,
+    pub items: Vec<String>,
+    pub hands: Vec<f64>,
+    pub stack_size: f64,
+    pub swing_ticks: f64,
+    /// Its animation (inserter-animation.ts): pickup and drop ticks; `total` is pickup + drop + 2 rotations
+    pub pickup_ticks: f64,
+    pub drop_ticks: Res<f64>,
+    /// The config sets its control to ALWAYS (`alwaysEnabledByConfig`)
+    pub always_by_config: bool,
+}
+
+/// The entities of a config in the registry's order (inserters in the config's list order)
+pub struct PlanBuild {
+    pub machines: Vec<PlanMachine>,
+    pub inserters: Vec<PlanInserter>,
+    /// Chests that are finite (`Chest.isFinite`: every chest but an infinity chest)
+    pub finite_chests: Vec<String>,
+    /// Each slot chest (car, tank, cargo wagon) with its slots' measure (`containerMeasureOf`)
+    pub slot_chests: Vec<SlotMeasure>,
+    /// Each belt's lanes: item and stated dead end
+    pub belt_lanes: Vec<(String, Vec<(String, Option<bool>)>)>,
+    /// Each belt's lanes: item and stack size (`lane.stack_size`)
+    pub belt_lane_stacks: Vec<(String, Vec<(String, f64)>)>,
+    /// Each belt's listed lanes: item and `consumption_per_second` (an export lane's; `lane.export_per_second`)
+    pub belt_lane_exports: Vec<(String, Vec<(String, Option<f64>)>)>,
+    /// The mining drills, in the config's order (the graph's drill nodes)
+    pub drills: Vec<PlanDrill>,
+}
+
+/// A slot chest's measure (exhaust.ts `containerMeasureOf`, "slots"): its free slots (the capacity) and each item's own
+/// slots (filtered to it); an item's count takes `max(0, ceil(count / stack) - own)` of the free slots
+pub struct SlotMeasure {
+    pub key: String,
+    pub free: f64,
+    pub own: Vec<(String, f64)>,
+}
+
+impl SlotMeasure {
+    fn own(&self, item: &str) -> f64 {
+        self.own.iter().find(|(i, _)| i == item).map_or(0.0, |(_, n)| *n)
+    }
+}
+
+/// A mining drill as the plan reads it: one placement edge of its item into its target ("machine:N", "chest:N")
+pub struct PlanDrill {
+    pub key: String,
+    pub item: String,
+    pub target: String,
+    /// `production_rate.amount_per_tick.toDecimal()` (mining-drill.ts `fromCraftingRate` over the crafting rate's amount a
+    /// second, a double, with the drill's productivity): what `forDrill` reads, not the Mining step
+    pub out_per_tick: f64,
+}
+
+/// `DRILL_ITEMS_PER_SWING` (balance.ts 60): the unit in which the plan counts a drill's items, its "hand"
+pub const DRILL_ITEMS_PER_SWING: f64 = 16.0;
+
+impl PlanInserter {
+    /// handSizeFor: the hand of a carried item, else the configured one
+    pub(crate) fn hand_for(&self, item: &str) -> f64 {
+        self.items.iter().position(|i| i == item).map(|k| self.hands[k]).unwrap_or(self.stack_size)
+    }
+    fn carries(&self, item: &str) -> bool {
+        self.items.iter().any(|i| i == item)
+    }
+}
+
+impl PlanMachine {
+    pub(crate) fn main(&self) -> &str {
+        &self.outputs[0].item
+    }
+    pub(crate) fn takes(&self, item: &str) -> bool {
+        self.ingredients.iter().any(|(i, _)| i == item)
+    }
+}
+
+fn parse(x: f64) -> Res<Fraction> {
+    Fraction::parse(x)
+}
+
+/// amountPerCraftOf: fraction(expected - ignored) * (1 + fraction(productivity) / 100) + fraction(ignored)
+pub(crate) fn per_craft(o: &PlanOutput, productivity: f64) -> Res<Fraction> {
+    let bonus = parse(1.0)?.add(&parse(productivity)?.div(&parse(100.0)?)?)?;
+    parse(o.expected - o.ignored)?.mul(&bonus)?.add(&parse(o.ignored)?)
+}
+
+/// What a transfer is a cycle (EntityTransferCount, BalancedTransfer)
+#[derive(Clone, Debug)]
+pub struct Transfer {
+    pub entity: String,
+    pub items: Vec<(String, Fraction)>,
+    pub total: Fraction,
+    pub needed: Option<Fraction>,
+    pub stack: f64,
+}
+
+/// An unplanned inserter's clock (unplanned-inserter-clock.ts InserterClock)
+#[derive(Clone, Debug, PartialEq)]
+pub struct InserterClock {
+    pub inserter: String,
+    pub kind: &'static str,
+    pub modulus: f64,
+    pub own_clock: bool,
+    pub start: f64,
+    pub end: f64,
+}
+
+pub struct Plan {
+    pub output_machines: Vec<String>,
+    pub output_inserters: Vec<String>,
+    pub all_output_inserters: Vec<String>,
+    pub transfers: Vec<Transfer>,
+    pub total_duration_ticks: Fraction,
+    /// `swingsMadeOf` the prepare's crafts (`fractionalStartOf`); none for a destroyed target (no prepare)
+    pub fractional_start: Option<Fraction>,
+    pub swings: Fraction,
+    pub swings_overridden: bool,
+    /// The sub-cycles of fractional swings (`OutputCyclePlan.cycle_multiplier`): set only where they are asked and above 1
+    pub cycle_multiplier: Option<f64>,
+    /// `swing_distribution`: each transfer's swings in each sub-cycle, where `cycle_multiplier` is set
+    pub swing_distribution: Vec<(String, Vec<f64>)>,
+    pub computed_lcm: f64,
+    pub recipe_lcm: f64,
+    /// `unplannedInserterClocks` of the planning run, in its order; an `Err` is refused by name apart from the plan
+    pub inserter_clocks: Res<Vec<InserterClock>>,
+    /// The first output machine as `plannedOutputSwingCount`'s `endOf` finds it: the first output inserter's source, or
+    /// its sink for a destroyed target
+    first_output_end: String,
+    counted_at_sink: bool,
+    /// The setpoint's rate pair (`production_rate.exact_setpoint`), where it is one: periods are composed exactly
+    pub exact: Option<(f64, f64)>,
+}
+
+impl Plan {
+    /// `composedPeriod(total_duration_ticks, cycles, exact_setpoint)` (setpoint-rate.ts 76-78; `ticksOfCycles` and
+    /// `durationOfCycles` of output-cycle.ts 67-103): under a rate pair the exact product, refused past safe integers;
+    /// else the Fraction's multiply
+    pub fn ticks_of_cycles(&self, cycles: f64) -> Res<Fraction> {
+        let base = &self.total_duration_ticks;
+        match self.exact {
+            Some(rate) => exact_period(rate, &[base.numerator(), cycles], &[base.denominator()], "window cycle"),
+            None => base.mul(&parse(cycles)?),
+        }
+    }
+
+    /// A target that counts an item destroyed (its output inserters counted at their sink)
+    pub fn counts_destroyed(&self) -> bool {
+        self.counted_at_sink
+    }
+
+    /// OutputCyclePlan.ticksOfCycles at the recipe's lcm
+    pub fn window_cycle_ticks(&self) -> Res<f64> {
+        Ok(self.ticks_of_cycles(self.recipe_lcm)?.to_decimal())
+    }
+
+    /// expectedOutputOf: what the output inserters move a window cycle, unrounded, in the transfers' order
+    pub fn expected_output(&self) -> f64 {
+        let mut expected = 0.0;
+        for t in &self.transfers {
+            if self.all_output_inserters.contains(&t.entity) {
+                expected += t.total.to_decimal() * t.stack * self.recipe_lcm;
+            }
+        }
+        expected
+    }
+
+    /// checkOutput's `total_expected_output`
+    pub fn total_expected_output(&self) -> f64 {
+        js_round(self.expected_output())
+    }
+
+    /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
+    /// destroyed target, the hands brought into the first machine that destroys it)
+    pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
+        let mut swings = 0.0;
+        for t in &self.transfers {
+            let end = |a: &PlanInserter| if self.counted_at_sink { a.sink == self.first_output_end } else { a.source == self.first_output_end };
+            let from_first = b.inserters.iter().any(|a| a.key == t.entity && end(a));
+            if self.all_output_inserters.contains(&t.entity) && from_first {
+                swings += t.total.to_decimal();
+            }
+        }
+        1f64.max(js_round(swings))
+    }
+}
+
+/// The target as the config's setpoint gives it (TargetProductionRate.fromConfig of a number rate)
+pub struct Setpoint {
+    pub item: String,
+    pub items_per_second: f64,
+    pub copies: f64,
+    /// `counts: "destroyed"`: the item taken in from outside the build and destroyed, planned by arithmetic
+    pub destroyed: bool,
+    /// The setpoint as a rate pair (`exact_setpoint`, numerator and denominator): the plan composes its periods exactly
+    /// (`exactRateUnits`, `exactPeriod`); `items_per_second` is then its decimal
+    pub exact: Option<(f64, f64)>,
+}
+
+/// `RATE_PRECISION_ERROR` (config/setpoint-rate.ts 37)
+const RATE_PRECISION_ERROR: &str = "This rate exceeds the supported precision. Change the rate or Copies.";
+
+/// A safe positive integer (`Number.isSafeInteger(x) && x > 0`)
+fn safe_positive(x: f64) -> bool {
+    x.fract() == 0.0 && x > 0.0 && x <= 9007199254740991.0
+}
+
+/// `isRatePair` (setpoint-rate.ts 8-14) of the setpoint's `items_per_second`: exactly the two members, safe positive
+/// integers, reduced
+fn rate_pair_of(v: &Value) -> Option<(f64, f64)> {
+    let o = v.as_object().filter(|o| o.len() == 2)?;
+    let (n, d) = (o.get("numerator")?.as_f64()?, o.get("denominator")?.as_f64()?);
+    if !(safe_positive(n) && safe_positive(d)) {
+        return None;
+    }
+    let (mut a, mut b) = (n as u64, d as u64);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    (a == 1).then_some((n, d))
+}
+
+/// `exactRateUnits(rate, copies).copy_tick` (setpoint-rate.ts 51-64): the rate a copy, a tick, as a reduced Fraction;
+/// every unit TypeScript works out is checked, as it does, and one past safe integers throws its message
+pub fn exact_copy_tick((n, d): (f64, f64), copies: f64) -> Res<Fraction> {
+    let c = parse(copies)?;
+    if !(copies > 0.0) || c.denominator() > 1000.0 {
+        return Err(RATE_PRECISION_ERROR.into());
+    }
+    let (cn, cd) = (c.numerator(), c.denominator());
+    let checked = |nums: &[f64], dens: &[f64]| Fraction::checked(nums, dens).ok_or_else(|| RATE_PRECISION_ERROR.to_string());
+    checked(&[n], &[d, 60.0])?;
+    checked(&[n, cd], &[d, cn])?;
+    checked(&[n, cd], &[d, cn, 60.0])
+}
+
+/// `exactPeriod` (setpoint-rate.ts 67-74): the reduced product of whole, positive factors, refused past safe integers
+pub fn exact_period((n, d): (f64, f64), numerators: &[f64], denominators: &[f64], name: &str) -> Res<Fraction> {
+    let message = || format!("The {name} period at {n}/{d} items/s exceeds exact precision.");
+    if !numerators.iter().chain(denominators).all(|&f| safe_positive(f)) {
+        return Err(message());
+    }
+    Fraction::checked(numerators, denominators).ok_or_else(message)
+}
+
+/// The overrides the plan reads
+pub struct PlanOverrides {
+    pub terminal_swing_count: Option<f64>,
+    pub lcm: Option<f64>,
+    pub ignored_lcm_ingredients: Vec<String>,
+    /// The config's switch of the lane ends, where it states it
+    pub backed_up_belts: Option<bool>,
+}
+
+/// The setpoint and overrides of a config; what the plan does not make is refused by name
+pub fn targets_of(setpoint: &Value, overrides: Option<&Value>) -> Res<(Setpoint, PlanOverrides)> {
+    let destroyed = match setpoint.get("counts").and_then(Value::as_str) {
+        None | Some("made") => false,
+        Some("destroyed") => true,
+        Some(other) => return Err(format!("a setpoint that counts {other}")),
+    };
+    let item = setpoint["item"].as_str().ok_or("a setpoint without an item")?.to_string();
+    // a number, or a rate pair (`TargetProductionRate.fromConfig`'s two branches); anything else TypeScript's
+    // `exactRateUnits` throws at ("The rate must be a reduced positive fraction.")
+    let rate = &setpoint["items_per_second"];
+    let exact = if rate.is_number() { None } else { Some(rate_pair_of(rate).ok_or("The rate must be a reduced positive fraction.")?) };
+    let items_per_second = match exact {
+        Some((n, d)) => n / d,
+        None => rate.as_f64().ok_or("a setpoint without items_per_second")?,
+    };
+    let copies = setpoint.get("copies").and_then(Value::as_f64).ok_or("a setpoint without copies")?;
+    let number = |key: &str| overrides.and_then(|o| o.get(key)).and_then(Value::as_f64);
+    let ignored = overrides.and_then(|o| o.get("ignored_lcm_ingredients")).and_then(Value::as_array);
+    Ok((
+        Setpoint { item, items_per_second, copies, destroyed, exact },
+        PlanOverrides {
+            terminal_swing_count: number("terminal_swing_count"),
+            lcm: number("lcm"),
+            ignored_lcm_ingredients: ignored.map(|l| l.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default(),
+            backed_up_belts: overrides.and_then(|o| o.get("backed_up_belts")).and_then(Value::as_bool),
+        },
+    ))
+}
+
+// ---- the output path (swing-counts.ts) ----
+
+const CONTAINER_OUTPUT_PATH_REFUSAL: &str = "a container output path the plan refuses (CONTAINER_OUTPUT_PATH_REFUSAL)";
+
+impl PlanBuild {
+    fn is_machine(&self, key: &str) -> bool {
+        self.machines.iter().any(|m| m.key == key)
+    }
+
+    fn machine(&self, key: &str) -> Option<&PlanMachine> {
+        self.machines.iter().find(|m| m.key == key)
+    }
+
+    pub(crate) fn is_drill(&self, key: &str) -> bool {
+        self.drills.iter().any(|d| d.key == key)
+    }
+
+    /// outputInsertersOf
+    fn output_inserters_of(&self, m: &PlanMachine) -> Vec<&PlanInserter> {
+        let taking: Vec<&PlanInserter> = self.inserters.iter().filter(|a| a.source == m.key).collect();
+        let out: Vec<&PlanInserter> =
+            taking.iter().copied().filter(|a| !self.is_machine(&a.sink)).filter(|a| a.items.is_empty() || a.carries(m.main())).collect();
+        if out.is_empty() {
+            taking
+        } else {
+            out
+        }
+    }
+
+    /// outputPathOf: (feeders, the container, takers)
+    fn output_path_of(&self, m: &PlanMachine) -> Res<(Vec<&PlanInserter>, Option<String>, Vec<&PlanInserter>)> {
+        let feeders = self.output_inserters_of(m);
+        let item = m.main();
+        let finite = |key: &str| self.finite_chests.iter().any(|c| c == key);
+        let takers_of = |chest: &str| -> Vec<&PlanInserter> {
+            self.inserters.iter().filter(|a| a.source == chest && !self.is_machine(&a.sink)).filter(|a| a.items.is_empty() || a.carries(item)).collect()
+        };
+        let mut containers: Vec<&str> = Vec::new();
+        for f in &feeders {
+            if !containers.contains(&f.sink.as_str()) && finite(&f.sink) && !takers_of(&f.sink).is_empty() {
+                containers.push(&f.sink);
+            }
+        }
+        let Some(&first) = containers.first() else {
+            return Ok((feeders, None, vec![]));
+        };
+        let takers = takers_of(first);
+        let onward = takers.iter().any(|t| finite(&t.sink) && !takers_of(&t.sink).is_empty());
+        if containers.len() > 1 || feeders.iter().any(|f| f.sink != first) || onward {
+            return Err(format!("{}: {CONTAINER_OUTPUT_PATH_REFUSAL}", m.key));
+        }
+        Ok((feeders, Some(first.to_string()), takers))
+    }
+
+    /// `output_sources` of the enable control factory (`findFinalInserters`, the factory 1438-1458): of a terminal output
+    /// inserter, the first output machine (in the build's machine order, the registry's) whose output it takes, and the
+    /// container it takes it from where the machine's output path passes one; none where no output machine's is it
+    pub fn output_source_of(&self, output_machines: &[String], inserter: &str) -> Res<Option<(String, Option<String>)>> {
+        for m in self.machines.iter().filter(|m| output_machines.contains(&m.key)) {
+            let (feeders, container, takers) = self.output_path_of(m)?;
+            let output = if container.is_none() { feeders } else { takers };
+            if output.iter().any(|a| a.key == inserter) {
+                return Ok(Some((m.key.clone(), container)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// buildOutputInsertersOf
+    fn build_output_inserters_of(&self, m: &PlanMachine) -> Res<Vec<&PlanInserter>> {
+        let (feeders, container, takers) = self.output_path_of(m)?;
+        Ok(if container.is_none() { feeders } else { takers })
+    }
+}
+
+// ---- the balance (planner/balance.ts) ----
+
+#[derive(Clone, Copy, PartialEq)]
+enum Via {
+    Inserter,
+    Placement,
+}
+
+/// A node an edge leaves, as the rows read it
+#[derive(Clone, PartialEq)]
+enum From {
+    Machine(String),
+    Container(String),
+    Lane(String),
+}
+
+struct Edge {
+    entity: String,
+    item: String,
+    via: Via,
+    from: From,
+    /// The node it drops into, a lane's belt for a lane (`sinkOf`)
+    into: String,
+    hand: f64,
+}
+
+struct View<'a> {
+    build: &'a PlanBuild,
+    edges: Vec<Edge>,
+    /// Inserters with no item, by the node they drop into
+    idle_fillers: Vec<(String, usize)>,
+}
+
+/// Transfers by entity in the order first listed; what is listed again of an entity is added to it
+#[derive(Default)]
+struct Listing(Vec<Transfer>);
+
+impl Listing {
+    fn add(&mut self, t: Transfer) -> Res<()> {
+        let Some(existing) = self.0.iter_mut().find(|e| e.entity == t.entity) else {
+            self.0.push(t);
+            return Ok(());
+        };
+        let mut items = existing.items.clone();
+        for (item, hands) in &t.items {
+            match items.iter().position(|(i, _)| i == item) {
+                None => items.push((item.clone(), *hands)),
+                Some(at) => items[at].1 = items[at].1.add(hands)?,
+            }
+        }
+        let needed = match (&existing.needed, &t.needed) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(existing.total).add(&b.unwrap_or(t.total))?),
+        };
+        existing.total = existing.total.add(&t.total)?;
+        existing.items = items;
+        existing.needed = needed;
+        Ok(())
+    }
+
+    fn get(&self, entity: &str) -> Option<&Transfer> {
+        self.0.iter().find(|t| t.entity == entity)
+    }
+}
+
+/// Items a cycle asked of machines, in the order first asked
+type Asked = Vec<(String, Fraction)>;
+
+fn ask(asked: &mut Asked, machine: &str, items: Fraction) -> Res<()> {
+    match asked.iter_mut().find(|(m, _)| m == machine) {
+        Some((_, f)) => *f = f.add(&items)?,
+        None => asked.push((machine.to_string(), Fraction::parse(0.0)?.add(&items)?)),
+    }
+    Ok(())
+}
+
+impl View<'_> {
+    fn of(build: &PlanBuild) -> View<'_> {
+        let node = |key: &str| -> (From, String) {
+            if key.starts_with("machine:") {
+                (From::Machine(key.into()), key.into())
+            } else if key.starts_with("chest:") {
+                (From::Container(key.into()), key.into())
+            } else {
+                (From::Lane(key.into()), key.into())
+            }
+        };
+        let mut edges = Vec::new();
+        for a in &build.inserters {
+            for (k, item) in a.items.iter().enumerate() {
+                edges.push(Edge { entity: a.key.clone(), item: item.clone(), via: Via::Inserter, from: node(&a.source).0, into: node(&a.sink).1, hand: a.hands[k] });
+            }
+        }
+        for m in &build.machines {
+            if let Some(target) = &m.target {
+                for o in &m.outputs {
+                    edges.push(Edge { entity: m.key.clone(), item: o.item.clone(), via: Via::Placement, from: From::Machine(m.key.clone()), into: target.clone(), hand: f64::NAN });
+                }
+            }
+        }
+        // a drill's placement edge after the machines' (the facts' node order: machines, chests, drills); it leaves no
+        // node the rows read, so its `from` is never asked
+        for d in &build.drills {
+            edges.push(Edge { entity: d.key.clone(), item: d.item.clone(), via: Via::Placement, from: From::Machine(d.key.clone()), into: d.target.clone(), hand: f64::NAN });
+        }
+        let mut idle_fillers: Vec<(String, usize)> = Vec::new();
+        for a in build.inserters.iter().filter(|a| a.items.is_empty()) {
+            match idle_fillers.iter_mut().find(|(k, _)| *k == a.sink) {
+                Some((_, n)) => *n += 1,
+                None => idle_fillers.push((a.sink.clone(), 1)),
+            }
+        }
+        View { build, edges, idle_fillers }
+    }
+
+    fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
+        self.edges.iter().filter(move |e| e.entity == entity)
+    }
+
+    fn into<'s>(&'s self, node: &'s str) -> impl Iterator<Item = &'s Edge> {
+        self.edges.iter().filter(move |e| e.into == node)
+    }
+
+    /// The distinct entities of the inserter edges into a node, in edge order
+    fn fillers(&self, node: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for e in self.into(node).filter(|e| e.via == Via::Inserter) {
+            if !out.contains(&e.entity) {
+                out.push(e.entity.clone());
+            }
+        }
+        out
+    }
+
+    fn hand_of(&self, entity: &str, item: &str) -> Res<f64> {
+        self.edges_of(entity).find(|e| e.item == item).map(|e| e.hand).ok_or(format!("{entity} carries no {item}"))
+    }
+
+    fn carries(&self, entity: &str, item: &str) -> bool {
+        self.edges_of(entity).any(|e| e.item == item)
+    }
+
+    /// perCraftOf: of the main product, or of an item
+    fn per_craft_of(&self, machine: &str, item: Option<&str>) -> Res<Fraction> {
+        let m = self.build.machine(machine).ok_or(format!("no machine {machine}"))?;
+        let o = match item {
+            None => &m.outputs[0],
+            Some(i) => m.outputs.iter().find(|o| o.item == i).ok_or(format!("{machine} makes no {i}"))?,
+        };
+        per_craft(o, m.productivity)
+    }
+
+    /// hasFuelOnlyInserter: an inserter into the machine that carries only its fuel, which is no ingredient
+    fn has_fuel_only_inserter(&self, m: &PlanMachine) -> bool {
+        let Some(PlanFuel { item: fuel, .. }) = &m.fuel else { return false };
+        let ingredient = m.takes(fuel);
+        self.fillers(&m.key).iter().any(|entity| self.edges_of(entity).all(|e| e.item == *fuel && !ingredient))
+    }
+
+    /// loadersOf: with `include_fuel`, a burner's fuel a craft (rounded up to thousandths of an item) is one more item
+    /// a craft takes, unless an inserter brings the fuel alone
+    fn loaders_of(&self, machine: &str, output_items: &Fraction, listing: &mut Listing, asked: &mut Asked, include_fuel: bool, except: Option<&str>) -> Res<()> {
+        let m = self.build.machine(machine).expect("a machine");
+        let made_per_craft = self.per_craft_of(machine, None)?;
+        let mut ratios: Vec<(String, Fraction)> = Vec::new();
+        for (item, amount) in m.ingredients.iter().filter(|(i, _)| except != Some(i.as_str())) {
+            let ratio = parse(*amount)?.div(&made_per_craft)?;
+            // a Map by item: an ingredient named again keeps its first place, the last ratio
+            match ratios.iter_mut().find(|(i, _)| i == item) {
+                Some(r) => r.1 = ratio,
+                None => ratios.push((item.clone(), ratio)),
+            }
+        }
+        if let (true, Some(PlanFuel { item: fuel, per_craft, .. }), false) = (include_fuel, &m.fuel, self.has_fuel_only_inserter(m)) {
+            const FUEL_PARTS_PER_ITEM: f64 = 1000.0;
+            let fuel_per_craft = Fraction::of((per_craft * FUEL_PARTS_PER_ITEM).ceil(), FUEL_PARTS_PER_ITEM)?;
+            let add = fuel_per_craft.div(&made_per_craft)?;
+            match ratios.iter_mut().find(|(i, _)| i == fuel) {
+                Some(r) => r.1 = r.1.add(&add)?,
+                None => ratios.push((fuel.clone(), parse(0.0)?.add(&add)?)),
+            }
+        }
+        // a result placed directly is supplied all by the first machine that places it, with no hand
+        let placed: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Placement && self.build.is_machine(&e.entity)).collect();
+        for e in placed {
+            let Some(at) = ratios.iter().position(|(i, _)| *i == e.item) else { continue };
+            let ratio = ratios[at].1;
+            let placer = &e.entity;
+            let items = output_items.mul(&ratio)?.mul(&self.per_craft_of(placer, None)?)?.div(&self.per_craft_of(placer, Some(&e.item))?)?;
+            ask(asked, placer, items)?;
+            ratios.remove(at);
+        }
+        let inserter_edges: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Inserter).collect();
+        let per_item = |item: &str| inserter_edges.iter().filter(|e| e.item == item).count();
+        for entity in self.fillers(machine) {
+            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut total = parse(0.0)?;
+            for e in self.edges_of(&entity) {
+                let Some((_, ratio)) = ratios.iter().find(|(i, _)| *i == e.item) else { continue };
+                let n = match per_item(&e.item) {
+                    0 => 1,
+                    n => n,
+                };
+                let hands = ratio.mul(output_items)?.div(&parse(n as f64)?)?.div(&parse(e.hand)?)?;
+                items.push((e.item.clone(), hands));
+                total = total.add(&hands)?;
+            }
+            if !items.is_empty() {
+                let stack = self.hand_of(&entity, &items[0].0)?;
+                listing.add(Transfer { entity: entity.clone(), items: items.clone(), total, needed: None, stack })?;
+                self.fillers_of(&entity, &total, &items, listing, asked)?;
+            }
+        }
+        // the drills that place into the machine, after its inserters: an even share of the item among them, in
+        // DRILL_ITEMS_PER_SWING items a "swing" (the placed results above left no ratio for their items)
+        let drill_edges: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Placement && self.build.is_drill(&e.entity)).collect();
+        for e in &drill_edges {
+            let Some((_, ratio)) = ratios.iter().find(|(i, _)| *i == e.item) else { continue };
+            let drills = drill_edges.iter().filter(|d| d.item == e.item).count();
+            let hands = ratio.mul(output_items)?.div(&parse(drills as f64)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
+            listing.add(Transfer { entity: e.entity.clone(), items: vec![(e.item.clone(), hands)], total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
+        }
+        Ok(())
+    }
+
+    /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed
+    fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+        let from = self.edges_of(entity).next().expect("an edge").from.clone();
+        match from {
+            From::Machine(m) => ask(asked, &m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
+            From::Container(c) => self.container_fillers_of(&c, entity, items, listing, asked),
+            From::Lane(b) => self.belt_fillers_of(&b, entity, items, listing, asked),
+        }
+    }
+
+    /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too
+    fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+        let fillers = self.fillers(container);
+        let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
+        let sharing = (fillers.len() + idle) as f64;
+        for filler in fillers {
+            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut total = parse(0.0)?;
+            for (item, hands) in taken {
+                if !self.carries(&filler, item) {
+                    continue;
+                }
+                // the ratio of the hands as a number, as the plan has always counted it
+                let ratio = self.hand_of(downstream, item)? / self.hand_of(&filler, item)?;
+                let hands = hands.div(&parse(sharing)?)?.mul(&parse(ratio)?)?;
+                items.push((item.clone(), hands));
+                total = total.add(&hands)?;
+            }
+            if !items.is_empty() {
+                let stack = self.hand_of(&filler, &items[0].0)?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                self.fillers_of(&filler, &total, &items, listing, asked)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// beltFillersOf: item by item, an even share among the inserters that drop the item onto the belt
+    fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+        let fillers = self.fillers(belt);
+        for filler in &fillers {
+            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut total = parse(0.0)?;
+            for (item, hands) in taken {
+                if !self.carries(filler, item) {
+                    continue;
+                }
+                let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
+                let hands = hands.div(&parse(sharing)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
+                items.push((item.clone(), hands));
+                total = total.add(&hands)?;
+            }
+            if !items.is_empty() {
+                let stack = self.hand_of(filler, &items[0].0)?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                self.fillers_of(filler, &total, &items, listing, asked)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// beltFillersOf with the hand downstream 1 and the export step's filter (balance.ts 610-611): the belt's fillers whose
+    /// first edge does not leave an output machine; item by item, an even share among those that drop the item
+    fn export_fillers_of(&self, belt: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
+        let included = |filler: &str| match &self.edges_of(filler).next().expect("an edge").from {
+            From::Machine(m) => !output_machines.contains(&m.as_str()),
+            From::Container(_) | From::Lane(_) => true,
+        };
+        let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
+        for filler in &fillers {
+            let mut items: Vec<(String, Fraction)> = Vec::new();
+            let mut total = parse(0.0)?;
+            for (item, hands) in taken {
+                if !self.carries(filler, item) {
+                    continue;
+                }
+                let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
+                let hands = hands.div(&parse(sharing)?)?.mul(&parse(1.0)?)?.div(&parse(self.hand_of(filler, item)?)?)?;
+                items.push((item.clone(), hands));
+                total = total.add(&hands)?;
+            }
+            if !items.is_empty() {
+                let stack = self.hand_of(filler, &items[0].0)?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                self.fillers_of(filler, &total, &items, listing, asked)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// partsOf: the strongly connected parts of the machine rows (Tarjan), each after every part that asks of it
+fn parts_of(machines: &[String], asks: &[(String, Asked)]) -> Vec<Vec<String>> {
+    let at = |m: &str| machines.iter().position(|x| x == m);
+    let mut askers: Vec<Vec<usize>> = vec![vec![]; machines.len()];
+    for (consumer, asked) in asks {
+        for (machine, amount) in asked {
+            if amount.to_decimal() != 0.0 {
+                if let (Some(m), Some(c)) = (at(machine), at(consumer)) {
+                    askers[m].push(c);
+                }
+            }
+        }
+    }
+    struct Walk<'a> {
+        askers: &'a [Vec<usize>],
+        index: Vec<Option<usize>>,
+        low: Vec<usize>,
+        stack: Vec<usize>,
+        on_stack: Vec<bool>,
+        next: usize,
+        parts: Vec<Vec<usize>>,
+    }
+    fn visit(w: &mut Walk, m: usize) {
+        w.index[m] = Some(w.next);
+        w.low[m] = w.next;
+        w.next += 1;
+        w.stack.push(m);
+        w.on_stack[m] = true;
+        for k in 0..w.askers[m].len() {
+            let a = w.askers[m][k];
+            match w.index[a] {
+                None => {
+                    visit(w, a);
+                    w.low[m] = w.low[m].min(w.low[a]);
+                }
+                Some(i) if w.on_stack[a] => w.low[m] = w.low[m].min(i),
+                Some(_) => {}
+            }
+        }
+        if Some(w.low[m]) == w.index[m] {
+            let mut part = Vec::new();
+            loop {
+                let member = w.stack.pop().expect("on the stack");
+                w.on_stack[member] = false;
+                part.push(member);
+                if member == m {
+                    break;
+                }
+            }
+            part.sort();
+            w.parts.push(part);
+        }
+    }
+    let n = machines.len();
+    let mut w = Walk { askers: &askers, index: vec![None; n], low: vec![0; n], stack: vec![], on_stack: vec![false; n], next: 0, parts: vec![] };
+    for m in 0..n {
+        if w.index[m].is_none() {
+            visit(&mut w, m);
+        }
+    }
+    w.parts.into_iter().map(|p| p.into_iter().map(|k| machines[k].clone()).collect()).collect()
+}
+
+fn asked_of<'a>(asks: &'a [(String, Asked)], consumer: &str) -> &'a Asked {
+    &asks.iter().find(|(c, _)| c == consumer).expect("every machine asks").1
+}
+
+fn amount_in(asked: &Asked, machine: &str) -> Option<Fraction> {
+    asked.iter().find(|(m, _)| m == machine).map(|(_, f)| *f)
+}
+
+/// solveMade: part by part, the consumers first, a loop by Gaussian elimination on exact fractions
+fn solve_made(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> Res<Vec<(String, Fraction)>> {
+    let mut made: Vec<(String, Fraction)> = Vec::new();
+    let zero = |f: &Fraction| f.to_decimal() == 0.0;
+    for part in parts_of(machines, asks) {
+        let n = part.len();
+        let mut rows: Vec<Vec<Fraction>> = Vec::new();
+        for (i, row_id) in part.iter().enumerate() {
+            let mut rhs = amount_in(direct, row_id).map_or_else(|| parse(0.0), Ok)?;
+            for (consumer, solved) in &made {
+                if !part.contains(consumer) {
+                    if let Some(amount) = amount_in(asked_of(asks, consumer), row_id) {
+                        rhs = rhs.add(&amount.mul(solved)?)?;
+                    }
+                }
+            }
+            let mut row = Vec::new();
+            for (j, column_id) in part.iter().enumerate() {
+                let a = amount_in(asked_of(asks, column_id), row_id).map_or_else(|| parse(0.0), Ok)?;
+                row.push(parse(if i == j { 1.0 } else { 0.0 })?.sub(&a)?);
+            }
+            row.push(rhs);
+            rows.push(row);
+        }
+        for column in 0..n {
+            let pivot = (column..n).find(|&r| !zero(&rows[r][column])).ok_or(format!(
+                "Machine {} is in a loop of machines that uses up everything it makes, so no amount of crafting meets the target.",
+                part[column]
+            ))?;
+            rows.swap(column, pivot);
+            let p = rows[column][column];
+            let pivot_row = rows[column].iter().map(|v| v.div(&p)).collect::<Res<Vec<_>>>()?;
+            rows[column] = pivot_row.clone();
+            for r in 0..n {
+                if r != column && !zero(&rows[r][column]) {
+                    let factor = rows[r][column];
+                    rows[r] = rows[r].iter().zip(&pivot_row).map(|(v, q)| v.sub(&q.mul(&factor)?)).collect::<Res<Vec<_>>>()?;
+                }
+            }
+        }
+        for (i, id) in part.iter().enumerate() {
+            made.push((id.clone(), rows[i][n]));
+        }
+    }
+    Ok(made)
+}
+
+/// machineLoaders: the machine rows solved, then each machine's loaders from the machines asked directly back
+fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<Listing> {
+    let machines: Vec<String> = view.build.machines.iter().map(|m| m.key.clone()).collect();
+    let mut asks: Vec<(String, Asked)> = Vec::new();
+    for m in &machines {
+        let mut asked = Asked::new();
+        view.loaders_of(m, &parse(1.0)?, &mut Listing::default(), &mut asked, include_fuel, None)?;
+        asks.push((m.clone(), asked));
+    }
+    let made = solve_made(&machines, direct, &asks)?;
+    let mut listing = Listing::default();
+    let mut listed: Vec<String> = Vec::new();
+    #[allow(clippy::too_many_arguments)]
+    fn list(machine: &str, view: &View, made: &[(String, Fraction)], asks: &[(String, Asked)], listing: &mut Listing, listed: &mut Vec<String>, include_fuel: bool) -> Res<()> {
+        if listed.iter().any(|m| m == machine) {
+            return Ok(());
+        }
+        listed.push(machine.to_string());
+        let items = made.iter().find(|(m, _)| m == machine).map_or_else(|| parse(0.0), |(_, f)| Ok(*f))?;
+        if items.to_decimal() <= 0.0 {
+            return Ok(());
+        }
+        view.loaders_of(machine, &items, listing, &mut Asked::new(), include_fuel, None)?;
+        for (next, _) in asked_of(asks, machine) {
+            list(next, view, made, asks, listing, listed, include_fuel)?;
+        }
+        Ok(())
+    }
+    for (m, _) in direct {
+        list(m, view, &made, &asks, &mut listing, &mut listed, include_fuel)?;
+    }
+    Ok(listing)
+}
+
+/// fuelRoundedUp with no fuel: the hands as they are, items of no hand dropped, the total summed again, `needed` set
+fn fuel_rounded_up(with_fuel: &Transfer, without_fuel: Option<&Transfer>) -> Res<Transfer> {
+    let cycles = without_fuel.map_or(1.0, |t| t.total.denominator());
+    let mut items = Vec::new();
+    for (item, hands) in &with_fuel.items {
+        let exact = match without_fuel.and_then(|t| t.items.iter().find(|(i, _)| i == item)) {
+            Some((_, h)) => *h,
+            None => parse(0.0)?,
+        };
+        let for_fuel = hands.to_decimal() - exact.to_decimal();
+        let rounded = if for_fuel <= 1e-9 {
+            exact
+        } else {
+            let parts = cycles.max(exact.denominator());
+            exact.add(&Fraction::of((for_fuel * parts - 1e-9).ceil(), parts)?)?
+        };
+        if rounded.to_decimal() > 0.0 {
+            items.push((item.clone(), rounded));
+        }
+    }
+    let mut total = parse(0.0)?;
+    for (_, h) in &items {
+        total = total.add(h)?;
+    }
+    Ok(Transfer { entity: with_fuel.entity.clone(), items, total, needed: Some(with_fuel.total), stack: with_fuel.stack })
+}
+
+/// One output machine's seed: its machine, takers and feeders (entity, hand)
+struct OutputSeed {
+    machine: String,
+    takers: Vec<(String, f64)>,
+    feeders: Vec<(String, f64)>,
+}
+
+/// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
+fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64) -> Res<Vec<Transfer>> {
+    let mut listing = Listing::default();
+    let mut direct = Asked::new();
+    for o in outputs {
+        let per_taker = swings.div(&parse(o.takers.len() as f64)?)?;
+        for (entity, h) in &o.takers {
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), per_taker)], total: per_taker, needed: None, stack: *h })?;
+        }
+        if !o.feeders.is_empty() {
+            let per_feeder = swings.mul(&parse(hand)?)?.div(&parse(o.feeders.len() as f64)?)?;
+            for (entity, h) in &o.feeders {
+                let hands = per_feeder.div(&parse(*h)?)?;
+                listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), hands)], total: hands, needed: None, stack: *h })?;
+            }
+        }
+        ask(&mut direct, &o.machine, swings.mul(&parse(hand)?)?)?;
+    }
+    // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
+    // consumption, from the fillers other than the target's own, in hands of 1 downstream
+    let output_machines: Vec<&str> = outputs.iter().map(|o| o.machine.as_str()).collect();
+    for (belt, lanes) in &view.build.belt_lane_exports {
+        let mut consumed: Vec<(String, Fraction)> = Vec::new();
+        for (lane_item, consumption) in lanes {
+            if let Some(c) = consumption.filter(|&c| c > 0.0) {
+                consumed.push((lane_item.clone(), parse(c)?.mul(&parse(cycle_ticks)?)?.div(&parse(60.0)?)?));
+            }
+        }
+        if !consumed.is_empty() {
+            view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
+        }
+    }
+    let without_fuel = machine_loaders(view, &direct, false)?;
+    let with_fuel = machine_loaders(view, &direct, true)?;
+    for planned in &with_fuel.0 {
+        listing.add(fuel_rounded_up(planned, without_fuel.get(&planned.entity))?)?;
+    }
+    Ok(listing.0)
+}
+
+/// computeLCM: the lcm of the hands' denominators, as doubles, the ignored items left out; under a rate pair by
+/// `exactCycleLcm` (setpoint-rate.ts 84-89: operands safe positive integers, the lcm refused past safe integers)
+fn lcm_of(transfers: &[Transfer], ignored: &[String], exact: Option<(f64, f64)>) -> Res<f64> {
+    fn gcd(a: f64, b: f64) -> f64 {
+        if b == 0.0 {
+            a
+        } else {
+            gcd(b, a % b)
+        }
+    }
+    let mut lcm = 1.0;
+    for (item, hands) in transfers.iter().flat_map(|t| &t.items) {
+        if ignored.contains(item) {
+            continue;
+        }
+        let d = hands.denominator();
+        lcm = match exact {
+            Some(rate) => exact_cycle_lcm(lcm, d, rate)?,
+            None => lcm / gcd(lcm, d) * d,
+        };
+    }
+    Ok(lcm)
+}
+
+/// `exactCycleLcm` (setpoint-rate.ts 84-89)
+fn exact_cycle_lcm(a: f64, b: f64, (n, d): (f64, f64)) -> Res<f64> {
+    let message = || format!("The cycle multiplier at {n}/{d} items/s exceeds exact precision.");
+    if !(safe_positive(a) && safe_positive(b)) {
+        return Err(message());
+    }
+    let (x, y) = (a as u128, b as u128);
+    let (mut p, mut q) = (x, y);
+    while q != 0 {
+        (p, q) = (q, p % q);
+    }
+    let lcm = x / p * y;
+    if lcm > 9007199254740991 {
+        return Err(message());
+    }
+    Ok(lcm as f64)
+}
+
+/// `outputEndsOf` (shared-lane-verdict.ts 1139-1148): the target's item and the numbers of the inserters its share is
+/// counted at (`targetInsertersOf` each of `targetMachinesOf`); None where they cannot be worked out (a refused output path)
+pub fn output_ends(b: &PlanBuild, s: &Setpoint) -> Option<(String, Vec<u64>)> {
+    let item = &s.item;
+    let mut keys: Vec<String> = Vec::new();
+    for m in &b.machines {
+        let of: Vec<String> = if s.destroyed {
+            if !m.takes(item) {
+                continue;
+            }
+            b.bringing_in(m, item).iter().map(|a| a.key.clone()).collect()
+        } else {
+            if m.main() != item {
+                continue;
+            }
+            b.build_output_inserters_of(m).ok()?.iter().map(|a| a.key.clone()).collect()
+        };
+        keys.extend(of);
+    }
+    let numbers = keys.iter().map(|k| k.rsplit_once(':').and_then(|(_, n)| n.parse().ok())).collect::<Option<Vec<u64>>>()?;
+    Some((item.clone(), numbers))
+}
+
+/// The plan of a prepared build: `crafts` are the prepared World's craft counts by machine, in the config's order
+/// `crafts_with_backpressure` makes `craftsWithBackpressure`'s second prepare, asked only where the plan needs it
+pub fn plan_of(
+    b: &PlanBuild,
+    s: &Setpoint,
+    o: &PlanOverrides,
+    crafts: &[i64],
+    fractional_swings: bool,
+    crafts_with_backpressure: &mut dyn FnMut() -> Res<Vec<i64>>,
+) -> Res<Plan> {
+    if s.destroyed {
+        return destroyed_plan_of(b, s, o);
+    }
+    assert_result_targets_supported(b)?;
+    let item = &s.item;
+    // targetMachinesOf (made), in the registry's order, which is the context's
+    let targets: Vec<&PlanMachine> = b.machines.iter().filter(|m| m.main() == item).collect();
+    if targets.is_empty() {
+        return Err(format!("No machine with output item {item} found"));
+    }
+    // returnedTargetRefusal
+    for m in &targets {
+        let Some(target) = &m.target else { continue };
+        let takers: Vec<&PlanInserter> = b.inserters.iter().filter(|a| a.source == *target && a.carries(item)).collect();
+        if takers.is_empty() || !b.build_output_inserters_of(m)?.is_empty() || takers.iter().any(|t| t.sink != m.key) || !m.takes(item) {
+            continue;
+        }
+        return Err(format!("{}: a target made that the build takes all back (returnedTargetRefusal)", m.key));
+    }
+    // the output inserters: every taker of the target, once, in the registry's order; one of them per machine
+    let mut all: Vec<&PlanInserter> = Vec::new();
+    let mut ids_by_machine: Vec<Vec<String>> = Vec::new();
+    for m in &targets {
+        let ids: Vec<String> = b.build_output_inserters_of(m)?.iter().map(|a| a.key.clone()).collect();
+        for a in b.inserters.iter().filter(|a| ids.contains(&a.key)) {
+            if !all.iter().any(|x| x.key == a.key) {
+                all.push(a);
+            }
+        }
+        ids_by_machine.push(ids);
+    }
+    let mut output_inserters: Vec<&PlanInserter> = Vec::new();
+    for (m, ids) in targets.iter().zip(&ids_by_machine) {
+        output_inserters.push(all.iter().copied().find(|a| ids.contains(&a.key)).ok_or(format!("No inserter with source machine {} found", m.key))?);
+    }
+    // swingsMadeOf over the prepare's crafts
+    let main_per_craft = |m: &PlanMachine| per_craft(&m.outputs[0], m.productivity);
+    let swings_made = |crafts: &[i64]| -> Res<Fraction> {
+        let mut fewest: Option<Fraction> = None;
+        for (m, a) in targets.iter().zip(&output_inserters) {
+            let index = b.machines.iter().position(|x| x.key == m.key).expect("a machine");
+            let crafted = crafts[index] as f64 * main_per_craft(m)?.to_decimal();
+            let swings = parse(crafted)?.div(&parse(a.hand_for(item))?)?;
+            if fewest.is_none_or(|f| swings.to_decimal() < f.to_decimal()) {
+                fewest = Some(swings);
+            }
+        }
+        Ok(fewest.expect("an output machine"))
+    };
+    let fractional_start = swings_made(crafts)?;
+    // craftsWithBackpressure: where belts feed the build, the lanes are not all dead ends, no count is forced and the
+    // swings are whole, a second prepare on every lane a dead end gives the crafts (the caller makes it)
+    let belt_fed = b.inserters.iter().any(|a| a.source.starts_with("belt:"));
+    let backpressure = belt_fed && !fractional_swings && o.terminal_swing_count.is_none() && !every_input_lane_is_dead_end(b, o.backed_up_belts);
+    let max_swings = match o.terminal_swing_count {
+        Some(n) => parse(n)?,
+        None if backpressure => swings_made(&crafts_with_backpressure()?)?,
+        None => fractional_start,
+    };
+    // createMadePlan
+    let first_hands: Vec<&PlanInserter> = targets
+        .iter()
+        .map(|m| b.build_output_inserters_of(m)?.first().copied().ok_or(format!("No inserter found that takes output from machine {}", m.key)))
+        .collect::<Res<_>>()?;
+    let stack = first_hands[0].hand_for(item);
+    if first_hands.iter().any(|a| a.hand_for(item) != stack) {
+        return Err("All output inserters must have the same stack size.".into());
+    }
+    // the swings a cycle: with fractional swings the fraction itself (the override, else what the machines made)
+    let swings = if fractional_swings {
+        match o.terminal_swing_count {
+            Some(n) => parse(n)?,
+            None => max_swings,
+        }
+    } else {
+        let mut whole = if max_swings.to_decimal() >= 2.0 { max_swings.to_decimal().floor() } else { 1.0 };
+        if let Some(n) = o.terminal_swing_count {
+            whole = n;
+        }
+        if whole.fract() != 0.0 || !whole.is_finite() {
+            return Err(format!("Swings per single output cycle must be an integer but got {whole}"));
+        }
+        parse(whole)?
+    };
+    // kept as a fraction; under a rate pair the exact units and the exact product (output-cycle.ts 247-253)
+    let total_duration_ticks = match s.exact {
+        Some(rate) => {
+            let tick_rate = exact_copy_tick(rate, s.copies)?;
+            let numerators = [stack, targets.len() as f64, tick_rate.denominator(), swings.numerator()];
+            exact_period(rate, &numerators, &[tick_rate.numerator(), swings.denominator()], "base cycle")?
+        }
+        None => {
+            let tick_rate = parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?;
+            parse(stack)?.div(&tick_rate.div(&parse(targets.len() as f64)?)?)?.mul(&swings)?
+        }
+    };
+    // madeTargetBalance
+    let view = View::of(b);
+    let mut seeds = Vec::new();
+    for m in &targets {
+        let (feeders, container, takers) = b.output_path_of(m)?;
+        let takers = if container.is_none() { feeders.clone() } else { takers };
+        if takers.is_empty() {
+            return Err(format!("Output machine {} must have at least one dedicated output inserter, but found 0.", m.key));
+        }
+        let first = takers[0].hand_for(m.main());
+        if takers.iter().any(|a| a.hand_for(m.main()) != first) {
+            return Err(format!("All output inserters from machine {} must have the same stack size.", m.key));
+        }
+        let seed = |a: &&PlanInserter| (a.key.clone(), a.hand_for(m.main()));
+        seeds.push(OutputSeed {
+            machine: m.key.clone(),
+            takers: takers.iter().map(seed).collect(),
+            feeders: if container.is_none() { vec![] } else { feeders.iter().map(seed).collect() },
+        });
+    }
+    let transfers = balance_made(&view, targets[0].main(), &seeds, &swings, stack, total_duration_ticks.to_decimal())?;
+    // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
+    // by entity in the transfers' order
+    let mut cycle_multiplier = None;
+    let mut swing_distribution = Vec::new();
+    if fractional_swings {
+        let multiplier = lcm_of(&transfers, &[], s.exact)?;
+        if multiplier > 1.0 {
+            for t in &transfers {
+                swing_distribution.push((t.entity.clone(), check_swing_distribution(b, t, multiplier)?));
+            }
+            cycle_multiplier = Some(multiplier);
+        }
+    }
+    // assertBeltFillersPlanned
+    for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
+        if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
+            return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
+        }
+    }
+    let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
+    let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
+    let mut plan = Plan {
+        exact: s.exact,
+        output_machines: targets.iter().map(|m| m.key.clone()).collect(),
+        output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
+        all_output_inserters: all.iter().map(|a| a.key.clone()).collect(),
+        transfers,
+        total_duration_ticks,
+        fractional_start: Some(fractional_start),
+        swings,
+        swings_overridden: o.terminal_swing_count.is_some(),
+        cycle_multiplier,
+        swing_distribution,
+        computed_lcm,
+        recipe_lcm,
+        inserter_clocks: Ok(vec![]),
+        first_output_end: output_inserters[0].source.clone(),
+        counted_at_sink: false,
+    };
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w));
+    Ok(plan)
+}
+
+// ---- a target that counts an item destroyed ----
+
+/// The longest window cycle the windows of results are planned on (exhaust.ts `EXHAUST_WINDOW_CYCLE_BUDGET_TICKS`)
+const EXHAUST_WINDOW_CYCLE_BUDGET_TICKS: f64 = 24_000.0;
+/// Hands of the target a cycle a machine is brought, at most, for a cycle of whole ticks (planner/exhaust.ts)
+const MAX_DESTROYED_CYCLE_HANDS: f64 = 1000.0;
+
+impl PlanBuild {
+    /// insertersBringingIn: into the machine, carrying the item, from no machine and from nothing the build fills
+    fn bringing_in(&self, m: &PlanMachine, item: &str) -> Vec<&PlanInserter> {
+        let filled = |key: &str| self.inserters.iter().any(|a| a.sink == key) || self.machines.iter().any(|x| x.target.as_deref() == Some(key));
+        self.inserters.iter().filter(|a| a.sink == m.key && a.carries(item) && !self.is_machine(&a.source) && !filled(&a.source)).collect()
+    }
+
+    /// resultTakersOf: out of the machine's result target, carrying the item
+    fn result_takers(&self, m: &PlanMachine, item: &str) -> Vec<&PlanInserter> {
+        match &m.target {
+            None => vec![],
+            Some(t) => self.inserters.iter().filter(|a| a.source == *t && a.carries(item)).collect(),
+        }
+    }
+
+    /// destroyedTargetCrafts: what is brought over what a craft uses of it less what comes back into the machine
+    fn destroyed_crafts(&self, m: &PlanMachine, item: &str, brought: &Fraction) -> Res<Fraction> {
+        let takers = self.result_takers(m, item);
+        let back = takers.iter().filter(|a| a.sink == m.key).count();
+        if back != 0 && back != takers.len() {
+            return Err(format!("{}: of the inserters that take {item} out of its result target, some bring it back and some take it elsewhere", m.key));
+        }
+        let returned = match m.outputs.iter().find(|o| o.item == item) {
+            Some(o) if back > 0 => per_craft(o, m.productivity)?,
+            _ => parse(0.0)?,
+        };
+        let used = parse(m.ingredients.iter().find(|(i, _)| i == item).ok_or(format!("{} takes no {item}", m.key))?.1)?;
+        if !(used.to_decimal() > returned.to_decimal()) {
+            return Err(format!("{} gives back as much {item} as it uses: it destroys none", m.key));
+        }
+        brought.div(&used.sub(&returned)?)
+    }
+}
+
+/// destroyedTargetBalance and balanceDestroyed: each machine brought `hands` hands, its results taken out at what its
+/// crafts give, its other ingredients and fuel as any machine's
+fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &str, hands: &Fraction) -> Res<Vec<Transfer>> {
+    let b = view.build;
+    struct Seed<'a> {
+        machine: &'a PlanMachine,
+        bringing: Vec<String>,
+        crafts: Fraction,
+        results: Vec<(String, Vec<String>)>,
+    }
+    let mut seeds = Vec::new();
+    for &m in machines {
+        if m.target.is_none() || !m.places_results {
+            return Err(format!("{} destroys {item}, which is planned for a machine that places its results itself into a container only", m.key));
+        }
+        let bringing = b.bringing_in(m, item);
+        let Some(first) = bringing.first() else {
+            return Err(format!("{}: no inserter brings {item} into it from outside the build", m.key));
+        };
+        let hand = first.hand_for(item);
+        if let Some(a) = bringing.iter().find(|a| a.hand_for(item) != hand) {
+            return Err(format!("{}: the inserters that bring {item} in have hands of {hand} and {}; they have to be the same", m.key, a.hand_for(item)));
+        }
+        let crafts = b.destroyed_crafts(m, item, &hands.mul(&parse(hand)?)?)?;
+        let mut results = Vec::new();
+        for o in &m.outputs {
+            let takers = b.result_takers(m, &o.item);
+            if takers.is_empty() {
+                return Err(format!("{} places {} into its result target, and no inserter takes it out: it fills up", m.key, o.item));
+            }
+            if let Some(a) = takers.iter().find(|a| b.is_machine(&a.sink) && a.sink != m.key) {
+                return Err(format!("{} takes {} out of the result target into another machine, which is not planned yet", a.key, o.item));
+            }
+            results.push((o.item.clone(), takers.iter().map(|a| a.key.clone()).collect()));
+        }
+        seeds.push(Seed { machine: m, bringing: bringing.iter().map(|a| a.key.clone()).collect(), crafts, results });
+    }
+    let mut listing = Listing::default();
+    for s in &seeds {
+        for entity in &s.bringing {
+            let h = hands.div(&parse(s.bringing.len() as f64)?)?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), h)], total: h, needed: None, stack: view.hand_of(entity, item)? })?;
+        }
+        for (result, takers) in &s.results {
+            let per_taker = view.per_craft_of(&s.machine.key, Some(result))?.mul(&s.crafts)?.div(&parse(takers.len() as f64)?)?;
+            for taker in takers {
+                let stack = view.hand_of(taker, result)?;
+                let h = per_taker.div(&parse(stack)?)?;
+                listing.add(Transfer { entity: taker.clone(), items: vec![(result.clone(), h)], total: h, needed: None, stack })?;
+            }
+        }
+        let items = s.crafts.mul(&view.per_craft_of(&s.machine.key, None)?)?;
+        let mut others = Listing::default();
+        view.loaders_of(&s.machine.key, &items, &mut others, &mut Asked::new(), true, Some(item))?;
+        for planned in others.0 {
+            listing.add(planned)?;
+        }
+    }
+    Ok(listing.0)
+}
+
+/// The top of countDistribution's support (random-margins.ts 73-122): the last count of the binomial's window
+/// (`binomialPmf`: 12 standard deviations over the mean, at most the trials), scaled as the result's shape scales it.
+/// Only sqrt, ceil and min: correctly rounded on both sides. The normal shape (amount, chance and extra together) is
+/// refused by name: no result of the game data has it.
+fn top_count(o: &PlanOutput, rolls: f64) -> Res<f64> {
+    let trials = (rolls - 1e-9).ceil();
+    if trials >= 1e12 {
+        return Err(format!("{} rolls of {}: a support too wide for the bound of the exhaust arithmetic", trials, o.item));
+    }
+    let last = |p: f64| -> f64 {
+        if trials <= 0.0 || p <= 0.0 {
+            0.0
+        } else if p >= 1.0 {
+            trials
+        } else {
+            let mean = trials * p;
+            let sd = (mean * (1.0 - p)).sqrt();
+            js_min(trials, (mean + 12.0 * sd).ceil() + 1.0)
+        }
+    };
+    if o.amount == 0.0 {
+        Ok(last(o.chance * o.extra))
+    } else if o.chance >= 1.0 {
+        Ok(last(o.extra) + o.amount * trials)
+    } else if o.extra == 0.0 {
+        Ok(last(o.chance) * o.amount)
+    } else {
+        Err(format!("{}: a result of amount, chance and extra together (countDistribution's normal amount)", o.item))
+    }
+}
+
+/// takerGroupsOf's checks (exhaust.ts 288-318): every result taken, the takers of a result taking the same results with
+/// the same hands and swing ticks; the groups' results in the recipe's order
+fn taker_groups(b: &PlanBuild, m: &PlanMachine) -> Res<Vec<Vec<usize>>> {
+    let target = m.target.as_deref().expect("a result target");
+    let takers_from: Vec<&PlanInserter> = b.inserters.iter().filter(|a| a.source == target).collect();
+    let items_of = |a: &PlanInserter| -> Vec<usize> { (0..m.outputs.len()).filter(|&k| a.carries(&m.outputs[k].item)).collect() };
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for o in &m.outputs {
+        let takers: Vec<&&PlanInserter> = takers_from.iter().filter(|a| a.carries(&o.item)).collect();
+        let Some(first) = takers.first() else {
+            return Err(format!("{} places {} into {target}, and no inserter takes it out: it fills up", m.key, o.item));
+        };
+        let items = items_of(first);
+        if takers.iter().any(|a| items_of(a) != items) {
+            return Err(format!("{}: {} is taken out of {target} by inserters that take different results", m.key, o.item));
+        }
+        if !groups.contains(&items) {
+            let hand_of = |a: &PlanInserter| items.iter().map(|&k| a.hand_for(&m.outputs[k].item)).fold(f64::INFINITY, js_min);
+            let (hand, swing) = (hand_of(first), first.swing_ticks);
+            if takers.iter().any(|a| a.swing_ticks != swing || hand_of(a) != hand) {
+                return Err(format!("{}: the inserters that take its results out of {target} have different hands or swing times", m.key));
+            }
+            groups.push(items);
+        }
+    }
+    Ok(groups)
+}
+
+/// resultsFitContainer (exhaust.ts 484-499) decided without the quantile: true where the result target's room is not
+/// known (no slot chest), or where the top of every result's support over `cycles` feed cycles, in slots, sums to at
+/// most the free slots (then every cell the quantile can land on is within the capacity). Refused by name otherwise.
+fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, crafts_per_cycle: f64, cycles: f64) -> Res<bool> {
+    let target = m.target.as_deref().expect("a result target");
+    let Some(measure) = b.slot_chests.iter().find(|c| c.key == target) else {
+        return Ok(true);
+    };
+    let free = measure.free;
+    let groups = taker_groups(b, m)?;
+    // worstHeld, "shared": every window opens at 0, so each result is counted over the whole window cycle
+    let window_cycle_ticks = cycles * cycle_ticks;
+    let rolls_per_cycle = crafts_per_cycle * (1.0 + m.productivity / 100.0);
+    let rolls = (window_cycle_ticks / cycle_ticks - 1e-9).ceil() * rolls_per_cycle;
+    let mut slots = 0.0;
+    for k in groups.iter().flatten() {
+        let o = &m.outputs[*k];
+        // unitsOf: the slots beyond the item's own
+        slots += crate::numbers::js_max(0.0, (top_count(o, rolls)? / o.stack).ceil() - measure.own(&o.item));
+    }
+    if slots <= free {
+        Ok(true)
+    } else {
+        Err(format!("{}: its results may fill {slots} of the {free} slots of {target} (the quantile of exhaust.ts, V8's log and exp, is not ported)", m.key))
+    }
+}
+
+/// The plan of a target that counts an item destroyed (`createDestroyedPlan`, `exhaustDecisionOf`): by arithmetic, no
+/// prepare; the hands a cycle are whole hands, the windows of results are refused by name
+pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<Plan> {
+    assert_result_targets_supported(b)?;
+    let item = &s.item;
+    // targetMachinesOf (destroyed), in the registry's order
+    let machines: Vec<&PlanMachine> = b.machines.iter().filter(|m| m.takes(item) && !b.bringing_in(m, item).is_empty()).collect();
+    if machines.is_empty() {
+        return Err(format!("No machine takes {item} in from outside the build to destroy it"));
+    }
+    // the output inserters: every bringer once, in the registry's order; the first of each machine
+    let mut all: Vec<&PlanInserter> = Vec::new();
+    let mut output_inserters: Vec<&PlanInserter> = Vec::new();
+    let ids: Vec<Vec<String>> = machines.iter().map(|m| b.bringing_in(m, item).iter().map(|a| a.key.clone()).collect()).collect();
+    for a in b.inserters.iter().filter(|a| ids.iter().any(|l| l.contains(&a.key))) {
+        if !all.iter().any(|x| x.key == a.key) {
+            all.push(a);
+        }
+    }
+    for l in &ids {
+        output_inserters.push(all.iter().copied().find(|a| l.contains(&a.key)).expect("a bringer"));
+    }
+    // destroyedTargetBasisOf; under a rate pair it and exhaust.ts compose their periods exactly (exhaust.ts 52-87), not
+    // ported
+    if s.exact.is_some() {
+        return Err("a target that counts an item destroyed at a rate pair (destroyedTargetBasisOf's exact periods)".into());
+    }
+    let hand = b.bringing_in(machines[0], item)[0].hand_for(item);
+    let rate = parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?;
+    let ticks_per_hand = parse(hand)?.div(&rate.div(&parse(machines.len() as f64)?)?)?;
+    let mut base_hands = 1.0;
+    while base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.mul(&parse(base_hands)?)?.denominator() != 1.0 {
+        base_hands += 1.0;
+    }
+    let forced = o.terminal_swing_count;
+    // exhaustDecisionOf: an inserter that takes several of a machine's results out of its target stops the build for good
+    for m in &machines {
+        let Some(target) = &m.target else { continue };
+        if let Some(a) = b.inserters.iter().find(|a| a.source == *target && m.outputs.iter().filter(|r| a.carries(&r.item)).count() > 1) {
+            return Err(format!("{} takes several results of {} out of {target} (sharedHandRefusal)", a.key, m.key));
+        }
+    }
+    let view = View::of(b);
+    let whole_hands = forced.unwrap_or(base_hands);
+    let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?)?;
+    let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
+    let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
+    let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand)?)?.to_decimal()) };
+    // wholeHandsFit
+    let mut whole_fits = true;
+    for m in &machines {
+        let results: Vec<&str> = m.outputs.iter().map(|r| r.item.as_str()).collect();
+        let mut cycles = 1.0;
+        for t in &transfers {
+            let from_target = b.inserters.iter().any(|a| a.key == t.entity && Some(&a.source) == m.target.as_ref());
+            if from_target && t.items.iter().any(|(i, _)| results.contains(&i.as_str())) {
+                let d = t.total.denominator();
+                cycles = cycles / gcd(cycles, d) * d;
+            }
+        }
+        if !(cycles * whole_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS && results_fit_container(b, m, whole_ticks, crafts_of(m, whole_hands)?, cycles)?) {
+            whole_fits = false;
+            break;
+        }
+    }
+    if !whole_fits {
+        // exhaustFeasible: false where the feed cycle is not whole ticks or the room is not known (whole hands then)
+        for m in &machines {
+            let known = m.target.as_ref().is_some_and(|t| b.slot_chests.iter().any(|c| &c.key == t));
+            if cycle_ticks.fract() != 0.0 || !known {
+                break;
+            }
+            return Err(format!("{}: windows of results that come too rarely for whole hands (exhaustPlan, not ported)", m.key));
+        }
+    }
+    let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
+    for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
+        if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
+            return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
+        }
+    }
+    let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, None)?;
+    let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
+    let mut plan = Plan {
+        exact: None,
+        output_machines: machines.iter().map(|m| m.key.clone()).collect(),
+        output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
+        all_output_inserters: all.iter().map(|a| a.key.clone()).collect(),
+        transfers,
+        total_duration_ticks,
+        fractional_start: None,
+        swings: parse(whole_hands)?,
+        swings_overridden: forced.is_some(),
+        cycle_multiplier: None,
+        swing_distribution: Vec::new(),
+        computed_lcm,
+        recipe_lcm,
+        inserter_clocks: Ok(vec![]),
+        first_output_end: output_inserters[0].sink.clone(),
+        counted_at_sink: true,
+    };
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w));
+    Ok(plan)
+}
+
+/// `gcd` of planner/exhaust.ts and balance.ts, on doubles
+fn gcd(a: f64, b: f64) -> f64 {
+    if b == 0.0 {
+        a
+    } else {
+        gcd(b, a % b)
+    }
+}
+
+/// assertMachineResultTargetsSupported: a placer whose target machine takes exactly one of its results
+fn assert_result_targets_supported(b: &PlanBuild) -> Res<()> {
+    for m in &b.machines {
+        if let Some(target) = m.target.as_ref().and_then(|t| b.machine(t)) {
+            let taken = m.outputs.iter().filter(|r| target.takes(&r.item)).count();
+            if taken != 1 {
+                return Err(format!("{} places {taken} of its results into {}", m.key, target.key));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `SWINGS_PER_SUBCYCLE_BUDGET` (swing-distribution.ts 40)
+const SWINGS_PER_SUBCYCLE_BUDGET: f64 = 100.0;
+
+/// `computeMaxSwingsPerSubCycle` (swing-distribution.ts 90-126): the swings one sub-cycle takes before the machine's stock
+/// before a swing reaches its insertion limit
+fn max_swings_per_sub_cycle(limit: f64, per_tick: f64, stack: f64, animation_total: f64) -> f64 {
+    let effective = js_min(stack, limit);
+    if effective <= 0.0 {
+        return 0.0;
+    }
+    let consumed = per_tick * animation_total;
+    if consumed >= effective {
+        return SWINGS_PER_SUBCYCLE_BUDGET;
+    }
+    1.0 + ((limit / (effective - consumed)).ceil() - 1.0)
+}
+
+/// `computeSwingDistributionForEntity` and `createAlternatingDistribution` (swing-distribution.ts 147-326) as the check
+/// they make: the distribution is read by no clock run, so only whether it throws is kept. The Bresenham split's largest
+/// sub-cycle is `base + 1` exactly where the remainder is above 0 (the accumulator passes the multiplier at least once).
+fn check_swing_distribution(b: &PlanBuild, t: &Transfer, cycle_multiplier: f64) -> Res<Vec<f64>> {
+    let total = js_round(t.total.mul(&parse(cycle_multiplier)?)?.to_decimal());
+    // a mining drill: the simpler distribution, the budget alone (swing-distribution.ts 249-263)
+    if b.is_drill(&t.entity) {
+        alternating_distribution_fits(total, cycle_multiplier, SWINGS_PER_SUBCYCLE_BUDGET).map_err(|e| format!("{}: {e}", t.entity))?;
+        return Ok(alternating_distribution(total, cycle_multiplier));
+    }
+    let a = b.inserters.iter().find(|a| a.key == t.entity).ok_or(format!("{}: a transfer of no inserter or drill of the build", t.entity))?;
+    let most_allowed = match b.machine(&a.sink) {
+        // into a belt or a chest: the budget alone
+        None => SWINGS_PER_SUBCYCLE_BUDGET,
+        Some(m) => {
+            let item = &t.items.first().ok_or(format!("No item transfers found for entity {}", t.entity))?.0;
+            // getInsertableInput: the ingredient; else the fuel a burner burns (its slot's limit, its rate a tick); else none
+            let (limit, per_tick) = match m.ingredients.iter().position(|(i, _)| i == item) {
+                // ConsumptionRate.fromCraftingSpeed: Fraction(amount) x speed / time / 60, as a double
+                Some(k) => (
+                    m.limits[k],
+                    parse(m.ingredients[k].1)?.mul(&parse(m.crafting_speed)?)?.div(&parse(m.energy_required)?)?.div(&parse(60.0)?)?.to_decimal(),
+                ),
+                None => match &m.fuel {
+                    Some(fuel) if fuel.item == *item => (fuel.slot_limit, fuel.per_tick),
+                    _ => return Err(format!("Machine {} has no input for item {item}", m.key)),
+                },
+            };
+            let animation_total = a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks;
+            max_swings_per_sub_cycle(limit, per_tick, a.stack_size, animation_total)
+        }
+    };
+    alternating_distribution_fits(total, cycle_multiplier, most_allowed).map_err(|e| format!("{}: {e}", t.entity))?;
+    Ok(alternating_distribution(total, cycle_multiplier))
+}
+
+/// `createAlternatingDistribution`'s split, once `alternating_distribution_fits` let it through: the floor in every
+/// sub-cycle, one more where the Bresenham accumulator passes the multiplier
+fn alternating_distribution(total: f64, cycle_multiplier: f64) -> Vec<f64> {
+    let base = (total / cycle_multiplier).floor();
+    let remainder = total % cycle_multiplier;
+    let mut accumulator = 0.0;
+    (0..cycle_multiplier as usize)
+        .map(|_| {
+            if remainder == 0.0 {
+                return base;
+            }
+            accumulator += remainder;
+            let extra = if accumulator >= cycle_multiplier {
+                accumulator -= cycle_multiplier;
+                1.0
+            } else {
+                0.0
+            };
+            base + extra
+        })
+        .collect()
+}
+
+/// `createAlternatingDistribution`'s asserts and refusals: whether `total` swings split over `cycle_multiplier` sub-cycles
+/// (the floor in each, one more in `remainder` of them) keep every sub-cycle at most `most_allowed`
+fn alternating_distribution_fits(total: f64, cycle_multiplier: f64, most_allowed: f64) -> Res<()> {
+    if !(total > 0.0) {
+        return Err("Total swings must be positive".into());
+    }
+    if !(cycle_multiplier > 0.0) {
+        return Err("Cycle multiplier must be positive".into());
+    }
+    if total.fract() != 0.0 || cycle_multiplier.fract() != 0.0 {
+        return Err(format!("Total swings ({total}) and cycle multiplier ({cycle_multiplier}) must be integers"));
+    }
+    let base = (total / cycle_multiplier).floor();
+    let most = if total % cycle_multiplier == 0.0 { base } else { base + 1.0 };
+    if most > most_allowed {
+        return Err(format!(
+            "Cannot satisfy fractional swing constraint: a sub-cycle requires {most} swings, but maximum allowed is {most_allowed} due to insertion limits. Total swings: {total}, cycle multiplier: {cycle_multiplier}."
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// setpoint-rate.test.ts and output-cycle.test.ts 39-52 (master 2ed8519f): the exact arithmetic of a rate pair
+    #[test]
+    fn ts_exact_rate_arithmetic() {
+        const MAX: f64 = 9007199254740991.0;
+        let one = (1.0, 1.0);
+        assert_eq!(exact_cycle_lcm(MAX, 1.0, one), Ok(MAX));
+        assert_eq!(exact_cycle_lcm(MAX, 2.0, one), Err("The cycle multiplier at 1/1 items/s exceeds exact precision.".into()));
+        for bad in [0.0, -1.0, 1.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, MAX + 1.0] {
+            assert!(exact_cycle_lcm(bad, 1.0, one).is_err() && exact_cycle_lcm(1.0, bad, one).is_err());
+        }
+        // "reduces the selected swing count before checking the base period"
+        let rate = (342857142857143.0, 150000000000000.0);
+        let tick = exact_copy_tick(rate, 1.0).unwrap();
+        let period = exact_period(rate, &[4.0, 1.0, tick.denominator(), 1.0], &[tick.numerator(), 4.0], "base cycle").unwrap();
+        assert_eq!((period.numerator(), period.denominator()), (9000000000000000.0, 342857142857143.0));
+        // "reports exact unit conversion precision at the rate field": 1/1e14 holds at one copy, not at two; 1/MAX not at all
+        assert!(exact_copy_tick((1.0, 100_000_000_000_000.0), 1.0).is_ok());
+        assert_eq!(exact_copy_tick((1.0, 100_000_000_000_000.0), 2.0), Err(RATE_PRECISION_ERROR.into()));
+        assert_eq!(exact_copy_tick((1.0, MAX), 1.0), Err(RATE_PRECISION_ERROR.into()));
+        // isRatePair: the rejected pairs of "rejects malformed rates"; a reduced pair, including a whole one, accepted
+        let pair = |v: serde_json::Value| rate_pair_of(&v);
+        assert_eq!(pair(serde_json::json!({"denominator": 7, "numerator": 16})), Some((16.0, 7.0)));
+        assert_eq!(pair(serde_json::json!({"numerator": 16, "denominator": 1})), Some((16.0, 1.0)));
+        for bad in [
+            serde_json::json!({}),
+            serde_json::json!({"numerator": 1}),
+            serde_json::json!({"numerator": 1, "denominator": 0}),
+            serde_json::json!({"numerator": -1, "denominator": 3}),
+            serde_json::json!({"numerator": 1.5, "denominator": 2}),
+            serde_json::json!({"numerator": 1, "denominator": 9007199254740992.0}),
+            serde_json::json!({"numerator": 32, "denominator": 14}),
+            serde_json::json!({"numerator": 16, "denominator": 7, "extra": true}),
+        ] {
+            assert_eq!(pair(bad.clone()), None, "{bad}");
+        }
+    }
+
+    /// swing-distribution.test.ts `computeMaxSwingsPerSubCycle`, every case
+    #[test]
+    fn ts_max_swings_per_sub_cycle() {
+        assert_eq!(max_swings_per_sub_cycle(32.0, 16.0 / 12.0, 16.0, 12.0), 100.0);
+        assert_eq!(max_swings_per_sub_cycle(32.0, 0.5, 16.0, 12.0), 4.0);
+        assert_eq!(max_swings_per_sub_cycle(32.0, 24.925 / 60.0, 16.0, 8.0), 3.0);
+        assert_eq!(max_swings_per_sub_cycle(16.0, 0.0, 16.0, 8.0), 1.0);
+        assert_eq!(max_swings_per_sub_cycle(16.0, 0.0, 16.0, 12.0), 1.0);
+        assert_eq!(max_swings_per_sub_cycle(8.0, 0.0, 16.0, 12.0), 1.0);
+        assert_eq!(max_swings_per_sub_cycle(16.0, 5.0, 16.0, 12.0), 100.0);
+    }
+
+    /// swing-distribution.test.ts `createAlternatingDistribution`'s refusals
+    #[test]
+    fn ts_alternating_distribution_refusals() {
+        assert!(alternating_distribution_fits(5.0, 2.0, 2.0).unwrap_err().contains("Cannot satisfy fractional swing constraint"));
+        assert!(alternating_distribution_fits(4.0, 2.0, 2.0).is_ok());
+        assert!(alternating_distribution_fits(0.0, 2.0, 100.0).is_err());
+        assert!(alternating_distribution_fits(3.0, 0.0, 100.0).is_err());
+    }
+
+    /// The top of countDistribution's support, by hand from random-margins.ts 73-122: the voider's 640 rolls at 1/4 end
+    /// at min(640, ceil(160 + 12 sqrt(120)) + 1) = 293; a chance of 1 adds the amount every roll; a chance of 0 gives 0
+    #[test]
+    fn the_top_of_a_results_support() {
+        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: "iron-ore".into(), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: 50.0 };
+        assert_eq!(top_count(&ore(1.0, 0.25, 0.0), 640.0).unwrap(), 293.0);
+        assert_eq!(top_count(&ore(2.0, 0.25, 0.0), 640.0).unwrap(), 586.0);
+        assert_eq!(top_count(&ore(0.0, 1.0, 0.5), 10.0).unwrap(), 10.0);
+        assert_eq!(top_count(&ore(3.0, 1.0, 0.0), 10.0).unwrap(), 30.0);
+        assert_eq!(top_count(&ore(1.0, 0.0, 0.0), 10.0).unwrap(), 0.0);
+        assert!(top_count(&ore(1.0, 0.5, 0.5), 10.0).is_err());
+        assert!(top_count(&ore(1.0, 0.5, 0.0), 2e12).is_err());
+    }
+
+    /// The largest sub-cycle of the TypeScript's Bresenham loop, made literally, is what the check compares
+    #[test]
+    fn the_largest_sub_cycle_is_the_loops() {
+        for total in 1..=60u32 {
+            for multiplier in 1..=24u32 {
+                let (base, remainder) = (total / multiplier, total % multiplier);
+                let (mut accumulator, mut largest) = (0, 0);
+                for _ in 0..multiplier {
+                    accumulator += remainder;
+                    let extra = if accumulator >= multiplier { accumulator -= multiplier; 1 } else { 0 };
+                    largest = largest.max(base + extra);
+                }
+                let (t, m) = (total as f64, multiplier as f64);
+                assert!(alternating_distribution_fits(t, m, largest as f64).is_ok(), "{total} over {multiplier}");
+                assert!(alternating_distribution_fits(t, m, largest as f64 - 1.0).is_err(), "{total} over {multiplier}");
+            }
+        }
+    }
+}
+
+/// everyInputLaneIsDeadEnd (lane-ends.ts) over the lane facts (lane-facts.ts laneFactsOf, lane-role.ts laneRolesOf):
+/// every lane taken from (an input or a buffer lane) ends in a dead end, a stated end as it is, else the switch's end
+/// where the config states `backed_up_belts`, else its role's; an empty lane has the other lane's role, and its end
+/// where it states none; with no such lane, the switch
+fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) -> bool {
+    let carried = |belt: &str, item: &str, source: bool| {
+        b.inserters.iter().any(|a| (if source { &a.source } else { &a.sink }) == belt && a.carries(item))
+    };
+    let mut lanes_taken_from = Vec::new();
+    for (belt, lanes) in &b.belt_lanes {
+        // (taken, dropped) of a lane's own item; an empty lane has none of its own
+        let own: Vec<Option<(bool, bool)>> = lanes
+            .iter()
+            .map(|(item, _)| if item.is_empty() { None } else { Some((carried(belt, item, true), carried(belt, item, false))) })
+            .collect();
+        let role = |k: usize| -> Option<(bool, bool)> {
+            let r = if lanes[k].0.is_empty() { lanes.get(1 - k).and(own.get(1 - k).copied().flatten()) } else { own[k] };
+            r.filter(|(taken, dropped)| *taken || *dropped)
+        };
+        let taken_from = |k: usize| role(k).is_some_and(|(taken, _)| taken);
+        let default_end = |k: usize| match backed_up_belts {
+            Some(dead) => dead,
+            None => taken_from(k),
+        };
+        let own_end = |k: usize| lanes[k].1.unwrap_or_else(|| default_end(k));
+        for k in 0..lanes.len() {
+            if !taken_from(k) {
+                continue;
+            }
+            let other_has_item = lanes.get(1 - k).is_some_and(|(item, _)| !item.is_empty());
+            let end = match lanes[k].1 {
+                Some(stated) => stated,
+                None if lanes[k].0.is_empty() && backed_up_belts.is_none() && other_has_item => own_end(1 - k),
+                None => default_end(k),
+            };
+            lanes_taken_from.push(end);
+        }
+    }
+    if lanes_taken_from.is_empty() {
+        return backed_up_belts == Some(true);
+    }
+    lanes_taken_from.iter().all(|&dead| dead)
+}
+
+/// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes
+fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
+    let Some(source) = b.machine(&a.source) else { return false };
+    if a.items.is_empty() {
+        return false;
+    }
+    a.items.iter().all(|i| source.outputs[1..].iter().any(|o| o.item == *i) && !b.machines.iter().any(|m| m.takes(i)))
+}
+
+/// unplannedInserterClocks: a fuel clock of its own for an inserter that brings a burner only its fuel is refused by
+/// name; then a by-product clock for every inserter that takes only by-products, in the registry's order, staggered by
+/// machine
+pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64) -> Res<Vec<InserterClock>> {
+    // Machine.isFuelOnly
+    for a in &b.inserters {
+        let Some((fuel, _)) = b.machine(&a.sink).and_then(|m| m.fuel.as_ref().map(|f| (f, m))) else { continue };
+        let m = b.machine(&a.sink).expect("its sink");
+        if !a.items.is_empty() && a.items.iter().all(|i| i == &fuel.item && !m.takes(i)) {
+            return Err(format!("{}: a fuel clock of its own (an inserter that brings only fuel)", a.key));
+        }
+    }
+    let mut used_per_machine: Vec<(String, usize)> = Vec::new();
+    let mut clocks = Vec::new();
+    for a in b.inserters.iter().filter(|a| by_product_only(b, a)) {
+        let Some(m) = b.machine(&a.source) else { continue };
+        if a.always_by_config {
+            continue;
+        }
+        let index = match used_per_machine.iter_mut().find(|(k, _)| *k == m.key) {
+            Some((_, n)) => {
+                *n += 1;
+                *n - 1
+            }
+            None => {
+                used_per_machine.push((m.key.clone(), 1));
+                0
+            }
+        };
+        clocks.push(by_product_clock(a, m, window_cycle_ticks, index)?);
+    }
+    Ok(clocks)
+}
+
+/// largestDivisorAtMost: the largest divisor of the window cycle at most `limit`, at least `minimum`
+fn largest_divisor_at_most(window_cycle_ticks: f64, limit: f64, minimum: f64) -> Option<f64> {
+    let mut divisor = limit.floor().min(window_cycle_ticks);
+    while divisor >= minimum.max(1.0) {
+        if window_cycle_ticks % divisor == 0.0 {
+            return Some(divisor);
+        }
+        divisor -= 1.0;
+    }
+    None
+}
+
+/// byProductClockFor with clockEvery on the window cycle's clock
+fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, index: usize) -> Res<InserterClock> {
+    let by_products: Vec<&PlanOutput> = m.outputs[1..].iter().filter(|o| a.carries(&o.item)).collect();
+    if by_products.is_empty() {
+        return Err(format!("{} does not take a by-product of {}", a.key, m.key));
+    }
+    let total = a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks;
+    let swing_ticks = total + 1.0;
+    // CraftingRate.fromCraftingSpeed: crafts a tick as a decimal
+    let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
+    let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?.to_decimal();
+    // per by-product (ticks to make a hand, ticks to fill its stack less a hand)
+    let mut limits = Vec::new();
+    for o in by_products {
+        let hand = a.hand_for(&o.item);
+        let rate = per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick)?)?.to_decimal();
+        // OutputBlock.forByProduct: its stack
+        let room = (o.stack - hand).max(1.0);
+        limits.push(((hand / rate).floor(), (room / rate).floor()));
+    }
+    // the first of the soonest, as a strict `<` scan keeps it
+    let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });
+    let stack_ticks = soonest(|l| l.1);
+    let stack_fits = largest_divisor_at_most(window_cycle_ticks, stack_ticks, swing_ticks).is_some();
+    let interval = if stack_fits { stack_ticks } else { soonest(|l| l.0) };
+    // pickupTicks: from a machine, the pickup of the animation
+    let pickup = a.pickup_ticks;
+    let modulus = largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks).ok_or(format!(
+        "Inserter {} cannot keep up: a hand the machine makes lasts {interval} ticks and a swing takes {swing_ticks}",
+        a.key
+    ))?;
+    let window_ticks = (pickup + 4.0).min(modulus);
+    let stagger = index as f64 * (window_ticks + 1.0);
+    let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
+    Ok(InserterClock { inserter: a.key.clone(), kind: "by-product", modulus, own_clock: false, start, end: start + window_ticks - 1.0 })
+}
+
+/// `plannedCraftingShares` (plan/unclocked-run.ts 2882-2907): by machine, in the registry's order, what the planned
+/// inserters take of its main product a cycle over what it makes a cycle when it never stops, at most 1; a machine nothing
+/// planned takes from (or taken 0, or making nothing) is left out. The takes are summed in the transfers' order.
+pub fn crafting_shares(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, f64)>> {
+    let mut taken: Vec<(String, f64)> = Vec::new();
+    for t in &plan.transfers {
+        let Some(a) = b.inserters.iter().find(|a| a.key == t.entity) else { continue };
+        let Some(source) = b.machine(&a.source) else { continue };
+        let item = source.main();
+        let hands = t.items.iter().find(|(i, _)| i == item).map_or(0.0, |(_, f)| f.to_decimal());
+        let add = hands * a.hand_for(item);
+        match taken.iter_mut().find(|(k, _)| *k == source.key) {
+            Some((_, sum)) => *sum += add,
+            None => taken.push((source.key.clone(), 0.0 + add)),
+        }
+    }
+    let cycle_ticks = plan.total_duration_ticks.to_decimal();
+    let mut shares = Vec::new();
+    for m in &b.machines {
+        let Some(&(_, taken)) = taken.iter().find(|(k, _)| *k == m.key) else { continue };
+        let made_per_cycle = main_amount_per_tick(m)? * cycle_ticks;
+        if taken > 0.0 && made_per_cycle > 0.0 {
+            shares.push((m.key.clone(), js_min(1.0, taken / made_per_cycle)));
+        }
+    }
+    Ok(shares)
+}
+
+/// `machine.output.production_rate.amount_per_tick.toDecimal()` (machine.ts `mainProductOf` on `machineCraftingRate`,
+/// crafting-rate.ts, production-rate.ts): with no amount ignored by productivity, the crafting rate's items a second as a
+/// double, made a Fraction again, times the productivity, over 60; else the amount a craft times the crafts a tick (a double)
+fn main_amount_per_tick(m: &PlanMachine) -> Res<f64> {
+    let o = &m.outputs[0];
+    let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
+    let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?;
+    if o.ignored == 0.0 {
+        let amount_per_second = parse(o.expected)?.mul(&crafts_per_tick)?.mul(&parse(60.0)?)?.to_decimal();
+        let bonus = parse(1.0)?.add(&parse(m.productivity)?.div(&parse(100.0)?)?)?;
+        Ok(parse(amount_per_second)?.mul(&bonus)?.div(&parse(60.0)?)?.to_decimal())
+    } else {
+        Ok(per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick.to_decimal())?)?.to_decimal())
+    }
+}
+
+/// Belt.dropDuration (belt.ts durationToDropItemAmount): ticks to drop `amount` onto a lane of `belt_stack` at a belt
+/// speed (15, 30, 45 or 60): a burst of 3 drops (2 where a drop takes 4 ticks or more), then a drop every 120 / speed ticks
+pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
+    // ticksPerTile (480 / speed) over the 4 places of a tile
+    let interval = Fraction::of(480.0, speed)?.div(&parse(4.0)?)?;
+    let burst = if interval.to_decimal() < 4.0 { 3.0 } else { 2.0 };
+    let first_regular_n = parse(burst)?.div(&interval)?.to_decimal().ceil();
+    let first_regular_tick = parse(first_regular_n)?.mul(&interval)?.to_decimal().floor();
+    let dropped_at = |tick: f64| -> Res<f64> {
+        if tick < burst {
+            return Ok(belt_stack);
+        }
+        if tick < first_regular_tick {
+            return Ok(0.0);
+        }
+        let approx = parse(tick)?.div(&interval)?.to_decimal();
+        let mut n = approx.floor();
+        while n <= approx.ceil() + 1.0 {
+            if n >= first_regular_n && parse(n)?.mul(&interval)?.to_decimal().floor() == tick {
+                return Ok(belt_stack);
+            }
+            n += 1.0;
+        }
+        Ok(0.0)
+    };
+    let (mut left, mut ticks) = (amount, 0.0);
+    while left > 0.0 {
+        left -= dropped_at(ticks)?;
+        ticks += 1.0;
+    }
+    Ok(ticks)
+}

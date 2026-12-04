@@ -17,8 +17,10 @@ import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
+import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
+import { openCoreJob, type CoreJob } from './coreSession';
+import { taskCountsOf, type CoreTaskCounts } from './coreTally';
 
 type ClockGenerator = typeof import('clock-generator/browser');
 
@@ -33,6 +35,13 @@ let hiddenRecipes: string[] = [];
 let missingSections: string[] = [];
 /** The loaded game data, which the blueprint import and research read as an argument */
 let gameData: FactorioData;
+/**
+ * The Rust core and the text of the game data it opens its job on: given only to the generation pool's workers, and only
+ * where `?core=on` (coreTally.ts). Without it, nothing below about the core runs.
+ */
+let core: { assets: CoreAssets; factorioData: string } | undefined;
+/** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
+let coreJob: { runId: number; job: CoreJob } | undefined;
 
 const LOG_FLUSH_INTERVAL_MS = 100;
 
@@ -45,10 +54,11 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
-async function handleInitialize(factorioData: string): Promise<void> {
+async function handleInitialize(factorioData: string, coreAssets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
         clockGenerator = await import('clock-generator/browser');
+        if (coreAssets !== undefined) core = { assets: coreAssets, factorioData };
 
         const parsed = JSON.parse(factorioData);
         clockGenerator.FactorioDataService.initialize(parsed);
@@ -567,8 +577,94 @@ function handleQuery(requestId: number, query: EngineQuery): void {
     }
 }
 
+const now = () => performance.now();
+
+/**
+ * What the core is asked where `?core=on`: the set the Node core mode was proven with on the full blast (identical clocks),
+ * its environment variables in brackets (scripts/blast/blast.core.ts). Set for a plan or task only, and put back after it.
+ * - `exact`: runs under a rate-pair setpoint or `exact_window_cycle` (CORE_ADAPTER_EXACT=1)
+ * - `merged`: a belt strategy and a lane's numeric consumption, a lane's sharing, an output belt on a run of one copy
+ *   (CORE_ADAPTER_EXPORT=1, CORE_ADAPTER_SHARING=1, CORE_ADAPTER_OUTPUT_BELT=1)
+ * - `stock_form`: the stock asked in its periodic form (CORE_ADAPTER_STOCK, default periods)
+ * - `backend`: members its callers do not read left out (CORE_ADAPTER_UNREAD, default on); a config the core refuses at its
+ *   belts left to TypeScript before the request (CORE_ADAPTER_AHEAD, default on); the hooks above the run seam for the run of
+ *   one copy alone (CORE_ADAPTER_ALONE=1) and for the rate judge's ladder run of the copies (CORE_ADAPTER_LADDER=1)
+ * A hook turned off here sends its runs to TypeScript, by name, in the console line's reasons.
+ */
+const CORE_HOOKS = {
+    exact: true,
+    merged: { exports: true, sharing: true, output_belt: true },
+    stock_form: 'periods',
+    backend: { unread: true, refuseAhead: true, alone: true, ladder: true },
+} as const;
+
+/** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
+function dropCoreJob(): void {
+    const open = coreJob;
+    coreJob = undefined;
+    try {
+        open?.job.close();
+    } catch {
+        // the instance is dropped all the same
+    }
+}
+
+/**
+ * Runs a plan or a task with the core where this worker was given it: its job is opened at the generation's first plan or
+ * task here (a job of an earlier generation is dropped first), the run backend is installed in core mode for this work
+ * only (a check on this worker stays on TypeScript) and its counts go to the main thread before the result. Where the job
+ * cannot be opened, the work runs on TypeScript and the counts say why. Any run the core refuses, or whose call throws,
+ * TypeScript makes (run-backend.ts).
+ */
+function withCore(runId: number, work: () => WorkerResponse): WorkerResponse {
+    if (core === undefined) return work();
+    const started = now();
+    let open_ms = 0;
+    let error: string | undefined;
+    if (coreJob?.runId !== runId) {
+        dropCoreJob();
+        try {
+            coreJob = { runId, job: openCoreJob(core.assets.module, core.factorioData, core.assets.radius) };
+        } catch (opening) {
+            error = `the core's job did not open: ${opening instanceof Error ? opening.message : String(opening)}`;
+        }
+        open_ms = now() - started;
+    }
+    const job = coreJob?.runId === runId ? coreJob.job : undefined;
+    if (job === undefined) {
+        try {
+            return work();
+        } finally {
+            const counts: CoreTaskCounts = { ...taskCountsOf(undefined, { task_ms: now() - started, open_ms, memory_bytes: 0 }), session: false, ...(error !== undefined && { error }) };
+            postResponse({ type: 'core-counts', runId, counts });
+        }
+    }
+    const was = {
+        exact: clockGenerator.setExactRuns(CORE_HOOKS.exact),
+        merged: clockGenerator.setMergedParts(CORE_HOOKS.merged),
+        stock: clockGenerator.setStockForm(CORE_HOOKS.stock_form),
+    };
+    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {}, ...CORE_HOOKS.backend });
+    try {
+        return work();
+    } finally {
+        const counts = clockGenerator.runBackendCounts();
+        clockGenerator.installRunBackend(undefined);
+        clockGenerator.setExactRuns(was.exact);
+        clockGenerator.setMergedParts(was.merged);
+        clockGenerator.setStockForm(was.stock);
+        let memory_bytes = 0;
+        try {
+            memory_bytes = job.stats().memoryBytes;
+        } catch {
+            // the counts go without it
+        }
+        postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }) });
+    }
+}
+
 function handlePlan(runId: number, asked: Config, debugSteps: DebugSteps, streamLogs: boolean): void {
-    runStreaming(runId, debugSteps, streamLogs, (options) => {
+    runStreaming(runId, debugSteps, streamLogs, (options) => withCore(runId, () => {
         const given = engineBuildOf(asked);
         requireValidConfig(given);
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -581,7 +677,7 @@ function handlePlan(runId: number, asked: Config, debugSteps: DebugSteps, stream
             assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
         }));
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade };
-    });
+    }));
 }
 
 function handleTask(
@@ -595,7 +691,7 @@ function handleTask(
     coordinatedSources?: import('clock-generator/browser').CoordinatedSourcesInput,
     regionLayer?: import('clock-generator/browser').RegionLayerInput,
 ): void {
-    runStreaming(runId, debugSteps, streamLogs, (options) => {
+    runStreaming(runId, debugSteps, streamLogs, (options) => withCore(runId, () => {
         const given = engineBuildOf(asked);
         requireValidConfig(given);
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -609,11 +705,11 @@ function handleTask(
                 ? clockGenerator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, on_not_made: onNotMade }, assessedSignatures, context.regions)
                 : clockGenerator.runClockAlternativeTask(config, context, taskId, { ...options, on_not_made: onNotMade }, assessedSignatures);
         return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade };
-    });
+    }));
 }
 
 /** The answer to a request that could not run because the worker never loaded the data */
-function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' }>, message: string): WorkerResponse {
+function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | { type: 'core-end' }>, message: string): WorkerResponse {
     switch (request.type) {
         case 'validate':
             return { type: 'validation-failed', requestId: request.requestId, message };
@@ -628,7 +724,11 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' }>, 
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const request = event.data;
     if (request.type === 'initialize') {
-        await handleInitialize(request.factorioData);
+        await handleInitialize(request.factorioData, request.core);
+        return;
+    }
+    if (request.type === 'core-end') {
+        dropCoreJob();
         return;
     }
     try {

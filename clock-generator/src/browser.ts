@@ -413,3 +413,12 @@ export { outputTransferGenerationIssues, assertOutputTransferGenerationSupported
 export type { OutputTransferGenerationIssue } from "./config/output-transfer-generation";
 
 export type { SetpointRate } from "./config/setpoint-rate";
+
+// ============================================================================
+// The run backend: the Rust core behind the run seam, installed by the site's generation workers where it is switched on
+// ============================================================================
+
+export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend";
+export type { CoreCall, RunBackend, ShadowCounts } from "./crafting/plan/run-backend";
+export { setExactRuns, setMergedParts, setStockForm } from "./crafting/plan/core-result";
+export type { MergedParts, StockForm } from "./crafting/plan/core-result";

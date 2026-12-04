@@ -1,0 +1,24 @@
+[package]
+name = "engine-wasm-session"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The core's session as WebAssembly (wasm32-unknown-unknown, raw exports, no wasm-bindgen): the Node add-on's interface
+# (crates/node) as texts in and texts out, for a JavaScript loader of a few lines (the site's coreSession.ts) in Node or a
+# browser's worker. One run a call (the add-on's `runJob`); no batch call (no threads in a plain wasm build).
+#
+# A module with no path of the building machine in it and no custom section: build.rs strips it (no name, producers or
+# target_features section), and the one machine prefix left in a panic location, the cargo home (the registry crates'
+# sources), is remapped to `cargo` from the environment (the workspace's own files are named relative, the prebuilt std as
+# /rustc/<commit>/...). Built by scripts/build.mjs of this workspace, which runs:
+#   cargo build --release --locked --target wasm32-unknown-unknown -p engine-wasm-session \
+#     --config "target.wasm32-unknown-unknown.rustflags=['--remap-path-prefix=<the cargo home>=cargo']"
+# (with `--sysroot <folder>` added where CLOCK_GENERATOR_CORE_SYSROOT names one: see the workspace's README.md)
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+engine = { path = "../core" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
