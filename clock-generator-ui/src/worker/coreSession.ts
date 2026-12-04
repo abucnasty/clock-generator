@@ -1,0 +1,198 @@
+/**
+ * The Rust core's session as WebAssembly: the loader of core/engine_wasm_session.wasm, the core's job session built for
+ * WebAssembly in release and stripped (no path of the building machine in it; the Rust source is not in this repository).
+ * The module imports nothing and runs without Node. core/pickup-radius.json is the pickup radius table it opens a job with.
+ *
+ * Text goes in as UTF-8 written into a buffer the module hands out (`input_alloc`), and comes out as the bytes at
+ * `out_ptr()`, decoded, then freed (`out_free`). Views of the memory are taken after every call (a call that grows the
+ * memory detaches the old buffer). Addresses and lengths come back as i32: `>>> 0` reads them unsigned.
+ *
+ * A panic of the core traps the module (the build aborts on a panic). The trap is caught here: the panic hook's refusal is
+ * returned, `{"ok":false,"refused":"panic: <text>","panic":true}`, a new instance is made, and each open job is opened
+ * again in it under its own handle when next used. A trap that is not a panic (memory exhausted) is a refusal "trap: ...".
+ * The module's memory never shrinks: it goes back to the browser only when nothing holds the session any more.
+ */
+
+/** What the module exports (it imports nothing) */
+interface CoreExports {
+    memory: WebAssembly.Memory;
+    input_alloc(len: number): number;
+    out_ptr(): number;
+    out_free(): void;
+    take_panic(): number;
+    open_job(dataLen: number, handle: number): number;
+    run_job(handle: number): number;
+    close_job(handle: number): number;
+    job_sizes(handle: number): number;
+    panic_for_test(): void;
+}
+
+/** The module's memory now, the largest it was, and the counts of instances, traps, calls and answer bytes */
+export interface CoreStats {
+    memoryBytes: number;
+    instances: number;
+    traps: number;
+    panics: number;
+    reopened: number;
+    peakMemory: number;
+    calls: number;
+    largestAnswer: number;
+    answerBytes: number;
+    /** ms inside `run_job` alone */
+    exportMs: number;
+    /** ms of the whole runJob: encoding and writing the request, reading the answer */
+    runMs: number;
+}
+
+/** The Node add-on's exports (scripts/blast/blast.core.ts CoreBinding), with the texts in place of the paths */
+interface CoreSession {
+    openJobText(dataText: string, radiusText: string): string;
+    runJob(handle: number, request: string): string;
+    closeJob(handle: number): boolean;
+    jobSizes(handle: number): string;
+    panicCaughtForTest(): string;
+    wasmStats(): CoreStats;
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export function coreOf(module: WebAssembly.Module): CoreSession {
+    let x!: CoreExports;
+    let generation = 0;
+    const jobs = new Map<number, { bytes: Uint8Array; dataLen: number; generation: number }>();
+    const stats = { instances: 0, traps: 0, panics: 0, reopened: 0, peakMemory: 0, calls: 0, largestAnswer: 0, answerBytes: 0, exportMs: 0, runMs: 0 };
+    const clock = typeof performance === 'undefined' ? Date.now : () => performance.now();
+
+    function fresh() {
+        x = new WebAssembly.Instance(module, {}).exports as unknown as CoreExports;
+        generation++;
+        stats.instances++;
+    }
+    fresh();
+
+    function put(bytes: Uint8Array) {
+        const at = x.input_alloc(bytes.length) >>> 0;
+        new Uint8Array(x.memory.buffer, at, bytes.length).set(bytes);
+    }
+
+    function take(len: number): string {
+        len >>>= 0;
+        const at = x.out_ptr() >>> 0;
+        const text = decoder.decode(new Uint8Array(x.memory.buffer, at, len));
+        x.out_free();
+        const bytes = x.memory.buffer.byteLength;
+        if (bytes > stats.peakMemory) stats.peakMemory = bytes;
+        stats.calls++;
+        stats.answerBytes += len;
+        if (len > stats.largestAnswer) stats.largestAnswer = len;
+        return text;
+    }
+
+    /** After a trap: the panic hook's refusal (or a trap's), and a new instance */
+    function trapped(error: Error): string {
+        stats.traps++;
+        let text: string | undefined;
+        try {
+            const n = x.take_panic() >>> 0;
+            if (n > 0) text = take(n);
+        } catch {
+            text = undefined;
+        }
+        if (text !== undefined) stats.panics++;
+        fresh();
+        return text ?? JSON.stringify({ ok: false, refused: `trap: ${error.message}`, panic: true });
+    }
+
+    /** A call into the module that may trap: its answer text, or the trap's refusal */
+    function guarded(call: () => number): string {
+        let n: number;
+        try {
+            n = call();
+        } catch (error) {
+            if (error instanceof WebAssembly.RuntimeError) return trapped(error);
+            throw error;
+        }
+        return take(n);
+    }
+
+    function openIn(bytes: Uint8Array, dataLen: number, handle: number): string {
+        put(bytes);
+        return guarded(() => x.open_job(dataLen, handle));
+    }
+
+    /** The job's session in this instance (opened again after a trap) */
+    function ready(handle: number) {
+        const job = jobs.get(handle);
+        if (job === undefined || job.generation === generation) return;
+        const answer = JSON.parse(openIn(job.bytes, job.dataLen, handle));
+        if (answer.ok !== true) throw new Error(`the core refused to open job ${handle} again: ${answer.refused}`);
+        job.generation = generation;
+        stats.reopened++;
+    }
+
+    return {
+        openJobText(dataText, radiusText) {
+            const data = encoder.encode(dataText);
+            const radius = encoder.encode(radiusText);
+            const bytes = new Uint8Array(data.length + radius.length);
+            bytes.set(data, 0);
+            bytes.set(radius, data.length);
+            const text = openIn(bytes, data.length, 0);
+            const answer = JSON.parse(text);
+            if (answer.ok === true) jobs.set(answer.handle, { bytes, dataLen: data.length, generation });
+            return text;
+        },
+        runJob(handle, request) {
+            ready(handle);
+            const t0 = clock();
+            put(encoder.encode(request));
+            const t1 = clock();
+            const text = guarded(() => {
+                const n = x.run_job(handle);
+                stats.exportMs += clock() - t1;
+                return n;
+            });
+            stats.runMs += clock() - t0;
+            return text;
+        },
+        closeJob(handle) {
+            const job = jobs.get(handle);
+            jobs.delete(handle);
+            if (job !== undefined && job.generation !== generation) return true;
+            return x.close_job(handle) === 1;
+        },
+        jobSizes(handle) {
+            ready(handle);
+            return guarded(() => x.job_sizes(handle));
+        },
+        panicCaughtForTest() {
+            return guarded(() => { x.panic_for_test(); return 0; });
+        },
+        wasmStats() {
+            const bytes = x.memory.buffer.byteLength;
+            if (bytes > stats.peakMemory) stats.peakMemory = bytes;
+            return { memoryBytes: bytes, ...stats };
+        },
+    };
+}
+
+/** A job of the core, opened on the game data and the pickup radius table: the call the run backend makes, and its close */
+export interface CoreJob {
+    run(request: string): string;
+    close(): void;
+    stats(): CoreStats;
+}
+
+/** Opens a job in a new instance of the module; throws where the core refuses the data */
+export function openCoreJob(module: WebAssembly.Module, dataText: string, radiusText: string): CoreJob {
+    const session = coreOf(module);
+    const opened = JSON.parse(session.openJobText(dataText, radiusText));
+    if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
+    const handle = opened.handle as number;
+    return {
+        run: request => session.runJob(handle, request),
+        close: () => { session.closeJob(handle); },
+        stats: () => session.wasmStats(),
+    };
+}

@@ -1,5 +1,6 @@
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
+import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
 import type { ConfigFormatProblem, SetpointOutput } from 'clock-generator/light';
 import type {
@@ -275,7 +276,8 @@ export type WorkerRequest =
     | ValidateRequest
     | PlanRequest
     | TaskRequest
-    | QueryRequest;
+    | QueryRequest
+    | CoreEndRequest;
 
 /** Checks a config and plans its transfers without generating a clock; answered by 'validated' or 'validation-failed' */
 export interface ValidateRequest {
@@ -288,6 +290,19 @@ export interface InitializeRequest {
     type: 'initialize';
     /** The text of data-filtered.json; the main thread fetches it once for every worker */
     factorioData: string;
+    /** The Rust core, given only to the generation pool's workers and only where `?core=on` (coreTally.ts) */
+    core?: CoreAssets;
+}
+
+/** The Rust core as the main thread compiled it once, and the pickup radius table its job is opened with */
+export interface CoreAssets {
+    module: WebAssembly.Module;
+    radius: string;
+}
+
+/** The generation ended: a worker drops its core session, so that the module's memory goes back to the browser */
+export interface CoreEndRequest {
+    type: 'core-end';
 }
 
 export interface PlanRequest {
@@ -329,7 +344,15 @@ export type WorkerResponse =
     | TaskCompletedResponse
     | AnswerResponse
     | QueryFailedResponse
-    | ErrorResponse;
+    | ErrorResponse
+    | CoreCountsResponse;
+
+/** What the Rust core did in a plan or task, posted just before its result by a worker that was given the core */
+export interface CoreCountsResponse {
+    type: 'core-counts';
+    runId: number;
+    counts: CoreTaskCounts;
+}
 
 export interface InitializedResponse {
     type: 'initialized';

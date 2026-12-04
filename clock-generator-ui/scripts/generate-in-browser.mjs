@@ -3,10 +3,12 @@
 // clock comes. The unit tests run under Node, where the engine finds globals a browser does not have: #258 read
 // process.env in the engine, and every Generate on the dev server failed with "process is not defined" while every
 // check passed. The production build replaces `process.env` with `{}`, so only the dev server shows that one; the
-// production build is what is deployed.
+// production build is what is deployed. It also generates the utility, chemical and electromagnetic science examples with
+// the Rust core's switch absent, off and on (`?core=`, src/worker/coreTally.ts) and holds them to the same results.
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
 // `npx playwright install --only-shell chromium`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
@@ -441,6 +443,138 @@ async function repairOutputFocusAt(browser, url) {
     return errors;
 }
 
+/**
+ * The examples the core answers runs of (the logistic one it refuses whole): utility science, chemical science (its rate a
+ * pair, so its runs ask for an exact window cycle) and electromagnetic science (the lane check's run of one copy alone, ladder
+ * runs read to their end); and the prefix of the core's console lines (coreTally.ts)
+ */
+const CORE_EXAMPLES = [/^Utility science pack/, /^Chemical science pack/, /^Electromagnetic science pack/];
+const CORE_LOG_PREFIX = 'clock-generator core:';
+
+/**
+ * Generates `example` with `search` in the address and gives what the page's workers posted of it (the plan, the
+ * primary clock and each task's run, in order, as text), the result card's text, the core's console lines and the addresses
+ * the page asked for. With `oneWorker`, the pool has one worker, so that the runs come in one order and can be compared
+ * message for message; else the page's own pool.
+ */
+async function generateWithCore(browser, url, search, oneWorker, example) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(TIMEOUT_MS * 3);
+    const errors = [];
+    const lines = [];
+    const requests = [];
+    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    page.on('console', (message) => {
+        const text = message.text();
+        if (text.startsWith(CORE_LOG_PREFIX)) lines.push(JSON.parse(text.slice(CORE_LOG_PREFIX.length)));
+        else if (message.type() === 'error') errors.push(`${message.worker() ? 'worker' : 'page'} console: ${text}`);
+    });
+    page.on('request', (request) => requests.push(request.url()));
+    await page.addInitScript((one) => {
+        if (one) Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 });
+        // what the workers post of a generation, as text that keeps Maps and Sets apart from plain objects
+        const keep = (key, value) => value instanceof Map ? { '~map': [...value] } : value instanceof Set ? { '~set': [...value] } : value === undefined ? '~undefined' : value;
+        window.__generated = [];
+        // plans and tasks sent, and their results received: the generation is over when they are equal and stay so
+        window.__inFlight = { sent: 0, received: 0 };
+        const PageWorker = window.Worker;
+        window.Worker = class extends PageWorker {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
+                this.addEventListener('message', (event) => {
+                    const type = event.data?.type;
+                    if (['planned', 'primary-completed', 'task-completed'].includes(type)) window.__generated.push(JSON.stringify(event.data, keep));
+                    if (type === 'primary-completed' || type === 'task-completed' || (type === 'error' && event.data.runId !== undefined)) window.__inFlight.received++;
+                });
+            }
+            postMessage(message, ...rest) {
+                if (message?.type === 'plan' || message?.type === 'task') window.__inFlight.sent++;
+                return super.postMessage(message, ...rest);
+            }
+        };
+    }, oneWorker);
+    try {
+        await page.goto(`${url}${search}`);
+        await page.getByRole('button', { name: 'Try an example' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: example }).click();
+        const started = Date.now();
+        await page.getByRole('button', { name: 'Generate', exact: true }).click();
+        await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
+        // every plan and task sent has its result, and no other is sent for half a second
+        let settled = 0;
+        const deadline = Date.now() + TIMEOUT_MS * 3;
+        while (settled < 5) {
+            if (Date.now() > deadline) throw new Error('the generation did not end');
+            const { sent, received } = await page.evaluate(() => window.__inFlight);
+            settled = sent > 0 && sent === received ? settled + 1 : 0;
+            await page.waitForTimeout(100);
+        }
+        const seconds = (Date.now() - started) / 1000;
+        // with a switch, the generation's console line comes with its last result
+        if (search !== '' && !lines.some((line) => line.outcome !== undefined)) await page.waitForTimeout(1000);
+        const generated = await page.evaluate(() => window.__generated);
+        const card = await page.locator('[data-result-card]').innerText();
+        return { errors, lines, requests, generated, card, seconds };
+    } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+        return { errors, lines, requests, generated: [], card: '', seconds: 0 };
+    } finally {
+        await page.close();
+    }
+}
+
+/**
+ * The Rust core behind its switch (coreTally.ts), on each of `CORE_EXAMPLES`: with no `core` in the address the page asks
+ * for neither the module nor the radius table; `?core=off` and `?core=on` generate the same plan, clocks and results as no
+ * switch, message for message on one worker; with `?core=on` the core answered runs, with no panic and no member read that
+ * it was not asked for, and so it does on the page's own pool, with the same result card as `?core=off` there. Across the
+ * examples, the core answered ladder runs (the hook above the run seam).
+ */
+async function coreSwitchAt(browser, url) {
+    const problems = [];
+    let ladder = 0;
+    for (const example of CORE_EXAMPLES) {
+        const label = example.source.replace(/^\^/, '');
+        const runs = {};
+        for (const [name, search, one] of [['no switch', '', true], ['core=off', '?core=off', true], ['core=on', '?core=on', true],
+            ['core=off, own pool', '?core=off', false], ['core=on, own pool', '?core=on', false]]) {
+            const run = await generateWithCore(browser, url, search, one, example);
+            runs[name] = run;
+            problems.push(...run.errors.map((error) => `${label}, ${name}: ${error}`));
+            const summary = run.lines.find((line) => line.outcome !== undefined);
+            console.log(`  ${label}, ${name}: ${run.seconds.toFixed(1)} s in the test, load ${loadavg()[0].toFixed(2)}, ${run.generated.length} results${summary ? `, console: ${JSON.stringify(summary)}` : ''}`);
+        }
+        const asked = (run) => run.requests.filter((it) => /\.wasm(\?|$)|pickup-radius/.test(it));
+        if (asked(runs['no switch']).length > 0) problems.push(`${label}: with no switch the page asked for ${asked(runs['no switch']).join(', ')}`);
+        if (asked(runs['core=off']).length > 0) problems.push(`${label}: with core=off the page asked for ${asked(runs['core=off']).join(', ')}`);
+        if (asked(runs['core=on']).length === 0) problems.push(`${label}: with core=on the page did not ask for the module`);
+        if (runs['no switch'].lines.length > 0) problems.push(`${label}: with no switch the console has the core's lines: ${JSON.stringify(runs['no switch'].lines)}`);
+        const base = runs['no switch'].generated;
+        if (base.length === 0) problems.push(`${label}: with no switch the workers posted no result`);
+        for (const name of ['core=off', 'core=on']) {
+            const other = runs[name].generated;
+            const at = base.findIndex((text, index) => text !== other[index]);
+            if (other.length !== base.length || at >= 0) {
+                const index = at >= 0 ? at : Math.min(base.length, other.length);
+                problems.push(`${label}, ${name}: result ${index} of ${base.length} (${other.length} with it) differs from no switch's: ${(base[index] ?? '<none>').slice(0, 300)} | ${(other[index] ?? '<none>').slice(0, 300)}`);
+            }
+        }
+        for (const name of ['core=off, own pool', 'core=on, own pool']) {
+            if (runs[name].card !== runs['no switch'].card) problems.push(`${label}, ${name}: the page's own pool shows another result card than no switch`);
+        }
+        for (const name of ['core=on', 'core=on, own pool']) {
+            const summary = runs[name].lines.find((line) => line.outcome !== undefined);
+            if (summary === undefined) problems.push(`${label}, ${name}: no console line of the generation`);
+            else if (!(summary.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined || summary.live_reads !== undefined) {
+                problems.push(`${label}, ${name}: the core did not answer cleanly: ${JSON.stringify(summary)}`);
+            } else if (name === 'core=on') ladder += summary.answered_by?.ladder ?? 0;
+        }
+    }
+    if (!(ladder > 0)) problems.push('the core answered no ladder run on any example');
+    return problems;
+}
+
 const servers = {
     'the dev server': () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
     'the production build': () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
@@ -489,6 +623,13 @@ try {
                 failed = true;
             } else {
                 console.log(`The number fields of Advanced line up at 1440 and 390 px in a browser on ${name}`);
+            }
+            const coreErrors = await coreSwitchAt(browser, server.resolvedUrls.local[0]);
+            if (coreErrors.length > 0) {
+                console.error(`The Rust core's switch failed in a browser on ${name}:\n${coreErrors.map((error) => `  ${error}`).join('\n')}`);
+                failed = true;
+            } else {
+                console.log(`Generated the utility, chemical and electromagnetic science examples with the Rust core off and on, the same results, in a browser on ${name}`);
             }
             const repairErrors = await repairOutputFocusAt(browser, server.resolvedUrls.local[0]);
             if (repairErrors.length > 0) {

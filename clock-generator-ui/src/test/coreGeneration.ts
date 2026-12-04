@@ -1,0 +1,123 @@
+import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import { expect, vi } from 'vitest';
+import type { Config, DebugSteps } from 'clock-generator/browser';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
+import { orderAlternativeTasks } from '../worker/alternativeQueue';
+import type { CoreTaskCounts } from '../worker/coreTally';
+import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+
+const noDebug: DebugSteps = { prepare: false, warm_up: false, simulate: false };
+const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
+
+/**
+ * Every request text the worker's core is given, to `onRequest`: the module's instances are made through a stand-in of
+ * `WebAssembly.Instance` that reads each request out of the module's memory as `run_job` is called (the text the loader
+ * wrote at the address `input_alloc` gave). Undone by `vi.unstubAllGlobals()`.
+ */
+function watchRequests(onRequest: (request: string) => void): void {
+    const Real = WebAssembly.Instance;
+    const decoder = new TextDecoder();
+    const watched = Object.create(WebAssembly) as typeof WebAssembly;
+    watched.Instance = class {
+        exports: WebAssembly.Exports;
+        constructor(module: WebAssembly.Module, imports?: WebAssembly.Imports) {
+            const real = new Real(module, imports).exports as Record<string, unknown> & { memory: WebAssembly.Memory };
+            const input_alloc = real.input_alloc as (len: number) => number;
+            const run_job = real.run_job as (handle: number) => number;
+            let input = { at: 0, len: 0 };
+            this.exports = { ...real,
+                input_alloc: (len: number) => {
+                    const at = input_alloc(len);
+                    input = { at: at >>> 0, len };
+                    return at;
+                },
+                run_job: (handle: number) => {
+                    onRequest(decoder.decode(new Uint8Array(real.memory.buffer, input.at, input.len)));
+                    return run_job(handle);
+                } };
+        }
+    } as unknown as typeof WebAssembly.Instance;
+    vi.stubGlobal('WebAssembly', watched);
+}
+
+/**
+ * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
+ * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
+ * clock and the region step. Every message to and from the worker is copied as a message between threads is. Gives the
+ * results the worker posted (the plan's and each task's, in order) and the core's counts of each plan and task. With
+ * `onRequest`, every request the core is given goes to it.
+ */
+export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void) {
+    vi.resetModules();
+    const posted: WorkerResponse[] = [];
+    const port = { postMessage: (response: WorkerResponse) => posted.push(structuredClone(response)), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
+    vi.stubGlobal('self', port);
+    if (onRequest !== undefined) watchRequests(onRequest);
+    await import('../worker/simulation.worker');
+    const send = async (data: WorkerRequest) => {
+        const from = posted.length;
+        // the module goes by reference, as a postMessage of a WebAssembly.Module shares it
+        await port.onmessage!({ data: data.type === 'initialize' ? { ...structuredClone({ ...data, core: undefined }), ...(data.core && { core: data.core }) } : structuredClone(data) });
+        return posted.slice(from);
+    };
+    expect(await send({ type: 'initialize', factorioData, ...(given && { core: given }) })).toEqual([{ type: 'initialized' }]);
+    const results: unknown[][] = [];
+    const counts: CoreTaskCounts[][] = [];
+    for (let runId = 1; runId <= generations; runId++) {
+        // the results without their generation's number, so that two generations can be compared
+        const made: unknown[] = [];
+        const counted: CoreTaskCounts[] = [];
+        const take = (responses: WorkerResponse[]) => {
+            for (const response of responses) {
+                if (response.type === 'core-counts') counted.push(response.counts);
+                else if (response.type === 'error') throw new Error(response.message);
+                else if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'planned') {
+                    const result: Record<string, unknown> = { ...response };
+                    delete result.runId;
+                    made.push(result);
+                }
+            }
+        };
+        const planning = await send({ type: 'plan', runId, config, debugSteps: noDebug, streamLogs: false });
+        take(planning);
+        const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
+        const primary = planning.find(it => it.type === 'primary-completed');
+        const tasks = planned.tasks;
+        const runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
+        const run = async (task: typeof tasks[number]) => {
+            const index = 1 + tasks.findIndex(it => it.id === task.id);
+            const assessed = [...new Set([planned.primarySignature, ...runs.slice(0, index)
+                .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
+            const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
+            const so_far = ranked.alternatives[ranked.selected_index];
+            const answer = await send({ type: 'task', runId, config, debugSteps: noDebug, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
+                ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
+                    parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }), ranked.order.map(at => ranked.alternatives[at].id)) }),
+                ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
+                    window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),
+            });
+            take(answer);
+            const completed = answer.find(it => it.type === 'task-completed');
+            runs[index] = completed?.type === 'task-completed' ? completed.run : null;
+        };
+        const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
+        for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);
+        const searches = waiting.filter(task => !task.fallback);
+        const stage = searches.length > 0 ? searches : waiting;
+        const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];
+        for (const task of orderAlternativeTasks(chosen)) await run(task);
+        if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of waiting.filter(it => it.fallback)) await run(task);
+        if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) for (const task of tasks.filter(it => it.coordinated_sources)) await run(task);
+        if (planned.context.regions !== undefined && combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) {
+            for (const task of tasks.filter(it => it.region_layer)) await run(task);
+        }
+        const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
+        // and the clock the page recommends, with the order it lists them in
+        made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
+        results.push(made);
+        counts.push(counted);
+        // the generation ends: the page tells each worker, which drops its core session
+        expect(await send({ type: 'core-end' })).toEqual([]);
+    }
+    return { results, counts };
+}
