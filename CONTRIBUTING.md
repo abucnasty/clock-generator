@@ -84,6 +84,7 @@ Changelogs and pull requests say "user", never "player".
 
 ## Where files belong
 
+- `clock-generator-core/`: the simulator core in Rust, a cargo workspace. The site's build compiles its WebAssembly module, and the blast's core mode loads its Node add-on. Building the UI needs Rust: see [its README](clock-generator-core/README.md).
 - `clock-generator/resources/config-samples/`: general clock builds, one folder per target item. `ConfigPaths` is their named catalog and is used by sample sweeps.
 - `clock-generator/tests/game/mechanics/`: isolated game experiments, fixture configs/scaffolds, and probes. Their catalog is `tests/game/helpers/fixture-paths.ts`, separate from `ConfigPaths`.
 - `clock-generator/tests/game/builds/`: generated-clock throughput and recovery checks.
@@ -259,11 +260,12 @@ is never loosened because a job fails it.
 | `Unit 1/4` to `Unit 4/4` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, typecheck, build and lint in `Code checks` | every pull request that changes more than documentation |
 | `Gen 1/5` to `Gen 5/5`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | ready pull requests to `master` or `hotfix/` that change more than documentation, and releases; on a draft the shards do not run and the check fails (below) |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the 87 jobs, joined, compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
-| `UI build`, `UI samples`, `UI browser` | the UI | every pull request that changes more than documentation |
+| `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
+| `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
 | `Docs checks` | PORTAL.md and the configuration file fields topic are current, and the bold labels of the user topics are strings of the site, the sidecar or the game ([docs/README.md](docs/README.md#checks)) | every pull request |
 
-**Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 22, so the heavy suites (the generation shards and the
-record shards) do not run on a draft pull request; unit tests, the UI build, the UI samples and the browser job do. On a draft the checks
+**Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 23, so the heavy suites (the generation shards and the
+record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
 "Gen summary" and "Rec summary" run and fail with "not run on a draft: mark the pull request ready, or run
 `gh workflow run test.yml --ref <branch>`": a skipped required check counts as passing, so they never skip or pass there. Marking the pull
 request ready (`ready_for_review`) runs everything, as does a push to a ready pull request, a run by hand (`gh workflow run test.yml --ref <branch>`)
