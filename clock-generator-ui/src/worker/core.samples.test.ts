@@ -19,12 +19,14 @@ const sum = (counts: CoreTaskCounts[], of: (it: CoreTaskCounts) => number) => co
 
 /** The forms of the requests the core was given that the hooks above the run seam and the newer runs ask for */
 function formsOf(requests: string[]): Record<string, number> {
-    const forms: Record<string, number> = { go_on_at: 0, exact_window_cycle: 0, drops: 0, copies: 0 };
+    const forms: Record<string, number> = { go_on_at: 0, exact_window_cycle: 0, drops: 0, copies: 0, planning: 0 };
     for (const text of requests) {
         const request = JSON.parse(text) as { options: string; members?: Record<string, boolean>; copies?: string };
         if (request.options.includes('"go_on_at"')) forms.go_on_at++;
         if (request.options.includes('"exact_window_cycle"')) forms.exact_window_cycle++;
         if (request.members?.drops === true) forms.drops++;
+        // a planning run asks for the plan it makes
+        if (request.members?.output_cycle_plan === true) forms.planning++;
         if (request.copies !== undefined) forms.copies++;
     }
     return forms;
@@ -68,8 +70,9 @@ describe.skipIf(coreMissing !== undefined)(`the Rust core in a generation worker
         const told = JSON.stringify({ answered_by, forms: formsOf(requests), hooks: counts.map(it => it.hook_fallback) });
         expect(counts.every(it => it.session && it.error === undefined && it.panics === 0 && Object.keys(it.live_reads).length === 0), told).toBe(true);
         expect(answered_by.seam, told).toBeGreaterThan(0);
-        expect(answered_by.ladder + answered_by.copies + answered_by.alone, told).toBeGreaterThan(0);
+        expect(answered_by.ladder + answered_by.copies + answered_by.alone + answered_by.span, told).toBeGreaterThan(0);
         expect(formsOf(requests).go_on_at, told).toBeGreaterThan(0);
+        expect(formsOf(requests).planning, told).toBeGreaterThan(0);
     }, 900_000);
 
     it('a job the core cannot open leaves every run to TypeScript, and the results are the same', async () => {

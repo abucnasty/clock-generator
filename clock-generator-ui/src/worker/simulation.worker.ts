@@ -580,22 +580,22 @@ function handleQuery(requestId: number, query: EngineQuery): void {
 const now = () => performance.now();
 
 /**
- * What the core is asked where `?core=on`: the set the Node core mode was proven with on the full blast (identical clocks),
- * its environment variables in brackets (scripts/blast/blast.core.ts). Set for a plan or task only, and put back after it.
- * - `exact`: runs under a rate-pair setpoint or `exact_window_cycle` (CORE_ADAPTER_EXACT=1)
- * - `merged`: a belt strategy and a lane's numeric consumption, a lane's sharing, an output belt on a run of one copy
- *   (CORE_ADAPTER_EXPORT=1, CORE_ADAPTER_SHARING=1, CORE_ADAPTER_OUTPUT_BELT=1)
+ * What the core is asked where `?core=on`: the set the blast's core mode turns on with CORE_ADAPTER_PROVEN=1, proven on the
+ * full blast (identical clocks; scripts/blast/blast.core.ts), from the same constant (`PROVEN_CORE_PARTS`, read in
+ * `withCore`). Set for a plan or task only, and put back after it.
+ * - the proven parts: runs under a rate-pair setpoint or `exact_window_cycle`; planning runs; a belt strategy and a lane's
+ *   numeric consumption, a lane's sharing and supply tiles, an output belt on a run of one copy and on a run of the copies
+ *   with its shapes; the hooks above the run seam for the run of one copy alone, the rate judge's ladder run of the copies and
+ *   the lane verdict's span run of the copies
  * - `stock_form`: the stock asked in its periodic form (CORE_ADAPTER_STOCK, default periods)
  * - `backend`: members its callers do not read left out (CORE_ADAPTER_UNREAD, default on); a config the core refuses at its
- *   belts left to TypeScript before the request (CORE_ADAPTER_AHEAD, default on); the hooks above the run seam for the run of
- *   one copy alone (CORE_ADAPTER_ALONE=1) and for the rate judge's ladder run of the copies (CORE_ADAPTER_LADDER=1)
- * A hook turned off here sends its runs to TypeScript, by name, in the console line's reasons.
+ *   belts left to TypeScript before the request (CORE_ADAPTER_AHEAD, default on)
+ * The batch call is the blast's alone (the add-on's threads): a worker asks each run by itself. A part turned off here sends
+ * its runs to TypeScript, by name, in the console line's reasons.
  */
 const CORE_HOOKS = {
-    exact: true,
-    merged: { exports: true, sharing: true, output_belt: true },
     stock_form: 'periods',
-    backend: { unread: true, refuseAhead: true, alone: true, ladder: true },
+    backend: { unread: true, refuseAhead: true },
 } as const;
 
 /** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
@@ -639,18 +639,21 @@ function withCore(runId: number, work: () => WorkerResponse): WorkerResponse {
             postResponse({ type: 'core-counts', runId, counts });
         }
     }
+    const proven = clockGenerator.PROVEN_CORE_PARTS;
     const was = {
-        exact: clockGenerator.setExactRuns(CORE_HOOKS.exact),
-        merged: clockGenerator.setMergedParts(CORE_HOOKS.merged),
+        exact: clockGenerator.setExactRuns(proven.exact),
+        planning: clockGenerator.setPlanningRuns(proven.planning),
+        merged: clockGenerator.setMergedParts(proven.merged),
         stock: clockGenerator.setStockForm(CORE_HOOKS.stock_form),
     };
-    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {}, ...CORE_HOOKS.backend });
+    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {}, ...CORE_HOOKS.backend, ...proven.hooks });
     try {
         return work();
     } finally {
         const counts = clockGenerator.runBackendCounts();
         clockGenerator.installRunBackend(undefined);
         clockGenerator.setExactRuns(was.exact);
+        clockGenerator.setPlanningRuns(was.planning);
         clockGenerator.setMergedParts(was.merged);
         clockGenerator.setStockForm(was.stock);
         let memory_bytes = 0;

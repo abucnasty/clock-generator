@@ -26,13 +26,16 @@ export function coreSwitchOf(search: string): CoreSwitch | null {
 export interface CoreTaskCounts {
     /** Whether the core's job was open for the task; false where it could not be opened (`error` says why) */
     session: boolean;
-    /** Runs the core answered: at the run seam and at the hooks above it (the loss trials on the copies, the run of one copy alone, the ladder run) */
+    /**
+     * Runs the core answered: at the run seam and at the hooks above it (the loss trials on the copies, the run of one copy
+     * alone, the ladder run, the span run of the copies)
+     */
     answered: number;
-    /** The same, by where: `seam`, `copies`, `alone`, `ladder` */
+    /** The same, by where: `seam`, `copies`, `alone`, `ladder`, `span` */
     answered_by: Record<string, number>;
     /** Runs TypeScript made, by the seam's reason (every run TypeScript makes passes the seam once, a hook's too) */
     fallback: Record<string, number>;
-    /** Of them, the runs a hook left to TypeScript, by the hook's reason (`copies: ...`, `alone: ...`, `ladder: ...`) */
+    /** Of them, the runs a hook left to TypeScript, by the hook's reason (`copies: ...`, `alone: ...`, `ladder: ...`, `span: ...`) */
     hook_fallback: Record<string, number>;
     panics: number;
     /** Reads of a member the core was not asked for (each throws, and TypeScript makes the work again): by member */
@@ -54,7 +57,7 @@ const add = (into: Record<string, number>, from: Record<string, number>) => {
 };
 
 /**
- * A task's counts from the run backend's: the seam and the three hooks above it. A run a hook leaves to TypeScript passes the
+ * A task's counts from the run backend's: the seam and the four hooks above it. A run a hook leaves to TypeScript passes the
  * seam, which counts it (as a reader), so TypeScript's runs and seconds are the seam's alone; the hooks' reasons say why.
  */
 export function taskCountsOf(counts: ShadowCounts | undefined, times: { task_ms: number; open_ms: number; memory_bytes: number }): CoreTaskCounts {
@@ -65,7 +68,7 @@ export function taskCountsOf(counts: ShadowCounts | undefined, times: { task_ms:
         return { session: true, answered: 0, answered_by: {}, fallback, hook_fallback, panics: 0, live_reads, core_ms: 0, build_ms: 0, typescript_ms: 0, ...times };
     }
     const seam = counts.core_mode;
-    const hooks = { copies: counts.copies_hook, alone: counts.alone_hook, ladder: counts.ladder_hook };
+    const hooks = { copies: counts.copies_hook, alone: counts.alone_hook, ladder: counts.ladder_hook, span: counts.span_hook };
     add(fallback, seam.fallback);
     add(live_reads, seam.live_reads);
     const answered_by: Record<string, number> = { seam: seam.answered };
