@@ -16,12 +16,12 @@
 //    without its layout is refused and falls back to TypeScript, with TypeScript's outcome and ledger.
 import fs from 'fs';
 import path from 'path';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { readCorpusJob, sha256, quiet, windowsOf } from './corpus-dump';
 import { loadCore, openCoreJob } from './blast.core';
 import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, sameCodecValue } from '../../src/crafting/plan/run-corpus';
 import { asCodec, copiesRequestOf, installRunBackend, runBackendCounts, sameAsTheCore, type RunBackend } from '../../src/crafting/plan/run-backend';
-import { lossOutcomeOf, valueDifferences } from '../../src/crafting/plan/core-result';
+import { lossOutcomeOf, PROVEN_CORE_PARTS, setMergedParts, valueDifferences } from '../../src/crafting/plan/core-result';
 import { copiesLossSeamInput, lossOutcomeOnSharedLanes } from '../../src/crafting/shared-lane-model';
 import { withTickLedger, withTickPurpose, type TickLedgerCount } from '../../src/crafting/tick-ledger';
 
@@ -129,7 +129,10 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
         expect(part.answer_equal).toBe(part.loss_runs);
     }
 
-    // 3. the hook end to end, on every run the core answers
+    // 3. the hook end to end, on every run the core answers, with the merged parts the blast's proven mode asks (the shapes of
+    //    a run of the copies among them), set back when the test ends
+    const merged_before = setMergedParts(PROVEN_CORE_PARTS.merged);
+    onTestFinished(() => { setMergedParts(merged_before); });
     const madeIn = (entry: typeof answered[number], mode: 'shadow' | 'core' | undefined, extra: Partial<RunBackend> = {}) => {
         const given = givenOf(entry.job, entry.record);
         let ledger: TickLedgerCount | undefined;
@@ -145,6 +148,11 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
     };
     let ts_record = 0, shadow_equal = 0, core_equal = 0, ledger_equal = 0;
     const end_first: unknown[] = [];
+    // every reason the hook gave a run to TypeScript, by count, in each mode
+    const fallback_reasons: Record<'shadow' | 'core', Record<string, number>> = { shadow: {}, core: {} };
+    const countFallbacks = (mode: 'shadow' | 'core', fallback: Record<string, number>) => {
+        for (const [reason, runs] of Object.entries(fallback)) fallback_reasons[mode][reason] = (fallback_reasons[mode][reason] ?? 0) + runs;
+    };
     let ms_ts = 0, ms_core = 0;
     for (const entry of answered) {
         const t0 = performance.now();
@@ -153,11 +161,13 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
         if (encodeCorpus(base.outcome).text === entry.run.fields.disturbance_trial) ts_record++;
         const shadow = madeIn(entry, 'shadow');
         const hook = shadow.counts!.copies_hook;
+        countFallbacks('shadow', hook.fallback);
         const shadow_ok = hook.runs === 1 && hook.request_equal === 1 && hook.compared === 1 && hook.equal === 1;
         if (shadow_ok) shadow_equal++;
         const t1 = performance.now();
         const cored = madeIn(entry, 'core');
         ms_core += performance.now() - t1;
+        countFallbacks('core', cored.counts!.copies_hook.fallback);
         const differences = valueDifferences(base.outcome, cored.outcome, 'disturbance_trial');
         const same_ledger = JSON.stringify(base.ledger) === JSON.stringify(cored.ledger);
         if (same_ledger) ledger_equal++;
@@ -168,7 +178,7 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
                 core: { hook: cored.counts!.copies_hook, seam_runs: cored.counts!.runs, differences }, ledger: same_ledger ? 'equal' : [base.ledger, cored.ledger] });
         }
     }
-    report.end_to_end = { runs: answered.length, ts_equal_to_record: ts_record, shadow_equal, core_equal, ledger_equal, ms_ts, ms_core, first: end_first };
+    report.end_to_end = { runs: answered.length, ts_equal_to_record: ts_record, shadow_equal, core_equal, ledger_equal, ms_ts, ms_core, fallback_reasons, first: end_first };
     write();
 
     // the controls, on the first run of each job answered
