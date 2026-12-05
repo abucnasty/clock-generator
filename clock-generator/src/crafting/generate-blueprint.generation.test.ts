@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig, generateClockAlternatives, validateConfig, type ClockAlternative, type ConfigValidation, type SerializableClockWindows } from "./generate-blueprint";
+import { generateClockForConfig, generateClockAlternatives, planClockAlternatives, validateConfig, type ClockAlternative, type ConfigValidation, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import { entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";
@@ -29,14 +29,19 @@ describe("generateClockForConfig", () => {
         let alternatives: ClockAlternative[];
         let selected: ClockAlternative;
         let windows: SerializableClockWindows;
+        let six: ClockAlternative;
 
         beforeAll(() => {
             validation = validateConfig(config);
-            // with the searches, for the observed windows: the clock with 6 output swings is selected either way
+            // with the searches, for the observed windows
             const generated = generateClockAlternatives(withSearches(config), { logger: quiet });
             alternatives = generated.alternatives;
             selected = alternatives[generated.selected_index];
             windows = selected.result.clock_windows;
+            // the plan starts at 3 output swings and holds at 2, so 6 is 4 above the main clock's count and not offered beside
+            // it (swingCountsListed): the clock with 6 is made with the count forced
+            const forced = planClockAlternatives({ ...config, overrides: { ...config.overrides, terminal_swing_count: 6 } }, { logger: quiet });
+            six = forced.primary!.alternatives.find(a => a.label === "Takt Batches: 6 output swings each output cycle, subtick clock")!;
         });
 
         it("names why every inserter and drill a clock leaves always on is", () => {
@@ -52,7 +57,6 @@ describe("generateClockForConfig", () => {
         it("holds the target of 380 a second with 3 hands an inserter a cycle", () => {
             // since the observed windows give the loop's inserters windows too (#516), they wake fewest and are selected
             expect(selected.label).toBe("Time-Study Windows: 2 output swings each output cycle, subtick clock");
-            const six = alternatives.find(a => a.label === "Takt Batches: 6 output swings each output cycle, subtick clock")!;
             for (const clock of [selected, six]) {
                 expect(clock.verdict).toBe("stable");
                 expect(clock.assessment.items_per_second).toBeCloseTo(380, 6);
@@ -71,7 +75,6 @@ describe("generateClockForConfig", () => {
         // window: each loop inserter gets a window of a swing and a tick for each of its 2 hands a window cycle, from midway
         // between the openings of its source's first two output windows (inLoopInserterWindows); in the observed windows too
         it("gives the inserters between the machines a window for each hand, in planned and in observed windows", () => {
-            const six = alternatives.find(a => a.label === "Takt Batches: 6 output swings each output cycle, subtick clock")!;
             for (const id of ["inserter:7", "inserter:8"]) {
                 expect(six.result.clock_windows[id]).toEqual([{ start: 15, end: 23 }, { start: 60, end: 68 }]);
                 expect(windows[id]).toEqual([{ start: 5, end: 13 }, { start: 50, end: 58 }]);
