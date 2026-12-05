@@ -243,7 +243,8 @@ async function fillLog(): Promise<{ job: string | undefined } | undefined> {
 
 /**
  * The run backend (CORE_ADAPTER, scripts/blast/blast.core.ts): the Rust core makes the seam's runs beside TypeScript (shadow
- * mode, compared into CORE_ADAPTER_LOG) or in its place (core mode). Not keyed: it changes no job file. Unset, nothing is loaded. A path, as above
+ * mode, compared into CORE_ADAPTER_LOG) or in its place (core mode). Keyed (key.py: its variables, the core's sources and add-on), as a
+ * core-mode job file is the core's answer to compare, not TypeScript's. Unset, nothing is loaded. A path, as above
  */
 async function runCore(): Promise<{ begin(job: string): void; end(error?: string): void } | undefined> {
     if (!process.env.CORE_ADAPTER) return undefined;

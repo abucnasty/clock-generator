@@ -12,8 +12,8 @@ const cachePy = path.join(scriptsDir, 'cache.py');
 const blastSh = path.join(scriptsDir, 'blast.sh');
 const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
-/** The test's own environment without any CLOCK_* or BLAST_* variable, so that a developer's setting never reaches the scripts */
-const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOCK|BLAST)_/.test(name))) as Record<string, string>;
+/** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
+const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOCK|BLAST|CORE)_/.test(name))) as Record<string, string>;
 
 let dir: string;
 let count = 0;
