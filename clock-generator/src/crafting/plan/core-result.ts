@@ -34,6 +34,7 @@ import { reasonId, reasonText } from "../../state/reason-table";
 import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
 import { reportFill, type FillReport } from "../runner/steps/backpressure-fill-step";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
+import { timelineOf } from "./core-timeline";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
@@ -102,9 +103,11 @@ export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF
 }
 
 /** The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the contract's runs */
-const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands"]);
+const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
+    // `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before
+    "timeline_recording"]);
 /** Options that give a run a window cycle of its own, which the contract leaves out */
-const OWN_WINDOW_CYCLE = new Set(["window_cycle_ticks", "exact_window_cycle", "timeline_recording"]);
+const OWN_WINDOW_CYCLE = new Set(["window_cycle_ticks", "exact_window_cycle"]);
 
 /** Why a run with no cold start goes to TypeScript, by name; undefined where it is a planning run of the contract */
 function planningFallbackOf(options: RunOptions): string | undefined {
@@ -131,8 +134,6 @@ export function fallbackReasonOf(options: RunOptions, config?: Config): string |
     // the reader's own stops (#906, the ladder of the copies on shared lanes): a function the run calls at its ends; the core has none
     if (options.go_on_at !== undefined) return "go_on_at (the reader's stops: a function of the run)";
     if (options.on_context !== undefined) return "reader (on_context: a live context)";
-    if (options.fuel_levels === true) return "fuel_levels (not recorded by the core)";
-    if (options.timeline_recording !== undefined) return "timeline_recording (not recorded by the core)";
     // `pickup_start` and `fill_late_output_hands` are passed as given: both are asked by planning runs only, which the first
     // rule decides
     return config === undefined ? undefined : unprovenFallbackOf(config, { options }) ?? exactFallbackOf(config, options);
@@ -418,7 +419,9 @@ export function membersAsked(options: RunOptions, unread = false): Record<string
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
         ...(planning && { output_cycle_plan: true, plan_marks: true }),
-        ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }) };
+        ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.fuel_levels === true && { fuel_levels: true }),
+        ...(options.timeline_recording !== undefined && { timeline_recording: true }) };
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
@@ -441,6 +444,8 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
         if (answer?.[member] === undefined) return `${member} not given`;
     }
     if (options.machine_stock === true && answer.stock === undefined) return "stock not given";
+    if (options.fuel_levels === true && !Array.isArray(answer.fuel_levels)) return "fuel_levels not given";
+    if (options.timeline_recording !== undefined && !Array.isArray(answer.timeline_recording?.entities)) return "timeline_recording not given";
     return undefined;
 }
 
@@ -955,10 +960,13 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         state_repeat: fields.state_repeat,
         final_history: unread ? unreadTrapOf("final_history") : finalHistoryOf(world, answer.final_history),
         state_transition_history: unread ? unreadTrapOf("state_transition_history") : transitionsOf(world, answer.transitions),
-        fuel_levels: undefined,
+        // the core's `FuelLevelSeries[]` (clock-generator-core/crates/core/src/fuel.rs), its codec markers read
+        fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
         machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
-        timeline_recording: undefined,
+        // the core's values in the frame of the config's entities (core-timeline.ts)
+        timeline_recording: options.timeline_recording === undefined ? undefined
+            : timelineOf(world.registry, options.timeline_recording, TargetProductionRate.fromConfig(config.setpoint).copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check,
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,
@@ -982,7 +990,7 @@ const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
  * The context handed out answers `entity_registry` and `machines` only. The state transitions as `builtRunOf` makes them.
  */
 function planningRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations): BuildRun {
-    if (options.window_cycle_ticks !== undefined || options.exact_window_cycle !== undefined || options.timeline_recording !== undefined) {
+    if (options.window_cycle_ticks !== undefined || options.exact_window_cycle !== undefined) {
         throw new Error("a planning run with a window cycle of its own (outside the planning contract)");
     }
     // one fresh context of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one
@@ -1053,12 +1061,14 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     if (marks.planned_terminal_swing_count !== undefined) setPlannedTerminalSwingCount(output_cycle_plan, marks.planned_terminal_swing_count);
     if (marks.planned_with_fractional_swings === true) markPlannedWithFractionalSwings(output_cycle_plan);
 
-    // the run's window cycle as `runWindowCyclesOf` makes it for a run with no window cycle of its own
+    // the run's window cycle as `runWindowCyclesOf` makes it: the timeline's where it has one, else the plan's
     const recipe_lcm: number = transfer_plan.recipe_lcm;
-    const period = exact ? composedPeriod(total_duration_ticks, recipe_lcm, exact) : undefined;
-    const duration = Duration.ofTicks(period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm));
+    const override = options.timeline_recording?.window_cycle_ticks;
+    const period = exact && override === undefined ? composedPeriod(total_duration_ticks, recipe_lcm, exact) : undefined;
+    const planned_ticks = period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm);
+    const duration = Duration.ofTicks(override ?? planned_ticks);
     if (period) duration.exact_ticks = ratioOf(period);
-    if (duration.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${duration.ticks} against the core's ${plan_member.window_cycle_ticks}`);
+    if (planned_ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned_ticks} against the core's ${plan_member.window_cycle_ticks}`);
 
     // the outputs by id, from the fresh context (static facts only: the callers read `inserter`, `machine_state.machine`)
     const states = context.state_registry.getAllStates().filter(EntityState.isInserter);
@@ -1125,7 +1135,8 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
         state_transition_history: transitionsOf(world, answer.transitions),
         fuel_levels: undefined,
         machine_stock: undefined,
-        timeline_recording: undefined,
+        timeline_recording: options.timeline_recording === undefined ? undefined
+            : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check,
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,

@@ -12,6 +12,7 @@ pub mod copies_record;
 pub mod drops_record;
 pub mod export;
 pub mod fraction;
+pub mod fuel;
 pub mod history;
 pub mod keys;
 pub mod loss;
@@ -30,6 +31,7 @@ pub mod shared_lane;
 pub mod silo;
 pub mod states;
 pub mod stock;
+pub mod timeline;
 #[cfg(feature = "wakecount")]
 pub mod wakecount;
 pub mod world;

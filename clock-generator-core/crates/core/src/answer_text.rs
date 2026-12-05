@@ -334,7 +334,9 @@ impl Serialize for StockRunsView<'_> {
 
 /// The answer: `ok`, the twelve fields (`codec::fields_as_codec`), each loop's ticks, the ticks, the loop count and the fill
 /// reports; then the members asked for, each where the outcome holds it (one the core refuses as `{"refused": <reason>}`):
-/// the stock in the form the members ask (the periodic form where `stock_periods`, run lists where `stock_runs`); `copies`
+/// the stock in the form the members ask (the periodic form where `stock_periods`, run lists where `stock_runs`);
+/// `fuel_levels` each burner machine's fuel over the span (`codec::fuel_levels_as_value`); `timeline_recording` each
+/// entity's signals and events over the span (timeline.rs `Timeline::value`); `copies`
 /// what the lanes verdict reads of a run of the copies (copies_record.rs); `output_cycle_plan` and `plan_marks` the plan
 /// as a caller reads it (plan_member.rs); `drops` what the lane check's run of one copy alone reads (drops_record.rs);
 /// `copies_at_ends` what the copies made at each end of a run asked at ends (`go_on_at`)
@@ -387,6 +389,12 @@ impl Serialize for Answer<'_> {
             }
             Some(Err(why)) => m.serialize_entry("stock", &json!({"refused": why}))?,
             None => {}
+        }
+        if let Some(f) = &outcome.fuel_levels {
+            m.serialize_entry("fuel_levels", &codec::fuel_levels_as_value(f))?;
+        }
+        if let Some(t) = &outcome.timeline_recording {
+            m.serialize_entry("timeline_recording", t)?;
         }
         if let Some(sh) = &outcome.shadow {
             m.serialize_entry("shadow", &codec::shadow_as_value(sh))?;
