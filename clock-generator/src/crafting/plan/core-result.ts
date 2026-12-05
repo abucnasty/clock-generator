@@ -222,7 +222,7 @@ export const PROVEN_CORE_PARTS = {
     merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true,
         one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true, mirrored_errors: true } satisfies MergedParts,
     /** The hooks above the run seam (run-backend.ts `RunBackend`) */
-    hooks: { alone: true, ladder: true, span: true },
+    hooks: { alone: true, ladder: true, span: true, takes: true },
 } as const;
 
 const isNumber = (value: unknown): boolean => typeof value === "number";

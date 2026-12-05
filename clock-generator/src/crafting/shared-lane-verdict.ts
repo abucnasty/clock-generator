@@ -32,7 +32,7 @@ import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillO
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
 import { clockSeamInputs, longRunWindowCyclesOf, runClockOnBuild } from "./trial";
-import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from "./plan/run-backend";
+import { aloneLaneRun, copiesSpanRun, copiesTakesRun, ladderLaneRun } from "./plan/run-backend";
 import { lossLimitOf } from "./disturbance-trial";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 
@@ -249,11 +249,18 @@ function recordStops(context: SimulationContext, config: Config, layout: SharedL
  */
 export function copyLaneTakes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, ends: OutputEnds | null = null, for_log = false, log_errors: string[] = []): CopyLaneTakes {
-    let recorded: TakesRecorders | undefined;
-    const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
-        recorded = recordTakes(context, config, layout, ends, for_log);
-    });
-    return recorded!.read(model, log_errors);
+    const simulate = (): CopyLaneTakes => {
+        let recorded: TakesRecorders | undefined;
+        const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
+            recorded = recordTakes(context, config, layout, ends, for_log);
+        });
+        return recorded!.read(model, log_errors);
+    };
+    // the maker log's recorders (the takers' conditions, the timetable) are TypeScript's alone
+    if (for_log) return simulate();
+    // through the run backend's hook above the seam (plan/run-backend.ts `copiesTakesRun`); with none installed, the run as it is
+    return copiesTakesRun(() => copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger),
+        taken => taken as unknown as CopyLaneTakes, simulate);
 }
 
 /** What `copyLaneTakes` gives of a run of the copies */

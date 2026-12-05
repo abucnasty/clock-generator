@@ -89,6 +89,11 @@ export interface RunBackend {
      */
     span?: boolean;
     /**
+     * CORE_ADAPTER_TAKES: the hook above the seam for the lane verdict's run of the copies read whole (`copiesTakesRun`,
+     * shared-lane-verdict.ts `copyLaneTakes`), answered from the core's `copies` member; unset, those runs pass the seam as readers
+     */
+    takes?: boolean;
+    /**
      * Core mode, CORE_ADAPTER_MIRRORED_CHECK: where the core's refusal gives TypeScript's error (core-result.ts `mirroredErrorOf`),
      * TypeScript's run is made as well and the error it throws compared with the one thrown (class, message, the output swings a
      * cycle, reason), counted and logged; the one thrown is the core's either way
@@ -163,6 +168,8 @@ export interface ShadowCounts {
     ladder_hook: LadderHookCounts;
     /** The hook above the seam for the lane verdict's span run of the copies (`copiesSpanRun`), in the same counts */
     span_hook: CopiesHookCounts;
+    /** The hook above the seam for the lane verdict's run of the copies read whole (`copiesTakesRun`), in the same counts */
+    takes_hook: CopiesHookCounts;
     /**
      * Shadow mode: the config rule (`configFallbackOf`) against the core's answer, run by run: `checked`; `wrong` where the rule
      * names a refusal and the core answered; `missed` where the core refused at a belt (strategy or lane) and the rule named none
@@ -284,7 +291,7 @@ let counts: ShadowCounts | undefined;
 /** Set while the hook's TypeScript run is made in shadow mode: the seam hands it what it saw of the copies run */
 let seam_seen: SeamSeen[] | undefined;
 /** Which hook set `seam_seen`: the seam hands it the runs of that hook's kind only */
-let seam_watch: "copies" | "alone" | "ladder" | "span" | undefined;
+let seam_watch: "copies" | "alone" | "ladder" | "span" | "takes" | undefined;
 
 const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
 
@@ -299,6 +306,8 @@ const emptyCounts = (mode: "shadow" | "core"): ShadowCounts => ({ mode, runs: 0,
     ladder_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
         threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0, stopped_at: {}, calls: 0, judge_calls: 0 },
     span_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
+        threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0 },
+    takes_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
         threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0 },
     ahead: { checked: 0, wrong: 0, missed: 0 },
     batch: { groups: 0, named: 0, sent: 0, used: 0, unused: 0, missed: 0, input_errors: 0, ms: 0, member_ms: 0, used_ms: 0, wasted_ms: 0, request_ms: 0 },
@@ -628,12 +637,13 @@ function shadowRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose: 
         runLine(LADDER_AT_THE_HOOK);
         return made;
     }
-    // a span run of the copies the hook above makes in shadow mode: likewise
-    if (seam_seen !== undefined && seam_watch === "span" && options.build_copies !== undefined && options.on_context !== undefined
+    // a span or takes run of the copies the hooks above make in shadow mode: likewise
+    if (seam_seen !== undefined && (seam_watch === "span" || seam_watch === "takes") && options.build_copies !== undefined && options.on_context !== undefined
         && options.go_on_at === undefined && options.disturbance_trial === undefined) {
         seam_seen.push({ config_text: request.config_text, options_text: request.options_text, loops, fills });
-        bump(counted.full.not_built, SPAN_AT_THE_HOOK);
-        runLine(SPAN_AT_THE_HOOK);
+        const at_the_hook = seam_watch === "span" ? SPAN_AT_THE_HOOK : TAKES_AT_THE_HOOK;
+        bump(counted.full.not_built, at_the_hook);
+        runLine(at_the_hook);
         return made;
     }
     if (request.live.length > 0) {
@@ -1280,10 +1290,58 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
  */
 export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: ReturnType<typeof madeAtEndsOf>, last_tick: number, output_belt: OutputBeltRun | undefined) => S,
     simulate: () => S): S {
+    return copiesRunAtHook("span", inputOf, answer => {
+        const parts = spanPartsOf(answer);
+        return read(parts.made, parts.last_tick, parts.output_belt);
+    }, (made, answer) => {
+        const parts = spanPartsOf(answer);
+        const differences = valueDifferences(made, read(parts.made, parts.last_tick, parts.output_belt), "span", 24);
+        // the member's own rule: where there is a taker, the takers' last tick is the ticker's
+        if (Array.isArray(answer.copies.takes) && answer.copies.takes.length > 0 && Number(answer.copies.last_tick) !== parts.last_tick) {
+            differences.push({ member: "run_last_tick", at: "with a taker", ts: String(answer.copies.last_tick), core: String(parts.last_tick) });
+        }
+        return differences;
+    }, simulate);
+}
+
+// ---- the takes hook: the lane verdict's run of the copies read whole (shared-lane-verdict.ts `copyLaneTakes`) ----
+
+/** The seam's line for a takes run of the copies the hook below asks in shadow mode */
+const TAKES_AT_THE_HOOK = "takes run of the copies (asked at the hook)";
+
+/** A takes run's output belt as its readers read it: every copy's hands, and whether each was held (`OutputBeltRun.held`) */
+function takesComparedOf<T extends { output_belt?: OutputBeltRun }>(taken: T): unknown {
+    const belt = taken.output_belt;
+    if (belt === undefined) return taken;
+    return { ...taken, output_belt: { hands: belt.hands, held: [...belt.hands.values()].flat().map(hand => belt.held(hand)) } };
+}
+
+/**
+ * The hook above the run seam for the lane verdict's run of the copies read whole (shared-lane-verdict.ts `copyLaneTakes`:
+ * each taker's hands, what the copies made, the takers' last tick, the output belt, the stops and every hand of each taker),
+ * from the core's `copies` member (core-result.ts `copiesTakesOf`). `inputOf` gives the run's seam input
+ * (`copiesSpanSeamInput`: the same run with other readers); `read` makes the caller's value of it; `simulate` is the
+ * TypeScript run. Off unless the installer turns it on (`RunBackend.takes`); then as `copiesSpanRun`: shadow mode compares
+ * the core's value deep and exact with TypeScript's (the output belt by its hands and whether each was held), and the loops
+ * and fills with the seam's; core mode returns it, and a refusal or an answer that makes none goes to `simulate`.
+ */
+export function copiesTakesRun<T extends { output_belt?: OutputBeltRun }>(inputOf: () => CopiesSeamInput,
+    read: (taken: ReturnType<typeof copiesTakesOf>) => T, simulate: () => T): T {
+    const readOf = (answer: any): T => read(copiesTakesOf(answer?.copies));
+    return copiesRunAtHook("takes", inputOf, readOf,
+        (taken, answer) => valueDifferences(takesComparedOf(taken), takesComparedOf(readOf(answer)), "takes", 24), simulate);
+}
+
+/**
+ * The span and takes hooks' run of the copies, by `kind`: `readOf` makes the caller's value of the core's answer,
+ * `differencesOf` lays TypeScript's value beside the answer (shadow mode)
+ */
+function copiesRunAtHook<S>(kind: "span" | "takes", inputOf: () => CopiesSeamInput, readOf: (answer: any) => S,
+    differencesOf: (made: S, answer: any) => Difference[], simulate: () => S): S {
     const to = backend;
     const counted = counts;
-    if (to === undefined || counted === undefined || to.span !== true) return simulate();
-    const hook = counted.span_hook;
+    if (to === undefined || counted === undefined || to[kind] !== true) return simulate();
+    const hook = kind === "span" ? counted.span_hook : counted.takes_hook;
     const seq = hook.runs++;
     const purpose = tickScopeNow()?.purpose ?? tickPurposeRunning();
     const fallback = (reason: string, panic = false, core_ms = 0): S => {
@@ -1299,7 +1357,7 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
         } finally {
             const ms = now() - started;
             hook.ts_ms += ms;
-            to.log({ kind: "span_run", seq, purpose, core: false, reason, ts_ms: ms, core_ms, ...(threw && { threw: true }) });
+            to.log({ kind: `${kind}_run`, seq, purpose, core: false, reason, ts_ms: ms, core_ms, ...(threw && { threw: true }) });
         }
     };
     let input: CopiesSeamInput;
@@ -1328,8 +1386,7 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
         const started = now();
         let span: S;
         try {
-            const parts = spanPartsOf(answer);
-            span = read(parts.made, parts.last_tick, parts.output_belt);
+            span = readOf(answer);
         } catch (error) {
             hook.build_ms += now() - started;
             return fallback(`adapter: ${error instanceof Error ? error.message : String(error)}`, false, core_ms);
@@ -1341,14 +1398,14 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
         hook.build_ms += build_ms;
         hook.answered++;
         hook.answered_ticks += Number(answer.ticks ?? 0);
-        to.log({ kind: "span_run", seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms });
+        to.log({ kind: `${kind}_run`, seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms });
         return span;
     }
-    // shadow mode: TypeScript's span, the seam handing up what it saw; then the core's span against it
+    // shadow mode: TypeScript's value, the seam handing up what it saw; then the core's value against it
     const outer = seam_seen, outer_watch = seam_watch;
     const seen: SeamSeen[] = [];
     seam_seen = seen;
-    seam_watch = "span";
+    seam_watch = kind;
     let made: S;
     const started = now();
     try {
@@ -1367,10 +1424,10 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
     const at_seam = seen.length === 1 ? seen[0] : undefined;
     if (at_seam === undefined) {
         hook.request_not_seen++;
-        to.log({ kind: "span_request_not_seen", seq, purpose, seen: seen.length });
+        to.log({ kind: `${kind}_request_not_seen`, seq, purpose, seen: seen.length });
     } else if (at_seam.config_text !== request.config_text || at_seam.options_text !== request.options_text) {
         hook.request_differ++;
-        to.log({ kind: "span_request_differ", seq, purpose, config_equal: at_seam.config_text === request.config_text,
+        to.log({ kind: `${kind}_request_differ`, seq, purpose, config_equal: at_seam.config_text === request.config_text,
             options: at_seam.options_text === request.options_text ? "equal" : { seam: at_seam.options_text, hook: request.options_text } });
     } else {
         hook.request_equal++;
@@ -1380,17 +1437,12 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
         const reason = String(answer?.refused ?? "no answer");
         bump(hook.refused, reason);
         if (answer?.panic === true) hook.panics++;
-        to.log({ kind: "span_run", seq, purpose, ts_ms, refused: reason, panic: answer?.panic === true });
+        to.log({ kind: `${kind}_run`, seq, purpose, ts_ms, refused: reason, panic: answer?.panic === true });
         return made;
     }
     const differences: Difference[] = [];
     try {
-        const parts = spanPartsOf(answer);
-        differences.push(...valueDifferences(made, read(parts.made, parts.last_tick, parts.output_belt), "span", 24));
-        // the member's own rule: where there is a taker, the takers' last tick is the ticker's
-        if (Array.isArray(answer.copies.takes) && answer.copies.takes.length > 0 && Number(answer.copies.last_tick) !== parts.last_tick) {
-            differences.push({ member: "run_last_tick", at: "with a taker", ts: String(answer.copies.last_tick), core: String(parts.last_tick) });
-        }
+        differences.push(...differencesOf(made, answer));
     } catch (error) {
         differences.push({ member: "(build)", at: "threw", ts: "", core: String(error instanceof Error ? error.message : error) });
     }
@@ -1411,9 +1463,9 @@ export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: Re
     } else {
         hook.differ++;
         for (const member of new Set(differences.map(d => d.member))) bump(hook.differ_members, member);
-        to.log({ kind: "span_differ", seq, purpose, differences: differences.slice(0, 24) });
+        to.log({ kind: `${kind}_differ`, seq, purpose, differences: differences.slice(0, 24) });
     }
-    to.log({ kind: "span_run", seq, purpose, ts_ms, equal: differences.length === 0, ticks: answer.ticks });
+    to.log({ kind: `${kind}_run`, seq, purpose, ts_ms, equal: differences.length === 0, ticks: answer.ticks });
     return made;
 }
 
