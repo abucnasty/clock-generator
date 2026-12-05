@@ -6,11 +6,11 @@
 //!   `SharedLaneLayout` `runOnSharedLanes` is given, `{rows, copies: {later}}`), with `"members":
 //!   {"transfers", "final_history", "transitions", "stock", "stock_runs", "stock_periods", "shadow", "transfer_plan",
 //!   "copies"}` (each a boolean) where the caller reads those
-//!   (`codec::members_of`; `stock_runs` gives the stock in its compact form, `codec::stock_as_runs`, `stock_periods` in
-//!   its periodic form, `codec::stock_as_periods`, not both); the result is `codec::outcome_as_value_with`, or
+//!   (`codec::members_of`; `stock_runs` gives the stock as run lists, `stock_periods` in its periodic form,
+//!   `codec::stock_as_periods`, not both); the result is the answer text (`answer_text::outcome_text`), or
 //!   `{"ok":false,"refused":<reason>,"panic":<bool>}`. Nothing throws across the boundary: a refusal of the core, a bad
 //!   request and a panic of the core (caught: the profile `addon` unwinds) all come back as a refusal.
-//! - `runJobBatch(handle, requests)`: `{answers, memberMs}`: the answer of each request, byte for byte `runJob`'s, in request
+//! - `runJobBatch(handle, requests)`: `{answers, memberMs}`: the answer of each request, the same as `runJob`'s, in request
 //!   order, made on up to CORE_BATCH_THREADS threads (default 1: on the calling thread, one after another), each run on one
 //!   thread (`engine_batch::run_batch`); each run's ms. A panic of one run is that run's refusal.
 //! - `closeJob(handle)`, `jobSizes(handle)` (configs parsed, worlds prepared), `panicCaughtForTest()` (the catch, proven)
@@ -66,7 +66,7 @@ pub fn run_job(handle: u32, request: String) -> String {
 /// What `runJobBatch` returns
 #[napi(object)]
 pub struct BatchAnswers {
-    /// Each request's answer text, byte for byte `runJob`'s, in request order
+    /// Each request's answer text, the same as `runJob`'s, in request order
     pub answers: Vec<String>,
     /// Each run's ms: its admission on the calling thread and its ticks and answer on its thread
     pub member_ms: Vec<f64>,

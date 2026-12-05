@@ -3,12 +3,11 @@
 //! - `world_key`, `prepared_key`: what one prepared planned build is kept for (a session prepares it once)
 //! - `fields_as_codec`, `fill_as_report`, `loss_as_codec`: the core's outcome in the codec, as the corpus records TypeScript's
 //! - `Session`: one job's game data, radius table, parsed configs and prepared worlds; a run from the config's and the
-//!   options' codec texts, its result as one JSON value
+//!   options' codec texts, its answer as one JSON text (answer_text.rs)
 #![forbid(unsafe_code)]
 
 use crate::config::{self, Config, RadiusTable};
-use crate::history::FinalHistory;
-use crate::run::{self, Fields, FillReport, Loops, Members, Prepared, RunInput, RunOptions, RunOutcome, TransferHistory};
+use crate::run::{self, Fields, FillReport, Members, Prepared, RunInput, RunOptions, TransferHistory};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -147,13 +146,22 @@ pub fn fields_as_codec(f: &Fields) -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// Two decoded values equal: numbers by the bit pattern of their double, objects member by member in order
+/// Two decoded values equal: numbers by the bit pattern of their double, arrays by position, objects by key in any order
+/// (the codec's markers as the objects they are: two answers of the core write -0, NaN and the infinities only as markers)
 pub fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
-        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().zip(y).all(|((k, p), (l, q))| k == l && same(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| same(p, q))),
         _ => a == b,
+    }
+}
+
+/// Two answer texts of the core are the same value (`same`); a text that is not JSON is the same as nothing
+pub fn same_answer(a: &str, b: &str) -> bool {
+    match (serde_json::from_str::<Value>(a), serde_json::from_str::<Value>(b)) {
+        (Ok(x), Ok(y)) => same(&x, &y),
+        _ => false,
     }
 }
 
@@ -209,65 +217,6 @@ pub fn transfers_as_value(t: &TransferHistory) -> Value {
     json!({"ticks_before_run": t.ticks_before_run, "entities": entities})
 }
 
-/// `final_history` in the comparison's form (`final`): `[[id, [[item, start, end, amount, before_run or null], ...]], ...]`;
-/// a window with no `pickup_tick_before_run` key (the trim's and the run-free windows) is `[item, start, end, amount]`
-pub fn final_history_as_value(h: &FinalHistory) -> Value {
-    Value::Array(
-        h.iter()
-            .map(|(id, windows)| {
-                let list: Vec<Value> = windows
-                    .iter()
-                    .map(|w| {
-                        let (start, end, amount) = (codec_number(w.start), codec_number(w.end), codec_number(w.amount));
-                        match w.before_run {
-                            None => json!([w.item, start, end, amount]),
-                            Some(before) => json!([w.item, start, end, amount, before.map(codec_number)]),
-                        }
-                    })
-                    .collect();
-                json!([id, list])
-            })
-            .collect(),
-    )
-}
-
-/// The sealed state transitions (`state_transition_history` in the portable form, the head's label, source, sink and
-/// items left to the caller, who has the config): `{total_duration_ticks, reasons: [{code, template, args}], entities:
-/// [{entity_id, entity_type, initial_status, initial_factorio_state, tick, from, to, reason, state_tick, state}]}`. A
-/// reason's text is its template with each `{}` replaced by its argument in order; a number argument is a double in the
-/// codec's form, to be printed as JavaScript prints it.
-pub fn transitions_as_value(s: &crate::states::Sealed) -> Value {
-    use crate::states::{Arg, FACTORIO_STATE_NAMES, STATUS_NAMES};
-    let reasons: Vec<Value> = s
-        .reasons
-        .iter()
-        .map(|r| {
-            let args: Vec<Value> = r
-                .args
-                .iter()
-                .map(|a| match a {
-                    Arg::Text(t) => json!(t),
-                    Arg::Number(x) => codec_number(*x),
-                })
-                .collect();
-            json!({"code": r.code, "template": r.template, "args": args})
-        })
-        .collect();
-    let entities: Vec<Value> = s
-        .entities
-        .iter()
-        .map(|(id, kind, c)| {
-            json!({
-                "entity_id": id, "entity_type": kind,
-                "initial_status": c.from.first().map_or("UNKNOWN", |&x| STATUS_NAMES[x as usize]),
-                "initial_factorio_state": c.state.first().map_or("unknown", |&x| FACTORIO_STATE_NAMES[x as usize]),
-                "tick": c.tick, "from": c.from, "to": c.to, "reason": c.reason, "state_tick": c.state_tick, "state": c.state,
-            })
-        })
-        .collect();
-    json!({"total_duration_ticks": codec_number(s.total_duration_ticks), "reasons": reasons, "entities": entities})
-}
-
 /// A stock recording as TypeScript's `StockRecording` of a lean detail, its members in their order (machine-stock.ts
 /// 145-156 and 179-189, 267): the series a detail does not record empty, the optional ones absent
 pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
@@ -321,81 +270,8 @@ pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
     json!({"ticks": s.ticks, "detail": s.detail, "machines": machines, "inserters": inserters})
 }
 
-/// A series as a run list: `[v0, n0, v1, n1, ...]`, each value with the count of ticks it holds in a row (a count >= 1;
-/// numbers equal by bits); an empty series is `[]`
-fn runs_of<T: Copy>(v: &[T], same: impl Fn(T, T) -> bool, value: impl Fn(T) -> Value) -> Value {
-    let mut out = Vec::new();
-    let mut k = 0;
-    while k < v.len() {
-        let mut n = 1;
-        while k + n < v.len() && same(v[k], v[k + n]) {
-            n += 1;
-        }
-        out.push(value(v[k]));
-        out.push(json!(n));
-        k += n;
-    }
-    Value::Array(out)
-}
-
-/// The stock recording in its compact form (asked as the member `stock_runs`): the object `stock_as_value` gives, with
-/// `"form": "runs"` after `detail`, and every series of a machine or an inserter (an array member, or an item's array in
-/// `inputs` and `outputs`) as a run list (`runs_of`). Values keep the codec's form (numbers by `codec_number`, the item
-/// "" for an empty hand, the game state's name, booleans). `stock_runs_expanded` turns it back into the old object.
-pub fn stock_as_runs(s: &crate::stock::Stock) -> Value {
-    use crate::states::FACTORIO_STATE_NAMES;
-    use serde_json::Map;
-    let items = &s.items;
-    let numbers = |v: &[f64]| runs_of(v, |a: f64, b: f64| a.to_bits() == b.to_bits(), codec_number);
-    let empty = || json!([]);
-    let machines: Vec<Value> = s
-        .machines
-        .iter()
-        .zip(&s.machine_names)
-        .map(|(m, (id, recipe))| {
-            let mut o = Map::new();
-            o.insert("machine_id".into(), json!(id));
-            o.insert("recipe".into(), json!(recipe));
-            o.insert("inputs".into(), json!({}));
-            o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
-            o.insert("status".into(), empty());
-            o.insert("products_finished".into(), numbers(&m.products_finished));
-            o.insert("crafts_started".into(), numbers(&m.crafts_started));
-            if let Some(v) = &m.results_placed {
-                o.insert("results_placed".into(), numbers(v));
-            }
-            if let Some((taken, put_in)) = &m.fuel {
-                o.insert("fuel_taken".into(), numbers(taken));
-                o.insert("fuel_put_in".into(), numbers(put_in));
-            }
-            o.insert("crafting_progress".into(), empty());
-            o.insert("bonus_progress".into(), empty());
-            Value::Object(o)
-        })
-        .collect();
-    let inserters: Vec<Value> = s
-        .inserters
-        .iter()
-        .enumerate()
-        .map(|(k, a)| {
-            let mut o = Map::new();
-            o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
-            o.insert("held".into(), numbers(&a.held));
-            o.insert("held_item".into(), runs_of(&a.held_item, |x, y| x == y, |i| json!(i.map_or("", |i| items[i].as_str()))));
-            o.insert("status".into(), empty());
-            o.insert("factorio_state".into(), runs_of(&a.factorio_state, |x, y| x == y, |x| json!(FACTORIO_STATE_NAMES[x as usize])));
-            o.insert("at_pickup".into(), runs_of(&a.at_pickup, |x, y| x == y, |x| json!(x)));
-            if let Some(v) = &a.drop_room {
-                o.insert("drop_room".into(), runs_of(v, |x, y| x == y, |x| json!(x)));
-            }
-            Value::Object(o)
-        })
-        .collect();
-    json!({"ticks": s.ticks, "detail": s.detail, "form": "runs", "machines": machines, "inserters": inserters})
-}
-
-/// The reference expander of `stock_as_runs`: the same object `stock_as_value` gives (what the adapter's decoder must
-/// make): `form` dropped, each run list in `machines[*]` and `inserters[*]` (an array member, or an item's in an object
+/// The reference expander of the stock as run lists (the member `stock_runs`, written by answer_text.rs's
+/// `StockRunsView`): the same object `stock_as_value` gives (what the adapter's decoder must make): `form` dropped, each run list in `machines[*]` and `inserters[*]` (an array member, or an item's in an object
 /// member) expanded, each value repeated its count of times
 pub fn stock_runs_expanded(runs: &Value) -> Result<Value, String> {
     fn expand(r: &Value) -> Result<Value, String> {
@@ -810,86 +686,6 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     Ok(m)
 }
 
-/// The ticks of each loop of the run, as the outcome counts them, the ledger's loops summed, and the fill reports; the
-/// members asked for (`transfers`, `final_history`, `transitions`; one the core refuses as `{"refused": <reason>}`)
-pub fn outcome_as_value(outcome: &RunOutcome) -> Value {
-    outcome_as_value_with(outcome, Members::default())
-}
-
-/// `outcome_as_value`, the stock in the form the members ask: run lists (`stock_as_runs`) where `stock_runs`, the
-/// periodic form (`stock_as_periods`) where `stock_periods`
-pub fn outcome_as_value_with(outcome: &RunOutcome, members: Members) -> Value {
-    let mut fields = serde_json::Map::new();
-    for (name, value) in fields_as_codec(&outcome.fields) {
-        fields.insert(name.to_string(), value);
-    }
-    let l: &Loops = &outcome.loops;
-    let mut value = json!({
-        "ok": true,
-        "fields": Value::Object(fields),
-        "loops": {"prepare": l.prepare, "backpressure_prepare": l.backpressure_prepare, "fill": l.fill, "warm_up": l.warm_up,
-            "span": l.span, "extra_span": l.extra_span, "loss": l.loss},
-        "ticks": l.ticks(),
-        "loop_count": l.count(),
-        "fills": outcome.fill.iter().map(fill_as_report).collect::<Vec<Value>>(),
-    });
-    if let Some(t) = &outcome.transfers {
-        value["transfers"] = transfers_as_value(t);
-    }
-    match &outcome.final_history {
-        Some(Ok(h)) => value["final_history"] = final_history_as_value(h),
-        Some(Err(why)) => value["final_history"] = json!({"refused": why}),
-        None => {}
-    }
-    match &outcome.transitions {
-        Some(Ok(s)) => value["transitions"] = transitions_as_value(s),
-        Some(Err(why)) => value["transitions"] = json!({"refused": why}),
-        None => {}
-    }
-    match &outcome.stock {
-        Some(Ok(s)) => {
-            value["stock"] = if members.stock_periods {
-                stock_as_periods(s)
-            } else if members.stock_runs {
-                stock_as_runs(s)
-            } else {
-                stock_as_value(s)
-            }
-        }
-        Some(Err(why)) => value["stock"] = json!({"refused": why}),
-        None => {}
-    }
-    if let Some(s) = &outcome.shadow {
-        value["shadow"] = shadow_as_value(s);
-    }
-    if let Some(t) = &outcome.transfer_plan {
-        value["transfer_plan"] = transfer_plan_as_value(t);
-    }
-    // what the lanes verdict reads of a run of the copies (copies_record.rs), already in its shape
-    if let Some(c) = &outcome.copies {
-        value["copies"] = c.clone();
-    }
-    // the output cycle plan as a caller reads it (plan_member.rs)
-    match &outcome.output_cycle_plan {
-        Some(Ok(p)) => value["output_cycle_plan"] = p.as_value(),
-        Some(Err(why)) => value["output_cycle_plan"] = json!({"refused": why}),
-        None => {}
-    }
-    // the plan's side marks and each entity's counts (plan_member.rs)
-    if let Some(m) = &outcome.plan_marks {
-        value["plan_marks"] = m.as_value();
-    }
-    // what the lane check's run of one copy alone reads (drops_record.rs)
-    if let Some(d) = &outcome.drops {
-        value["drops"] = d.clone();
-    }
-    // what the copies made at each end of a run asked at ends (`go_on_at`)
-    if let Some(ends) = &outcome.copies_at_ends {
-        value["copies_at_ends"] = Value::Array(ends.clone());
-    }
-    value
-}
-
 /// One job's core: the game data and the radius table, every config text parsed once (with its world key), and the planned
 /// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
 /// A run `Session::admit` took in: what `Session::run_admitted` ticks
@@ -976,8 +772,8 @@ impl Session {
 
     /// `run_unkept`, answered from the texts kept where the same request was asked before: a run's text is a function of
     /// its key and of the session's game data and radius table, which never change (the other memories do not change a
-    /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same text. A batch
-    /// (`admit` and `run_admitted`) neither reads nor keeps texts.
+    /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same value (`same_answer`). A
+    /// batch (`admit` and `run_admitted`) neither reads nor keeps texts.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let key = AnswerKey {
             config: config_text.to_string(),
@@ -989,7 +785,7 @@ impl Session {
             #[cfg(feature = "wakecheck")]
             {
                 let again = self.run_unkept(config_text, options_text, copies_text, members);
-                assert!(again.as_deref() == Ok(text.as_str()), "a kept answer differs from its run made again");
+                assert!(again.as_deref().is_ok_and(|again| same_answer(again, &text)), "a kept answer differs from its run made again");
             }
             return Ok(text);
         }
@@ -1001,7 +797,7 @@ impl Session {
     /// A run from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
     /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
-    /// `outcome_as_value` of it as text, or the reason it is refused.
+    /// its answer text (answer_text.rs), or the reason it is refused.
     /// The layout may carry the copies record's config as its member `config` (copies.rs `Copies::of`): the install of
     /// the shared lanes and the output belt then reads it, as `installSharedLanes` does
     pub fn run_unkept(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
@@ -1051,7 +847,7 @@ impl Session {
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
         let outcome = run::clock_run(&input, None)?;
-        // the text written straight from the outcome: the bytes of `outcome_as_value_with(..).to_string()`
+        // the text written straight from the outcome
         Ok(crate::answer_text::outcome_text(&outcome, admitted.members))
     }
 
@@ -1092,12 +888,19 @@ mod tests {
     }
 
     #[test]
-    fn same_compares_numbers_by_bits_and_members_in_order() {
-        let a: Value = serde_json::from_str(r#"{"x":5,"y":[1.5]}"#).unwrap();
-        let b: Value = serde_json::from_str(r#"{"x":5.0,"y":[1.5]}"#).unwrap();
-        let c: Value = serde_json::from_str(r#"{"y":[1.5],"x":5}"#).unwrap();
+    fn same_compares_numbers_by_bits_and_members_by_key() {
+        let a: Value = serde_json::from_str(r#"{"x":5,"y":[1.5,{"p":1,"q":2}]}"#).unwrap();
+        let b: Value = serde_json::from_str(r#"{"x":5.0,"y":[1.5,{"p":1,"q":2}]}"#).unwrap();
+        let c: Value = serde_json::from_str(r#"{"y":[1.5,{"q":2,"p":1}],"x":5}"#).unwrap();
+        let d: Value = serde_json::from_str(r#"{"x":5,"y":[{"p":1,"q":2},1.5]}"#).unwrap();
+        let e: Value = serde_json::from_str(r#"{"x":5,"y":[1.5,{"p":1}]}"#).unwrap();
         assert!(same(&a, &b));
-        assert!(!same(&a, &c));
+        assert!(same(&a, &c));
+        assert!(!same(&a, &d));
+        assert!(!same(&a, &e) && !same(&e, &a));
+        assert!(same_answer(r#"{"a":1,"b":[0]}"#, r#"{"b":[0.0],"a":1}"#));
+        assert!(!same_answer(r#"{"a":0}"#, r#"{"a":{"~":"-0"}}"#));
+        assert!(!same_answer("not json", "not json"));
     }
 
     #[test]
@@ -1109,16 +912,36 @@ mod tests {
 
     #[test]
     fn a_run_list_splits_zero_from_minus_zero_and_expands_back() {
-        let v = [0.0, 0.0, -0.0, 3.0, 3.0, 3.0];
-        let runs = runs_of(&v, |a: f64, b: f64| a.to_bits() == b.to_bits(), codec_number);
-        assert_eq!(runs, json!([0.0, 2, {"~": "-0"}, 1, 3.0, 3]));
-        let stock = json!({"ticks": 6, "detail": "hands", "form": "runs", "machines": [{"machine_id": "machine:1", "outputs": {"gear": runs}, "status": []}],
-            "inserters": [{"inserter_id": "inserter:1", "at_pickup": [false, 4, true, 2]}]});
-        let back = stock_runs_expanded(&stock).unwrap();
-        let old = json!({"ticks": 6, "detail": "hands", "machines": [{"machine_id": "machine:1", "outputs": {"gear": [0.0, 0.0, {"~": "-0"}, 3.0, 3.0, 3.0]}, "status": []}],
-            "inserters": [{"inserter_id": "inserter:1", "at_pickup": [false, false, false, false, true, true]}]});
-        assert!(same(&back, &old));
-        assert!(runs_of::<f64>(&[], |a, b| a == b, codec_number).as_array().unwrap().is_empty());
+        use crate::stock::{InserterSeries, MachineSeries, Stock};
+        let s = Stock {
+            ticks: 6,
+            detail: "hands",
+            machines: vec![MachineSeries {
+                machine: 0,
+                outputs: vec![(1, vec![0.0, 0.0, -0.0, 3.0, 3.0, 3.0])],
+                products_finished: vec![],
+                crafts_started: vec![1.5; 6],
+                results_placed: None,
+                fuel: None,
+            }],
+            inserters: vec![InserterSeries {
+                held: vec![0.0; 6],
+                held_item: vec![None, None, Some(0), Some(0), None, None],
+                factorio_state: vec![0; 6],
+                at_pickup: vec![false, false, false, false, true, true],
+                drop_room: None,
+            }],
+            machine_names: vec![("machine:1".into(), "gear".into())],
+            inserter_ids: vec!["inserter:1".into()],
+            items: vec!["iron-plate".into(), "gear".into()],
+        };
+        // the run lists as the answer writes them
+        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&s)).unwrap();
+        assert_eq!(runs["machines"][0]["outputs"]["gear"], json!([0.0, 2, {"~": "-0"}, 1, 3.0, 3]));
+        assert_eq!(runs["machines"][0]["products_finished"], json!([]));
+        assert_eq!(runs["inserters"][0]["held_item"], json!(["", 2, "iron-plate", 2, "", 2]));
+        assert_eq!(runs["inserters"][0]["at_pickup"], json!([false, 4, true, 2]));
+        assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_as_value(&s)));
     }
 
     fn numbers(xs: &[f64]) -> Value {

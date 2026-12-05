@@ -1,5 +1,5 @@
 //! The core's session as WebAssembly (wasm32-unknown-unknown, raw exports, no wasm-bindgen, no imports): the Node add-on's
-//! interface (crates/node) with texts in and texts out, so that a run's answer is byte for byte the add-on's.
+//! interface (crates/node) with texts in and texts out, so that a run's answer is the add-on's.
 //!
 //! Text crosses through two buffers in the module's memory, both owned here (no `unsafe`):
 //! - in: the host asks `input_alloc(len)` for a buffer of `len` bytes, writes the UTF-8 text at the address it returns, then
