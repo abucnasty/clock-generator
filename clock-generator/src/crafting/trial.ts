@@ -32,7 +32,7 @@ import { canonicalVerificationJson } from "./verification-signature";
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder } from "./decider-order";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { FullOutputChest } from "./full-output-chests";
-import { ExportShortfall, exportShortfallOfBins, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
+import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
 import { ResultsTaken, resultsTakenOf } from "./results-taken";
 import { ExhaustPlan, resultLossTrialOf } from "./exhaust";
 import { excessLossOf } from "./random-margins";
@@ -335,6 +335,15 @@ function clockBuildInputs(
 }
 
 /**
+ * The hands of the inserters that fill the exports, by inserter id: what `exportShortfallsOfRun` reads of a run's stock
+ * (the other hands are not read, and a stock from the core makes a series at its first read)
+ */
+function fillersHeldOf(exported: readonly ExportedItem[], stock: StockRecording): Map<string, readonly number[]> {
+    const fillers = new Set(exported.flatMap(it => it.filler_ids));
+    return new Map(stock.inserters.filter(it => fillers.has(it.inserter_id)).map(it => [it.inserter_id, it.held]));
+}
+
+/**
  * A first check of a clock: under whole-counter checks (`wholeCounterOf`) a clock of a p/q-tick
  * window cycle runs the whole counter its exported blueprint repeats (p ticks, q window cycles) and is judged on its total, its
  * clocks running on through the warm-up as in the game (`counter_runs_through`); any other clock, and one whose
@@ -353,8 +362,8 @@ function firstClockSpan(
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const stock = run.machine_stock!;
-    const shortfalls = exportShortfallsOfRun(exportedItemsOf(registry, output_ids),
-        new Map(stock.inserters.map(inserter => [inserter.inserter_id, inserter.held])),
+    const exported = exportedItemsOf(registry, output_ids);
+    const shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock),
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
     const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, ...measurement } = run.stability_check;
@@ -610,7 +619,7 @@ function longRunOfFreeRunningBuild(
         : undefined;
     // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
     const exported = exportedItemsOf(registry, output_ids);
-    const export_shortfalls = exportShortfallsOfRun(exported, new Map(stock.inserters.map(it => [it.inserter_id, it.held])),
+    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock),
         { first_tick: verdict.first_judged_tick, bin_ticks: verdict.bin_ticks, ticks: stock.ticks, count: verdict.judged.length, proven });
     if (export_shortfalls.length > 0) {
         logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${it.item} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
