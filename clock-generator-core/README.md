@@ -5,6 +5,10 @@ TypeScript simulator in `clock-generator/src`. The core answers a run with the s
 byte, and refuses by name a run that it cannot make yet: the TypeScript then makes it. The core is off by default: the
 TypeScript makes every run unless the switch is on.
 
+A job's session keeps the answers it gave and gives a kept answer again when the job asks the same run again. It keeps
+at most 32 MiB of requests and answers, keeps no answer larger than 4 MiB, and drops the answer asked least recently
+first.
+
 ## Contents
 
 | Folder | What it holds |
@@ -64,7 +68,7 @@ CORE_ADAPTER=core CORE_ADAPTER_PROVEN=1 CORE_ADAPTER_LOG=<log folder> \
 ```
 
 `CORE_ADAPTER_PROVEN=1` turns on every part of the core whose answers were the same as the TypeScript's on every job of
-a full blast, planning runs included. The core then makes about four fifths of the blast's runs. The TypeScript makes the
+a full blast, planning runs included. The core then makes about nine tenths of the blast's runs. The TypeScript makes the
 other runs, and the log folder names the reason for each one. Each job file must be the same, byte for byte, as a blast
 without the variables gives. To find a part that gives a difference, set its flag to `0` (for example
 `CORE_ADAPTER_PLANNING=0`). `clock-generator/scripts/blast/blast.core.ts` lists all the flags.
