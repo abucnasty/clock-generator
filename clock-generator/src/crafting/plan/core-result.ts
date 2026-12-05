@@ -162,7 +162,10 @@ export interface MergedParts {
     supply_tiles?: boolean;
     /** CORE_ADAPTER_COPIES_BELT: the output belt on a run of the copies (the loss hook; the ladder with the member's belt hands) */
     copies_belt?: boolean;
-    /** CORE_ADAPTER_BELT_LOSS: a loss trial with the output belt installed on a run of one copy, of a plain belt only */
+    /**
+     * CORE_ADAPTER_BELT_LOSS: a loss trial with the output belt installed on a run of one copy: a plain belt, or with
+     * CORE_ADAPTER_ONE_COPY_SHAPES the shapes it lets through
+     */
     belt_loss?: boolean;
     /** CORE_ADAPTER_COPIES_SHAPES: stretch groups, side belts, splitters and side loads on a run of the copies */
     copies_shapes?: boolean;
@@ -172,6 +175,21 @@ export interface MergedParts {
      * there)
      */
     stated_shapes?: boolean;
+    /**
+     * CORE_ADAPTER_ONE_COPY_SHAPES: on a run of one copy, installed or stated, side belts (one or several), stretch groups,
+     * side loads and a splitter of input priority right and output priority left. No sample config states that splitter
+     * pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes to
+     * TypeScript by name.
+     */
+    one_copy_shapes?: boolean;
+    /** CORE_ADAPTER_SILO: a rocket silo taken as a chest (its type and its `recipe_quality`); what the core does not run it refuses by name */
+    silo?: boolean;
+    /**
+     * CORE_ADAPTER_COLD_AUTO: an inserter with no mode (or AUTO) in a run that is no planning run: the core gives it the
+     * planner's control where TypeScript's `EnableControlFactory.createForEntityId` does (a fuel-only inserter, an inserter with
+     * an unplanned clock) and refuses any other by name
+     */
+    cold_auto?: boolean;
 }
 
 let merged_parts: MergedParts = { exports: false, sharing: false, output_belt: false };
@@ -185,9 +203,8 @@ export function setMergedParts(next: MergedParts): MergedParts {
 
 /**
  * The parts of the core whose answers equalled TypeScript's on every job of a full blast, planning runs included: what the
- * blast's CORE_ADAPTER_PROVEN and the site's switch turn on. Left out: a loss trial with the output belt on a run of one copy
- * and the shapes a run of one copy only states (CORE_ADAPTER_BELT_LOSS, CORE_ADAPTER_STATED_SHAPES: not proven), and the
- * batch call (the add-on's threads: the blast's alone).
+ * blast's CORE_ADAPTER_PROVEN and the site's switch turn on. Left out: the shapes a run of one copy only states with
+ * CORE_ADAPTER_ONE_COPY_SHAPES off (CORE_ADAPTER_STATED_SHAPES), and the batch call (the add-on's threads: the blast's alone).
  */
 export const PROVEN_CORE_PARTS = {
     /** `setExactRuns` */
@@ -195,7 +212,8 @@ export const PROVEN_CORE_PARTS = {
     /** `setPlanningRuns` */
     planning: true,
     /** `setMergedParts` */
-    merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true } satisfies MergedParts,
+    merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true,
+        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true } satisfies MergedParts,
     /** The hooks above the run seam (run-backend.ts `RunBackend`) */
     hooks: { alone: true, ladder: true, span: true },
 } as const;
@@ -240,15 +258,18 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     }
     const chests = (config as { chests?: readonly { id?: unknown; type?: unknown; recipe_quality?: unknown }[] }).chests;
     for (const chest of Array.isArray(chests) ? chests : []) {
-        if (!["car", "tank", "cargo-wagon", "buffer-chest", "infinity-chest"].includes(String(chest.type))) {
+        // a rocket silo taken as a chest (entities/chest/rocket-silo-chest.ts), with its recipe quality, where CORE_ADAPTER_SILO is on
+        const silo = parts.silo === true && chest.type === "rocket-silo";
+        if (!silo && !["car", "tank", "cargo-wagon", "buffer-chest", "infinity-chest"].includes(String(chest.type))) {
             return `chest:${String(chest.id)}: a chest of type ${String(chest.type)} (refused by the core: clock-generator-core/crates/core/src/config.rs chest_of)`;
         }
-        // a rocket silo's recipe quality (LITHIUM_PLATE_80_SILO_CHEST): a member the core's chest has not
-        if (chest.recipe_quality !== undefined) return `chest:${String(chest.id)}: a chest's recipe_quality (refused by the core: no such member)`;
+        // a rocket silo's recipe quality (LITHIUM_PLATE_80_SILO_CHEST): a member the core reads on a rocket silo only
+        if (!silo && chest.recipe_quality !== undefined) return `chest:${String(chest.id)}: a chest's recipe_quality (refused by the core: no such member)`;
     }
     // an inserter with no mode (or AUTO) in a run that is no planning run: the core refuses it at its controls (a
-    // planning control); a planning run goes to TypeScript before this
-    if (cold) {
+    // planning control) unless CORE_ADAPTER_COLD_AUTO is on, where the core routes it and refuses by name what it does not
+    // port; a planning run goes to TypeScript before this
+    if (cold && parts.cold_auto !== true) {
         const inserters = (config as { inserters?: readonly { id?: unknown; overrides?: { enable_control?: { mode?: unknown } } }[] }).inserters;
         for (const [index, inserter] of (Array.isArray(inserters) ? inserters : []).entries()) {
             const mode = inserter.overrides?.enable_control?.mode;
@@ -286,10 +307,27 @@ function beltShapeOf(belt: Record<string, unknown>): string | undefined {
 }
 
 /**
+ * On a run of one copy (CORE_ADAPTER_ONE_COPY_SHAPES): the splitter the core is not asked about, by name. A splitter (the belt's
+ * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked only with input priority right and output
+ * priority left (the belt's `splitter`, config/output-belt.ts; no sample config states it, so a blast does not reach it);
+ * undefined where the belt has no splitter or that pair
+ */
+function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | undefined {
+    const stated = belt.splitter as { input_priority?: unknown; output_priority?: unknown } | null | undefined;
+    const stretches = Array.isArray(belt.stretches) ? belt.stretches as { points?: Record<string, unknown>[] }[] : [];
+    const at_points = stretches.some(stretch => (stretch.points ?? []).some(point => point.splitter_input != null || point.splitter_output != null));
+    if (stated == null && !at_points) return undefined;
+    const input = stated?.input_priority, output = stated?.output_priority;
+    if (input === "right" && output === "left") return undefined;
+    return `splitter of priorities ${String(input ?? "none")}/${String(output ?? "none")}`;
+}
+
+/**
  * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
  * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
- * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES); on a run of one copy that installs the belt (`output_belt` option) only
- * a plain belt is, so such a run always goes to TypeScript, whatever the flags; a run of one copy that only states the belt is
+ * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES). On a run of one copy, CORE_ADAPTER_ONE_COPY_SHAPES asks the core for
+ * every shape but a splitter of other priorities than right and left (`oneCopySplitterFallbackOf`), installed or stated; with it
+ * off, a run of one copy that installs the belt (`output_belt` option) goes to TypeScript, and one that only states the belt is
  * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
  */
 export function unprovenFallbackOf(config: Config, run: RuleRun = {}): string | undefined {
@@ -299,6 +337,10 @@ export function unprovenFallbackOf(config: Config, run: RuleRun = {}): string | 
     if (shape === undefined) return undefined;
     const parts = merged_parts;
     if (run.copies === true) return parts.copies_shapes === true ? undefined : `output belt ${shape} on a run of the copies (CORE_ADAPTER_COPIES_SHAPES off)`;
+    if (parts.one_copy_shapes === true) {
+        const splitter = oneCopySplitterFallbackOf(belt);
+        return splitter === undefined ? undefined : `output belt ${splitter} on a run of one copy (not proven on the core: no run of one copy compared it with TypeScript)`;
+    }
     if (run.options?.output_belt === true) return `output belt ${shape} installed on a run of one copy (not proven on the core: no run compared it with TypeScript)`;
     return parts.stated_shapes === true ? undefined : `output belt ${shape} stated on a run of one copy (CORE_ADAPTER_STATED_SHAPES off)`;
 }

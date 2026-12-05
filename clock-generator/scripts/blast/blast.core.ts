@@ -9,7 +9,8 @@
 //   CORE_ADAPTER=shadow|core      shadow: TypeScript makes every run, the core's is compared (with the second shadow);
 //                                 core: the core makes the runs it can answer, TypeScript the rest (run-backend.ts)
 //   CORE_ADAPTER_PROVEN=1         the proven set (core-result.ts `PROVEN_CORE_PARTS`): EXACT, PLANNING, EXPORT, SHARING,
-//                                 OUTPUT_BELT, SUPPLY_TILES, COPIES_BELT, COPIES_SHAPES, ALONE, LADDER and SPAN on; each of
+//                                 OUTPUT_BELT, SUPPLY_TILES, COPIES_BELT, COPIES_SHAPES, ONE_COPY_SHAPES, BELT_LOSS, SILO,
+//                                 COLD_AUTO, ALONE, LADDER and SPAN on; each of
 //                                 those flags below, set to 0, turns its part off again (to find a part with a difference)
 //   CORE_ADAPTER_ADDON=<file>     the Rust core built as a Node add-on (default: clock-generator-core/target/engine-node.node,
 //                                 which `npm run build:core-addon` builds from the workspace)
@@ -39,8 +40,8 @@
 //   CORE_ADAPTER_EXPORT=1         a belt strategy "normal" or "export" and a lane's numeric consumption asked of the core
 //                                 (core-result.ts `configFallbackOf`); unset, those configs go to TypeScript
 //   CORE_ADAPTER_SHARING=1        a lane's sharing "shared" or "per_copy" asked of the core; unset, to TypeScript
-//   CORE_ADAPTER_OUTPUT_BELT=1    a config's output belt asked of the core on a run of one copy (its unproven parts,
-//                                 side belts, splitter, side loads and stretch groups, always go to TypeScript); unset, to TypeScript
+//   CORE_ADAPTER_OUTPUT_BELT=1    a config's output belt asked of the core on a run of one copy (its shapes, side belts,
+//                                 splitter, side loads and stretch groups, as ONE_COPY_SHAPES says); unset, to TypeScript
 //   CORE_ADAPTER_LADDER=1         the hook for the rate judge's ladder run of the copies (run-backend.ts `ladderLaneRun`: go_on_at
 //                                 with stop_at, the judge asked between the core's calls; counts.json `ladder_hook`); unset, those
 //                                 runs pass the seam as readers
@@ -48,9 +49,16 @@
 //   off, to TypeScript). The flags above (ALONE, EXACT, EXPORT, SHARING, OUTPUT_BELT, LADDER) take 0 the same way:
 //   CORE_ADAPTER_SUPPLY_TILES=1   a lane's supply_tiles
 //   CORE_ADAPTER_COPIES_BELT=1    the output belt on a run of the copies (the loss hook; the ladder hook with the belt's hands)
-//   CORE_ADAPTER_BELT_LOSS=1      a loss trial with a plain output belt installed on a run of one copy
+//   CORE_ADAPTER_BELT_LOSS=1      a loss trial with the output belt installed on a run of one copy (plain, or a shape
+//                                 ONE_COPY_SHAPES lets through)
 //   CORE_ADAPTER_COPIES_SHAPES=1  stretch groups, side belts, splitters and side loads on a run of the copies
 //   CORE_ADAPTER_STATED_SHAPES=1  those shapes stated by a run of one copy that does not install the belt (installed: always TypeScript)
+//   CORE_ADAPTER_ONE_COPY_SHAPES=1  side belts, stretch groups, side loads and a splitter of priorities right/left on a run of one
+//                                 copy, installed or stated (core-result.ts `unprovenFallbackOf`; no sample states right/left);
+//                                 other splitters to TypeScript by name
+//   CORE_ADAPTER_SILO=1           a rocket silo taken as a chest (core-result.ts `configFallbackOf`)
+//   CORE_ADAPTER_COLD_AUTO=1      an inserter with no mode (or AUTO) in a run that is no planning run: the core routes it (fuel-only
+//                                 and unplanned clocks) and refuses any other by name
 //   CORE_ADAPTER_SPAN=1           the hook for the lane verdict's span run of the copies (run-backend.ts `copiesSpanRun`: the copies
 //                                 member's made, run_last_tick and belt hands; counts.json `span_hook`); unset, those runs pass the seam as readers
 //   CORE_ADAPTER_PLANNING=1       planning runs (no cold start, `unclockedRun`'s) asked of the core with the members output_cycle_plan
@@ -142,8 +150,10 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
     setExactRuns(flagOf('CORE_ADAPTER_EXACT', parts.exact));
     setMergedParts({ exports: flagOf('CORE_ADAPTER_EXPORT', merged.exports), sharing: flagOf('CORE_ADAPTER_SHARING', merged.sharing),
         output_belt: flagOf('CORE_ADAPTER_OUTPUT_BELT', merged.output_belt), supply_tiles: flagOf('CORE_ADAPTER_SUPPLY_TILES', merged.supply_tiles),
-        copies_belt: flagOf('CORE_ADAPTER_COPIES_BELT', merged.copies_belt), belt_loss: flagOf('CORE_ADAPTER_BELT_LOSS'),
-        copies_shapes: flagOf('CORE_ADAPTER_COPIES_SHAPES', merged.copies_shapes), stated_shapes: flagOf('CORE_ADAPTER_STATED_SHAPES') });
+        copies_belt: flagOf('CORE_ADAPTER_COPIES_BELT', merged.copies_belt), belt_loss: flagOf('CORE_ADAPTER_BELT_LOSS', merged.belt_loss),
+        copies_shapes: flagOf('CORE_ADAPTER_COPIES_SHAPES', merged.copies_shapes), stated_shapes: flagOf('CORE_ADAPTER_STATED_SHAPES'),
+        one_copy_shapes: flagOf('CORE_ADAPTER_ONE_COPY_SHAPES', merged.one_copy_shapes), silo: flagOf('CORE_ADAPTER_SILO', merged.silo),
+        cold_auto: flagOf('CORE_ADAPTER_COLD_AUTO', merged.cold_auto) });
     const ladder = flagOf('CORE_ADAPTER_LADDER', parts.hooks.ladder);
     const span = flagOf('CORE_ADAPTER_SPAN', parts.hooks.span);
     const skipped = new Set((env.CORE_ADAPTER_SKIP ?? '').split(',').map(key => key.trim()).filter(key => key.length > 0));
