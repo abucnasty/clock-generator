@@ -68,6 +68,8 @@ pub struct TrialOptions {
     pub loss_limit_ticks: Option<f64>,
     #[serde(default)]
     pub skipped_trials: Vec<Skipped>,
+    /// The places in the window cycle to cut at, in place of `LOSS_PLACES` (disturbance-trial.ts 853)
+    pub places: Option<Vec<f64>>,
     /// `CopiesOnSharedLanes`: a trial of the copies, its lanes filled by the run (the World's shared lanes)
     pub copies: Option<CopiesOption>,
 }
@@ -638,7 +640,8 @@ pub fn loss_trials(
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
     let run_on_bins = js_max(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = (LATE_AFTER_WINDOW_CYCLES / wc).floor() as usize;
-    let at_places = |until_stopped| LOSS_PLACES.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
+    let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
+    let at_places = |until_stopped| places.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
     let mut plans: Vec<PlanOf> = match &opts.loss {
         Loss::None => vec![PlanOf { cut_at: 0.0, until_stopped: false, loss_ticks: 0.0 }],
         Loss::Excess { .. } => at_places(false),
@@ -654,7 +657,7 @@ pub fn loss_trials(
         let stops = trials.iter().map(|t| t.stopped_after_ticks).chain(opts.skipped_trials.iter().filter(|s| s.plan_index <= index).map(|s| s.stopped_after_ticks));
         let stops_after_ticks = stops.map(|s| s.unwrap_or(max_loss_ticks)).fold(f64::NEG_INFINITY, js_max);
         for share in LOSS_SHARES.iter().filter(|&&s| s < 1.0) {
-            for place in LOSS_PLACES {
+            for &place in places {
                 plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: js_max(1.0, (share * stops_after_ticks).ceil()) });
             }
         }
@@ -924,8 +927,8 @@ pub fn loss_trials(
     let never_stopped = ran_their_course.iter().any(|t| t.stopped_after_ticks.is_none());
     let planned_trials = match opts.loss {
         Loss::None => 1.0,
-        Loss::Excess { .. } => LOSS_PLACES.len() as f64,
-        _ => (LOSS_PLACES.len() + LOSS_PLACES.len() * LOSS_SHARES.iter().filter(|&&s| s < 1.0).count()) as f64,
+        Loss::Excess { .. } => places.len() as f64,
+        _ => (places.len() + places.len() * LOSS_SHARES.iter().filter(|&&s| s < 1.0).count()) as f64,
     };
     let outcome = Outcome {
         loss: opts.loss_value.clone(),

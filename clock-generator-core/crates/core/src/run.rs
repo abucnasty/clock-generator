@@ -221,10 +221,13 @@ pub struct Prepared {
 fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&str, &World)) -> Res<Prepared> {
     let (setpoint, overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
     if setpoint.destroyed {
-        // planned by arithmetic, with no crafts counted: the planned build is made (its checks run) and not prepared
-        input.options.world_of(build, input.data, input.radius, false, &[])?;
+        // planned by arithmetic, with no crafts counted: the planned build is made with its counters (recordedBuildOf) and
+        // not prepared (unclocked-run.ts 832-836); a planning run goes on from it as it was made
+        let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false, &[])?;
+        planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
+        planned.transfers = Some(Transfers::of(&planned));
         let plan = plan::destroyed_plan_of(&build.plan_build(), &setpoint, &overrides)?;
-        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: None });
+        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: Some((planned, labels)) });
     }
     let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false, &[])?;
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
@@ -446,9 +449,41 @@ pub struct TransferPlan {
     pub crafting_shares: Res<Vec<(String, f64)>>,
     /// `late_output_hands` (`EnableControlFactory.late_output_hands`): the ids, sorted
     pub late_output_hands: Vec<String>,
-    /// `late_output_hands_check` (`lateOutputHandsCheckOf`), only in a run with `fill_late_output_hands`: where the
-    /// warm-up proved no repeat, nothing counted and `holds` false (the core refuses the run where it proved one)
-    pub late_output_hands_check: Option<bool>,
+    /// `late_output_hands_check` (`lateOutputHandsCheckOf`), only in a run with `fill_late_output_hands`
+    pub late_output_hands_check: Option<LateOutputHandsCheck>,
+}
+
+/// `LateOutputHandsCheck`: what a planning run with its late output hands filled moved over the repeat its warm-up proved
+#[derive(Debug, Clone, PartialEq)]
+pub struct LateOutputHandsCheck {
+    /// The window cycles the warm-up's state repeats over; none where it proved no repeat
+    pub repeat_window_cycles: Option<f64>,
+    /// What the output inserters dropped over those window cycles; none where they were not counted
+    pub output_items: Option<f64>,
+    /// What they are planned to drop over them; none where they were not counted
+    pub expected_items: Option<f64>,
+    pub holds: bool,
+}
+
+/// `lateOutputHandsCheckOf` (unclocked-run.ts 1834-1859): where the warm-up's state repeats every p window cycles, what
+/// the output inserters dropped over the p window cycles that end with the recorded one (from the warm-up's window-cycle
+/// start `at_cycle_starts[first]` to `dropped_at_recorded_end`) against the expected output a window cycle times p.
+/// Nothing counted (`holds` false) where no repeat was proved, where the repeat or the warm-up is not a whole number of
+/// window cycles, where the repeat reaches the tick budget or where its first window cycle was not read.
+fn late_output_hands_check_of(w: f64, repeat_ticks: Option<i64>, warm_up_ran: u64, at_cycle_starts: &[f64], dropped_at_recorded_end: f64, expected_a_cycle: f64) -> LateOutputHandsCheck {
+    let window_cycles = repeat_ticks.map(|r| r as f64 / w);
+    let warm_up_window_cycles = warm_up_ran as f64 / w;
+    let integer = |x: f64| x.is_finite() && x.fract() == 0.0;
+    if let Some(p) = window_cycles {
+        let first = warm_up_window_cycles - (p - 1.0);
+        if integer(p) && integer(warm_up_window_cycles) && w * p < SIMULATION_BUDGET_TICKS && first >= 0.0 && first < at_cycle_starts.len() as f64 {
+            let expected_items = expected_a_cycle * p;
+            let output_items = dropped_at_recorded_end - at_cycle_starts[first as usize];
+            let holds = (output_items - expected_items).abs() <= LCM_STABILITY_TOLERANCE * p;
+            return LateOutputHandsCheck { repeat_window_cycles: Some(p), output_items: Some(output_items), expected_items: Some(expected_items), holds };
+        }
+    }
+    LateOutputHandsCheck { repeat_window_cycles: window_cycles, output_items: None, expected_items: None, holds: false }
 }
 
 impl TransferPlan {
@@ -1054,8 +1089,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     if let Some(c) = input.copies {
         crate::copies::feeders_fill(c.install_config(input.config), &c.rows)?;
     }
-    // the configurable factory's controls in a planning run (unclocked-run.ts 1292-1300): proven only where every
-    // inserter's override is a clock of a part-tick window cycle; the rest is refused by name until a run reaches it
+    // the configurable factory's controls in a planning run (unclocked-run.ts 1292-1300): proven where every inserter's
+    // override is a clock of its own window cycle, part-tick or whole (a whole-tick one counts the context's ticks through
+    // the steps of the run, `runThroughTicks`, as in a cold run: `reset_clocks`); the rest is refused by name until a run
+    // reaches it
     if planning {
         let modes: Vec<Option<&config::EnableControl>> = input.config.inserters.iter().map(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref())).collect();
         let configured = |m: &Option<&config::EnableControl>| m.is_some_and(|e| e.mode != "AUTO");
@@ -1065,8 +1102,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
             for e in modes.iter().flatten() {
                 match (e.mode.as_str(), e.window_cycle_ticks) {
-                    ("CLOCKED", Some(w)) if w.fract() != 0.0 => {}
-                    ("CLOCKED", Some(_)) => return Err("a planning run with a configured clock of a whole-tick window cycle (not ported)".into()),
+                    ("CLOCKED", Some(_)) => {}
                     (mode, _) => return Err(format!("a planning run with a configured {mode} control (ConfigurableEnableControlFactory, not ported)")),
                 }
             }
@@ -1132,7 +1168,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
     let (mut world, labels) = if planning {
-        prep.planned.clone().ok_or("a planning run of a target that counts an item destroyed")?
+        prep.planned.clone().ok_or("a planning run with no planned build")?
     } else {
         // an AUTO inserter's control, the planner's factory's, made where the World is built (no write after it)
         let auto = cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?;
@@ -1201,7 +1237,19 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         return Err("a window cycle that is not a positive number".into());
     }
     if w >= SIMULATION_BUDGET_TICKS {
-        return Err("a window cycle over the simulation budget (threw)".into());
+        // `runWindowCyclesOf` throws the caller's `ClockWindowCycleLimitError` (unclocked-run.ts 852-865): for a made target
+        // the refusal names what its rejection holds, so that the error can be made from it (core-result.ts `mirroredErrorOf`);
+        // a destroyed target's terminal count (`plannedOutputSwingCount` of its output inserters) is not named
+        if plan.counts_destroyed() {
+            return Err("a window cycle over the simulation budget (threw)".into());
+        }
+        return Err(format!(
+            "a window cycle over the simulation budget (threw): window cycle {w} ticks, limit {SIMULATION_BUDGET_TICKS} ticks, terminal swing count {}, base cycle {} ticks, lcm {} computed, {} used",
+            plan.swings.to_decimal(),
+            plan.total_duration_ticks.to_decimal(),
+            plan.computed_lcm,
+            plan.recipe_lcm
+        ));
     }
     if whole_ticks_of(w) == Some(0) {
         // under 1e-6 ticks: TypeScript's bins are then 0 and its `% 0` NaN (never keyed); the core's would divide by 0
@@ -1345,12 +1393,21 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         crate::shadow::Shadow::begin(&world, in_context_order, w, (warm_up_ticks / w).floor())
     });
     let mut next_cycle_end = shadow.as_ref().and_then(|s| s.first_cycle_end(start));
+    // `outputDropsOf`, with `fill_late_output_hands`: what the output inserters had dropped at the warm-up's start and where
+    // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
+    let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
+    let mut at_cycle_starts = if fill_late { vec![dropped_now(&world)] } else { Vec::new() };
+    let mut next_late_end = (fill_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
     loop {
         if next_cycle_end == Some(world.tick) {
             if let Some(s) = shadow.as_mut() {
                 s.cycle_ended(&world);
                 next_cycle_end = Some(world.tick + w as i64);
             }
+        }
+        if next_late_end == Some(world.tick) {
+            at_cycle_starts.push(dropped_now(&world));
+            next_late_end = Some(world.tick + w as i64);
         }
         let ticks = world.tick - start;
         if world.tick as f64 >= end || stop_at == Some(ticks) {
@@ -1374,11 +1431,6 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         crate::step(&mut world);
     }
     let warm_up_ran = (world.tick - start) as u64;
-    // `lateOutputHandsCheckOf` counts the output over a repeat the warm-up proved (`outputDropsOf`): not ported; with no
-    // repeat it counts nothing (`holds` false), the only case a checked run asks
-    if fill_late && repeat_ticks.is_some() {
-        return Err("a late output hands check over a repeat the warm-up proved (outputDropsOf, not ported)".into());
-    }
     tell("warmup_end", &world);
     // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
     // after WarmupStep.execute returns)
@@ -1585,7 +1637,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let final_history = final_history.filter(|_| input.members.final_history);
     let transfer_history = transfer_history.filter(|_| input.members.transfers);
 
-    // checkOutput
+    // checkOutput; what the output inserters had dropped when the recorded window cycle ended, before anything counts on
+    // from it, gives the late output hands check
+    let late_output_hands_check = fill_late.then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
     if full_output_chest(&world, &outputs) {
@@ -1691,7 +1745,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
-            late_output_hands_check: fill_late.then_some(false),
+            late_output_hands_check,
             ..TransferPlan::of(plan, crate::plan::crafting_shares(&build.plan_build(), plan), late_output_hands)
         }),
         output_cycle_plan: input.members.output_cycle_plan.then(|| {
