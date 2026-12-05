@@ -1798,6 +1798,14 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
     if !names.iter().all(|n| n.is_ascii()) {
         return Err("an item name that is not ASCII (the exporter sorts by UTF-16 units)".into());
     }
+    // a burner's fuel (the one the config names, else its burner's first) that no entity of the build names reaches the
+    // machine by none: TypeScript's run refuses such a config before the world (assertInserterCoverage, a missing input
+    // inserter for the fuel), so it is refused here with that issue's line and TypeScript's run throws its own error
+    for (id, m) in machines {
+        if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(b.item.as_str())) {
+            return Err(format!("Machine {id} ({}): missing input inserter for '{}'", m.recipe_name, b.item));
+        }
+    }
     let items: Vec<&str> = names.into_iter().collect();
     let item = |n: &str| items.iter().position(|i| *i == n).expect("every item listed");
     let chest_index = |n: u64| chests.iter().position(|(k, _)| *k == n).expect("a chest of the build");
@@ -2341,4 +2349,50 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
         output_belt_lines: vec![],
     };
     Ok((world, labels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+    const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
+    /// A stone furnace making iron plates from an infinity chest of iron ore and coal, its plates taken to a second
+    /// infinity chest; `fuel` the machine's fuel member
+    fn furnace_world(fuel: Option<&str>) -> Res<(World, Labels)> {
+        let mut machine = json!({ "id": 1, "recipe": "iron-plate", "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" });
+        if let Some(fuel) = fuel {
+            machine["fuel"] = json!(fuel);
+        }
+        let config = config_of_value(json!({
+            "setpoint": { "item": "iron-plate", "items_per_second": 0.1, "copies": 1 },
+            "machines": [machine],
+            "belts": [],
+            "chests": [
+                { "type": "infinity-chest", "id": 1, "item_filter": [{ "item_name": "iron-ore", "request_count": 100 }, { "item_name": "coal", "request_count": 50 }] },
+                { "type": "infinity-chest", "id": 2, "item_filter": [], "remove_unfiltered_items": true },
+            ],
+            "inserters": [
+                { "id": 1, "source": { "type": "chest", "id": 1 }, "sink": { "type": "machine", "id": 1 }, "prototype": "fast-inserter" },
+                { "id": 2, "source": { "type": "machine", "id": 1 }, "sink": { "type": "chest", "id": 2 }, "prototype": "fast-inserter" },
+            ],
+        }))?;
+        let data: Value = serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON");
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).expect("the radius table"))?;
+        let build = build_of(&config, &data)?;
+        world_of(&build, &data, &radius, false)
+    }
+
+    /// The burner's default fuel is the first of its fuel categories in the game data's order: wood for a stone furnace.
+    /// No entity of this build names wood, so no inserter can bring it: TypeScript's run throws its coverage error for it
+    /// (a missing input inserter for 'wood'), and the core refuses the build with that line, where it panicked before
+    #[test]
+    fn a_burner_whose_fuel_no_entity_names_is_refused_with_the_missing_inserter() {
+        let refused = |fuel| furnace_world(fuel).err();
+        assert_eq!(refused(None).as_deref(), Some("Machine 1 (iron-plate): missing input inserter for 'wood'"));
+        assert_eq!(refused(Some("wood")).as_deref(), Some("Machine 1 (iron-plate): missing input inserter for 'wood'"));
+        // the control: the coal the chest holds, named as the fuel, is carried in by inserter 1, and the world is built
+        assert!(furnace_world(Some("coal")).is_ok());
+    }
 }
