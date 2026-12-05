@@ -16,7 +16,7 @@ import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, L
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
 import { canonicalKey, currentRunMemo } from "./plan/run-memo";
-import { withMembersUnread } from "./plan/run-backend";
+import { beginPrefetchedRuns, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
@@ -1519,6 +1519,10 @@ function heldUnderOtherTakerOrders(
     check.competing_takers = competingTakersOf(config);
     // the runs of an order, its long run too, are counted to the order
     const underOrder = <T>(work: () => T): T => withTickPurpose("taker_order", work, { claim: true });
+    // with the core's batch call (run-backend.ts), every order's runs are made at once ahead of the loop, which takes their
+    // answers in its own order and stops where it did; without it, the loop as it is
+    const prefetched = beginPrefetchedRuns(() => takerOrderSeamInputs(config, decider_windows, window_cycle_ticks, logger, long_run_ticks, swings, orders));
+    try {
     for (const order of orders) {
         check.taker_orders_checked++;
         // only its stability check is read (below): made with no final history and no transitions where the run backend can leave them out
@@ -1556,6 +1560,46 @@ function heldUnderOtherTakerOrders(
             return;
         }
     }
+    } finally {
+        // the answers the loop did not take (past its stop) are dropped here, handed to no run
+        prefetched?.end();
+    }
+}
+
+/**
+ * The seam inputs of the runs `heldUnderOtherTakerOrders` makes for each order, for the batch call (run-backend.ts
+ * `beginPrefetchedRuns`): its span, built as `firstClockSpan` builds it (a whole counter's options) through
+ * `runClockOnBuild`, and its long run where the check makes one, built as `longRunOfFreeRunningBuild` builds its first run
+ * (`longRunWindowCyclesOf`, no run for one window cycle or less; the options of its `runOf`); both through `clockBuildInputs`
+ * and the start rule (`clockSeamInputs`). Not the run-on of a long run short by a hand. A run whose input this does not
+ * name exactly is asked alone, as without the batch.
+ */
+function takerOrderSeamInputs(
+    config: Config,
+    decider_windows: Map<string, OpenRange[]>,
+    window_cycle_ticks: number,
+    logger: Logger,
+    long_run_ticks: number,
+    swings: FractionalSwings,
+    orders: readonly TakerOrder[],
+): [Config, RunOptions, boolean][] {
+    const inputs: [Config, RunOptions, boolean][] = [];
+    for (const order of orders) {
+        const span: ClockTrialOptions = { ...swings, factorio_states: false, competing_takers_order: order };
+        const repeat = wholeCounterOf(window_cycle_ticks, span.exact_window_cycle);
+        // the span is made inside `withMembersUnread` (the loop above): so is its request
+        inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, repeat === null ? span
+            : { ...span, simulate_window_cycles: repeat.scale, observation_ticks: repeat.window_cycle_ticks, counter_runs_through: true, machine_stock: true, stock_detail: "hands" }), true]);
+        if (long_run_ticks <= 0) continue;
+        const start: Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift" | "fractional_swings" | "exact_window_cycle">
+            = { ...swings, competing_takers_order: order };
+        const simulate_window_cycles = longRunWindowCyclesOf(window_cycle_ticks, long_run_ticks, start.exact_window_cycle);
+        if (simulate_window_cycles <= 1) continue;
+        const stock_detail: StockDetail = "hands";
+        inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger,
+            { simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true, ...start, stock_detail, record_histories: false }), false]);
+    }
+    return inputs;
 }
 
 /** Ticks between two places tried for windows out of a loop placed one a hand (see `placedOutOfLoopWindows`) */

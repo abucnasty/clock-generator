@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/node", "crates/wasm-session"]
+members = ["crates/core", "crates/node", "crates/wasm-session", "crates/batch"]
 resolver = "2"
 
 [workspace.package]

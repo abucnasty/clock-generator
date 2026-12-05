@@ -266,14 +266,15 @@ impl Container {
         }
     }
 
-    /// `getAvailableSpace(item)` of a slot storage: 0 while its gate refuses anything, else its slots' room for the item
-    /// (slot-storage.ts 43-49). Only a slot storage is asked (planning.rs refuses `fromMachineToChest` into any other).
+    /// `getAvailableSpace(item)`: a slot storage 0 while its gate refuses anything, else its slots' room for the item
+    /// (slot-storage.ts 43-49); a constant or buffer chest ignores the item (`getAvailableSpace()`, constant-storage.ts
+    /// 46-48, single-item-storage.ts 40-42)
     pub fn space_for(&self, item: Item) -> f64 {
         match &self.kind {
             ContainerKind::Slots { slots, stack_sizes, .. } => {
                 if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 }
             }
-            _ => panic!("getAvailableSpace(item) asked of a container that is no slot storage"),
+            _ => self.available_space(),
         }
     }
 
@@ -1044,11 +1045,22 @@ pub enum Node {
     ChestRoomAndHeld { container: usize, machine: usize, item: Item, stack: f64 },
     /// `fromMachineToChest`'s release: the chest is full for the item (`isFull(item)`)
     ChestFullFor { container: usize, item: Item },
+    /// `fromBeltToMachine`'s count shared by an inserter's refills (`countDroppedHands`): the item it last saw in the hand
+    /// and the hands of each item dropped so far, counted when the hand's item changes from it. In the tree, no node's child.
+    HandsDropped { held: Option<Item>, counts: Vec<(Item, f64)> },
+    /// `fromBeltToMachine`'s refill of one item (its lambda): on where what the machine holds of the item (`quantityPutInOf`,
+    /// inventory `kind`) less `minus` falls below `below`, off at `limit` or once `planned` hands were dropped since it
+    /// came on (`before` the count then). `counter` is the index of the inserter's `HandsDropped`.
+    BeltRefill { counter: usize, machine: usize, kind: InvKind, item: Item, limit: f64, minus: f64, below: f64, planned: f64, refilling: bool, before: f64 },
+    /// `latchedUntilLessThanMinimum`'s base: the machine holds at most `at_most` of the item (`quantityPutInOf`, inventory
+    /// `kind`)
+    PutInAtMost { machine: usize, kind: InvKind, item: Item, at_most: f64 },
 }
 
-/// The answer of node `i` of a planner's control, asked by an inserter that has picked up `picked` items so far
-fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Container], now: i64, picked: f64) -> bool {
-    let ask = |nodes: &mut [Node], j: usize| node_ask(nodes, j, machines, containers, now, picked);
+/// The answer of node `i` of a planner's control, asked by an inserter that has picked up `picked` items so far and holds
+/// `held` in its hand now
+fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Container], now: i64, picked: f64, held: Option<Item>) -> bool {
+    let ask = |nodes: &mut [Node], j: usize| node_ask(nodes, j, machines, containers, now, picked, held);
     if let Node::All(_) | Node::Any(_) = nodes[i] {
         // every / some, in order, stopping at the first answer that decides
         let all = matches!(nodes[i], Node::All(_));
@@ -1111,6 +1123,36 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
             containers[container].space_for(item) >= stack && machines[machine].inventory.get(item) >= stack
         }
         &mut Node::ChestFullFor { container, item } => containers[container].is_full_for(item),
+        // no node's child: never asked (its refills count through it)
+        Node::HandsDropped { .. } => true,
+        &mut Node::BeltRefill { counter, machine, kind, item, limit, minus, below, planned, refilling, before } => {
+            // countDroppedHands: one hand of the item last seen where the hand now holds another or none
+            let dropped = match &mut nodes[counter] {
+                Node::HandsDropped { held: seen, counts } => {
+                    if let Some(was) = *seen {
+                        if held != Some(was) {
+                            match counts.iter_mut().find(|(i, _)| *i == was) {
+                                Some((_, n)) => *n += 1.0,
+                                None => counts.push((was, 1.0)),
+                            }
+                        }
+                    }
+                    *seen = held;
+                    counts.iter().find(|(i, _)| *i == item).map_or(0.0, |(_, n)| *n)
+                }
+                _ => 0.0,
+            };
+            let put_in = machines[machine].inv(kind).get(item);
+            let on = if refilling { !(put_in >= limit || dropped - before >= planned) } else { put_in - minus < below };
+            if let Node::BeltRefill { refilling: r, before: b, .. } = &mut nodes[i] {
+                if !refilling && on {
+                    *b = dropped;
+                }
+                *r = on;
+            }
+            on
+        }
+        &mut Node::PutInAtMost { machine, kind, item, at_most } => machines[machine].inv(kind).get(item) <= at_most,
     }
 }
 
@@ -1159,8 +1201,13 @@ impl Control {
     /// `Control.enabled()` where a hand's rule asks it: a latch sets here when its base holds, so it is asked exactly at
     /// the TypeScript's sites (hand.ts 408, 504, 540, 598, 618)
     pub fn ask(&mut self, machines: &[Machine], containers: &[Container], now: i64, picked: f64) -> bool {
+        self.ask_holding(machines, containers, now, picked, None)
+    }
+
+    /// `ask` by an inserter whose hand holds `held` now (a belt refill's count reads it)
+    pub fn ask_holding(&mut self, machines: &[Machine], containers: &[Container], now: i64, picked: f64, held: Option<Item>) -> bool {
         if let ControlKind::Planned(nodes) = &mut self.kind {
-            return node_ask(nodes, 0, machines, containers, now, picked);
+            return node_ask(nodes, 0, machines, containers, now, picked, held);
         }
         if let ControlKind::Latch { latched, base } = &mut self.kind {
             let holds = match base {
@@ -1434,7 +1481,7 @@ fn drop_drop(ins: &mut Inserter, env: &mut Env) {
             let (item, _) = ins.held.expect("Held item should not be null when dropping off to belt");
             let index = if at_spot { 0 } else { lane_for_drop(env, lanes, item) };
             let (traffic, lane) = (traffics[index], lanes[index]);
-            if env.belts.traffic_try_place(traffic, env.tick, spot_ticks) {
+            if env.belts.traffic_try_place_held(traffic, env.tick, spot_ticks, ins.held.map_or(0.0, |h| h.1), env.belts.lanes[lane].stack_size) {
                 let stack = env.belts.lanes[lane].stack_size;
                 drop_from_hand(ins, env, stack);
             }
@@ -1789,7 +1836,8 @@ fn woken_this_tick(ins: &Inserter, env: &Env, window_opens: bool) -> bool {
 /// `Control.enabled()` at a hand's rule (a latch sets here)
 fn asked(ins: &mut Inserter, env: &Env) -> bool {
     let picked = ins.items_picked_up;
-    ins.control.ask(&*env.machines, &*env.containers, env.tick, picked)
+    let held = ins.held.map(|(item, _)| item);
+    ins.control.ask_holding(&*env.machines, &*env.containers, env.tick, picked, held)
 }
 
 fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
@@ -3097,6 +3145,20 @@ mod tests {
         world.run_tick();
         assert_eq!(world.machines[0].status, WORKING);
         assert!(world.wakes.machines[0].is_none());
+    }
+
+    /// A run of the copies with no taker (the reference run of `judgedOnOutputBelt`, shared-lane-verdict.ts 1156):
+    /// `copiesRunOf` reads its ticker's tick, the last tick run; `copyLaneTakes`' `last_tick`, the takers' latest, is 0
+    #[test]
+    fn a_copies_record_with_no_taker_keeps_the_runs_last_tick() {
+        let mut world = world_of(vec![], vec![]);
+        world.copies_record = Some(Box::new(crate::copies_record::CopiesRecord::ticker_only()));
+        for _ in 0..7 {
+            world.run_tick();
+        }
+        let value = world.copies_record.take().unwrap().value(&world.items);
+        assert_eq!((value["last_tick"].as_i64(), value["run_last_tick"].as_i64()), (Some(0), Some(7)));
+        assert_eq!(world.tick, 7);
     }
 
     /// The wake list's bound against a tick-by-tick scan: over random clocks (whole and part-tick

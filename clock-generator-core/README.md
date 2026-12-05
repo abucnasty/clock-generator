@@ -12,6 +12,7 @@ TypeScript makes every run unless the switch is on.
 | `crates/core` | The simulator: a config and the game data to a world, the ticks, the run, and the run's answer as text. No platform code. |
 | `crates/wasm-session` | The WebAssembly binding. The site loads it in its generation workers when the page address has `?core=on`. |
 | `crates/node` | The native Node add-on. The blast loads it in its core mode (`CORE_ADAPTER=core` or `shadow`). |
+| `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same text as one call gives. Native builds only. |
 | `data/pickup-radius.json` | The pickup arm's target radius of each belt layout and position, as the TypeScript calculates it. |
 | `scripts/build.mjs` | The build of the module for the site and of the add-on for the blast. |
 
@@ -52,6 +53,21 @@ The blast's core mode loads that file when `CORE_ADAPTER_ADDON` is not set (see 
 
 The module has no path of the build machine in it. The build writes the cargo home as `cargo` in the panic locations,
 and `crates/wasm-session/build.rs` removes the custom sections.
+
+## Run a blast in core mode
+
+Build the add-on, then run the blast from the repository root with the proven set of the core:
+
+```bash
+CORE_ADAPTER=core CORE_ADAPTER_PROVEN=1 CORE_ADAPTER_LOG=<log folder> \
+  bash clock-generator/scripts/blast/blast.sh run . <out> --no-store
+```
+
+`CORE_ADAPTER_PROVEN=1` turns on every part of the core whose answers were the same as the TypeScript's on every job of
+a full blast, planning runs included. The core then makes about four fifths of the blast's runs. The TypeScript makes the
+other runs, and the log folder names the reason for each one. Each job file must be the same, byte for byte, as a blast
+without the variables gives. To find a part that gives a difference, set its flag to `0` (for example
+`CORE_ADAPTER_PLANNING=0`). `clock-generator/scripts/blast/blast.core.ts` lists all the flags.
 
 ## Test
 

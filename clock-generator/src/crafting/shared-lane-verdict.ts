@@ -24,7 +24,7 @@ import { createEntityRegistryFromConfig, SimulationContext } from "./sequence/si
 import { buildToNameOf } from "./build-names";
 import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from "./entity-name";
 import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
-import { DropRecorder, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, recordInserters, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf, type SharedLaneRun } from "./shared-lane-model";
+import { copiesSpanSeamInput, DropRecorder, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, recordInserters, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf, type SharedLaneRun } from "./shared-lane-model";
 import type { OutputBeltRun } from "./output-belt-run";
 import { recordHandConditions, TakerConditions } from "./hand-conditions";
 import { InserterTimetableRecord, recordTimetable, timetableOf as timetableLineOf, windowRangesOf } from "./timetable";
@@ -32,7 +32,7 @@ import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillO
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
 import { clockSeamInputs, longRunWindowCyclesOf, runClockOnBuild } from "./trial";
-import { aloneLaneRun, ladderLaneRun } from "./plan/run-backend";
+import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from "./plan/run-backend";
 import { lossLimitOf } from "./disturbance-trial";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 
@@ -1073,14 +1073,20 @@ function copiesRunOf(config: Config, layout: SharedLaneLayout, windows: Map<stri
 /** `copiesRunOf`, with the last tick it judged up to */
 export function copiesSpanOf(config: Config, layout: SharedLaneLayout, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, window_cycles: number,
     logger: Logger, ends: OutputEnds | null): CopiesSpan {
-    let madeOf = (): CopyMade[] => [];
-    let last_tick = 0;
-    const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
-        madeOf = recordCopiesMade(context, ends);
-        const now = () => context.tick_provider.getCurrentTick();
-        context.after_inserters.push({ tick() { last_tick = now(); } });
-    });
-    return { run: copiesViewOf(layout, madeOf(), last_tick, windowCycleTicks(window_cycle), model.output_belt), last_tick };
+    const window_cycle_ticks = windowCycleTicks(window_cycle);
+    // through the run backend's hook above the seam (plan/run-backend.ts `copiesSpanRun`); with none installed, the run as it is
+    return copiesSpanRun(() => copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger),
+        (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }),
+        () => {
+            let madeOf = (): CopyMade[] => [];
+            let last_tick = 0;
+            const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
+                madeOf = recordCopiesMade(context, ends);
+                const now = () => context.tick_provider.getCurrentTick();
+                context.after_inserters.push({ tick() { last_tick = now(); } });
+            });
+            return { run: copiesViewOf(layout, madeOf(), last_tick, window_cycle_ticks, model.output_belt), last_tick };
+        });
 }
 
 /** What `copiesRunOf` reads of a run of the copies whose last tick so far is `last_tick` */
@@ -1112,8 +1118,8 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
         input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, goOn: () => true }),
         window_cycles: end_counts,
         ...(for_log !== null && { unasked: "the maker log's recorders (for_log)" }),
-        // the core refuses a run of the copies with an output belt: a span the hook builds has none
-        spanOf: (made, last_tick) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, undefined), last_tick }),
+        // a config's output belt: its hands done by the end's tick, from the core's `copies` member (run-backend.ts `ladderCoreCalls`)
+        spanOf: (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }),
         fourOf: taken => {
             const alone = aloneOf();
             return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken as unknown as CopyLaneTakes, null), alone };

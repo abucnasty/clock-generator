@@ -112,6 +112,12 @@ impl SharedLane {
     /// The constructor: a lane full from end to entry, or filled by its feeders (the Rust tests' route; a build reads
     /// the lane as the TypeScript made it)
     pub fn new(args: SharedLaneArgs) -> SharedLane {
+        Self::try_new(args).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// The constructor, with a lane its feeders never fill as an `Err` (the copies refuse it
+    /// before the run)
+    pub fn try_new(args: SharedLaneArgs) -> Result<SharedLane, String> {
         let stack_size = args.stack_size;
         let end = js_round(args.length_tiles * 256.0);
         let supply_bank = stack_size * 60.0 * args.supply.denominator;
@@ -153,7 +159,9 @@ impl SharedLane {
             put_on_at: vec![],
         };
         if !lane.feeders.is_empty() && lane.infinite_end.is_none() {
-            lane.fill_from_feeders();
+            if !lane.fill_from_feeders() {
+                return Err("The feeders never filled the lane".into());
+            }
             lane.supplied = 0.0;
         } else {
             let mut x = lane.end;
@@ -174,7 +182,7 @@ impl SharedLane {
             lane.active = (0..=cuts.len()).map(|at| cuts.len() - at).collect();
             lane.cuts = Some(cuts);
         }
-        lane
+        Ok(lane)
     }
 
     fn line_of(&self, x: f64) -> usize {
@@ -265,7 +273,7 @@ impl SharedLane {
     }
 
     /// The feeders fill the empty lane until no stack moves, no feeder puts a stack down and none is away
-    fn fill_from_feeders(&mut self) {
+    fn fill_from_feeders(&mut self) -> bool {
         let away = self.feeders.iter().map(|f| f.away_ticks).fold(f64::NEG_INFINITY, js_max);
         let bound = (self.end / STACK_SPACING + 2.0) * (away + self.end / self.speed + 2.0);
         let mut tick = 0.0;
@@ -273,11 +281,11 @@ impl SharedLane {
             let moved = self.move_stacks();
             let fed = self.feed();
             if !moved && !fed && self.feeders.iter().all(|f| f.away == 0.0) {
-                return;
+                return true;
             }
             tick += 1.0;
         }
-        panic!("The feeders never filled the lane");
+        false
     }
 
     /// The lane in `tick`: every tick from the last one it stood in run in turn

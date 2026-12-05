@@ -83,3 +83,46 @@ impl OutputCyclePlanRead {
         Value::Object(o)
     }
 }
+
+/// The planning member `plan_marks`: what TypeScript keeps beside its
+/// output cycle plan by the object's identity (`fractionalStartOf`, `plannedTerminalSwingCount`,
+/// `plannedWithFractionalSwings`) and each entity's counts that `serializable_transfer_plan` does not carry
+#[derive(Debug, Clone)]
+pub struct PlanMarks {
+    /// `fractionalStartOf`: numerator and denominator; none for a destroyed target
+    pub fractional_start: Option<(f64, f64)>,
+    /// `plannedTerminalSwingCount`: the swings a cycle as a double; none for a destroyed target
+    pub planned_terminal_swing_count: Option<f64>,
+    /// `plannedWithFractionalSwings`: a made target's plan asked with fractional swings
+    pub planned_with_fractional_swings: bool,
+    /// Each entity in the plan's order: its id, `total_transfer_count` and `needed_transfer_count` as numerator and denominator
+    pub transfer_counts: Vec<(String, (f64, f64), Option<(f64, f64)>)>,
+}
+
+impl PlanMarks {
+    pub fn of(plan: &Plan, fractional_swings: bool) -> PlanMarks {
+        let made = !plan.counts_destroyed();
+        let pair = |f: &crate::fraction::Fraction| (f.numerator(), f.denominator());
+        PlanMarks {
+            fractional_start: plan.fractional_start.as_ref().map(pair),
+            planned_terminal_swing_count: made.then(|| plan.swings.to_decimal()),
+            planned_with_fractional_swings: made && fractional_swings,
+            transfer_counts: plan.transfers.iter().map(|t| (t.entity.clone(), pair(&t.total), t.needed.as_ref().map(pair))).collect(),
+        }
+    }
+
+    /// The member as its codec value, members in a fixed order
+    pub fn as_value(&self) -> Value {
+        let unset = || json!({"~": "u"});
+        let pair = |p: &(f64, f64)| json!([codec_number(p.0), codec_number(p.1)]);
+        let mut o = serde_json::Map::new();
+        o.insert("fractional_start".into(), self.fractional_start.as_ref().map_or_else(unset, pair));
+        o.insert("planned_terminal_swing_count".into(), self.planned_terminal_swing_count.map_or_else(unset, codec_number));
+        o.insert("planned_with_fractional_swings".into(), json!(self.planned_with_fractional_swings));
+        o.insert(
+            "transfer_counts".into(),
+            Value::Array(self.transfer_counts.iter().map(|(id, total, needed)| json!([id, pair(total), needed.as_ref().map_or_else(unset, pair)])).collect()),
+        );
+        Value::Object(o)
+    }
+}

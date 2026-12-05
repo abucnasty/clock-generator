@@ -29,12 +29,18 @@ import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, type CorpusField } from "./r
 import { tickLedgerOn, tickPurposeRunning, tickScopeNow, withLoopsWatched, type LoopCount } from "../tick-ledger";
 import { tapFills } from "../runner/steps/backpressure-fill-step";
 import { aloneReadOf, answerRefusalOf, builtRunOf, configFallbackOf, copiesTakesOf, exactFallbackOf, fallbackReasonOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf, madeAtEndsOf,
-    membersAsked, onLiveRead, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
+    membersAsked, onLiveRead, outputBeltOf, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
 import { makerLogOn } from "../maker-log";
+import type { OutputBeltRun } from "../output-belt-run";
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
     run(request: string): string;
+    /**
+     * Where the installer turns the batch call on (CORE_ADAPTER_BATCH): several requests in one call, made on the add-on's
+     * threads; each answer text byte for byte the one `run` gives for it, in request order, and each run's ms
+     */
+    batch?(requests: string[]): { answers: string[]; memberMs: number[] };
 }
 
 /** What the backend tells its installer: one event a difference, a refusal or an error (and in core mode one a run) */
@@ -60,7 +66,7 @@ export interface RunBackend {
     checkStockForms?: boolean;
     /**
      * CORE_ADAPTER_AHEAD (default on): core mode leaves a run whose config the core refuses at its belts (`configFallbackOf`) to
-     * TypeScript before its request is built; shadow mode checks the rule against the core's
+     * TypeScript before its request is built, and the batch call does not ask it; shadow mode checks the rule against the core's
      * answers (`counts.ahead`)
      */
     refuseAhead?: boolean;
@@ -75,6 +81,12 @@ export interface RunBackend {
      * the seam as readers
      */
     ladder?: boolean;
+    /**
+     * CORE_ADAPTER_SPAN: the hook above the seam for the lane verdict's span run of the copies (`copiesSpanRun`,
+     * shared-lane-verdict.ts `copiesSpanOf` under `copiesRunOf`), answered from the core's `copies` member: `made`, `run_last_tick`
+     * and the output belt's hands; unset, those runs pass the seam as readers
+     */
+    span?: boolean;
 }
 
 /** The second shadow's counts: the whole result built from the core's answer against TypeScript's */
@@ -137,11 +149,15 @@ export interface ShadowCounts {
     alone_hook: CopiesHookCounts;
     /** The hook above the seam for the rate judge's ladder run of the copies (`ladderLaneRun`) */
     ladder_hook: LadderHookCounts;
+    /** The hook above the seam for the lane verdict's span run of the copies (`copiesSpanRun`), in the same counts */
+    span_hook: CopiesHookCounts;
     /**
      * Shadow mode: the config rule (`configFallbackOf`) against the core's answer, run by run: `checked`; `wrong` where the rule
      * names a refusal and the core answered; `missed` where the core refused at a belt (strategy or lane) and the rule named none
      */
     ahead: { checked: number; wrong: number; missed: number };
+    /** The batch call (`beginPrefetchedRuns`), where the installer turned it on */
+    batch: BatchCounts;
     /** The form the stock was asked in (core-result.ts `stockFormNow`, at the install) */
     stock_form: string;
     /**
@@ -151,6 +167,31 @@ export interface ShadowCounts {
     unread: { runs: number; reasked: number };
     /** Shadow mode with `checkStockForms`: stock runs whose two compact forms were compared, equal, differing, and the bytes of each */
     stock_forms: { compared: number; equal: number; differ: number; not_compared: number; runs_bytes: number; periods_bytes: number };
+}
+
+/**
+ * The batch call's counts: answers made ahead of a group's loop, then handed to its runs as they ask (`ask`), or never handed
+ * (a member past the loop's stop, a memo hit) and dropped when the group ends
+ */
+export interface BatchCounts {
+    /** Groups prefetched, and the runs the group's own inputs named (before the dedup) */
+    groups: number;
+    named: number;
+    /** Requests sent in batches (distinct texts), and of them answers handed to a run and answers dropped unused */
+    sent: number;
+    used: number;
+    unused: number;
+    /** Runs asked inside a group whose text no prefetched answer had (asked alone, as without the batch) */
+    missed: number;
+    /** Inputs that could not be built (the group then runs as without the batch) */
+    input_errors: number;
+    /** ms of the batch calls (wall), the sum of their runs' own ms, of the used ones, and of the dropped ones (wasted) */
+    ms: number;
+    member_ms: number;
+    used_ms: number;
+    wasted_ms: number;
+    /** ms building the groups' requests */
+    request_ms: number;
 }
 
 /**
@@ -224,7 +265,7 @@ let counts: ShadowCounts | undefined;
 /** Set while the hook's TypeScript run is made in shadow mode: the seam hands it what it saw of the copies run */
 let seam_seen: SeamSeen[] | undefined;
 /** Which hook set `seam_seen`: the seam hands it the runs of that hook's kind only */
-let seam_watch: "copies" | "alone" | "ladder" | undefined;
+let seam_watch: "copies" | "alone" | "ladder" | "span" | undefined;
 
 const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
 
@@ -238,7 +279,10 @@ const emptyCounts = (mode: "shadow" | "core"): ShadowCounts => ({ mode, runs: 0,
         threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0 },
     ladder_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
         threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0, stopped_at: {}, calls: 0, judge_calls: 0 },
+    span_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
+        threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0 },
     ahead: { checked: 0, wrong: 0, missed: 0 },
+    batch: { groups: 0, named: 0, sent: 0, used: 0, unused: 0, missed: 0, input_errors: 0, ms: 0, member_ms: 0, used_ms: 0, wasted_ms: 0, request_ms: 0 },
     stock_form: stockFormNow(), unread: { runs: 0, reasked: 0 },
     stock_forms: { compared: 0, equal: 0, differ: 0, not_compared: 0, runs_bytes: 0, periods_bytes: 0 } });
 
@@ -267,6 +311,12 @@ function unreadNow(to: RunBackend, inside: boolean): boolean {
     return inside && to.unread === true && !makerLogOn() && !tickLedgerOn();
 }
 
+/** The answers of the open group (`beginPrefetchedRuns`), by the exact request text sent: each handed over once at most */
+let prefetched: Map<string, { text: string; ms: number }> | undefined;
+
+/** The batch call's ms for the answer the last `ask` took from the open group; undefined where it called the core itself */
+let last_batched: number | undefined;
+
 const bump = (into: Record<string, number>, key: string) => { into[key] = (into[key] ?? 0) + 1; };
 
 /** Installs the backend every seam run is made through (undefined turns it off); the counts start again */
@@ -275,6 +325,7 @@ export function installRunBackend(next: RunBackend | undefined): void {
     counts = next === undefined ? undefined : emptyCounts(next.mode);
     seam_seen = undefined;
     seam_watch = undefined;
+    prefetched = undefined;
     const counted = counts;
     onLiveRead(counted === undefined ? undefined : member => bump(counted.core_mode.live_reads, member));
 }
@@ -355,8 +406,21 @@ function ask(to: RunBackend, counted: ShadowCounts, request: string, own?: { cor
     counted.bytes_in += sent.length;
     const started = now();
     let answer: any;
+    last_batched = undefined;
+    // the open group's answer to this exact text, made by the batch call (byte for byte the one `run` gives), handed over once
+    const ahead = prefetched?.get(sent);
+    if (prefetched !== undefined) {
+        if (ahead === undefined) {
+            counted.batch.missed++;
+        } else {
+            prefetched.delete(sent);
+            counted.batch.used++;
+            counted.batch.used_ms += ahead.ms;
+            last_batched = ahead.ms;
+        }
+    }
     try {
-        const text = to.core.run(sent);
+        const text = ahead !== undefined ? ahead.text : to.core.run(sent);
         counted.bytes_out += text.length;
         answer = JSON.parse(text);
     } catch (error) {
@@ -369,6 +433,85 @@ function ask(to: RunBackend, counted: ShadowCounts, request: string, own?: { cor
     }
     if (answer?.ok === true) to.alterAnswer?.(answer);
     return answer;
+}
+
+/**
+ * Opens a group: the answers of the runs `inputs` names are made ahead by one batch call (the add-on's threads), for a loop
+ * of independent runs issued one after another, run between this call and `end()` (in a `finally`). Where no backend with
+ * the batch call is installed, or a group is open already: undefined, and `inputs` is not called. Nothing else changes:
+ * every run of the loop passes the seam and the backend as before (its sequence number, purpose, memo, feeds, log line,
+ * counts); only the text the core returns for a request (`ask`) is taken from the batch where the batch made one for that
+ * exact text, which the add-on gives byte for byte as a call of its own would. The answers the loop does not ask for (a
+ * member past its stop, a run the memo hands out) are dropped at `end()`, counted as wasted (`counts.batch`); a run `inputs`
+ * did not name, or named differently, is asked alone (`missed`).
+ */
+export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, RunOptions, boolean?])[]): { end(): void } | undefined {
+    const to = backend;
+    const counted = counts;
+    if (to === undefined || counted === undefined || to.core.batch === undefined || prefetched !== undefined) return undefined;
+    const batch = counted.batch;
+    const started = now();
+    const texts: string[] = [];
+    try {
+        const seen = new Set<string>();
+        const named = inputs();
+        batch.named += named.length;
+        for (const [config, options, unread] of named) {
+            // as the backend would ask: runs it leaves to TypeScript before the request, and requests with a live member, are not asked;
+            // a run its loop makes inside `withMembersUnread` (the third element) with the members it then asks for
+            if (fallbackReasonOf(options, config) !== undefined) continue;
+            if (to.refuseAhead === true && configFallbackOf(config, { options }) !== undefined) continue;
+            const request = requestOf(config, options, membersAsked(options, unreadNow(to, unread === true)));
+            if (request.live.length > 0) continue;
+            const sent = to.alter === undefined ? request.text : to.alter(request.text);
+            if (seen.has(sent)) continue;
+            seen.add(sent);
+            texts.push(sent);
+        }
+    } catch {
+        batch.input_errors++;
+        batch.request_ms += now() - started;
+        return undefined;
+    }
+    batch.request_ms += now() - started;
+    const table = new Map<string, { text: string; ms: number }>();
+    if (texts.length > 0) {
+        const asked = now();
+        let made: { answers: string[]; memberMs: number[] } | undefined;
+        try {
+            made = to.core.batch(texts);
+        } catch {
+            made = undefined;
+        }
+        const ms = now() - asked;
+        batch.ms += ms;
+        counted.core_ms += ms;
+        if (to.mode === "core") counted.core_mode.core_ms += ms;
+        if (made === undefined || made.answers.length !== texts.length) {
+            batch.input_errors++;
+        } else {
+            batch.groups++;
+            batch.sent += texts.length;
+            texts.forEach((text, i) => {
+                const member_ms = Number(made!.memberMs[i] ?? 0);
+                batch.member_ms += member_ms;
+                table.set(text, { text: made!.answers[i], ms: member_ms });
+            });
+        }
+    }
+    prefetched = table;
+    let ended = false;
+    return { end() {
+        if (ended) return;
+        ended = true;
+        if (prefetched === table) prefetched = undefined;
+        // made, never handed over: counted here only
+        for (const left of table.values()) {
+            batch.unused++;
+            batch.wasted_ms += left.ms;
+        }
+        table.clear();
+    } };
 }
 
 /**
@@ -386,7 +529,8 @@ export function backendRun(config: Config, options: RunOptions, simulate: () => 
     const purpose = tickScopeNow()?.purpose ?? tickPurposeRunning();
     const by_purpose = counted.by_purpose[String(purpose)] ??= { runs: 0, equal: 0 };
     by_purpose.runs++;
-    const unread = unreadNow(to, unread_scope);
+    // a planning run (no cold start) is asked whole: its callers read its final history
+    const unread = unreadNow(to, unread_scope) && options.cold_start === true;
     // the scope is the first seam run inside it: any run after it, or nested in it (a fallback's), asks every member
     unread_scope = false;
     return to.mode === "core"
@@ -462,6 +606,14 @@ function shadowRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose: 
         seam_seen.push({ config_text: request.config_text, options_text: request.options_text, loops, fills });
         bump(counted.full.not_built, LADDER_AT_THE_HOOK);
         runLine(LADDER_AT_THE_HOOK);
+        return made;
+    }
+    // a span run of the copies the hook above makes in shadow mode: likewise
+    if (seam_seen !== undefined && seam_watch === "span" && options.build_copies !== undefined && options.on_context !== undefined
+        && options.go_on_at === undefined && options.disturbance_trial === undefined) {
+        seam_seen.push({ config_text: request.config_text, options_text: request.options_text, loops, fills });
+        bump(counted.full.not_built, SPAN_AT_THE_HOOK);
+        runLine(SPAN_AT_THE_HOOK);
         return made;
     }
     if (request.live.length > 0) {
@@ -582,6 +734,8 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
     const mode = counted.core_mode;
     // the ms of this run's core call (0 where the core was not asked), for its run line
     let core_ms = 0;
+    // the ms the batch call spent on this run's answer, where it was made ahead (`beginPrefetchedRuns`)
+    let batched: number | undefined = undefined;
     // the ms building this run's request text (0 where none was built)
     let request_ms = 0;
     const typescript = (reason: string, panic = false): BuildRun => {
@@ -598,7 +752,7 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
             const ms = now() - started;
             mode.fallback_ms += ms;
             counted.ts_ms += ms;
-            to.log({ kind: "run", seq, purpose, core: false, reason, ts_ms: ms, core_ms, request_ms, ...(threw && { threw: true }), ...shapeOf(options) });
+            to.log({ kind: "run", seq, purpose, core: false, reason, ts_ms: ms, core_ms, request_ms, ...(batched !== undefined && { batched }), ...(threw && { threw: true }), ...shapeOf(options) });
         }
     };
     const fallback = fallbackReasonOf(options, config);
@@ -622,6 +776,7 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
         answer = ask(to, counted, request.text);
     }
     core_ms = mode.core_ms - asked_at;
+    batched = last_batched;
     if (answer?.ok !== true) return typescript(`core refused: ${String(answer?.refused ?? "no answer")}`, answer?.panic === true);
     const not_built = answerRefusalOf(answer, options, unread);
     if (not_built !== undefined) return typescript(not_built);
@@ -642,7 +797,7 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
     mode.answered++;
     mode.answered_ticks += Number(answer.ticks ?? 0);
     by_purpose.equal++;
-    to.log({ kind: "run", seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms, request_ms, ...(unread && { unread: true }),
+    to.log({ kind: "run", seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms, request_ms, ...(batched !== undefined && { batched }), ...(unread && { unread: true }),
         ...shapeOf(options) });
     return built;
 }
@@ -705,7 +860,7 @@ export function copiesLossRun(inputOf: () => CopiesSeamInput, simulate: () => Lo
     let before: string | undefined;
     try {
         input = inputOf();
-        before = copiesFallbackOf(input) ?? unprovenFallbackOf(input.config) ?? exactFallbackOf(input.config, input.options, false)
+        before = copiesFallbackOf(input) ?? unprovenFallbackOf(input.config, { options: input.options, copies: true }) ?? exactFallbackOf(input.config, input.options, false)
             ?? (to.refuseAhead === true ? configFallbackOf(input.config, { options: input.options, copies: true }) : undefined);
         request = copiesRequestOf(input, HOOK_MEMBERS);
     } catch (error) {
@@ -889,7 +1044,7 @@ export function aloneLaneRun<T extends AloneRead>(inputOf: () => AloneSeamInput,
         return aloneTypeScript(to, hook, seq, purpose, `adapter: the request: ${error instanceof Error ? error.message : String(error)}`, simulate);
     }
     if (request.live.length > 0) before = "live member";
-    before ??= unprovenFallbackOf(input.config) ?? exactFallbackOf(input.config, input.options, false)
+    before ??= unprovenFallbackOf(input.config, { options: input.options }) ?? exactFallbackOf(input.config, input.options, false)
         ?? (to.refuseAhead === true ? configFallbackOf(input.config, { options: input.options }) : undefined);
     if (before !== undefined) return aloneTypeScript(to, hook, seq, purpose, before, simulate);
     return to.mode === "core"
@@ -1033,6 +1188,175 @@ function aloneCoreRun<T extends AloneRead>(to: RunBackend, counted: ShadowCounts
     return built as T;
 }
 
+// ---- the span hook: the lane verdict's run of the copies read over its second half (shared-lane-verdict.ts `copiesSpanOf`) ----
+
+/** The seam's line for a span run of the copies the hook above asks in shadow mode */
+const SPAN_AT_THE_HOOK = "span run of the copies (asked at the hook)";
+
+/** The members the span hook asks for: the copies' record, and the warm-up's shadow, which an open ledger counts */
+const SPAN_MEMBERS = { copies: true, shadow: true };
+
+/**
+ * What a span run gives its reader, from the core's `copies` member: what the
+ * copies made (`made`), the run's last tick from the recorders' own ticker (`run_last_tick`: the tick `copiesSpanOf`'s ticker
+ * reads, takers or none; `last_tick` is the takers' and is 0 with none), and the output belt's hands where the run has one
+ */
+function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last_tick: number; output_belt: OutputBeltRun | undefined } {
+    const copies = answer?.copies;
+    if (copies === undefined || copies === null || typeof copies !== "object") throw new Error("the core's answer has no copies");
+    if (copies.refused !== undefined) throw new Error(`the core's copies refused: ${String(copies.refused)}`);
+    if (copies.run_last_tick === undefined) throw new Error("the core's copies have no run_last_tick");
+    const taken = copiesTakesOf(copies);
+    return { made: taken.made as ReturnType<typeof madeAtEndsOf>, last_tick: Number(copies.run_last_tick), output_belt: taken.output_belt };
+}
+
+/**
+ * The hook above the run seam for the lane verdict's span run of the copies (shared-lane-verdict.ts `copiesSpanOf`: a ticker of
+ * its own in `after_inserters`, the copies' made, the output belt). `inputOf` gives the run's seam input (`copiesSpanSeamInput`);
+ * `read` makes the caller's span from what the run gives (`spanPartsOf`); `simulate` is the TypeScript run. Off unless the installer
+ * turns it on (`RunBackend.span`); then as `copiesLossRun`: shadow mode compares what `read` makes of the core's answer deep and
+ * exact with TypeScript's span, and the loops and fills with the seam's; core mode returns it, and a refusal or an answer that
+ * makes no span goes to `simulate`, counted by reason.
+ */
+export function copiesSpanRun<S>(inputOf: () => CopiesSeamInput, read: (made: ReturnType<typeof madeAtEndsOf>, last_tick: number, output_belt: OutputBeltRun | undefined) => S,
+    simulate: () => S): S {
+    const to = backend;
+    const counted = counts;
+    if (to === undefined || counted === undefined || to.span !== true) return simulate();
+    const hook = counted.span_hook;
+    const seq = hook.runs++;
+    const purpose = tickScopeNow()?.purpose ?? tickPurposeRunning();
+    const fallback = (reason: string, panic = false, core_ms = 0): S => {
+        bump(hook.fallback, reason);
+        if (panic) hook.panics++;
+        const started = now();
+        let threw = false;
+        try {
+            return simulate();
+        } catch (error) {
+            threw = true;
+            throw error;
+        } finally {
+            const ms = now() - started;
+            hook.ts_ms += ms;
+            to.log({ kind: "span_run", seq, purpose, core: false, reason, ts_ms: ms, core_ms, ...(threw && { threw: true }) });
+        }
+    };
+    let input: CopiesSeamInput;
+    let request: ReturnType<typeof copiesRequestOf>;
+    let before: string | undefined;
+    try {
+        input = inputOf();
+        before = copiesFallbackOf(input) ?? unprovenFallbackOf(input.config, { options: input.options, copies: true }) ?? exactFallbackOf(input.config, input.options, false)
+            ?? configFallbackOf(input.config, { options: input.options, copies: true });
+        request = copiesRequestOf(input, SPAN_MEMBERS);
+    } catch (error) {
+        return fallback(`adapter: the request: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (before === undefined && request.live.length > 0) before = "live member";
+    if (before !== undefined) return fallback(before);
+    if (to.mode === "core") {
+        const asked_at = hook.core_ms;
+        const answer = ask(to, counted, request.text, hook);
+        const core_ms = hook.core_ms - asked_at;
+        if (answer?.ok !== true) {
+            const reason = String(answer?.refused ?? "no answer");
+            bump(hook.refused, reason);
+            return fallback(`core refused: ${reason}`, answer?.panic === true, core_ms);
+        }
+        if (tickLedgerOn() && answer.shadow === undefined) return fallback("shadow not given", false, core_ms);
+        const started = now();
+        let span: S;
+        try {
+            const parts = spanPartsOf(answer);
+            span = read(parts.made, parts.last_tick, parts.output_belt);
+        } catch (error) {
+            hook.build_ms += now() - started;
+            return fallback(`adapter: ${error instanceof Error ? error.message : String(error)}`, false, core_ms);
+        }
+        feedTheLoops(answer.loops ?? {});
+        feedTheShadow(answer.shadow);
+        feedTheFills(answer.fills);
+        const build_ms = now() - started;
+        hook.build_ms += build_ms;
+        hook.answered++;
+        hook.answered_ticks += Number(answer.ticks ?? 0);
+        to.log({ kind: "span_run", seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms });
+        return span;
+    }
+    // shadow mode: TypeScript's span, the seam handing up what it saw; then the core's span against it
+    const outer = seam_seen, outer_watch = seam_watch;
+    const seen: SeamSeen[] = [];
+    seam_seen = seen;
+    seam_watch = "span";
+    let made: S;
+    const started = now();
+    try {
+        made = simulate();
+    } catch (error) {
+        seam_seen = outer;
+        seam_watch = outer_watch;
+        hook.threw++;
+        hook.ts_ms += now() - started;
+        throw error;
+    }
+    seam_seen = outer;
+    seam_watch = outer_watch;
+    const ts_ms = now() - started;
+    hook.ts_ms += ts_ms;
+    const at_seam = seen.length === 1 ? seen[0] : undefined;
+    if (at_seam === undefined) {
+        hook.request_not_seen++;
+        to.log({ kind: "span_request_not_seen", seq, purpose, seen: seen.length });
+    } else if (at_seam.config_text !== request.config_text || at_seam.options_text !== request.options_text) {
+        hook.request_differ++;
+        to.log({ kind: "span_request_differ", seq, purpose, config_equal: at_seam.config_text === request.config_text,
+            options: at_seam.options_text === request.options_text ? "equal" : { seam: at_seam.options_text, hook: request.options_text } });
+    } else {
+        hook.request_equal++;
+    }
+    const answer = ask(to, counted, request.text, hook);
+    if (answer?.ok !== true) {
+        const reason = String(answer?.refused ?? "no answer");
+        bump(hook.refused, reason);
+        if (answer?.panic === true) hook.panics++;
+        to.log({ kind: "span_run", seq, purpose, ts_ms, refused: reason, panic: answer?.panic === true });
+        return made;
+    }
+    const differences: Difference[] = [];
+    try {
+        const parts = spanPartsOf(answer);
+        differences.push(...valueDifferences(made, read(parts.made, parts.last_tick, parts.output_belt), "span", 24));
+        // the member's own rule: where there is a taker, the takers' last tick is the ticker's
+        if (Array.isArray(answer.copies.takes) && answer.copies.takes.length > 0 && Number(answer.copies.last_tick) !== parts.last_tick) {
+            differences.push({ member: "run_last_tick", at: "with a taker", ts: String(answer.copies.last_tick), core: String(parts.last_tick) });
+        }
+    } catch (error) {
+        differences.push({ member: "(build)", at: "threw", ts: "", core: String(error instanceof Error ? error.message : error) });
+    }
+    if (at_seam !== undefined) {
+        const core_loops = coreLoopsByTickLoop(answer.loops ?? {});
+        for (const loop of new Set([...Object.keys(at_seam.loops), ...Object.keys(core_loops)])) {
+            const a = at_seam.loops[loop], b = core_loops[loop];
+            if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) differences.push({ member: `loop ${loop}`, at: "", ts: JSON.stringify(a ?? null), core: JSON.stringify(b ?? null) });
+        }
+        const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
+        if (core_fills.length !== at_seam.fills.length || core_fills.some((fill, index) => fill !== at_seam.fills[index])) {
+            differences.push({ member: "fill reports", at: "", ts: JSON.stringify(at_seam.fills).slice(0, 400), core: JSON.stringify(core_fills).slice(0, 400) });
+        }
+    }
+    hook.compared++;
+    if (differences.length === 0) {
+        hook.equal++;
+    } else {
+        hook.differ++;
+        for (const member of new Set(differences.map(d => d.member))) bump(hook.differ_members, member);
+        to.log({ kind: "span_differ", seq, purpose, differences: differences.slice(0, 24) });
+    }
+    to.log({ kind: "span_run", seq, purpose, ts_ms, equal: differences.length === 0, ticks: answer.ticks });
+    return made;
+}
+
 // ---- the ladder hook: the rate judge's run of the copies with its stops (shared-lane-verdict.ts `ladderRunOf`) ----
 
 /** The seam's line for a ladder run the hook above asks in shadow mode */
@@ -1051,7 +1375,8 @@ export interface LadderParts<S, F> {
     input: () => LadderSeamInput;
     window_cycles: readonly number[];
     unasked?: string;
-    spanOf(made: ReturnType<typeof madeAtEndsOf>, last_tick: number): S;
+    /** `output_belt`: the belt's hands done by `last_tick`, where the config states an output belt (`outputBeltOf`) */
+    spanOf(made: ReturnType<typeof madeAtEndsOf>, last_tick: number, output_belt: OutputBeltRun | undefined): S;
     fourOf(taken: ReturnType<typeof copiesTakesOf>): F;
 }
 
@@ -1064,7 +1389,7 @@ export interface LadderHookCounts extends CopiesHookCounts {
 
 /** Why a ladder run goes to TypeScript before the core is asked, from its input */
 function ladderFallbackOf(input: LadderSeamInput): string | undefined {
-    return copiesFallbackOf(input) ?? unprovenFallbackOf(input.config) ?? exactFallbackOf(input.config, input.options, false)
+    return copiesFallbackOf(input) ?? unprovenFallbackOf(input.config, { options: input.options, copies: true }) ?? exactFallbackOf(input.config, input.options, false)
         ?? configFallbackOf(input.config, { options: input.options, copies: true });
 }
 
@@ -1097,8 +1422,11 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: ShadowCounts, hook: Ladd
     let stop_at: number | null = 0;
     let calls = 0;
     let last: any;
+    // a config with an output belt: every call asks the `copies` member, whose belt hands, cut back to each end's tick, are the
+    // span's (`copies_at_ends` gives no hands)
+    const belt = (input.config as { output_belt?: unknown }).output_belt != null;
     for (;;) {
-        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true } : { shadow: true };
+        const members: Record<string, boolean> = stop_at === null || belt ? { copies: true, shadow: true } : { shadow: true };
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
         calls++;
         hook.calls++;
@@ -1106,10 +1434,12 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: ShadowCounts, hook: Ladd
         if (last?.ok !== true) return { result: { spans }, calls, stop: "refused", last, refused: { reason: String(last?.refused ?? "no answer"), at: calls, panic: last?.panic === true } };
         const entries = last.copies_at_ends;
         if (!Array.isArray(entries)) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies_at_ends not given", at: calls, panic: false } };
+        if (belt && last.copies?.output_belt === undefined) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies.output_belt not given", at: calls, panic: false } };
         // a rerun from tick 0 reaches the same ends: only the new ones are judged
         for (let index = 0; index < entries.length; index++) {
             const entry = entries[index];
-            const span = parts.spanOf(madeAtEndsOf(entry.made), Number(entry.last_tick));
+            const last_tick = Number(entry.last_tick);
+            const span = parts.spanOf(madeAtEndsOf(entry.made), last_tick, belt ? outputBeltOf(last.copies.output_belt, last_tick) : undefined);
             onEntry?.(span, index, calls);
             if (index < spans.length) continue;
             spans.push(span);
@@ -1317,5 +1647,6 @@ function shapeOf(options: RunOptions): Record<string, unknown> {
     return {
         ...(options.machine_stock === true && { stock: options.stock_detail ?? "full" }),
         ...(options.on_context !== undefined && { reader: true }),
+        ...(options.cold_start !== true && { planning: true }),
     };
 }

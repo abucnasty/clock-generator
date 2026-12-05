@@ -47,9 +47,9 @@ describe("a generation's console line", () => {
     it("counts a hook's answers once and its TypeScript runs at the seam only", () => {
         const hook = (answered: number, fallback: Record<string, number>) => ({ answered, fallback, panics: 0, core_ms: 1, build_ms: 1, ts_ms: 50 });
         const counts = { core_mode: { answered: 3, fallback: { reader: 2 }, panics: 0, live_reads: {}, core_ms: 10, build_ms: 2, fallback_ms: 50 },
-            copies_hook: hook(0, {}), alone_hook: hook(1, { 'an output belt': 1 }), ladder_hook: hook(2, { 'live member': 1 }) };
+            copies_hook: hook(0, {}), alone_hook: hook(1, { 'an output belt': 1 }), ladder_hook: hook(2, { 'live member': 1 }), span_hook: hook(4, { 'an output belt splitter': 1 }) };
         const made = taskCountsOf(counts as never, { task_ms: 0, open_ms: 0, memory_bytes: 0 });
-        expect(made).toMatchObject({ answered: 6, answered_by: { seam: 3, copies: 0, alone: 1, ladder: 2 }, fallback: { reader: 2 },
-            hook_fallback: { 'alone: an output belt': 1, 'ladder: live member': 1 }, core_ms: 13, build_ms: 5, typescript_ms: 50 });
+        expect(made).toMatchObject({ answered: 10, answered_by: { seam: 3, copies: 0, alone: 1, ladder: 2, span: 4 }, fallback: { reader: 2 },
+            hook_fallback: { 'alone: an output belt': 1, 'ladder: live member': 1, 'span: an output belt splitter': 1 }, core_ms: 14, build_ms: 6, typescript_ms: 50 });
     });
 });

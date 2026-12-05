@@ -44,6 +44,26 @@ export interface OutputHand {
     readonly stacks: number;
 }
 
+/**
+ * The ticks a hand of `stacks` stacks takes to go down on a free drop tile (`OutputBeltRun.held`): the rule of a hand that
+ * drops on a belt, on an empty line. A function of the stacks alone, so a hand list from elsewhere (the core's) is judged alike.
+ */
+export function freeSpanOf(stacks: number): number {
+    const spot = 128;
+    let positions: number[] = [];
+    let tick = 0;
+    for (let down = 0; down < stacks; tick++) {
+        if (tick > 0) positions = positions.map(position => position - STEP);
+        let landing = spot - STEP;
+        for (const position of [...positions].sort((a, b) => a - b)) if (position <= landing + STEP) landing = Math.max(landing, position + GAP);
+        if (landing < spot + GAP) {
+            positions.push(landing);
+            down++;
+        }
+    }
+    return tick - 1;
+}
+
 /** The output belt as a run of the copies has it */
 export class OutputBeltRun {
     private readonly model: JoinModel;
@@ -131,19 +151,7 @@ export class OutputBeltRun {
     public held(hand: OutputHand): boolean {
         let free = this.free_spans.get(hand.stacks);
         if (free === undefined) {
-            const spot = 128;
-            let positions: number[] = [];
-            let tick = 0;
-            for (let down = 0; down < hand.stacks; tick++) {
-                if (tick > 0) positions = positions.map(position => position - STEP);
-                let landing = spot - STEP;
-                for (const position of [...positions].sort((a, b) => a - b)) if (position <= landing + STEP) landing = Math.max(landing, position + GAP);
-                if (landing < spot + GAP) {
-                    positions.push(landing);
-                    down++;
-                }
-            }
-            free = tick - 1;
+            free = freeSpanOf(hand.stacks);
             this.free_spans.set(hand.stacks, free);
         }
         return hand.last - hand.arrival > free;

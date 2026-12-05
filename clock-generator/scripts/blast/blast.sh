@@ -121,6 +121,12 @@
 # Needs the worktree's own node_modules (scripts/worktree/setup.sh). N defaults to 4: each process is one vitest run
 # and one fork worker on one core, and the 53 jobs of the default groups peak at about 2.8 GiB with 4 (0.24.0), inside the
 # 4.5 GiB at which a 5 GiB guard cap throttles; keep the machine's total in mind when other sessions run.
+#
+# Core mode (blast.core.ts): the Rust core makes the runs it can answer and TypeScript the rest. Off unless CORE_ADAPTER is
+# set; the key does not hold it, as it changes no job file. Build the add-on first (npm run build:core-addon), then
+#   CORE_ADAPTER=core CORE_ADAPTER_PROVEN=1 CORE_ADAPTER_LOG=<folder> blast.sh run <worktree> <out> --no-store
+# turns on every part of the core that equalled TypeScript on every job; <folder> gets each job's runs and counts
+# (<job>.jsonl, <job>.counts.json). blast.core.ts lists each part's flag.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 # the main checkout: the parent of the repository's common git folder, the same from every worktree

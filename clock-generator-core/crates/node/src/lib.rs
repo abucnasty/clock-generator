@@ -10,36 +10,22 @@
 //!   its periodic form, `codec::stock_as_periods`, not both); the result is `codec::outcome_as_value_with`, or
 //!   `{"ok":false,"refused":<reason>,"panic":<bool>}`. Nothing throws across the boundary: a refusal of the core, a bad
 //!   request and a panic of the core (caught: the profile `addon` unwinds) all come back as a refusal.
+//! - `runJobBatch(handle, requests)`: `{answers, memberMs}`: the answer of each request, byte for byte `runJob`'s, in request
+//!   order, made on up to CORE_BATCH_THREADS threads (default 1: on the calling thread, one after another), each run on one
+//!   thread (`engine_batch::run_batch`); each run's ms. A panic of one run is that run's refusal.
 //! - `closeJob(handle)`, `jobSizes(handle)` (configs parsed, worlds prepared), `panicCaughtForTest()` (the catch, proven)
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use engine::codec::Session;
 use engine::config::RadiusTable;
+use engine_batch::{caught, refused};
 use napi_derive::napi;
 use serde_json::{json, Value};
 
 thread_local! {
     static JOBS: RefCell<(u32, HashMap<u32, Session>)> = RefCell::new((0, HashMap::new()));
-}
-
-fn refused(reason: impl Into<String>, panic: bool) -> String {
-    json!({"ok": false, "refused": reason.into(), "panic": panic}).to_string()
-}
-
-/// The text of a caught panic's payload
-fn panic_text(payload: Box<dyn std::any::Any + Send>) -> String {
-    match payload.downcast::<String>() {
-        Ok(s) => *s,
-        Err(payload) => payload.downcast::<&'static str>().map(|s| (*s).to_string()).unwrap_or_else(|_| "a panic with no text".into()),
-    }
-}
-
-/// `work` with a panic caught: Ok of its value, or Err of the panic's text
-fn caught<T>(work: impl FnOnce() -> T) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(work)).map_err(panic_text)
 }
 
 fn open(data_path: &str, radius_path: &str) -> Result<Session, String> {
@@ -67,35 +53,47 @@ pub fn open_job(data_path: String, radius_path: String) -> String {
 
 #[napi]
 pub fn run_job(handle: u32, request: String) -> String {
-    let parsed: Value = match serde_json::from_str(&request) {
-        Ok(v) => v,
-        Err(e) => return refused(format!("request: {e}"), false),
-    };
-    let (Some(config), Some(options)) = (parsed.get("config").and_then(Value::as_str), parsed.get("options").and_then(Value::as_str)) else {
-        return refused("request: no config or options text", false);
-    };
-    let members = match engine::codec::members_of(parsed.get("members")) {
-        Ok(m) => m,
-        Err(why) => return refused(format!("request: {why}"), false),
-    };
-    let copies = match parsed.get("copies") {
-        None => None,
-        Some(Value::String(layout)) => Some(layout.as_str()),
-        Some(_) => return refused("request: copies is not a layout text", false),
-    };
     JOBS.with(|jobs| {
         let mut jobs = jobs.borrow_mut();
-        let Some(session) = jobs.1.get_mut(&handle) else { return refused(format!("no job {handle}"), false) };
-        match caught(|| session.run(config, options, copies, members)) {
-            Ok(Ok(value)) => value.to_string(),
-            Ok(Err(why)) => refused(why, false),
-            Err(panic) => {
-                // the run may have stopped inside a preparation: none is kept
-                session.forget_prepared();
-                refused(format!("panic: {panic}"), true)
-            }
+        match jobs.1.get_mut(&handle) {
+            Some(session) => engine_batch::run_one(session, &request),
+            // a bad request is refused as such before the job is looked up
+            None => engine_batch::request_refusal(&request).unwrap_or_else(|| refused(format!("no job {handle}"), false)),
         }
     })
+}
+
+/// What `runJobBatch` returns
+#[napi(object)]
+pub struct BatchAnswers {
+    /// Each request's answer text, byte for byte `runJob`'s, in request order
+    pub answers: Vec<String>,
+    /// Each run's ms: its admission on the calling thread and its ticks and answer on its thread
+    pub member_ms: Vec<f64>,
+}
+
+/// The threads of a batch: CORE_BATCH_THREADS, default 1
+fn batch_threads() -> usize {
+    std::env::var("CORE_BATCH_THREADS").ok().and_then(|t| t.trim().parse::<usize>().ok()).filter(|t| *t >= 1).unwrap_or(1)
+}
+
+#[napi]
+pub fn run_job_batch(handle: u32, requests: Vec<String>) -> BatchAnswers {
+    JOBS.with(|jobs| {
+        let mut jobs = jobs.borrow_mut();
+        let Some(session) = jobs.1.get_mut(&handle) else {
+            let answers = requests.iter().map(|r| engine_batch::request_refusal(r).unwrap_or_else(|| refused(format!("no job {handle}"), false))).collect();
+            return BatchAnswers { answers, member_ms: vec![0.0; requests.len()] };
+        };
+        let batch = engine_batch::run_batch(session, &requests, batch_threads());
+        BatchAnswers { answers: batch.answers, member_ms: batch.member_ms }
+    })
+}
+
+/// The thread count `runJobBatch` uses (CORE_BATCH_THREADS as the add-on reads it)
+#[napi]
+pub fn batch_thread_count() -> u32 {
+    batch_threads() as u32
 }
 
 #[napi]

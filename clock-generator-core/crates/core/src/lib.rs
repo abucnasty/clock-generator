@@ -17,6 +17,7 @@ pub mod loss;
 pub mod numbers;
 pub mod output_belt;
 pub mod output_belt_config;
+pub mod output_belt_hands;
 pub mod plan;
 pub mod plan_member;
 pub mod planning;

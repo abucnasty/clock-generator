@@ -508,6 +508,14 @@ export function fractionalStartOf(output_cycle_plan: OutputCyclePlan): Fraction 
 }
 
 /**
+ * Sets what `fractionalStartOf` reads of a plan made from data rather than by a run here (a run answered by the core: its
+ * `plan_marks.fractional_start`). A plan a run here made has it set already.
+ */
+export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void {
+    fractional_starts.set(output_cycle_plan, start);
+}
+
+/**
  * How a build is run: the start it is given, how long it runs, and what is recorded. Shared by the planning run and
  * the trial of a clock (`runBuild`).
  */
@@ -766,6 +774,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 const RUN_DERIVATIONS = {
     trialRunOf: (run: BuildRun) => trialRunOf(run),
     alwaysEnabledByConfig: (config: Config) => alwaysEnabledByConfig(config),
+    setFractionalStart: (output_cycle_plan: OutputCyclePlan, start: Fraction) => setFractionalStart(output_cycle_plan, start),
 };
 
 const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings"]);

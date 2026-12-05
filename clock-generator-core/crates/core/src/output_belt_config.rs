@@ -780,16 +780,24 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
     }
     let drops = join.drops.iter().map(|(at, line, spot)| Ok((*at, index(line)?, *spot))).collect::<Res<Vec<_>>>()?;
     let loaders = join.infinite_end_lines.iter().map(|id| index(id)).collect::<Res<Vec<_>>>()?;
-    let belt = OutputBelt { done: now, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops };
+    let ends = crate::output_belt::Ends { loaders: loaders.clone(), ..Default::default() };
+    let belt = OutputBelt { done: now, next_id: 1, put: vec![], put_cap: drops.len(), order, lines, splitters, drops, ends, hands: Default::default() };
     Ok((belt, loaders, ids))
 }
 
 /// The section of a config, read
 pub fn section_of(config: &Config) -> Res<Option<Section>> {
-    match &config.output_belt {
-        None => Ok(None),
-        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("output_belt: {e}")),
+    let section: Option<Section> = match &config.output_belt {
+        None => return Ok(None),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("output_belt: {e}"))?,
+    };
+    // `stretch_groups` (output-belt.ts 123): read by the validator and by no run; the schema's shape is kept
+    if let Some(groups) = section.as_ref().and_then(|s| s.stretch_groups.as_ref()) {
+        if groups.is_empty() || groups.iter().any(|g| g.is_empty() || g.iter().any(|&n| n < 1)) {
+            return Err("output_belt: stretch_groups must be groups of one stretch number (from 1) or more".into());
+        }
     }
+    Ok(section)
 }
 
 /// `copySpacingOf(setpoint.copy_offset) ?? 0`
@@ -848,14 +856,35 @@ pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config)
     if !outputs.iter().all(|&n| on_a_modelled_belt(config, n)) {
         return Ok(None);
     }
-    put_output_belt(world, labels, &g, &outputs).map(Some)
+    let installed = put_output_belt(world, labels, &g, &outputs, config)?;
+    // `installOutputBeltOfOneCopy` keeps the item it takes away (the setpoint's): an output loss of it shuts the end
+    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
+    Ok(Some(installed))
+}
+
+/// `installOutputBelt` (output-belt-run.ts 301-304, from `installSharedLanes`) into a world of the copies at tick 0, with
+/// the one-copy config: None where it states no output belt. `putOutputBelt`'s asserts are refusals with their text: a
+/// number whose inserter the run does not hold (in `put_output_belt`), a sink that is no turbo belt with stacks of 4.
+pub fn install_copies(world: &mut World, labels: &mut Labels, config: &Config) -> Res<Option<Installed>> {
+    if world.tick != 0 {
+        return Err("The output belt goes in before the first tick".into());
+    }
+    let Some(section) = section_of(config)? else { return Ok(None) };
+    let outputs = output_inserters_of(config)?;
+    let g = geometry(&section, copy_spacing_of(config)?)?;
+    let installed = put_output_belt(world, labels, &g, &outputs, config)?;
+    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
+    Ok(Some(installed))
 }
 
 /// `putOutputBelt` (output-belt-run.ts 295-315): each number's output inserter gets, in each lane of its belt, a drop
-/// slot on the output belt in place of its own local tile (`seedDrop`)
-fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs: &[u64]) -> Res<Installed> {
+/// slot on the output belt in place of its own local tile (`seedDrop`); its asserts, drop by drop in its order (313-321),
+/// refusals with their texts
+fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs: &[u64], config: &Config) -> Res<Installed> {
     let join = join_of(g)?;
-    let (belt, loaders, ids) = model_of(&join, world.tick)?;
+    let (mut belt, loaders, ids) = model_of(&join, world.tick)?;
     let mut numbers: Vec<i64> = belt.drops.iter().map(|d| d.0).collect();
     numbers.sort_unstable();
     let k = outputs.len() as i64;
@@ -869,12 +898,17 @@ fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs
             .position(|(l, _)| *l == label)
             .ok_or(format!("The output belt names output inserter {at}, which the run of the copies does not hold"))?;
         let Drop::Belt { traffics, at_spot, .. } = &world.inserters[i].drop else { return Err(format!("{label} does not drop on a belt")) };
+        if !on_a_modelled_belt(config, outputs[(at - 1).rem_euclid(k) as usize]) {
+            return Err("The model of the output belt knows turbo belts with stacks of 4 only".into());
+        }
         if *at_spot {
             return Err(format!("{label}: an output inserter with a drop spot on the output belt (seedDrop of a hand on the lane's shared traffic)"));
         }
         for &t in traffics {
             let speed = world.belts.traffics[t].speed;
             world.belts.traffics[t] = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, output_drop: Some(at) };
+            // each lane's OutputBeltDrop keeps its own hand
+            belt.hands.add_drop(t, copy);
         }
     }
     world.belts.output_belt = Some(belt);

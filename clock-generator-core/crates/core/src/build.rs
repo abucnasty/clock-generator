@@ -639,5 +639,9 @@ fn output_belt_of(o: &Json) -> OutputBelt {
             })
             .collect(),
         drops: o.at("drops").array().iter().map(|d| (d.at("at").int(), d.at("line").usize(), d.at("spot").int())).collect(),
+        // the description names no infinite end and holds no end change (the exporter refuses one pending)
+        ends: Default::default(),
+        // nor the hands' state (a described build's drops record none)
+        hands: Default::default(),
     }
 }
