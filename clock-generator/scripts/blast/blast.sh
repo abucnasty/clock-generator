@@ -231,6 +231,8 @@ generate() {
   python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['env'], sort_keys=True))" "$KEYDIR/engine.json" > "$out/.env.json"
   # a claim without its job file was left by a process that stopped: free it
   for c in "$out"/.claims/*; do [ -d "$c" ] && [ ! -f "$out/$(basename "$c").json" ] && rmdir "$c"; done
+  # and a job file it was writing when it stopped (`cache.py claims` refuses one left after a run)
+  rm -f "$out"/.*.json.*.tmp
   if [ "$build" = 1 ]; then say "npm run build ($E)"; (cd "$E" && npm run --silent build) || { rm -rf "$out/.lock"; die "npm run build failed"; }; fi
   [ -f "$out/.seed.json" ] || seed "$out" || { rm -rf "$out/.lock"; exit 1; }
   # the job list as the built engine makes it, for the processes below and for the check that dist/ is not stale. It is the

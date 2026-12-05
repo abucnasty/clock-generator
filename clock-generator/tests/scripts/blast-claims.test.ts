@@ -100,6 +100,25 @@ describe('blast.sh: the processes and the claims', () => {
         expect(done.stderr).toContain('the run is incomplete');
     }, 60000);
 
+    it('resumes a folder where a process stopped while writing its job file, and leaves the order file of a run that generated nothing', () => {
+        const out = fresh('out');
+        expect(run(out).status).toBe(0);
+        // the process of config-J05 stopped after its claim, before the rename of its job file
+        fs.rmSync(path.join(out, 'config-J05.json'));
+        fs.writeFileSync(path.join(out, '.config-J05.json.999.tmp'), '{');
+        const resumed = run(out);
+        expect(resumed.status, resumed.stdout + resumed.stderr).toBe(0);
+        expect(resumed.stdout).toContain(`claims: ${JOBS.length} of ${JOBS.length} listed jobs claimed, ${JOBS.length} written; 1 claimed in this run by 1 processes`);
+        expect(ledgerOf(out)).toEqual([['config-J05', expect.any(String)]]);
+        expect(fs.readdirSync(out).filter(name => name.endsWith('.tmp'))).toEqual([]);
+        // nothing left to generate: the order file stays as it is
+        fs.rmSync(path.join(cache, 'durations'), { recursive: true, force: true });
+        const again = run(out);
+        expect(again.status, again.stdout + again.stderr).toBe(0);
+        expect(again.stdout).toContain('no job to generate');
+        expect(fs.existsSync(durations('typescript'))).toBe(false);
+    }, 60000);
+
     it('writes the seconds of a complete run, and orders the next run in the same mode by them', () => {
         fs.rmSync(path.join(cache, 'durations'), { recursive: true, force: true });
         fs.writeFileSync(log, '');

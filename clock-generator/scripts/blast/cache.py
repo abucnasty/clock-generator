@@ -10,7 +10,8 @@ usage:
                                                 each, no claim without its job file, no temporary job file left, and no job twice in the
                                                 run's claim ledger (.logs/claims.log, a line `<job> <pid>` a claim); exit 1 otherwise
   cache.py seconds <out> <file>                 writes into <file> (a JSON object of seconds by job, kept for the jobs not in this
-                                                run) the seconds of each job the run claimed (the ledger) and generated without an error
+                                                run) the seconds of each job the run claimed (the ledger) and generated without an error;
+                                                writes nothing when the run generated no job
   cache.py lookup <cache> <key>                 exit 0 and print the entry's jobs folder if it is complete
   cache.py store <cache> <key> <jobs-dir> <_jobs.json> <engine.json> <source-json>
                                                 copies the listed jobs (only those: a job not in the list, Thaeln's
@@ -182,6 +183,9 @@ def main(argv):
                 body = json.load(open(files[line[0]]))
                 if 'error' not in body and isinstance(body.get('seconds'), (int, float)):
                     measured[line[0]] = body['seconds']
+        if not measured:
+            print(f"no job generated in this run: the order file {f} is left as it is")
+            sys.exit(0)
         try:
             kept = json.load(open(f))
             kept = kept if isinstance(kept, dict) else {}
