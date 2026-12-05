@@ -62,8 +62,10 @@ PATHS = ['clock-generator/src', 'clock-generator/resources', 'clock-generator/pa
 ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_SEARCH_FROM_EVERY_START']
 # changes generation too, but the runner clears it (blast.sh runs every process with `env -u`), so it is never in effect
 ENV_CLEARED = ['CLOCK_PROOF_PHASES']
-# read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout
-ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT']
+# read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout;
+# and by the tests on the Rust core only (tests/core/on-core.setup.ts, frozen-answers.test.ts), never by a blast
+ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
+               'CLOCK_GAME_ON_CORE', 'CLOCK_CORE_ADDON', 'CLOCK_CORE_WATCH', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']
 
 # The core mode's variables (blast.core.ts lists each; CORE_BATCH_THREADS is read by the add-on): keyed by name and value when
 # CORE_ADAPTER is set, never otherwise (unset, nothing reads them). Every one that can change an answer is keyed, the negative

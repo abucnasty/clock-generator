@@ -1,0 +1,216 @@
+{
+ "about": "The replays of the kept game recordings (unit test files that read data the game made). on_core: run on the Rust core by the core-replay project of vitest.config.ts; each test the core answered, its tests named in skip go to TypeScript and are skipped with the reason. not_yet: the rest, and why. Made from an observed run of the unit tests on the core (CLOCK_CORE_WATCH=observe).",
+ "on_core": {
+  "src/crafting/belt-pickup-phases.test.ts": {
+   "core": 1,
+   "none": 0,
+   "skip": {
+    "aligned moving lanes reproduce the native over-the-hood clock baseline": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "independent moving lanes reproduce the native recovery shortfall": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
+   }
+  },
+  "tests/game/builds/blocked-output-clock-mechanics.test.ts": {
+   "core": 4,
+   "none": 16,
+   "skip": {}
+  },
+  "tests/game/builds/pickup-clock-cold-start-mechanics.test.ts": {
+   "core": 15,
+   "none": 29,
+   "skip": {
+    "clocked cold starts from placement > 'turbo-underground-entrance-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'over-hood-turbo-unmirrored-backed-dif…'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-straight-belt-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-straight-belt-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l1-…'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-exit-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-straight-belt-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-straight-belt-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-entrance-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-exit-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-exit-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
+    "clocked cold starts from placement > 'turbo-underground-exit-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
+   }
+  }
+ },
+ "not_yet": {
+  "src/config/current-samples.test.ts": {
+   "tests": 45,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "src/crafting/copper-stop-replay.test.ts": {
+   "tests": 1,
+   "why": "1 tests to TypeScript: reader (on_context: a live context)"
+  },
+  "src/crafting/entrance-wait-replay.test.ts": {
+   "tests": 5,
+   "why": "5 tests to TypeScript: reader (on_context: a live context)"
+  },
+  "src/crafting/feasibility/feasibility-samples.test.ts": {
+   "tests": 82,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "src/crafting/feeder-entry-replay.test.ts": {
+   "tests": 1,
+   "why": "1 tests to TypeScript: reader (on_context: a live context)"
+  },
+  "src/crafting/judged-start.test.ts": {
+   "tests": 13,
+   "why": "6 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it); 5 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam; 1 tests to TypeScript: reader (on_context: a live context)"
+  },
+  "src/crafting/output-belt-run.test.ts": {
+   "tests": 18,
+   "why": "9 tests to TypeScript: reader (on_context: a live context); 1 tests to TypeScript: planning run with the option output_belt (outside the planning contract); 1 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
+  },
+  "src/crafting/plan-reads-traits.test.ts": {
+   "tests": 2,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "src/crafting/wake-ups.test.ts": {
+   "tests": 28,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "src/entities/traits/traits-equivalence.test.ts": {
+   "tests": 1,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/harness/probe-observations.test.ts": {
+   "tests": 3,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "src/simulation/active-scheduler-native.test.ts": {
+   "tests": 4,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/active-scheduler-notifications.test.ts": {
+   "tests": 2,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/components/belt-hand-drop.test.ts": {
+   "tests": 44,
+   "why": "44 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+  },
+  "src/simulation/components/belt-hand-pickup-over-hood.test.ts": {
+   "tests": 48,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/components/belt-hand-pickup.test.ts": {
+   "tests": 27,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/components/container-hand-pickup.native.test.ts": {
+   "tests": 6,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/components/hand-native-carry.test.ts": {
+   "tests": 1,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/independent-takers.test.ts": {
+   "tests": 1,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/inserter-scheduling-native.test.ts": {
+   "tests": 1,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/simulation/wake-capture.test.ts": {
+   "tests": 4,
+   "why": "3 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it); 1 tests to TypeScript: planning run with the option output_belt (outside the planning contract)"
+  },
+  "src/state/backpressure-pickup-lane.test.ts": {
+   "tests": 25,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/state/belt-line-motion.test.ts": {
+   "tests": 5,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/state/belt-pickup-arm.test.ts": {
+   "tests": 7,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/state/bend-pickup.test.ts": {
+   "tests": 4,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "src/state/front-pickup-belt-end.test.ts": {
+   "tests": 7,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/builds/belt-pickup-clock-mechanics.test.ts": {
+   "tests": 34,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/builds/clock-controls.test.ts": {
+   "tests": 121,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/builds/container-clock-mechanics.test.ts": {
+   "tests": 22,
+   "why": "6 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+  },
+  "tests/game/builds/front-clock-mechanics.test.ts": {
+   "tests": 29,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/builds/game-runs-hold.test.ts": {
+   "tests": 18,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/builds/over-hood-clock-mechanics.test.ts": {
+   "tests": 24,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/helpers/run-judgement.test.ts": {
+   "tests": 29,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/belt-drop-lane/recordings.test.ts": {
+   "tests": 139,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/mechanics/belt-drop-timing/recordings.test.ts": {
+   "tests": 92,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/mechanics/belt-join/recordings.test.ts": {
+   "tests": 68,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/belt-pickup/arm-travel-clips.test.ts": {
+   "tests": 5,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts": {
+   "tests": 11,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/mechanics/belt-pickup/over-the-hood-exit-fixtures.test.ts": {
+   "tests": 45,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/control-latency/recordings.test.ts": {
+   "tests": 22,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/drill-status/recordings.test.ts": {
+   "tests": 32,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/mechanics/fuel/recordings.test.ts": {
+   "tests": 108,
+   "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
+  },
+  "tests/game/mechanics/fuel/simulation.test.ts": {
+   "tests": 40,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  },
+  "tests/game/mechanics/insertion-limit/recordings.test.ts": {
+   "tests": 466,
+   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+  }
+ }
+}

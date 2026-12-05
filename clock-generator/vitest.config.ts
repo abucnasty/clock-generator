@@ -14,6 +14,8 @@ const exclude = [
 ];
 // the tests read the game data from resources/, as the Node entry points do
 const setupFiles = ['src/data/factorio-data-file.ts'];
+// the replay files that run on the Rust core (tests/core/replays.json `on_core`)
+const coreReplays = Object.keys((JSON.parse(fs.readFileSync(path.resolve(__dirname, 'tests/core/replays.json'), 'utf8')) as { on_core: Record<string, unknown> }).on_core);
 
 /**
  * How many test files run at once. VITEST_MAX_WORKERS sets it when it is set (Vitest reads it itself and lets it win over
@@ -75,7 +77,8 @@ function engineFromBuild(): Plugin {
  * tests, which generate the clock alternatives of whole samples and take as long as the slowest of them (a few minutes,
  * most of it one test); `npm run test:all` runs both. The generation tests are the files named `*.generation.test.ts`.
  * Pull requests run the unit tests; pull requests to master (unless they change documentation only) and releases run
- * the generation tests too, in shards (.github/workflows/test.yml).
+ * the generation tests too, in shards (.github/workflows/test.yml). A third, `core-replay`, runs in `npm test` beside the unit
+ * tests: the replays that run on the Rust core's add-on (tests/core/README.md), skipped where it is not built.
  */
 export default defineConfig({
     plugins: [],
@@ -103,11 +106,23 @@ export default defineConfig({
                 test: {
                     name: 'unit',
                     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
-                    exclude: [...exclude, '**/*.generation.test.ts'],
+                    exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**'],
                     setupFiles,
                     // a few tests simulate a build for seconds, longer on the GitHub runner with every core busy
                     testTimeout: 60_000,
                     hookTimeout: 60_000,
+                },
+            },
+            {
+                // `npm test` runs it too: the replays of the kept game recordings that run on the Rust core, and the frozen answers
+                // (tests/core/README.md); every test is skipped, with the reason, where the core's add-on is not built
+                test: {
+                    name: 'core-replay',
+                    include: [...coreReplays, 'tests/core/**/*.test.ts'],
+                    exclude,
+                    setupFiles: [...setupFiles, 'tests/core/on-core.setup.ts'],
+                    testTimeout: 120_000,
+                    hookTimeout: 120_000,
                 },
             },
         ],
