@@ -48,27 +48,29 @@ beforeAll(() => {
     }
     // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s,
     // writes its job file (seconds: the job's number) and stops, or says no job is left. Its first line in the slot's log is the time it started.
-    // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would
+    // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would.
+    // It is a Node script and claims with fs.mkdirSync, the call of blast.blastrun.ts: a mkdir program can take a folder that another
+    // process made between its own check and its create as made (a CI runner's did), and so claim a job twice where the runner cannot
     const list = { format: 't-1', jobs_sha256: 'a'.repeat(64), count: JOBS.length, groups: ['config'], skip: [], jobs: JOBS.map(key => ({ key })) };
     const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
     fs.mkdirSync(path.dirname(vitest), { recursive: true });
-    fs.writeFileSync(vitest, `#!/bin/bash
-echo "start $(date +%s.%N)"
-echo "$BLAST_MODE \${BLAST_ORDER:-none}" >> "$STUB_LOG"
-if [ "$BLAST_MODE" = jobs ]; then
-  echo '${JSON.stringify(list)}' > "$BLAST_OUT/_jobs.json"
-  exit 0
-fi
-for k in ${JOBS.join(' ')}; do
-  if mkdir "$BLAST_CLAIMS/$k" 2>/dev/null; then
-    echo "$k $$" >> "$BLAST_LEDGER"
-    if [ "\${STUB_TWICE:-}" = 1 ] && [ "$k" = config-J01 ]; then echo "$k $$" >> "$BLAST_LEDGER"; fi
-    sleep 0.2
-    echo "{\\"seconds\\":$((10#\${k#config-J}))}" > "$BLAST_OUT/$k.json"
-    exit 0
-  fi
-done
-touch "$BLAST_OUT/.drained"
+    fs.writeFileSync(vitest, `#!/usr/bin/env node
+const fs = process.getBuiltinModule('fs'), path = process.getBuiltinModule('path'), env = process.env;
+console.log('start ' + Date.now() / 1000);
+fs.appendFileSync(env.STUB_LOG, env.BLAST_MODE + ' ' + (env.BLAST_ORDER || 'none') + '\\n');
+if (env.BLAST_MODE === 'jobs') {
+  fs.writeFileSync(path.join(env.BLAST_OUT, '_jobs.json'), ${JSON.stringify(JSON.stringify(list))} + '\\n');
+  process.exit(0);
+}
+for (const k of ${JSON.stringify(JOBS)}) {
+  try { fs.mkdirSync(path.join(env.BLAST_CLAIMS, k)); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
+  fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
+  if (env.STUB_TWICE === '1' && k === 'config-J01') fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  fs.writeFileSync(path.join(env.BLAST_OUT, k + '.json'), JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
+  process.exit(0);
+}
+fs.writeFileSync(path.join(env.BLAST_OUT, '.drained'), '');
 `, { mode: 0o755 });
 });
 afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });

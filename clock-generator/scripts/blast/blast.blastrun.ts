@@ -330,7 +330,9 @@ test.skipIf(!OUT)('blast', async () => {
     }
     for (const job of jobs) {
         const key = keyOf(job);
-        try { fs.mkdirSync(path.join(CLAIMS!, key)); } catch { continue; }
+        // the claim: mkdir(2) makes the folder for one process only. Only "exists" is another's claim; any other error stops this process
+        // (its slot counts a failure), where taking it as claimed would leave the job and could mark the run drained
+        try { fs.mkdirSync(path.join(CLAIMS!, key)); } catch (error: any) { if (error?.code === 'EEXIST') continue; throw error; }
         // a line a claim, appended (one write each, so the lines of processes side by side never mix): blast.sh checks at the end that
         // no job was claimed twice in the run
         if (LEDGER) fs.appendFileSync(LEDGER, `${key} ${process.pid}\n`);
