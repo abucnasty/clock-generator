@@ -29,7 +29,8 @@ import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, type CorpusField } from "./r
 import { tickLedgerOn, tickPurposeRunning, tickScopeNow, withLoopsWatched, type LoopCount } from "../tick-ledger";
 import { tapFills } from "../runner/steps/backpressure-fill-step";
 import { aloneReadOf, answerRefusalOf, builtRunOf, configFallbackOf, copiesTakesOf, exactFallbackOf, fallbackReasonOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf, madeAtEndsOf,
-    membersAsked, onLiveRead, outputBeltOf, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
+    membersAsked, mirroredErrorOf, onLiveRead, outputBeltOf, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
+import { FractionalSwingsRefusedError } from "../sequence/cycle/swing-distribution";
 import { makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 
@@ -87,6 +88,12 @@ export interface RunBackend {
      * and the output belt's hands; unset, those runs pass the seam as readers
      */
     span?: boolean;
+    /**
+     * Core mode, CORE_ADAPTER_MIRRORED_CHECK: where the core's refusal gives TypeScript's error (core-result.ts `mirroredErrorOf`),
+     * TypeScript's run is made as well and the error it throws compared with the one thrown (class, message, the output swings a
+     * cycle, reason), counted and logged; the one thrown is the core's either way
+     */
+    checkMirrored?: boolean;
 }
 
 /** The second shadow's counts: the whole result built from the core's answer against TypeScript's */
@@ -116,6 +123,11 @@ export interface CoreModeCounts {
     fallback_ms: number;
     /** Ticks of the runs the core answered */
     answered_ticks: number;
+    /** Runs where TypeScript's error was thrown from the core's refusal, TypeScript making none of them (`mirroredErrorOf`) */
+    mirrored: number;
+    /** Of them, with `checkMirrored`: TypeScript's error made beside it, and how many differed */
+    mirror_checked: number;
+    mirror_differ: number;
 }
 
 export interface ShadowCounts {
@@ -279,7 +291,7 @@ const now = (): number => (typeof performance === "undefined" ? Date.now() : per
 const emptyCounts = (mode: "shadow" | "core"): ShadowCounts => ({ mode, runs: 0, calls: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
     not_sent: {}, bytes_in: 0, bytes_out: 0, ts_ms: 0, core_ms: 0, by_purpose: {},
     full: { compared: 0, equal: 0, differ: 0, differ_members: {}, not_built: {} },
-    core_mode: { answered: 0, fallback: {}, panics: 0, live_reads: {}, core_ms: 0, build_ms: 0, fallback_ms: 0, answered_ticks: 0 },
+    core_mode: { answered: 0, fallback: {}, panics: 0, live_reads: {}, core_ms: 0, build_ms: 0, fallback_ms: 0, answered_ticks: 0, mirrored: 0, mirror_checked: 0, mirror_differ: 0 },
     copies_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
         threw: 0, answered: 0, fallback: {}, panics: 0, core_ms: 0, build_ms: 0, ts_ms: 0, answered_ticks: 0 },
     alone_hook: { runs: 0, request_equal: 0, request_differ: 0, request_not_seen: 0, compared: 0, equal: 0, differ: 0, differ_members: {}, refused: {},
@@ -785,7 +797,12 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
     }
     core_ms = mode.core_ms - asked_at;
     batched = last_batched;
-    if (answer?.ok !== true) return typescript(`core refused: ${String(answer?.refused ?? "no answer")}`, answer?.panic === true);
+    if (answer?.ok !== true) {
+        // a refusal that gives TypeScript's own error: thrown as TypeScript's run would throw it
+        const mirrored = answer?.panic === true ? undefined : mirroredErrorOf(answer?.refused);
+        if (mirrored !== undefined) mirroredThrow(to, mode, seq, purpose, mirrored, simulate, { core_ms, request_ms, ...shapeOf(options) });
+        return typescript(`core refused: ${String(answer?.refused ?? "no answer")}`, answer?.panic === true);
+    }
     const not_built = answerRefusalOf(answer, options, unread);
     if (not_built !== undefined) return typescript(not_built);
     const started = now();
@@ -808,6 +825,36 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
     to.log({ kind: "run", seq, purpose, core: true, ticks: answer.ticks, core_ms, build_ms, request_ms, ...(batched !== undefined && { batched }), ...(unread && { unread: true }),
         ...shapeOf(options) });
     return built;
+}
+
+/**
+ * Throws TypeScript's error made from the core's refusal (`mirroredErrorOf`), counted and logged as a run of the core. With
+ * `checkMirrored`, TypeScript's run is made first and the error it throws is compared with this one: the class, the message,
+ * the output swings a cycle (numerator and denominator) and the reason; the result is counted and goes on the run's line.
+ */
+function mirroredThrow(to: RunBackend, mode: CoreModeCounts, seq: number, purpose: string | null, mirrored: FractionalSwingsRefusedError,
+    simulate: () => BuildRun, line: Record<string, unknown>): never {
+    mode.mirrored++;
+    let check: Record<string, unknown> | undefined;
+    if (to.checkMirrored === true) {
+        const started = now();
+        let thrown: unknown = undefined;
+        try {
+            simulate();
+        } catch (error) {
+            thrown = error;
+        }
+        const ts_ms = now() - started;
+        const sides = [thrown, mirrored].map(error => error instanceof FractionalSwingsRefusedError ? JSON.stringify({ message: error.message,
+            swings_per_cycle: error.swings_per_cycle === undefined ? null : [error.swings_per_cycle.getNumerator, error.swings_per_cycle.getDenominator],
+            reason: error.reason ?? null }) : `not the class: ${error instanceof Error ? error.message : String(error)}`);
+        const equal = sides[0] === sides[1];
+        mode.mirror_checked++;
+        if (!equal) mode.mirror_differ++;
+        check = { equal, ts_ms, ...(!equal && { ts: sides[0], core: sides[1] }) };
+    }
+    to.log({ kind: "run", seq, purpose, core: true, mirrored: true, threw: true, reason: mirrored.message, ...line, ...(check !== undefined && { check }) });
+    throw mirrored;
 }
 
 /** The seam's line for a copies loss run the hook above asks in shadow mode */

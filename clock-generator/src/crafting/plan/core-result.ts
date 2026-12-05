@@ -17,7 +17,9 @@ import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/s
 import Fraction from "../../data-types/fraction";
 import { TargetProductionRate } from "../target-production-rate";
 import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
-import type { SwingDistributionMap } from "../sequence/cycle/swing-distribution";
+import { FractionalSwingsRefusedError, type SwingDistributionMap } from "../sequence/cycle/swing-distribution";
+import { fraction } from "../../data-types/fraction";
+import { reasonOf } from "../maker-log";
 import { markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { EntityState, type InserterState } from "../../state";
@@ -190,6 +192,11 @@ export interface MergedParts {
      * an unplanned clock) and refuses any other by name
      */
     cold_auto?: boolean;
+    /**
+     * CORE_ADAPTER_MIRRORED_ERRORS: where the core refuses a planning run's swings for the insertion limits, the error
+     * TypeScript's run throws there (`mirroredErrorOf`) is thrown without running TypeScript
+     */
+    mirrored_errors?: boolean;
 }
 
 let merged_parts: MergedParts = { exports: false, sharing: false, output_belt: false };
@@ -213,7 +220,7 @@ export const PROVEN_CORE_PARTS = {
     planning: true,
     /** `setMergedParts` */
     merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true,
-        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true } satisfies MergedParts,
+        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true, mirrored_errors: true } satisfies MergedParts,
     /** The hooks above the run seam (run-backend.ts `RunBackend`) */
     hooks: { alone: true, ladder: true, span: true },
 } as const;
@@ -288,6 +295,43 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     // the stock asked (`membersAsked`: machine_stock) in the detail no core run records (the detail full, or none given)
     const detail = run.options?.stock_detail;
     if (run.options?.machine_stock === true && (detail === undefined || detail === "full")) return "stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)";
+    return undefined;
+}
+
+/** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */
+const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
+
+/**
+ * The error TypeScript's planning run throws where the core refuses its swings for the insertion limits
+ * (CORE_ADAPTER_MIRRORED_ERRORS): the cycle plan's `FractionalSwingsRefusedError` (swing-distribution.ts
+ * `createAlternatingDistribution`, rethrown by output-cycle.ts `distributionsAt` with the output swings a cycle), its message
+ * and reason made as `createAlternatingDistribution` makes them for the first sub-cycle over the limit. Undefined for any other
+ * refusal, with the part off, or where the refusal's numbers do not give that error.
+ */
+export function mirroredErrorOf(refused: unknown): FractionalSwingsRefusedError | undefined {
+    if (merged_parts.mirrored_errors !== true || typeof refused !== "string") return undefined;
+    const match = FRACTIONAL_REFUSAL.exec(refused);
+    if (match === null) return undefined;
+    const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
+    if (cycle_multiplier < 1 || denominator < 1 || numerator < 1) return undefined;
+    const tail = `but maximum allowed is ${swings_max} due to insertion limits. Total swings: ${total_swings}, cycle multiplier: ${cycle_multiplier}.`;
+    const base_swings = Math.floor(total_swings / cycle_multiplier);
+    const remainder = total_swings % cycle_multiplier;
+    const refusal = (message: string, sub_cycle: number | null, swings_required: number) => new FractionalSwingsRefusedError(message,
+        fraction(numerator, denominator), reasonOf("fractional_swings_over_limit", { sub_cycle, swings_required, swings_max, total_swings, cycle_multiplier }));
+    if (remainder === 0) {
+        if (base_swings !== most || base_swings <= swings_max) return undefined;
+        return refusal(`Cannot satisfy fractional swing constraint: each sub-cycle requires ${base_swings} swings, ${tail}`, null, base_swings);
+    }
+    if (base_swings + 1 !== most) return undefined;
+    let accumulator = 0;
+    for (let i = 0; i < cycle_multiplier; i++) {
+        accumulator += remainder;
+        const extra = accumulator >= cycle_multiplier ? 1 : 0;
+        if (extra) accumulator -= cycle_multiplier;
+        const swings = base_swings + extra;
+        if (swings > swings_max) return refusal(`Cannot satisfy fractional swing constraint: sub-cycle ${i} requires ${swings} swings, ${tail}`, i, swings);
+    }
     return undefined;
 }
 
