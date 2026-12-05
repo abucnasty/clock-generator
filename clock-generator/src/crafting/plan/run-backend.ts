@@ -167,6 +167,8 @@ export interface ShadowCounts {
     unread: { runs: number; reasked: number };
     /** Shadow mode with `checkStockForms`: stock runs whose two compact forms were compared, equal, differing, and the bytes of each */
     stock_forms: { compared: number; equal: number; differ: number; not_compared: number; runs_bytes: number; periods_bytes: number };
+    /** Requests of a run on the copies made (`copiesRequestOf`, every hook), and of them those whose layout carries the run's own config */
+    copies_requests: { made: number; with_config: number };
 }
 
 /**
@@ -245,11 +247,16 @@ export interface AloneRead {
     handOf: (inserter_id: string, item: string) => number;
 }
 
-/** The seam input of a loss run on the copies, as the hook rebuilds it: the as-built config, the options as entered (start rule applied), the layout */
+/**
+ * The seam input of a run on the copies, as the hook rebuilds it: the as-built config, the options as entered (start rule
+ * applied), the layout, and the config `runOnSharedLanes` was given (shared-lane-model.ts), which its `installSharedLanes`
+ * reads for the shared lanes and the output belt
+ */
 export interface CopiesSeamInput {
     config: Config;
     options: RunOptions;
     layout: unknown;
+    record_config: Config;
 }
 
 /** What the seam saw of the hook's run in shadow mode: its request texts, loops and fills */
@@ -284,7 +291,8 @@ const emptyCounts = (mode: "shadow" | "core"): ShadowCounts => ({ mode, runs: 0,
     ahead: { checked: 0, wrong: 0, missed: 0 },
     batch: { groups: 0, named: 0, sent: 0, used: 0, unused: 0, missed: 0, input_errors: 0, ms: 0, member_ms: 0, used_ms: 0, wasted_ms: 0, request_ms: 0 },
     stock_form: stockFormNow(), unread: { runs: 0, reasked: 0 },
-    stock_forms: { compared: 0, equal: 0, differ: 0, not_compared: 0, runs_bytes: 0, periods_bytes: 0 } });
+    stock_forms: { compared: 0, equal: 0, differ: 0, not_compared: 0, runs_bytes: 0, periods_bytes: 0 },
+    copies_requests: { made: 0, with_config: 0 } });
 
 /** Set while a run is made whose callers read neither its final history nor its transitions (`withMembersUnread`) */
 let unread_scope = false;
@@ -809,13 +817,18 @@ const COPIES_AT_THE_HOOK = "copies loss run (asked at the hook)";
 const HOOK_MEMBERS = { shadow: true };
 
 /**
- * The request of a loss run on the copies as the core takes it: the seam's config and options texts (`requestOf`, as the corpus
- * records them at the seam), the layout's codec text as `runOnSharedLanes` is given it (the corpus's copies record `layout`), and
- * the members asked for; with the paths of any live member
+ * The request of a run on the copies as the core takes it: the seam's config and options texts (`requestOf`, as the seam
+ * gives them), the layout's codec text as `runOnSharedLanes` is given it (the copies record's `layout`) with
+ * the config it was given as the layout's member `config` (the install of the shared lanes and the output belt reads that
+ * config, shared-lane-model.ts `runOnSharedLanes`), and the members asked for; with the paths of any live member
  */
 export function copiesRequestOf(input: CopiesSeamInput, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; layout_text: string; live: string[] } {
     const made = requestOf(input.config, input.options);
-    const layout = encodeCorpus(input.layout);
+    const layout = encodeCorpus({ ...(input.layout as object), config: input.record_config });
+    if (counts !== undefined) {
+        counts.copies_requests.made++;
+        if (input.record_config !== undefined && input.record_config !== null) counts.copies_requests.with_config++;
+    }
     return {
         text: JSON.stringify({ config: made.config_text, options: made.options_text, copies: layout.text, ...(members !== undefined && { members }) }),
         config_text: made.config_text,

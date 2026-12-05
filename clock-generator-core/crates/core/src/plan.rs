@@ -180,7 +180,9 @@ pub struct Plan {
     pub swing_distribution: Vec<(String, Vec<f64>)>,
     pub computed_lcm: f64,
     pub recipe_lcm: f64,
-    /// `unplannedInserterClocks` of the planning run, in its order; an `Err` is refused by name apart from the plan
+    /// `unplannedInserterClocks` of the prepared build with no crafting shares (all 1), in its order; an `Err` is
+    /// refused by name apart from the plan. No run reads it: a run makes its own from its config and the plan's
+    /// crafting shares (run.rs)
     pub inserter_clocks: Res<Vec<InserterClock>>,
     /// The first output machine as `plannedOutputSwingCount`'s `endOf` finds it: the first output inserter's source, or
     /// its sink for a destroyed target
@@ -1188,7 +1190,7 @@ pub fn plan_of(
         first_output_end: output_inserters[0].source.clone(),
         counted_at_sink: false,
     };
-    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w));
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
     Ok(plan)
 }
 
@@ -1481,7 +1483,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         first_output_end: output_inserters[0].sink.clone(),
         counted_at_sink: true,
     };
-    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w));
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
     Ok(plan)
 }
 
@@ -1746,7 +1748,7 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes
-fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
+pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     let Some(source) = b.machine(&a.source) else { return false };
     if a.items.is_empty() {
         return false;
@@ -1754,38 +1756,133 @@ fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     a.items.iter().all(|i| source.outputs[1..].iter().any(|o| o.item == *i) && !b.machines.iter().any(|m| m.takes(i)))
 }
 
-/// unplannedInserterClocks: a fuel clock of its own for an inserter that brings a burner only its fuel is refused by
-/// name; then a by-product clock for every inserter that takes only by-products, in the registry's order, staggered by
-/// machine
-pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64) -> Res<Vec<InserterClock>> {
-    // Machine.isFuelOnly
-    for a in &b.inserters {
-        let Some((fuel, _)) = b.machine(&a.sink).and_then(|m| m.fuel.as_ref().map(|f| (f, m))) else { continue };
-        let m = b.machine(&a.sink).expect("its sink");
-        if !a.items.is_empty() && a.items.iter().all(|i| i == &fuel.item && !m.takes(i)) {
-            return Err(format!("{}: a fuel clock of its own (an inserter that brings only fuel)", a.key));
-        }
-    }
+/// `Machine.isFuelOnly` of an inserter's sink: a burner whose fuel is every item the inserter carries, and no ingredient
+pub(crate) fn fuel_only(b: &PlanBuild, a: &PlanInserter) -> bool {
+    let Some(m) = b.machine(&a.sink) else { return false };
+    let Some(fuel) = &m.fuel else { return false };
+    !a.items.is_empty() && a.items.iter().all(|i| i == &fuel.item && !m.takes(i))
+}
+
+/// `unplannedInserterClocks` (unplanned-inserter-clock.ts 346-391): a fuel clock of its own for every inserter that
+/// brings a burner only its fuel, in the registry's order, on one shared count where there is one; then a by-product
+/// clock for every inserter that takes only by-products. The config's ALWAYS inserters get none. One stagger index a
+/// machine for both kinds: a fuel inserter's sink, a by-product inserter's source. `shares`: the planned crafting
+/// share by machine (`plannedCraftingShares`), a machine left out crafting all the time; `None` for none at all (every
+/// share 1, as `heldOffByTheClock` asks). No measured fuel intervals: the run never has them.
+pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares: Option<&[(String, f64)]>) -> Res<Vec<InserterClock>> {
     let mut used_per_machine: Vec<(String, usize)> = Vec::new();
+    let mut next_index = |key: &str| match used_per_machine.iter_mut().find(|(k, _)| k == key) {
+        Some((_, n)) => {
+            *n += 1;
+            *n - 1
+        }
+        None => {
+            used_per_machine.push((key.to_string(), 1));
+            0
+        }
+    };
+    let share_of = |m: &PlanMachine| shares.and_then(|s| s.iter().find(|(k, _)| *k == m.key).map(|(_, x)| *x)).unwrap_or(1.0);
+    let mut fuel_inserters = Vec::new();
+    for a in b.inserters.iter().filter(|a| fuel_only(b, a) && !a.always_by_config) {
+        let m = b.machine(&a.sink).expect("a fuel-only inserter's sink is a machine");
+        let fuel = m.fuel.as_ref().expect("a fuel-only inserter's sink burns fuel");
+        let delivery = fuel_delivery_ticks(b, a, &fuel.item)?;
+        let burn = fuel_burn_interval_ticks(a, fuel, share_of(m)) - delivery;
+        fuel_inserters.push((a, m, fuel, burn, animation_total_of(a)? + 1.0));
+    }
+    let shared = shared_fuel_clock_ticks(window_cycle_ticks, &fuel_inserters.iter().map(|f| (f.3, f.4)).collect::<Vec<_>>());
     let mut clocks = Vec::new();
+    for (a, m, fuel, burn, swing_ticks) in fuel_inserters {
+        // fuelClockFor: a little more often than the fuel lasts, where that lets one short clock hold every fuel clock
+        let interval = match shared {
+            None => burn,
+            Some(s) => largest_divisor_at_most(s, burn, swing_ticks).unwrap_or(burn),
+        };
+        // clockEvery on a clock of its own
+        if interval < swing_ticks {
+            let items = js_min(a.hand_for(&fuel.item), fuel.slot_limit);
+            return Err(format!(
+                "Inserter {} cannot keep up: {items} {} in the fuel slot of {} lasts {interval} ticks and a swing takes {swing_ticks}. Add another inserter or raise its stack size.",
+                a.key.trim_start_matches("inserter:"),
+                fuel.item,
+                m.key
+            ));
+        }
+        let modulus = interval;
+        let window_ticks = js_min(pickup_ticks_of(b, a, &fuel.item) + 4.0, modulus);
+        let stagger = next_index(&m.key) as f64 * (window_ticks + 1.0);
+        let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
+        clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, start, end: start + window_ticks - 1.0 });
+    }
     for a in b.inserters.iter().filter(|a| by_product_only(b, a)) {
         let Some(m) = b.machine(&a.source) else { continue };
         if a.always_by_config {
             continue;
         }
-        let index = match used_per_machine.iter_mut().find(|(k, _)| *k == m.key) {
-            Some((_, n)) => {
-                *n += 1;
-                *n - 1
-            }
-            None => {
-                used_per_machine.push((m.key.clone(), 1));
-                0
-            }
-        };
+        let index = next_index(&m.key);
         clocks.push(by_product_clock(a, m, window_cycle_ticks, index)?);
     }
     Ok(clocks)
+}
+
+/// `inserter.animation.total.ticks`: pickup, drop and two rotations
+fn animation_total_of(a: &PlanInserter) -> Res<f64> {
+    Ok(a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks)
+}
+
+/// `pickupTicks` (unplanned-inserter-clock.ts 122-130): from a belt a lane stack a tick (the first lane of the item; no
+/// stack, or 0, the animation's pickup), else the animation's pickup
+fn pickup_ticks_of(b: &PlanBuild, a: &PlanInserter, item: &str) -> f64 {
+    if a.source.starts_with("belt:") {
+        let stack = b.belt_lane_stacks.iter().find(|(k, _)| *k == a.source).and_then(|(_, lanes)| lanes.iter().find(|(i, _)| i == item)).map(|(_, s)| *s);
+        return match stack {
+            Some(s) if s != 0.0 && !s.is_nan() => (a.hand_for(item) / s).ceil(),
+            _ => a.pickup_ticks,
+        };
+    }
+    a.pickup_ticks
+}
+
+/// `fuelDeliveryTicks` (unplanned-inserter-clock.ts 230-233): the pickup with its slack, a rotation, the drop and 2
+/// spare ticks
+fn fuel_delivery_ticks(b: &PlanBuild, a: &PlanInserter, fuel_item: &str) -> Res<f64> {
+    Ok(pickup_ticks_of(b, a, fuel_item) + 4.0 + a.swing_ticks + a.drop_ticks.clone()? + 2.0)
+}
+
+/// `fuelBurnIntervalTicks` (unplanned-inserter-clock.ts 236-245): the ticks the fuel a slot is sure to hold lasts a
+/// machine crafting `share` of the time, that share counted 1.1 times (a share of 0 or NaN read as 1)
+fn fuel_burn_interval_ticks(a: &PlanInserter, fuel: &PlanFuel, share: f64) -> f64 {
+    let items = js_min(a.hand_for(&fuel.item), fuel.slot_limit);
+    let burning = js_min(1.0, crate::numbers::js_max(share, 0.0) * 1.1);
+    let burning = if burning == 0.0 || burning.is_nan() { 1.0 } else { burning };
+    (items / (fuel.per_tick * burning)).floor()
+}
+
+/// `sharedFuelClockTicks` (unplanned-inserter-clock.ts 264-287) over (burn interval, swing) a fuel clock: the fewest
+/// whole multiples of the window cycle, up to 36,000 ticks, where every fuel clock has a divisor and they enable at most
+/// 1.05 times as often as the fuel needs; else the multiple that enables the least; none for a window cycle that is
+/// not whole, no fuel clock, or no multiple with a divisor for each
+fn shared_fuel_clock_ticks(window_cycle_ticks: f64, fuel_clocks: &[(f64, f64)]) -> Option<f64> {
+    if window_cycle_ticks.fract() != 0.0 || !(window_cycle_ticks >= 1.0) || fuel_clocks.is_empty() {
+        return None;
+    }
+    let needed = fuel_clocks.iter().fold(0.0, |sum, (burn, _)| sum + 1.0 / burn);
+    let mut best: Option<(f64, f64)> = None;
+    let mut ticks = window_cycle_ticks;
+    while ticks <= window_cycle_ticks.max(36_000.0) {
+        let moduli: Option<Vec<f64>> = fuel_clocks.iter().map(|&(burn, swing)| largest_divisor_at_most(ticks, burn, swing)).collect();
+        if let Some(moduli) = moduli {
+            let enables = moduli.iter().fold(0.0, |sum, m| sum + 1.0 / m);
+            if enables <= needed * 1.05 + 1e-12 {
+                return Some(ticks);
+            }
+            if best.is_none_or(|(_, e)| enables < e - 1e-12) {
+                best = Some((ticks, enables));
+            }
+        }
+        ticks += window_cycle_ticks;
+    }
+    best.map(|(t, _)| t)
 }
 
 /// largestDivisorAtMost: the largest divisor of the window cycle at most `limit`, at least `minimum`

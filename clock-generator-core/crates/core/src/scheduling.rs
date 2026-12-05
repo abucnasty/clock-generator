@@ -7,6 +7,7 @@
 
 /// A member's place in the update list (`ScheduledNode`)
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Node {
     pub active: bool,
     pub previous: Option<usize>,
@@ -34,6 +35,7 @@ pub struct Channel {
 
 /// One inserter of the scheduling (`InserterScheduling`'s Member, with its `WakeEntry`)
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Member {
     pub inserter: usize,
     pub machine_source: Option<usize>,
@@ -59,6 +61,14 @@ impl Member {
     pub fn waits_on_anything(&self) -> bool {
         !self.links.is_empty()
     }
+
+    fn list_mut(&mut self, list: WaitList) -> &mut Vec<usize> {
+        match list {
+            WaitList::Source => &mut self.waits_for_source,
+            WaitList::Both => &mut self.waits_for_both,
+            WaitList::Sink => &mut self.waits_for_sink,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +91,16 @@ pub struct Scheduling {
     pub updating_pickups_before: f64,
     /// `leaves` "next-update"
     pub leaves_next_update: bool,
+    /// The members a notice wakes, collected here and used again by the next notice (no list made a notice)
+    notified: Vec<usize>,
+}
+
+/// One of a member's three channel lists
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WaitList {
+    Source,
+    Both,
+    Sink,
 }
 
 /// `InserterListing`: where the update list has an inserter
@@ -117,7 +137,7 @@ impl Scheduling {
         let mut scheduling = Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
-            updating: None, updating_pickups_before: 0.0, leaves_next_update,
+            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(),
         };
         for &member in active_order.iter().rev() {
             assert!(!scheduling.nodes[member].active, "Duplicate active member");
@@ -286,6 +306,16 @@ impl Scheduling {
         }
     }
 
+    /// `register_entry` on one of the member's own channel lists, lent for the call: the registration reads the links,
+    /// the channels and the member's links, never its channel lists
+    pub fn register_entry_of(&mut self, member: usize, list: WaitList) {
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::sleep_registered();
+        let channels = std::mem::take(self.members[member].list_mut(list));
+        self.register_entry(member, &channels);
+        *self.members[member].list_mut(list) = channels;
+    }
+
     /// Collecting one channel unlinks the collected members from every channel before dispatch
     pub fn take_entries(&mut self, channel: usize) -> Vec<usize> {
         if self.channels[channel].size == 0 {
@@ -325,9 +355,24 @@ impl Scheduling {
         if self.channels[channel].size == 0 {
             return;
         }
-        for member in self.take_entries(channel) {
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::notice_with_waiters();
+        // `take_entries` into the kept list: the waiters from the channel's first link on, every one unlinked before the
+        // first alarm; an alarm gives no notice, so the kept list is not in use twice
+        let mut taken = std::mem::take(&mut self.notified);
+        taken.clear();
+        let mut link = self.channels[channel].first;
+        while let Some(l) = link {
+            taken.push(self.links[l].member);
+            link = self.links[l].next;
+        }
+        for &member in &taken {
+            self.clear_entry(member);
+        }
+        for &member in &taken {
             self.alarm(member);
         }
+        self.notified = taken;
     }
 
     /// An inserter's Hand moved items (`HandNotifications.transferred`)

@@ -1,7 +1,7 @@
 //! A batch of N requests equals N single calls byte for byte, on real requests of a job (a sample of one job's requests
-//! as the adapter sends them), at 1, 2 and 8 threads; in groups as the adapter sends them and as one batch; and against
+//! as the adapter sends them), at 1, 2 and 8 threads; in groups as the adapter sends them and as one batch; against
 //! single calls made in another order on a session that has already seen other runs (the session's caches change no
-//! answer).
+//! answer); and asked again of the same session, answered from the texts it kept.
 //!
 //! The sample is not in the repository: the test reads the file CLOCK_GENERATOR_CORE_BATCH_SAMPLE names (JSON lines: one
 //! request text a line, as a JSON string), with the generator's game data and this workspace's radius table, and checks
@@ -51,6 +51,16 @@ fn a_batch_equals_single_calls_byte_for_byte() {
     eprintln!("{} requests, {} answered, {} refused; {} answer bytes", requests.len(), ok, requests.len() - ok,
         singles.iter().map(String::len).sum::<usize>());
     assert!(ok * 10 >= requests.len() * 9, "most of the sample is answered");
+    // the same requests asked again of the same session, the last asked first: those whose texts it still keeps are
+    // answered from them (the sample's answers are more than it keeps), byte for byte
+    let (_, _, kept_bytes) = alone.answers_kept();
+    assert!(kept_bytes <= 32 << 20, "the session keeps {kept_bytes} bytes");
+    let mut asked_again: Vec<String> = requests.iter().rev().map(|r| run_one(&mut alone, r)).collect();
+    asked_again.reverse();
+    assert_eq!(first_difference(&asked_again, &singles), None, "asked again on the same session");
+    let (hits, _, _) = alone.answers_kept();
+    eprintln!("asked again: {hits} answered from a kept text");
+    assert!(hits >= 10, "the requests asked again answered from kept texts: {hits}");
 
     for threads in [1, 2, 8] {
         // one batch of all

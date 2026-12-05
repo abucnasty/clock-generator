@@ -194,10 +194,13 @@ pub fn rows_of(layout: &Value) -> Res<Vec<LaneRow>> {
 pub struct Copies {
     pub all: Config,
     pub rows: Vec<LaneRow>,
+    /// The copies record's own config (`runOnSharedLanes`' `config`), where the layout carries it as its member `config`
+    pub record: Option<Config>,
 }
 
 impl Copies {
-    /// From the run's config value and a copies record's layout (`{rows, copies: {later}}`)
+    /// From the run's config value and a copies record's layout (`{rows, copies: {later}, config?}`; `config` is the
+    /// copies record's config, which `installSharedLanes` reads)
     pub fn of(config: &Value, layout: &Value) -> Res<Copies> {
         // `runOnSharedLanes` runs on `withoutOutsideSupply(config)`: not ported, refused where it would drop an inserter
         // (`outside_supply_of` below names the inserters it would drop)
@@ -206,10 +209,60 @@ impl Copies {
             let numbers: Vec<String> = supply.iter().map(|k| (k + 1).to_string()).collect();
             return Err(format!("a copies record's config with outside supply (withoutOutsideSupply, not ported): inserters at places {}", numbers.join(", ")));
         }
+        let record = match layout.get("config") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(record_config_of(config, v)?),
+        };
         let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
         let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
-        Ok(Copies { all, rows: rows_of(layout)? })
+        Ok(Copies { all, rows: rows_of(layout)?, record })
     }
+
+    /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,
+    /// rows)`, shared-lane-model.ts 451-460): the copies record's where it is given, else the run's own, which the
+    /// seam's `buildAsBuiltConfig` makes from it by setting the controls alone (crafting/trial.ts 1850-1920)
+    pub fn install_config<'a>(&'a self, run: &'a Config) -> &'a Config {
+        self.record.as_ref().unwrap_or(run)
+    }
+}
+
+/// The copies record's config, read for the install: refused by name where it holds outside supply, or where it parts
+/// from the run's config on what the run's world holds of it (`belts`, `setpoint`, each inserter's number and sink).
+/// `installSharedLanes` reads the lanes' belt speed and the output inserters' belt tier from the run's world and the rest
+/// from the record's config; no generator run parts the two there (the seam's config is the record's with its controls
+/// set), so only the members the world does not hold (`output_belt`) may part.
+fn record_config_of(run: &Value, record: &Value) -> Res<Config> {
+    let mut record = record.clone();
+    crate::config::strip_undefined(&mut record)?;
+    let supply = outside_supply_of(&record);
+    if !supply.is_empty() {
+        let numbers: Vec<String> = supply.iter().map(|k| (k + 1).to_string()).collect();
+        return Err(format!("a copies record's config with outside supply (withoutOutsideSupply, not ported): inserters at places {}", numbers.join(", ")));
+    }
+    let numbers_and_sinks = |c: &Value| -> Vec<(Value, Value)> {
+        c.get("inserters")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .enumerate()
+                    .map(|(k, a)| (a.get("id").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| Value::from(k as u64 + 1)), a.get("sink").cloned().unwrap_or(Value::Null)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut parts = Vec::new();
+    for member in ["belts", "setpoint"] {
+        if run.get(member) != record.get(member) {
+            parts.push(member);
+        }
+    }
+    if numbers_and_sinks(run) != numbers_and_sinks(&record) {
+        parts.push("the inserters' numbers and sinks");
+    }
+    if !parts.is_empty() {
+        return Err(format!("a copies record whose config parts from the run's on {} (the run's world and the record's lanes; no generator run makes the pair)", parts.join(", ")));
+    }
+    crate::config::config_of_value(record)
 }
 
 /// `outsideSupplyOf(config).inserters` (config/outside-supply.ts 24-45) on a config value: the places in `inserters` of
@@ -343,6 +396,16 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
             caps.taken_at = world.belts.stocks.iter().filter(|s| matches!(s, Stock::Reach { lane, .. } if *lane == k)).count();
         }
     }
+    Ok(())
+}
+
+/// `installSharedLanes` whole on a World of the config with its copies at tick 0: the rows' lanes, then the output belt
+/// (`installOutputBelt`, output-belt-run.ts 301-304), both from the config it reads (`Copies::install_config`). A run
+/// of the copies calls this before its first tick.
+pub fn install(world: &mut World, labels: &mut Labels, run: &Config, copies: &Copies) -> Res<()> {
+    let config = copies.install_config(run);
+    install_shared_lanes(world, labels, config, &copies.rows)?;
+    crate::output_belt_config::install_copies(world, labels, config)?;
     Ok(())
 }
 
@@ -498,5 +561,37 @@ mod tests {
         // a machine that places its results into the chest fills it
         let placed = json!({"chests": [infinity(1)], "machines": [{"id": 1, "result_target": {"type": "chest", "id": 1}}], "inserters": [onto_belt(1)]});
         assert!(outside_supply_of(&placed).is_empty());
+    }
+
+    /// The copies record's config is refused where it parts from the run's on what the run's world holds of it, or
+    /// holds outside supply; the controls it lacks (`buildAsBuiltConfig` sets them on the run's) part nothing read
+    #[test]
+    fn a_copies_record_config_that_parts_from_the_run_on_what_its_world_holds_is_refused() {
+        let run = json!({
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": []}],
+            "setpoint": {"item": "a"},
+            "machines": [{"id": 1}],
+            "inserters": [{"source": {"type": "belt", "id": 1}, "sink": {"type": "machine", "id": 1}, "overrides": {"enable_control": {"mode": "ALWAYS"}}}],
+        });
+        let layout = |config: Value| json!({"rows": [], "copies": {"later": []}, "config": config});
+        let mut belts = run.clone();
+        belts["belts"][0]["type"] = json!("fast-transport-belt");
+        assert!(Copies::of(&run, &layout(belts)).err().unwrap().contains("parts from the run's on belts"));
+        let mut setpoint = run.clone();
+        setpoint["setpoint"]["item"] = json!("b");
+        assert!(Copies::of(&run, &layout(setpoint)).err().unwrap().contains("on setpoint"));
+        let mut sink = run.clone();
+        sink["inserters"][0]["sink"]["id"] = json!(2);
+        assert!(Copies::of(&run, &layout(sink)).err().unwrap().contains("the inserters' numbers and sinks"));
+        // an id stated where the run's has the place's number is the same number
+        let mut numbered = run.clone();
+        numbered["inserters"][0]["id"] = json!(1);
+        numbered["inserters"][0]["overrides"] = json!({});
+        let parted = Copies::of(&run, &layout(numbered)).err().unwrap_or_default();
+        assert!(!parted.contains("parts from"), "{parted}");
+        let mut supply = run.clone();
+        supply["chests"] = json!([{"type": "infinity-chest", "id": 9}]);
+        supply["inserters"] = json!([{"source": {"type": "chest", "id": 9}, "sink": {"type": "belt", "id": 1}}]);
+        assert!(Copies::of(&run, &layout(supply)).err().unwrap().contains("withoutOutsideSupply"));
     }
 }

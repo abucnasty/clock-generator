@@ -77,7 +77,7 @@ pub fn run_one(session: &mut Session, request: &str) -> String {
     };
     let (config, options, copies) = texts(&parsed);
     match caught(|| session.run(config, options, copies, members)) {
-        Ok(Ok(value)) => value.to_string(),
+        Ok(Ok(text)) => text,
         Ok(Err(why)) => refused(why, false),
         Err(panic) => {
             // the run may have stopped inside a preparation: none is kept
@@ -122,7 +122,7 @@ pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> 
     }
     let shared: &Session = session;
     let ticked = each_on_threads(&admitted, threads, |(_, a)| match caught(|| shared.run_admitted(a)) {
-        Ok(Ok(value)) => (value.to_string(), false),
+        Ok(Ok(text)) => (text, false),
         Ok(Err(why)) => (refused(why, false), false),
         Err(panic) => (refused(format!("panic: {panic}"), true), true),
     });
