@@ -1509,8 +1509,8 @@ fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64],
 }
 
 /// ClockWindows.ask for a whole tick from 0 on: the window the tick's place in the window cycle falls in. A whole-tick
-/// cycle (scale 1) takes its whole-tick path, whose run cache answers as working it out does where every bound is whole
-/// (the exporter refuses any other); a p/q-tick cycle takes `SubtickPositions.ask`, which keeps no cache. In both the
+/// cycle (scale 1) takes its whole-tick path, whose run cache answers at the whole ticks inside each window (`clock_windows`
+/// rounds a bound between ticks inward); a p/q-tick cycle takes `SubtickPositions.ask`, which keeps no cache. In both the
 /// position is a whole number below 2^53, so the double `%` of the TypeScript and this integer one agree.
 pub fn clock_ask(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], tick: i64) -> bool {
     assert!(tick >= 0, "a negative clock tick is outside the subset");

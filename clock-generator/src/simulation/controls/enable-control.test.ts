@@ -40,6 +40,23 @@ describe("a clock of the game", () => {
         expect(clock.isEnabled()).toBe(false);
     });
 
+    it("answers a window with fractional bounds at its whole ticks, however it was asked before", () => {
+        // a planner clock's window can start and end between ticks; the exported decider is open for 4..10 (`wholeBounds`)
+        const window = OpenRange.from(3.5, 10.2);
+        const fresh = () => {
+            const tick = TickProvider.mutable(0);
+            const clock = EnableControl.clocked({ windowCycleDuration: Duration.ofTicks(20), enabledRanges: [window], tickProvider: tick });
+            return (at: number) => { tick.setCurrentTick(at); return clock.isEnabled(); };
+        };
+        const open = (at: number) => at % 20 >= 4 && at % 20 <= 10;
+        const in_order = fresh();
+        const ticks = Array.from({ length: 60 }, (_, at) => at);
+        expect(ticks.map(at => in_order(at))).toEqual(ticks.map(open));
+        for (const at of [11, 31, 51]) {
+            expect(fresh()(at)).toBe(false);
+        }
+    });
+
     it("restarts a planning schedule for a new step", () => {
         const tick = TickProvider.mutable(100);
         const clock = EnableControl.clocked({ windowCycleDuration: Duration.ofTicks(192),

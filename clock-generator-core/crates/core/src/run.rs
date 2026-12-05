@@ -1973,6 +1973,18 @@ mod tests {
         assert!(config::clock_windows(0.5, &[(0.0, 0.25)]).is_ok());
     }
 
+    /// After `enable-control.test.ts`, "answers a window with fractional bounds at its whole ticks": a planner clock's
+    /// window between ticks on a whole-tick window cycle is the whole ticks inside it (`wholeBounds`), the exported
+    /// decider's; a window with no whole tick inside is dropped
+    #[test]
+    fn a_clock_window_between_ticks_on_a_whole_tick_cycle_is_rounded_inward() {
+        let (w, scale, starts, ends) = config::clock_windows(20.0, &[(3.5, 10.2), (14.2, 14.8)]).expect("answered");
+        assert_eq!((w, scale, starts.clone(), ends.clone()), (20, 1, vec![4], vec![10]));
+        let open = |t: i64| (4..=10).contains(&(t % 20));
+        assert!((0..60).all(|t| crate::world::clock_ask(w, scale, &starts, &ends, t) == open(t)));
+        assert!([11, 31, 51].iter().all(|&t| !crate::world::clock_ask(w, scale, &starts, &ends, t)));
+    }
+
     #[test]
     fn a_negative_kick_start_is_refused_only_where_a_recipe_loops() {
         assert!(kick_start_allowed(&[], -1.0).is_ok());
