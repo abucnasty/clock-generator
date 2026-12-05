@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## No other output swing count more than 3 above the main clock's (feature/swing-count-cap)
+## No other output swing count more than 3 above the main clock's (#942)
 25 jobs moved, no selected clock. Where the plan backs off to a lower count, the other output swing counts above the main clock's were offered up to 3 above the planned count; now none more than 3 above the main clock's count is offered. 133 clocks are no longer listed, 132 unstable and 1 stable. In each moved job only those clocks leave `alternatives` and `job_results_sha256` moves (the ids and the selected index); every other clock, and the selected clock's verdict, `holds`, rate, window cycle, wake-ups, windows and hash, do not move. No selected clock got worse.
 - config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT (main clock at 3 output swings, planned at 38): takt_batches_observed_swings_7_subtick to takt_batches_observed_swings_40_subtick, 34 unstable clocks, are no longer listed
 - variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD (main clock at 4, planned at 38): takt_batches_observed_swings_8_subtick to takt_batches_observed_swings_40_subtick, 33 unstable clocks
