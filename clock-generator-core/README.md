@@ -1,8 +1,8 @@
 # clock-generator-core
 
 The simulator core of the clock generator, in Rust. The generator can give a simulation run to the core in place of the
-TypeScript simulator in `clock-generator/src`. The core answers a run with the same text as the TypeScript, byte for
-byte, and refuses by name a run that it cannot make yet: the TypeScript then makes it. The core is off by default: the
+TypeScript simulator in `clock-generator/src`. The core answers a run with the same values as the TypeScript, and
+refuses by name a run that it cannot make yet: the TypeScript then makes it. The core is off by default: the
 TypeScript makes every run unless the switch is on.
 
 A job's session keeps the answers it gave and gives a kept answer again when the job asks the same run again. It keeps
@@ -16,9 +16,10 @@ first.
 | `crates/core` | The simulator: a config and the game data to a world, the ticks, the run, and the run's answer as text. No platform code. |
 | `crates/wasm-session` | The WebAssembly binding. The site loads it in its generation workers when the page address has `?core=on`. |
 | `crates/node` | The native Node add-on. The blast loads it in its core mode (`CORE_ADAPTER=core` or `shadow`). |
-| `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same text as one call gives. Native builds only. |
+| `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same as one call gives. Native builds only. |
 | `data/pickup-radius.json` | The pickup arm's target radius of each belt layout and position, as the TypeScript calculates it. |
 | `scripts/build.mjs` | The build of the module for the site and of the add-on for the blast. |
+| `scripts/answers_equal.py` | Whether two answers are the same value, as the generator reads them (doubles bit for bit, objects by key in any order); `answers_equal_test.py` is its self-test. Temporary: it goes with the TypeScript simulator. |
 
 The core reads the radius table and does not calculate the radius. The radius uses trigonometry, and the core must give
 the same doubles as the TypeScript. `src/common/belt-pickup-radius-table.test.ts` in `clock-generator` calculates the
