@@ -5,8 +5,8 @@
 //                                 part copies (a later copy that is a Set) are counted, and every one must be answered
 // 1. The request: for every copies loss run of the corpus's copies jobs, the hook's request made from the run's copies record
 //    (what `runOnSharedLanes` was given, through `copiesLossSeamInput`, the hook's own builder) equals the record at the seam:
-//    the config's sha256, the options text, and the layout text the copies record holds. The control: the same request without
-//    the start rule differs on every run.
+//    the config's sha256, the options text, and as a value the copies record's layout with the record's config as its member
+//    `config` (what the request carries). The control: the same request without the start rule differs on every run.
 // 2. The answer: the add-on answers each from that request (with its layout), the twelve fields as codec values and the ticks
 //    and loops equal the record's; the loss outcome built from the answer (`lossOutcomeOf`) equals the record's decoded deep.
 //    The runs of jobs the core refuses for their engine parts are counted by reason.
@@ -19,7 +19,7 @@ import path from 'path';
 import { expect, test } from 'vitest';
 import { readCorpusJob, sha256, quiet, windowsOf } from './corpus-dump';
 import { loadCore, openCoreJob } from './blast.core';
-import { CORPUS_FIELDS, decodeCorpus, encodeCorpus } from '../../src/crafting/plan/run-corpus';
+import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, sameCodecValue } from '../../src/crafting/plan/run-corpus';
 import { asCodec, copiesRequestOf, installRunBackend, runBackendCounts, sameAsTheCore, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { lossOutcomeOf, valueDifferences } from '../../src/crafting/plan/core-result';
 import { copiesLossSeamInput, lossOutcomeOnSharedLanes } from '../../src/crafting/shared-lane-model';
@@ -46,6 +46,14 @@ function givenOf(job: ReturnType<typeof readCorpusJob>, record: any) {
         window_cycles: decodeCorpus(record.window_cycles) as number,
         trial: decodeCorpus(record.disturbance_trial) as any,
     };
+}
+
+/**
+ * The layout a request carries for a recorded run: the copies record's layout with the config `runOnSharedLanes` was given
+ * (the record's config) as its member `config`, as `copiesRequestOf` adds it
+ */
+function recordedLayoutOf(job: ReturnType<typeof readCorpusJob>, record: any): unknown {
+    return { ...(decodeCorpus(record.layout) as object), config: decodeCorpus(job.configs.get(record.config)!) };
 }
 
 test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: request, answer, shadow and core mode exact', () => {
@@ -76,10 +84,11 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
             const build = () => copiesLossSeamInput(given.config, given.windows, given.window_cycle, given.layout, given.window_cycles, quiet, given.trial);
             const input = run.windows_making ? withTickPurpose('margin_check', build) : build();
             const made = copiesRequestOf(input, { shadow: true });
-            const same = made.live.length === 0 && sha256(made.config_text) === run.config && made.options_text === run.options && made.layout_text === record.layout;
+            const layout_equal = sameCodecValue(decodeCorpus(made.layout_text), recordedLayoutOf(job, record));
+            const same = made.live.length === 0 && sha256(made.config_text) === run.config && made.options_text === run.options && layout_equal;
             if (same) { request_equal++; of_job.request_equal++; }
             else if (request_first.length < 3) request_first.push({ job: name, seq: run.seq, live: made.live, config: [sha256(made.config_text), run.config],
-                options: [made.options_text, run.options], layout_equal: made.layout_text === record.layout });
+                options: [made.options_text, run.options], layout_equal });
             const { fill_start: _start, ...without_start } = input.options;
             if (encodeCorpus(without_start).text !== run.options) without_start_differ++;
             // 2. the answer
