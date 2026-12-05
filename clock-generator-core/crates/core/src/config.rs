@@ -1293,6 +1293,13 @@ fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool) -> 
 }
 
 impl Build {
+    /// The World's inserters (this build's order) in the config's order, the entity registry's
+    pub fn inserters_listed(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.inserters.len()).collect();
+        order.sort_by_key(|&k| self.inserters[k].listed);
+        order
+    }
+
     /// The drop of an inserter's animation: 1 tick into a machine or a chest; onto a belt `Belt.dropDuration` of the lane
     /// `selectLaneForDrop` picks (the first lane of an item it carries, else the first of the largest stack) and the hand
     /// of that lane's item, or the smallest hand (inserterHands' belt_drop)

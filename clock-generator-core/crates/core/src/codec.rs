@@ -684,7 +684,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
 }
 
 /// The members a request asks for: `{"transfers", "final_history", "transitions", "stock", "stock_runs",
-/// "stock_periods", "fuel_levels", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
+/// "stock_periods", "fuel_levels", "timeline_recording", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
 /// by name, as are `stock_runs` and `stock_periods` together
 pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     let mut m = Members::default();
@@ -700,6 +700,7 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
             "stock_runs" => m.stock_runs = on,
             "stock_periods" => m.stock_periods = on,
             "fuel_levels" => m.fuel_levels = on,
+            "timeline_recording" => m.timeline_recording = on,
             "shadow" => m.shadow = on,
             "transfer_plan" => m.transfer_plan = on,
             "copies" => m.copies = on,

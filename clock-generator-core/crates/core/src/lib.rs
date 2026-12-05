@@ -31,6 +31,7 @@ pub mod shared_lane;
 pub mod silo;
 pub mod states;
 pub mod stock;
+pub mod timeline;
 #[cfg(feature = "wakecount")]
 pub mod wakecount;
 pub mod world;

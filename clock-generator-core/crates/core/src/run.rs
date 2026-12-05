@@ -90,6 +90,17 @@ pub struct RunOptions {
     /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1339-1341; default
     /// 10): a whole number at least 1, any other refused by name
     pub warmup_window_cycles: Option<f64>,
+    /// A timeline of the span (`TimelineRecordingOptions`, timeline.rs `Options`): its window cycle where the run states
+    /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
+    /// `timeline_recording` is asked too
+    pub timeline_recording: Option<Value>,
+}
+
+impl RunOptions {
+    /// The timeline option read (timeline.rs `Options::parse`), or none
+    pub fn timeline(&self) -> Res<Option<crate::timeline::Options>> {
+        self.timeline_recording.as_ref().map(crate::timeline::Options::parse).transpose()
+    }
 }
 
 impl RunOptions {
@@ -365,6 +376,9 @@ pub struct RunOutcome {
     pub stock: Option<Res<crate::stock::Stock>>,
     /// `fuel_levels`, where `Members::fuel_levels` and the option asked for it (fuel.rs)
     pub fuel_levels: Option<Vec<crate::fuel::Series>>,
+    /// `timeline_recording`'s values, where `Members::timeline_recording` and the option asked for it (timeline.rs
+    /// `Timeline::value`)
+    pub timeline_recording: Option<Value>,
     /// The warm-up's shadow, where `Members::shadow` asked for it (its row by `Shadow::row`)
     pub shadow: Option<crate::shadow::Shadow>,
     /// The plan's transfers and lcm values, where `Members::transfer_plan` asked for them
@@ -401,6 +415,9 @@ pub struct Members {
     pub stock_periods: bool,
     /// `fuel_levels`: each burner machine's fuel over the span (fuel.rs), in a run with the option `fuel_levels`
     pub fuel_levels: bool,
+    /// `timeline_recording`: each entity's signals and events over the span (timeline.rs), in a run with the option
+    /// `timeline_recording`
+    pub timeline_recording: bool,
     /// The shadow of the warm-up and its ledger row (shadow.rs)
     pub shadow: bool,
     /// `recipe_lcm`, `computed_lcm` and `serializable_transfer_plan` of the run's plan
@@ -862,6 +879,28 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             return Err(format!("run option warmup_window_cycles {n}: not a whole number of at least 1 (not ported)"));
         }
     }
+    // the timeline (timeline.rs): a run of one copy; its settle options as `recordSimulationTimeline` gives them
+    if let Some(t) = o.timeline()? {
+        if input.copies.is_some() {
+            return Err("a run of the copies with timeline_recording (not ported)".into());
+        }
+        if o.window_cycle_ticks.is_some_and(|w| w != t.window_cycle_ticks) {
+            return Err("a timeline_recording window cycle other than the window_cycle_ticks (not ported)".into());
+        }
+        if o.exact_window_cycle.is_some() {
+            return Err("timeline_recording with an exact_window_cycle (not ported)".into());
+        }
+        if let Some(n) = t.settle_window_cycles {
+            if !(n.fract() == 0.0 && (0.0..=9007199254740991.0).contains(&n)) {
+                return Err(format!("timeline_recording settle_window_cycles {n}: not a whole number (not ported)"));
+            }
+        }
+        if let Some(n) = t.settle_ticks {
+            if !(n.fract() == 0.0 && (0.0..=9007199254740991.0).contains(&n)) {
+                return Err(format!("timeline_recording settle_ticks {n}: not a nonnegative whole tick (TypeScript asserts)"));
+            }
+        }
+    }
     match (input.copies.is_some(), o.build_copies.is_some()) {
         (true, _) if planning => return Err("a planning run of the copies".into()),
         (false, true) => return Err("a run of the copies (build_copies) without its copies record".into()),
@@ -1144,7 +1183,10 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
 
     // runWindowCyclesOf: the window cycle stated, else the ratio's decimal (the option's, or under a rate pair the composed
     // period, whose ratio the run's duration carries), else the plan's cycles
-    let w = match (o.window_cycle_ticks, o.exact_window_cycle) {
+    // the timeline's window cycle where the run states none (`options.window_cycle_ticks ?? timeline_recording.window_cycle_ticks`)
+    let timeline = o.timeline()?;
+    let stated = o.window_cycle_ticks.or(timeline.as_ref().map(|t| t.window_cycle_ticks));
+    let w = match (stated, o.exact_window_cycle) {
         (Some(w), _) => w,
         (None, Some(r)) => r.numerator / r.denominator,
         (None, None) => {
@@ -1170,8 +1212,16 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if !(recorded_asked.is_finite() && recorded_asked >= 0.0) {
         return Err(format!("a recorded span of {recorded_asked} ticks"));
     }
-    let cycles = o.warmup_window_cycles.unwrap_or(DEFAULT_WARMUP_WINDOW_CYCLES).min(((SIMULATION_BUDGET_TICKS - 1.0) / w).floor());
-    let warm_up_ticks = w * cycles;
+    // a timeline of a settled window cycle warms up for its settle window cycles where more, or for its settle ticks
+    // exactly (runWindowCyclesOf, unclocked-run.ts 1355-1367)
+    let asked_cycles = js_max(o.warmup_window_cycles.unwrap_or(DEFAULT_WARMUP_WINDOW_CYCLES), timeline.as_ref().and_then(|t| t.settle_window_cycles).unwrap_or(0.0));
+    let budget_cycles = ((SIMULATION_BUDGET_TICKS - 1.0) / w).floor();
+    let cycles = js_min(asked_cycles, budget_cycles);
+    let warm_up_ticks = match timeline.as_ref().and_then(|t| t.settle_ticks) {
+        None => w * cycles,
+        Some(t) if t <= w * budget_cycles => t,
+        Some(_) => return Err("The exact timeline start exceeds the warm-up tick budget (TypeScript asserts)".into()),
+    };
 
     // the fill (backpressureBuildOf, unclocked-run.ts 1000-1026), its ticks the run's preparation
     let (mut fill_report, mut fill_ticks, mut relative_start) = (None, None, 0);
@@ -1389,6 +1439,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let mut recording = (stock && input.members.stock).then(|| crate::stock::Stock::of(&world, o.stock_detail.as_deref()));
     // the fuel levels (`FuelLevelRecorder`), made before the stock recorder (unclocked-run.ts `simulate`); it only reads
     let mut fuel_levels = (o.fuel_levels == Some(true) && input.members.fuel_levels).then(|| crate::fuel::FuelLevels::of(&world));
+    // the timeline (`TimelineRecorder`), made after the stock recorder; it only reads, and samples tick 0 here
+    let mut timeline_recorder = match (&timeline, input.members.timeline_recording) {
+        (Some(t), true) => Some(crate::timeline::Timeline::of(&world, &labels, &cold_build.inserters_listed(), t)),
+        _ => None,
+    };
     let (mut output_dropped_at_first_tick, mut state_repeat) = (None, None);
     tell("simulate_start", &world);
     let span_start = world.tick;
@@ -1440,6 +1495,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             }
             output_dropped_at_first_tick.get_or_insert(dropped(&world) - dropped_before);
         }
+        if let Some(t) = timeline_recorder.as_mut() {
+            t.record(&world);
+        }
         // the judged recorder, after the stock recorder and before the stop (simulate-step.ts 48-53)
         if let Some(s) = shadow.as_mut() {
             s.judged_record(&world, ticks as f64);
@@ -1477,6 +1535,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let span_ran = (world.tick - span_start) as u64;
     let recorded = recorded.min(span_ran as f64);
+    // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
+    let timeline_recording = timeline_recorder.map(|t| {
+        let before = if timeline.as_ref().is_some_and(|o| o.settles()) { warm_up_ticks } else { ticks_before_run as f64 };
+        t.value(&world, recorded, before)
+    });
     // the drills still enabled where the run ends have their last run recorded (`DrillTransferTracker.endRun`)
     let World { transfers, drills, tick, .. } = &mut world;
     if let Some(t) = transfers.as_mut() {
@@ -1625,7 +1688,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let drops = world.drops_record.take().map(|r| r.value(&world));
     Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
-        fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), shadow,
+        fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
             late_output_hands_check: fill_late.then_some(false),
