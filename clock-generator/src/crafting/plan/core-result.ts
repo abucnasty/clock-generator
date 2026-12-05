@@ -35,6 +35,7 @@ import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick
 import { reportFill, type FillReport } from "../runner/steps/backpressure-fill-step";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
 import { timelineOf } from "./core-timeline";
+import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
@@ -102,12 +103,16 @@ export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF
     return was;
 }
 
-/** The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the contract's runs */
+/**
+ * The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the
+ * contract's runs; and those of a planning run from a start of its own (the output belt put into the planned build, the output
+ * kept, a window cycle and its warm-up stated: run.rs, from #946; `pitchPickupsTransferWindows`' runs); and
+ * `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before
+ */
 const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
-    // `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before
-    "timeline_recording"]);
-/** Options that give a run a window cycle of its own, which the contract leaves out */
-const OWN_WINDOW_CYCLE = new Set(["window_cycle_ticks", "exact_window_cycle"]);
+    "output_belt", "keep_output_buffers", "window_cycle_ticks", "warmup_window_cycles", "timeline_recording"]);
+/** Options that give a run a window cycle of its own, which the contract leaves out (a stated `window_cycle_ticks` or a timeline's it takes) */
+const OWN_WINDOW_CYCLE = new Set(["exact_window_cycle"]);
 
 /** Why a run with no cold start goes to TypeScript, by name; undefined where it is a planning run of the contract */
 function planningFallbackOf(options: RunOptions): string | undefined {
@@ -194,8 +199,9 @@ export interface MergedParts {
      */
     cold_auto?: boolean;
     /**
-     * CORE_ADAPTER_MIRRORED_ERRORS: where the core refuses a planning run's swings for the insertion limits, the error
-     * TypeScript's run throws there (`mirroredErrorOf`) is thrown without running TypeScript
+     * CORE_ADAPTER_MIRRORED_ERRORS: where the core refuses a planning run's swings for the insertion limits, or a made target's
+     * window cycle at the simulation budget, the error TypeScript's run throws there (`mirroredErrorOf`,
+     * `mirroredBudgetErrorOf`) is thrown without running TypeScript
      */
     mirrored_errors?: boolean;
 }
@@ -299,6 +305,27 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     return undefined;
 }
 
+/** The core's refusal of a made target's run whose window cycle reaches the simulation budget (run.rs `clock_run`): what the rejection holds */
+const BUDGET_REFUSAL = /^a window cycle over the simulation budget \(threw\): window cycle (\S+) ticks, limit (\S+) ticks, terminal swing count (\S+), base cycle (\S+) ticks, lcm (\S+) computed, (\S+) used$/;
+
+/**
+ * The error TypeScript's run throws where the core refuses a made target's window cycle at the simulation budget
+ * (CORE_ADAPTER_MIRRORED_ERRORS): `runWindowCyclesOf`'s `ClockWindowCycleLimitError` as `simulateBuild` makes it
+ * (unclocked-run.ts 852-865), its rejection the refusal's numbers and its arithmetic the config where the run plans whole swings
+ * of its own window cycle. Undefined for any other refusal or with the part off.
+ */
+export function mirroredBudgetErrorOf(refused: unknown, config: Config, options: RunOptions): ClockWindowCycleLimitError | undefined {
+    if (merged_parts.mirrored_errors !== true || typeof refused !== "string") return undefined;
+    const match = BUDGET_REFUSAL.exec(refused);
+    if (match === null) return undefined;
+    const [window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm] = match.slice(1).map(Number);
+    if ([window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm].some(n => !Number.isFinite(n))) return undefined;
+    const whole_made = config.setpoint.counts !== "destroyed" && options.fractional_swings !== true
+        && options.window_cycle_ticks === undefined && options.timeline_recording?.window_cycle_ticks === undefined;
+    return new ClockWindowCycleLimitError({ terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm, window_cycle_ticks, limit_ticks },
+        whole_made ? { config_json: JSON.stringify(config), terminal_swing_count } : undefined);
+}
+
 /** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */
 const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
 
@@ -353,9 +380,10 @@ function beltShapeOf(belt: Record<string, unknown>): string | undefined {
 
 /**
  * On a run of one copy (CORE_ADAPTER_ONE_COPY_SHAPES): the splitter the core is not asked about, by name. A splitter (the belt's
- * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked with input priority right and output priority
- * right (the sample configs' splitters, installed or only stated) or left (the belt's `splitter`, config/output-belt.ts; no
- * sample config states that pair, so a blast does not reach it); undefined where the belt has no splitter or one of those pairs
+ * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked with input and output priority each left or right
+ * (the sample configs' splitters are right and right; the other three pairs proven on a layout with those priorities put in,
+ * and left/left and left/right run equal in shadow mode on the sample configs with them put in); undefined where the belt has
+ * no splitter or one of those pairs
  */
 function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | undefined {
     const stated = belt.splitter as { input_priority?: unknown; output_priority?: unknown } | null | undefined;
@@ -363,7 +391,8 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
     const at_points = stretches.some(stretch => (stretch.points ?? []).some(point => point.splitter_input != null || point.splitter_output != null));
     if (stated == null && !at_points) return undefined;
     const input = stated?.input_priority, output = stated?.output_priority;
-    if (input === "right" && (output === "left" || output === "right")) return undefined;
+    const side = (priority: unknown) => priority === "left" || priority === "right";
+    if (side(input) && side(output)) return undefined;
     return `splitter of priorities ${String(input ?? "none")}/${String(output ?? "none")}`;
 }
 
@@ -371,7 +400,7 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
  * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
  * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
  * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES). On a run of one copy, CORE_ADAPTER_ONE_COPY_SHAPES asks the core for
- * every shape but a splitter of other priorities than right and right or left (`oneCopySplitterFallbackOf`), installed or stated; with it
+ * every shape but a splitter with a priority other than left or right (`oneCopySplitterFallbackOf`), installed or stated; with it
  * off, a run of one copy that installs the belt (`output_belt` option) goes to TypeScript, and one that only states the belt is
  * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
  */
@@ -990,7 +1019,7 @@ const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
  * The context handed out answers `entity_registry` and `machines` only. The state transitions as `builtRunOf` makes them.
  */
 function planningRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations): BuildRun {
-    if (options.window_cycle_ticks !== undefined || options.exact_window_cycle !== undefined) {
+    if (options.exact_window_cycle !== undefined) {
         throw new Error("a planning run with a window cycle of its own (outside the planning contract)");
     }
     // one fresh context of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one
@@ -1010,7 +1039,6 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     if (plan_member === undefined || plan_member.refused !== undefined) throw new Error(`planning: output_cycle_plan ${JSON.stringify(plan_member)?.slice(0, 80)}`);
     if (marks === undefined || marks.refused !== undefined) throw new Error("planning: plan_marks not given");
     if (transfer_plan.crafting_shares?.refused !== undefined) throw new Error(`planning: crafting_shares refused: ${transfer_plan.crafting_shares.refused}`);
-    if (plan_member.counts !== "made") throw new Error("planning: a destroyed target's planning run (outside the planning contract)");
 
     // the target: one object for the run and its plan (I8)
     const target_production_rate = TargetProductionRate.fromConfig(config.setpoint);
@@ -1061,14 +1089,15 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     if (marks.planned_terminal_swing_count !== undefined) setPlannedTerminalSwingCount(output_cycle_plan, marks.planned_terminal_swing_count);
     if (marks.planned_with_fractional_swings === true) markPlannedWithFractionalSwings(output_cycle_plan);
 
-    // the run's window cycle as `runWindowCyclesOf` makes it: the timeline's where it has one, else the plan's
+    // the plan's window cycle as `runWindowCyclesOf` makes it for a run with no window cycle of its own; the run's is the one
+    // stated where it states one (`window_cycle_ticks`, else the timeline's: unclocked-run.ts, `window_cycle_ticks ?? timeline's`)
     const recipe_lcm: number = transfer_plan.recipe_lcm;
-    const override = options.timeline_recording?.window_cycle_ticks;
-    const period = exact && override === undefined ? composedPeriod(total_duration_ticks, recipe_lcm, exact) : undefined;
-    const planned_ticks = period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm);
-    const duration = Duration.ofTicks(override ?? planned_ticks);
-    if (period) duration.exact_ticks = ratioOf(period);
-    if (planned_ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned_ticks} against the core's ${plan_member.window_cycle_ticks}`);
+    const period = exact ? composedPeriod(total_duration_ticks, recipe_lcm, exact) : undefined;
+    const planned = Duration.ofTicks(period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm));
+    if (period) planned.exact_ticks = ratioOf(period);
+    if (planned.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned.ticks} against the core's ${plan_member.window_cycle_ticks}`);
+    const stated = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
+    const duration = stated === undefined ? planned : durationOf(stated, options);
 
     // the outputs by id, from the fresh context (static facts only: the callers read `inserter`, `machine_state.machine`)
     const states = context.state_registry.getAllStates().filter(EntityState.isInserter);

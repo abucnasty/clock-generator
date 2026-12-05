@@ -496,6 +496,15 @@ pub fn controls_of(
             continue;
         }
         let a = f.inserter(id)?;
+        // a target that counts an item destroyed (the factory 176-182, before every other branch the core runs: no exhaust
+        // plan is made): every inserter of the plan into a machine that destroys it, or out of where such a machine places
+        // its results, moves its planned hands and no more (`plannedHandsAndNoMore`)
+        if let Some(budget) = planned_hands_and_no_more(&f, a, relative_start)? {
+            let mut tree = Tree(Vec::new());
+            let root = tree.push(budget);
+            inserters.push(tree.control(root));
+            continue;
+        }
         // an inserter with a clock of its own (`unplannedInserterClocked`), after the output inserters' branch
         if let Some(c) = unplanned.iter().find(|c| c.inserter == *id).filter(|_| !plan.all_output_inserters.contains(id)) {
             inserters.push(unplanned_clock(c)?);
@@ -522,6 +531,23 @@ pub fn controls_of(
         drills.push(tree.control(root));
     }
     Ok(PlannerControls { inserters, drills, late_output_hands: late })
+}
+
+/// Under a target that counts an item destroyed, the control of an inserter the plan holds whose sink is a machine of the
+/// target, or whose source is where such a machine places its results: `plannedHandsAndNoMore` (the factory 717-724), its
+/// planned hands n/d a span of d cycles and no slack; None for any other inserter or target
+fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64) -> Res<Option<Node>> {
+    if !f.plan.counts_destroyed() {
+        return Ok(None);
+    }
+    let Some(t) = f.plan.transfers.iter().find(|t| t.entity == a.key) else { return Ok(None) };
+    let into_target = f.plan.output_machines.contains(&a.sink);
+    let from_results = f.plan.output_machines.iter().any(|key| f.b.machines.iter().any(|m| m.key == *key && m.target.as_ref() == Some(&a.source)));
+    if !into_target && !from_results {
+        return Ok(None);
+    }
+    let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
+    Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
 /// `unplannedInserterClocked` (inserter-enable-control-factory.ts 1298-1314): a clock of the game of window cycle
@@ -596,10 +622,10 @@ fn output_hand_filled_late(f: &Factory, key: &str) -> Res<(String, bool)> {
 
 /// `feedsALateOutputHandOnItsLatch` of a chest-fed input of a terminal machine, with `fill_late_output_hands`: one planned
 /// item, more of it in an output cycle than the machine takes in up to its automated insertion limit and one hand, and an
-/// output inserter of that machine whose hand is filled late (a target that counts an item destroyed is refused before
-/// the factory; the core makes no exhaust plan)
+/// output inserter of that machine whose hand is filled late; never under a target that counts an item destroyed (the
+/// core makes no exhaust plan)
 fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMachine) -> Res<bool> {
-    if !f.fill_late || t.items.len() != 1 {
+    if !f.fill_late || t.items.len() != 1 || f.plan.counts_destroyed() {
         return Ok(false);
     }
     let (name, count) = &t.items[0];
@@ -753,21 +779,30 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         return Ok(tree.push(f.clock_on(w, &ranges)?));
     }
     let source_chest = f.labels.containers.iter().position(|(c, _)| *c == a.source);
+    if let (Some(c), Some(_)) = (source_chest, sink_chest) {
+        // fromChestToChest (the factory 406-467): the source chest holds a stack of the inserter's (`metadata.stack_size`)
+        // in all, its items summed (`getCurrentQuantity()`). With more than one inserter taking from the chest the rule
+        // adds every such inserter's hand to the chest's count (`fromChestToChestMultipleInserters`), which a node does not
+        // read: refused by name, as no run reaches it
+        let takers = f.b.inserters.iter().filter(|o| o.source == a.source).count();
+        if takers != 1 {
+            return Err(format!("{}: a planner control from a chest to a chest that {takers} inserters take from (the hands of the others, not ported)", a.key));
+        }
+        return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size }));
+    }
     let (Some(c), Some((mi, m))) = (source_chest, sink) else {
-        let kind = |end: &str| end.split(':').next().unwrap_or_default().to_string();
-        return Err(format!("{}: a planner control from a {} to a {}", a.key, kind(&a.source), kind(&a.sink)));
+        // every other pair (a belt into a chest, a chest or a belt onto a belt) the factory leaves always enabled (its
+        // last line, 291)
+        return Ok(tree.push(Node::Fixed(true)));
     };
     // chest to machine: the input of a terminal machine also waits on its window after the output inserters
     let mut children = Vec::new();
     let t = f.transfer(a)?;
     let terminal = f.plan.output_machines.contains(&m.key);
     let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
-    if !f.fractional && terminal && !fractional_items {
-        // written as the TypeScript's, but no checked run takes this branch: refused until one does
-        if feeds_a_late_output_hand_on_its_latch(f, t, m)? {
-            return Err(format!("{}: a chest-fed input on its latch alone for a late output hand (no run shows it)", a.key));
-        }
-        // `transferCountToMachine` in either input mode, as for a machine or a belt source
+    // `transferCountToMachine` in either input mode, as for a machine or a belt source; none where the input feeds a late
+    // output hand on its latch alone (`feedsALateOutputHandOnItsLatch`, with `fill_late_output_hands`)
+    if !f.fractional && terminal && !fractional_items && !feeds_a_late_output_hand_on_its_latch(f, t, m)? {
         children.push(to_machine_window(f, a, mi, m, tree)?);
     }
     // fromChestToMachine: one latch an item of the chest's filters (`getItemFilters`, as `Labels.containers` lists them)

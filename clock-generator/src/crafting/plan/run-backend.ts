@@ -29,8 +29,9 @@ import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, sameCodecValue, type CorpusF
 import { tickLedgerOn, tickPurposeRunning, tickScopeNow, withLoopsWatched, type LoopCount } from "../tick-ledger";
 import { tapFills } from "../runner/steps/backpressure-fill-step";
 import { aloneReadOf, answerRefusalOf, builtRunOf, configFallbackOf, copiesTakesOf, exactFallbackOf, fallbackReasonOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf, madeAtEndsOf,
-    membersAsked, mirroredErrorOf, onLiveRead, outputBeltOf, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
+    membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, onLiveRead, outputBeltOf, runDifferences, stockFormNow, stockOf, unprovenFallbackOf, valueDifferences, type Difference, type RunDerivations } from "./core-result";
 import { FractionalSwingsRefusedError } from "../sequence/cycle/swing-distribution";
+import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 import { makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 
@@ -828,7 +829,7 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
     batched = last_batched;
     if (answer?.ok !== true) {
         // a refusal that gives TypeScript's own error: thrown as TypeScript's run would throw it
-        const mirrored = answer?.panic === true ? undefined : mirroredErrorOf(answer?.refused);
+        const mirrored = answer?.panic === true ? undefined : mirroredErrorOf(answer?.refused) ?? mirroredBudgetErrorOf(answer?.refused, config, options);
         if (mirrored !== undefined) mirroredThrow(to, mode, seq, purpose, mirrored, simulate, { core_ms, request_ms, ...shapeOf(options) });
         return typescript(`core refused: ${String(answer?.refused ?? "no answer")}`, answer?.panic === true);
     }
@@ -861,7 +862,7 @@ function coreModeRun(to: RunBackend, counted: ShadowCounts, seq: number, purpose
  * `checkMirrored`, TypeScript's run is made first and the error it throws is compared with this one: the class, the message,
  * the output swings a cycle (numerator and denominator) and the reason; the result is counted and goes on the run's line.
  */
-function mirroredThrow(to: RunBackend, mode: CoreModeCounts, seq: number, purpose: string | null, mirrored: FractionalSwingsRefusedError,
+function mirroredThrow(to: RunBackend, mode: CoreModeCounts, seq: number, purpose: string | null, mirrored: FractionalSwingsRefusedError | ClockWindowCycleLimitError,
     simulate: () => BuildRun, line: Record<string, unknown>): never {
     mode.mirrored++;
     let check: Record<string, unknown> | undefined;
@@ -876,7 +877,10 @@ function mirroredThrow(to: RunBackend, mode: CoreModeCounts, seq: number, purpos
         const ts_ms = now() - started;
         const sides = [thrown, mirrored].map(error => error instanceof FractionalSwingsRefusedError ? JSON.stringify({ message: error.message,
             swings_per_cycle: error.swings_per_cycle === undefined ? null : [error.swings_per_cycle.getNumerator, error.swings_per_cycle.getDenominator],
-            reason: error.reason ?? null }) : `not the class: ${error instanceof Error ? error.message : String(error)}`);
+            reason: error.reason ?? null })
+            : error instanceof ClockWindowCycleLimitError && mirrored instanceof ClockWindowCycleLimitError ? JSON.stringify({ name: error.name, message: error.message,
+                rejection: error.rejection, arithmetic: error.arithmetic ?? null })
+            : `not the class: ${error instanceof Error ? error.message : String(error)}`);
         const equal = sides[0] === sides[1];
         mode.mirror_checked++;
         if (!equal) mode.mirror_differ++;

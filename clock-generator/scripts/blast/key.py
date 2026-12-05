@@ -79,9 +79,10 @@ CORE_KEYED = [
     'CORE_ADAPTER_COPIES_BELT', 'CORE_ADAPTER_BELT_LOSS', 'CORE_ADAPTER_COPIES_SHAPES', 'CORE_ADAPTER_STATED_SHAPES',
     'CORE_ADAPTER_SPAN', 'CORE_ADAPTER_PLANNING', 'CORE_ADAPTER_PLANNING_SKIP',
 ]
-# the folder the core mode writes its runs and counts into: a run's own, never an answer; and the inputs of the core's own tests
+# the folder the core mode writes its runs and counts into: a run's own, never an answer; the check of a mirrored error against
+# TypeScript's (it runs TypeScript first and throws the same mirrored error after); and the inputs of the core's own tests
 # (core-adapter.test.ts, core-copies.test.ts), which no blast reads
-CORE_IGNORED = ['CORE_ADAPTER_LOG', 'CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT', 'CORE_TEST_RADIUS']
+CORE_IGNORED = ['CORE_ADAPTER_LOG', 'CORE_ADAPTER_MIRRORED_CHECK', 'CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT', 'CORE_TEST_RADIUS']
 # the core's sources, and the file that turns the CORE_ADAPTER_* flags into the parts it answers
 CORE_TREE = 'clock-generator-core'
 CORE_GLUE = 'clock-generator/scripts/blast/blast.core.ts'

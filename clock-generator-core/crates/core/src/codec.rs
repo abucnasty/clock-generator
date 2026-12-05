@@ -674,10 +674,12 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
         "late_output_hands": t.late_output_hands,
     });
     // only in a run with `fill_late_output_hands` (a trailing key): `{repeat_window_cycles, output_items, expected_items,
-    // holds}`, nothing counted where the warm-up proved no repeat
-    if let Some(holds) = t.late_output_hands_check {
+    // holds}`, each count unset where it was not made
+    if let Some(c) = &t.late_output_hands_check {
+        let count = |x: Option<f64>| x.map_or_else(undefined, codec_number);
         out["late_output_hands_check"] = json!({
-            "repeat_window_cycles": undefined(), "output_items": undefined(), "expected_items": undefined(), "holds": holds,
+            "repeat_window_cycles": count(c.repeat_window_cycles), "output_items": count(c.output_items),
+            "expected_items": count(c.expected_items), "holds": c.holds,
         });
     }
     out

@@ -1150,6 +1150,8 @@ pub enum Node {
     OutputReady { machine: usize, item: Item, per_craft: crate::fraction::Fraction, hand: f64, kept: NodeMemo },
     /// The normal-mode output through a container: the container holds at least `at_least` of the item
     ChestHolds { container: usize, item: Item, at_least: f64 },
+    /// `fromChestToChestSingleInserter`: the container holds at least `at_least` items in all (`getCurrentQuantity()`)
+    ChestHoldsInAll { container: usize, at_least: f64 },
     /// `fromMachineToChest`'s base: the chest has room for `stack` of the item (`getAvailableSpace(item)`) and the
     /// machine holds `stack` of it (its `inventoryState`)
     ChestRoomAndHeld { container: usize, machine: usize, item: Item, stack: f64 },
@@ -1184,7 +1186,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
         Node::PutInBelow { .. } => 8,
         Node::PutInAtLeast { .. } => 9,
         Node::OutputReady { .. } => 10,
-        Node::ChestHolds { .. } => 11,
+        Node::ChestHolds { .. } | Node::ChestHoldsInAll { .. } => 11,
         Node::ChestRoomAndHeld { .. } => 12,
         Node::ChestFullFor { .. } => 13,
         Node::HandsDropped { .. } => 14,
@@ -1264,6 +1266,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
             }
         }
         &mut Node::ChestHolds { container, item, at_least } => containers[container].current_quantity(item) >= at_least,
+        &mut Node::ChestHoldsInAll { container, at_least } => containers[container].current_total() >= at_least,
         &mut Node::ChestRoomAndHeld { container, machine, item, stack } => {
             containers[container].space_for(item) >= stack && machines[machine].inventory.get(item) >= stack
         }
