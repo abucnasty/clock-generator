@@ -594,11 +594,12 @@ const isCount = (value: unknown, least: number): value is number => typeof value
  * made the series it stands for: the prelude, the period `repeat` times, the tail. Copy j (from 0) of the period gives each
  * value as it is where `step` is 0, else as `v + j * step` (in doubles, every copy from its own j). `names`: a coded series
  * (an inserter's `held_item`, `factorio_state`), each value a code k for `names[k]`, never stepped. Each value is decoded
- * once a pair (a copy's stepped value once a copy), then put in its places.
+ * once a pair (a copy's stepped value once a copy), then put in its places. Checked and decoded at once; the places are
+ * written by the function given back (`periodicEntityOf` calls it at the series' first read).
  */
-function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] | null): unknown[] {
+function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] | null): () => unknown[] {
     if (!Array.isArray(series)) throw new Error(`the core's stock: ${at} is not a series`);
-    if (series.length === 0) return [];
+    if (series.length === 0) return () => [];
     if (series.length !== 5) throw new Error(`the core's stock: ${at} is a series of ${series.length} parts`);
     const [prelude, period, repeat, step, tail] = series as [unknown, unknown, unknown, unknown, unknown];
     if (!isCount(repeat, 0)) throw new Error(`the core's stock: ${at} has a repeat ${JSON.stringify(repeat)}`);
@@ -615,33 +616,61 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
     };
     const period_length = lengthOf(period, "period");
     if (repeat > 0 && period_length === 0) throw new Error(`the core's stock: ${at} repeats an empty period`);
-    const out = new Array<unknown>(lengthOf(prelude, "prelude") + repeat * period_length + lengthOf(tail, "tail"));
+    const length = lengthOf(prelude, "prelude") + repeat * period_length + lengthOf(tail, "tail");
     const valueOf = (raw: unknown): unknown => {
         if (names === null) return stockValueOf(raw);
         if (!isCount(raw, 0) || raw >= names.length) throw new Error(`the core's stock: ${at} has a code ${JSON.stringify(raw)} of ${names.length} names`);
         return names[raw];
-    };
-    let filled = 0;
-    const fill = (runs: unknown[], values: unknown[]) => {
-        for (let index = 0; index < runs.length; index += 2) {
-            const end = filled + (runs[index + 1] as number);
-            out.fill(values[index / 2], filled, end);
-            filled = end;
-        }
     };
     const decodedOf = (runs: unknown[]): unknown[] => {
         const values = new Array<unknown>(runs.length / 2);
         for (let index = 0; index < runs.length; index += 2) values[index / 2] = valueOf(runs[index]);
         return values;
     };
-    fill(prelude as unknown[], decodedOf(prelude as unknown[]));
+    const prelude_values = decodedOf(prelude as unknown[]);
     const base = decodedOf(period as unknown[]);
     if (step !== 0 && base.some(value => typeof value !== "number")) throw new Error(`the core's stock: ${at} is stepped over a value that is no number`);
-    for (let copy = 0; copy < repeat; copy++) {
-        fill(period as unknown[], step === 0 ? base : base.map(value => (value as number) + copy * step));
-    }
-    fill(tail as unknown[], decodedOf(tail as unknown[]));
-    return out;
+    const tail_values = decodedOf(tail as unknown[]);
+    return () => {
+        const out = new Array<unknown>(length);
+        let filled = 0;
+        // a run is a dozen places on the average: written in a loop, where a call of `Array.prototype.fill` a run cost more
+        const fill = (runs: unknown[], values: unknown[]) => {
+            for (let index = 0; index < runs.length; index += 2) {
+                const value = values[index / 2];
+                const end = filled + (runs[index + 1] as number);
+                for (let place = filled; place < end; place++) out[place] = value;
+                filled = end;
+            }
+        };
+        fill(prelude as unknown[], prelude_values);
+        if (step === 0 && repeat > 0) {
+            // every copy the same values: the first filled from its runs, each later one the copy before it, place by place
+            const first = filled;
+            fill(period as unknown[], base);
+            const end = first + repeat * period_length;
+            for (let place = filled; place < end; place++) out[place] = out[place - period_length];
+            filled = end;
+        } else {
+            for (let copy = 0; copy < repeat; copy++) {
+                fill(period as unknown[], base.map(value => (value as number) + copy * step));
+            }
+        }
+        fill(tail as unknown[], tail_values);
+        return out;
+    };
+}
+
+/**
+ * A member of `target` whose value `make` gives at its first read and keeps (a series of the stock: most runs read only some
+ * of them); enumerable, in its place among the members, and a plain value once read or written
+ */
+function madeAtFirstRead(target: Record<string, unknown>, key: string, make: () => unknown): void {
+    const settled = (value: unknown) => {
+        Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+        return value;
+    };
+    Object.defineProperty(target, key, { enumerable: true, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
 }
 
 /** The inserters' members whose values are codes of `names` in the periodic form */
@@ -653,10 +682,10 @@ function periodicEntityOf(entity: any, at: string, names: readonly unknown[] | n
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(entity)) {
         if (Array.isArray(member)) {
-            out[key] = seriesOfPeriods(member, `${at}.${key}`, names !== null && CODED_MEMBERS.has(key) ? names : null);
+            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, names !== null && CODED_MEMBERS.has(key) ? names : null));
         } else if (member !== null && typeof member === "object") {
             const items: Record<string, unknown> = {};
-            for (const [item, series] of Object.entries(member)) items[item] = seriesOfPeriods(series, `${at}.${key}.${item}`, null);
+            for (const [item, series] of Object.entries(member)) madeAtFirstRead(items, item, seriesOfPeriods(series, `${at}.${key}.${item}`, null));
             out[key] = items;
         } else {
             out[key] = stockValueOf(member);

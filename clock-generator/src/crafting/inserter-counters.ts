@@ -118,6 +118,20 @@ export interface InserterCounters {
 
 const TICKS_PER_MINUTE = 3600;
 
+/** What the counters tell apart of a state: switched off, working, waiting for space, waiting for items, any other */
+const KIND_OFF = 0;
+const KIND_WORKING = 1;
+const KIND_SPACE = 2;
+const KIND_ITEMS = 3;
+const KIND_OTHER = 4;
+
+function stateKindOf(state: string): number {
+    return state === FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR ? KIND_OFF
+        : state === FactorioInserterState.WORKING ? KIND_WORKING
+        : WATCHED_END[state] === "sink" ? KIND_SPACE
+        : WATCHED_END[state] === "source" ? KIND_ITEMS : KIND_OTHER;
+}
+
 /** What an entity type is at the end of an inserter */
 function endKindOf(entity_id: EntityId): EndKind {
     return EntityId.isBelt(entity_id) ? "belt" : EntityId.isChest(entity_id) ? "chest" : "machine";
@@ -224,27 +238,35 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
         // the hand of the swing under way: the most it held, and the grabs that filled it
         let peak = held[first - 1] ?? 0;
         let swing_grabs = peak > 0 ? 1 : 0;
+        // a state is looked up once a run of the same text (a stock holds runs of one text: a dozen ticks on the average)
+        let run_state = states[first - 1];
+        let run_kind = stateKindOf(run_state);
         for (let tick = first; tick < stock.ticks; tick++) {
+            const before_kind = run_kind;
             const state = states[tick];
-            const before = states[tick - 1];
-            if (state === FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR) {
+            if (state !== run_state) {
+                run_state = state;
+                run_kind = stateKindOf(state);
+            }
+            const kind = run_kind;
+            if (kind === KIND_OFF) {
                 disabled++;
-                if (before !== FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR) {
+                if (before_kind !== KIND_OFF) {
                     switch_offs++;
                 }
             } else {
-                if (before === FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR) {
+                if (before_kind === KIND_OFF) {
                     switch_ons++;
                     // it finds the arm as the tick before left it
                     if (held[tick - 1] === 0 && !armAway(tick - 1)) {
                         ons_at_rest++;
                     }
                 }
-                if (state === FactorioInserterState.WORKING) {
+                if (kind === KIND_WORKING) {
                     working++;
-                } else if (WATCHED_END[state] === "sink") {
+                } else if (kind === KIND_SPACE) {
                     waiting_for_space++;
-                } else if (WATCHED_END[state] === "source") {
+                } else if (kind === KIND_ITEMS) {
                     waiting_for_items++;
                 }
             }

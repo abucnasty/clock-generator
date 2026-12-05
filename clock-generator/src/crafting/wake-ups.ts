@@ -203,14 +203,47 @@ const ON_SINK = 2;
 /** A list nothing here alarms: a belt's or a chest's (the inserter is asleep, and no machine wakes it) */
 const ON_OTHER = 4;
 
+/** What `WATCHED_END` names for a state, as a class: no list, the source's, the sink's, or another value it holds */
+const WATCHED_NONE = 0;
+const WATCHED_SOURCE = 1;
+const WATCHED_SINK = 2;
+const WATCHED_OTHER = 3;
+
+function watchedClassOf(state: string): number {
+    const end = WATCHED_END[state];
+    return end === undefined ? WATCHED_NONE : end === "source" ? WATCHED_SOURCE : end === "sink" ? WATCHED_SINK : WATCHED_OTHER;
+}
+
+/**
+ * What the rule "kept-lists" reads of one inserter tick by tick, worked out once a call (`preparedOf`) for both passes:
+ * each tick from 0 to the end of the count
+ */
+interface PreparedInserter {
+    /** 1 where its state is the clock's switch-off */
+    readonly off: Uint8Array;
+    /** The class of its state (`watchedClassOf`) */
+    readonly watched: Uint8Array;
+    /** 1 where another inserter that takes from the machine it puts into took (that one's hand rose) */
+    readonly taken_by: Uint8Array;
+    /**
+     * Each tick of its hand: the latest tick at or before it in which the hand fell to empty, -1 where none (what
+     * `armAwayOf` reads); null where its arm is never away (no hand or no turn back)
+     */
+    readonly emptied: Int32Array | null;
+    /** The most its hand holds of each item, as `hand_size_of` gave it */
+    readonly hand_sizes: Map<string, number>;
+}
+
 /** What alarms each machine's two lists in a tick, under the rule "kept-lists" (`keptListsAlarms`) */
 interface KeptListsAlarms {
-    /** Alarms of the machine's input list in the machine's part of the tick: a craft start, a fuel item taken */
-    readonly input: ReadonlyMap<string, (tick: number) => boolean>;
+    /** The ticks the alarms below are worked out for: 0 to this one, less one */
+    readonly to_tick: number;
+    /** Alarms of the machine's input list in the machine's part of the tick, 1 a tick: a craft start, a fuel item taken */
+    readonly input: ReadonlyMap<string, Uint8Array>;
     /** Alarms of the machine's input list by an inserter's take from its output, the inserter that took it apart */
     readonly taken: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
-    /** Alarms of the machine's output list in the machine's part of the tick: a result placed (a finish or a payout) */
-    readonly output: ReadonlyMap<string, (tick: number) => boolean>;
+    /** Alarms of the machine's output list in the machine's part of the tick, 1 a tick: a result placed (a finish or a payout) */
+    readonly output: ReadonlyMap<string, Uint8Array>;
     /** Alarms of the machine's output list by an inserter putting fuel in */
     readonly fuel_put_in: ReadonlyMap<string, readonly boolean[]>;
     /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
@@ -226,6 +259,53 @@ interface KeptListsAlarms {
     readonly hands: ReadonlyMap<string, readonly number[]>;
     /** Per belt line, whether it is moving in each tick after the belt's part of it (`lineMovingOf`), worked out once */
     readonly line_moving: Map<string, Uint8Array>;
+    /** Per inserter, what the rule reads of it (`preparedOf`), worked out once */
+    readonly prepared: Map<WatchingInserter, PreparedInserter>;
+}
+
+/** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
+function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {
+    const kept = alarms.prepared.get(inserter);
+    if (kept !== undefined) return kept;
+    const OFF = FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR;
+    const { states } = inserter;
+    const length = Math.max(1, alarms.to_tick);
+    const off = new Uint8Array(length);
+    const watched = new Uint8Array(length);
+    // a state is looked up once a run of the same text (a stock holds runs of one text: a dozen ticks on the average)
+    let run_state: string | undefined, run_off = 0, run_watched = WATCHED_NONE;
+    for (let tick = 0; tick < length; tick++) {
+        const state = states[tick];
+        if (tick === 0 || state !== run_state) {
+            run_state = state;
+            run_off = state === OFF ? 1 : 0;
+            run_watched = watchedClassOf(state);
+        }
+        off[tick] = run_off;
+        watched[tick] = run_watched;
+    }
+    const sink = inserter.sink_machine_id;
+    const taken_by = new Uint8Array(length);
+    for (const it of sink === null ? [] : alarms.taken.get(sink) ?? []) {
+        if (it.inserter_id === inserter.inserter_id) continue;
+        const hand = it.held;
+        for (let tick = 1; tick < alarms.to_tick; tick++) {
+            if (hand[tick] > hand[tick - 1]) taken_by[tick] = 1;
+        }
+    }
+    const { held, return_ticks } = inserter;
+    let emptied: Int32Array | null = null;
+    if (!(held === undefined || held.length === 0 || return_ticks === undefined || return_ticks <= 0)) {
+        emptied = new Int32Array(held.length);
+        let last = -1;
+        for (let tick = 0; tick < held.length; tick++) {
+            if (tick > 0 && held[tick] === 0 && held[tick - 1] > 0) last = tick;
+            emptied[tick] = last;
+        }
+    }
+    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new Map() };
+    alarms.prepared.set(inserter, prepared);
+    return prepared;
 }
 
 /**
@@ -253,20 +333,27 @@ function lineMovingOf(line: BeltLineTakers, hands: ReadonlyMap<string, readonly 
     return moving;
 }
 
-function keptListsAlarms(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[]): KeptListsAlarms {
-    const input = new Map<string, (tick: number) => boolean>();
-    const output = new Map<string, (tick: number) => boolean>();
+function keptListsAlarms(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
+    const input = new Map<string, Uint8Array>();
+    const output = new Map<string, Uint8Array>();
     const fuel_put_in = new Map<string, readonly boolean[]>();
+    const length = Math.max(1, to_tick);
     for (const machine of machines) {
         const id = machine.machine_id;
         const starts = machine.true_starts;
         const fuel = machine.fuel_taken;
         // without true starts its finishes and payouts stand in
         const results = machine.products_finished;
-        const start: (tick: number) => boolean = starts !== undefined ? tick => starts[tick] : tick => results[tick] > results[tick - 1];
-        input.set(id, fuel === undefined ? start : tick => start(tick) || fuel[tick]);
         const placings = machine.results_placed ?? results;
-        output.set(id, tick => placings[tick] > placings[tick - 1]);
+        const input_alarms = new Uint8Array(length);
+        const output_alarms = new Uint8Array(length);
+        for (let tick = 1; tick < to_tick; tick++) {
+            const start = starts !== undefined ? starts[tick] : results[tick] > results[tick - 1];
+            input_alarms[tick] = (fuel === undefined ? start : start || fuel[tick]) ? 1 : 0;
+            output_alarms[tick] = placings[tick] > placings[tick - 1] ? 1 : 0;
+        }
+        input.set(id, input_alarms);
+        output.set(id, output_alarms);
         if (machine.fuel_put_in !== undefined) {
             fuel_put_in.set(id, machine.fuel_put_in);
         }
@@ -289,7 +376,7 @@ function keptListsAlarms(inserters: readonly WatchingInserter[], machines: reado
     }
     const outputs = new Map(machines.flatMap(machine => machine.outputs === undefined ? [] : [[machine.machine_id, machine.outputs] as const]));
     const hands = new Map(inserters.flatMap(inserter => inserter.held === undefined ? [] : [[inserter.inserter_id, inserter.held] as const]));
-    return { input, taken, output, fuel_put_in, feeders, outputs, hands, line_moving: new Map() };
+    return { to_tick, input, taken, output, fuel_put_in, feeders, outputs, hands, line_moving: new Map(), prepared: new Map() };
 }
 
 /** The part of a tick an inserter joins the update list in: by another inserter's alarm, a machine's, its clock's switch-on */
@@ -303,7 +390,7 @@ function joinKey(tick: number, part: number): number {
 
 /** `keptListsAlarms` with the ticks each inserter joined the update list, from a first pass that has every take after */
 function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
-    const first_pass = keptListsAlarms(inserters, machines);
+    const first_pass = keptListsAlarms(inserters, machines, to_tick);
     const joined = new Map(inserters.map(inserter => {
         const joins = new Int32Array(Math.max(1, to_tick)).fill(-1);
         countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
@@ -344,12 +431,28 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
 function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, on_wake?: WakeListener,
     trace?: (tick: number, lists: number, awake: boolean, last_join: number) => void):
     { woken_at_sink: number; woken_at_source: number; woken: number; away: number; alarms: number; enabled: number; waiting: number } {
-    const OFF = FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR;
-    const { states, source_machine_id: source, sink_machine_id: sink } = inserter;
+    const { source_machine_id: source, sink_machine_id: sink } = inserter;
+    // its states as classes, the other takers' takes from its sink, its hand's emptyings: worked out once for both passes
+    const { off, watched, taken_by, emptied, hand_sizes } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
     const hand_size = inserter.hand_size_of;
-    const armAway = armAwayOf(inserter.held, inserter.return_ticks);
+    const handSizeOf = (item: string): number => {
+        let size = hand_sizes.get(item);
+        if (size === undefined) hand_sizes.set(item, size = hand_size!(item));
+        return size;
+    };
+    // as `armAwayOf`, whose closure remembers the furthest tick it scanned: asked for the tick before after this tick,
+    // it sees an emptying in this tick (the count of alarms with the arm away reads it so)
+    const return_ticks = inserter.return_ticks!;
+    let scanned = -1;
+    const armAway = (tick: number): boolean => {
+        if (emptied === null) return false;
+        const to = Math.min(tick, emptied.length - 1);
+        if (to > scanned) scanned = to;
+        const last = scanned < 0 ? -1 : emptied[scanned];
+        return tick - (last < 0 ? -Infinity : last) < return_ticks;
+    };
     const source_output = source === null ? undefined : alarms.outputs.get(source);
     const source_items = source_output === undefined ? [] : Object.values(source_output);
     // what alarms its two lists in a tick, in the machines' part of the tick and by another inserter
@@ -359,9 +462,8 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         ? (inserter.source_placer_id ? alarms.output.get(inserter.source_placer_id) : undefined)
         : alarms.output.get(source);
     const source_fuel = source === null ? undefined : alarms.fuel_put_in.get(source);
-    const takenBy = (tick: number) => sink_takers.some(it => it.held[tick] > it.held[tick - 1]);
-    const sinkAlarmed = (tick: number) => sink_alarm !== undefined && (sink_alarm(tick) || takenBy(tick));
-    const sourceAlarmed = (tick: number) => source_alarm !== undefined && (source_alarm(tick) || source_fuel?.[tick] === true);
+    const sinkAlarmed = (tick: number) => sink_alarm !== undefined && (sink_alarm[tick] === 1 || taken_by[tick] === 1);
+    const sourceAlarmed = (tick: number) => source_alarm !== undefined && (source_alarm[tick] === 1 || source_fuel?.[tick] === true);
     // after its own update in the tick: the machines' part of the tick, and a take by an inserter updated after it: the
     // game updates the inserter that joined the update list last first (`joinKey`); of two switched on in one tick, the
     // other first (agricultural science: 81 of 81), of two woken in one part of a tick, this one first (5 of 5)
@@ -390,7 +492,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         : (source_output?.[held_item[tick]]?.[tick] ?? 0) > 0;
     // when it was updated: what the tick before left, less what the takers updated before it took
     const sourceHadItems = (tick: number) => source_items.reduce((sum, series) => sum + series[tick - 1], 0) > takenBefore(tick);
-    const full = (tick: number) => held_item !== undefined && hand_size !== undefined && held_item[tick] !== "" && held[tick] >= hand_size(held_item[tick]);
+    const full = (tick: number) => held_item !== undefined && hand_size !== undefined && held_item[tick] !== "" && held[tick] >= handSizeOf(held_item[tick]);
 
     // the belt lines it takes from, each moving after the belt's part of a tick, and their takers updated before it
     const belt_lines = (inserter.belt_lines ?? []).map(line => {
@@ -428,15 +530,14 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         // what it waits for when it is updated: its state after the tick before where that was a wait and its hand has not
         // changed since (the state after this tick is read after the machines', whose results change what it shows)
-        const shown = states[tick] === OFF || WATCHED_END[states[tick - 1]] !== undefined && held[tick] === held[tick - 1]
-            ? states[tick - 1] : states[tick];
-        const end = WATCHED_END[shown];
-        if (end === "sink") {
+        const end = off[tick] === 1 || watched[tick - 1] !== WATCHED_NONE && held[tick] === held[tick - 1]
+            ? watched[tick - 1] : watched[tick];
+        if (end === WATCHED_SINK) {
             // waiting for room on a belt or in a chest: it stays on the update list (a hand that drops on a belt goes on
             // dropping as the belt makes room; front-exit build, 2.1.24)
             return sink !== null ? ON_SINK : 0;
         }
-        if (end === "source") {
+        if (end === WATCHED_SOURCE) {
             // a hand that fell or is full is on its way to the drop
             return held[tick] < held[tick - 1] || full(tick) ? 0 : waitingForItems(tick);
         }
@@ -457,34 +558,34 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             return "source";
         }
         woke_in = JOIN_MACHINES;
-        if ((slept & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm(tick) && placedAfter(tick)) {
+        if ((slept & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1 && placedAfter(tick)) {
             return "source";
         }
-        if ((slept & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm(tick)) {
+        if ((slept & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1) {
             return "sink";
         }
         return null;
     };
 
     let lists = 0;
-    let awake = states[0] !== OFF;
+    let awake = off[0] !== 1;
     let woken_at_sink = 0, woken_at_source = 0, away = 0, alarm_count = 0, enabled = 0, waiting = 0;
     for (let tick = 1; tick < to_tick; tick++) {
         const counting = tick >= first;
-        const updated_off = states[tick - 1] === OFF;
+        const updated_off = off[tick - 1] === 1;
         let woke: WatchedEnd | null = null;
         if (lists !== 0) {
             // asleep when the tick began: the first alarm on one of its lists wakes it, an inserter's before a machine's
             woke_in = JOIN_INSERTERS;
-            if ((lists & ON_SINK) !== 0 && takenBy(tick)) {
+            if ((lists & ON_SINK) !== 0 && taken_by[tick] === 1) {
                 woke = "sink";
             } else if ((lists & ON_SOURCE) !== 0 && source_fuel?.[tick] === true) {
                 woke = "source";
             } else {
                 woke_in = JOIN_MACHINES;
-                if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm(tick)) {
+                if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1) {
                     woke = "sink";
-                } else if ((lists & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm(tick)) {
+                } else if ((lists & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1) {
                     woke = "source";
                 }
             }
@@ -497,7 +598,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             if (updated_off) {
                 // an update that finds it disabled leaves it on no list, once a full hand is dropped and the arm is back
                 awake = armAway(tick) || full(tick);
-            } else if (WATCHED_END[states[tick]] !== undefined) {
+            } else if (watched[tick] !== WATCHED_NONE) {
                 // shown waiting after its update: asleep, unless its arm is still away, and woken again by an alarm later in
                 // the tick
                 const slept = sleepOf(tick);
@@ -511,13 +612,13 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             } else {
                 // shown working, or switched off at the end of the tick: a sleep in its own update is read off the state
                 // before (switched off) or its hand (a taker); a machine's alarm later in the tick wakes it again
-                let slept = states[tick] === OFF ? sleepOf(tick) : 0;
+                let slept = off[tick] === 1 ? sleepOf(tick) : 0;
                 if (slept === 0) {
                     slept = takerSleep(tick);
                 }
                 if (slept !== 0) {
                     woke = alarmedAfter(slept, tick);
-                    if (woke === null && states[tick] === OFF) {
+                    if (woke === null && off[tick] === 1) {
                         // switched off asleep: a switch-off alarms nobody, so it keeps its lists
                         lists = slept;
                         awake = false;
@@ -525,7 +626,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
                 }
             }
         }
-        if (updated_off && states[tick] !== OFF) {
+        if (updated_off && off[tick] !== 1) {
             // switched on: the switch-on wakes it, and is left out (the clock's doing)
             lists = 0;
             awake = true;
@@ -536,15 +637,15 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         trace?.(tick, lists, awake, last_join);
         if (counting) {
             // an alarm in a tick it showed a wait with its arm away after the tick before: not on a list, kept apart
-            const shown_end = WATCHED_END[states[tick - 1]];
-            if (shown_end !== undefined && armAway(tick - 1) && (shown_end === "sink" ? sinkAlarmed(tick) : sourceAlarmed(tick))) away++;
+            const shown_end = watched[tick - 1];
+            if (shown_end !== WATCHED_NONE && armAway(tick - 1) && (shown_end === WATCHED_SINK ? sinkAlarmed(tick) : sourceAlarmed(tick))) away++;
             if (woke === "sink") woken_at_sink++;
             if (woke === "source") woken_at_source++;
             if (woke !== null) on_wake?.(inserter.inserter_id, tick, woke, woke_in === JOIN_INSERTERS ? "inserter" : "machine");
             alarm_count += (sourceAlarmed(tick) ? 1 : 0) + (sinkAlarmed(tick) ? 1 : 0);
-            if (states[tick] !== OFF) {
+            if (off[tick] !== 1) {
                 enabled++;
-                if (WATCHED_END[states[tick]] !== undefined) waiting++;
+                if (watched[tick] !== WATCHED_NONE) waiting++;
             }
         }
     }
@@ -612,9 +713,12 @@ export function wakeUps(
     };
 }
 
-/** Per tick, whether a running total rose in it */
+/** Per tick, whether a running total rose in it (a place the totals leave empty, none: read as no rise) */
 function rises(totals: readonly number[]): boolean[] {
-    return totals.map((total, tick) => tick > 0 && total > totals[tick - 1]);
+    const rose = new Array<boolean>(totals.length);
+    if (totals.length > 0) rose[0] = false;
+    for (let tick = 1; tick < totals.length; tick++) rose[tick] = totals[tick] > totals[tick - 1];
+    return rose;
 }
 
 /** The machine ids at the ends of an inserter, as the stock of a run names its machines */
@@ -655,7 +759,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
     const machines: WatchedMachine[] = stock.machines.map(machine => ({
         machine_id: machine.machine_id,
         products_finished: machine.products_finished,
-        true_starts: machine.crafts_started.map((started, tick) => tick > 0 && started > machine.crafts_started[tick - 1]),
+        true_starts: rises(machine.crafts_started),
         ...(machine.results_placed !== undefined && { results_placed: machine.results_placed }),
         ...(Object.keys(machine.outputs).length > 0 && { outputs: machine.outputs }),
         ...(machine.fuel_taken !== undefined && { fuel_taken: rises(machine.fuel_taken) }),
