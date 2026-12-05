@@ -272,10 +272,17 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
     const length = Math.max(1, alarms.to_tick);
     const off = new Uint8Array(length);
     const watched = new Uint8Array(length);
+    // a state is looked up once a run of the same text (a stock holds runs of one text: a dozen ticks on the average)
+    let run_state: string | undefined, run_off = 0, run_watched = WATCHED_NONE;
     for (let tick = 0; tick < length; tick++) {
         const state = states[tick];
-        off[tick] = state === OFF ? 1 : 0;
-        watched[tick] = watchedClassOf(state);
+        if (tick === 0 || state !== run_state) {
+            run_state = state;
+            run_off = state === OFF ? 1 : 0;
+            run_watched = watchedClassOf(state);
+        }
+        off[tick] = run_off;
+        watched[tick] = run_watched;
     }
     const sink = inserter.sink_machine_id;
     const taken_by = new Uint8Array(length);
@@ -706,9 +713,12 @@ export function wakeUps(
     };
 }
 
-/** Per tick, whether a running total rose in it */
+/** Per tick, whether a running total rose in it (a place the totals leave empty, none: read as no rise) */
 function rises(totals: readonly number[]): boolean[] {
-    return totals.map((total, tick) => tick > 0 && total > totals[tick - 1]);
+    const rose = new Array<boolean>(totals.length);
+    if (totals.length > 0) rose[0] = false;
+    for (let tick = 1; tick < totals.length; tick++) rose[tick] = totals[tick] > totals[tick - 1];
+    return rose;
 }
 
 /** The machine ids at the ends of an inserter, as the stock of a run names its machines */
@@ -749,7 +759,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
     const machines: WatchedMachine[] = stock.machines.map(machine => ({
         machine_id: machine.machine_id,
         products_finished: machine.products_finished,
-        true_starts: machine.crafts_started.map((started, tick) => tick > 0 && started > machine.crafts_started[tick - 1]),
+        true_starts: rises(machine.crafts_started),
         ...(machine.results_placed !== undefined && { results_placed: machine.results_placed }),
         ...(Object.keys(machine.outputs).length > 0 && { outputs: machine.outputs }),
         ...(machine.fuel_taken !== undefined && { fuel_taken: rises(machine.fuel_taken) }),
