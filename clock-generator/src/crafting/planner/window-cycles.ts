@@ -27,24 +27,36 @@ import type { GroupShape } from "./groups";
 export const MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS = 2400;
 
 /**
- * Output swing counts above the planned one offered as alternatives, also when the plan backed off to a lower count.
- * A cost skip, kept until the pricing release, not a proof: no fixed number says a longer cycle cannot work. Measured
- * on all 86 record jobs, listing up to 3 counts further (416 counts) found 10 alternatives that met the rate, in 3 jobs.
+ * Output swing counts above the planned one offered as alternatives. A cost skip, kept until the pricing release, not a
+ * proof: no fixed number says a longer cycle cannot work. Measured on all 86 record jobs, listing up to 3 counts further
+ * (416 counts) found 10 alternatives that met the rate, in 3 jobs. Where the plan backed off to a lower count, the counts
+ * above the main clock's are also held to LISTED_SWINGS_ABOVE_MAIN: a plan that starts at 3 and holds at 2 is offered 3, 4
+ * and 5, not 6, and one that starts at 38 and holds at 3 is offered 4, 5 and 6, not every count up to 40.
  */
 const EXTENDED_SWING_COUNTS = 3;
 
 /**
+ * The most output swing counts above the main clock's that are offered. Measured, not derived: on the 87 jobs of the
+ * record, 3 is the tightest such cap that kept every selected clock and every part of a per-branch clock, and the only
+ * clocks above the main clock's count that were selected or used as parts sat exactly 3 above it (6 swings over 3). The
+ * counts it leaves out were each simulated in full and none was selected; on the steel plate builds they were 34 of 37.
+ */
+const LISTED_SWINGS_ABOVE_MAIN = 3;
+
+/**
  * The output swing counts offered as alternatives beside the main clock's `swings`: every lower count, and the higher
- * ones up to `planned` + EXTENDED_SWING_COUNTS where the main window cycle is at most MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS. The
- * planned count only covers what a machine crafts before its output blocks; it keeps crafting while the output inserter
- * takes hands, so longer cycles can work too, but the machine holds the planned count when a cycle's swings start: the
- * farthest count is only tried as a multiple of it (the planned cycle repeated). A forced count is the only one.
+ * ones up to `planned` + EXTENDED_SWING_COUNTS, and at most LISTED_SWINGS_ABOVE_MAIN above `swings`, where the main window
+ * cycle is at most MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS. The planned count only covers what a machine crafts before its
+ * output blocks; it keeps crafting while the output inserter takes hands, so longer cycles can work too, but the machine
+ * holds the planned count when a cycle's swings start: the farthest count is only tried as a multiple of it (the planned
+ * cycle repeated). A forced count is the only one.
  */
 export function swingCountsListed(swings: number, planned: number, forced: boolean, window_cycle_ticks: number): { lower: number[]; higher: number[] } {
     const lower = forced ? [] : Array.from({ length: Math.max(0, swings - 1) }, (_, i) => swings - 1 - i);
     const higher = forced || window_cycle_ticks > MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS ? []
         : Array.from({ length: planned + EXTENDED_SWING_COUNTS - swings }, (_, i) => swings + 1 + i)
-            .filter(count => count < planned + EXTENDED_SWING_COUNTS || (planned > 1 && count % planned === 0));
+            .filter(count => count < planned + EXTENDED_SWING_COUNTS || (planned > 1 && count % planned === 0))
+            .filter(count => count <= swings + LISTED_SWINGS_ABOVE_MAIN);
     return { lower, higher };
 }
 

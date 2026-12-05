@@ -24,6 +24,28 @@ describe("the output swing counts listed beside the main clock", () => {
         expect(swingCountsListed(4, 4, false, 2401)).toEqual({ lower: [3, 2, 1], higher: [] });
         expect(swingCountsListed(3, 3, true, 72)).toEqual({ lower: [], higher: [] });
     });
+
+    it("no higher count more than 3 above the main clock's where the plan backed off", () => {
+        // backed off to 3 from a plan of 38 (steel): 6 is 3 above and listed, 7 to 40 are not
+        expect(swingCountsListed(3, 38, false, 886)).toEqual({ lower: [2, 1], higher: [4, 5, 6] });
+        // backed off to 2 from 3 (iron bacteria): 6, a multiple of the planned count, is 4 above and not listed
+        expect(swingCountsListed(2, 3, false, 91)).toEqual({ lower: [1], higher: [3, 4, 5] });
+        expect(swingCountsListed(4, 6, false, 288)).toEqual({ lower: [3, 2, 1], higher: [5, 6, 7] });
+    });
+
+    it("3 above as a multiple of the planned count is listed; the cap adds no count the planned count leaves out", () => {
+        // 6 is a multiple of the planned 3 and 3 above the main clock's
+        expect(swingCountsListed(3, 3, false, 72)).toEqual({ lower: [2, 1], higher: [4, 5, 6] });
+        // 4 is a multiple of the planned 2 and 3 above; 5 is neither
+        expect(swingCountsListed(1, 2, false, 54)).toEqual({ lower: [], higher: [2, 3, 4] });
+        // 7 is 3 above the main clock's but no multiple of the planned 4
+        expect(swingCountsListed(4, 4, false, 160)).toEqual({ lower: [3, 2, 1], higher: [5, 6] });
+    });
+
+    it("every count below the main clock's stays, however far the plan backed off", () => {
+        expect(swingCountsListed(10, 38, false, 600).lower).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+        expect(swingCountsListed(10, 38, false, 600).higher).toEqual([11, 12, 13]);
+    });
 });
 
 describe("the main-period choices of a build", () => {
