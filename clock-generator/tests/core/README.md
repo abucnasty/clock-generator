@@ -1,0 +1,28 @@
+# The Rust core against the game, and against itself
+
+The Rust core (`clock-generator-core/`) is checked two ways that need no TypeScript simulator.
+
+**Against the game.** The game is the ground truth. The replays of the kept game recordings (unit test files that read
+data Factorio made) run with the core behind the run seam: core mode, every proven part
+(`src/crafting/plan/core-result.ts` `PROVEN_CORE_PARTS`), the add-on loaded as the blast loads it.
+
+- `replays.json` lists them. `on_core` holds the files that run on the core in `npm test` (the `core-replay` project of
+  `vitest.config.ts`). A test named under `skip` goes to TypeScript today; it is skipped, with the reason as its note.
+  Every other test of those files must run on the core: a test where TypeScript made a tick or a run went to
+  TypeScript fails (`CLOCK_CORE_WATCH=strict`, the default). `not_yet` holds the other replay files and why they cannot
+  run on the core yet.
+- The game tests (`npm run test:game`, which need Factorio and run on a Factorio version change) take the core with
+  `CLOCK_GAME_ON_CORE=1`, through `scripts/game/run-suite.py` too. There a test the core cannot answer goes to
+  TypeScript and the test goes on (`observe`); `CLOCK_CORE_TESTS_OUT=<file>` writes a line a test that says which.
+- A test is on the core where the core answered its runs (the seam and the hooks above it) and TypeScript's tick loops
+  (`SimulationTick`, `TickByHand`) made no tick (`core-backend.ts`).
+
+**Against itself.** `frozen/` holds requests and the core's answers to them, taken while TypeScript could still confirm
+each one (equal by value). `frozen-answers.test.ts` asks the core again and compares by value. It says whether a change
+moved an answer, not whether the answer is right. `CLOCK_FROZEN_LINES=<folder>` also writes both sides as lines for
+`python3 -I clock-generator-core/scripts/answers_equal.py --lines <folder>/frozen.txt <folder>/now.txt`. The committed
+job record (`record/`) is the other regression check.
+
+Build the add-on first: `npm run build:core-addon` (Rust, see `clock-generator-core/README.md`). With no add-on every
+test of the `core-replay` project is skipped and says so (the CI unit job builds no Rust). `CLOCK_CORE_ADDON=<file>`
+takes another add-on.
