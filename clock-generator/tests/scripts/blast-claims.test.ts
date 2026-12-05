@@ -1,0 +1,160 @@
+// scripts/blast/blast.sh's processes and `cache.py claims`: the N processes start together and every job is claimed and written once
+// (a stub vitest claims as blast.blastrun.ts does, by making the job's claim folder, on more jobs than processes); the claims check
+// stops the run on a job claimed twice, and refuses a folder with a claim without its job file or a listed job without a claim; a
+// complete run writes the seconds of its jobs, which order the next run in the same mode.
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawnSync } from 'child_process';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
+const cachePy = path.join(scriptsDir, 'cache.py');
+const blastSh = path.join(scriptsDir, 'blast.sh');
+const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+
+/** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
+const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOCK|BLAST|CORE)_/.test(name))) as Record<string, string>;
+
+const JOBS = Array.from({ length: 40 }, (_, i) => `config-J${String(i + 1).padStart(2, '0')}`);
+const PROCESSES = 8;
+
+let dir: string, repo: string, cache: string, log: string;
+let count = 0;
+const fresh = (name: string) => path.join(dir, `${name}${count++}`);
+const env = (extra: Record<string, string> = {}) => ({ ...clean(), BLAST_CACHE: cache, STUB_LOG: log, TMPDIR: dir, ...extra });
+const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blastSh, ...args], { encoding: 'utf8', env: env(extra) });
+const run = (out: string, extra: Record<string, string> = {}) => blast(extra, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build');
+const ledgerOf = (out: string) => fs.readFileSync(path.join(out, '.logs', 'claims.log'), 'utf8').trim().split('\n').map(line => line.split(' '));
+const durations = (mode: string) => path.join(cache, 'durations', `${mode}.json`);
+
+beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-claims-'));
+    repo = path.join(dir, 'repo');
+    cache = path.join(dir, 'cache');
+    log = path.join(dir, 'stub.log');
+    const files: Record<string, string> = {
+        '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
+        'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+        'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
+    };
+    for (const [name, text] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+        fs.writeFileSync(path.join(repo, name), text);
+    }
+    for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-q', '-m', 'first']]) {
+        const done = spawnSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...clean(), ...git } });
+        if (done.status !== 0) throw new Error(done.stderr);
+    }
+    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s,
+    // writes its job file (seconds: the job's number) and stops, or says no job is left. Its first line in the slot's log is the time it started.
+    // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would
+    const list = { format: 't-1', jobs_sha256: 'a'.repeat(64), count: JOBS.length, groups: ['config'], skip: [], jobs: JOBS.map(key => ({ key })) };
+    const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
+    fs.mkdirSync(path.dirname(vitest), { recursive: true });
+    fs.writeFileSync(vitest, `#!/bin/bash
+echo "start $(date +%s.%N)"
+echo "$BLAST_MODE \${BLAST_ORDER:-none}" >> "$STUB_LOG"
+if [ "$BLAST_MODE" = jobs ]; then
+  echo '${JSON.stringify(list)}' > "$BLAST_OUT/_jobs.json"
+  exit 0
+fi
+for k in ${JOBS.join(' ')}; do
+  if mkdir "$BLAST_CLAIMS/$k" 2>/dev/null; then
+    echo "$k $$" >> "$BLAST_LEDGER"
+    if [ "\${STUB_TWICE:-}" = 1 ] && [ "$k" = config-J01 ]; then echo "$k $$" >> "$BLAST_LEDGER"; fi
+    sleep 0.2
+    echo "{\\"seconds\\":$((10#\${k#config-J}))}" > "$BLAST_OUT/$k.json"
+    exit 0
+  fi
+done
+touch "$BLAST_OUT/.drained"
+`, { mode: 0o755 });
+});
+afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+describe('blast.sh: the processes and the claims', () => {
+    it('starts the processes together, and claims and writes every job once, a process each', () => {
+        const out = fresh('out');
+        const done = run(out);
+        expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(done.stdout).toContain(`claims: ${JOBS.length} of ${JOBS.length} listed jobs claimed, ${JOBS.length} written; ${JOBS.length} claimed in this run by ${JOBS.length} processes`);
+        expect(fs.readdirSync(path.join(out, '.claims')).sort()).toEqual(JOBS);
+        expect(fs.readdirSync(out).filter(name => name.endsWith('.json') && !/^[_.]/.test(name)).sort()).toEqual(JOBS.map(key => `${key}.json`));
+        const ledger = ledgerOf(out);
+        expect(ledger.map(([key]) => key).sort()).toEqual(JOBS);
+        expect(new Set(ledger.map(([, pid]) => pid)).size).toBe(JOBS.length);
+        // each slot's first process: they start together (with a pause of 2 s between slots, as before, the first slot takes every
+        // job of the stub before the second starts)
+        const logs = Array.from({ length: PROCESSES }, (_, i) => path.join(out, '.logs', `proc${i + 1}.log`));
+        expect(logs.filter(file => !fs.existsSync(file)), 'slots that started no process').toEqual([]);
+        const firsts = logs.map(file => Number(fs.readFileSync(file, 'utf8').split('\n')[0].split(' ')[1]));
+        expect(Math.max(...firsts) - Math.min(...firsts)).toBeLessThan(7);
+    }, 60000);
+
+    it('stops the run when a job is claimed twice', () => {
+        const out = fresh('out');
+        const done = run(out, { STUB_TWICE: '1' });
+        expect(done.status).not.toBe(0);
+        expect(done.stdout).toContain('TWICE: config-J01');
+        expect(done.stderr).toContain('the run is incomplete');
+    }, 60000);
+
+    it('writes the seconds of a complete run, and orders the next run in the same mode by them', () => {
+        fs.rmSync(path.join(cache, 'durations'), { recursive: true, force: true });
+        fs.writeFileSync(log, '');
+        const first = run(fresh('out'));
+        expect(first.status, first.stdout + first.stderr).toBe(0);
+        expect(first.stdout).toContain('order: ci/record-durations.json');
+        expect(JSON.parse(fs.readFileSync(durations('typescript'), 'utf8'))).toEqual(Object.fromEntries(JOBS.map((key, i) => [key, i + 1])));
+        const second = run(fresh('out'));
+        expect(second.status, second.stdout + second.stderr).toBe(0);
+        expect(second.stdout).toContain(`order: the seconds of the last blast in typescript mode (${durations('typescript')})`);
+        const generated = fs.readFileSync(log, 'utf8').trim().split('\n').filter(line => line.startsWith('generate '));
+        expect(generated.filter(line => line === 'generate none').length).toBeGreaterThan(0);
+        expect(generated.filter(line => line === `generate ${durations('typescript')}`).length).toBeGreaterThan(0);
+        // another mode has a file of its own
+        const core = run(fresh('out'), { CORE_ADAPTER: 'core' });
+        expect(core.status, core.stdout + core.stderr).toBe(0);
+        expect(core.stdout).toContain('order: ci/record-durations.json');
+        expect(fs.existsSync(durations('core'))).toBe(true);
+    }, 60000);
+});
+
+describe('cache.py claims', () => {
+    /** A run's folder: two listed jobs, each claimed (a ledger line) and written, then the change a test makes */
+    const folder = (change: (out: string) => void = () => { }) => {
+        const out = fresh('jobs');
+        fs.mkdirSync(path.join(out, '.logs'), { recursive: true });
+        fs.writeFileSync(path.join(out, '_jobs.json'), JSON.stringify({ jobs: [{ key: 'config-A' }, { key: 'config-B' }] }));
+        for (const [key, pid] of [['config-A', 11], ['config-B', 12]]) {
+            fs.mkdirSync(path.join(out, '.claims', String(key)), { recursive: true });
+            fs.writeFileSync(path.join(out, `${key}.json`), '{"seconds":1}');
+            fs.appendFileSync(path.join(out, '.logs', 'claims.log'), `${key} ${pid}\n`);
+        }
+        change(out);
+        return spawnSync('python3', [cachePy, 'claims', out], { encoding: 'utf8' });
+    };
+
+    it('passes every job claimed and written once, and a job carried with its claim and no ledger line', () => {
+        const done = folder();
+        expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(done.stdout).toContain('claims: 2 of 2 listed jobs claimed, 2 written; 2 claimed in this run by 2 processes');
+        const carried = folder(out => fs.writeFileSync(path.join(out, '.logs', 'claims.log'), 'config-A 11\n'));
+        expect(carried.status, carried.stdout).toBe(0);
+    });
+
+    it('refuses a job claimed twice, a claim without its job file, a listed job without a claim and a temporary job file left', () => {
+        const cases: [string, (out: string) => void][] = [
+            ['TWICE: config-A', out => fs.appendFileSync(path.join(out, '.logs', 'claims.log'), 'config-A 13\n')],
+            ['CLAIM WITHOUT FILE: config-B', out => fs.rmSync(path.join(out, 'config-B.json'))],
+            ['UNCLAIMED: config-B', out => fs.rmdirSync(path.join(out, '.claims', 'config-B'))],
+            ['TEMPORARY: .config-B.json.12.tmp', out => fs.writeFileSync(path.join(out, '.config-B.json.12.tmp'), '{')],
+        ];
+        for (const [said, change] of cases) {
+            const done = folder(change);
+            expect(done.status, said).toBe(1);
+            expect(done.stdout).toContain(said);
+        }
+    });
+});

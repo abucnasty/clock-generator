@@ -83,7 +83,7 @@ describe('blast.sh: the lock and the temporary files', () => {
             const done = spawnSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...clean(), ...git } });
             if (done.status !== 0) throw new Error(done.stderr);
         }
-        // a vitest that writes the job list (two jobs), then one job file a call, then says no job is left
+        // a vitest that writes the job list (two jobs), then claims and writes one job a call, then says no job is left
         const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
         fs.mkdirSync(path.dirname(vitest), { recursive: true });
         fs.writeFileSync(vitest, `#!/bin/bash
@@ -93,7 +93,7 @@ if [ "$BLAST_MODE" = jobs ]; then
   exit 0
 fi
 for k in config-A config-B; do
-  if [ ! -e "$BLAST_OUT/$k.json" ]; then echo '{"seconds":1}' > "$BLAST_OUT/$k.json"; exit 0; fi
+  if mkdir "$BLAST_CLAIMS/$k" 2>/dev/null; then echo "$k $$" >> "$BLAST_LEDGER"; echo '{"seconds":1}' > "$BLAST_OUT/$k.json"; exit 0; fi
 done
 touch "$BLAST_OUT/.drained"
 `, { mode: 0o755 });
