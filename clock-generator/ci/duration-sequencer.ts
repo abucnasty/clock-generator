@@ -73,20 +73,24 @@ export default class DurationSequencer extends BaseSequencer {
     override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
         const { index, count } = this.ctx.config.shard!;
         const root = this.ctx.config.root;
-        const keyOf = (spec: TestSpecification) => path.relative(root, spec.moduleId).split(path.sep).join('/');
+        const pathOf = (spec: TestSpecification) => path.relative(root, spec.moduleId).split(path.sep).join('/');
+        // a file can run in two projects (a replay runs in `unit` and in `core-replay`): the key is the project and the path
+        const keyOf = (spec: TestSpecification) => `${spec.project.name}:${pathOf(spec)}`;
         // the durations of the projects whose files are dealt out: the median of one project must not stand in for another's
         const projects = new Set(files.map(spec => spec.project.name));
-        const known: Record<string, number> = Object.assign({}, ...[...projects].map(name =>
+        const byPath: Record<string, number> = Object.assign({}, ...[...projects].map(name =>
             durationsFiles[name] ? JSON.parse(fs.readFileSync(durationsFiles[name], 'utf8')) : {}));
         const byKey = new Map(files.map(spec => [keyOf(spec), spec]));
-        const seconds = secondsOf([...byKey.keys()], known);
+        // the durations files are keyed by path: a file's seconds are its path's, in each project it runs in
+        const pathSeconds = secondsOf([...new Set(files.map(pathOf))], byPath);
+        const seconds = new Map(files.map(spec => [keyOf(spec), pathSeconds.get(pathOf(spec))!]));
         const shards = assignShards([...byKey.keys()].map(key => ({ key, seconds: seconds.get(key)! })), count);
         const dealt = shards.reduce((n, shard) => n + shard.length, 0);
         if (byKey.size !== files.length || dealt !== files.length) {
             throw new Error(`The shards hold ${dealt} test files of ${files.length} (${byKey.size} distinct): none may be missed or run twice`);
         }
         const mine = shards[index - 1];
-        const unknown = [...byKey.keys()].filter(key => known[key] === undefined);
+        const unknown = [...byKey.keys()].filter(key => byPath[pathOf(byKey.get(key)!)] === undefined);
         console.log(`Shard ${index} of ${count}: ${mine.length} of ${files.length} test files, about ${Math.round(estimatedSeconds(mine))} s of tests (the slowest shard: `
             + `${Math.round(Math.max(...shards.map(shard => estimatedSeconds(shard))))} s)`
             + (unknown.length > 0 ? `; not in ci/generation-durations.json, counted as the median: ${unknown.join(', ')}` : ''));
