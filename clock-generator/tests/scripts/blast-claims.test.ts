@@ -1,11 +1,12 @@
 // scripts/blast/blast.sh's processes and `cache.py claims`: the N processes start together and every job is claimed and written once
 // (a stub vitest claims as blast.blastrun.ts does, by making the job's claim folder, on more jobs than processes); the claims check
 // stops the run on a job claimed twice, and refuses a folder with a claim without its job file or a listed job without a claim; a
-// complete run writes the seconds of its jobs, which order the next run in the same mode.
+// complete run writes the seconds of its jobs, which order the next run in the same mode. The lock of a run's folder (cache.py lock,
+// the mkdir system call as the claims): of takers started together, and of two blasts of one folder, one wins.
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
@@ -37,6 +38,8 @@ beforeAll(() => {
         '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
         'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
         'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
+        // the core a core-mode key holds
+        'clock-generator-core/Cargo.toml': '[workspace]\n',
     };
     for (const [name, text] of Object.entries(files)) {
         fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
@@ -46,7 +49,7 @@ beforeAll(() => {
         const done = spawnSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...clean(), ...git } });
         if (done.status !== 0) throw new Error(done.stderr);
     }
-    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s,
+    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s (STUB_WAIT ms),
     // writes its job file (seconds: the job's number) and stops, or says no job is left. Its first line in the slot's log is the time it started.
     // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would.
     // It is a Node script and claims with fs.mkdirSync, the call of blast.blastrun.ts: a mkdir program can take a folder that another
@@ -66,7 +69,7 @@ for (const k of ${JSON.stringify(JOBS)}) {
   try { fs.mkdirSync(path.join(env.BLAST_CLAIMS, k)); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
   fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
   if (env.STUB_TWICE === '1' && k === 'config-J01') fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 200));
   fs.writeFileSync(path.join(env.BLAST_OUT, k + '.json'), JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
   process.exit(0);
 }
@@ -139,6 +142,96 @@ describe('blast.sh: the processes and the claims', () => {
         expect(core.status, core.stdout + core.stderr).toBe(0);
         expect(core.stdout).toContain('order: ci/record-durations.json');
         expect(fs.existsSync(durations('core'))).toBe(true);
+    }, 60000);
+});
+
+describe("the lock of a run's folder: one taker wins", () => {
+    type Done = { status: number | null; stdout: string; stderr: string };
+    /** A process started now, not waited for: the takers below start together */
+    const started = (command: string, args: string[], extra: Record<string, string> = {}) => new Promise<Done>(resolve => {
+        const child = spawn(command, args, { env: env(extra) });
+        let stdout = '', stderr = '';
+        child.stdout.on('data', data => { stdout += data; });
+        child.stderr.on('data', data => { stderr += data; });
+        child.on('close', status => resolve({ status, stdout, stderr }));
+    });
+    /** PROCESSES takers of the lock of out at once, each for this test's process (alive while they run) */
+    const takers = (out: string) => Promise.all(Array.from({ length: PROCESSES }, () => started('python3', [cachePy, 'lock', out, String(process.pid)])));
+    const holder = (out: string) => fs.readFileSync(path.join(out, '.lock', 'pid'), 'utf8').trim();
+    /** The pid of a process that has ended */
+    const gone = () => String(spawnSync('true').pid);
+
+    it('of takers started together on a free lock, one takes it and every other stops, naming the holder', async () => {
+        const out = fresh('locked');
+        fs.mkdirSync(out);
+        const done = await takers(out);
+        expect(done.filter(it => it.status === 0).length, done.map(it => it.stderr).join('')).toBe(1);
+        for (const lost of done.filter(it => it.status !== 0)) expect(lost.stderr).toContain(`${out} is being generated by process ${process.pid}`);
+        expect(holder(out)).toBe(String(process.pid));
+    }, 60000);
+
+    it('of takers started together on the lock of a process that is gone, or of one that names none, one takes it over', async () => {
+        for (const pid of [gone(), '']) {
+            const out = fresh('stale');
+            fs.mkdirSync(path.join(out, '.lock'), { recursive: true });
+            if (pid) fs.writeFileSync(path.join(out, '.lock', 'pid'), `${pid}\n`);
+            const done = await takers(out);
+            const won = done.filter(it => it.status === 0);
+            expect(won.length, done.map(it => it.stderr).join('')).toBe(1);
+            expect(won[0].stderr).toContain(`taking over the stale lock of ${out} (process ${pid || '?'} is gone)`);
+            for (const lost of done.filter(it => it.status !== 0)) expect(lost.stderr).toContain(`is being generated by process ${process.pid}`);
+            expect(holder(out)).toBe(String(process.pid));
+        }
+    }, 60000);
+
+    it('of two blasts of one folder started together, one generates every job and the other stops, naming it', async () => {
+        const out = fresh('out');
+        const args = [blastSh, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build'];
+        const done = await Promise.all([started('bash', args, { STUB_WAIT: '1000' }), started('bash', args, { STUB_WAIT: '1000' })]);
+        const won = done.filter(it => it.status === 0), lost = done.filter(it => it.status !== 0);
+        expect(won.length, done.map(it => it.stdout + it.stderr).join('\n----\n')).toBe(1);
+        expect(won[0].stdout).toContain(`generating ${JOBS.length} jobs`);
+        expect(lost[0].stderr).toMatch(new RegExp(`${out} is being generated by process \\d+`));
+        expect(lost[0].stdout).not.toContain('generating');
+        expect(ledgerOf(out).map(([key]) => key).sort()).toEqual(JOBS);
+        // the lock is given back when the run ends: a third run of the folder takes it, and finds nothing to generate
+        const again = run(out);
+        expect(again.status, again.stdout + again.stderr).toBe(0);
+        expect(again.stdout).toContain('no job to generate');
+    }, 60000);
+
+    it('takes over the lock of a blast that is gone, and stops at the lock of one that runs', () => {
+        const stale = fresh('out');
+        fs.mkdirSync(path.join(stale, '.lock'), { recursive: true });
+        fs.writeFileSync(path.join(stale, '.lock', 'pid'), `${gone()}\n`);
+        const taken = run(stale);
+        expect(taken.status, taken.stdout + taken.stderr).toBe(0);
+        expect(taken.stderr).toContain(`taking over the stale lock of ${stale}`);
+        const held = fresh('out');
+        fs.mkdirSync(path.join(held, '.lock'), { recursive: true });
+        fs.writeFileSync(path.join(held, '.lock', 'pid'), `${process.pid}\n`);
+        const stopped = run(held);
+        expect(stopped.status).not.toBe(0);
+        expect(stopped.stderr).toContain(`${held} is being generated by process ${process.pid}`);
+        expect(fs.existsSync(path.join(held, '.lock'))).toBe(true);
+    }, 60000);
+
+    it('stops at a held lock where the mkdir program reports a folder another process made as its own (as the CI image did on the claims)', () => {
+        // the lost race of such a program, made certain: a folder that exists when it looks is reported as made
+        const bin = fresh('bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'mkdir'), `#!/bin/bash
+for a in "$@"; do case "$a" in -*) ;; *) [ -d "$a" ] && exit 0 ;; esac; done
+exec /usr/bin/mkdir "$@"
+`, { mode: 0o755 });
+        const held = fresh('out');
+        fs.mkdirSync(path.join(held, '.lock'), { recursive: true });
+        fs.writeFileSync(path.join(held, '.lock', 'pid'), `${process.pid}\n`);
+        const stopped = run(held, { PATH: `${bin}:${process.env.PATH}` });
+        expect(stopped.status, stopped.stdout + stopped.stderr).not.toBe(0);
+        expect(stopped.stderr).toContain(`${held} is being generated by process ${process.pid}`);
+        expect(stopped.stdout).not.toContain('generating');
+        expect(holder(held)).toBe(String(process.pid));
     }, 60000);
 });
 

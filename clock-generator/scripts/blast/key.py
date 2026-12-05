@@ -13,13 +13,26 @@ and, beside the key and not in it, resources_data (data_key): the resources with
   env       the environment variables of the engine that change what it generates, by name and value: only those that are
             set (unset is not the same as set to the empty string). With none set the key is what it was before the field.
 
+and in core mode only (CORE_ADAPTER set: blast.core.ts, the Rust core answers runs in TypeScript's place or beside it):
+
+  env       also the CORE_* variables of the core mode that change what it generates (CORE_KEYED), by name and value
+  core      the core's sources: every file of clock-generator-core/ except *.md (target/ is gitignored, so never in the tree),
+            as `git ls-tree -r` lines, hashed; the blob of clock-generator/scripts/blast/blast.core.ts (which turns the
+            CORE_ADAPTER_* flags into the parts the core answers); the sha256 of the add-on file the run loads
+            (CORE_ADAPTER_ADDON, or the default clock-generator-core/target/engine-node.node: the blast does not build it, so
+            the built file can be older than the sources); and the sha256 of a pickup radius table given by CORE_ADAPTER_RADIUS
+            (the default is in the core's tree). A missing file is keyed as missing (the run then stops when it loads it)
+
+A run with CORE_ADAPTER unset or empty has the key it always had: no CORE_* variable and no core field are in it.
+
 The other half is the job list's hash (each job's config, canonical JSON; blast.sh `key`), which covers the fixture
 definitions in tests/ by what they produce rather than by their source.
 
 The environment is read by variable, never whole (PATH would make every machine miss). Every CLOCK_* variable of the
-environment the blast would run with is on one of three lists (ENV_KEYED, ENV_CLEARED, ENV_IGNORED below); one that is on
-none of them stops the key, and so every blast.sh command that runs or stores, with a message naming it. A new variable of
-the engine that changes generation goes on ENV_KEYED; one that does not, on ENV_IGNORED.
+environment the blast would run with is on one of three lists (ENV_KEYED, ENV_CLEARED, ENV_IGNORED below), and every CORE_*
+variable on one of two (CORE_KEYED, CORE_IGNORED); one that is on none of them stops the key, and so every blast.sh command
+that runs or stores, with a message naming it. A new variable that changes generation goes on ENV_KEYED or CORE_KEYED; one
+that does not, on ENV_IGNORED or CORE_IGNORED.
 
 A run folder records the keyed environment it was generated under (.env.json, written by blast.sh); `blast.sh store` compares it
 with the current key's and refuses when they differ or when the folder has no record (--made-under NAME=VALUE, or `none`, says
@@ -33,6 +46,8 @@ usage: key.py <worktree> [<rev>]      prints JSON; "dirty" lists uncommitted cha
                                       prints one sha256 of the working tree's engine as it is: HEAD's engine key, the
                                       uncommitted diff and untracked files of the key's paths, and the given files (a
                                       rule patch); blast.sh stamps a run folder with it, so a resume never mixes engines
+
+In core mode the key's paths (dirty, --state) also hold clock-generator-core/ and blast.core.ts.
 """
 import hashlib, json, os, subprocess, sys
 
@@ -50,22 +65,58 @@ ENV_CLEARED = ['CLOCK_PROOF_PHASES']
 # read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout
 ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT']
 
+# The core mode's variables (blast.core.ts lists each; CORE_BATCH_THREADS is read by the add-on): keyed by name and value when
+# CORE_ADAPTER is set, never otherwise (unset, nothing reads them). Every one that can change an answer is keyed, the negative
+# control, the skip lists and each part's flag included; the add-on and the radius table by their path here and by their
+# content in the key's core field.
+CORE_KEYED = [
+    'CORE_ADAPTER', 'CORE_ADAPTER_PROVEN', 'CORE_ADAPTER_ADDON', 'CORE_ADAPTER_RADIUS', 'CORE_ADAPTER_NEGATIVE',
+    'CORE_ADAPTER_BATCH', 'CORE_BATCH_THREADS', 'CORE_ADAPTER_STOCK', 'CORE_ADAPTER_STOCK_CHECK', 'CORE_ADAPTER_UNREAD',
+    'CORE_ADAPTER_AHEAD', 'CORE_ADAPTER_ALONE', 'CORE_ADAPTER_EXACT', 'CORE_ADAPTER_SKIP', 'CORE_ADAPTER_EXPORT',
+    'CORE_ADAPTER_SHARING', 'CORE_ADAPTER_OUTPUT_BELT', 'CORE_ADAPTER_LADDER', 'CORE_ADAPTER_SUPPLY_TILES',
+    'CORE_ADAPTER_COPIES_BELT', 'CORE_ADAPTER_BELT_LOSS', 'CORE_ADAPTER_COPIES_SHAPES', 'CORE_ADAPTER_STATED_SHAPES',
+    'CORE_ADAPTER_SPAN', 'CORE_ADAPTER_PLANNING', 'CORE_ADAPTER_PLANNING_SKIP',
+]
+# the folder the core mode writes its runs and counts into: a run's own, never an answer; and the inputs of the core's own tests
+# (core-adapter.test.ts, core-copies.test.ts), which no blast reads
+CORE_IGNORED = ['CORE_ADAPTER_LOG', 'CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT', 'CORE_TEST_RADIUS']
+# the core's sources, and the file that turns the CORE_ADAPTER_* flags into the parts it answers
+CORE_TREE = 'clock-generator-core'
+CORE_GLUE = 'clock-generator/scripts/blast/blast.core.ts'
+# the files the core mode loads unless a variable names another (blast.core.ts ADDON_FILE, RADIUS_FILE)
+CORE_ADDON = 'clock-generator-core/target/engine-node.node'
+
 
 class UnknownEnvironment(Exception):
     pass
 
 
-def environment(env=None):
-    """{name: value} of the keyed variables that are set in env (the process's environment by default). Raises
-    UnknownEnvironment naming every CLOCK_* variable that is on no list."""
+class NoCore(UnknownEnvironment):
+    """Core mode on a worktree without the core: nothing to key it by"""
+
+
+def core_mode(env=None):
+    """Whether a run under env is in core mode: CORE_ADAPTER set and not empty, as blast.blastrun.ts reads it"""
     env = os.environ if env is None else env
-    unknown = sorted(n for n in env if n.startswith('CLOCK_') and n not in ENV_KEYED + ENV_CLEARED + ENV_IGNORED)
+    return bool(env.get('CORE_ADAPTER'))
+
+
+def environment(env=None):
+    """{name: value} of the keyed variables that are set in env (the process's environment by default): the CLOCK_* ones, and
+    in core mode the CORE_* ones. Raises UnknownEnvironment naming every CLOCK_* or CORE_* variable that is on no list."""
+    env = os.environ if env is None else env
+    unknown = sorted(n for n in env if (n.startswith('CLOCK_') and n not in ENV_KEYED + ENV_CLEARED + ENV_IGNORED)
+                     or (n.startswith('CORE_') and n not in CORE_KEYED + CORE_IGNORED))
     if unknown:
         raise UnknownEnvironment(f"{', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'} set, and key.py does not know whether "
                                  f"{'it changes' if len(unknown) == 1 else 'they change'} what the engine generates: unset "
-                                 f"{'it' if len(unknown) == 1 else 'them'}, or add {'it' if len(unknown) == 1 else 'each'} to ENV_KEYED or ENV_IGNORED in "
+                                 f"{'it' if len(unknown) == 1 else 'them'}, or add {'it' if len(unknown) == 1 else 'each'} to ENV_KEYED or ENV_IGNORED "
+                                 f"(CORE_KEYED or CORE_IGNORED for a CORE_* one) in "
                                  f"{os.path.abspath(__file__)} (a blast under an unlisted variable could be stored under the wrong key)")
-    return {n: env[n] for n in ENV_KEYED if n in env}
+    keyed = {n: env[n] for n in ENV_KEYED if n in env}
+    if core_mode(env):
+        keyed.update({n: env[n] for n in CORE_KEYED if n in env})
+    return keyed
 
 
 class StoreRefused(Exception):
@@ -99,10 +150,45 @@ def git(w, *args):
 
 
 def counted(path):
-    return not (path.startswith('clock-generator/src/') and (path.endswith('.test.ts') or path.endswith('.md')))
+    if path.startswith('clock-generator/src/'):
+        return not (path.endswith('.test.ts') or path.endswith('.md'))
+    if path.startswith(CORE_TREE + '/'):
+        return not path.endswith('.md')
+    return True
+
+
+def paths(env=None):
+    """The key's paths: the engine's, and in core mode the core's"""
+    return PATHS + ([CORE_TREE, CORE_GLUE] if core_mode(env) else [])
+
+
+def file_sha256(path):
+    try:
+        with open(path, 'rb') as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+def core_key(w, rev, env):
+    """The core field of a core-mode key (see the docstring); a relative path in a variable is the generator's folder's, where the
+    run's processes start"""
+    lines = [l for l in git(w, 'ls-tree', '-r', rev, '--', CORE_TREE).splitlines() if counted(l.split('\t', 1)[1])]
+    if not lines:
+        raise NoCore(f'CORE_ADAPTER={env["CORE_ADAPTER"]} is set, but {rev} of {w} has no {CORE_TREE}/: no core to key')
+    try:
+        glue = git(w, 'rev-parse', f'{rev}:{CORE_GLUE}').strip()
+    except subprocess.CalledProcessError:
+        glue = None
+    here = os.path.join(w, 'clock-generator')
+    addon = os.path.join(here, env['CORE_ADAPTER_ADDON']) if env.get('CORE_ADAPTER_ADDON') else os.path.join(w, CORE_ADDON)
+    radius = os.path.join(here, env['CORE_ADAPTER_RADIUS']) if env.get('CORE_ADAPTER_RADIUS') else None
+    return {'tree': hashlib.sha256('\n'.join(lines).encode()).hexdigest(), 'tree_files': len(lines), 'glue': glue,
+            'addon_sha256': file_sha256(addon), **({'radius_sha256': file_sha256(radius)} if radius else {})}
 
 
 def engine_key(w, rev='HEAD', env=None):
+    env = os.environ if env is None else env
     lines = [l for l in git(w, 'ls-tree', '-r', rev, '--', 'clock-generator/src').splitlines() if counted(l.split('\t', 1)[1])]
     parts = {
         'src': hashlib.sha256('\n'.join(lines).encode()).hexdigest(),
@@ -115,8 +201,13 @@ def engine_key(w, rev='HEAD', env=None):
     hashed = {'format': FORMAT, **{k: parts[k] for k in ['src', 'resources', 'lock', 'tsconfig']}}
     if variables:  # left out when empty, so that the key of a run with none set is the one it always was
         hashed['env'] = variables
+    # left out in TypeScript mode, so that its key is the one it always was; an entry from before the field is a TypeScript one
+    core = core_key(w, rev, env) if core_mode(env) else None
+    if core:
+        hashed['core'] = core
     engine = hashlib.sha256(json.dumps(hashed, sort_keys=True).encode()).hexdigest()
-    return {'format': FORMAT, 'rev': git(w, 'rev-parse', rev).strip(), 'engine': engine, **parts, 'env': variables, 'resources_data': data_key(w, rev)}
+    return {'format': FORMAT, 'rev': git(w, 'rev-parse', rev).strip(), 'engine': engine, **parts, 'env': variables, 'core': core,
+            'resources_data': data_key(w, rev)}
 
 
 def data_key(w, rev='HEAD'):
@@ -135,15 +226,15 @@ def data_key_or_none(w, rev):
         return None
 
 
-def dirty(w):
-    out = git(w, 'status', '--porcelain', '--untracked-files=all', '--', *PATHS)
+def dirty(w, env=None):
+    out = git(w, 'status', '--porcelain', '--untracked-files=all', '--', *paths(env))
     return [l for l in out.splitlines() if counted(l[3:].split(' -> ')[-1])]
 
 
-def state(w, extra=()):
-    h = hashlib.sha256(engine_key(w)['engine'].encode())
-    h.update(subprocess.run(['git', '-C', w, 'diff', 'HEAD', '--binary', '--', *PATHS], capture_output=True, check=True).stdout)
-    untracked = git(w, 'ls-files', '--others', '--exclude-standard', '--', *PATHS).split('\n')
+def state(w, extra=(), env=None):
+    h = hashlib.sha256(engine_key(w, env=env)['engine'].encode())
+    h.update(subprocess.run(['git', '-C', w, 'diff', 'HEAD', '--binary', '--', *paths(env)], capture_output=True, check=True).stdout)
+    untracked = git(w, 'ls-files', '--others', '--exclude-standard', '--', *paths(env)).split('\n')
     for f in sorted(filter(None, untracked)) + list(extra):
         h.update(f.encode() + b'\0')
         h.update(open(f if f in extra else f'{w}/{f}', 'rb').read())
