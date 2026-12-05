@@ -622,10 +622,12 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
         return names[raw];
     };
     let filled = 0;
+    // a run is a dozen places on the average: written in a loop, where a call of `Array.prototype.fill` a run cost more
     const fill = (runs: unknown[], values: unknown[]) => {
         for (let index = 0; index < runs.length; index += 2) {
+            const value = values[index / 2];
             const end = filled + (runs[index + 1] as number);
-            out.fill(values[index / 2], filled, end);
+            for (let place = filled; place < end; place++) out[place] = value;
             filled = end;
         }
     };
@@ -637,8 +639,17 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
     fill(prelude as unknown[], decodedOf(prelude as unknown[]));
     const base = decodedOf(period as unknown[]);
     if (step !== 0 && base.some(value => typeof value !== "number")) throw new Error(`the core's stock: ${at} is stepped over a value that is no number`);
-    for (let copy = 0; copy < repeat; copy++) {
-        fill(period as unknown[], step === 0 ? base : base.map(value => (value as number) + copy * step));
+    if (step === 0 && repeat > 0) {
+        // every copy the same values: the first filled from its runs, each later one the copy before it, place by place
+        const first = filled;
+        fill(period as unknown[], base);
+        const end = first + repeat * period_length;
+        for (let place = filled; place < end; place++) out[place] = out[place - period_length];
+        filled = end;
+    } else {
+        for (let copy = 0; copy < repeat; copy++) {
+            fill(period as unknown[], base.map(value => (value as number) + copy * step));
+        }
     }
     fill(tail as unknown[], decodedOf(tail as unknown[]));
     return out;
