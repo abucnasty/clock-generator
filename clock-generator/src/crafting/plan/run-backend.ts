@@ -1773,10 +1773,11 @@ function ladderShadowRun<S, F>(to: RunBackend, counted: ShadowCounts, hook: Ladd
     return made;
 }
 
-/** What a run line tells of the run's options besides its purpose: the stock asked (and its detail), and a reader */
+/** What a run line tells of the run's options besides its purpose: the stock asked (and its detail), the fuel levels, and a reader */
 function shapeOf(options: RunOptions): Record<string, unknown> {
     return {
         ...(options.machine_stock === true && { stock: options.stock_detail ?? "full" }),
+        ...(options.fuel_levels === true && { fuel: true }),
         ...(options.on_context !== undefined && { reader: true }),
         ...(options.cold_start !== true && { planning: true }),
     };

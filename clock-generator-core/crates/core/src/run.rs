@@ -52,6 +52,9 @@ pub struct RunOptions {
     pub machine_stock: Option<bool>,
     /// Which series the stock recorder keeps (`StockDetail`): "hands" makes no lane ask
     pub stock_detail: Option<String>,
+    /// The fuel each burner machine held over the span (`FuelLevelRecorder`, fuel.rs): recorded where the member
+    /// `fuel_levels` is asked too; it only reads, so the run is the same without it
+    pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
     pub detect_repeat: Option<bool>,
     /// A clock of a p/q-tick window cycle runs through the steps of the run too (`runThroughTicks`)
@@ -360,6 +363,8 @@ pub struct RunOutcome {
     pub transitions: Option<Res<crate::states::Sealed>>,
     /// `machine_stock`, where `Members::stock` asked for it and the run records one; an `Err` names what is not ported
     pub stock: Option<Res<crate::stock::Stock>>,
+    /// `fuel_levels`, where `Members::fuel_levels` and the option asked for it (fuel.rs)
+    pub fuel_levels: Option<Vec<crate::fuel::Series>>,
     /// The warm-up's shadow, where `Members::shadow` asked for it (its row by `Shadow::row`)
     pub shadow: Option<crate::shadow::Shadow>,
     /// The plan's transfers and lcm values, where `Members::transfer_plan` asked for them
@@ -394,6 +399,8 @@ pub struct Members {
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
     pub stock_periods: bool,
+    /// `fuel_levels`: each burner machine's fuel over the span (fuel.rs), in a run with the option `fuel_levels`
+    pub fuel_levels: bool,
     /// The shadow of the warm-up and its ledger row (shadow.rs)
     pub shadow: bool,
     /// `recipe_lcm`, `computed_lcm` and `serializable_transfer_plan` of the run's plan
@@ -1380,6 +1387,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let mut held_before = held(&world);
     // the recording itself, where asked: it makes the same lane asks in place of the loop's own
     let mut recording = (stock && input.members.stock).then(|| crate::stock::Stock::of(&world, o.stock_detail.as_deref()));
+    // the fuel levels (`FuelLevelRecorder`), made before the stock recorder (unclocked-run.ts `simulate`); it only reads
+    let mut fuel_levels = (o.fuel_levels == Some(true) && input.members.fuel_levels).then(|| crate::fuel::FuelLevels::of(&world));
     let (mut output_dropped_at_first_tick, mut state_repeat) = (None, None);
     tell("simulate_start", &world);
     let span_start = world.tick;
@@ -1412,6 +1421,10 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     while (world.tick as f64) < span_end {
         crate::step(&mut world);
         let ticks = world.tick - span_start;
+        // the after-tick recorders in their order: the fuel levels, the stock, the judged recorder (simulate-step.ts 48-53)
+        if let Some(f) = fuel_levels.as_mut() {
+            f.record(&world);
+        }
         if stock {
             if let Some(Ok(r)) = recording.as_mut() {
                 r.record(&mut world);
@@ -1611,7 +1624,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         member.insert("output_belt".into(), belt.hands.value());
     }
     let drops = world.drops_record.take().map(|r| r.value(&world));
-    Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), shadow,
+    Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+        fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), shadow,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
             late_output_hands_check: fill_late.then_some(false),

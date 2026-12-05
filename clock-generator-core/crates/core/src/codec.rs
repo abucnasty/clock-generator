@@ -602,6 +602,34 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
+/// The fuel levels as TypeScript's `FuelLevelSeries[]` (fuel-view.ts 162-188), each object's members in their order,
+/// numbers in the codec's form, `first_empty_tick` and `limit_lasts_ticks` null where they hold none
+pub fn fuel_levels_as_value(series: &[crate::fuel::Series]) -> Value {
+    let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
+    let null_or = |x: Option<f64>| x.map_or(Value::Null, codec_number);
+    series
+        .iter()
+        .map(|s| {
+            json!({
+                "machine_id": s.machine_id,
+                "machine_number": codec_number(s.machine_number),
+                "ticks_per_sample": codec_number(s.ticks_per_sample),
+                "min": numbers(&s.min),
+                "max": numbers(&s.max),
+                "start_level": codec_number(s.start_level),
+                "end_level": codec_number(s.end_level),
+                "min_level": codec_number(s.min_level),
+                "max_level": codec_number(s.max_level),
+                "inserted": codec_number(s.inserted),
+                "burned": codec_number(s.burned),
+                "empty_ticks": codec_number(s.empty_ticks),
+                "first_empty_tick": null_or(s.first_empty_tick),
+                "limit_lasts_ticks": null_or(s.limit_lasts_ticks),
+            })
+        })
+        .collect()
+}
+
 /// The warm-up's shadow: `{window_cycle_ticks, asked, warm_up: [totals at the start, after each whole window cycle],
 /// judged: the judged cycle's outputs or null, row: {outcome, cycle, stays, ran, asked}}`, numbers in the codec's form
 pub fn shadow_as_value(s: &crate::shadow::Shadow) -> Value {
@@ -656,7 +684,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
 }
 
 /// The members a request asks for: `{"transfers", "final_history", "transitions", "stock", "stock_runs",
-/// "stock_periods", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
+/// "stock_periods", "fuel_levels", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
 /// by name, as are `stock_runs` and `stock_periods` together
 pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     let mut m = Members::default();
@@ -671,6 +699,7 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
             "stock" => m.stock = on,
             "stock_runs" => m.stock_runs = on,
             "stock_periods" => m.stock_periods = on,
+            "fuel_levels" => m.fuel_levels = on,
             "shadow" => m.shadow = on,
             "transfer_plan" => m.transfer_plan = on,
             "copies" => m.copies = on,

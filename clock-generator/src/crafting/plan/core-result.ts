@@ -131,7 +131,6 @@ export function fallbackReasonOf(options: RunOptions, config?: Config): string |
     // the reader's own stops (#906, the ladder of the copies on shared lanes): a function the run calls at its ends; the core has none
     if (options.go_on_at !== undefined) return "go_on_at (the reader's stops: a function of the run)";
     if (options.on_context !== undefined) return "reader (on_context: a live context)";
-    if (options.fuel_levels === true) return "fuel_levels (not recorded by the core)";
     if (options.timeline_recording !== undefined) return "timeline_recording (not recorded by the core)";
     // `pickup_start` and `fill_late_output_hands` are passed as given: both are asked by planning runs only, which the first
     // rule decides
@@ -418,7 +417,8 @@ export function membersAsked(options: RunOptions, unread = false): Record<string
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
         ...(planning && { output_cycle_plan: true, plan_marks: true }),
-        ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }) };
+        ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.fuel_levels === true && { fuel_levels: true }) };
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
@@ -441,6 +441,7 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
         if (answer?.[member] === undefined) return `${member} not given`;
     }
     if (options.machine_stock === true && answer.stock === undefined) return "stock not given";
+    if (options.fuel_levels === true && !Array.isArray(answer.fuel_levels)) return "fuel_levels not given";
     return undefined;
 }
 
@@ -955,7 +956,8 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         state_repeat: fields.state_repeat,
         final_history: unread ? unreadTrapOf("final_history") : finalHistoryOf(world, answer.final_history),
         state_transition_history: unread ? unreadTrapOf("state_transition_history") : transitionsOf(world, answer.transitions),
-        fuel_levels: undefined,
+        // the core's `FuelLevelSeries[]` (clock-generator-core/crates/core/src/fuel.rs), its codec markers read
+        fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
         machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         timeline_recording: undefined,
