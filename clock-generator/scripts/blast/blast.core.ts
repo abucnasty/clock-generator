@@ -10,7 +10,7 @@
 //                                 core: the core makes the runs it can answer, TypeScript the rest (run-backend.ts)
 //   CORE_ADAPTER_PROVEN=1         the proven set (core-result.ts `PROVEN_CORE_PARTS`): EXACT, PLANNING, EXPORT, SHARING,
 //                                 OUTPUT_BELT, SUPPLY_TILES, COPIES_BELT, COPIES_SHAPES, ONE_COPY_SHAPES, BELT_LOSS, SILO,
-//                                 COLD_AUTO, ALONE, LADDER and SPAN on; each of
+//                                 COLD_AUTO, MIRRORED_ERRORS, ALONE, LADDER, SPAN and TAKES on; each of
 //                                 those flags below, set to 0, turns its part off again (to find a part with a difference)
 //   CORE_ADAPTER_ADDON=<file>     the Rust core built as a Node add-on (default: clock-generator-core/target/engine-node.node,
 //                                 which `npm run build:core-addon` builds from the workspace)
@@ -53,15 +53,22 @@
 //                                 ONE_COPY_SHAPES lets through)
 //   CORE_ADAPTER_COPIES_SHAPES=1  stretch groups, side belts, splitters and side loads on a run of the copies
 //   CORE_ADAPTER_STATED_SHAPES=1  those shapes stated by a run of one copy that does not install the belt (installed: always TypeScript)
-//   CORE_ADAPTER_ONE_COPY_SHAPES=1  side belts, stretch groups, side loads and a splitter of priorities right/left on a run of one
-//                                 copy, installed or stated (core-result.ts `unprovenFallbackOf`; no sample states right/left);
-//                                 other splitters to TypeScript by name
+//   CORE_ADAPTER_ONE_COPY_SHAPES=1  side belts, stretch groups, side loads and a splitter of priorities right/right or right/left on
+//                                 a run of one copy, installed or stated (core-result.ts `unprovenFallbackOf`; no sample states
+//                                 right/left); other splitters to TypeScript by name
 //   CORE_ADAPTER_SILO=1           a rocket silo taken as a chest (core-result.ts `configFallbackOf`)
 //   CORE_ADAPTER_COLD_AUTO=1      an inserter with no mode (or AUTO) in a run that is no planning run: the core routes it (fuel-only
 //                                 and unplanned clocks) and refuses any other by name
-//   CORE_ADAPTER_SPAN=1           the hook for the lane verdict's span run of the copies (run-backend.ts `copiesSpanRun`: the copies
+//   CORE_ADAPTER_MIRRORED_ERRORS=1  where the core refuses a planning run's swings for the insertion limits, TypeScript's error
+//                                 thrown from the refusal (core-result.ts `mirroredErrorOf`; counts.json `mirrored`)
+//   CORE_ADAPTER_MIRRORED_CHECK=1 core mode: TypeScript's run made beside each such error and the two errors compared (counts.json
+//                                 `mirror_checked`, `mirror_differ`; the run's line `check`)
+//   CORE_ADAPTER_SPAN=1          the hook for the lane verdict's span run of the copies (run-backend.ts `copiesSpanRun`: the copies
 //                                 member's made, run_last_tick and belt hands; counts.json `span_hook`); unset, those runs pass the seam as readers
-//   CORE_ADAPTER_PLANNING=1       planning runs (no cold start, `unclockedRun`'s) asked of the core with the members output_cycle_plan
+//   CORE_ADAPTER_TAKES=1          the hook for the lane verdict's run of the copies read whole (run-backend.ts `copiesTakesRun`: the
+//                                 copies member's takes, made, last tick, output belt, stops and taker hands; counts.json `takes_hook`);
+//                                 unset, those runs pass the seam as readers
+//   CORE_ADAPTER_PLANNING=1     planning runs (no cold start, `unclockedRun`'s) asked of the core with the members output_cycle_plan
 //                                 and plan_marks, and their plan rebuilt (core-result.ts `planningRunOf`); unset, every planning
 //                                 run to TypeScript
 //   CORE_ADAPTER_PLANNING_SKIP=<job,...>  these jobs' planning runs go to TypeScript by name (a job with a planning difference)
@@ -153,9 +160,12 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
         copies_belt: flagOf('CORE_ADAPTER_COPIES_BELT', merged.copies_belt), belt_loss: flagOf('CORE_ADAPTER_BELT_LOSS', merged.belt_loss),
         copies_shapes: flagOf('CORE_ADAPTER_COPIES_SHAPES', merged.copies_shapes), stated_shapes: flagOf('CORE_ADAPTER_STATED_SHAPES'),
         one_copy_shapes: flagOf('CORE_ADAPTER_ONE_COPY_SHAPES', merged.one_copy_shapes), silo: flagOf('CORE_ADAPTER_SILO', merged.silo),
-        cold_auto: flagOf('CORE_ADAPTER_COLD_AUTO', merged.cold_auto) });
+        cold_auto: flagOf('CORE_ADAPTER_COLD_AUTO', merged.cold_auto), mirrored_errors: flagOf('CORE_ADAPTER_MIRRORED_ERRORS', merged.mirrored_errors) });
+    const mirror_check = flagOf('CORE_ADAPTER_MIRRORED_CHECK');
+    if (mirror_check && mode !== 'core') throw new Error('CORE_ADAPTER_MIRRORED_CHECK=1: core mode only');
     const ladder = flagOf('CORE_ADAPTER_LADDER', parts.hooks.ladder);
     const span = flagOf('CORE_ADAPTER_SPAN', parts.hooks.span);
+    const takes = flagOf('CORE_ADAPTER_TAKES', parts.hooks.takes);
     const skipped = new Set((env.CORE_ADAPTER_SKIP ?? '').split(',').map(key => key.trim()).filter(key => key.length > 0));
     const planning = flagOf('CORE_ADAPTER_PLANNING', parts.planning);
     const planning_skipped = new Set((env.CORE_ADAPTER_PLANNING_SKIP ?? '').split(',').map(key => key.trim()).filter(key => key.length > 0));
@@ -177,7 +187,7 @@ export function coreFromEnv(env: Record<string, string | undefined>) {
             const backend: RunBackend = { mode, core: core.call, log: event => { events.push(event); },
                 ...(unread_flag === '1' && { unread: true }), ...(stock_check === '1' && { checkStockForms: true }),
                 ...(ahead_flag === '1' && { refuseAhead: true }), ...(alone && { alone: true }), ...(ladder && { ladder: true }), ...(span && { span: true }),
-                ...(negative === 'final-history' && { alterAnswer: laterFirstTransfer }) };
+                ...(takes && { takes: true }), ...(mirror_check && { checkMirrored: true }), ...(negative === 'final-history' && { alterAnswer: laterFirstTransfer }) };
             if (planning && planning_skipped.has(job)) setPlanningRuns(false, 'planning run of a job left to TypeScript (CORE_ADAPTER_PLANNING_SKIP)');
             else setPlanningRuns(planning);
             installRunBackend(backend);

@@ -1159,7 +1159,16 @@ pub fn plan_of(
         let multiplier = lcm_of(&transfers, &[], s.exact)?;
         if multiplier > 1.0 {
             for t in &transfers {
-                swing_distribution.push((t.entity.clone(), check_swing_distribution(b, t, multiplier)?));
+                // a refusal of the insertion limits names the output swings a cycle the plan was made at, which
+                // TypeScript's error carries (`distributionsAt`), so that the caller can throw the same error
+                let checked = check_swing_distribution(b, t, multiplier).map_err(|e| {
+                    if e.contains(FRACTIONAL_REFUSAL) {
+                        format!("{e} Planned at {}/{} output swings a cycle.", swings.numerator(), swings.denominator())
+                    } else {
+                        e
+                    }
+                })?;
+                swing_distribution.push((t.entity.clone(), checked));
             }
             cycle_multiplier = Some(multiplier);
         }
@@ -1509,6 +1518,9 @@ fn assert_result_targets_supported(b: &PlanBuild) -> Res<()> {
     Ok(())
 }
 
+/// The start of the refusal where a sub-cycle would take more swings than the insertion limits allow
+const FRACTIONAL_REFUSAL: &str = "Cannot satisfy fractional swing constraint";
+
 /// `SWINGS_PER_SUBCYCLE_BUDGET` (swing-distribution.ts 40)
 const SWINGS_PER_SUBCYCLE_BUDGET: f64 = 100.0;
 
@@ -1601,7 +1613,7 @@ fn alternating_distribution_fits(total: f64, cycle_multiplier: f64, most_allowed
     let most = if total % cycle_multiplier == 0.0 { base } else { base + 1.0 };
     if most > most_allowed {
         return Err(format!(
-            "Cannot satisfy fractional swing constraint: a sub-cycle requires {most} swings, but maximum allowed is {most_allowed} due to insertion limits. Total swings: {total}, cycle multiplier: {cycle_multiplier}."
+            "{FRACTIONAL_REFUSAL}: a sub-cycle requires {most} swings, but maximum allowed is {most_allowed} due to insertion limits. Total swings: {total}, cycle multiplier: {cycle_multiplier}."
         ));
     }
     Ok(())

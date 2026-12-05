@@ -17,7 +17,9 @@ import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/s
 import Fraction from "../../data-types/fraction";
 import { TargetProductionRate } from "../target-production-rate";
 import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
-import type { SwingDistributionMap } from "../sequence/cycle/swing-distribution";
+import { FractionalSwingsRefusedError, type SwingDistributionMap } from "../sequence/cycle/swing-distribution";
+import { fraction } from "../../data-types/fraction";
+import { reasonOf } from "../maker-log";
 import { markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { EntityState, type InserterState } from "../../state";
@@ -177,9 +179,9 @@ export interface MergedParts {
     stated_shapes?: boolean;
     /**
      * CORE_ADAPTER_ONE_COPY_SHAPES: on a run of one copy, installed or stated, side belts (one or several), stretch groups,
-     * side loads and a splitter of input priority right and output priority left. No sample config states that splitter
-     * pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes to
-     * TypeScript by name.
+     * side loads and a splitter of input priority right and output priority right or left. No sample config states the
+     * right/left pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes
+     * to TypeScript by name.
      */
     one_copy_shapes?: boolean;
     /** CORE_ADAPTER_SILO: a rocket silo taken as a chest (its type and its `recipe_quality`); what the core does not run it refuses by name */
@@ -190,6 +192,11 @@ export interface MergedParts {
      * an unplanned clock) and refuses any other by name
      */
     cold_auto?: boolean;
+    /**
+     * CORE_ADAPTER_MIRRORED_ERRORS: where the core refuses a planning run's swings for the insertion limits, the error
+     * TypeScript's run throws there (`mirroredErrorOf`) is thrown without running TypeScript
+     */
+    mirrored_errors?: boolean;
 }
 
 let merged_parts: MergedParts = { exports: false, sharing: false, output_belt: false };
@@ -213,9 +220,9 @@ export const PROVEN_CORE_PARTS = {
     planning: true,
     /** `setMergedParts` */
     merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true,
-        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true } satisfies MergedParts,
+        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true, mirrored_errors: true } satisfies MergedParts,
     /** The hooks above the run seam (run-backend.ts `RunBackend`) */
-    hooks: { alone: true, ladder: true, span: true },
+    hooks: { alone: true, ladder: true, span: true, takes: true },
 } as const;
 
 const isNumber = (value: unknown): boolean => typeof value === "number";
@@ -291,6 +298,43 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
     return undefined;
 }
 
+/** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */
+const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
+
+/**
+ * The error TypeScript's planning run throws where the core refuses its swings for the insertion limits
+ * (CORE_ADAPTER_MIRRORED_ERRORS): the cycle plan's `FractionalSwingsRefusedError` (swing-distribution.ts
+ * `createAlternatingDistribution`, rethrown by output-cycle.ts `distributionsAt` with the output swings a cycle), its message
+ * and reason made as `createAlternatingDistribution` makes them for the first sub-cycle over the limit. Undefined for any other
+ * refusal, with the part off, or where the refusal's numbers do not give that error.
+ */
+export function mirroredErrorOf(refused: unknown): FractionalSwingsRefusedError | undefined {
+    if (merged_parts.mirrored_errors !== true || typeof refused !== "string") return undefined;
+    const match = FRACTIONAL_REFUSAL.exec(refused);
+    if (match === null) return undefined;
+    const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
+    if (cycle_multiplier < 1 || denominator < 1 || numerator < 1) return undefined;
+    const tail = `but maximum allowed is ${swings_max} due to insertion limits. Total swings: ${total_swings}, cycle multiplier: ${cycle_multiplier}.`;
+    const base_swings = Math.floor(total_swings / cycle_multiplier);
+    const remainder = total_swings % cycle_multiplier;
+    const refusal = (message: string, sub_cycle: number | null, swings_required: number) => new FractionalSwingsRefusedError(message,
+        fraction(numerator, denominator), reasonOf("fractional_swings_over_limit", { sub_cycle, swings_required, swings_max, total_swings, cycle_multiplier }));
+    if (remainder === 0) {
+        if (base_swings !== most || base_swings <= swings_max) return undefined;
+        return refusal(`Cannot satisfy fractional swing constraint: each sub-cycle requires ${base_swings} swings, ${tail}`, null, base_swings);
+    }
+    if (base_swings + 1 !== most) return undefined;
+    let accumulator = 0;
+    for (let i = 0; i < cycle_multiplier; i++) {
+        accumulator += remainder;
+        const extra = accumulator >= cycle_multiplier ? 1 : 0;
+        if (extra) accumulator -= cycle_multiplier;
+        const swings = base_swings + extra;
+        if (swings > swings_max) return refusal(`Cannot satisfy fractional swing constraint: sub-cycle ${i} requires ${swings} swings, ${tail}`, i, swings);
+    }
+    return undefined;
+}
+
 /** The first part of an output belt that is more than a plain belt (side belts, a splitter, stretch groups, a side load), by name */
 function beltShapeOf(belt: Record<string, unknown>): string | undefined {
     for (const key of ["side_belt", "side_belts", "splitter", "stretch_groups"]) {
@@ -308,9 +352,9 @@ function beltShapeOf(belt: Record<string, unknown>): string | undefined {
 
 /**
  * On a run of one copy (CORE_ADAPTER_ONE_COPY_SHAPES): the splitter the core is not asked about, by name. A splitter (the belt's
- * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked only with input priority right and output
- * priority left (the belt's `splitter`, config/output-belt.ts; no sample config states it, so a blast does not reach it);
- * undefined where the belt has no splitter or that pair
+ * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked with input priority right and output priority
+ * right (the sample configs' splitters, installed or only stated) or left (the belt's `splitter`, config/output-belt.ts; no
+ * sample config states that pair, so a blast does not reach it); undefined where the belt has no splitter or one of those pairs
  */
 function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | undefined {
     const stated = belt.splitter as { input_priority?: unknown; output_priority?: unknown } | null | undefined;
@@ -318,7 +362,7 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
     const at_points = stretches.some(stretch => (stretch.points ?? []).some(point => point.splitter_input != null || point.splitter_output != null));
     if (stated == null && !at_points) return undefined;
     const input = stated?.input_priority, output = stated?.output_priority;
-    if (input === "right" && output === "left") return undefined;
+    if (input === "right" && (output === "left" || output === "right")) return undefined;
     return `splitter of priorities ${String(input ?? "none")}/${String(output ?? "none")}`;
 }
 
@@ -326,7 +370,7 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
  * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
  * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
  * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES). On a run of one copy, CORE_ADAPTER_ONE_COPY_SHAPES asks the core for
- * every shape but a splitter of other priorities than right and left (`oneCopySplitterFallbackOf`), installed or stated; with it
+ * every shape but a splitter of other priorities than right and right or left (`oneCopySplitterFallbackOf`), installed or stated; with it
  * off, a run of one copy that installs the belt (`output_belt` option) goes to TypeScript, and one that only states the belt is
  * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
  */
