@@ -767,13 +767,8 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         if feeds_a_late_output_hand_on_its_latch(f, t, m)? {
             return Err(format!("{}: a chest-fed input on its latch alone for a late output hand (no run shows it)", a.key));
         }
-        match f.input_mode(a, m) {
-            Mode::Normal => {
-                let ranges = f.ranges_to_machine(a, mi, m)?;
-                children.push(tree.push(f.clock(&ranges)?));
-            }
-            _ => return Err(format!("{}: a chest-fed input in the low insertion limit mode", a.key)),
-        }
+        // `transferCountToMachine` in either input mode, as for a machine or a belt source
+        children.push(to_machine_window(f, a, mi, m, tree)?);
     }
     // fromChestToMachine: one latch an item of the chest's filters (`getItemFilters`, as `Labels.containers` lists them)
     // the machine takes and the inserter carries; from any storage (`getCurrentQuantity(item)` and `isEmpty()` read as
