@@ -53,9 +53,9 @@
 //                                 ONE_COPY_SHAPES lets through)
 //   CORE_ADAPTER_COPIES_SHAPES=1  stretch groups, side belts, splitters and side loads on a run of the copies
 //   CORE_ADAPTER_STATED_SHAPES=1  those shapes stated by a run of one copy that does not install the belt (installed: always TypeScript)
-//   CORE_ADAPTER_ONE_COPY_SHAPES=1  side belts, stretch groups, side loads and a splitter of priorities right/left on a run of one
-//                                 copy, installed or stated (core-result.ts `unprovenFallbackOf`; no sample states right/left);
-//                                 other splitters to TypeScript by name
+//   CORE_ADAPTER_ONE_COPY_SHAPES=1  side belts, stretch groups, side loads and a splitter of priorities right/right or right/left on
+//                                 a run of one copy, installed or stated (core-result.ts `unprovenFallbackOf`; no sample states
+//                                 right/left); other splitters to TypeScript by name
 //   CORE_ADAPTER_SILO=1           a rocket silo taken as a chest (core-result.ts `configFallbackOf`)
 //   CORE_ADAPTER_COLD_AUTO=1      an inserter with no mode (or AUTO) in a run that is no planning run: the core routes it (fuel-only
 //                                 and unplanned clocks) and refuses any other by name

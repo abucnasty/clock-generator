@@ -177,9 +177,9 @@ export interface MergedParts {
     stated_shapes?: boolean;
     /**
      * CORE_ADAPTER_ONE_COPY_SHAPES: on a run of one copy, installed or stated, side belts (one or several), stretch groups,
-     * side loads and a splitter of input priority right and output priority left. No sample config states that splitter
-     * pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes to
-     * TypeScript by name.
+     * side loads and a splitter of input priority right and output priority right or left. No sample config states the
+     * right/left pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes
+     * to TypeScript by name.
      */
     one_copy_shapes?: boolean;
     /** CORE_ADAPTER_SILO: a rocket silo taken as a chest (its type and its `recipe_quality`); what the core does not run it refuses by name */
@@ -308,9 +308,9 @@ function beltShapeOf(belt: Record<string, unknown>): string | undefined {
 
 /**
  * On a run of one copy (CORE_ADAPTER_ONE_COPY_SHAPES): the splitter the core is not asked about, by name. A splitter (the belt's
- * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked only with input priority right and output
- * priority left (the belt's `splitter`, config/output-belt.ts; no sample config states it, so a blast does not reach it);
- * undefined where the belt has no splitter or that pair
+ * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked with input priority right and output priority
+ * right (the sample configs' splitters, installed or only stated) or left (the belt's `splitter`, config/output-belt.ts; no
+ * sample config states that pair, so a blast does not reach it); undefined where the belt has no splitter or one of those pairs
  */
 function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | undefined {
     const stated = belt.splitter as { input_priority?: unknown; output_priority?: unknown } | null | undefined;
@@ -318,7 +318,7 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
     const at_points = stretches.some(stretch => (stretch.points ?? []).some(point => point.splitter_input != null || point.splitter_output != null));
     if (stated == null && !at_points) return undefined;
     const input = stated?.input_priority, output = stated?.output_priority;
-    if (input === "right" && output === "left") return undefined;
+    if (input === "right" && (output === "left" || output === "right")) return undefined;
     return `splitter of priorities ${String(input ?? "none")}/${String(output ?? "none")}`;
 }
 
@@ -326,7 +326,7 @@ function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | unde
  * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
  * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
  * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES). On a run of one copy, CORE_ADAPTER_ONE_COPY_SHAPES asks the core for
- * every shape but a splitter of other priorities than right and left (`oneCopySplitterFallbackOf`), installed or stated; with it
+ * every shape but a splitter of other priorities than right and right or left (`oneCopySplitterFallbackOf`), installed or stated; with it
  * off, a run of one copy that installs the belt (`output_belt` option) goes to TypeScript, and one that only states the belt is
  * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
  */
