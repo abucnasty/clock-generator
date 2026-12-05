@@ -17,6 +17,8 @@
 // jobs to leave out; none by default), BLAST_FUNCTIONS (1: record the functions each job runs; off by default; see below), BLAST_ONE (1:
 // the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.sh
 // starts a process for every job, so that no job meets what an earlier one left in the engine's memory, a memo for one),
+// BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
+// BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
 // keys it, so the run has an entry of its own and never mixes with the normal ones),
 // BLAST_LOG (1: also write the maker log of each job to <BLAST_OUT>/maker-log/<job>.jsonl, see MAKER-LOG.md; it changes no job file, so it is not keyed),
@@ -59,6 +61,7 @@ const OUT = process.env.BLAST_OUT;
 const CLAIMS = process.env.BLAST_CLAIMS || (OUT && path.join(OUT, '.claims'));
 const MODE = process.env.BLAST_MODE ?? 'generate';
 const ONE = process.env.BLAST_ONE === '1';
+const LEDGER = process.env.BLAST_LEDGER;
 const EXPLORE = process.env.CLOCK_EXPLORE === '1';
 const ONLY = process.env.BLAST_ONLY ? process.env.BLAST_ONLY.split(',') : undefined;
 const SKIP = (process.env.BLAST_SKIP ?? '').split(',').filter(Boolean);
@@ -67,10 +70,16 @@ const { ConfigPaths } = configPaths;
 // the slowest first, so that the parallel processes finish together: by the seconds each job took on a CI runner
 // (ci/record-durations.json, which `--shard` deals the jobs out by too); a job it does not list goes after those it does, in the
 // order of the job list. The file is read from the package this script is installed in; a worktree without it keeps the order of the list
-// (the utility science 480 build is skipped by default and takes ~1,000 s when it runs)
+// (the utility science 480 build is skipped by default and takes ~1,000 s when it runs). BLAST_ORDER (blast.sh sets it) names a file of
+// the seconds each job took in the last complete blast on this machine in the same mode (TypeScript, core or shadow), which then
+// come first: a job it does not list keeps its CI seconds. Only the order the processes take the jobs in changes, not the job list
 function measuredSeconds(): Record<string, number> {
-    try { return JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../..', 'ci', 'record-durations.json'), 'utf8')); }
-    catch { return {}; }
+    const read = (file: string) => {
+        try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+        catch { return {}; }
+    };
+    const ci = read(path.resolve(__dirname, '../../../..', 'ci', 'record-durations.json'));
+    return process.env.BLAST_ORDER ? { ...ci, ...read(process.env.BLAST_ORDER) } : ci;
 }
 
 export interface Job { group: string; name: string; config: () => Promise<any> }
@@ -321,7 +330,12 @@ test.skipIf(!OUT)('blast', async () => {
     }
     for (const job of jobs) {
         const key = keyOf(job);
-        try { fs.mkdirSync(path.join(CLAIMS!, key)); } catch { continue; }
+        // the claim: mkdir(2) makes the folder for one process only. Only "exists" is another's claim; any other error stops this process
+        // (its slot counts a failure), where taking it as claimed would leave the job and could mark the run drained
+        try { fs.mkdirSync(path.join(CLAIMS!, key)); } catch (error: any) { if (error?.code === 'EEXIST') continue; throw error; }
+        // a line a claim, appended (one write each, so the lines of processes side by side never mix): blast.sh checks at the end that
+        // no job was claimed twice in the run
+        if (LEDGER) fs.appendFileSync(LEDGER, `${key} ${process.pid}\n`);
         await recorder?.take();
         const started = Date.now();
         let body: any;

@@ -118,6 +118,13 @@
 # 4.55 and 4.20 GiB side by side. Before, one lock of the cache made every second blast on the host wait, because memory ran out
 # with two at once on 2026-10-23).
 # Temporary files (the key's work folder, the folder of `select`) are made under the cache, never in /tmp or TMPDIR.
+# The N processes start together and take the jobs slowest first, each by claiming it (<out>/.claims/<job>, a folder only one
+# process can make) and writing a line to <out>/.logs/claims.log. After the run, `cache.py claims` stops the command unless every
+# listed job has one claim and one job file and no job was claimed twice. The order: the seconds each job took in the last
+# complete run here in the same mode (<cache>/durations/<typescript|core|shadow>.json by CORE_ADAPTER, written after every
+# complete run but a subset (BLAST_ONLY, --shard), one under BLAST_SETUP or BLAST_OVERRIDES, and one slowed by --log,
+# --repeat-check, --explore or BLAST_FUNCTIONS=1); without that file, ci/record-durations.json.
+# Delete the file to go back to the CI order. The order never changes a job file or the job list.
 # Needs the worktree's own node_modules (scripts/worktree/setup.sh). N defaults to 4: each process is one vitest run
 # and one fork worker on one core, and the 53 jobs of the default groups peak at about 2.8 GiB with 4 (0.24.0), inside the
 # 4.5 GiB at which a 5 GiB guard cap throttles; keep the machine's total in mind when other sessions run.
@@ -224,6 +231,8 @@ generate() {
   python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['env'], sort_keys=True))" "$KEYDIR/engine.json" > "$out/.env.json"
   # a claim without its job file was left by a process that stopped: free it
   for c in "$out"/.claims/*; do [ -d "$c" ] && [ ! -f "$out/$(basename "$c").json" ] && rmdir "$c"; done
+  # and a job file it was writing when it stopped (`cache.py claims` refuses one left after a run)
+  rm -f "$out"/.*.json.*.tmp
   if [ "$build" = 1 ]; then say "npm run build ($E)"; (cd "$E" && npm run --silent build) || { rm -rf "$out/.lock"; die "npm run build failed"; }; fi
   [ -f "$out/.seed.json" ] || seed "$out" || { rm -rf "$out/.lock"; exit 1; }
   # the job list as the built engine makes it, for the processes below and for the check that dist/ is not stale. It is the
@@ -247,22 +256,30 @@ generate() {
     mkdir -p "$(dirname "$lock")"; exec 9>"$lock"
     if ! flock -n 9; then say "waiting for another blast's generation to end"; flock 9; fi
   else say "no job to generate"; fi
+  # the order the processes take the jobs in: the seconds each took in the last complete blast here in the same mode, where
+  # there is one (written below); else ci/record-durations.json. It changes when a job starts, not what it makes
+  local mode=${CORE_ADAPTER:-typescript} order="" ordered=""
+  case "$mode" in typescript|core|shadow) order="$CACHE/durations/$mode.json" ;; esac
+  if [ -n "$order" ] && [ -f "$order" ]; then ordered=$order; say "order: the seconds of the last blast in $mode mode ($order)"
+  else say "order: ci/record-durations.json"; fi
   say "generating $missing jobs into $out with $n processes (logs in $out/.logs/)"
   PIDS=()
   set -m
   trap 'echo "blast.sh: stopping"; for p in ${PIDS[@]+"${PIDS[@]}"}; do kill -TERM -- -$p 2>/dev/null; done; wait; rm -rf "$out/.lock"; exit 130' INT TERM
-  rm -f "$out/.drained"
+  rm -f "$out/.drained" "$out/.logs/claims.log"
+  # the slots start together: a claim is a folder that only one process can make (mkdir), so no two processes take one job;
+  # `cache.py claims` checks it after the run
   for i in $(seq 1 "$n"); do
     # each of the n slots runs one process per job (BLAST_ONE), until none is left; three failures in a row end the slot
     (fails=0
      while [ ! -e "$out/.drained" ] && [ "$fails" -lt 3 ]; do
        if (cd "$E" && env -u CLOCK_PROOF_PHASES NO_COLOR=1 SCRATCH_INCLUDE=$TEST SCRATCH_SETUP="${BLAST_SETUP:-}" BLAST_MODE=generate BLAST_ONE=1 \
-             BLAST_OUT="$out" BLAST_CLAIMS="$out/.claims" ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts) >> "$out/.logs/proc$i.log" 2>&1
+             BLAST_OUT="$out" BLAST_CLAIMS="$out/.claims" BLAST_LEDGER="$out/.logs/claims.log" BLAST_ORDER="$ordered" \
+             ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts) >> "$out/.logs/proc$i.log" 2>&1
        then fails=0; else fails=$((fails + 1)); fi
      done
      [ "$fails" -lt 3 ]) &
     PIDS+=($!)
-    sleep 2
   done
   local failed=0
   for p in ${PIDS[@]+"${PIDS[@]}"}; do wait "$p" || failed=$((failed + 1)); done
@@ -273,7 +290,16 @@ generate() {
     node "$HERE/functions.js" collect --dist "$E/dist" --raw "$out/.functions" --out "$out/functions" --carry "$out/.seed.json" \
       || echo "blast.sh: could not write the footprints; the entry will not be a base" >&2
   fi
-  python3 "$HERE/cache.py" complete "$out"
+  local claimed=0
+  python3 "$HERE/cache.py" claims "$out" || claimed=1
+  python3 "$HERE/cache.py" complete "$out" && [ "$claimed" = 0 ] || return 1
+  # the seconds of this run for the next one's order: a whole run of every job as a blast makes it, not a subset, a shard, nor one
+  # slowed by recording functions, the maker log or the explore mode
+  if [ -n "$order" ] && [ -z "${BLAST_ONLY:-}" ] && [ -z "${BLAST_SETUP:-}" ] && [ -z "${BLAST_OVERRIDES:-}" ] && [ "${BLAST_FUNCTIONS:-}" != 1 ] \
+    && [ "${BLAST_LOG:-}" != 1 ] && [ "${CLOCK_EXPLORE:-}" != 1 ]; then
+    python3 "$HERE/cache.py" seconds "$out" "$order" || echo "blast.sh: could not write the seconds of this run to $order" >&2
+  fi
+  return 0
 }
 
 # a JSON object from key value pairs (no braces for the shell to expand)

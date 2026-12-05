@@ -6,6 +6,12 @@ entry). Used by blast.sh.
 
 usage:
   cache.py complete <jobs-dir> [<_jobs.json>]   per the job list: done, config errors, missing; exit 1 if any missing
+  cache.py claims <out>                         every listed job claimed and written once: a claim (.claims/<job>) and a job file for
+                                                each, no claim without its job file, no temporary job file left, and no job twice in the
+                                                run's claim ledger (.logs/claims.log, a line `<job> <pid>` a claim); exit 1 otherwise
+  cache.py seconds <out> <file>                 writes into <file> (a JSON object of seconds by job, kept for the jobs not in this
+                                                run) the seconds of each job the run claimed (the ledger) and generated without an error;
+                                                writes nothing when the run generated no job
   cache.py lookup <cache> <key>                 exit 0 and print the entry's jobs folder if it is complete
   cache.py store <cache> <key> <jobs-dir> <_jobs.json> <engine.json> <source-json>
                                                 copies the listed jobs (only those: a job not in the list, Thaeln's
@@ -53,6 +59,40 @@ def complete(d, list_file=None):
     return {'listed': len(keys), 'done': len(keys) - len(missing), 'missing': missing, 'errors': errors,
             'refusals_failed': refusals_failed, 'extra': extra,
             'seconds': round(seconds, 1), 'jobs_sha256': lst['jobs_sha256']}
+
+
+def ledger(d):
+    """The claims of the run in <d> (blast.blastrun.ts appends `<job> <pid>` a claim; blast.sh empties it when a run starts), in order"""
+    f = os.path.join(d, '.logs', 'claims.log')
+    if not os.path.exists(f):
+        return []
+    return [tuple(line.split()) for line in open(f).read().splitlines() if line.strip()]
+
+
+def claims(d):
+    """Whether every listed job of <d> was claimed and written once (see the usage)"""
+    keys = [j['key'] for j in load_list(os.path.join(d, '_jobs.json'))['jobs']]
+    files = job_files(d)
+    cdir = os.path.join(d, '.claims')
+    claimed = {n for n in os.listdir(cdir) if os.path.isdir(os.path.join(cdir, n))} if os.path.isdir(cdir) else set()
+    lines = ledger(d)
+    count = {}
+    for line in lines:
+        count[line[0]] = count.get(line[0], 0) + 1
+    pids = {}
+    for line in lines:
+        if len(line) > 1:
+            pids[line[1]] = pids.get(line[1], 0) + 1
+    temporary = sorted(os.path.basename(f) for f in glob.glob(os.path.join(d, '.*.json.*.tmp')))
+    return {
+        'listed': len(keys), 'claimed': len([k for k in keys if k in claimed]), 'files': len([k for k in keys if k in files]),
+        'in_run': len(count), 'processes': len(pids), 'processes_with_more': sorted(p for p, n in pids.items() if n > 1),
+        'twice': sorted(k for k, n in count.items() if n > 1),
+        'unclaimed': [k for k in keys if k not in claimed],
+        'claim_without_file': sorted(k for k in claimed if k not in files),
+        'in_run_without_file': sorted(k for k in count if k not in files),
+        'temporary': temporary,
+    }
 
 
 def same(a, b):
@@ -127,6 +167,37 @@ def main(argv):
         if not c['listed']:
             print('the job list is empty: BLAST_ONLY, BLAST_GROUPS or BLAST_SKIP leave no job', file=sys.stderr)
         sys.exit(1 if c['missing'] or not c['listed'] else 0)
+    if cmd == 'claims':
+        c = claims(argv[1])
+        problems = [(name, c[name]) for name in ('twice', 'unclaimed', 'claim_without_file', 'in_run_without_file', 'temporary') if c[name]]
+        print(f"claims: {c['claimed']} of {c['listed']} listed jobs claimed, {c['files']} written; {c['in_run']} claimed in this run by "
+              f"{c['processes']} processes" + (f" ({len(c['processes_with_more'])} with more than one job)" if c['processes_with_more'] else '')
+              + ''.join(f"; {name.replace('_', ' ').upper()}: {', '.join(keys[:10])}" for name, keys in problems))
+        sys.exit(1 if problems else 0)
+    if cmd == 'seconds':
+        d, f = argv[1], argv[2]
+        files = job_files(d)
+        measured = {}
+        for line in ledger(d):
+            if line[0] in files:
+                body = json.load(open(files[line[0]]))
+                if 'error' not in body and isinstance(body.get('seconds'), (int, float)):
+                    measured[line[0]] = body['seconds']
+        if not measured:
+            print(f"no job generated in this run: the order file {f} is left as it is")
+            sys.exit(0)
+        try:
+            kept = json.load(open(f))
+            kept = kept if isinstance(kept, dict) else {}
+        except (OSError, ValueError):
+            kept = {}
+        os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
+        tmp = f'{f}.{os.getpid()}.tmp'
+        with open(tmp, 'w') as out:
+            json.dump(dict(sorted({**kept, **measured}.items())), out, indent=1)
+        os.replace(tmp, f)
+        print(f"the order of the next blast in this mode: the seconds of {len(measured)} jobs written to {f}")
+        sys.exit(0)
     if cmd == 'lookup':
         entry = os.path.join(argv[1], argv[2])
         m = os.path.join(entry, 'MANIFEST.json')
