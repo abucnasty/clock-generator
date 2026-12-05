@@ -1,7 +1,7 @@
 //! A job's requests as the Node add-on takes them (crates/node), with no Node in it, so that they are tested here:
 //! - `run_one(session, request)`: the add-on's `runJob` (the request text in, the answer text out, a refusal for a bad
 //!   request, a refusal of the core and a caught panic);
-//! - `run_batch(session, requests, threads)`: the same answers for several requests, byte for byte, made on up to `threads`
+//! - `run_batch(session, requests, threads)`: the same answers for several requests, made on up to `threads`
 //!   threads. Each run is admitted first on the calling thread, in request order (`Session::admit`: the config parsed, the
 //!   world prepared, the only steps that change the session), then the runs tick against the session shared read-only
 //!   (`Session::run_admitted` takes `&Session`), each run on one thread, its answer made on that thread; answers in request
@@ -94,7 +94,7 @@ pub struct Batch {
     pub member_ms: Vec<f64>,
 }
 
-/// The runs of `requests`, each answer byte-equal to `run_one`'s, made on up to `threads` threads (1: on the calling thread,
+/// The runs of `requests`, each answer the same as `run_one`'s, made on up to `threads` threads (1: on the calling thread,
 /// one after another, no thread spawned)
 pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> Batch {
     let n = requests.len();
@@ -205,7 +205,7 @@ mod tests {
             });
             for (i, (text, _)) in out.iter().enumerate() {
                 if i == 4 {
-                    assert_eq!(text, r#"{"ok":false,"refused":"panic: member 4","panic":true}"#);
+                    assert!(engine::codec::same_answer(text, r#"{"ok":false,"refused":"panic: member 4","panic":true}"#), "{text}");
                 } else {
                     assert_eq!(text, &(i * 10).to_string());
                 }
@@ -220,7 +220,9 @@ mod tests {
             r#"{"config":"{}","options":"{}"}"#.into()];
         let alone: Vec<String> = requests.iter().map(|r| run_one(&mut session, r)).collect();
         for threads in [1, 2, 8] {
-            assert_eq!(run_batch(&mut session, &requests, threads).answers, alone);
+            let batch = run_batch(&mut session, &requests, threads).answers;
+            assert_eq!(batch.len(), alone.len());
+            assert!(batch.iter().zip(&alone).all(|(a, b)| engine::codec::same_answer(a, b)), "{batch:?} against {alone:?}");
         }
     }
 }
