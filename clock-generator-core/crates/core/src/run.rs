@@ -81,6 +81,12 @@ pub struct RunOptions {
     /// is asked. Refused by name: a chest-fed input on its latch alone, the count over a proven repeat, a run that is
     /// not a planning run
     pub fill_late_output_hands: Option<bool>,
+    /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
+    /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
+    pub keep_output_buffers: Option<bool>,
+    /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1339-1341; default
+    /// 10): a whole number at least 1, any other refused by name
+    pub warmup_window_cycles: Option<f64>,
 }
 
 impl RunOptions {
@@ -146,9 +152,10 @@ impl RunOptions {
             .collect()
     }
 
-    /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939)
-    pub fn world_of(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool) -> Res<(World, config::Labels)> {
-        let (mut world, labels) = config::world_of_in(build, data, radius, controlled, self.taker_order()?)?;
+    /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
+    /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
+    pub fn world_of(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
+        let (mut world, labels) = config::world_of_in(build, data, radius, controlled, self.taker_order()?, planner)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
         Ok((world, labels))
     }
@@ -201,11 +208,11 @@ fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&
     let (setpoint, overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
     if setpoint.destroyed {
         // planned by arithmetic, with no crafts counted: the planned build is made (its checks run) and not prepared
-        input.options.world_of(build, input.data, input.radius, false)?;
+        input.options.world_of(build, input.data, input.radius, false, &[])?;
         let plan = plan::destroyed_plan_of(&build.plan_build(), &setpoint, &overrides)?;
         return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: None });
     }
-    let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false)?;
+    let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false, &[])?;
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
     planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
     planned.transfers = Some(Transfers::of(&planned));
@@ -235,7 +242,7 @@ pub fn crafts_with_backpressure(config: &Config, data: &Value, radius: &RadiusTa
 /// The second prepare of `craftsWithBackpressure`: its ticks and the crafts, `tell` told where it starts and ends
 fn backpressure_prepare(config: &Config, data: &Value, radius: &RadiusTable, tell: &mut dyn FnMut(&str, &World)) -> Res<(u64, Vec<i64>)> {
     let build = config::build_of_with_every_lane_dead_end(config, data)?;
-    let (mut world, _) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?)?;
+    let (mut world, _) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
     tell("prepare_start", &world);
     let ticks = prepare_ticks(&mut world, |_| {})?;
@@ -372,7 +379,7 @@ pub struct RunOutcome {
 
 /// The members of a run's result a caller asks for beyond the fields (the generator's callers read them; each is filled
 /// only when asked)
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Members {
     /// The transfer history as recorded (`InventoryTransferHistory` before `finalHistoryOf`)
     pub transfers: bool,
@@ -582,6 +589,12 @@ fn full_output_chest(world: &World, outputs: &[usize]) -> bool {
                     world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
                 }
                 (ContainerKind::Slots { .. }, _) => false,
+                // a rocket silo as a slot storage: `sink.isFull(it)` of each item carried
+                (ContainerKind::Weight(_), _) if !ins.items.is_empty() => ins.items.iter().any(|&item| chest.is_full_for(item)),
+                (ContainerKind::Weight(_), Pickup::Machine { machine, .. }) => {
+                    world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
+                }
+                (ContainerKind::Weight(_), _) => false,
                 _ => chest.is_full(),
             };
             finite && !emptied && full
@@ -597,13 +610,47 @@ fn gcd(a: i64, b: i64) -> i64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-/// `heldOffByTheClock` (unclocked-run.ts 1032-1045), by the World's inserter: the inserters of a loop of machines
-/// (`loopInserters`), and an inserter of the config on a CLOCKED override. A fuel inserter on a clock of its own
-/// (`own_clock`) would be left out: the plan refuses a fuel clock by name, so a run that reaches here has none.
+/// Whether an inserter of the config has no configured control: its override AUTO or none (`hasOverride` false)
+fn on_the_planner(c: &config::InserterConfig) -> bool {
+    c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_none_or(|e| e.mode == "AUTO")
+}
+
+/// The planner factory's control (`EnableControlFactory.createForEntityId`, inserter-enable-control-factory.ts 146-213) of
+/// each inserter of a cold run with no configured control, by id, in `createForEntityId`'s order: an output inserter of
+/// the plan is refused by name (its tree in a cold run is not ported; no run); one with a run clock is on
+/// `unplannedInserterClocked`; a fuel-only one with none (always in TypeScript, reached by no request) and any other are
+/// refused by name. The branches before
+/// (results that come too rarely, a target that counts an item destroyed) are refused before the run
+/// (`refused_before_the_run`).
+fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan::Plan, clocks: &[plan::InserterClock]) -> Res<Vec<(String, Control)>> {
+    let mut out = Vec::new();
+    for id in build.planner_inserter_ids() {
+        if plan.all_output_inserters.contains(&id) {
+            return Err(format!("{id}: a planner's control of an output inserter in a cold run (not ported)"));
+        }
+        if let Some(c) = clocks.iter().find(|c| c.inserter == id) {
+            let control = planning::unplanned_clock(c)?;
+            out.push((id, control));
+            continue;
+        }
+        let pa = b.inserters.iter().find(|p| p.key == id).ok_or(format!("{id}: not an inserter of the plan's build"))?;
+        // a fuel-only inserter with no clock is always in TypeScript; none on the planner's control lacks one (only the
+        // config's ALWAYS has none, and that one is configured), so it is refused by name
+        if plan::fuel_only(b, pa) {
+            return Err(format!("{id}: a fuel-only inserter with no clock of its own on the planner's control (always in TypeScript; no run reaches it)"));
+        }
+        return Err(format!("{id}: a planner's control in a cold run (not ported)"));
+    }
+    Ok(out)
+}
+
+/// `heldOffByTheClock` (unclocked-run.ts 1060-1073), by the World's inserter: the inserters of a loop of machines
+/// (`loopInserters`), and an inserter of the config on a CLOCKED override but one on a clock of its own (`own_clock`, of
+/// `unplannedInserterClocks` with no crafting shares: `own`, its ids).
 /// In a run of the copies (`all`: the config with its later copies) the loop inserters are those of every copy, and an
 /// inserter is held off where the set holds its twin (`twinOf`, BackpressureFillStep 113-116). Returns the flags by the
 /// World's inserter and the set's size (the report's `held_off`).
-fn held_off(config: &Config, all: &Config, labels: &config::Labels) -> (Vec<bool>, usize) {
+fn held_off(config: &Config, all: &Config, labels: &config::Labels, own: &[String]) -> (Vec<bool>, usize) {
     let id_of = |k: usize, c: &config::InserterConfig| format!("inserter:{}", c.id.unwrap_or(k as u64 + 1));
     let mut held: Vec<String> = config
         .inserters
@@ -611,6 +658,7 @@ fn held_off(config: &Config, all: &Config, labels: &config::Labels) -> (Vec<bool
         .enumerate()
         .filter(|(_, c)| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_some_and(|e| e.mode == "CLOCKED"))
         .map(|(k, c)| id_of(k, c))
+        .filter(|id| !own.contains(id))
         .collect();
     // loopInserters (over the registry: every copy's): between two machines, its sink reaching its source by inserters
     // from machine to machine
@@ -690,8 +738,11 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
         crate::step(world);
         ticks += 1;
         lambda += 1;
-        keys::key_into(world, true, &mut hare)?;
-        if hare == tortoise {
+        let same = {
+            keys::key_into(world, true, &mut hare)?;
+            hare == tortoise
+        };
+        if same {
             break lambda;
         }
         if lambda == power {
@@ -794,11 +845,71 @@ fn purely_clocked(config: &Config, window_cycle_ticks: f64) -> bool {
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
     let o = input.options;
     let planning = o.cold_start != Some(true);
+    // `keep_output_buffers` acts on the planned build only (unclocked-run.ts 823, 1112), which a cold run leaves: no run
+    // asks it there, so it stays unproven and refused
+    if o.keep_output_buffers == Some(true) && !planning {
+        return Err("run option keep_output_buffers in a cold run (no run asks it; not ported)".into());
+    }
+    if let Some(n) = o.warmup_window_cycles {
+        if !(n.fract() == 0.0 && (1.0..=9007199254740991.0).contains(&n)) {
+            return Err(format!("run option warmup_window_cycles {n}: not a whole number of at least 1 (not ported)"));
+        }
+    }
     match (input.copies.is_some(), o.build_copies.is_some()) {
         (true, _) if planning => return Err("a planning run of the copies".into()),
         (false, true) => return Err("a run of the copies (build_copies) without its copies record".into()),
         (true, false) => return Err("a copies record for a run without build_copies".into()),
         _ => {}
+    }
+    // a cold run's inserters with no configured control go to the planner's factory (`cold_planner_controls`): ported for
+    // a fuel-only inserter and one that takes only by-products (their clocks); the rest, decided by the config, here
+    if !planning && input.config.inserters.iter().any(on_the_planner) {
+        if input.copies.is_some() {
+            return Err("a run of the copies with an inserter on the planner's control (not ported)".into());
+        }
+        let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
+        if setpoint.destroyed {
+            return Err("a cold run with an inserter on the planner's control under a target that counts an item destroyed (not ported)".into());
+        }
+        let made;
+        let build = match build {
+            Some(b) => b,
+            None => {
+                made = config::build_of(input.config, input.data)?;
+                &made
+            }
+        };
+        let b = build.plan_build();
+        for id in build.planner_inserter_ids() {
+            let pa = b.inserters.iter().find(|p| p.key == id).ok_or(format!("{id}: not an inserter of the plan's build"))?;
+            if !(plan::fuel_only(&b, pa) || plan::by_product_only(&b, pa)) {
+                return Err(format!("{id}: a planner's control in a cold run (not ported)"));
+            }
+        }
+    }
+    // `heldOffByTheClock` leaves out a CLOCKED inserter on a fuel clock of its own (`held_off`'s `own`); no run that the
+    // core answers reaches it, so a fill with one is refused
+    if o.fill_start == Some(true) {
+        let clocked = |c: &config::InserterConfig| {
+            c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_some_and(|e| e.mode == "CLOCKED")
+        };
+        if input.config.inserters.iter().any(clocked) {
+            let made;
+            let build = match build {
+                Some(b) => b,
+                None => {
+                    made = config::build_of(input.config, input.data)?;
+                    &made
+                }
+            };
+            let b = build.plan_build();
+            for (k, c) in input.config.inserters.iter().enumerate().filter(|(_, c)| clocked(c)) {
+                let id = format!("inserter:{}", c.id.unwrap_or(k as u64 + 1));
+                if b.inserters.iter().any(|p| p.key == id && plan::fuel_only(&b, p)) {
+                    return Err(format!("{id}: a CLOCKED inserter that brings only fuel, held off in a fill (not ported)"));
+                }
+            }
+        }
     }
     // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
@@ -894,7 +1005,25 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     }
     // a fed lane its feeders never fill throws in `installSharedLanes`: refused here, before the prepare
     if let Some(c) = input.copies {
-        crate::copies::feeders_fill(input.config, &c.rows)?;
+        crate::copies::feeders_fill(c.install_config(input.config), &c.rows)?;
+    }
+    // the configurable factory's controls in a planning run (unclocked-run.ts 1292-1300): proven only where every
+    // inserter's override is a clock of a part-tick window cycle; the rest is refused by name until a run reaches it
+    if planning {
+        let modes: Vec<Option<&config::EnableControl>> = input.config.inserters.iter().map(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref())).collect();
+        let configured = |m: &Option<&config::EnableControl>| m.is_some_and(|e| e.mode != "AUTO");
+        if modes.iter().any(configured) {
+            if !modes.iter().all(configured) {
+                return Err("a planning run with a configured control beside a planner's control (ConfigurableEnableControlFactory beside EnableControlFactory, not ported)".into());
+            }
+            for e in modes.iter().flatten() {
+                match (e.mode.as_str(), e.window_cycle_ticks) {
+                    ("CLOCKED", Some(w)) if w.fract() != 0.0 => {}
+                    ("CLOCKED", Some(_)) => return Err("a planning run with a configured clock of a whole-tick window cycle (not ported)".into()),
+                    (mode, _) => return Err(format!("a planning run with a configured {mode} control (ConfigurableEnableControlFactory, not ported)")),
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -906,9 +1035,6 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if planning {
         if o.fill_start == Some(true) {
             return Err("a planning run with the fill".into());
-        }
-        if input.config.inserters.iter().any(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_some()) {
-            return Err("a planning run with a configured control (ConfigurableEnableControlFactory)".into());
         }
         // a drill's override: AUTO goes to the planner's factory, ALWAYS is always; any other is not ported
         if drill_overrides(input.config).any(|mode| !matches!(mode, None | Some("AUTO" | "ALWAYS"))) {
@@ -947,10 +1073,13 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     };
     // `withEnableControls` makes the unplanned clocks over the cold build's registry: every copy's. Always from the run's
     // own config (`always_enabled_by_config`): the prepared plan's were made from the config that prepared the world,
-    // whose controls the world's key leaves out
-    let inserter_clocks = match copies {
-        Some(_) => plan::unplanned_inserter_clocks(&cold_build.plan_build(), plan.window_cycle_ticks()?)?,
-        None => plan.window_cycle_ticks().and_then(|w| plan::unplanned_inserter_clocks(&build.plan_build(), w))?,
+    // whose controls the world's key leaves out. The fuel clocks read the plan's crafting shares (`plannedCraftingShares`
+    // over the cold build's registry, unclocked-run.ts 1247; only the fuel clocks read them)
+    let cold_plan_build = cold_build.plan_build();
+    let inserter_clocks = {
+        let b = &cold_plan_build;
+        let shares = if b.inserters.iter().any(|a| plan::fuel_only(b, a)) { plan::crafting_shares(b, plan)? } else { Vec::new() };
+        plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares))?
     };
 
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
@@ -958,7 +1087,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let (mut world, labels) = if planning {
         prep.planned.clone().ok_or("a planning run of a target that counts an item destroyed")?
     } else {
-        let (mut world, mut labels) = o.world_of(cold_build, input.data, input.radius, true)?;
+        // an AUTO inserter's control, the planner's factory's, made where the World is built (no write after it)
+        let auto = cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?;
+        let (mut world, mut labels) = o.world_of(cold_build, input.data, input.radius, true, &auto)?;
         world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
@@ -967,15 +1098,14 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }
         // the rows' lanes, before the first tick (`on_context`: installSharedLanes)
         if let Some(c) = copies {
-            crate::copies::install_shared_lanes(&mut world, &labels, input.config, &c.rows)?;
-            // `installSharedLanes` ends with the config's output belt
-            crate::output_belt_config::install_copies(&mut world, &mut labels, input.config)?;
+            // `installSharedLanes` ends with the config's output belt; both read the copies record's config where given
+            crate::copies::install(&mut world, &mut labels, input.config, c)?;
             // what the lanes verdict reads (`copyLaneTakes`'s recorders), where asked, and where a run asked at ends reads
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
                 let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
                 let ends = plan::output_ends(&build.plan_build(), &setpoint);
-                let record = crate::copies_record::CopiesRecord::of(&world, &labels, input.config, &c.rows, ends.as_ref())?;
+                let record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
                 world.copies_record = Some(Box::new(if input.members.copies { record } else { record.made_only() }));
             }
         }
@@ -996,8 +1126,6 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if fill_late && !planning {
         return Err("run option fill_late_output_hands outside a planning run".into());
     }
-    // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it)
-    let latencies: Vec<i64> = installed(&world).map(|c| if let ControlKind::Clock { dark_until, .. } = c.kind { dark_until } else { 0 }).collect();
     let outputs: Vec<usize> = plan
         .all_output_inserters
         .iter()
@@ -1032,7 +1160,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if !(recorded_asked.is_finite() && recorded_asked >= 0.0) {
         return Err(format!("a recorded span of {recorded_asked} ticks"));
     }
-    let cycles = DEFAULT_WARMUP_WINDOW_CYCLES.min(((SIMULATION_BUDGET_TICKS - 1.0) / w).floor());
+    let cycles = o.warmup_window_cycles.unwrap_or(DEFAULT_WARMUP_WINDOW_CYCLES).min(((SIMULATION_BUDGET_TICKS - 1.0) / w).floor());
     let warm_up_ticks = w * cycles;
 
     // the fill (backpressureBuildOf, unclocked-run.ts 1000-1026), its ticks the run's preparation
@@ -1045,10 +1173,12 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // `EnableControlFactory.late_output_hands`: filled where the planner's controls are made, else empty
     let mut late_output_hands = Vec::new();
     if planning {
-        // the relative ticks count from the prepare's end; `setUpTheStart` empties the output machines' main product
+        // the relative ticks count from the prepare's end; `setUpTheStart` empties the output machines' main product, unless
+        // the run keeps it (unclocked-run.ts 1112)
         relative_start = world.tick;
         set_origin(&mut world, relative_start);
-        for id in &plan.output_machines {
+        let emptied: &[String] = if o.keep_output_buffers == Some(true) { &[] } else { &plan.output_machines };
+        for id in emptied {
             let m = labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build"))?;
             let item = world.machines[m].output_item;
             if world.machines[m].inventory.get(item) > 0.0 {
@@ -1057,7 +1187,14 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
-        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, &drill_always, fill_late)?;
+        // the configurable factory's control where the run's config overrides an inserter (not AUTO), by the World's ids
+        let by_id = build.configured_inserter_controls()?;
+        let configured: Vec<Option<Control>> = labels
+            .inserters
+            .iter()
+            .map(|(id, _)| by_id.iter().find(|(k, _)| k == id).and_then(|(_, c)| c.clone()))
+            .collect();
+        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, &drill_always, fill_late, &configured)?;
         late_output_hands = planned.late_output_hands;
         for (k, control) in planned.inserters.into_iter().enumerate() {
             use_control(&mut world.inserters[k], control, false);
@@ -1073,7 +1210,13 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         kicked = true;
     }
     if o.fill_start == Some(true) {
-        let (held, held_count) = held_off(input.config, cold_config, &labels);
+        // the inserters on a clock of their own, of the clocks made with no crafting shares (an error there is the run's)
+        let own: Vec<String> = plan::unplanned_inserter_clocks(&cold_plan_build, plan.window_cycle_ticks()?, None)?
+            .into_iter()
+            .filter(|c| c.own_clock)
+            .map(|c| c.inserter)
+            .collect();
+        let (held, held_count) = held_off(input.config, cold_config, &labels, &own);
         let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
@@ -1112,6 +1255,10 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         kick_start(&mut world, &looping, asked);
     }
 
+    // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it): read from the
+    // controls the run is on, after a planning run's swap (a configured clock installed there has its latency); no reset
+    // writes `dark_until` before this one, and the fill swaps the kept controls back as they were made
+    let latencies: Vec<i64> = installed(&world).map(|c| if let ControlKind::Clock { dark_until, .. } = c.kind { dark_until } else { 0 }).collect();
     // the warm-up (warmUp, WarmupStep.execute): the clocks start; at each armed boundary, until a repeat is found, the
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
@@ -1410,7 +1557,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {
                 (None, _) => None,
-                (Some(_), Some(c)) => Some(crate::copies::trial_lanes(&c.rows, input.config)?),
+                (Some(_), Some(c)) => Some(crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?),
                 (Some(_), None) => Some(vec![]),
             };
             // the switch reads the context's inserters: in a run of the copies, every copy's (the cold build's)
@@ -1540,6 +1687,17 @@ fn prepare_control_of(world: &World, k: usize) -> Res<Control> {
                     } else {
                         let inputs = &world.machines[*machine].inputs;
                         gives.iter().copied().filter(|item| inputs.iter().any(|v| v.item == *item)).collect()
+                    };
+                    Control::latch(Base::FullOf { container: *container, items })
+                }
+                // a rocket silo is a chest of mixed items (`ContainerStorage.isMixed`), as the slot chest above
+                ContainerKind::Weight(w) if w.put_in.is_empty() => Control::always(),
+                ContainerKind::Weight(w) => {
+                    let items = if !ins.items.is_empty() {
+                        ins.items.clone()
+                    } else {
+                        let inputs = &world.machines[*machine].inputs;
+                        w.gives.iter().copied().filter(|item| inputs.iter().any(|v| v.item == *item)).collect()
                     };
                     Control::latch(Base::FullOf { container: *container, items })
                 }

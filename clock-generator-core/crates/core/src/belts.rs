@@ -323,6 +323,7 @@ impl Lane {
 
 /// The pickup arm of a calibrated inserter (BeltPickupArm): its reach moves by `extension` a tick towards its target
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Arm {
     pub extension: f64,
     pub radius: Option<f64>,

@@ -115,10 +115,12 @@ impl<'a> Factory<'a> {
         Ok(Mode::Normal)
     }
 
-    /// `simulationModeForInput`
+    /// `simulationModeForInput` over `getInsertableInputs`: the ingredients, and a burner's fuel where it is no ingredient
+    /// (its fuel slot's automated insertion limit)
     fn input_mode(&self, a: &PlanInserter, m: &PlanMachine) -> Mode {
         let low = m.ingredients.iter().zip(&m.limits).any(|((item, _), &limit)| a.items.contains(item) && limit < a.hand_for(item));
-        if low { Mode::LowInsertionLimits } else { Mode::Normal }
+        let fuel_low = only_fuel(m).is_some_and(|fuel| a.items.contains(&fuel.item) && fuel.slot_limit < a.hand_for(&fuel.item));
+        if low || fuel_low { Mode::LowInsertionLimits } else { Mode::Normal }
     }
 
     /// `ticksToProduceStack`
@@ -221,6 +223,18 @@ impl<'a> Factory<'a> {
     }
 }
 
+/// A burner's fuel where it is no ingredient of its recipe: the input `getInsertableInput` gives for that item (machine.ts
+/// 66-72), which `quantityPutInOf` reads in the fuel slot
+fn only_fuel(m: &PlanMachine) -> Option<&crate::plan::PlanFuel> {
+    m.fuel.as_ref().filter(|fuel| !m.takes(&fuel.item))
+}
+
+/// The refusal where a planner control would take the fuel input of a burner (`getInsertableInput` of the fuel): no run
+/// reaches one
+fn fuel_input_refused(a: &PlanInserter, m: &PlanMachine, how: &str) -> String {
+    format!("{}: {how} of the fuel of {}, a burner (its fuel slot as the input, not ported)", a.key, m.key)
+}
+
 /// `ConsumptionRate.fromCraftingSpeed(...).rate_per_tick`: Fraction(amount) x speed / energy / 60, a double
 fn consumption_per_tick(m: &PlanMachine, amount: f64) -> Res<f64> {
     Ok(parse(amount)?.mul(&parse(m.crafting_speed)?)?.div(&parse(m.energy_required)?)?.div(&parse(60.0)?)?.to_decimal())
@@ -298,6 +312,9 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
     let mut refills = Vec::new();
     for name in items {
         let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
+            if only_fuel(m).is_some_and(|fuel| fuel.item == name) {
+                return Err(fuel_input_refused(a, m, "a belt refill"));
+            }
             return Err(format!("{}: a belt-fed item {name} that is no ingredient of {} (getInsertableInputOrThrow)", a.key, m.key));
         };
         let item = f.world.items.iter().position(|i| i == name).ok_or(format!("{name}: not an item of the World"))?;
@@ -356,6 +373,9 @@ fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &Pla
     let item = f.world.machines[si].output_item;
     let hand = a.hand_for(name);
     let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
+        if only_fuel(m).is_some_and(|fuel| fuel.item == name) {
+            return Err(fuel_input_refused(a, m, "a machine-to-machine latch"));
+        }
         return Err(format!("{}: a machine-to-machine input of {name}, no ingredient of {} (getInsertableInputOrThrow)", a.key, m.key));
     };
     let kind = if f.world.machines[mi].self_ingredients.contains(&item) { InvKind::SelfIngredients } else { InvKind::Inventory };
@@ -365,7 +385,7 @@ fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &Pla
         let release = tree.push(Node::PutInAtLeast { machine: mi, kind, item, at_least: limit });
         tree.push(Node::Latched { latched: false, base, release })
     };
-    let ready = |tree: &mut Tree| -> Res<usize> { Ok(tree.push(Node::OutputReady { machine: si, item, per_craft: per_craft(&sm.outputs[0], sm.productivity)?, hand })) };
+    let ready = |tree: &mut Tree| -> Res<usize> { Ok(tree.push(Node::OutputReady { machine: si, item, per_craft: per_craft(&sm.outputs[0], sm.productivity)?, hand, kept: Default::default() })) };
     if f.fractional {
         let clock = tree.push(f.clock(&input_inserter_ranges(f, a)?)?);
         let r = ready(tree)?;
@@ -413,7 +433,7 @@ impl Tree {
                 is_game_clock: false,
                 looks_ahead: true,
                 decider_build_order: None,
-                kind: ControlKind::Clock { window_cycle_ticks: *window_cycle_ticks, scale: *scale, starts: starts.clone(), ends: ends.clone(), offset: *offset, dark_until: 0 },
+                kind: ControlKind::Clock { window_cycle_ticks: *window_cycle_ticks, scale: *scale, starts: starts.clone(), ends: ends.clone(), offset: *offset, dark_until: 0, memo: Default::default() },
             };
         }
         if let Node::Fixed(on) = nodes[root] {
@@ -449,7 +469,9 @@ pub struct PlannerControls {
 /// inserter override), each span budget counting the run's ticks from `relative_start`. `drill_always[d]`: drill `d`'s
 /// config sets it ALWAYS (the configurable factory's; a drill with any other override but AUTO is refused before the
 /// run). `unplanned`: the run's unplanned inserter clocks (`unplannedInserterClocks` over the run's own config: which
-/// inserters its config sets ALWAYS is no part of the prepared world's key).
+/// inserters its config sets ALWAYS is no part of the prepared world's key). `configured[k]`: inserter `k`'s control
+/// from the configurable factory, where its config's override is not AUTO; the planner's factory is then never asked
+/// for it (unclocked-run.ts 1292-1300), so it adds nothing to `late_output_hands`.
 #[allow(clippy::too_many_arguments)]
 pub fn controls_of(
     world: &World,
@@ -460,6 +482,7 @@ pub fn controls_of(
     relative_start: i64,
     drill_always: &[bool],
     fill_late: bool,
+    configured: &[Option<Control>],
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
     let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late };
@@ -467,12 +490,22 @@ pub fn controls_of(
     let free = crate::history::always_enabled(b);
     let mut inserters = Vec::new();
     let mut late = Vec::new();
-    for (id, _) in &labels.inserters {
+    for (k, (id, _)) in labels.inserters.iter().enumerate() {
+        if let Some(Some(control)) = configured.get(k) {
+            inserters.push(control.clone());
+            continue;
+        }
         let a = f.inserter(id)?;
         // an inserter with a clock of its own (`unplannedInserterClocked`), after the output inserters' branch
         if let Some(c) = unplanned.iter().find(|c| c.inserter == *id).filter(|_| !plan.all_output_inserters.contains(id)) {
             inserters.push(unplanned_clock(c)?);
             continue;
+        }
+        // a fuel-only inserter with no clock is always in TypeScript (`unplannedInserterClocked`); no request reaches it (a
+        // fuel-only inserter its config sets ALWAYS takes the configured control above; any other has a clock or the run
+        // threw making it), so it is refused by name
+        if crate::plan::fuel_only(b, a) && !plan.all_output_inserters.contains(id) {
+            return Err(format!("{id}: a fuel-only inserter with no clock of its own on the planner's control (always in TypeScript; no run reaches it)"));
         }
         let mut tree = Tree(Vec::new());
         let root = control_of(&f, a, &mut tree, relative_start, &mut late, &free)?;
@@ -494,12 +527,12 @@ pub fn controls_of(
 /// `unplannedInserterClocked` (inserter-enable-control-factory.ts 1298-1314): a clock of the game of window cycle
 /// `modulus` open in its window. A whole modulus (every by-product clock's: a divisor of a whole window cycle) is given the
 /// game's ticks (`runThroughTicks`): it counts the World's tick and runs through the steps of the run
-fn unplanned_clock(c: &crate::plan::InserterClock) -> Res<Control> {
+pub(crate) fn unplanned_clock(c: &crate::plan::InserterClock) -> Res<Control> {
     if c.modulus.fract() != 0.0 {
         return Err(format!("{}: an unplanned clock on a window cycle of {} ticks, not whole", c.inserter, c.modulus));
     }
     let (window_cycle_ticks, scale, starts, ends) = crate::config::clock_windows(c.modulus, &[(c.start, c.end)]).map_err(|e| format!("{}: {e}", c.inserter))?;
-    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: 0 } })
+    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: 0, memo: Default::default() } })
 }
 
 /// `createForEntityId` of a drill: into a chest always; into a machine `forDrill` (the factory 605-643), a latch on what
@@ -571,6 +604,9 @@ fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMach
     }
     let (name, count) = &t.items[0];
     let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
+        if let Some(fuel) = only_fuel(m).filter(|fuel| fuel.item == *name) {
+            return Err(format!("{}: the late output hand's check of {}, the fuel of {}, a burner (its fuel slot's limit, not ported)", t.entity, fuel.item, m.key));
+        }
         return Ok(false);
     };
     if count.to_decimal() * t.stack <= m.limits[k] + t.stack {
@@ -638,7 +674,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let by_clock = if mode == Mode::Normal {
             let (item, hand) = (f.world.machines[mi].output_item, a.hand_for(m.main()));
             let ready = tree.push(match through {
-                None => Node::OutputReady { machine: mi, item, per_craft: per_craft(&m.outputs[0], m.productivity)?, hand },
+                None => Node::OutputReady { machine: mi, item, per_craft: per_craft(&m.outputs[0], m.productivity)?, hand, kept: Default::default() },
                 Some(container) => Node::ChestHolds { container, item, at_least: hand },
             });
             tree.all_or_any(true, vec![clock, ready])
@@ -652,12 +688,9 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let budget = tree.push(budget(hand - 1.0)?);
         return Ok(tree.all_or_any(true, vec![budget, by_clock]));
     }
+    // an inserter into a burner that is not fuel-only (that one took its clock in `controls_of`) goes on as into any
+    // machine: the burner changes only what its fuel's input answers (`input_mode`, the fuel refusals)
     let sink = f.machine(&a.sink);
-    if let Some((_, m)) = sink {
-        if m.fuel.is_some() {
-            return Err(format!("{}: an inserter into a burner (a fuel-only inserter's clock)", a.key));
-        }
-    }
     // a loop's inserters between its machines move what there is: always
     if free.contains(&a.key) {
         return Ok(tree.push(Node::Fixed(true)));
@@ -748,7 +781,13 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     let mut latches = Vec::new();
     for &item in &f.labels.containers[c].1 {
         let name = &f.world.items[item];
-        let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else { continue };
+        let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
+            // `getInsertableInput` answers a burner's fuel too: a latch on the fuel slot, not ported
+            if only_fuel(m).is_some_and(|fuel| fuel.item == *name) && a.items.contains(name) {
+                return Err(fuel_input_refused(a, m, "a chest-fed latch"));
+            }
+            continue;
+        };
         if !a.items.contains(name) {
             continue;
         }

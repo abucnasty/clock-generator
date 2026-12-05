@@ -5,7 +5,7 @@
 
 use crate::belts::{Arm, Belts};
 use crate::numbers::{js_max, js_min};
-use crate::scheduling::Scheduling;
+use crate::scheduling::{Scheduling, WaitList};
 use crate::states::Reason;
 
 // ---- status-codes.ts ----
@@ -115,6 +115,9 @@ pub enum ContainerKind {
     /// totals per item are the container's `inventory`. `put_in`: the items the build puts into it (itemsPutInto);
     /// `gives`: what it can give (SlotContainer.getItemFilters: contents, the slots' items, then `put_in`)
     Slots { slots: Vec<SlotCell>, stack_sizes: Vec<f64>, put_in: Vec<Item>, gives: Vec<Item> },
+    /// A rocket silo taken as a chest (components/weight-storage.ts): its rocket inventory (silo.rs); the totals per item
+    /// are the container's `inventory`
+    Weight(crate::silo::WeightSlots),
 }
 
 /// A slot's filter (common/slot-filter.ts): free (null), the only item it takes, or blocked (BLOCKED_SLOT: none)
@@ -237,6 +240,11 @@ impl Container {
                 let fullness = if put_in.is_empty() { gives } else { put_in };
                 fullness.iter().fold(0.0, |most, &item| js_max(most, slot_room_for(slots, stack_sizes[item], item)))
             }
+            // weight-storage.ts 48-57: the most room of the items put in, else of those it gives
+            ContainerKind::Weight(w) => {
+                let fullness = if w.put_in.is_empty() { &w.gives } else { &w.put_in };
+                fullness.iter().fold(0.0, |most, &item| js_max(most, w.room_for(item)))
+            }
         }
     }
 
@@ -247,6 +255,8 @@ impl Container {
             ContainerKind::Constant => self.inventory.records.iter().map(|r| r.1).sum::<f64>() == 0.0,
             ContainerKind::Single { item, .. } => self.inventory.get(item) <= 0.0,
             ContainerKind::Slots { .. } => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1) <= 0.0,
+            // the rocket inventory's total (weight-storage.ts 63-65): every item of the build goes into it
+            ContainerKind::Weight(_) => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1) <= 0.0,
         }
     }
 
@@ -256,6 +266,7 @@ impl Container {
         match self.kind {
             ContainerKind::Single { item, .. } => self.inventory.get(item),
             ContainerKind::Constant | ContainerKind::Slots { .. } => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1),
+            ContainerKind::Weight(_) => self.inventory.records.iter().fold(0.0, |sum, r| sum + r.1),
         }
     }
 
@@ -263,6 +274,7 @@ impl Container {
         match self.kind {
             ContainerKind::Constant => !self.refused.is_empty(),
             ContainerKind::Single { .. } | ContainerKind::Slots { .. } => self.available_space() <= 0.0,
+            ContainerKind::Weight(_) => self.available_space() <= 0.0,
         }
     }
 
@@ -273,6 +285,9 @@ impl Container {
         match &self.kind {
             ContainerKind::Slots { slots, stack_sizes, .. } => {
                 if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 }
+            }
+            ContainerKind::Weight(w) => {
+                if self.refused.is_empty() { w.room_for(item) } else { 0.0 }
             }
             _ => self.available_space(),
         }
@@ -286,6 +301,11 @@ impl Container {
                 let space = if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 };
                 space <= 0.0
             }
+            // weight-storage.ts 59-61
+            ContainerKind::Weight(w) => {
+                let space = if self.refused.is_empty() { w.room_for(item) } else { 0.0 };
+                space <= 0.0
+            }
             _ => self.is_full(),
         }
     }
@@ -295,6 +315,11 @@ impl Container {
     pub fn accepts_hand(&self, held: Option<Item>, carried: &[Item]) -> bool {
         match self.kind {
             ContainerKind::Slots { .. } => match held {
+                Some(item) => !self.is_full_for(item),
+                None => carried.iter().any(|&item| !self.is_full_for(item)),
+            },
+            // weight-storage.ts 82-92
+            ContainerKind::Weight(_) => match held {
                 Some(item) => !self.is_full_for(item),
                 None => carried.iter().any(|&item| !self.is_full_for(item)),
             },
@@ -310,6 +335,11 @@ impl Container {
                 let space = if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 };
                 js_min(held, js_max(0.0, space))
             }
+            // weight-storage.ts 72-74
+            ContainerKind::Weight(w) => {
+                let space = if self.refused.is_empty() { w.room_for(item) } else { 0.0 };
+                js_min(held, js_max(0.0, space))
+            }
             _ => self.accepts(held),
         }
     }
@@ -318,6 +348,7 @@ impl Container {
     pub fn slot_items_last_first(&self) -> Vec<Item> {
         match &self.kind {
             ContainerKind::Slots { slots, .. } => slots.iter().rev().filter_map(|s| s.item).collect(),
+            ContainerKind::Weight(w) => w.items_last_first(),
             _ => panic!("a mixed pickup from a container without slots"),
         }
     }
@@ -338,6 +369,10 @@ impl Container {
             assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
             slot_add(slots, stack_sizes[item], item, amount);
         }
+        // the rocket inventory's slots and weight, in the same call as the counted write of its totals below
+        if let ContainerKind::Weight(w) = &mut self.kind {
+            w.add(item, amount);
+        }
         self.inventory.add(item, amount);
     }
 
@@ -347,6 +382,11 @@ impl Container {
             let current = self.inventory.get(item);
             assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
             slot_remove(slots, item, amount);
+        }
+        if let ContainerKind::Weight(w) = &mut self.kind {
+            let current = self.inventory.get(item);
+            assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
+            w.remove(item, amount);
         }
         self.inventory.remove(item, amount);
     }
@@ -920,6 +960,73 @@ impl Machine {
         self.spend(worked, sched); // ElectricEnergy.spend does nothing
     }
 
+    /// A working machine's visit where a craft goes on through the tick, written without the asks that cannot change it;
+    /// false, with nothing written, where any test fails (the whole visit runs then). The caller holds that no inventory
+    /// of the machine or of its target was written since the machine's last visit and that no take decider is set, so
+    /// both places place nothing and the Wakes' output flag stands. Then, with a craft under way, nothing held back, the
+    /// bar under its product, the seen counts equal to the counts, a burner with its burning item above empty and its
+    /// buffer not below 0, a step above 0 that does not end the craft, and a burner's top-up of `wanted` no more than its
+    /// burning item has left (or none): the status rule keeps WORKING (not out of fuel, has fuel, keeps working, the bar
+    /// does not wait), `crafting_tick` adds the step to the craft and the bar and `spend` draws a tick and tops the buffer
+    /// up from the burning item without lighting another, and the Wakes write both last-tick flags false. The same
+    /// expressions in the same order as those calls, so the same bits.
+    pub fn lean_step(&mut self) -> bool {
+        if !(self.seconds > 0.0)
+            || self.pending_output > 0.0
+            || self.bonus_progress >= 1.0 - PROGRESS_EPSILON
+            || self.craft_count != self.crafts_seen
+            || self.crafts_started != self.starts_seen
+        {
+            return false;
+        }
+        if let Some(b) = &self.burner {
+            if !(b.energy_remaining_mj > ENERGY_EPSILON) || !(b.energy_buffer_mj >= 0.0) {
+                return false;
+            }
+        }
+        let recipe_seconds = self.recipe_seconds;
+        let step = (self.crafting_speed * self.powered_share_now()) / 60.0;
+        if !(step > 0.0) {
+            return false;
+        }
+        let seconds = self.seconds;
+        let rest = recipe_seconds - seconds;
+        if !(rest > step) {
+            return false;
+        }
+        // `spend(true)`: `burn_fuel(wanted)` asks for `min(wanted, fuel_energy)`, which is `wanted` where the burning item
+        // alone holds it; one pass of its loop then burns it all from that item
+        let energy = match &self.burner {
+            None => None,
+            Some(b) => {
+                let energy_per_tick = b.energy_per_tick;
+                let mut buffer = b.energy_buffer_mj;
+                buffer -= js_min(buffer, energy_per_tick);
+                let wanted = b.buffer_ticks * energy_per_tick - buffer;
+                let mut remaining = b.energy_remaining_mj;
+                let mut burned = 0.0;
+                if wanted > ENERGY_EPSILON {
+                    if !(wanted <= remaining) {
+                        return false;
+                    }
+                    remaining -= wanted;
+                    burned += wanted;
+                }
+                buffer += burned;
+                Some((buffer, remaining))
+            }
+        };
+        self.seconds = seconds + step;
+        self.advance_bonus(step / recipe_seconds);
+        if let (Some((buffer, remaining)), Some(b)) = (energy, self.burner.as_mut()) {
+            b.energy_buffer_mj = buffer;
+            b.energy_remaining_mj = remaining;
+        }
+        self.finished_craft_in_last_tick = false;
+        self.started_craft_in_last_tick = false;
+        true
+    }
+
     /// MachineWakes.endOfTick
     pub fn wakes_end_of_tick(&mut self) {
         self.finished_craft_in_last_tick = self.craft_count != self.crafts_seen;
@@ -996,10 +1103,12 @@ impl Machine {
 /// window cycle is `window_cycle_ticks / scale` ticks: scale 1 for a whole-tick cycle, q for a p/q-tick one, whose
 /// windows are then in whole 1/q ticks (`SubtickPositions`: the bounds `wholeBounds` gave, the position `(t q) mod p`).
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub enum ControlKind {
     Always,
     Never,
-    Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64, dark_until: i64 },
+    /// `memo` keeps the answer over the stretches last worked out (a cache, not state: `ClockMemo`)
+    Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64, dark_until: i64, memo: ClockMemo },
     /// The preparation's latch (inserter-interceptor.ts, LatchedEnableControl with release never): set at the first ask
     /// whose base holds, then set for good
     Latch { latched: bool, base: Base },
@@ -1011,6 +1120,7 @@ pub enum ControlKind {
 /// A node of a planner's control: the data forms of `EnableControl`, each leaf one site of
 /// the factory's census
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub enum Node {
     /// AlwaysEnabledControl, NeverEnabledControl
     Fixed(bool),
@@ -1023,22 +1133,22 @@ pub enum Node {
     /// AllEnableControl, AnyEnableControl (short-circuit, in order)
     All(Vec<usize>),
     Any(Vec<usize>),
-    /// `pickedUpAndNoMore` (F1): every span of the run's ticks allows `items` more, enabled while the inserter picked up
+    /// `pickedUpAndNoMore`: every span of the run's ticks allows `items` more, enabled while the inserter picked up
     /// less than allowed and `slack`. `start` is the absolute tick the run's relative ticks count from.
     SpanBudget { items: f64, span_ticks: f64, slack: f64, span: Option<f64>, allowed: f64, start: i64 },
-    /// `fromChestToMachineForItem`'s base (F8): the chest gives the item and the machine holds less than `below` of it
+    /// `fromChestToMachineForItem`'s base: the chest gives the item and the machine holds less than `below` of it
     ChestFeeds { container: usize, machine: usize, item: Item, below: f64 },
-    /// `fromChestToMachineForItem`'s release (F9): the machine holds its limit of the item, or the chest is empty
+    /// `fromChestToMachineForItem`'s release: the machine holds its limit of the item, or the chest is empty
     ChestStops { container: usize, machine: usize, item: Item, limit: f64 },
     /// `forDrill`'s base lambda: what the machine holds of the item (`quantityPutInOf`, inventory `kind`) less `minus` is
     /// below `below`
     PutInBelow { machine: usize, kind: InvKind, item: Item, minus: f64, below: f64 },
     /// `forDrill`'s release: the machine holds at least `at_least` of the item (`quantityPutInOf`, inventory `kind`)
     PutInAtLeast { machine: usize, kind: InvKind, item: Item, at_least: f64 },
-    /// `sourceIsGreaterThan` (F13): `floor(amount_per_craft + quantity) >= hand`, the machine's main product counted in
+    /// `sourceIsGreaterThan`: `floor(amount_per_craft + quantity) >= hand`, the machine's main product counted in
     /// its inventory, the sum a Fraction's
-    OutputReady { machine: usize, item: Item, per_craft: crate::fraction::Fraction, hand: f64 },
-    /// The normal-mode output through a container (F13): the container holds at least `at_least` of the item
+    OutputReady { machine: usize, item: Item, per_craft: crate::fraction::Fraction, hand: f64, kept: NodeMemo },
+    /// The normal-mode output through a container: the container holds at least `at_least` of the item
     ChestHolds { container: usize, item: Item, at_least: f64 },
     /// `fromMachineToChest`'s base: the chest has room for `stack` of the item (`getAvailableSpace(item)`) and the
     /// machine holds `stack` of it (its `inventoryState`)
@@ -1061,6 +1171,25 @@ pub enum Node {
 /// `held` in its hand now
 fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Container], now: i64, picked: f64, held: Option<Item>) -> bool {
     let ask = |nodes: &mut [Node], j: usize| node_ask(nodes, j, machines, containers, now, picked, held);
+    #[cfg(feature = "wakecount")]
+    crate::wakecount::node_ask(match &nodes[i] {
+        Node::Fixed(_) => 0,
+        Node::Clock { .. } => 1,
+        Node::Latched { .. } => 2,
+        Node::All(_) => 3,
+        Node::Any(_) => 4,
+        Node::SpanBudget { .. } => 5,
+        Node::ChestFeeds { .. } => 6,
+        Node::ChestStops { .. } => 7,
+        Node::PutInBelow { .. } => 8,
+        Node::PutInAtLeast { .. } => 9,
+        Node::OutputReady { .. } => 10,
+        Node::ChestHolds { .. } => 11,
+        Node::ChestRoomAndHeld { .. } => 12,
+        Node::ChestFullFor { .. } => 13,
+        Node::HandsDropped { .. } => 14,
+        Node::BeltRefill { .. } | Node::PutInAtMost { .. } => 15,
+    });
     if let Node::All(_) | Node::Any(_) = nodes[i] {
         // every / some, in order, stopping at the first answer that decides
         let all = matches!(nodes[i], Node::All(_));
@@ -1113,10 +1242,26 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
         &mut Node::ChestStops { container, machine, item, limit } => machines[machine].inventory.get(item) >= limit || containers[container].is_empty(),
         &mut Node::PutInBelow { machine, kind, item, minus, below } => machines[machine].inv(kind).get(item) - minus < below,
         &mut Node::PutInAtLeast { machine, kind, item, at_least } => machines[machine].inv(kind).get(item) >= at_least,
-        &mut Node::OutputReady { machine, item, per_craft, hand } => {
-            // Math.floor(amount_per_craft.add(quantity).toDecimal()): a count of items always reads as a fraction
-            let quantity = crate::fraction::Fraction::parse(machines[machine].inventory.get(item)).expect("a machine's count of its product as a fraction");
-            per_craft.add(&quantity).expect("the product's count after the next craft").to_decimal().floor() >= hand
+        Node::OutputReady { machine, item, per_craft, hand, kept } => {
+            // Math.floor(amount_per_craft.add(quantity).toDecimal()): a count of items always reads as a fraction; a
+            // function of the count's bits, so the last answer is kept by them
+            let count = machines[*machine].inventory.get(*item);
+            let worked_out = || {
+                let quantity = crate::fraction::Fraction::parse(count).expect("a machine's count of its product as a fraction");
+                per_craft.add(&quantity).expect("the product's count after the next craft").to_decimal().floor() >= *hand
+            };
+            match kept.0 {
+                Some((bits, on)) if bits == count.to_bits() => {
+                    #[cfg(feature = "wakecheck")]
+                    assert_eq!(on, worked_out(), "OutputReady's kept answer for a count of {count}");
+                    on
+                }
+                _ => {
+                    let on = worked_out();
+                    kept.0 = Some((count.to_bits(), on));
+                    on
+                }
+            }
         }
         &mut Node::ChestHolds { container, item, at_least } => containers[container].current_quantity(item) >= at_least,
         &mut Node::ChestRoomAndHeld { container, machine, item, stack } => {
@@ -1156,7 +1301,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
     }
 }
 
-/// What a preparation latch waits for (controls-as-data P1, P2, P4)
+/// What a preparation latch waits for
 #[derive(Debug, Clone, PartialEq)]
 pub enum Base {
     /// A machine's status is FULL_OUTPUT
@@ -1170,6 +1315,7 @@ pub enum Base {
 
 /// An inserter's Control (components/control.ts)
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Control {
     pub is_game_clock: bool,
     pub looks_ahead: bool,
@@ -1221,23 +1367,142 @@ impl Control {
             }
             return *latched;
         }
-        self.enabled(now)
+        self.enabled_kept(now, 0)
     }
 
+    /// The answer `ticks` after `now`, worked out without the clock's kept stretches (shared access keeps nothing)
     pub fn enabled_in(&self, now: i64, ticks: i64) -> bool {
         match &self.kind {
             ControlKind::Always => true,
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
-            ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until } => {
-                let tick = now + offset + ticks;
-                if tick < *dark_until && tick >= 0 {
-                    return false;
-                }
-                clock_ask(*window_cycle_ticks, *scale, starts, ends, tick)
+            ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, .. } => {
+                let (on, _) = clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks);
+                #[cfg(feature = "wakecheck")]
+                check_clock_answer(on, *window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now, ticks);
+                on
             }
         }
     }
+
+    /// `enabled_in`, answered from the clock's kept stretches where one holds `now + ticks`, else worked out and kept
+    pub fn enabled_kept(&mut self, now: i64, ticks: i64) -> bool {
+        match &mut self.kind {
+            ControlKind::Always => true,
+            ControlKind::Never => false,
+            ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
+            ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } => {
+                let (on, _) = memo.span_at(now + ticks, *offset, *dark_until, || clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks));
+                #[cfg(feature = "wakecheck")]
+                check_clock_answer(on, *window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now, ticks);
+                on
+            }
+        }
+    }
+}
+
+/// Check mode: a clock's answer, kept or worked out, against asking the clock at the tick
+#[cfg(feature = "wakecheck")]
+#[allow(clippy::too_many_arguments)]
+fn check_clock_answer(on: bool, window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], offset: i64, dark_until: i64, now: i64, ticks: i64) {
+    let tick = now + offset + ticks;
+    let plain = !(tick < dark_until && tick >= 0) && clock_ask(window_cycle_ticks, scale, starts, ends, tick);
+    assert_eq!(on, plain, "a clock's answer at tick {now} + {ticks} differs from asking it");
+}
+
+/// A clock's answer over the stretches last worked out: two stretches of World ticks `[from, until)`, each with the
+/// answer the clock gives at every tick of it, and the offset and dark start they were made under (the only words of a
+/// clock written in place). Written only through exclusive access, so a world can be shared between threads. A cache,
+/// not state: two caches are always equal and none is printed, so no key, record, description or comparison sees it.
+#[derive(Clone, Default)]
+pub struct ClockMemo(Kept);
+
+#[derive(Clone, Copy, Default)]
+struct Kept {
+    offset: i64,
+    dark_until: i64,
+    /// Each slot: from, until, the answer; an empty slot has `until <= from`
+    spans: [(i64, i64, bool); 2],
+    /// The slot the next stretch goes in (the older one)
+    next: u8,
+}
+
+impl PartialEq for ClockMemo {
+    fn eq(&self, _: &ClockMemo) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for ClockMemo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("_")
+    }
+}
+
+/// A node's last answer by the bits of the count it read (`Node::OutputReady`): a cache, not state, equal to any other
+/// and printed as nothing, as `ClockMemo`
+#[derive(Clone, Default)]
+pub struct NodeMemo(Option<(u64, bool)>);
+
+impl PartialEq for NodeMemo {
+    fn eq(&self, _: &NodeMemo) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for NodeMemo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("_")
+    }
+}
+
+impl ClockMemo {
+    /// The answer at World tick `t` and the end of its stretch: kept, or from `make` (`clock_span`), then kept
+    fn span_at(&mut self, t: i64, offset: i64, dark_until: i64, make: impl FnOnce() -> (bool, i64)) -> (bool, i64) {
+        let kept = &mut self.0;
+        if kept.offset != offset || kept.dark_until != dark_until {
+            *kept = Kept { offset, dark_until, ..Kept::default() };
+        }
+        for &(from, until, on) in &kept.spans {
+            if from <= t && t < until {
+                return (on, until);
+            }
+        }
+        let (on, until) = make();
+        kept.spans[kept.next as usize] = (t, until, on);
+        kept.next ^= 1;
+        (on, until)
+    }
+}
+
+/// The clock's answer at World tick `t` (`enabled_in`'s: dark in the dark start, else `clock_ask`) and the end of the
+/// stretch from `t` over which it holds, `next_change_after(t)`: one remainder and one search; at scale 1 no multiply or
+/// divide. The windows are sorted, merged and disjoint (`clock_windows`), so the first window that ends at or after the
+/// position holds it exactly where any window does.
+fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], offset: i64, dark_until: i64, t: i64) -> (bool, i64) {
+    #[cfg(feature = "wakecount")]
+    crate::wakecount::clock_ask(scale);
+    let c = t + offset;
+    if c < 0 {
+        // no claim on the stretch; the ask panics there as it did
+        return (clock_ask(window_cycle_ticks, scale, starts, ends, c), t + 1);
+    }
+    if c < dark_until {
+        return (false, t + (dark_until - c));
+    }
+    if starts.is_empty() {
+        return (false, i64::MAX);
+    }
+    let position = if scale == 1 { c % window_cycle_ticks } else { (c * scale) % window_cycle_ticks };
+    let k = ends.partition_point(|&end| end < position);
+    if k < ends.len() && starts[k] <= position {
+        let end = ends[k].min(window_cycle_ticks - 1);
+        let until = if scale == 1 { t + (end - position) + 1 } else { t + (end - position) / scale + 1 };
+        return (true, until);
+    }
+    let next = if k < starts.len() { starts[k] } else { window_cycle_ticks };
+    let until = if scale == 1 { t + (next - position) } else { t + (next - position + scale - 1) / scale };
+    (false, until)
 }
 
 /// ClockWindows.ask for a whole tick from 0 on: the window the tick's place in the window cycle falls in. A whole-tick
@@ -1246,6 +1511,8 @@ impl Control {
 /// position is a whole number below 2^53, so the double `%` of the TypeScript and this integer one agree.
 pub fn clock_ask(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], tick: i64) -> bool {
     assert!(tick >= 0, "a negative clock tick is outside the subset");
+    #[cfg(feature = "wakecount")]
+    crate::wakecount::clock_ask(scale);
     let position = (tick * scale) % window_cycle_ticks;
     let (mut low, mut high) = (0i64, starts.len() as i64 - 1);
     while low <= high {
@@ -1261,10 +1528,12 @@ pub fn clock_ask(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i6
     false
 }
 
-/// A bound of the next change of a clock's answer (the wake list): some `e >= x + 1` such that the clock answers
+/// A bound of the next change of a clock's answer: some `e >= x + 1` such that the clock answers
 /// at every tick of `[x, e - 1]` as at `x` (`enabled_in(t, 0)`, the dark start in it). It may come early (adjacent or
 /// wrapped windows, a negative clock tick), never late. The arithmetic is `clock_ask`'s, on whole numbers only.
 pub fn next_change_after(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], offset: i64, dark_until: i64, x: i64) -> i64 {
+    #[cfg(feature = "wakecount")]
+    crate::wakecount::next_change(scale);
     let c = x + offset;
     if c < 0 {
         return x + 1;
@@ -1298,6 +1567,10 @@ pub struct WakeTable {
     /// Per machine, asleep: the write counts its visit read when it last wrote nothing; empty (or of
     /// the wrong length) every machine is awake
     pub machines: Vec<Option<MachineSeal>>,
+    /// Per machine, working: the write counts its visit read when that visit ended with the machine working; equal
+    /// again, its next visit reads the same inventories and may take the lean step of a craft going on
+    /// (`Machine::lean_step`); emptied with `machines`
+    pub crafting: Vec<Option<MachineSeal>>,
 }
 
 /// What a machine's visit reads that others write: the write counts of its three inventories, and of its result
@@ -1318,12 +1591,15 @@ pub struct MachineSeal {
 /// test below holds the two against each other), so `e - 1` is the tick the two asks and the second bound gave. With
 /// `e = now + 1` the answer may change at `now + 1`: `now + 1` is due, which is that tick where it changes and an early
 /// (spurious) due tick where the bound came early (adjacent or wrapped windows); never a later one.
-pub fn next_due(control: &Control, now: i64) -> i64 {
+pub fn next_due(control: &mut Control, now: i64) -> i64 {
     if !control.looks_ahead {
         return i64::MAX;
     }
-    let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until } = &control.kind else { return i64::MAX };
-    let e = next_change_after(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now);
+    let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } = &mut control.kind else { return i64::MAX };
+    // the end of the kept stretch of `now`: from any tick of the stretch the bound is the same
+    let (_, e) = memo.span_at(now, *offset, *dark_until, || clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now));
+    #[cfg(feature = "wakecheck")]
+    assert_eq!(e, next_change_after(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now), "a kept stretch's end at tick {now}");
     if e == i64::MAX {
         i64::MAX
     } else {
@@ -1332,6 +1608,7 @@ pub fn next_due(control: &Control, now: i64) -> i64 {
 }
 
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub enum Pickup {
     /// ContainerHandPickup, or with `mixed` MixedContainerHandPickup (the item of the last slot that holds one it takes)
     Container { container: usize, offered: Vec<Item>, pick_order: Vec<usize>, mixed: bool },
@@ -1342,6 +1619,7 @@ pub enum Pickup {
 }
 
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub enum Drop {
     Container { container: usize },
     Machine { machine: usize, slots: Vec<isize> },
@@ -1351,6 +1629,7 @@ pub enum Drop {
 
 /// An inserter: its state (state/inserter-state.ts), its Hand and scratch (components/hand.ts), its ports and Control
 #[derive(Debug, Clone)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Inserter {
     pub index: usize,
     // InserterState
@@ -1807,9 +2086,9 @@ fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
 
 // ---- hand.ts: the Hand's rules and steps ----
 
-fn opens_window_next_tick(ins: &Inserter, now: i64) -> bool {
-    let c = &ins.control;
-    c.is_game_clock && c.looks_ahead && c.enabled_in(now, 1)
+fn opens_window_next_tick(ins: &mut Inserter, now: i64) -> bool {
+    let c = &mut ins.control;
+    c.is_game_clock && c.looks_ahead && c.enabled_kept(now, 1)
 }
 
 /// Hand.wokenThisTick (machine-wakes.ts actsInTheTickTheBlockIsLifted); the hand of a notification scheduling: never
@@ -1845,6 +2124,8 @@ fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
         ins.waits_for_sink = false;
         ins.saw_sink_blocked = false;
         ins.window_opens = opens_window_next_tick(ins, env.tick);
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::idle_end(0);
         return DISABLED as i32;
     }
     let window_opens = ins.window_opens;
@@ -1852,16 +2133,24 @@ fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
     if !drop_accepts_hand(ins, env) {
         ins.waits_for_sink = true;
         ins.saw_sink_blocked = true;
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::idle_end(1);
         return STAY;
     }
     let woken = woken_this_tick(ins, env, window_opens);
     ins.saw_sink_blocked = false;
     if woken {
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::idle_end(2);
         return STAY;
     }
     if pickup_starts(ins, env) {
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::idle_end(4);
         PICKUP as i32
     } else {
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::idle_end(3);
         STAY
     }
 }
@@ -2390,17 +2679,31 @@ pub fn inserter_end_of_tick(ins: &mut Inserter, now: i64) {
     ins.enabled = shown_enabled(ins, now);
 }
 
-/// InserterWakes.shownEnabled: from the control, the status and the tick alone
-fn shown_enabled(ins: &Inserter, now: i64) -> bool {
+/// InserterWakes.shownEnabled: from the control, the status and the tick alone; a clock answers from its kept stretches
+fn shown_enabled(ins: &mut Inserter, now: i64) -> bool {
+    let (looks_ahead, game_clock, disabled) = (ins.control.looks_ahead, ins.control.is_game_clock, ins.status == DISABLED);
+    let c = &mut ins.control;
+    shown_by(looks_ahead, game_clock, disabled, |ticks| c.enabled_kept(now, ticks))
+}
+
+/// `shown_enabled` worked out without the kept stretches (check mode's walk of every inserter)
+#[cfg(feature = "wakecheck")]
+fn shown_enabled_unkept(ins: &Inserter, now: i64) -> bool {
     let c = &ins.control;
-    if c.looks_ahead && c.is_game_clock {
-        c.enabled_in(now, 1)
-    } else if ins.status == DISABLED {
+    shown_by(c.looks_ahead, c.is_game_clock, ins.status == DISABLED, |ticks| c.enabled_in(now, ticks))
+}
+
+/// shownEnabled's rule, the control asked `ticks` after the tick by `ask`
+#[inline(always)]
+fn shown_by(looks_ahead: bool, game_clock: bool, disabled: bool, mut ask: impl FnMut(i64) -> bool) -> bool {
+    if looks_ahead && game_clock {
+        ask(1)
+    } else if disabled {
         false
-    } else if !c.looks_ahead {
+    } else if !looks_ahead {
         true
     } else {
-        c.enabled_in(now, 0) && c.enabled_in(now, 1)
+        ask(0) && ask(1)
     }
 }
 
@@ -2580,6 +2883,7 @@ impl World {
     /// container): every machine wakes. Called wherever the run writes one so.
     pub fn machines_changed(&mut self) {
         self.wakes.machines.clear();
+        self.wakes.crafting.clear();
     }
 
     /// The write counts machine `m`'s visit reads (`MachineSeal`)
@@ -2606,9 +2910,9 @@ impl World {
     fn reschedule_wakes(&mut self) {
         let now = self.tick;
         let mut min = i64::MAX;
-        for (due, ins) in self.wakes.due.iter_mut().zip(&self.inserters) {
+        for (due, ins) in self.wakes.due.iter_mut().zip(self.inserters.iter_mut()) {
             if *due <= now {
-                *due = next_due(&ins.control, now);
+                *due = next_due(&mut ins.control, now);
             }
             min = min.min(*due);
         }
@@ -2696,19 +3000,15 @@ impl World {
         let sink = sched.members[member].machine_sink;
         if reason == SleepReason::SourceEmpty && source.is_some() {
             // a partial take into a polled sink sleeps only with room for a stack at its drop (asked above)
-            let channels = if picked { sched.members[member].waits_for_both.clone() } else { sched.members[member].waits_for_source.clone() };
-            sched.register_entry(member, &channels);
+            let list = if picked { WaitList::Both } else { WaitList::Source };
+            sched.register_entry_of(member, list);
             sched.deactivate_node(member);
         } else if reason == SleepReason::DestinationRefused && sink.is_some() {
-            let mut channels = sched.members[member].waits_for_sink.clone();
+            let mut list = WaitList::Sink;
             if source.is_some() && ins.held.is_none() && takes_nothing == Some(false) {
-                channels = if waits_for_items == Some(true) {
-                    sched.members[member].waits_for_source.clone()
-                } else {
-                    sched.members[member].waits_for_both.clone()
-                };
+                list = if waits_for_items == Some(true) { WaitList::Source } else { WaitList::Both };
             }
-            sched.register_entry(member, &channels);
+            sched.register_entry_of(member, list);
             sched.deactivate_node(member);
         } else if reason == SleepReason::ControlDisabled {
             sched.clear_entry(member);
@@ -2730,7 +3030,13 @@ impl World {
             assert!(full.is_none(), "tick {}: an opening edge while no control is due: {full:?}", self.tick);
             return;
         }
-        let opening = self.opening_of(true);
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OPENING);
+        let opening = {
+            self.opening_of(true)
+        };
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
         #[cfg(feature = "wakecheck")]
         assert_eq!(full, opening, "tick {}: the wake list's opening edges differ from the full walk's", self.tick);
         if let Some(opening) = opening {
@@ -2738,29 +3044,44 @@ impl World {
                 self.sched.alarm(member);
             }
         }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_DUE);
         self.reschedule_wakes();
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
     }
 
-    /// finishControls' members to alarm, in order (None for none): over every member, or (`due_only`) over the members
-    /// whose control is due
-    fn opening_of(&self, due_only: bool) -> Option<Vec<usize>> {
+    /// finishControls' members to alarm, in order (None for none): over the members whose control is due (`due_only`),
+    /// a clock answering from its kept stretches; or over every member, worked out without them (check mode)
+    fn opening_of(&mut self, due_only: bool) -> Option<Vec<usize>> {
         let now = self.tick;
         let mut opening: Vec<usize> = Vec::new();
         let mut ordered = true;
-        for member in 0..self.sched.members.len() {
-            let m = &self.sched.members[member];
-            if due_only && self.wakes.due[m.inserter] > now {
+        #[cfg(feature = "wakecount")]
+        let mut visits = 0u64;
+        let World { sched, wakes, inserters, .. } = self;
+        for member in 0..sched.members.len() {
+            let m = &sched.members[member];
+            if due_only && wakes.due[m.inserter] > now {
                 continue;
             }
             #[cfg(feature = "wakecount")]
-            crate::wakecount::finish_visit(self);
-            let control = &self.inserters[m.inserter].control;
-            let stirred = !self.sched.nodes[member].active || m.waits_on_anything() || m.leaving;
+            {
+                visits += 1;
+            }
+            let control = &mut inserters[m.inserter].control;
+            let stirred = !sched.nodes[member].active || m.waits_on_anything() || m.leaving;
             let unordered = control.decider_build_order.is_none();
             if !stirred && (!ordered || !unordered) {
                 continue;
             }
-            if !(control.looks_ahead && control.enabled_in(now, 1) && !control.enabled_in(now, 0)) {
+            let opens = control.looks_ahead
+                && if due_only {
+                    control.enabled_kept(now, 1) && !control.enabled_kept(now, 0)
+                } else {
+                    control.enabled_in(now, 1) && !control.enabled_in(now, 0)
+                };
+            if !opens {
                 continue;
             }
             if unordered {
@@ -2770,6 +3091,8 @@ impl World {
                 opening.push(member);
             }
         }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::finish_visits(self, visits);
         if opening.is_empty() {
             return None;
         }
@@ -2796,25 +3119,62 @@ impl World {
     /// trackers, where the run asks for transitions).
     pub fn run_tick(&mut self) {
         self.tick += 1;
-        for d in 0..self.drills.len() {
-            let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick);
-            if let Some((from, to)) = changed {
-                self.drill_changed(d, from, to);
+        {
+            for d in 0..self.drills.len() {
+                let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick);
+                if let Some((from, to)) = changed {
+                    self.drill_changed(d, from, to);
+                }
+                self.drill_observed(d);
             }
-            self.drill_observed(d);
         }
-        self.sched.begin_updates();
-        while let Some(member) = self.sched.next_update_node() {
+        {
+            self.sched.begin_updates();
+        }
+        loop {
+            let next = {
+                self.sched.next_update_node()
+            };
+            let Some(member) = next else { break };
             let i = self.sched.members[member].inserter;
             let status_before = self.inserters[i].status;
             #[cfg(feature = "wakecount")]
             let counted = (self.inserters[i].phase, self.inserters[i].items_picked_up, self.inserters[i].items_dropped);
+            #[cfg(feature = "wakecount")]
+            let snapshot = (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone());
+            #[cfg(feature = "wakecount")]
+            let mid_swing = self.inserters[i].phase == SWING
+                && self.inserters[i].swing_entered_tick.is_some_and(|e| self.tick - e < self.inserters[i].swing_ticks);
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_RULE);
             self.sched.updating = Some(member);
             self.sched.updating_pickups_before = self.inserters[i].items_picked_up;
+            // a hand mid-swing before its end tick, with no swap to clear and not leaving, writes nothing in its update
+            // but the two fields above: its rule stays (no status, no observer), its step has nothing to do in a swing,
+            // and completeUpdate gives no reason to sleep in a swing; it ends with nothing updating
+            let passes = {
+                let a = &self.inserters[i];
+                a.phase == SWING
+                    && !a.after_swap
+                    && !self.sched.members[member].leaving
+                    && a.swing_entered_tick.is_some_and(|e| self.tick - e < a.swing_ticks)
+            };
+            #[cfg(not(feature = "wakecheck"))]
+            if passes {
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::passed_over();
+                self.sched.updating = None;
+                continue;
+            }
+            // check mode runs the whole update and asks that it wrote nothing
+            #[cfg(feature = "wakecheck")]
+            let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
             {
                 let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, .. } = self;
                 let mut env = Env { machines, containers, belts, sched, tick: *tick };
-                let told = phase_rule(&mut inserters[i], &mut env);
+                let told = {
+                    phase_rule(&mut inserters[i], &mut env)
+                };
                 if let Some(t) = told {
                     // the transfer tracker, which asks the pickup lead (inserter-transfer-tracker.ts 43-50)
                     let lead = leads.as_mut().map_or(0, |leads| leads.told(i, t, *tick));
@@ -2829,22 +3189,69 @@ impl World {
                         }
                     }
                 }
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::site(crate::wakecount::SITE_STEP);
                 phase_step(&mut inserters[i], &mut env);
             }
-            self.complete_update(i);
+            {
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::site(crate::wakecount::SITE_COMPLETE);
+                self.complete_update(i);
+            }
+            #[cfg(feature = "wakecheck")]
+            if let Some(before) = passed {
+                assert!(
+                    self.inserters[i] == before.0
+                        && self.sched.members[member] == before.1
+                        && self.sched.nodes[member] == before.2
+                        && self.sched.updating.is_none(),
+                    "tick {}: inserter {i}, passed over mid-swing, wrote in its update",
+                    self.tick
+                );
+            }
             #[cfg(feature = "wakecount")]
             {
+                crate::wakecount::site(crate::wakecount::SITE_OTHER);
                 let a = &self.inserters[i];
                 let idle = a.phase == counted.0 && a.items_picked_up == counted.1 && a.items_dropped == counted.2;
                 crate::wakecount::update(self, idle, counted.0);
+                let control = match &snapshot.0.control.kind {
+                    ControlKind::Clock { .. } if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
+                    ControlKind::Clock { .. } => 1,
+                    ControlKind::Always => 2,
+                    ControlKind::Never => 3,
+                    ControlKind::Latch { .. } => 4,
+                    ControlKind::Planned(_) => 5,
+                };
+                let same = *a == snapshot.0 && self.sched.members[member] == snapshot.1 && self.sched.nodes[member] == snapshot.2;
+                let wrote = if a.phase != counted.0 {
+                    1
+                } else if !same {
+                    2
+                } else if mid_swing {
+                    3
+                } else {
+                    0
+                };
+                crate::wakecount::update_class(counted.0, control, wrote);
             }
-            // a change of status changes what its Wakes write: due now
+            // a change of status can change what its Wakes write only where it enters or leaves
+            // DISABLED under a control that is no look-ahead clock of the game (`shown_enabled` reads the status only so;
+            // the opening edge never): due now there, and the due tick it has stays good elsewhere
             if self.inserters[i].status != status_before && self.wakes.due.len() == self.inserters.len() {
-                self.wakes.due[i] = self.tick;
-                self.wakes.min_due = self.wakes.min_due.min(self.tick);
+                let (a, c) = (&self.inserters[i], &self.inserters[i].control);
+                let shown = (a.status == DISABLED) != (status_before == DISABLED) && !(c.looks_ahead && c.is_game_clock);
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::status_mark(self, self.wakes.due[i] > self.tick, shown);
+                if shown {
+                    self.wakes.due[i] = self.tick;
+                    self.wakes.min_due = self.wakes.min_due.min(self.tick);
+                }
             }
         }
-        self.sched.end_updates();
+        {
+            self.sched.end_updates();
+        }
         self.wakes_ready();
         let game_states = self.states.as_ref().is_some_and(|s| s.game_states);
         if game_states {
@@ -2859,6 +3266,8 @@ impl World {
             // the Wakes on the wake list: only an inserter whose control or status is due can show another answer
             #[cfg(feature = "wakecount")]
             crate::wakecount::wakes(self);
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_WAKES);
             if self.wakes.min_due <= self.tick {
                 for k in 0..self.world_inserter_order.len() {
                     let i = self.world_inserter_order[k];
@@ -2870,9 +3279,11 @@ impl World {
                 }
             }
         }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
         #[cfg(feature = "wakecheck")]
         for &i in &self.world_inserter_order {
-            let full = shown_enabled(&self.inserters[i], self.tick);
+            let full = shown_enabled_unkept(&self.inserters[i], self.tick);
             assert_eq!(self.inserters[i].enabled, full, "tick {}: inserter {i}'s Wakes would have changed while asleep", self.tick);
         }
         // the context's `after_inserters` (the lanes verdict's recorders), where the run asks for them
@@ -2886,16 +3297,42 @@ impl World {
         }
         #[cfg(feature = "wakecount")]
         crate::wakecount::machines(self);
-        if self.wakes.machines.len() != self.machines.len() {
+        if self.wakes.machines.len() != self.machines.len() || self.wakes.crafting.len() != self.machines.len() {
             self.wakes.machines.clear();
             self.wakes.machines.resize(self.machines.len(), None);
+            self.wakes.crafting.clear();
+            self.wakes.crafting.resize(self.machines.len(), None);
         }
         for m in 0..self.machines.len() {
             if self.machines[m].status == WORKING {
-                // a working machine does not sleep after this visit (it would have to stay not working): no seal asked
+                // a working machine whose inventories and target's were not written since its last visit, which ended
+                // working: a craft going on through the tick takes the lean step
+                if self.wakes.crafting[m] == Some(self.seal_of(m)) && self.machines[m].window_opening_take_decider.is_none() {
+                    #[cfg(not(feature = "wakecheck"))]
+                    if self.machines[m].lean_step() {
+                        #[cfg(feature = "wakecount")]
+                        crate::wakecount::machine_lean(self, true);
+                        self.machine_observed(m);
+                        continue;
+                    }
+                    // check mode: the lean step on a copy, the whole visit for real; both must leave the machine alike
+                    #[cfg(feature = "wakecheck")]
+                    {
+                        let mut lean = self.machines[m].clone();
+                        if lean.lean_step() {
+                            self.run_machine(m);
+                            assert!(self.machines[m] == lean, "tick {}: machine {m}'s lean step differs from its visit", self.tick);
+                            continue;
+                        }
+                    }
+                }
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::machine_lean(self, false);
+                // a working machine does not sleep after this visit (it would have to stay not working): no sleep seal
                 #[cfg(not(feature = "wakecount"))]
                 {
                     self.run_machine(m);
+                    self.wakes.crafting[m] = (self.machines[m].status == WORKING).then(|| self.seal_of(m));
                     continue;
                 }
             }
@@ -2934,6 +3371,7 @@ impl World {
             // nothing else a visit of a machine not working can write changed
             let still = self.machines[m].status != WORKING && self.seal_of(m) == seal && self.visit_marks(m) == marks;
             self.wakes.machines[m] = still.then_some(seal);
+            self.wakes.crafting[m] = (self.machines[m].status == WORKING).then(|| self.seal_of(m));
         }
         self.finish_controls();
     }
@@ -3062,7 +3500,7 @@ mod tests {
             is_game_clock: true,
             looks_ahead: true,
             decider_build_order: None,
-            kind: ControlKind::Clock { window_cycle_ticks, scale: 1, starts, ends, offset, dark_until: 0 },
+            kind: ControlKind::Clock { window_cycle_ticks, scale: 1, starts, ends, offset, dark_until: 0, memo: ClockMemo::default() },
         }
     }
 
@@ -3092,7 +3530,7 @@ mod tests {
             is_game_clock: true,
             looks_ahead: true,
             decider_build_order: Some(0.0),
-            kind: ControlKind::Clock { window_cycle_ticks: 384, scale: 1, starts: vec![0, 52], ends: vec![1, 60], offset: 0, dark_until: 2 },
+            kind: ControlKind::Clock { window_cycle_ticks: 384, scale: 1, starts: vec![0, 52], ends: vec![1, 60], offset: 0, dark_until: 2, memo: ClockMemo::default() },
         };
         assert!(!control.enabled(0) && !control.enabled(1) && control.enabled(52) && control.enabled(384));
         assert!(control.enabled_in(51, 1) && !control.enabled_in(51, 0));
@@ -3190,8 +3628,9 @@ mod tests {
                 is_game_clock: next(2) == 0,
                 looks_ahead: true,
                 decider_build_order: None,
-                kind: ControlKind::Clock { window_cycle_ticks: w, scale, starts: starts.clone(), ends: ends.clone(), offset: -reset, dark_until },
+                kind: ControlKind::Clock { window_cycle_ticks: w, scale, starts: starts.clone(), ends: ends.clone(), offset: -reset, dark_until, memo: ClockMemo::default() },
             };
+            let mut kept = control.clone();
             let f = |t: i64| control.enabled_in(t, 0);
             for _ in 0..20 {
                 let x = reset + next(3 * w + 60);
@@ -3202,7 +3641,7 @@ mod tests {
                     assert_eq!(f(t), f(x), "w {w} scale {scale} windows {starts:?} {ends:?} dark {dark_until} reset {reset}: x {x} e {e} t {t}");
                 }
                 // the due tick: every tick between differs in neither the Wakes' pair nor an opening edge
-                let due = next_due(&control, x);
+                let due = next_due(&mut kept, x);
                 assert!(due > x);
                 for t in x + 1..due.min(x + 4 * w + 100) {
                     assert!(f(t) == f(t + 1) && f(t) == f(x + 1), "due {due} passes over {t} (x {x})");
@@ -3218,7 +3657,7 @@ mod tests {
         if !control.looks_ahead {
             return i64::MAX;
         }
-        let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until } = &control.kind else { return i64::MAX };
+        let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, .. } = &control.kind else { return i64::MAX };
         if control.enabled_in(now, 0) != control.enabled_in(now, 1) {
             return now + 1;
         }
@@ -3250,14 +3689,15 @@ mod tests {
             }
             let reset = next(500);
             let dark_until = if next(2) == 0 { next(40) } else { 0 };
-            let control = Control {
+            let mut control = Control {
                 is_game_clock: next(2) == 0,
                 looks_ahead: true,
                 decider_build_order: None,
-                kind: ControlKind::Clock { window_cycle_ticks: w, scale, starts, ends, offset: -reset, dark_until },
+                kind: ControlKind::Clock { window_cycle_ticks: w, scale, starts, ends, offset: -reset, dark_until, memo: ClockMemo::default() },
             };
             for x in reset..reset + 2 * w + 50 {
-                let (ours, carried) = (next_due(&control, x), next_due_carried(&control, x));
+                let ours = next_due(&mut control, x);
+                let carried = next_due_carried(&control, x);
                 if ours == carried {
                     same += 1;
                 } else {
@@ -3268,6 +3708,75 @@ mod tests {
             }
         }
         assert!(same > 50 * earlier && earlier > 0, "same {same}, earlier {earlier}");
+    }
+
+    /// The kept answer of a clock (`ClockMemo`, `clock_span`) against working it out as `enabled_in` did, over random
+    /// clocks (whole and part-tick cycles, wrapped and adjacent windows, a dark start, offsets), asked at ticks in a
+    /// random walk forwards and back and ahead by one; and each stretch's end against `next_change_after` from that tick
+    #[test]
+    fn a_kept_clock_answer_is_the_answer_worked_out() {
+        let mut seed = 0x51ed_270bu64;
+        let mut next = |n: i64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % n as u64) as i64
+        };
+        let mut asked = 0u64;
+        for _ in 0..3000 {
+            let scale = if next(3) == 0 { 1 + next(5) } else { 1 };
+            let w = 2 + next(300);
+            let (mut starts, mut ends) = (vec![], vec![]);
+            let mut at = next(3);
+            while at < w && next(4) != 0 {
+                let end = (at + next(w / 3 + 1)).min(w - 1);
+                starts.push(at);
+                ends.push(end);
+                at = end + 1 + next(w / 4 + 1);
+            }
+            let mut reset = next(500);
+            let mut dark_until = if next(2) == 0 { next(40) } else { 0 };
+            let mut control = Control {
+                is_game_clock: next(2) == 0,
+                looks_ahead: true,
+                decider_build_order: None,
+                kind: ControlKind::Clock { window_cycle_ticks: w, scale, starts: starts.clone(), ends: ends.clone(), offset: -reset, dark_until, memo: ClockMemo::default() },
+            };
+            let mut now = reset;
+            for _ in 0..200 {
+                // a reset in place now and then, as `reset_clocks` writes it
+                if next(50) == 0 {
+                    reset = now;
+                    dark_until = if next(2) == 0 { next(40) } else { 0 };
+                    if let ControlKind::Clock { offset, dark_until: d, .. } = &mut control.kind {
+                        *offset = -reset;
+                        *d = dark_until;
+                    }
+                }
+                now = (now + next(7) - 2).max(reset);
+                for ticks in [0, 1] {
+                    let tick = now - reset + ticks;
+                    let plain = !(tick < dark_until && tick >= 0) && clock_ask(w, scale, &starts, &ends, tick);
+                    assert_eq!(control.enabled_kept(now, ticks), plain, "kept: w {w} scale {scale} {starts:?} {ends:?} dark {dark_until} reset {reset}: {now} + {ticks}");
+                    assert_eq!(control.enabled_in(now, ticks), plain, "worked out: w {w} scale {scale} {starts:?} {ends:?} dark {dark_until} reset {reset}: {now} + {ticks}");
+                    asked += 1;
+                }
+                let (on, until) = clock_span(w, scale, &starts, &ends, -reset, dark_until, now);
+                assert_eq!(until, next_change_after(w, scale, &starts, &ends, -reset, dark_until, now));
+                assert_eq!(on, control.enabled_kept(now, 0));
+                assert_eq!(on, control.enabled_in(now, 0));
+                // `next_due` as it was, from `next_change_after(now)`
+                let e = next_change_after(w, scale, &starts, &ends, -reset, dark_until, now);
+                let was = if e == i64::MAX { i64::MAX } else { e - 1 + i64::from(e == now + 1) };
+                assert_eq!(next_due(&mut control, now), was);
+            }
+        }
+        assert_eq!(asked, 1_200_000);
+    }
+
+    /// A world can be shared between threads: no cache in it needs a shared write
+    #[test]
+    fn a_world_can_be_shared_between_threads() {
+        fn shared<T: Send + Sync>() {}
+        shared::<World>();
     }
 
     fn electric_machine() -> Machine {
@@ -3840,6 +4349,45 @@ mod tests {
         };
         assert_ne!(key(&mut carrying(0.25)), key(&mut carrying(0.5)));
         assert_eq!(key(&mut carrying(0.25)), key(&mut carrying(0.25)));
+    }
+
+    /// A rocket silo's key, as the TypeScript gives it: no slot and one emptied slot key alike (`slotKey` "" both, the totals `[["lithium",0]]`
+    /// both); two emptied slots key apart from one ("|")
+    #[test]
+    fn a_silo_keys_no_slot_as_one_empty_slot() {
+        let key = |world: &mut World| {
+            let mut out = Vec::new();
+            crate::keys::key_into(world, false, &mut out).unwrap();
+            out
+        };
+        let silo = || Container {
+            kind: ContainerKind::Weight(crate::silo::WeightSlots {
+                slots: vec![],
+                stack_sizes: vec![50.0, 100.0],
+                weights: vec![Some(2500.0 * 65536.0), Some(1000.0 * 65536.0)],
+                lift: 1_000_000.0 * 65536.0,
+                used: 0.0,
+                put_in: vec![0, 1],
+                gives: vec![0, 1],
+                slot_cap: 0,
+            }),
+            inventory: Inventory { records: vec![(0, 0.0), (1, 0.0)], constant: false, writes: 0 },
+            withheld: vec![],
+            refused: vec![],
+        };
+        let mut new = world_of(vec![], vec![silo()]);
+        let mut one_empty = world_of(vec![], vec![silo()]);
+        one_empty.containers[0].insert(0, 10.0);
+        one_empty.containers[0].take(0, 10.0);
+        let mut two_empty = world_of(vec![], vec![silo()]);
+        two_empty.containers[0].insert(1, 10.0);
+        two_empty.containers[0].insert(0, 10.0);
+        two_empty.containers[0].take(0, 10.0);
+        two_empty.containers[0].take(1, 10.0);
+        let ContainerKind::Weight(w) = &two_empty.containers[0].kind else { unreachable!() };
+        assert_eq!(w.slots.len(), 2);
+        assert_eq!(key(&mut new), key(&mut one_empty));
+        assert_ne!(key(&mut one_empty), key(&mut two_empty));
     }
 
     fn world_of(machines: Vec<Machine>, containers: Vec<Container>) -> World {

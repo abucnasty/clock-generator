@@ -144,6 +144,7 @@ fn control_of(c: &Json) -> Control {
             ends: c.at("ends").array().iter().map(Json::int).collect(),
             offset: c.at("offset").int(),
             dark_until: c.at("dark_until").int(),
+            memo: Default::default(),
         },
         other => panic!("control {other}"),
     };
@@ -189,6 +190,26 @@ pub fn world_from_json(json: &Json) -> World {
                         put_in: indices(c.at("put_in")),
                         gives: indices(c.at("item_filters")),
                     }
+                }
+                // a rocket silo taken as a chest (silo.rs): its rocket inventory's slots, weights in 1/65536 parts
+                "weight" => {
+                    assert!(c.at("input").array().is_empty(), "build description: a rocket silo's input slots hold items");
+                    let opt = |j: &Json| if j.is_null() { None } else { Some(j.usize()) };
+                    ContainerKind::Weight(crate::silo::WeightSlots {
+                        slots: c
+                            .at("slots")
+                            .array()
+                            .iter()
+                            .map(|s| SlotCell { filter: SlotFilter::Free, item: opt(s.at("item")), count: s.at("count").f64() })
+                            .collect(),
+                        stack_sizes: c.at("stack_sizes").array().iter().map(Json::f64).collect(),
+                        weights: c.at("weights").array().iter().map(|w| if w.is_null() { None } else { Some(w.f64()) }).collect(),
+                        lift: c.at("lift").f64(),
+                        used: c.at("used").f64(),
+                        put_in: indices(c.at("put_in")),
+                        gives: indices(c.at("item_filters")),
+                        slot_cap: c.at("slot_cap").usize(),
+                    })
                 }
                 other => panic!("build description: a container '{other}' is outside the subset"),
             };

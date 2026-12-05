@@ -65,6 +65,22 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
                 }
             }
         }
+        if let ContainerKind::Weight(w) = &c.kind {
+            // WeightStorage.key: the rocket inventory's slotKey, then `#` and the input slots' JSON (always `[]`: they are
+            // refused, so no words). The slots joined by "|" give "" for no slot and for one empty slot alike: no slot
+            // is keyed as one empty slot
+            if w.slots.is_empty() {
+                out.extend([1, 0]);
+            } else {
+                out.push(w.slots.len() as u64);
+                for s in &w.slots {
+                    match s.item {
+                        None => out.push(0),
+                        Some(item) => out.extend([1, item as u64, word(s.count)]),
+                    }
+                }
+            }
+        }
     }
     for m in &world.machines {
         // CraftingMachineArchetype.stateKey: storage, crafting, yield, wakes, energy

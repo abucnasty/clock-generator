@@ -171,7 +171,7 @@ pub extern "C" fn run_job(handle: u32) -> usize {
                     let mut jobs = jobs.borrow_mut();
                     match jobs.open.get_mut(&handle) {
                         Some(session) => match session.run(r.config, r.options, r.copies, r.members) {
-                            Ok(value) => value.to_string(),
+                            Ok(text) => text,
                             Err(why) => refused(why, false),
                         },
                         None => refused(format!("no job {handle}"), false),

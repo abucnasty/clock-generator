@@ -2,6 +2,7 @@
 //! the TypeScript engine by the per-tick state record. No unsafe code.
 #![forbid(unsafe_code)]
 
+pub mod answer_text;
 pub mod belts;
 pub mod build;
 pub mod codec;
@@ -26,6 +27,7 @@ pub mod run;
 pub mod scheduling;
 pub mod shadow;
 pub mod shared_lane;
+pub mod silo;
 pub mod states;
 pub mod stock;
 #[cfg(feature = "wakecount")]
@@ -52,6 +54,25 @@ pub fn run(world: &mut world::World, ticks: u64, recording: Option<&mut Vec<f64>
         None => {
             for _ in 0..ticks {
                 step(world);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod default_build {
+    /// The counters of measuring builds (`wakecount`) are off in the default build, and no crate of the workspace turns
+    /// them or check mode (`wakecheck`) on: the add-on, the site's module and the batch call compile neither
+    #[test]
+    fn has_no_counters_and_no_crate_turns_them_on() {
+        assert!(!cfg!(feature = "wakecount"), "the counters are on in this build");
+        let dir = env!("CARGO_MANIFEST_DIR");
+        let own = std::fs::read_to_string(format!("{dir}/Cargo.toml")).expect("the engine's manifest");
+        assert!(!own.lines().any(|l| l.trim_start().starts_with("default")), "the engine turns a feature on by default");
+        for other in ["node", "batch", "wasm-session"] {
+            let text = std::fs::read_to_string(format!("{dir}/../{other}/Cargo.toml")).expect("a crate's manifest");
+            for feature in ["wakecount", "wakecheck"] {
+                assert!(!text.contains(feature), "crates/{other} turns {feature} on");
             }
         }
     }

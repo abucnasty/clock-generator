@@ -25,6 +25,9 @@ pub fn slots_of(world: &World) -> usize {
         if let ContainerKind::Slots { slots: cells, .. } = &c.kind {
             slots += 2 * cells.len();
         }
+        if let ContainerKind::Weight(w) = &c.kind {
+            slots += 2 + 2 * w.slot_cap;
+        }
     }
     slots += world.drills.len() * (4 + items);
     if let Some(o) = &world.belts.output_belt {
@@ -129,6 +132,16 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
             for s in slots {
                 out.push(s.item.map(|i| i as f64).unwrap_or(-1.0));
                 out.push(s.count);
+            }
+        }
+        // a rocket silo's rocket inventory: its slot count, the weight held, then its slots up to the bound
+        if let ContainerKind::Weight(w) = &c.kind {
+            assert!(w.slots.len() <= w.slot_cap, "a rocket inventory of {} slots beyond its {} record slots", w.slots.len(), w.slot_cap);
+            out.extend_from_slice(&[w.slots.len() as f64, w.used]);
+            for k in 0..w.slot_cap {
+                let s = w.slots.get(k);
+                out.push(s.and_then(|s| s.item).map(|i| i as f64).unwrap_or(-1.0));
+                out.push(s.map_or(-1.0, |s| s.count));
             }
         }
     }

@@ -100,6 +100,11 @@ pub struct ChestConfig {
     pub storage_size: Option<f64>,
     pub prototype: Option<String>,
     pub position: Option<Value>,
+    /// A rocket silo's (`RocketSiloConfig`): the quality of its fixed recipe (its input slots' items), and the crafting
+    /// speed and productivity its input slots' limits are worked out with (the input slots are refused by name)
+    pub recipe_quality: Option<String>,
+    pub crafting_speed: Option<f64>,
+    pub productivity: Option<f64>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -573,6 +578,43 @@ enum NamedFilter {
 struct SlotChest {
     filters: Vec<NamedFilter>,
     put_in: Vec<String>,
+    /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (silo.rs)
+    silo: Option<SiloParts>,
+}
+
+/// A rocket silo's (RocketSiloChest.fromConfig): its rocket's lift weight and the items its input slots take (its fixed
+/// recipe's ingredients where the recipe is of quality level 0, else none)
+struct SiloParts {
+    lift_weight: f64,
+    input_items: Vec<String>,
+}
+
+/// RocketSiloChest.fromConfig; `contents` refused by name (placeAtStart not ported)
+fn silo_chest_of(data: &Data, id: &str, c: &ChestConfig) -> Res<SlotChest> {
+    for (name, present) in [
+        ("contents", c.contents.is_some()),
+        ("item_filter", c.item_filter.is_some()),
+        ("slot_filters", c.slot_filters.is_some()),
+        ("quality", c.quality.is_some()),
+        ("storage_size", c.storage_size.is_some()),
+        ("remove_unfiltered_items", c.remove_unfiltered_items.is_some()),
+    ] {
+        if present {
+            return Err(format!("{id}: a rocket silo's {name} (not ported)"));
+        }
+    }
+    let prototype = data.entry("rocket_silo", &c.kind).ok_or(format!("{} is not a rocket silo of the game data", c.kind))?;
+    let lift_weight = prototype["lift_weight"].as_f64().ok_or(format!("{id}: no lift_weight"))?;
+    let recipe = prototype["fixed_recipe"].as_str().ok_or(format!("{id}: no fixed_recipe"))?;
+    let quality = c.recipe_quality.as_deref().unwrap_or("normal");
+    let level = data.entry("quality", quality).ok_or(format!("{quality} is not a quality of the game data"))?["level"].as_f64();
+    let ingredients = data.entry("recipe", recipe).ok_or(format!("{recipe} is not a recipe of the game data"))?["ingredients"].clone();
+    let input_items = if level == Some(0.0) {
+        ingredients.as_array().into_iter().flatten().filter_map(|i| i["name"].as_str().map(str::to_string)).collect()
+    } else {
+        vec![]
+    };
+    Ok(SlotChest { filters: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
 }
 
 impl SlotChest {
@@ -604,6 +646,8 @@ impl Chest {
     fn accepts(&self, item: &str) -> bool {
         match (&self.buffer, &self.slots) {
             (Some((own, _)), _) => own == item,
+            // RocketSiloChest.acceptsItem: any item of the game (`item` is one of the build's)
+            (_, Some(s)) if s.silo.is_some() => true,
             // acceptsItem: any item of the game with a slot it may go into (free or filtered to it); `item` is one of
             // the build's, so of the game data (the reader looked its stack up)
             (_, Some(s)) => s.filters.iter().any(|f| *f == NamedFilter::Free || *f == NamedFilter::Only(item.to_string())),
@@ -659,7 +703,7 @@ fn slot_chest_of(data: &Data, id: &str, c: &ChestConfig) -> Res<SlotChest> {
         data.stack_size(item)?;
         filters[slot - 1] = NamedFilter::Only(item.to_string());
     }
-    Ok(SlotChest { filters, put_in: vec![] })
+    Ok(SlotChest { filters, put_in: vec![], silo: None })
 }
 
 fn chest_of(data: &Data, c: &ChestConfig) -> Res<Chest> {
@@ -667,6 +711,13 @@ fn chest_of(data: &Data, c: &ChestConfig) -> Res<Chest> {
     if ["car", "tank", "cargo-wagon"].contains(&c.kind.as_str()) {
         let slots = slot_chest_of(data, &id, c)?;
         return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+    }
+    if c.kind == "rocket-silo" {
+        let slots = silo_chest_of(data, &id, c)?;
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+    }
+    if c.recipe_quality.is_some() || c.crafting_speed.is_some() || c.productivity.is_some() {
+        return Err(format!("{id}: rocket silo members on a {}", c.kind));
     }
     let item_filter = c.item_filter.as_ref().ok_or(format!("{id}: a {} without item_filter", c.kind))?;
     if c.quality.is_some() || c.slot_filters.is_some() || c.contents.is_some() {
@@ -1182,6 +1233,20 @@ fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool) -> 
             }
         }
     }
+    // a rocket silo: what is not ported is refused by name before the run (silo.rs)
+    for (n, c) in &chests {
+        let Some(silo) = c.slots.as_ref().and_then(|s| s.silo.as_ref()) else { continue };
+        let put_in = &c.slots.as_ref().expect("a slot chest").put_in;
+        if machines.iter().any(|(_, m)| m.chest_target == Some(*n)) || drills.iter().any(|d| d.target.0 == "chest" && d.target.1 == *n) {
+            return Err(format!("{}: a machine or a drill placing into a rocket silo (not ported)", c.id));
+        }
+        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)) {
+            return Err(format!("{}: {item} into a rocket silo's input slots (not ported)", c.id));
+        }
+        if let Some(item) = put_in.iter().find(|i| !data.0["item_weight"][i.as_str()].is_number()) {
+            return Err(format!("{}: {item} into a rocket silo, an item without a weight in the game data", c.id));
+        }
+    }
     let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
     // orderByMachineDependencies: depth = 0 without takers of its sink machine, else 1 + the deepest of them
     let takers_of = |sink: &(String, u64)| -> Vec<usize> {
@@ -1395,13 +1460,15 @@ fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
             if !(latency.fract() == 0.0 && latency.abs() < 2f64.powi(53)) {
                 return Err(format!("{id}: a clock latency that is not whole"));
             }
-            let ranges: Vec<(f64, f64)> = c.ranges.iter().flatten().map(|r| (r.start, r.end)).collect();
+            // the configurable factory clamps each window's end to the window cycle (configurable-enable-control-factory.ts
+            // 113-121); the planner's factory does not
+            let ranges: Vec<(f64, f64)> = c.ranges.iter().flatten().map(|r| (r.start, r.end.min(w))).collect();
             let (window_cycle_ticks, scale, starts, ends) = clock_windows(w, &ranges).map_err(|e| format!("{id}: {e}"))?;
             Ok(Control {
                 is_game_clock: true,
                 looks_ahead: true,
                 decider_build_order: c.decider_build_order,
-                kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: latency as i64 },
+                kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: latency as i64, memo: Default::default() },
             })
         }
         "AUTO" => Err(format!("{id}: planning control")),
@@ -1409,16 +1476,39 @@ fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
     }
 }
 
-/// A clock's windows as `ClockWindows` keeps them (enable-control.ts): clamped to the window cycle, sorted by start
-/// (stable), merged where a start is not past the last end; then (window cycle, scale, starts, ends) as `clock_ask` reads
-/// them: whole bounds on a whole-tick window cycle (scale 1), else the whole 1/q ticks of each window on p/q ticks
-/// (`SubtickPositions`). A window that is not whole on a whole-tick cycle is refused by name (the run cache answers there).
+impl Build {
+    /// The inserters the planner's factory makes the control of (`hasOverride` false: an override AUTO or none), by id,
+    /// in the context's order
+    pub fn planner_inserter_ids(&self) -> Vec<String> {
+        self.inserters.iter().filter(|a| a.control.as_ref().is_none_or(|c| c.mode == "AUTO")).map(|a| a.id.clone()).collect()
+    }
+
+    /// `withEnableControls`' routing of each inserter (unclocked-run.ts 1292-1300), in the context's order with its id: an
+    /// override whose mode is not AUTO (`hasOverride`) gets the configurable factory's control, made as the cold
+    /// controlled build makes it; None where the planner's factory makes it (no override, or AUTO)
+    pub fn configured_inserter_controls(&self) -> Res<Vec<(String, Option<Control>)>> {
+        self.inserters
+            .iter()
+            .map(|a| {
+                let configured = a.control.as_ref().is_some_and(|c| c.mode != "AUTO");
+                Ok((a.id.clone(), if configured { Some(control_of(&a.id, &a.control)?) } else { None }))
+            })
+            .collect()
+    }
+}
+
+/// A clock's windows as `ClockWindows` keeps them (enable-control.ts 171-186): sorted by start (stable), merged where a
+/// start is not past the last end, an end past the window cycle kept (a configured clock's ranges come clamped by its
+/// factory, a planner's do not; no position reaches past the cycle, so both answer alike); then (window cycle, scale,
+/// starts, ends) as `clock_ask` reads them: whole bounds on a whole-tick window cycle (scale 1), else the whole 1/q ticks
+/// of each window on p/q ticks (`SubtickPositions`). A window that is not whole on a whole-tick cycle is refused by name
+/// (the run cache answers there).
 pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, Vec<i64>)> {
     let whole = |x: f64| x.fract() == 0.0 && x.abs() < 2f64.powi(53);
     if !(w.is_finite() && w > 0.0) {
         return Err(format!("a clock on a window cycle of {w} ticks"));
     }
-    let mut ranges: Vec<(f64, f64)> = ranges.iter().map(|&(s, e)| (s, e.min(w))).collect();
+    let mut ranges: Vec<(f64, f64)> = ranges.to_vec();
     ranges.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (mut starts, mut ends): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
     for (s, e) in ranges {
@@ -1600,7 +1690,7 @@ struct LaneParts {
 /// `controlled`, of `coldControlledTrialBuild`, every inserter on its config's control (no build here has a recipe to kick
 /// start or an output belt, the other two steps of its cold start)
 pub fn world_of(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool) -> Res<(World, Labels)> {
-    world_of_in(build, data, radius, controlled, TakerOrder::DESCENDING)
+    world_of_in(build, data, radius, controlled, TakerOrder::DESCENDING, &[])
 }
 
 /// One machine's taker order (`SingleTakerOrder`, simulation/competing-takers.ts 14)
@@ -1675,8 +1765,10 @@ impl TakerOrder {
 }
 
 /// The World of the build with the takers of one machine in `order` (`SimulationContext.competing_takers_order`, set
-/// before the first World): `World.of`'s inserter order and the update list's start follow it
-pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder) -> Res<(World, Labels)> {
+/// before the first World): `World.of`'s inserter order and the update list's start follow it. `planner`: in a
+/// controlled build, the control of each inserter whose override is AUTO (or none) as the run's planner factory makes
+/// it (run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
+pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)]) -> Res<(World, Labels)> {
     let data = Data(data);
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
     let mut names: BTreeSet<&str> = BTreeSet::new();
@@ -1867,6 +1959,32 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
                 withheld: vec![],
                 refused: vec![],
             }),
+            // WeightStorage.forChest: no slot, each item it gives at 0; the weights read here only (a build without a
+            // silo reads none)
+            (_, Some(s)) if s.silo.is_some() => {
+                let lift_weight = s.silo.as_ref().expect("a rocket silo").lift_weight;
+                let stack_sizes = stack_sizes.clone()?;
+                let weights: Vec<Option<f64>> =
+                    items.iter().map(|i| data.0["item_weight"][*i].as_f64().map(|w| crate::numbers::js_round(w * 65536.0))).collect();
+                let lift = crate::numbers::js_round(lift_weight * 65536.0);
+                let gives: Vec<usize> = s.item_filters().into_iter().map(item).collect();
+                let slot_cap = crate::silo::WeightSlots::slot_cap_of(lift, &gives, &weights, &stack_sizes);
+                Ok(Container {
+                    kind: ContainerKind::Weight(crate::silo::WeightSlots {
+                        slots: vec![],
+                        stack_sizes,
+                        weights,
+                        lift,
+                        used: 0.0,
+                        put_in: s.put_in.iter().map(|i| item(i)).collect(),
+                        gives,
+                        slot_cap,
+                    }),
+                    inventory: Inventory { records: s.item_filters().into_iter().map(|i| (item(i), 0.0)).collect(), constant: false, writes: 0 },
+                    withheld: vec![],
+                    refused: vec![],
+                })
+            }
             (_, Some(s)) => Ok(Container {
                 kind: ContainerKind::Slots {
                     slots: s.filters.iter().map(|f| SlotCell { filter: slot_filter(f), item: None, count: 0.0 }).collect(),
@@ -2139,7 +2257,11 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             arm,
             pickup,
             drop,
-            control: if controlled { control_of(&a.id, &a.control)? } else { always() },
+            control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {
+                (false, _) => always(),
+                (true, Some((_, c))) if a.control.as_ref().is_none_or(|c| c.mode == "AUTO") => c.clone(),
+                (true, _) => control_of(&a.id, &a.control)?,
+            },
         });
     }
     // MiningDrillArchetype.create (placeDrillInto): WORKING, holding its item at 0, both bars at 0, on always (fromConfig)

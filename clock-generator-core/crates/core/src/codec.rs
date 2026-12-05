@@ -174,11 +174,17 @@ pub fn world_key(config: &Value) -> String {
     strip(config).to_string()
 }
 
-/// What one prepared planned build is kept for: the world and the options that change the plan (prepared once a session)
+/// What one prepared planned build is kept for: the world and the options that change the plan or the planned build a
+/// planning run goes on from (prepared once a session): `pickup_start` decides the planned build's leads
+/// (`prepared_with`), so an "entry" run never takes a "take" run's build
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
         "{}|fractional_swings={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
-        world_key, opts.fractional_swings, opts.competing_takers_order, opts.moving_pickup_phases, opts.pickup_leads()
+        world_key,
+        opts.fractional_swings,
+        opts.competing_takers_order,
+        opts.moving_pickup_phases,
+        opts.pickup_leads().ok()
     )
 }
 
@@ -900,18 +906,105 @@ pub struct Session {
     radius: RadiusTable,
     configs: HashMap<String, Result<(Config, String), String>>,
     prepared: HashMap<String, Prepared>,
+    answers: Answers,
+}
+
+/// The bytes of keys and texts a session keeps at most, and the largest text it keeps
+const ANSWERS_KEPT_BYTES: usize = 32 << 20;
+const ANSWER_KEPT_MAX: usize = 4 << 20;
+
+/// What a run's text is a function of within a session: its config's, options' and layout's exact texts, and the
+/// members asked
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct AnswerKey {
+    config: String,
+    options: String,
+    copies: Option<String>,
+    members: Members,
+}
+
+impl AnswerKey {
+    fn bytes(&self) -> usize {
+        self.config.len() + self.options.len() + self.copies.as_ref().map_or(0, String::len)
+    }
+}
+
+/// Answer texts kept by their key, the least recently asked dropped first past `ANSWERS_KEPT_BYTES`
+#[derive(Default)]
+struct Answers {
+    kept: HashMap<AnswerKey, (String, u64)>,
+    bytes: usize,
+    clock: u64,
+    /// Requests answered from a kept text
+    hits: u64,
+}
+
+impl Answers {
+    fn get(&mut self, key: &AnswerKey) -> Option<String> {
+        self.clock += 1;
+        let clock = self.clock;
+        let text = self.kept.get_mut(key).map(|(text, asked)| {
+            *asked = clock;
+            text.clone()
+        });
+        self.hits += u64::from(text.is_some());
+        text
+    }
+
+    fn keep(&mut self, key: AnswerKey, text: &str) {
+        let size = key.bytes() + text.len();
+        if size > ANSWER_KEPT_MAX {
+            return;
+        }
+        self.clock += 1;
+        self.bytes += size;
+        if let Some((old, _)) = self.kept.insert(key.clone(), (text.to_string(), self.clock)) {
+            self.bytes -= key.bytes() + old.len();
+        }
+        while self.bytes > ANSWERS_KEPT_BYTES {
+            let oldest = self.kept.iter().min_by_key(|(_, (_, asked))| *asked).map(|(k, _)| k.clone()).expect("a kept answer");
+            let (old, _) = self.kept.remove(&oldest).expect("the oldest kept answer");
+            self.bytes -= oldest.bytes() + old.len();
+        }
+    }
 }
 
 impl Session {
     pub fn new(data: Value, radius: RadiusTable) -> Session {
-        Session { data, radius, configs: HashMap::new(), prepared: HashMap::new() }
+        Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
+    }
+
+    /// `run_unkept`, answered from the texts kept where the same request was asked before: a run's text is a function of
+    /// its key and of the session's game data and radius table, which never change (the other memories do not change a
+    /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same text. A batch
+    /// (`admit` and `run_admitted`) neither reads nor keeps texts.
+    pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
+        let key = AnswerKey {
+            config: config_text.to_string(),
+            options: options_text.to_string(),
+            copies: copies_text.map(str::to_string),
+            members,
+        };
+        if let Some(text) = self.answers.get(&key) {
+            #[cfg(feature = "wakecheck")]
+            {
+                let again = self.run_unkept(config_text, options_text, copies_text, members);
+                assert!(again.as_deref() == Ok(text.as_str()), "a kept answer differs from its run made again");
+            }
+            return Ok(text);
+        }
+        let text = self.run_unkept(config_text, options_text, copies_text, members)?;
+        self.answers.keep(key, &text);
+        Ok(text)
     }
 
     /// A run from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
     /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
-    /// `outcome_as_value` of it, or the reason it is refused
-    pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Value, String> {
+    /// `outcome_as_value` of it as text, or the reason it is refused.
+    /// The layout may carry the copies record's config as its member `config` (copies.rs `Copies::of`): the install of
+    /// the shared lanes and the output belt then reads it, as `installSharedLanes` does
+    pub fn run_unkept(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let admitted = self.admit(config_text, options_text, copies_text, members)?;
         self.run_admitted(&admitted)
     }
@@ -929,7 +1022,7 @@ impl Session {
                 Some(crate::copies::Copies::of(&config::config_value(config_text)?, &layout)?)
             }
         };
-        let Session { data, radius, configs, prepared } = self;
+        let Session { data, radius, configs, prepared, .. } = self;
         let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
             let cfg = config::parse_config(config_text)?;
             let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
@@ -951,14 +1044,15 @@ impl Session {
 
     /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
     /// tick at once on threads of their own, each run on one thread)
-    pub fn run_admitted(&self, admitted: &Admitted) -> Result<Value, String> {
+    pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
         let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
             return Err("a run that was not admitted".into());
         };
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
         let outcome = run::clock_run(&input, None)?;
-        Ok(outcome_as_value_with(&outcome, admitted.members))
+        // the text written straight from the outcome: the bytes of `outcome_as_value_with(..).to_string()`
+        Ok(crate::answer_text::outcome_text(&outcome, admitted.members))
     }
 
     /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
@@ -969,6 +1063,11 @@ impl Session {
     /// Configs parsed and worlds prepared so far
     pub fn sizes(&self) -> (usize, usize) {
         (self.configs.len(), self.prepared.len())
+    }
+
+    /// Requests answered from a kept text so far, the texts kept and their bytes with their keys'
+    pub fn answers_kept(&self) -> (u64, usize, usize) {
+        (self.answers.hits, self.answers.kept.len(), self.answers.bytes)
     }
 }
 
@@ -982,6 +1081,14 @@ mod tests {
         let b: Value = serde_json::from_str(r#"{"a":{"y":[{"p":2,"q":1}],"z":2},"b":1}"#).unwrap();
         assert_eq!(world_key(&a), world_key(&b));
         assert_eq!(world_key(&a), r#"{"a":{"y":[{"p":2,"q":1}],"z":2},"b":1}"#);
+    }
+
+    #[test]
+    fn prepared_key_parts_a_take_world_from_an_entry_world() {
+        let of = |start: Option<&str>| prepared_key("w", &RunOptions { pickup_start: start.map(str::to_string), ..Default::default() });
+        // "take" and no pickup_start give the planned build the leads; "entry" does not: never the same prepared build
+        assert_eq!(of(None), of(Some("take")));
+        assert_ne!(of(Some("take")), of(Some("entry")));
     }
 
     #[test]
