@@ -267,6 +267,18 @@ fn backpressure_prepare(config: &Config, data: &Value, radius: &RadiusTable, tel
     Ok((ticks, world.machines.iter().map(|m| m.craft_count).collect()))
 }
 
+/// The prepare step alone on the build of the config (`SimulationContext.fromConfig`, no run option, then
+/// `PrepareStep.execute`): what `validateConfig` (validate-config.ts) and, with every lane a dead end
+/// (`withEveryLaneEnd(config, "dead_end")`), `craftsWithBackpressure` (unclocked-run.ts) read of it: the ticks it ran and
+/// each machine's crafts, by machine id in the World's order (the registry's)
+pub fn prepare_only(config: &Config, data: &Value, radius: &RadiusTable, every_lane_dead_end: bool) -> Res<(u64, Vec<(String, i64)>)> {
+    let build = if every_lane_dead_end { config::build_of_with_every_lane_dead_end(config, data)? } else { config::build_of(config, data)? };
+    let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+    prepare_controls(&mut world)?;
+    let ticks = prepare_ticks(&mut world, |_| {})?;
+    Ok((ticks, labels.machines.iter().cloned().zip(world.machines.iter().map(|m| m.craft_count)).collect()))
+}
+
 /// The planned build's preparation of a run's config, to be kept for every run of the same world
 pub fn prepared(input: &RunInput) -> Res<Prepared> {
     prepared_with(&config::build_of(input.config, input.data)?, input, &mut |_, _| {})

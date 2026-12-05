@@ -233,6 +233,21 @@ impl Plan {
     /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
     /// destroyed target, the hands brought into the first machine that destroys it)
     pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
+        1f64.max(js_round(self.first_machine_swings(b)))
+    }
+
+    /// `validateConfig`'s `output_swings_per_cycle` (validate-config.ts): the same sum unrounded, 1 where it is 0 (or NaN)
+    pub fn output_swings_per_cycle(&self, b: &PlanBuild) -> f64 {
+        let swings = self.first_machine_swings(b);
+        if swings == 0.0 || swings.is_nan() {
+            1.0
+        } else {
+            swings
+        }
+    }
+
+    /// The swings a cycle of the first output machine over all its output inserters, in the transfers' order
+    fn first_machine_swings(&self, b: &PlanBuild) -> f64 {
         let mut swings = 0.0;
         for t in &self.transfers {
             let end = |a: &PlanInserter| if self.counted_at_sink { a.sink == self.first_output_end } else { a.source == self.first_output_end };
@@ -241,7 +256,7 @@ impl Plan {
                 swings += t.total.to_decimal();
             }
         }
-        1f64.max(js_round(swings))
+        swings
     }
 }
 

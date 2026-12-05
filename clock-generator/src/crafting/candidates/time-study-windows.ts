@@ -336,7 +336,7 @@ export function timeStudyWindowsClock(
 
     const uneven = mode !== "moved_output_swing" ? null : movedOutputSwingWindows(
         config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle,
-        Math.min(...output_machine_state_machines.map(it => it.machine_state.machine.crafting_rate.ticks_per_craft)),
+        Math.min(...output_machine_state_machines.map(machine => machine.crafting_rate.ticks_per_craft)),
         logger, options.on_progress_detail);
     // without a moved swing that works there is nothing to export; plain observed windows are their own alternative
     const derived: Omit<TimeStudyWindows, "even_output_windows" | "search"> & { search?: SearchReport } = mode === "moved_output_swing"

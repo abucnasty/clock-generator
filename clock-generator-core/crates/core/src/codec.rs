@@ -718,6 +718,91 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     Ok(m)
 }
 
+/// What a request asks for: a run (no `kind`: `Session::run`), or the prepare step alone (`"kind": "prepare_only"`:
+/// `Session::prepare_only`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestKind {
+    Run,
+    PrepareOnly,
+}
+
+/// The kind of a parsed request (`{"kind": ..., "config", "options", ...}`); an unknown kind is refused by name, as is a
+/// prepare-only request with `members` or `copies` (it has neither)
+pub fn request_kind(request: &Value) -> Result<RequestKind, String> {
+    match request.get("kind") {
+        None => Ok(RequestKind::Run),
+        Some(Value::String(kind)) if kind == "prepare_only" => {
+            if request.get("members").is_some() || request.get("copies").is_some() {
+                return Err("request: a prepare_only request with members or copies".into());
+            }
+            Ok(RequestKind::PrepareOnly)
+        }
+        Some(other) => Err(format!("request: kind {other}: not a kind the core answers")),
+    }
+}
+
+/// The options of a prepare-only request (`Session::prepare_only`), as its codec text gives them; a member not named here
+/// is refused by its name
+#[derive(serde::Deserialize, Default, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PrepareOptions {
+    /// The config with every lane without a consumption a dead end (`withEveryLaneEnd(config, "dead_end")`)
+    pub every_lane_dead_end: Option<bool>,
+    /// Read with `plan` only: the plan's swings a cycle are the fraction the machines make
+    pub fractional_swings: Option<bool>,
+    /// The core's own plan on the prepare's crafts, as `validateConfig` returns it (`plan_facts`)
+    pub plan: Option<bool>,
+}
+
+impl PrepareOptions {
+    /// The options' codec text: the undefined marker is an absent member
+    pub fn parse(text: &str) -> Result<PrepareOptions, String> {
+        let mut value: Value = serde_json::from_str(text).map_err(|e| format!("options text: {e}"))?;
+        if let Value::Object(members) = &mut value {
+            members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&Value::String("u".into())))));
+        }
+        serde_json::from_value(value).map_err(|e| format!("prepare_only option: {}", e.to_string().split(", expected").next().unwrap_or_default()))
+    }
+}
+
+/// Crafts by machine id as the answer writes them: `[[id, crafts], ...]`
+fn crafts_as_value(crafts: &[(String, i64)]) -> Value {
+    Value::Array(crafts.iter().map(|(id, n)| json!([id, n])).collect())
+}
+
+/// What `validateConfig` (validate-config.ts) returns of a plan, from the core's own: the prepare's ticks and crafts (none
+/// for a target that counts an item destroyed: no prepare, as TypeScript makes none) and `{transfer_plan, used_lcm,
+/// output_swings_per_cycle, cycle_ticks, window_cycle_ticks}` (its `counts` is the config's), or `{"refused": <text>}`
+/// where the plan refuses. A refusal of the prepare is the request's.
+#[allow(clippy::type_complexity)]
+pub fn plan_facts(cfg: &Config, data: &Value, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
+    let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
+    let build = config::build_of(cfg, data)?;
+    let b = build.plan_build();
+    let (prepared, plan) = if setpoint.destroyed {
+        // the planned build is made (its checks run) and not prepared
+        config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+        (None, crate::plan::destroyed_plan_of(&b, &setpoint, &overrides))
+    } else {
+        let (ticks, crafts) = run::prepare_only(cfg, data, radius, false)?;
+        let counts: Vec<i64> = crafts.iter().map(|(_, n)| *n).collect();
+        let mut backpressure = || run::crafts_with_backpressure(cfg, data, radius);
+        let plan = crate::plan::plan_of(&b, &setpoint, &overrides, &counts, fractional_swings, &mut backpressure);
+        (Some((ticks, crafts)), plan)
+    };
+    let facts = plan.and_then(|plan| {
+        let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(&plan, Ok(vec![]), vec![]));
+        Ok(json!({
+            "transfer_plan": transfer_plan["serializable_transfer_plan"],
+            "used_lcm": codec_number(plan.recipe_lcm),
+            "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
+            "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
+            "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
+        }))
+    });
+    Ok((prepared, facts.unwrap_or_else(|why| json!({"refused": why}))))
+}
+
 /// One job's core: the game data and the radius table, every config text parsed once (with its world key), and the planned
 /// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
 /// A run `Session::admit` took in: what `Session::run_admitted` ticks
@@ -883,6 +968,39 @@ impl Session {
         Ok(crate::answer_text::outcome_text(&outcome, admitted.members))
     }
 
+    /// A request of the kind "prepare only" (`{"kind": "prepare_only", "config", "options"}`): the prepare step alone, no
+    /// run (`run::prepare_only`), its answer `{"ok": true, "kind": "prepare_only", "ticks", "crafts": [[machine id, crafts],
+    /// ...]}`; a refusal of the prepare (its config read, its world made, its ticks) is the request's, by the text the
+    /// prepare gives. The options (`PrepareOptions`): `every_lane_dead_end` prepares the config with every lane a dead
+    /// end (`craftsWithBackpressure`); `plan` adds the member `plan`: what `validateConfig` returns of the core's own plan
+    /// on those crafts (`plan_facts`), or `{"refused": <text>}`. Neither reads nor keeps a text of `run`, nor a
+    /// prepared world.
+    pub fn prepare_only(&mut self, config_text: &str, options_text: &str) -> Result<String, String> {
+        let Session { data, radius, configs, .. } = self;
+        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
+            let cfg = config::parse_config(config_text)?;
+            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+            Ok((cfg, world_key(&value)))
+        });
+        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
+        let opts = PrepareOptions::parse(options_text)?;
+        let dead_end = opts.every_lane_dead_end == Some(true);
+        if opts.plan == Some(true) {
+            if dead_end {
+                return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
+            }
+            return plan_facts(cfg, data, radius, opts.fractional_swings == Some(true)).map(|(prepared, plan)| {
+                let (ticks, crafts) = match prepared {
+                    Some((ticks, crafts)) => (json!(ticks), crafts_as_value(&crafts)),
+                    None => (Value::Null, Value::Null),
+                };
+                json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts, "plan": plan}).to_string()
+            });
+        }
+        let (ticks, crafts) = run::prepare_only(cfg, data, radius, dead_end)?;
+        Ok(json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts_as_value(&crafts)}).to_string())
+    }
+
     /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
     pub fn forget_prepared(&mut self) {
         self.prepared.clear();
@@ -909,6 +1027,18 @@ mod tests {
         let b: Value = serde_json::from_str(r#"{"a":{"y":[{"p":2,"q":1}],"z":2},"b":1}"#).unwrap();
         assert_eq!(world_key(&a), world_key(&b));
         assert_eq!(world_key(&a), r#"{"a":{"y":[{"p":2,"q":1}],"z":2},"b":1}"#);
+    }
+
+    #[test]
+    fn a_request_kind_and_the_prepare_options_are_read_by_name() {
+        assert_eq!(request_kind(&json!({"config": "{}", "options": "{}"})), Ok(RequestKind::Run));
+        assert_eq!(request_kind(&json!({"kind": "prepare_only", "config": "{}", "options": "{}"})), Ok(RequestKind::PrepareOnly));
+        assert!(request_kind(&json!({"kind": "prepare_only", "members": {}})).is_err_and(|e| e.contains("members or copies")));
+        assert!(request_kind(&json!({"kind": "prepare_only", "copies": "{}"})).is_err_and(|e| e.contains("members or copies")));
+        assert!(request_kind(&json!({"kind": 1})).is_err_and(|e| e.contains("kind 1")));
+        let o = PrepareOptions::parse(r#"{"every_lane_dead_end":true,"fractional_swings":{"~":"u"}}"#).expect("options");
+        assert_eq!((o.every_lane_dead_end, o.fractional_swings, o.plan), (Some(true), None, None));
+        assert!(PrepareOptions::parse(r#"{"cold_start":true}"#).is_err_and(|e| e.contains("cold_start")));
     }
 
     #[test]

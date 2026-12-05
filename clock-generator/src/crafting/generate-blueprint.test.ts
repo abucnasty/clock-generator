@@ -9,6 +9,7 @@ import { FeasibilityError } from "../config/errors";
 import { planOutputCycle } from "./plan/unclocked-run";
 import { SimulationContext } from "./sequence/simulation-context";
 import { entityRouteProblems, entityRouteProblemsOf, withSearches } from "./generate-blueprint-test-helpers";
+import { thrownInCoreMode } from "./plan/core-mode-test-helpers";
 
 /** The transfers recorded for an inserter, as [start, end] tick ranges in the order they were recorded */
 const transferRanges = (result: BlueprintGenerationResult, inserter_id: number): [number, number][] => result.transfer_history
@@ -296,6 +297,28 @@ describe("generateClockForConfig", () => {
             expect(() => generateClockForConfig(config)).not.toThrowError();
             config.setpoint.items_per_second = 240;
             expect(() => generateClockForConfig(config)).toThrowError();
+        })
+
+        it("in core mode: the same error, before the core is asked", async () => {
+            const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const over = { ...config, setpoint: { ...config.setpoint, items_per_second: 240 } };
+            const typescript = (() => { try { generateClockForConfig(over); } catch (error) { return error; } })();
+            expect(typescript).toBeInstanceOf(FeasibilityError);
+            const { error, asked } = thrownInCoreMode(() => generateClockForConfig(over));
+            expect(error).toEqual(typescript);
+            expect(asked).toEqual([]);
+        })
+
+        it("in core mode, the config changed in place after a run: the planner's error, before the core is asked", async () => {
+            // the feasibility pass checks a config object once; the planner's own check of the setpoint is what refuses it
+            const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            validateConfig(config);
+            config.setpoint.items_per_second = 240;
+            const typescript = (() => { try { generateClockForConfig(config); } catch (error) { return error; } })();
+            expect(String(typescript)).toContain("cannot meet the setpoint");
+            const { error, asked } = thrownInCoreMode(() => generateClockForConfig(config));
+            expect(error).toEqual(typescript);
+            expect(asked).toEqual([]);
         })
     })
 

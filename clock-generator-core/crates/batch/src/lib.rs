@@ -1,6 +1,7 @@
 //! A job's requests as the Node add-on takes them (crates/node), with no Node in it, so that they are tested here:
 //! - `run_one(session, request)`: the add-on's `runJob` (the request text in, the answer text out, a refusal for a bad
 //!   request, a refusal of the core and a caught panic);
+//!   A request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), no run.
 //! - `run_batch(session, requests, threads)`: the same answers for several requests, made on up to `threads`
 //!   threads. Each run is admitted first on the calling thread, in request order (`Session::admit`: the config parsed, the
 //!   world prepared, the only steps that change the session), then the runs tick against the session shared read-only
@@ -16,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use engine::codec::{Admitted, Session};
+use engine::codec::{Admitted, RequestKind, Session};
 use engine::run::Members;
 use serde_json::{json, Value};
 
@@ -40,14 +41,19 @@ pub fn caught<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).map_err(panic_text)
 }
 
-/// A request read: its config and options texts, the members, the layout of a run of the copies; or the refusal's text
-fn read_request(request: &str) -> Result<(Value, Members), String> {
+/// A request read: its config and options texts, the members, the layout of a run of the copies, its kind; or the
+/// refusal's text
+fn read_request(request: &str) -> Result<(Value, Members, RequestKind), String> {
     let parsed: Value = match serde_json::from_str(request) {
         Ok(v) => v,
         Err(e) => return Err(refused(format!("request: {e}"), false)),
     };
     if parsed.get("config").and_then(Value::as_str).is_none() || parsed.get("options").and_then(Value::as_str).is_none() {
         return Err(refused("request: no config or options text", false));
+    }
+    let kind = engine::codec::request_kind(&parsed).map_err(|why| refused(why, false))?;
+    if kind == RequestKind::PrepareOnly {
+        return Ok((parsed, Members::default(), kind));
     }
     let members = match engine::codec::members_of(parsed.get("members")) {
         Ok(m) => m,
@@ -57,7 +63,20 @@ fn read_request(request: &str) -> Result<(Value, Members), String> {
         None | Some(Value::String(_)) => {}
         Some(_) => return Err(refused("request: copies is not a layout text", false)),
     }
-    Ok((parsed, members))
+    Ok((parsed, members, kind))
+}
+
+/// A prepare-only request's answer (`Session::prepare_only`), a refusal and a caught panic as `run_one` gives them
+fn prepare_only(session: &mut Session, parsed: &Value) -> String {
+    let (config, options, _) = texts(parsed);
+    match caught(|| session.prepare_only(config, options)) {
+        Ok(Ok(text)) => text,
+        Ok(Err(why)) => refused(why, false),
+        Err(panic) => {
+            session.forget_prepared();
+            refused(format!("panic: {panic}"), true)
+        }
+    }
 }
 
 /// The refusal of a request that cannot be read, where it cannot
@@ -71,10 +90,13 @@ fn texts(parsed: &Value) -> (&str, &str, Option<&str>) {
 
 /// One run (the add-on's `runJob`)
 pub fn run_one(session: &mut Session, request: &str) -> String {
-    let (parsed, members) = match read_request(request) {
+    let (parsed, members, kind) = match read_request(request) {
         Ok(read) => read,
         Err(refusal) => return refusal,
     };
+    if kind == RequestKind::PrepareOnly {
+        return prepare_only(session, &parsed);
+    }
     let (config, options, copies) = texts(&parsed);
     match caught(|| session.run(config, options, copies, members)) {
         Ok(Ok(text)) => text,
@@ -106,7 +128,9 @@ pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> 
         let started = Instant::now();
         match read_request(request) {
             Err(refusal) => answers[i] = Some(refusal),
-            Ok((parsed, members)) => {
+            // the prepare alone: answered here, at its admission, on the calling thread
+            Ok((parsed, _, RequestKind::PrepareOnly)) => answers[i] = Some(prepare_only(session, &parsed)),
+            Ok((parsed, members, RequestKind::Run)) => {
                 let (config, options, copies) = texts(&parsed);
                 match caught(|| session.admit(config, options, copies, members)) {
                     Ok(Ok(a)) => admitted.push((i, a)),
@@ -217,8 +241,12 @@ mod tests {
     fn a_bad_request_is_refused_in_a_batch_as_alone() {
         let mut session = Session::new(json!({}), engine::config::RadiusTable::parse(r#"{"layouts":[]}"#).unwrap_or_else(|_| panic!("radius")));
         let requests: Vec<String> = vec!["not json".into(), r#"{"config":1}"#.into(), r#"{"config":"{}","options":"{}","members":{"x":true}}"#.into(),
-            r#"{"config":"{}","options":"{}"}"#.into()];
+            r#"{"config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}"}"#.into(),
+            r#"{"kind":"prepare","config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}","members":{}}"#.into()];
         let alone: Vec<String> = requests.iter().map(|r| run_one(&mut session, r)).collect();
+        // every one a refusal: the kinds by name, the prepare's of a config it cannot read
+        assert!(alone.iter().all(|a| a.starts_with(r#"{"ok":false"#)), "{alone:?}");
+        assert!(alone[5].contains("kind \\\"prepare\\\"") && alone[6].contains("prepare_only request with members"), "{alone:?}");
         for threads in [1, 2, 8] {
             let batch = run_batch(&mut session, &requests, threads).answers;
             assert_eq!(batch.len(), alone.len());

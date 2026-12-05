@@ -5,9 +5,9 @@ import { MutableTickProvider } from "../../simulation/current-tick-provider";
 import { CraftingMachineArchetype } from "../../simulation/archetypes/crafting-machine";
 import { InserterArchetype } from "../../simulation/archetypes/inserter";
 import { DEFAULT_TAKER_ORDER, inserterUpdateOrder, TakerOrder, withTakersInOrderOf } from "../../simulation/competing-takers";
-import { Belt, Chest, Entity, EntityId, EntityRegistry, InserterFactory, Machine, WritableEntityRegistry } from "../../entities";
+import { Belt, Chest, Entity, EntityId, EntityRegistry, Inserter, InserterFactory, Machine, WritableEntityRegistry } from "../../entities";
 import { MiningDrill } from "../../entities/drill/mining-drill";
-import { DrillState, EntityState, EntityStateFactory, EntityStateRegistry, InserterState, WritableEntityStateRegistry } from "../../state";
+import { DrillState, EntityState, EntityStateFactory, EntityStateRegistry, WritableEntityStateRegistry } from "../../state";
 import { TargetProductionRate } from "../target-production-rate";
 import { InserterInterceptor } from "./interceptors/inserter-interceptor";
 import { InserterTrace, InserterTraceOptions } from "../../state/inserter-trace";
@@ -248,7 +248,7 @@ function createSimulationContextFromConfig(config: Config, copies?: BuildCopies)
         })
 
     const inserter_archetypes: InserterArchetype[] = orderInsertersDownstreamFirst(
-        entity_state_registry.getAllStates().filter(EntityState.isInserter)
+        entity_state_registry.getAllStates().filter(EntityState.isInserter), inserter_state => inserter_state.inserter
     )
         .map(inserter_state => {
             return InserterArchetype.create({
@@ -288,10 +288,11 @@ function createSimulationContextFromConfig(config: Config, copies?: BuildCopies)
 /**
  * Orders inserters so that every inserter pulling from a machine is updated before any inserter
  * feeding that machine. Otherwise an input inserter evaluated earlier in the same tick still sees
- * the machine as output blocked, which skews identical machines by a tick depending on config order.
+ * the machine as output blocked, which skews identical machines by a tick depending on config order. The context's order
+ * of its inserters (`SimulationContext.inserters`), of their states or of the registry's entities alike (`inserterOf`).
  */
-function orderInsertersDownstreamFirst(inserters: InserterState[]): InserterState[] {
-    return orderByMachineDependencies(inserters,
-        inserter => EntityId.isMachine(inserter.inserter.source.entity_id) ? inserter.inserter.source.entity_id.id : undefined,
-        inserter => inserter.inserter.sink.entity_id.id);
+export function orderInsertersDownstreamFirst<T>(items: readonly T[], inserterOf: (item: T) => Inserter): T[] {
+    return orderByMachineDependencies(items,
+        item => EntityId.isMachine(inserterOf(item).source.entity_id) ? inserterOf(item).source.entity_id.id : undefined,
+        item => inserterOf(item).sink.entity_id.id);
 }
