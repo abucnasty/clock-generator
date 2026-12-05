@@ -7,7 +7,7 @@
 //    (what `runOnSharedLanes` was given, through `copiesLossSeamInput`, the hook's own builder) equals the record at the seam:
 //    the config's sha256, the options text, and the layout text the copies record holds. The control: the same request without
 //    the start rule differs on every run.
-// 2. The answer: the add-on answers each from that request (with its layout), the twelve fields as codec text and the ticks
+// 2. The answer: the add-on answers each from that request (with its layout), the twelve fields as codec values and the ticks
 //    and loops equal the record's; the loss outcome built from the answer (`lossOutcomeOf`) equals the record's decoded deep.
 //    The runs of jobs the core refuses for their engine parts are counted by reason.
 // 3. The hook end to end on every run the core answers: TypeScript alone (under a ledger), shadow mode (request equal to the
@@ -20,7 +20,7 @@ import { expect, test } from 'vitest';
 import { readCorpusJob, sha256, quiet, windowsOf } from './corpus-dump';
 import { loadCore, openCoreJob } from './blast.core';
 import { CORPUS_FIELDS, decodeCorpus, encodeCorpus } from '../../src/crafting/plan/run-corpus';
-import { asCodec, copiesRequestOf, installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { asCodec, copiesRequestOf, installRunBackend, runBackendCounts, sameAsTheCore, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { lossOutcomeOf, valueDifferences } from '../../src/crafting/plan/core-result';
 import { copiesLossSeamInput, lossOutcomeOnSharedLanes } from '../../src/crafting/shared-lane-model';
 import { withTickLedger, withTickPurpose, type TickLedgerCount } from '../../src/crafting/tick-ledger';
@@ -92,7 +92,7 @@ test.skipIf(!ready)('the hook above the seam for the loss trials on the copies: 
             }
             of_job.answered++;
             if (is_part) part.answered++;
-            const field = CORPUS_FIELDS.find(f => asCodec(answer.fields[f]) !== run.fields[f]);
+            const field = CORPUS_FIELDS.find(f => !sameAsTheCore(run.fields[f], answer.fields[f]));
             const outcome = valueDifferences(decodeCorpus(run.fields.disturbance_trial), lossOutcomeOf(answer), 'disturbance_trial');
             if (outcome.length === 0) outcome_equal++;
             if (field === undefined && answer.ticks === run.ticks && answer.loop_count === run.loops && outcome.length === 0) {
