@@ -913,9 +913,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     }
     // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
-        // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`)
-        if o.output_belt == Some(true) && planning {
-            return Err("a planning run with the output belt (withTheOutputBelt on the planned build)".into());
+        // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`); a planning run of one copy puts
+        // it into its planned build (below)
+        if o.output_belt == Some(true) && planning && input.copies.is_some() {
+            return Err("a planning run of the copies with the output belt (withTheOutputBelt on the planned build)".into());
         }
         // a one-copy loss trial with the belt shuts its end (loss.rs)
     }
@@ -1115,6 +1116,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }
         (world, labels)
     };
+    // a planning run puts the output belt into its planned build after `setUpTheStart` (below)
+    let mut labels = labels;
     // the state transitions, where asked: on the run's build from here (a planning run's from its warm-up, whose first
     // tick replaces whatever its prepare left in the trackers' memory; checked below)
     if input.members.transitions {
@@ -1184,6 +1187,12 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             if world.machines[m].inventory.get(item) > 0.0 {
                 world.machines[m].inventory.set(item, 0.0);
             }
+        }
+        // `withTheOutputBelt` on the planned build (unclocked-run.ts): the one-copy install at the tick the prepared build
+        // stands at, before its controls; the swap's `controls_changed` below makes every inserter due, wakes every machine
+        // and drops every kept lean-step seal, so no wake mark or seal kept from the prepare outlives the install
+        if copies.is_none() && o.output_belt == Some(true) {
+            crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?;
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
