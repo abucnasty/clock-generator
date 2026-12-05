@@ -3,6 +3,8 @@
  * another simulator and reads its answer, and for the corpus dumps its offline tests read (scripts/blast/corpus-dump.ts).
  * It holds the fields a run is compared by and the codec, and nothing of Node's. It reads only; it changes no result.
  *
+ * Two texts of the codec are compared by their values (`sameCodecValue`), not their text.
+ *
  * The codec is the run store's (`encodeStored`, run-store measurement) widened: JSON text, members in their order, with marker
  * objects for what JSON has not: `{"~":"u"}` undefined, `{"~":"-0"}`, `{"~":"NaN"}`, `{"~":"+Inf"}`, `{"~":"-Inf"}`, a Map as
  * `{"~map":[[key,value],...]}` and a Set as `{"~set":[...]}` in their order, a function as `{"~fn":"function"}` (decoded to a
@@ -137,6 +139,27 @@ const doesNothing = (): void => { };
 /** The value of a corpus text, made new each time it is read. Throws LiveMemberError on a live marker */
 export function decodeCorpus(text: string): unknown {
     return revived(JSON.parse(text));
+}
+
+/**
+ * Whether two decoded values of the codec are the same value: numbers by Object.is (the double's bits, -0 apart from 0),
+ * strings, booleans, null and undefined by ===, arrays, Maps and Sets in their order, a plain object's members by key in
+ * any order (a member holding undefined is not an absent one), a function as any function
+ */
+export function sameCodecValue(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a === "function" && typeof b === "function") return true;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameCodecValue(item, b[index]));
+    }
+    if (a instanceof Map || b instanceof Map || a instanceof Set || b instanceof Set) {
+        if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+        return sameCodecValue([...(a as Map<unknown, unknown> | Set<unknown>).entries()], [...(b as Map<unknown, unknown> | Set<unknown>).entries()]);
+    }
+    const xs = Object.keys(a), ys = Object.keys(b);
+    return xs.length === ys.length && xs.every(key => Object.prototype.hasOwnProperty.call(b, key)
+        && sameCodecValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
 function revived(value: unknown): unknown {

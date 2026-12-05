@@ -1,9 +1,8 @@
-//! A run's answer as text, written straight from the outcome: the same bytes as `codec::outcome_as_value_with(..)
-//! .to_string()`, without the `Value` tree of every series. The members that hold series (the final history, the state
-//! transitions, the stock as run lists) are written by `Serialize` views that make, for each value, the serializer call
-//! the `Value` would make (an f64 number by `serialize_f64`, an integer by its integer call, a string, a bool, the
-//! codec's markers as their one-member objects); every other member is made as a `Value` and written as it. Objects keep
-//! their members in the order the `Value` inserts them (`preserve_order`).
+//! A run's answer as text, written straight from the outcome, without a `Value` tree of every series. The members that
+//! hold series (the final history, the state transitions, the stock as run lists) are written by `Serialize` views (a
+//! double as a JSON number, or -0, NaN and the infinities as the codec's markers); every other member is made as a
+//! `Value` (codec.rs) and written as it. The reader is the adapter (JSON.parse, then the codec's markers revived): two
+//! answers are the same where their values are (clock-generator-core/scripts/answers_equal.py).
 #![forbid(unsafe_code)]
 
 use crate::codec;
@@ -53,7 +52,8 @@ impl Serialize for EmptyObject {
     }
 }
 
-/// `final_history_as_value`
+/// `final_history` in the comparison's form (`final`): `[[id, [[item, start, end, amount, before_run or null], ...]], ...]`;
+/// a window with no `pickup_tick_before_run` key (the trim's and the run-free windows) is `[item, start, end, amount]`
 struct FinalView<'a>(&'a FinalHistory);
 
 impl Serialize for FinalView<'_> {
@@ -82,7 +82,11 @@ impl Serialize for Windows<'_> {
     }
 }
 
-/// `transitions_as_value`
+/// The sealed state transitions (`state_transition_history` in the portable form, the head's label, source, sink and
+/// items left to the caller, who has the config): `{total_duration_ticks, reasons: [{code, template, args}], entities:
+/// [{entity_id, entity_type, initial_status, initial_factorio_state, tick, from, to, reason, state_tick, state}]}`. A
+/// reason's text is its template with each `{}` replaced by its argument in order; a number argument is a double in the
+/// codec's form, to be printed as JavaScript prints it.
 struct TransitionsView<'a>(&'a crate::states::Sealed);
 
 struct Reasons<'a>(&'a [crate::states::Named]);
@@ -172,7 +176,8 @@ impl Serialize for TransitionsView<'_> {
     }
 }
 
-/// `runs_of`: a series as `[v0, n0, v1, n1, ...]`, each value with the count of ticks it holds in a row
+/// A series as a run list: `[v0, n0, v1, n1, ...]`, each value with the count of ticks it holds in a row (a count >= 1;
+/// numbers equal by bits); an empty series is `[]`
 struct RunsOf<'a, T: Copy, V: Serialize, F: Fn(T, T) -> bool, G: Fn(T) -> V> {
     v: &'a [T],
     same: F,
@@ -190,7 +195,6 @@ impl<T: Copy, V: Serialize, F: Fn(T, T) -> bool, G: Fn(T) -> V> Serialize for Ru
                 n += 1;
             }
             seq.serialize_element(&(self.value)(v[k]))?;
-            // `json!(n)` of a usize: an unsigned integer
             seq.serialize_element(&(n as u64))?;
             k += n;
         }
@@ -202,8 +206,11 @@ fn numbers(v: &[f64]) -> RunsOf<'_, f64, Num, impl Fn(f64, f64) -> bool, impl Fn
     RunsOf { v, same: |a: f64, b: f64| a.to_bits() == b.to_bits(), value: Num }
 }
 
-/// `stock_as_runs`
-struct StockRunsView<'a>(&'a crate::stock::Stock);
+/// The stock recording as run lists (asked as the member `stock_runs`): the object `codec::stock_as_value` gives, with
+/// `"form": "runs"`, and every series of a machine or an inserter (an array member, or an item's array in `outputs`) as
+/// a run list (`RunsOf`). Values keep the codec's form (numbers by `Num`, the item "" for an empty hand, the game state's
+/// name, booleans). `codec::stock_runs_expanded` turns it back into the old object.
+pub(crate) struct StockRunsView<'a>(pub(crate) &'a crate::stock::Stock);
 
 struct Outputs<'a> {
     outputs: &'a [(crate::world::Item, Vec<f64>)],
@@ -212,7 +219,7 @@ struct Outputs<'a> {
 
 impl Serialize for Outputs<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        // a `Map` collected from the pairs: a later pair of the same item name replaces the earlier in its place
+        // one member an item name: of two pairs of the same name, the later one's series (as `codec::stock_as_value` keeps it)
         let mut kept: Vec<(&String, &Vec<f64>)> = Vec::new();
         for (item, v) in self.outputs {
             let name = &self.items[*item];
@@ -325,7 +332,12 @@ impl Serialize for StockRunsView<'_> {
     }
 }
 
-/// The answer, member by member in `outcome_as_value_with`'s order
+/// The answer: `ok`, the twelve fields (`codec::fields_as_codec`), each loop's ticks, the ticks, the loop count and the fill
+/// reports; then the members asked for, each where the outcome holds it (one the core refuses as `{"refused": <reason>}`):
+/// the stock in the form the members ask (the periodic form where `stock_periods`, run lists where `stock_runs`); `copies`
+/// what the lanes verdict reads of a run of the copies (copies_record.rs); `output_cycle_plan` and `plan_marks` the plan
+/// as a caller reads it (plan_member.rs); `drops` what the lane check's run of one copy alone reads (drops_record.rs);
+/// `copies_at_ends` what the copies made at each end of a run asked at ends (`go_on_at`)
 struct Answer<'a> {
     outcome: &'a RunOutcome,
     members: Members,
@@ -403,7 +415,7 @@ impl Serialize for Answer<'_> {
     }
 }
 
-/// The answer text of a run: equal to `codec::outcome_as_value_with(outcome, members).to_string()`, byte for byte
+/// The answer text of a run (`Answer`)
 pub fn outcome_text(outcome: &RunOutcome, members: Members) -> String {
     serde_json::to_string(&Answer { outcome, members }).expect("an answer serializes")
 }

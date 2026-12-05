@@ -389,7 +389,7 @@ pub struct Members {
     pub transitions: bool,
     /// `machine_stock`: the stock recording of a run that makes one (stock.rs)
     pub stock: bool,
-    /// The stock in its compact form (`codec::stock_as_runs`) in place of the old one; read only with `stock`
+    /// The stock as run lists (answer_text.rs `StockRunsView`) in place of the old form; read only with `stock`
     pub stock_runs: bool,
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
@@ -1608,16 +1608,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let mut copies_made = world.copies_record.take().filter(|_| input.members.copies).map(|r| r.value(&world.items));
     // `copyLaneTakes`' `output_belt`, as its hands
     if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
-        // after `last_tick`, in the member order of `copyLaneTakes`' return
-        let mut ordered = serde_json::Map::new();
-        for (k, v) in std::mem::take(member) {
-            let after = k == "last_tick";
-            ordered.insert(k, v);
-            if after {
-                ordered.insert("output_belt".into(), belt.hands.value());
-            }
-        }
-        *member = ordered;
+        member.insert("output_belt".into(), belt.hands.value());
     }
     let drops = world.drops_record.take().map(|r| r.value(&world));
     Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), shadow,

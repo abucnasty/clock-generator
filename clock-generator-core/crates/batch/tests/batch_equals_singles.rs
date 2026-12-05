@@ -1,4 +1,5 @@
-//! A batch of N requests equals N single calls byte for byte, on real requests of a job (a sample of one job's requests
+//! A batch of N requests gives the answers of N single calls (each the same value, `codec::same_answer`), on real
+//! requests of a job (a sample of one job's requests
 //! as the adapter sends them), at 1, 2 and 8 threads; in groups as the adapter sends them and as one batch; against
 //! single calls made in another order on a session that has already seen other runs (the session's caches change no
 //! answer); and asked again of the same session, answered from the texts it kept.
@@ -7,7 +8,7 @@
 //! request text a line, as a JSON string), with the generator's game data and this workspace's radius table, and checks
 //! nothing when the variable is unset.
 
-use engine::codec::Session;
+use engine::codec::{same_answer, Session};
 use engine::config::RadiusTable;
 use engine_batch::{run_batch, run_one};
 use serde_json::Value;
@@ -34,25 +35,25 @@ fn first_difference(a: &[String], b: &[String]) -> Option<usize> {
     if a.len() != b.len() {
         return Some(a.len().min(b.len()));
     }
-    a.iter().zip(b).position(|(x, y)| x != y)
+    a.iter().zip(b).position(|(x, y)| !same_answer(x, y))
 }
 
 #[test]
-fn a_batch_equals_single_calls_byte_for_byte() {
+fn a_batch_equals_single_calls() {
     let Some(sample) = std::env::var_os("CLOCK_GENERATOR_CORE_BATCH_SAMPLE") else {
-        println!("a_batch_equals_single_calls_byte_for_byte: not checked: CLOCK_GENERATOR_CORE_BATCH_SAMPLE is unset");
+        println!("a_batch_equals_single_calls: not checked: CLOCK_GENERATOR_CORE_BATCH_SAMPLE is unset");
         return;
     };
     let requests = requests(std::path::Path::new(&sample));
     assert!(requests.len() >= 50, "a sample of {} requests", requests.len());
     let mut alone = session();
     let singles: Vec<String> = requests.iter().map(|r| run_one(&mut alone, r)).collect();
-    let ok = singles.iter().filter(|a| a.starts_with(r#"{"ok":true"#)).count();
+    let ok = singles.iter().filter(|a| serde_json::from_str::<Value>(a).is_ok_and(|v| v["ok"] == Value::Bool(true))).count();
     eprintln!("{} requests, {} answered, {} refused; {} answer bytes", requests.len(), ok, requests.len() - ok,
         singles.iter().map(String::len).sum::<usize>());
     assert!(ok * 10 >= requests.len() * 9, "most of the sample is answered");
     // the same requests asked again of the same session, the last asked first: those whose texts it still keeps are
-    // answered from them (the sample's answers are more than it keeps), byte for byte
+    // answered from them (the sample's answers are more than it keeps), the same answers
     let (_, _, kept_bytes) = alone.answers_kept();
     assert!(kept_bytes <= 32 << 20, "the session keeps {kept_bytes} bytes");
     let mut asked_again: Vec<String> = requests.iter().rev().map(|r| run_one(&mut alone, r)).collect();

@@ -59,8 +59,7 @@ impl OutputCyclePlanRead {
         })
     }
 
-    /// The member as its codec value (an unset number or list as `{"~":"u"}`), members in a fixed order (the
-    /// core's serde_json keeps insertion order: `preserve_order`), which a comparison reads
+    /// The member as its codec value (an unset number or list as `{"~":"u"}`)
     pub fn as_value(&self) -> Value {
         let unset = || json!({"~": "u"});
         let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
@@ -111,7 +110,7 @@ impl PlanMarks {
         }
     }
 
-    /// The member as its codec value, members in a fixed order
+    /// The member as its codec value
     pub fn as_value(&self) -> Value {
         let unset = || json!({"~": "u"});
         let pair = |p: &(f64, f64)| json!([codec_number(p.0), codec_number(p.1)]);

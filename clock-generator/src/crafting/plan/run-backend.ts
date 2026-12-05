@@ -9,7 +9,7 @@
  * - Shadow mode: TypeScript makes the run and its result is what the caller gets. The request is encoded before the run (the
  *   codec's texts, `requestOf`: the config, and the options as entered without `logger`, `debug` and
  *   `debug_steps`); the core is asked after TypeScript's result is complete; then what both gave is compared: the twelve corpus
- *   fields as codec text, the ticks and loops of each tick loop, and the fill reports. For a run the core can answer
+ *   fields as codec values (`sameAsTheCore`), the ticks and loops of each tick loop, and the fill reports. For a run the core can answer
  *   (`fallbackReasonOf`), the core is asked for the widened members too, the whole result is built from its answer
  *   (core-result.ts `builtRunOf`) and compared with TypeScript's own, member by member (the second shadow). A difference, a
  *   refusal and an error are told to the installer's log and counted. The core's answer never reaches a caller, and nothing
@@ -25,7 +25,7 @@
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
-import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, type CorpusField } from "./run-corpus";
+import { CORPUS_FIELDS, decodeCorpus, encodeCorpus, sameCodecValue, type CorpusField } from "./run-corpus";
 import { tickLedgerOn, tickPurposeRunning, tickScopeNow, withLoopsWatched, type LoopCount } from "../tick-ledger";
 import { tapFills } from "../runner/steps/backpressure-fill-step";
 import { aloneReadOf, answerRefusalOf, builtRunOf, configFallbackOf, copiesTakesOf, exactFallbackOf, fallbackReasonOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf, madeAtEndsOf,
@@ -386,8 +386,26 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     };
 }
 
-/** A value of the core's result in the codec as TypeScript writes it: decoded (its markers revived), then encoded again */
+/** A value of the core's result in the codec as TypeScript writes it (to show it): decoded (its markers revived), then encoded again */
 export const asCodec = (value: unknown): string => encodeCorpus(decodeCorpus(JSON.stringify(value))).text;
+
+/**
+ * Whether TypeScript's codec text and a value of the core's answer are the same value (`sameCodecValue`, both decoded); a
+ * text or value that cannot be decoded (a live member, none) is the same as nothing
+ */
+export function sameAsTheCore(ts_text: string, core_value: unknown): boolean {
+    try {
+        return sameCodecValue(decodeCorpus(ts_text), decodeCorpus(JSON.stringify(core_value)));
+    } catch {
+        return false;
+    }
+}
+
+/** Whether TypeScript's fill reports (codec texts) and the core's (`fills` of its answer) differ */
+function fillsDiffer(ts_fills: string[], core_fills: unknown): boolean {
+    const fills = Array.isArray(core_fills) ? core_fills : [];
+    return fills.length !== ts_fills.length || fills.some((fill, index) => !sameAsTheCore(ts_fills[index], fill));
+}
 
 /** The core's loops by the ledger's tick loops: the fill and the plan's second prepare are prepare loops, an extra span a simulate loop */
 export function coreLoopsByTickLoop(loops: Record<string, number | null>): Record<string, LoopCount> {
@@ -412,17 +430,18 @@ export function coreLoopsByTickLoop(loops: Record<string, number | null>): Recor
 export function differencesOf(ts: { fields: Record<string, string>; loops: Record<string, LoopCount>; fills: string[] }, core: any): { member: string; ts: unknown; core: unknown }[] {
     const out: { member: string; ts: unknown; core: unknown }[] = [];
     for (const field of CORPUS_FIELDS) {
-        const theirs = core.fields?.[field] === undefined ? "<absent>" : asCodec(core.fields[field]);
-        if (theirs !== ts.fields[field]) out.push({ member: `field ${field}`, ts: ts.fields[field], core: theirs });
+        const absent = core.fields?.[field] === undefined;
+        if (absent || !sameAsTheCore(ts.fields[field], core.fields[field])) {
+            out.push({ member: `field ${field}`, ts: ts.fields[field], core: absent ? "<absent>" : asCodec(core.fields[field]) });
+        }
     }
     const core_loops = coreLoopsByTickLoop(core.loops ?? {});
     for (const loop of new Set([...Object.keys(ts.loops), ...Object.keys(core_loops)])) {
         const a = ts.loops[loop], b = core_loops[loop];
         if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) out.push({ member: `loop ${loop}`, ts: a ?? null, core: b ?? null });
     }
-    const core_fills = Array.isArray(core.fills) ? core.fills.map(asCodec) : [];
-    if (core_fills.length !== ts.fills.length || core_fills.some((fill: string, index: number) => fill !== ts.fills[index])) {
-        out.push({ member: "fill reports", ts: ts.fills, core: core_fills });
+    if (fillsDiffer(ts.fills, core.fills)) {
+        out.push({ member: "fill reports", ts: ts.fills, core: Array.isArray(core.fills) ? core.fills.map(asCodec) : [] });
     }
     return out;
 }
@@ -436,7 +455,7 @@ function ask(to: RunBackend, counted: ShadowCounts, request: string, own?: { cor
     const started = now();
     let answer: any;
     last_batched = undefined;
-    // the open group's answer to this exact text, made by the batch call (byte for byte the one `run` gives), handed over once
+    // the open group's answer to this exact text, made by the batch call (the answer `run` gives), handed over once
     const ahead = prefetched?.get(sent);
     if (prefetched !== undefined) {
         if (ahead === undefined) {
@@ -470,7 +489,7 @@ function ask(to: RunBackend, counted: ShadowCounts, request: string, own?: { cor
  * the batch call is installed, or a group is open already: undefined, and `inputs` is not called. Nothing else changes:
  * every run of the loop passes the seam and the backend as before (its sequence number, purpose, memo, feeds, log line,
  * counts); only the text the core returns for a request (`ask`) is taken from the batch where the batch made one for that
- * exact text, which the add-on gives byte for byte as a call of its own would. The answers the loop does not ask for (a
+ * exact text, which the add-on answers as a call of its own would. The answers the loop does not ask for (a
  * member past its stop, a run the memo hands out) are dropped at `end()`, counted as wasted (`counts.batch`); a run `inputs`
  * did not name, or named differently, is asked alone (`missed`).
  */
@@ -1023,8 +1042,8 @@ function copiesShadowRun(to: RunBackend, counted: ShadowCounts, hook: CopiesHook
             const a = at_seam.loops[loop], b = core_loops[loop];
             if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) differences.push({ member: `loop ${loop}`, at: "", ts: JSON.stringify(a ?? null), core: JSON.stringify(b ?? null) });
         }
-        const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
-        if (core_fills.length !== at_seam.fills.length || core_fills.some((fill, index) => fill !== at_seam.fills[index])) {
+        if (fillsDiffer(at_seam.fills, answer.fills)) {
+            const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
             differences.push({ member: "fill reports", at: "", ts: JSON.stringify(at_seam.fills).slice(0, 400), core: JSON.stringify(core_fills).slice(0, 400) });
         }
     }
@@ -1210,8 +1229,8 @@ function aloneShadowRun<T extends AloneRead>(to: RunBackend, counted: ShadowCoun
             const a = at_seam.loops[loop], b = core_loops[loop];
             if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) differences.push({ member: `loop ${loop}`, at: "", ts: JSON.stringify(a ?? null), core: JSON.stringify(b ?? null) });
         }
-        const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
-        if (core_fills.length !== at_seam.fills.length || core_fills.some((fill, index) => fill !== at_seam.fills[index])) {
+        if (fillsDiffer(at_seam.fills, answer.fills)) {
+            const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
             differences.push({ member: "fill reports", at: "", ts: JSON.stringify(at_seam.fills).slice(0, 400), core: JSON.stringify(core_fills).slice(0, 400) });
         }
     }
@@ -1452,8 +1471,8 @@ function copiesRunAtHook<S>(kind: "span" | "takes", inputOf: () => CopiesSeamInp
             const a = at_seam.loops[loop], b = core_loops[loop];
             if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) differences.push({ member: `loop ${loop}`, at: "", ts: JSON.stringify(a ?? null), core: JSON.stringify(b ?? null) });
         }
-        const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
-        if (core_fills.length !== at_seam.fills.length || core_fills.some((fill, index) => fill !== at_seam.fills[index])) {
+        if (fillsDiffer(at_seam.fills, answer.fills)) {
+            const core_fills: string[] = Array.isArray(answer.fills) ? answer.fills.map(asCodec) : [];
             differences.push({ member: "fill reports", at: "", ts: JSON.stringify(at_seam.fills).slice(0, 400), core: JSON.stringify(core_fills).slice(0, 400) });
         }
     }
@@ -1735,8 +1754,8 @@ function ladderShadowRun<S, F>(to: RunBackend, counted: ShadowCounts, hook: Ladd
                 const a = at_seam.loops[loop], b = core_loops[loop];
                 if (a?.ticks !== b?.ticks || a?.loops !== b?.loops) differences.push({ member: `loop ${loop}`, at: "", ts: JSON.stringify(a ?? null), core: JSON.stringify(b ?? null) });
             }
-            const core_fills: string[] = Array.isArray(core.last.fills) ? core.last.fills.map(asCodec) : [];
-            if (core_fills.length !== at_seam.fills.length || core_fills.some((fill, index) => fill !== at_seam.fills[index])) {
+            if (fillsDiffer(at_seam.fills, core.last.fills)) {
+                const core_fills: string[] = Array.isArray(core.last.fills) ? core.last.fills.map(asCodec) : [];
                 differences.push({ member: "fill reports", at: "", ts: JSON.stringify(at_seam.fills).slice(0, 400), core: JSON.stringify(core_fills).slice(0, 400) });
             }
         }

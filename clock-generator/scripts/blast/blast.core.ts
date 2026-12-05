@@ -82,7 +82,7 @@ import { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setSt
 export interface CoreBinding {
     openJob(dataPath: string, radiusPath: string): string;
     runJob(handle: number, request: string): string;
-    /** The batch call: each answer byte for byte runJob's, made on CORE_BATCH_THREADS threads */
+    /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
     runJobBatch?(handle: number, requests: string[]): { answers: string[]; memberMs: number[] };
     batchThreadCount?(): number;
     closeJob(handle: number): boolean;

@@ -3,8 +3,8 @@
 //   CORE_TEST_JOB=<a corpus job folder>  CORE_TEST_ADDON=<engine.node>  CORE_TEST_RADIUS=<pickup-radius.json>  CORE_TEST_OUT=<a new folder>
 // 1. Unset, nothing is loaded and the seam makes TypeScript's run alone.
 // 2. The request the adapter builds is the corpus's own text, on every run of the job (config sha256, options text).
-// 3. The core makes every run of the job from that request: the twelve fields, as codec text, and the ticks and loops equal
-//    the record's (the offline replay of all the job's runs through the add-on).
+// 3. The core makes every run of the job from that request: the twelve fields, as codec values, and the ticks and loops
+//    equal the record's (the offline replay of all the job's runs through the add-on).
 // 4. Shadow mode on recorded runs: unaltered, equal; with one window moved by a tick on the core's side, a difference; with an
 //    option the core does not read, a refusal by its name. A panic of the core and a bad request come back as refusals.
 // 5. The second shadow and core mode on a sample of each purpose, with their controls.
@@ -18,7 +18,7 @@ import { expect, test } from 'vitest';
 import { readCorpusJob, sha256, quiet } from './corpus-dump';
 import { coreFromEnv, laterFirstTransfer, loadCore, openCoreJob } from './blast.core';
 import { CORPUS_FIELDS, decodeCorpus } from '../../src/crafting/plan/run-corpus';
-import { asCodec, installRunBackend, requestOf, runBackendCounts, runBackendOn, withMembersUnread, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { asCodec, installRunBackend, requestOf, runBackendCounts, runBackendOn, sameAsTheCore, withMembersUnread, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { fallbackReasonOf, runDifferences, setStockForm, stockOf, valueDifferences } from '../../src/crafting/plan/core-result';
 import { alwaysEnabledByConfig, runBuild, trialRunOf } from '../../src/crafting/plan/unclocked-run';
 import { withTickLedger, withTickPurpose, type TickLedgerCount } from '../../src/crafting/tick-ledger';
@@ -94,7 +94,7 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
             refused[answer.refused] = (refused[answer.refused] ?? 0) + 1;
             continue;
         }
-        const field = CORPUS_FIELDS.find(name => asCodec(answer.fields[name]) !== run.fields[name]);
+        const field = CORPUS_FIELDS.find(name => !sameAsTheCore(run.fields[name], answer.fields[name]));
         if (field !== undefined) {
             differ.push({ seq: run.seq, purpose: run.purpose, member: field, core: asCodec(answer.fields[field]), recorded: run.fields[field] });
         } else if (!run.memo_hit && (answer.ticks !== run.ticks || answer.loop_count !== run.loops)) {
