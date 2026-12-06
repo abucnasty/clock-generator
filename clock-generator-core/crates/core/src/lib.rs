@@ -2,12 +2,22 @@
 //! the TypeScript engine by the per-tick state record. No unsafe code.
 #![forbid(unsafe_code)]
 
-pub mod answer_text;
+pub mod answer_text {
+    pub use crate::contracts::response::outcome_text;
+}
 pub mod belts;
 pub mod build;
 pub mod codec;
-pub mod input;
-pub mod request;
+mod contracts;
+mod serialization;
+mod session;
+pub mod input {
+    pub use crate::serialization::{Object, OrderedJsonValue};
+}
+pub mod request {
+    pub use crate::contracts::request::{Operation, Request};
+    pub use crate::contracts::response::refused;
+}
 pub mod config;
 pub mod copies;
 pub mod copies_record;
@@ -26,7 +36,9 @@ pub mod numbers;
 pub mod output_belt;
 pub mod output_belt_config;
 pub mod output_belt_hands;
-pub mod part;
+pub mod part {
+    pub use crate::session::part::answer;
+}
 pub mod plan;
 pub mod plan_member;
 pub mod planning;

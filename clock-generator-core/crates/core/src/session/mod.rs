@@ -1,0 +1,316 @@
+//! Admission, dispatch and caches for one host job.
+pub(crate) mod part;
+
+use crate::config::{self, RadiusTable};
+use crate::contracts::config::Config;
+use crate::contracts::options::{PrepareOptions, RunOptions};
+use crate::contracts::request::{Members, Operation, Request};
+use crate::contracts::response::{self, plan::transfer_plan_as_value, KindAnswer};
+use crate::run::{self, Prepared, RunInput};
+use crate::serialization::{json_numbers::codec_number, OrderedJsonValue};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+impl Request {
+    pub fn run(&self, session: &mut Session) -> Result<String, String> {
+        match &self.operation {
+            Operation::Run { members, copies } => session.run(&self.config, &self.options, copies.as_deref(), *members),
+            Operation::Prepare => session.prepare_only(&self.config, &self.options),
+            Operation::Part(steps) => session.part(&self.config, &self.options, steps),
+        }
+    }
+}
+
+/// A config without its `enable_control` members (the windows and clocks), as text with sorted keys: its world
+pub fn world_key(config: &Value) -> String {
+    fn strip(v: &Value) -> Value {
+        match v {
+            Value::Object(o) => Value::Object(o.iter().filter(|(k, _)| *k != "enable_control")
+                .map(|(k,v)| (k.clone(),strip(v))).collect()),
+            Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
+            other => other.clone(),
+        }
+    }
+    strip(config).to_string()
+}
+
+/// What one prepared planned build is kept for: the world and the options that change the plan or the planned build a
+/// planning run goes on from (prepared once a session): `pickup_start` decides the planned build's leads
+/// (`prepared_with`), so an "entry" run never takes a "take" run's build
+pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
+    format!(
+        "{}|fractional_swings={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
+        world_key,
+        opts.fractional_swings,
+        opts.competing_takers_order,
+        opts.moving_pickup_phases,
+        opts.pickup_leads().ok()
+    )
+}
+
+/// What `validateConfig` (validate-config.ts) returns of a plan, from the core's own: the prepare's ticks and crafts (none
+/// for a target that counts an item destroyed: no prepare, as TypeScript makes none) and `{transfer_plan, used_lcm,
+/// output_swings_per_cycle, cycle_ticks, window_cycle_ticks}` (its `counts` is the config's), or `{"refused": <text>}`
+/// where the plan refuses. A refusal of the prepare is the request's.
+#[allow(clippy::type_complexity)]
+pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
+    let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
+    let build = config::build_of(cfg, data)?;
+    let b = build.plan_build();
+    let (prepared, plan) = if setpoint.destroyed {
+        // the planned build is made (its checks run) and not prepared
+        config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+        (None, crate::plan::destroyed_plan_of(&b, &setpoint, &overrides))
+    } else {
+        let (ticks, crafts) = run::prepare_only(cfg, data, radius, false)?;
+        let counts: Vec<i64> = crafts.iter().map(|(_, n)| *n).collect();
+        let mut backpressure = || run::crafts_with_backpressure(cfg, data, radius);
+        let plan = crate::plan::plan_of(&b, &setpoint, &overrides, &counts, fractional_swings, &mut backpressure);
+        (Some((ticks, crafts)), plan)
+    };
+    let facts = plan.and_then(|plan| {
+        let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(&plan, Ok(vec![]), vec![]));
+        Ok(json!({
+            "transfer_plan": transfer_plan["serializable_transfer_plan"],
+            "used_lcm": codec_number(plan.recipe_lcm),
+            "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
+            "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
+            "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
+        }))
+    });
+    Ok((prepared, facts.unwrap_or_else(|why| json!({"refused": why}))))
+}
+
+/// One job's core: the game data and the radius table, every config text parsed once (with its world key), and the planned
+/// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
+/// A run `Session::admit` took in: what `Session::run_admitted` ticks
+pub struct Admitted {
+    config_text: String,
+    options: RunOptions,
+    key: String,
+    members: Members,
+    copies: Option<crate::copies::Copies>,
+}
+
+pub struct Session {
+    data: config::FactorioGameData,
+    radius: RadiusTable,
+    configs: HashMap<String, Result<(Config, String), String>>,
+    prepared: HashMap<String, Prepared>,
+    answers: Answers,
+}
+
+/// The bytes of keys and texts a session keeps at most, and the largest text it keeps
+const ANSWERS_KEPT_BYTES: usize = 32 << 20;
+const ANSWER_KEPT_MAX: usize = 4 << 20;
+
+/// What a run's text is a function of within a session: its config's, options' and layout's exact texts, and the
+/// members asked
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct AnswerKey {
+    config: String,
+    options: String,
+    copies: Option<String>,
+    members: Members,
+}
+
+impl AnswerKey {
+    fn bytes(&self) -> usize {
+        self.config.len() + self.options.len() + self.copies.as_ref().map_or(0, String::len)
+    }
+}
+
+/// Answer texts kept by their key, the least recently asked dropped first past `ANSWERS_KEPT_BYTES`
+#[derive(Default)]
+struct Answers {
+    kept: HashMap<AnswerKey, (String, u64)>,
+    bytes: usize,
+    clock: u64,
+    /// Requests answered from a kept text
+    hits: u64,
+}
+
+impl Answers {
+    fn get(&mut self, key: &AnswerKey) -> Option<String> {
+        self.clock += 1;
+        let clock = self.clock;
+        let text = self.kept.get_mut(key).map(|(text, asked)| {
+            *asked = clock;
+            text.clone()
+        });
+        self.hits += u64::from(text.is_some());
+        text
+    }
+
+    fn keep(&mut self, key: AnswerKey, text: &str) {
+        let size = key.bytes() + text.len();
+        if size > ANSWER_KEPT_MAX {
+            return;
+        }
+        self.clock += 1;
+        self.bytes += size;
+        if let Some((old, _)) = self.kept.insert(key.clone(), (text.to_string(), self.clock)) {
+            self.bytes -= key.bytes() + old.len();
+        }
+        while self.bytes > ANSWERS_KEPT_BYTES {
+            let oldest = self.kept.iter().min_by_key(|(_, (_, asked))| *asked).map(|(k, _)| k.clone()).expect("a kept answer");
+            let (old, _) = self.kept.remove(&oldest).expect("the oldest kept answer");
+            self.bytes -= oldest.bytes() + old.len();
+        }
+    }
+}
+
+impl Session {
+    pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
+        Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
+    }
+
+    /// `run_unkept`, answered from the texts kept where the same request was asked before: a run's text is a function of
+    /// its key and of the session's game data and radius table, which never change (the other memories do not change a
+    /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same value (`same_answer`). A
+    /// batch (`admit` and `run_admitted`) neither reads nor keeps texts.
+    pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
+        let key = AnswerKey {
+            config: config_text.to_string(),
+            options: options_text.to_string(),
+            copies: copies_text.map(str::to_string),
+            members,
+        };
+        if let Some(text) = self.answers.get(&key) {
+            #[cfg(feature = "wakecheck")]
+            {
+                let again = self.run_unkept(config_text, options_text, copies_text, members);
+                assert!(again.as_deref().is_ok_and(|again| response::same_answer(again, &text)), "a kept answer differs from its run made again");
+            }
+            return Ok(text);
+        }
+        let text = self.run_unkept(config_text, options_text, copies_text, members)?;
+        self.answers.keep(key, &text);
+        Ok(text)
+    }
+
+    /// A run from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
+    /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
+    /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
+    /// its answer text (`response::outcome_text`), or the reason it is refused.
+    /// The layout may carry the copies record's config as its member `config` (copies.rs `Copies::of`): the install of
+    /// the shared lanes and the output belt then reads it, as `installSharedLanes` does
+    pub fn run_unkept(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
+        let admitted = self.admit(config_text, options_text, copies_text, members)?;
+        self.run_admitted(&admitted)
+    }
+
+    /// The first half of `run`, the only one that changes the session: the copies made, the config parsed (kept), the
+    /// options parsed, and the planned build prepared where none is kept for its world and options (with what the config
+    /// and the options refuse before that). A batch admits its runs one after another, then ticks them (`run_admitted`)
+    /// against the session shared read-only.
+    pub fn admit(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Admitted, String> {
+        // the copies, made for each run as `runOnSharedLanes` makes them inside the run
+        let copies = match copies_text {
+            None => None,
+            Some(layout) => {
+                let layout: OrderedJsonValue = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
+                Some(crate::copies::Copies::of(&config::config_input(config_text)?, &layout)?)
+            }
+        };
+        let Session { data, radius, configs, prepared, .. } = self;
+        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
+            let cfg = config::parse_config(config_text)?;
+            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+            Ok((cfg, world_key(&value)))
+        });
+        let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
+        let opts = RunOptions::parse(options_text)?;
+        let mut key = prepared_key(world, &opts);
+        if run::tracks_prepare_states(&opts, &members) {
+            key.push_str("|prepare_game_states");
+        }
+        if !prepared.contains_key(&key) {
+            let input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
+            // what the config and the options refuse, before the preparation ticks
+            run::refused_before_the_run(&input, None)?;
+            if let Ok(p) = run::prepared(&input) {
+                prepared.insert(key.clone(), p);
+            }
+        }
+        Ok(Admitted { config_text: config_text.to_string(), options: opts, key, members, copies })
+    }
+
+    /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
+    /// tick at once on threads of their own, each run on one thread)
+    pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
+        let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
+            return Err("a run that was not admitted".into());
+        };
+        let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
+            prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
+        Ok(match run::clock_run(&input, None)? {
+            run::ClockResult::Run(outcome) => response::outcome_text(&outcome, admitted.members),
+            run::ClockResult::PhaseCrossings(rows) => response::phase_crossings_text(rows),
+        })
+
+    }
+
+    /// A request of the kind "prepare only" (`{"kind": "prepare_only", "config", "options"}`): the prepare step alone, no
+    /// run (`run::prepare_only`), its answer `{"ok": true, "kind": "prepare_only", "ticks", "crafts": [[machine id, crafts],
+    /// ...]}`; a refusal of the prepare (its config read, its world made, its ticks) is the request's, by the text the
+    /// prepare gives. The options (`PrepareOptions`): `every_lane_dead_end` prepares the config with every lane a dead
+    /// end (`craftsWithBackpressure`); `plan` adds the member `plan`: what `validateConfig` returns of the core's own plan
+    /// on those crafts (`plan_facts`), or `{"refused": <text>}`. Neither reads nor keeps a text of `run`, nor a
+    /// prepared world.
+    pub fn prepare_only(&mut self, config_text: &str, options_text: &str) -> Result<String, String> {
+        let Session { data, radius, configs, .. } = self;
+        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
+            let cfg = config::parse_config(config_text)?;
+            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+            Ok((cfg, world_key(&value)))
+        });
+        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
+        let opts = PrepareOptions::parse(options_text)?;
+        let dead_end = opts.every_lane_dead_end == Some(true);
+        let (prepared, plan) = if opts.plan == Some(true) {
+            if dead_end {
+                return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
+            }
+            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
+            (prepared, Some(plan))
+        } else {
+            (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
+        };
+        let (ticks, crafts) = prepared.unzip();
+        Ok(KindAnswer::PrepareOnly { ticks, crafts, plan }.text())
+    }
+
+    /// A request of the kind "part" (`{"kind": "part", "config", "options": "{}", "steps": [...]}`): the steps applied to
+    /// the parts of the world its config makes (a config of `null`: no world, lone parts only), with no tick of the
+    /// world (part.rs); its answer `{"ok": true, "kind": "part", "build", "answers"}`. The config is parsed once and kept
+    /// as a run's is; neither reads nor keeps a text of `run`, nor a prepared world.
+    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &[OrderedJsonValue]) -> Result<String, String> {
+        let Session { data, radius, configs, .. } = self;
+        let config_value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+        if config_value.is_null() {
+            return part::answer(None, options_text, steps, data, radius);
+        }
+        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
+            let cfg = config::parse_config(config_text)?;
+            Ok((cfg, world_key(&config_value)))
+        });
+        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
+        part::answer(Some(cfg), options_text, steps, data, radius)
+    }
+
+    /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
+    pub fn forget_prepared(&mut self) {
+        self.prepared.clear();
+    }
+
+    /// Configs parsed and worlds prepared so far
+    pub fn sizes(&self) -> (usize, usize) {
+        (self.configs.len(), self.prepared.len())
+    }
+
+    /// Requests answered from a kept text so far, the texts kept and their bytes with their keys'
+    pub fn answers_kept(&self) -> (u64, usize, usize) {
+        (self.answers.hits, self.answers.kept.len(), self.answers.bytes)
+    }
+}

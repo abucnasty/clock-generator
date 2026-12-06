@@ -6,12 +6,13 @@
 use crate::belts::Stock;
 use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
-use crate::input::{OrderedJsonValue,Object};
+use crate::serialization::{OrderedJsonValue,Object};
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
 use crate::planning;
 use crate::world::{Base, ContainerKind, Control, ControlKind, Drop, Inserter, Item, Leads, Pickup, Target, Transfers, World, MachineStatus, InserterPhase};
-use serde::Deserialize;
+pub use crate::contracts::options::{GoOnAt, Ratio, RunOptions};
+pub use crate::contracts::request::Members;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -23,97 +24,6 @@ const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
 /// `LCM_STABILITY_TOLERANCE` (unclocked-run.ts 100)
 const LCM_STABILITY_TOLERANCE: f64 = 1.0;
-
-/// The run options the core reads (`RunOptions`, unclocked-run.ts 504-654), as the corpus records them at the seam. A
-/// member not named here is refused by its name.
-#[derive(Deserialize, Default, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct RunOptions {
-    pub cold_start: Option<bool>,
-    pub output_block_trace: Option<crate::output_block_trace::Request>,
-    pub phase_crossings: Option<crate::phase_crossings::Request>,
-    pub record_timetable: Option<bool>,
-    pub final_hand_drops: Option<String>,
-    pub planning_key_counts: Option<bool>,
-    /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
-    pub growing_control_key: Option<bool>,
-    pub fill_start: Option<bool>,
-    /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
-    pub output_belt: Option<bool>,
-    pub window_cycle_ticks: Option<f64>,
-    /// Whether the observers work out the game's states: they read only
-    pub factorio_states: Option<bool>,
-    /// The plan's swings a cycle are the fraction the machines make (`createMadePlan`'s fractional branch)
-    pub fractional_swings: Option<bool>,
-    /// In what order the takers of one machine are updated, on both builds of the run (`config::TakerOrder`)
-    pub competing_takers_order: Option<OrderedJsonValue>,
-    /// End the fill on a complete window cycle for a run observed from its cold start.
-    pub align_fill: Option<bool>,
-    /// Return the tick count and last tick from the drop recorder.
-    pub read_tick_span: Option<bool>,
-    /// The span is this many window cycles (default 1)
-    pub simulate_window_cycles: Option<f64>,
-    /// The span is this many ticks, where it is set
-    pub observation_ticks: Option<f64>,
-    /// Whether the span's transfers are recorded (default true)
-    pub record_histories: Option<bool>,
-    /// The stock recorder is told after each tick of the span: its series are not kept (not compared), its lane asks are made
-    pub machine_stock: Option<bool>,
-    /// Which series the stock recorder keeps (`StockDetail`): "hands" makes no lane ask
-    pub stock_detail: Option<String>,
-    /// The fuel each burner machine held over the span (`FuelLevelRecorder`, fuel.rs): recorded where the member
-    /// `fuel_levels` is asked too; it only reads, so the run is the same without it
-    pub fuel_levels: Option<bool>,
-    /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
-    pub detect_repeat: Option<bool>,
-    /// A clock of a p/q-tick window cycle runs through the steps of the run too (`runThroughTicks`)
-    pub counter_runs_through: Option<bool>,
-    /// The lanes' start phases by inserter id (`MovingPickupPhases`), the codec's `{"~map": [[id, [phase, ...]], ...]}`,
-    /// seeded on both builds of the run (`config::seed_moving_phases`)
-    pub moving_pickup_phases: Option<OrderedJsonValue>,
-    /// The loss trials after the run (`disturbanceTrialOf`, loss.rs), as the codec gave them: read by `TrialOptions::parse`
-    pub disturbance_trial: Option<OrderedJsonValue>,
-    /// The later copies of a run of the copies (`{"later": [...]}`): the run is made only with its copies record
-    /// (`RunInput.copies`), whose later copies these are
-    pub build_copies: Option<Value>,
-    /// The lanes a run of the copies shares: a live member, rebuilt from the copies record's rows (`RunInput.copies`)
-    pub shared_lanes: Option<Value>,
-    /// The verified period of the clock under trial as a ratio (`RunOptions.exact_window_cycle`): the run's
-    /// `duration.exact_ticks`
-    pub exact_window_cycle: Option<Ratio>,
-    /// Where a run of the copies is asked whether to go on (`RunOptions.go_on_at`), with the answers as data: the run
-    /// returns what the copies made at each end asked (`RunOutcome.copies_at_ends`)
-    pub go_on_at: Option<GoOnAt>,
-    /// Where a belt-fed inserter's pickup after a wait at its machine's output block is recorded from
-    /// (`RunOptions.pickup_start`, unclocked-run.ts 3265-3375): "take" (the default) keeps the counters' leads, "entry"
-    /// makes none, on both builds
-    pub pickup_start: Option<String>,
-    /// Hold the output inserters whose hand is filled late to their planned hand alone, and count the output over the
-    /// warm-up's repeat (`RunOptions.fill_late_output_hands`): only `true`
-    /// is asked. Refused by name: a chest-fed input on its latch alone, the count over a proven repeat, a run that is
-    /// not a planning run
-    pub fill_late_output_hands: Option<bool>,
-    /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
-    /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
-    pub keep_output_buffers: Option<bool>,
-    /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1377-1379; default
-    /// 10): a whole number, 0 (no warm-up: the span starts where the controls start) or more; any other refused by name
-    pub warmup_window_cycles: Option<f64>,
-    /// In what order the clock's window deciders were built ("built" or "reversed", `DeciderOrder`): the run's config
-    /// already holds it (`buildAsBuiltConfig` writes each decider's `decider_build_order`); the run reads it no further
-    pub decider_order: Option<String>,
-    /// What machines hold when the clock starts (`RunOptions.start_stock`, `setUpTheStart`): by machine id, its `items`, and
-    /// its `crafting_progress` and `bonus_progress` where given; every hand is then emptied. Read in a planning run only
-    pub start_stock: Option<OrderedJsonValue>,
-    /// What hands hold when the run starts (`RunOptions.start_hands`): by inserter id, `item_name` and `quantity`
-    pub start_hands: Option<OrderedJsonValue>,
-    /// What containers hold when the run starts (`RunOptions.start_containers`): by container id and item
-    pub start_containers: Option<OrderedJsonValue>,
-    /// A timeline of the span (`TimelineRecordingOptions`, timeline.rs `Options`): its window cycle where the run states
-    /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
-    /// `timeline_recording` is asked too
-    pub timeline_recording: Option<OrderedJsonValue>,
-}
 
 impl RunOptions {
     /// The timeline option read (timeline.rs `Options::parse`), or none
@@ -133,16 +43,6 @@ impl RunOptions {
     }
 }
 
-/// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and
-/// `stop_at`, required: the index of the end whose answer is false (every earlier answer true), or null (every answer
-/// true)
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct GoOnAt {
-    pub window_cycles: Vec<f64>,
-    pub stop_at: OrderedJsonValue,
-}
-
 impl GoOnAt {
     /// The index of the end where the run stops, or None where it goes on at every end
     pub fn stop_index(&self) -> Res<Option<usize>> {
@@ -155,14 +55,6 @@ impl GoOnAt {
             other => Err(format!("go_on_at.stop_at {other}: not an index or null")),
         }
     }
-}
-
-/// A ratio on the wire (`Ratio`, entities/traits/ratio.ts): numerator over denominator
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub struct Ratio {
-    pub numerator: f64,
-    pub denominator: f64,
 }
 
 impl RunOptions {
@@ -197,22 +89,6 @@ impl RunOptions {
         let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact, plan)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
         Ok((world, labels))
-    }
-}
-
-impl RunOptions {
-    /// The options' codec text: the undefined marker is an absent member, any other marker is refused
-    pub fn parse(text: &str) -> Res<RunOptions> {
-        let mut value = OrderedJsonValue::options(text)?;
-        if let OrderedJsonValue::Object(o) = &mut value {
-            if let Some(reader) = o.remove("on_context").filter(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
-                o.insert("align_fill",OrderedJsonValue::Scalar(Value::Bool(true)));
-                if reader.get("read_tick_span").and_then(|v| v.scalar().as_bool()) == Some(true) {
-                    o.insert("read_tick_span",OrderedJsonValue::Scalar(Value::Bool(true)));
-                }
-            }
-        }
-        value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }
 
@@ -480,47 +356,6 @@ pub struct RunOutcome {
     /// The span's Activations, where `Members::wake_activations` asked for them: `[tick, inserter id, cause]` each in the
     /// order made, `tick` the span's tick it was made in from 0 (the index the stock records that tick at)
     pub wake_activations: Option<Vec<Value>>,
-}
-
-/// The members of a run's result a caller asks for beyond the fields (the generator's callers read them; each is filled
-/// only when asked)
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct Members {
-    /// The transfer history as recorded (`InventoryTransferHistory` before `finalHistoryOf`)
-    pub transfers: bool,
-    /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (history.rs)
-    pub final_history: bool,
-    /// `state_transition_history`: the state transitions, sealed (states.rs)
-    pub transitions: bool,
-    /// `machine_stock`: the stock recording of a run that makes one (stock.rs)
-    pub stock: bool,
-    /// The stock as run lists (answer_text.rs `StockRunsView`) in place of the old form; read only with `stock`
-    pub stock_runs: bool,
-    /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
-    /// with `stock_runs`
-    pub stock_periods: bool,
-    /// `fuel_levels`: each burner machine's fuel over the span (fuel.rs), in a run with the option `fuel_levels`
-    pub fuel_levels: bool,
-    /// `timeline_recording`: each entity's signals and events over the span (timeline.rs), in a run with the option
-    /// `timeline_recording`
-    pub timeline_recording: bool,
-    /// The shadow of the warm-up and its ledger row (shadow.rs)
-    pub shadow: bool,
-    /// `recipe_lcm`, `computed_lcm` and `serializable_transfer_plan` of the run's plan
-    pub transfer_plan: bool,
-    /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; copies_record.rs)
-    pub copies: bool,
-    /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (plan_member.rs)
-    pub output_cycle_plan: bool,
-    /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
-    /// needed counts (plan_member.rs `PlanMarks`)
-    pub plan_marks: bool,
-    /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
-    /// (`runAlone`'s `recordInserters`; drops_record.rs)
-    pub drops: bool,
-    /// `wake_activations`: the span's update list observed, each Activation it made with its cause (scheduling.rs
-    /// `Event`); observing changes no state, so the run is the same without it
-    pub wake_activations: bool,
 }
 
 /// What the run's plan holds of its transfers (`SerializableTransferPlan`, with the lcm the run used)

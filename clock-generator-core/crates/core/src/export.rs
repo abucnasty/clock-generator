@@ -3,7 +3,7 @@
 //! (`checkOutput`), over bins from the fillers' drops (the loss trials).
 #![forbid(unsafe_code)]
 
-use crate::answer_text::{serialize_number, serialize_numbers};
+use crate::serialization::json_numbers::{serialize_number, serialize_numbers};
 use crate::plan::PlanBuild;
 use serde_json::Value;
 
