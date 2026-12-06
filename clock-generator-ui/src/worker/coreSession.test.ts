@@ -1,3 +1,4 @@
+import fractionalLoss from "../../../clock-generator-core/crates/core/tests/fixtures/fractional-loss.json";
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { describe, expect, it } from 'vitest';
@@ -32,4 +33,27 @@ describe('the WebAssembly simulator session', () => {
         expect(job.stats().memoryBytes).toBeGreaterThan(0);
         job.close();
     });
+});
+
+it('counts all planned output loss trials when the first stop fails', () => {
+    const options = {
+        ...fractionalLoss.options,
+        disturbance_trial: {
+            ...fractionalLoss.options.disturbance_trial,
+            loss: {kind: 'output', item: 'iron-gear-wheel'},
+            places: Array(65_536).fill(0.25),
+            shares: Array(65_536).fill(0.5),
+        },
+    };
+    const job = openCoreJob(module, factorioData, radius);
+    try {
+        const reply = JSON.parse(job.run(JSON.stringify({config: JSON.stringify(fractionalLoss.config), options: JSON.stringify(options)})));
+        expect(reply.ok).toBe(true);
+        const loss = reply.fields.disturbance_trial;
+        expect(loss.trials).toHaveLength(1);
+        expect(loss.trials[0]).toMatchObject({plan_index: 0, cut_at: 0, recovers: false, loss_ticks: 289});
+        expect(loss.planned_trials).toBe(4_294_967_297);
+    } finally {
+        job.close();
+    }
 });

@@ -656,7 +656,7 @@ pub fn loss_trials(
     };
     let mut part_of_the_way_planned = matches!(opts.loss, Loss::None | Loss::Excess { .. });
     let partial_shares = shares.iter().copied().filter(|&s| s < 1.0);
-    let planned_trials = plans.len() + if part_of_the_way_planned { 0 } else { places.len() * partial_shares.clone().count() };
+    let planned_trials = plans.len() as f64 + if part_of_the_way_planned { 0.0 } else { places.len() as f64 * partial_shares.clone().count() as f64 };
     // planPartOfTheWay: the trials that end part of the way, once the last that runs its course is done or left out
     let plan_part_of_the_way = |plans: &mut Vec<PlanOf>, planned: &mut bool, trials: &[Trial], index: usize| {
         if *planned || index != plans.len() - 1 {
@@ -942,7 +942,7 @@ pub fn loss_trials(
         recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, js_max)),
         stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, js_max)),
         trials,
-        planned_trials: planned_trials as f64,
+        planned_trials,
         recovers,
         ticks: (world.tick - start_tick) as f64,
     };
