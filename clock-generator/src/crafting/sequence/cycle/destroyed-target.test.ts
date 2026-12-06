@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
-import { planOutputCycle } from "../../plan/unclocked-run";
+import { plannedOutputCycleOf } from "../../plan/unclocked-run";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { SimulationContext, createEntityRegistryFromConfig } from "../simulation-context";
 import { TargetProductionRate } from "../../target-production-rate";
@@ -58,7 +58,7 @@ describe("a target that counts an item destroyed", () => {
         const config = await loadConfigFromFile(FIXTURE);
         config.setpoint = { item: "iron-ore", items_per_second: { numerator: 16, denominator: 7 }, copies: 2.25 };
         const message = "for the 16/7 a second it gives back";
-        expect(() => planOutputCycle(config, SimulationContext.fromConfig(config), quiet)).toThrow(message);
+        expect(() => plannedOutputCycleOf(config, createEntityRegistryFromConfig(config), new Map(), quiet)).toThrow(message);
         await expect(planOf(() => config)).rejects.toThrow(message);
     });
 

@@ -160,7 +160,7 @@ function uncheckedClockOf(plan: UnclockedRun, options: GenerateClockOptions): Bl
 function arithmeticWindowsOf(plan: UnclockedRun): Map<string, OpenRange[]> | null {
     const { run } = plan;
     try {
-        const { windows } = batchedSwingsWindowsByArithmetic({ entity_registry: run.simulation_context.entity_registry,
+        const { windows } = batchedSwingsWindowsByArithmetic({ entity_registry: run.entity_registry,
             output_cycle_plan: run.output_cycle_plan, window_cycle_ticks: run.duration.ticks, recipe_lcm: run.recipe_lcm,
             always_enabled_by_config: run.always_enabled_by_config });
         if (sameWindows(windows, plan.unslacked_windows)) {

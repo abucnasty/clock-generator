@@ -5,15 +5,10 @@ import { TestConfigPaths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { DebugSettingsProvider } from "../sequence/debug/debug-settings-provider";
-import { SimulationContext } from "../sequence/simulation-context";
 import { generateClockAlternatives } from "../alternatives";
 import { generateClockForConfig } from "../generate-clock";
 import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial";
 import { BlueprintGenerationResult, unclockedRun, runBuild, trialRunOf } from "./unclocked-run";
-import { InserterTransferTracker } from "../../simulation/observers/inserter-transfer-tracker";
-import { DrillTransferTracker } from "../../simulation/observers/drill-transfer-tracker";
-import { StateTransitionTracker } from "../../simulation/observers/state-transition-tracker";
-import { FactorioStateTracker } from "../../simulation/observers/factorio-state-tracker";
 import { RUN_MEMO_MIN_TICKS, RunMemo, canonicalKey, currentRunMemo, withRunMemo } from "./run-memo";
 import { plannedFractionally } from "../generate-blueprint-test-helpers";
 
@@ -101,21 +96,10 @@ describe("the memo of the runs of a generation", () => {
         }, 0);
     });
 
-    it("keeps one context, the build's own on its controls, and no observer that feeds a history, so a kept run pins no raw history", () => {
-        const history_observers = [InserterTransferTracker, DrillTransferTracker, StateTransitionTracker, FactorioStateTracker];
+    it("keeps the static registry and the recorded histories on a memoized answer", () => {
         const run = runBuild(config, options);
-        // a control swap is made in place (same-tick rule 12): no second context is made, and none is kept
-        expect(Object.values(run).filter(value => value instanceof SimulationContext)).toEqual([run.simulation_context]);
-        const context = run.simulation_context;
-        expect(context.inserters.length).toBeGreaterThan(0);
-        expect(context.machines.length).toBeGreaterThan(0);
-        const observers = [...context.inserters.flatMap((it): object[] => it.observers.list()), ...context.machines.flatMap(it => it.observers.list()),
-            ...context.drills.flatMap(it => it.observers.list())];
-        for (const observer of observers) {
-            expect(history_observers.some(history_observer => observer instanceof history_observer)).toBe(false);
-        }
-        // what is still read off the returned context
-        expect(context.entity_registry).toBeDefined();
+        expect(run.entity_registry.getAll().length).toBeGreaterThan(0);
+        expect(run).not.toHaveProperty("simulation_context");
         expect(run.final_history).toBeDefined();
         expect(run.state_transition_history).toBeDefined();
     });

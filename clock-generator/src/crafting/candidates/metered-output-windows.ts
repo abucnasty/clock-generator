@@ -52,7 +52,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
     const changes: SerializableClockWindows = {};
     const decisions: Record<string, OutputWindowDecision> = {};
     const period = plan.run.duration.ticks;
-    const arms = plan.run.simulation_context.entity_registry.getAll().filter(Entity.isInserter);
+    const arms = plan.run.entity_registry.getAll().filter(Entity.isInserter);
     const feeds = arms.filter(arm => takers.has(arm.entity_id.id));
     const item = plan.config.setpoint.item;
     const { stock, check } = run;

@@ -26,7 +26,7 @@ interface Taker { inserter: Inserter; source: string; sink: Machine; item: strin
 
 /** The inserters that take from a machine into a machine that makes the target, where that source has two or more of them */
 function takersOf(plan: UnclockedRun): { takers: Taker[]; target_machines: number } {
-    const registry = plan.run.simulation_context.entity_registry;
+    const registry = plan.run.entity_registry;
     const target = targetItemOf(plan.config.setpoint);
     const sinks = new Set(targetMachinesOf(target, registry).map(machine => machine.entity_id.id));
     const candidates = registry.getAll().filter(Entity.isInserter)
@@ -63,7 +63,7 @@ function unproved(taker: Taker, cause: string, why: string): CodedError {
 
 /** The direct machine ports must move the planned item and whole hand under the taker's own enable window. */
 function checkRoutes(plan: UnclockedRun, takers: Taker[]): void {
-    const entities = plan.run.simulation_context.entity_registry.getAll();
+    const entities = plan.run.entity_registry.getAll();
     const arms = entities.filter(Entity.isInserter);
     const drills = entities.filter(Entity.isDrill);
     const traits = traitsOf(plan.config);
@@ -103,7 +103,7 @@ function checkRoutes(plan: UnclockedRun, takers: Taker[]): void {
 /** One ready pickup step fills the hand. The next update enters the outbound swing. */
 function meteredEnableWindows(plan: UnclockedRun, takers: Taker[], hands: number[], window_cycle_ticks: number): Map<string, OpenRange[]> | CodedError {
     const enable_windows = new Map<string, OpenRange[]>();
-    for (const entity of plan.run.simulation_context.entity_registry.getAll()) {
+    for (const entity of plan.run.entity_registry.getAll()) {
         if (Entity.isInserter(entity) || Entity.isDrill(entity)) enable_windows.set(entity.entity_id.id, [OpenRange.from(0, window_cycle_ticks - 1)]);
     }
     const sources = [...new Set(takers.map(it => it.source))];

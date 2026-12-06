@@ -32,6 +32,8 @@ pub struct RunOptions {
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
     pub record_timetable: Option<bool>,
+    pub final_hand_drops: Option<String>,
+    pub planning_key_counts: Option<bool>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -436,6 +438,8 @@ pub struct RunOutcome {
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub reader_ticks: Option<(u64, i64)>,
     pub phase_crossings: Option<Value>,
+    pub final_hand_drops: Option<f64>,
+    pub planning_key_counts: Option<Value>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
@@ -1937,7 +1941,26 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
-    Ok(RunOutcome { timetable: world.timetable.take(), phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    let planning_key_counts = (o.planning_key_counts == Some(true)).then(|| {
+        let controls_key = |world: &World| {
+            let mut words = vec![];
+            for hand in &world.inserters {
+                if let ControlKind::Planned(nodes) = &hand.control.kind {
+                    crate::planning::key_words(nodes, 0, world.tick, hand.items_picked_up, &f64::to_bits, &mut words);
+                }
+            }
+            words
+        };
+        let mut observed = world.clone();
+        let before = controls_key(&observed);
+        for hand in &mut observed.inserters { hand.items_picked_up += 1.0; }
+        let changed = controls_key(&observed) != before;
+        for hand in &mut observed.inserters { hand.items_picked_up -= 1.0; }
+        serde_json::json!({"armed": bin.is_some(), "changed": changed, "restored": controls_key(&observed) == before})
+    });
+    let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
+        .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
+    Ok(RunOutcome { final_hand_drops, planning_key_counts, timetable: world.timetable.take(), phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

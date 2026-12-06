@@ -192,7 +192,7 @@ export function staggeredInputWindows(
     region?: RegionStaggerOptions,
 ): { groups: StaggerGroup[]; decisions: Record<string, StaggerDecision> } | null {
     const period = plan.run.duration.ticks;
-    const registry = plan.run.simulation_context.entity_registry;
+    const registry = plan.run.entity_registry;
     const arms = registry.getAll().filter(Entity.isInserter);
     const feeds = arms.filter(arm => takers.has(arm.entity_id.id));
     const targets = new Set(targetMachinesOf(targetItemOf(plan.config.setpoint), registry).map(machine => machine.entity_id.id));

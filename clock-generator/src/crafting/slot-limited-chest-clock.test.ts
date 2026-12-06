@@ -113,15 +113,15 @@ describe("a belt that feeds a machine through a steel chest with a slot limit of
     // red today: inserter 4 drops 48 circuits in the 11 window cycles of the planning run, a hand of 16 every third
     // window cycle: its window opens for 12 ticks a window cycle, and the machine holds no more than 6 circuits
     it("plans its output: the planning run's output inserter drops its 16 circuits a window cycle", () => {
-        const plan = unclockedRun(beltThroughChest(4), { logger: quiet });
+        const plan = unclockedRun(beltThroughChest(4), { logger: quiet, final_hand_drops: "inserter:4" });
         const { run } = plan;
         // the ticks the warm-up and the recorded run ran: a warm-up that stops at a repeated state runs fewer
         const window_cycles = ((run.clock_tick_at_start ?? 0) + run.recorded_duration.ticks) / run.duration.ticks;
-        const output = run.simulation_context.inserters.map(it => it.inserter_state).find(it => it.entity_id.id === "inserter:4")!;
+        const dropped = run.final_hand_drops!;
         // one hand short at most: the first window cycle of the warm-up starts with an empty hand
-        expect(output.items_dropped).toBeGreaterThanOrEqual(16 * (window_cycles - 1));
+        expect(dropped).toBeGreaterThanOrEqual(16 * (window_cycles - 1));
         // and no more than its hand a window cycle: the plan moves 16 a window cycle, not the machine's free 20
-        expect(output.items_dropped).toBeLessThanOrEqual(16 * window_cycles);
+        expect(dropped).toBeLessThanOrEqual(16 * window_cycles);
     });
 });
 

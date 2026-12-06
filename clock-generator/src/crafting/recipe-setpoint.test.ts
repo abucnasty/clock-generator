@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { maxSwingsOfPreparedBuild } from "./plan/unclocked-run";
-import { PrepareStep } from "./runner/steps/prepare-step";
-import { SimulationContext } from "./sequence/simulation-context";
 import { targetItemOf } from "./sequence/cycle/target-ends";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -36,17 +34,13 @@ function jellynutBuild(setpoint_recipe: string, counts?: "made" | "destroyed"): 
 describe("a setpoint named by a recipe", () => {
     it("finds the machines that make the recipe's main product", async () => {
         const config = await parseConfig(jellynutBuild("jellynut-processing"));
-        const context = SimulationContext.fromConfig(config);
-        new PrepareStep(context).execute();
-        expect(() => maxSwingsOfPreparedBuild(config, context, quiet, false)).not.toThrow();
+        expect(() => maxSwingsOfPreparedBuild(config, quiet, false)).not.toThrow();
         expect(targetItemOf(config.setpoint).item).toBe("jelly");
     });
 
     it("finds the same machines as a setpoint named by the item", async () => {
         const config = await parseConfig(jellynutBuild("jelly"));
-        const context = SimulationContext.fromConfig(config);
-        new PrepareStep(context).execute();
-        expect(() => maxSwingsOfPreparedBuild(config, context, quiet, false)).not.toThrow();
+        expect(() => maxSwingsOfPreparedBuild(config, quiet, false)).not.toThrow();
         expect(targetItemOf(config.setpoint).item).toBe("jelly");
     });
 });

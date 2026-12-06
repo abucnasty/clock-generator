@@ -778,7 +778,7 @@ export function roundRobinPollingClockRank(entity_registry: Pick<ReadableEntityR
 }
 
 function bestHolding(made: UnclockedRun, holding: HoldingWay[], shared: boolean): HoldingWay | null {
-    const entity_registry = made.run.simulation_context.entity_registry;
+    const entity_registry = made.run.entity_registry;
     const ranked = holding.map((held, index) => ({ held, index, rank: roundRobinPollingClockRank(entity_registry, held.clock) }))
         .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.index - b.index)
         .map(it => it.held);
@@ -841,7 +841,7 @@ export function finishedClock(
 ): BlueprintGenerationResult {
     // the windows carry the room for one hand themselves (see roundRobinPollingWindows); the clock names the belt they are made for
     const exported = clockOfPlan(made, { ...options, lane_hand_room: "always" });
-    const belt = clockBeltOf(made.config, made.run.simulation_context.entity_registry, windows);
+    const belt = clockBeltOf(made.config, made.run.entity_registry, windows);
     const named = { ...exported, ...(constructed === undefined ? {} : { random_margins: constructed.random_margins }), belt, turns };
     const result = checkedClock(made, named, windows, { ...options, verify_as_built: true }, { left_open, ...check });
     // the check of the plan's run is the same object for every clock made from the plan, and the next clock's check
@@ -856,11 +856,11 @@ export function finishedClock(
  * RoundRobinPollingNotApplicable where the rule refuses the build.
  */
 function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOptions): UnclockedRun {
-    if (plan.run.always_enabled_by_config.size > 0 || plan.run.inserter_clocks.size > 0 || alwaysEnabledInserters(plan.run.simulation_context.entity_registry).length > 0) {
+    if (plan.run.always_enabled_by_config.size > 0 || plan.run.inserter_clocks.size > 0 || alwaysEnabledInserters(plan.run.entity_registry).length > 0) {
         refuse("the build has inserters outside the plan");
     }
     let made = plan;
-    const cycles = roundRobinPollingCycles(plan.run.simulation_context.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
+    const cycles = roundRobinPollingCycles(plan.run.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
     if (cycles !== null && plan.config.overrides?.lcm === undefined && cycles !== plan.run.recipe_lcm) {
         made = unclockedRun({ ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } }, options);
     }
@@ -906,18 +906,18 @@ export function roundRobinPollingClock(
     const reasons: string[] = [];
     try {
         made = roundRobinPollingPlanRun(plan, options);
-        const { simulation_context, swing_counts, recipe_lcm, duration } = made.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = made.run;
         const tried = new Set<string>();
         const drops = dropTieBreak(made.config, duration.ticks);
-        const losses_decide = options.shared_windows === true || sharedItemDeadlockRisks(simulation_context.entity_registry).length === 0;
-        const target_machines = new Set(targetMachinesOf(targetItemOf(made.config.setpoint), simulation_context.entity_registry)
+        const losses_decide = options.shared_windows === true || sharedItemDeadlockRisks(entity_registry).length === 0;
+        const target_machines = new Set(targetMachinesOf(targetItemOf(made.config.setpoint), entity_registry)
             .map(machine => machine.entity_id.id));
         const ways = [...(options.shared_windows === true ? SHARED_TRIES : SEPARATE_TRIES)];
         for (let index = 0; index < ways.length; index++) {
             const way = ways[index];
             let planned: RoundRobinPollingPlan;
             try {
-                planned = roundRobinPollingPlan(simulation_context.entity_registry, swing_counts, recipe_lcm, duration.ticks,
+                planned = roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, duration.ticks,
                     way, drops, undefined, line => plan.logger.log(`Round-Robin Polling: ${line}`));
             } catch (error) {
                 // a turn without room is this way's: another way may place the turns with room

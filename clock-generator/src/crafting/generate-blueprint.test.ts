@@ -1,3 +1,4 @@
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, validateConfig, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
@@ -6,7 +7,7 @@ import { ConfigPaths } from "../config/config-paths";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import { EntityId } from "../entities";
 import { FeasibilityError } from "../config/errors";
-import { planOutputCycle } from "./plan/unclocked-run";
+import { plannedOutputCycleOf } from "./plan/unclocked-run";
 import { SimulationContext } from "./sequence/simulation-context";
 import { entityRouteProblems, entityRouteProblemsOf, withSearches } from "./generate-blueprint-test-helpers";
 import { thrownInCoreMode } from "./plan/core-mode-test-helpers";
@@ -286,7 +287,7 @@ describe("generateClockForConfig", () => {
                 + "for one copy): Machine 1 (flying robot frame) crafts at most 3.44 a second. The target needs 33.33 crafts a second of it (66.67 a "
                 + "second of flying robot frame at 2 a craft).");
             const quiet = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
-            expect(() => planOutputCycle(over, SimulationContext.fromConfig(over), quiet)).toThrow("cannot meet the setpoint");
+            expect(() => plannedOutputCycleOf(over, createEntityRegistryFromConfig(over), new Map(), quiet)).toThrow("cannot meet the setpoint");
         });
     });
 

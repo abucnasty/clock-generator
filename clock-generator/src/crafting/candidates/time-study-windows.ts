@@ -295,7 +295,7 @@ export function timeStudyWindowsClock(
     const plan = unclockedRun(config, options);
     const clock = clockOfPlan(plan, options);
     const { logger, run } = plan;
-    const { stability_check, duration, final_history, output_inserter_ids, output_machine_state_machines, simulation_context } = run;
+    const { stability_check, duration, final_history, output_inserter_ids, output_machine_state_machines, entity_registry } = run;
     const window_cycle = duration.exact_ticks ?? duration.ticks;
     const planned_windows = clock.windows;
     const planned_stable = stability_check.holds;
@@ -355,7 +355,7 @@ export function timeStudyWindowsClock(
 
     if (derived.windows !== null && derived.verification !== null) {
         const full_hand = pitchPickupsTransferWindows(non_deriving_config, derived.windows, derived.verification,
-            output_inserter_ids, simulation_context.entity_registry, window_cycle, logger, options.on_progress_detail);
+            output_inserter_ids, entity_registry, window_cycle, logger, options.on_progress_detail);
         let windows = full_hand?.windows ?? derived.windows;
         if (full_hand) {
             stability_check.as_built = full_hand.check;

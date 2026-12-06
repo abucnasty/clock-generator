@@ -1,3 +1,4 @@
+import { runObservation } from "./plan/run-backend";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -155,30 +156,7 @@ describe("the warm-up's stop on a repeated state", () => {
 
     it("keys the planning controls' own counts: an inserter's items picked up move the controls' key", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        // the controls the planning run put its inserters on, and whether its warm-up was armed
-        let installed: repeat.InstalledControl[] = [];
-        let armed: boolean | undefined;
-        const spy = vi.spyOn(repeat, "warmUpRepeatOf").mockImplementation((window_cycle_ticks, controls, warm_up_ticks) => {
-            const result = warmUpRepeatOf(window_cycle_ticks, controls, warm_up_ticks);
-            if (armed === undefined) {
-                installed = [...controls];
-                armed = result.armed;
-            }
-            return result;
-        });
-        let context: ReturnType<typeof unclockedRun>["run"]["simulation_context"];
-        try {
-            context = unclockedRun(config, { logger: quiet }).run.simulation_context;
-        } finally {
-            spy.mockRestore();
-        }
-        expect(armed).toBe(true);
-        const key = controlsKeyOf(installed);
-        const before = key();
-        context.inserters.forEach(it => { it.inserter_state.items_picked_up += 1; });
-        expect(key()).not.toBe(before);
-        context.inserters.forEach(it => { it.inserter_state.items_picked_up -= 1; });
-        expect(key()).toBe(before);
+        expect(runObservation(config, {}, "planning_key_counts", true)).toEqual({ armed: true, changed: true, restored: true });
     });
 
     it("runs a planning run in full where its controls' counts do not repeat, though the simulation's state does", async () => {

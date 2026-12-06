@@ -554,16 +554,6 @@ function worldOfRegistry(registry: EntityRegistry): World {
     return { registry, machines: registry.getAll().filter(Entity.isMachine).map(machine => ({ machine_state: { machine } })) };
 }
 
-/** The context a built run hands out: what `trialRunOf` reads of it (the registry and the machines), every other member a trap */
-function contextOf(world: World): any {
-    const read: Record<string, unknown> = { entity_registry: world.registry, machines: world.machines };
-    return new Proxy(read, {
-        get: (target, key) => typeof key === "string" && key in target ? target[key] : liveRead(`simulation_context.${String(key)}`),
-        has: (target, key) => typeof key === "string" && key in target ? true : liveRead(`simulation_context has ${String(key)}`),
-        ownKeys: () => liveRead("simulation_context keys"),
-        set: (_target, key) => liveRead(`simulation_context.${String(key)} =`),
-    });
-}
 
 /** A new EntityId for an id ("inserter:3"), as each TypeScript run makes its own */
 function freshIdOf(world: World, id: string): EntityId {
@@ -973,6 +963,9 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
  * `unread`: asked without the final history and the transitions, whose members are traps (`UNREAD_RUN_MEMBERS`)
  */
 export function builtRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations, unread = false): BuildRun {
+    if (options.final_hand_drops && (!Number.isSafeInteger(answer.final_hand_drops) || answer.final_hand_drops < 0)) {
+        throw new Error(`The simulator returned no valid drop count for ${options.final_hand_drops}.`);
+    }
     if (options.cold_start !== true) return planningRunOf(config, options, answer, derive);
     const world = worldOf(config);
     const fields = decoded(answer.fields);
@@ -982,7 +975,8 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
-        simulation_context: contextOf(world),
+        ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
+        entity_registry: world.registry,
         target_production_rate: trapOf("target_production_rate"),
         output_machine_state_machines: trapOf("output_machine_state_machines"),
         output_inserters: trapOf("output_inserters"),
@@ -1156,7 +1150,8 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     const run = {
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
-        simulation_context: contextOf(world),
+        ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
+        entity_registry: world.registry,
         target_production_rate,
         output_machine_state_machines,
         output_inserters,

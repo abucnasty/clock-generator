@@ -1,14 +1,13 @@
 import type { InserterTimetableRecord } from "../timetable";
-import { compareRateToCapacity, composedPeriod, periodAtLimit, rateText } from "../../config/setpoint-rate";
-import { fractionOf, ratioOf, type Ratio } from "../../entities/traits/ratio";
-import { BuildCopies, twinOf } from "../sequence/build-copies";
-import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS, type SwingWindowCyclePruning } from "./clock-window-cycle-limit";
+import { compareRateToCapacity, rateText } from "../../config/setpoint-rate";
+import { ratioOf, type Ratio } from "../../entities/traits/ratio";
+import { BuildCopies } from "../sequence/build-copies";
+import { SIMULATION_BUDGET_TICKS, type SwingWindowCyclePruning } from "./clock-window-cycle-limit";
 import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
 import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
 import { makerLogOn, type MakerLogSink } from "../maker-log";
-import { corpusFieldValues } from "./run-corpus";
-import { backendRun, coreModeBackend } from "./run-backend";
+import { backendRun } from "./run-backend";
 import { isUnreadValue } from "./core-result";
 import { corePrepare } from "./core-check";
 import { Config } from "../../config";
@@ -20,67 +19,43 @@ import { assertFeasible } from "../feasibility/assert-feasible";
 import { ignoredLcmItemsOf } from "../planner/composition";
 import { buildPlanOfConfig } from "../planner/plan-build";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
-import { DebugObserverFactory } from "../sequence/debug/debug-observer-factory";
-import { DebugSettingsProvider, MutableDebugSettingsProvider } from "../sequence/debug/debug-settings-provider";
-import { InserterClock, byProductOnlyInserters, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, loopInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
-import { BackpressureFillStep, fillsAreObserved, reportFill } from "../runner/steps/backpressure-fill-step";
+import { MutableDebugSettingsProvider } from "../sequence/debug/debug-settings-provider";
+import { InserterClock, byProductOnlyInserters, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
+import { fillsAreObserved } from "../runner/steps/backpressure-fill-step";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { MovingPickupPhases, SimulationContext } from "../sequence/simulation-context";
 import { Duration, OpenRange } from "../../data-types";
-import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import { Entity, EntityRegistry, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { TargetProductionRate } from "../target-production-rate";
-import { EntityState, InserterHandContents, InserterState, MachineState } from "../../state";
+import { InserterHandContents } from "../../state";
 import Fraction, { fraction } from "../../data-types/fraction";
 import { ClockSchedule, createSignalPerInserterBlueprint, mergedClockTicks, SignalPerInserterBlueprint, SubtickClock } from "../blueprint";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
-import { RelativeTickProvider, TickProvider } from "../../simulation/current-tick-provider";
-import { ResettableRegistry } from "../../simulation/controls/resettable-registry";
-import { CraftingMachineArchetype } from "../../simulation/archetypes/crafting-machine";
 import { EntityTransferCountMap, SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { returnedTargetRefusal, TargetItem, targetInsertersOf, targetMachinesOf } from "../sequence/cycle/target-ends";
-import { neverBlockingBranchesOf, type TerminalBranch } from "../terminal-rate";
 import { mainProductRateOf, traitsOf } from "../../entities/traits/traits-of";
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from "../random-margins";
 import { EXHAUST_CHECK_WINDOW_CYCLES, ExhaustPlan } from "../exhaust";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
-import { InventoryTransfer } from "../sequence/inventory-transfer";
-import { InserterTransferTracker } from "../../simulation/observers/inserter-transfer-tracker";
-import { DrillTransferTracker } from "../../simulation/observers/drill-transfer-tracker";
-import { EnableControlFactory } from "../sequence/interceptors/inserter-enable-control-factory";
-import { ConfigurableEnableControlFactory, EntityEnableControlOverrideMap } from "../sequence/interceptors/configurable-enable-control-factory";
-import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
-import { PrepareStep } from "../runner/steps/prepare-step";
-import { DEFAULT_KICK_START_ITEMS, kickStartLoopingRecipes } from "../runner/cold-start";
-import { DEFAULT_TAKER_ORDER, TakerOrder } from "../../simulation/competing-takers";
+import { EntityEnableControlOverrideMap } from "../sequence/interceptors/configurable-enable-control-factory";
+import { OutputCyclePlan, plannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
+import { TakerOrder } from "../../simulation/competing-takers";
 import { DeciderOrder } from "../decider-order";
-import { WarmupStep } from "../runner/steps/warmup-step";
-import { FullOutputChest, fullOutputChestsOf } from "../full-output-chests";
-import { ExportShortfall, exportShortfallsOfWindowCycle, exportedItemsOf } from "../export-delivery";
-import { simulationStateKey } from "../runner/steady-state";
-import { stateKeyWithLanes } from "../runner/shared-lanes-key";
-import { installOutputBeltOfOneCopy } from "../output-belt-run";
-import { ContainerStorage } from "../../simulation/components/container-storage";
+import { FullOutputChest } from "../full-output-chests";
+import { ExportShortfall } from "../export-delivery";
 import type { SharedLane } from "../../state/shared-lane";
-import { controlsKeyOf, InstalledControl, skipRepeatedTicks, warmUpRepeatOf } from "../runner/warm-up-repeat";
-import { SimulateStep } from "../runner/steps/simulate-step";
 import { RunnerStepType } from "../runner/steps/runner-step";
 import { Logger, defaultLogger } from "../../common/logger";
-import { FuelLevelRecorder, FuelLevelSeries, FuelPlan, fuelPlan } from "../fuel-view";
-import { StockDetail, StockRecorder, StockRecording } from "../machine-stock";
-import { TimelineRecorder, TimelineRecording, TimelineRecordingOptions } from "../timeline-recording";
-import { clockCountsOneAt, DisturbanceTrialOptions, LossOutcome, runLossTrials } from "../disturbance-trial";
+import { FuelLevelSeries, FuelPlan, fuelPlan } from "../fuel-view";
+import { StockDetail, StockRecording } from "../machine-stock";
+import { TimelineRecording, TimelineRecordingOptions } from "../timeline-recording";
+import { DisturbanceTrialOptions, LossOutcome } from "../disturbance-trial";
 import { SerializableTransferHistory, serializeTransferHistory } from "../sequence/transfer-history-serializer";
-import { StateTransitionHistory } from "../sequence/state-transition-history";
 import { MachineFactsEntry } from "../insights";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { machineFactsOfEntity } from "../../entities/traits/machine-facts-of";
 import { CompactStateTransitionHistory } from "../sequence/compact-history";
-import { StateTransitionTracker } from "../../simulation/observers/state-transition-tracker";
-import { DrillStateTracker, FactorioStateTracker } from "../../simulation/observers/factorio-state-tracker";
-import type { EntityObserver, Observers, TickRecorder } from "../../simulation/observers/observer";
-import { CraftingStatus, drillStatusOf, InserterPhase, inserterStatusOf, machineStatusOf } from "../../simulation/status-codes";
-import { factorioInserterState, factorioMachineState } from "../../state/factorio-entity-state";
 import type { TimeStudyWindowsReport } from "../candidates/time-study-windows";
 import type { SearchReport } from "../candidates/search";
 import { ClockBelt, SerializableClockWindows, backpressureHandTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, subtickClockForWindowCycle, withWindowsAtLeast, withWindowsLengthened } from "../clock";
@@ -90,7 +65,7 @@ import type { SourceControl } from "../strategy-catalog";
 import { AlwaysOnReason, AlwaysOnReasons, alwaysOnReasonsOf, classifyEntities } from "../enable-control-router";
 import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampledStart } from "./run-memo";
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from "./sampled-start-memo";
-import { beginShadow, countRunMemoHit, runsThatMakeWindows, tickLedgerOn, withSampledRunWork, withTickPurpose, type ShadowWatch, type WindowCycleWatch } from "../tick-ledger";
+import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
 
 export { SIMULATION_BUDGET_TICKS };
@@ -524,6 +499,7 @@ export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fr
  */
 export interface RunOptions {
     record_timetable?: boolean;
+    final_hand_drops?: string;
     /** The verified period of the clock under trial, when it comes from a rate pair. */
     exact_window_cycle?: Ratio;
     /**
@@ -686,6 +662,7 @@ export interface RunOptions {
 
 /** Everything one run of a build yields, for the planning run to read its windows off and for a trial to judge */
 export interface BuildRun extends RunOutputCycle, TransferPlan {
+    final_hand_drops?: number;
     timetable?: InserterTimetableRecord[];
     /**
      * The ticks the clocks of the game have run when the recorded run starts, where they run through the warm-up
@@ -699,11 +676,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
      * again with it (a clock of p/q ticks, `runThroughTicks`)
      */
     every_clock_runs_through?: boolean;
-    /**
-     * The context the run ticked, still on the enable controls it ran with (a kept run keeps them and what they close
-     * over: the plan, its factories and the tick provider), without the observers that fed the histories
-     */
-    simulation_context: SimulationContext;
+    entity_registry: EntityRegistry;
     output_inserter_ids: Set<string>;
     swing_counts: EntityTransferCountMap;
     crafting_shares: Map<string, number>;
@@ -845,628 +818,7 @@ export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
     return withTheStartOf(config, asked);
 }
 
-function simulateBuild(config: Config, options: RunOptions): BuildRun {
-    const debug = options.debug ?? DebugSettingsProvider.mutable();
-    const debug_steps = options.debug_steps ?? {};
-    const logger = options.logger ?? defaultLogger;
-
-    const planned_build = recordedBuildOf(config, options, debug, logger);
-    const { simulation_context } = planned_build;
-    // a target that counts an item destroyed is planned by arithmetic, with no crafts counted: such a build starts as
-    // its staged scaffold does, and never fills up (what is brought in is destroyed)
-    if (config.setpoint.counts !== "destroyed") {
-        prepareBuild(planned_build, debug, debug_steps, logger);
-    }
-
-    const planned_cycle = planOutputCycle(config, simulation_context, logger, options.fractional_swings === true);
-    const { output_cycle_plan, all_output_inserters } = planned_cycle;
-    setUpTheStart(simulation_context, planned_cycle.output_machine_state_machines, options, logger);
-
-    const swing_counts = output_cycle_plan.entity_transfer_map;
-    const transfer_plan = planTransfers(config, output_cycle_plan, simulation_context, logger);
-    // a staged scaffold starts with nothing in its machines: the plan stands, the build is made anew and seeded
-    const build = options.cold_start
-        ? (options.fill_start === true ? backpressureBuildOf(config, options, output_cycle_plan, transfer_plan.recipe_lcm, debug, logger) : coldBuildOf(config, options, debug, logger))
-        : planned_build;
-    // a run from a start of its own (what a recording held, the output kept) has its output belt from that start
-    if (!options.cold_start) withTheOutputBelt(simulation_context, config, options);
-    const controlled = withEnableControls(config, build, output_cycle_plan, transfer_plan.recipe_lcm, logger,
-        options.counter_runs_through === true, options.exact_window_cycle, options.fill_late_output_hands === true);
-    const { duration, warmup_window_cycle } = runWindowCyclesOf(output_cycle_plan, transfer_plan.recipe_lcm, options, logger, window_cycle_ticks => {
-        // A shared final chest's reported count aggregates several machines. Planner overrides are per machine.
-        const terminal_swing_count = config.setpoint.counts === "destroyed"
-            ? plannedOutputSwingCount(output_cycle_plan, planned_cycle.output_inserters,
-                new Set(all_output_inserters.map(state => state.inserter.entity_id.id)))
-            : plannedTerminalSwingCount(output_cycle_plan);
-        assert(terminal_swing_count !== undefined, "The crafting plan has no terminal-count arithmetic provenance.");
-        const whole_made = config.setpoint.counts !== "destroyed" && options.fractional_swings !== true
-            && options.window_cycle_ticks === undefined && options.timeline_recording?.window_cycle_ticks === undefined;
-        return new ClockWindowCycleLimitError({ terminal_swing_count, base_cycle_ticks: output_cycle_plan.total_duration_ticks.toDecimal(),
-            computed_lcm: transfer_plan.computed_lcm, effective_lcm: transfer_plan.recipe_lcm,
-            window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS }, whole_made
-            ? { config_json: JSON.stringify(config), terminal_swing_count } : undefined);
-    });
-
-    // the shadow of the tick ledger: only where a ledger is open; it reads the outputs and changes nothing
-    const shadow = tickLedgerOn() ? shadowOfOutputs(build, all_output_inserters, duration, warmup_window_cycle) : undefined;
-    const shared_lanes = options.shared_lanes?.lanes.map(it => it.lane) ?? [];
-    // a run with its late output hands filled counts its output over the repeat its warm-up proves, back from the end of the
-    // recorded window cycle: what its output inserters had dropped at each window cycle's start is kept as the warm-up runs
-    const output_drops = options.fill_late_output_hands === true ? outputDropsOf(build, all_output_inserters, duration) : undefined;
-    const warmup = warmUp(config, build, controlled, duration, warmup_window_cycle, shared_lanes, debug, debug_steps, logger, shadow, output_drops?.watch);
-    const repeat_window_cycles = warmup.repeat_window_cycles;
-    const repeat_bin = options.detect_repeat === true && (options.simulate_window_cycles ?? 1) > 1 ? provenRepeatBin(config, duration.ticks, duration.exact_ticks) : null;
-    const simulated = simulate(build, controlled, all_output_inserters, duration, options, debug, debug_steps, logger, repeat_bin, shadow, repeat_window_cycles);
-    shadow?.finish();
-    // what the output inserters had dropped when the recorded window cycle ended, before anything counts on from it
-    const dropped_at_recorded_end = output_drops?.dropped();
-    // the recorded run is over: what it recorded is sealed once, and the run, the memo and every result share that copy
-    const state_transition_history = build.state_transition_history.seal(build.simulation_context.entity_registry, simulated.recorded_duration.ticks);
-    const final_history = finalHistoryOf(build, output_cycle_plan, all_output_inserters, duration, logger);
-    const output = checkOutput(build, planned_cycle, transfer_plan.recipe_lcm, duration, simulated, final_history, repeat_window_cycles, logger);
-    const late_output_hands_check = options.fill_late_output_hands === true
-        ? lateOutputHandsCheckOf(planned_cycle, transfer_plan.recipe_lcm, duration, output, output_drops!, dropped_at_recorded_end!, warmup, logger)
-        : undefined;
-    const terminal_branches = neverBlockingBranchesOf(build.simulation_context.entity_registry, traitsOf(config), output_cycle_plan.entity_transfer_map,
-        transfer_plan.recipe_lcm, new Set(all_output_inserters.map(it => it.inserter.entity_id.id)));
-    const disturbance_trial = disturbanceTrialOf(config, build, controlled, simulated, options, logger, terminal_branches);
-    // the run is over: the contexts it hands back keep their machines' states, and no longer the observers that fed the
-    // histories (which would keep the raw transfers and transitions of the run alive for as long as the run is kept)
-    // (the planned build's context is the run's own, except on a cold start, which runs a build made anew)
-    detachHistoryObservers(build, ...new Set([simulation_context, build.simulation_context]));
-    const pickups_from_the_take = build.pickup_leads?.given ?? 0;
-
-    return {
-        clock_tick_at_start: warmup.ticks_run,
-        every_clock_runs_through: controlled.resettable_registry.everyOneRunsThroughSteps(),
-        simulation_context: build.simulation_context,
-        target_production_rate: planned_cycle.target_production_rate,
-        // the planned outputs as their entities (`RunOutputCycle`): the run's states stay inside it
-        output_machine_state_machines: planned_cycle.output_machine_state_machines.map(it => it.machine_state.machine),
-        output_inserters: planned_cycle.output_inserters.map(it => it.inserter),
-        all_output_inserters: all_output_inserters.map(it => it.inserter),
-        output_inserter_ids: output.output_inserter_ids,
-        output_cycle_plan,
-        swing_counts,
-        recipe_lcm: transfer_plan.recipe_lcm,
-        computed_lcm: transfer_plan.computed_lcm,
-        serializable_transfer_plan: transfer_plan.serializable_transfer_plan,
-        crafting_shares: controlled.crafting_shares,
-        always_enabled_by_config: controlled.always_enabled_by_config,
-        inserter_clocks: controlled.inserter_clocks,
-        duration,
-        recorded_duration: simulated.recorded_duration,
-        ticks_simulated: warmup_window_cycle.ticks + simulated.recorded_duration.ticks,
-        state_repeat: simulated.state_repeat,
-        final_history,
-        state_transition_history,
-        fuel_levels: simulated.fuel_levels,
-        machine_stock: simulated.machine_stock,
-        ...(simulated.output_dropped_at_first_tick !== undefined && {
-            output_dropped_at_first_tick: simulated.output_dropped_at_first_tick,
-        }),
-        // the warm-up counts in full where it stopped at a repeating state: the recording is of the window cycle after it
-        timeline_recording: (options.timeline_recording?.settle_window_cycles !== undefined || options.timeline_recording?.settle_ticks !== undefined) && simulated.timeline_recording
-            ? { ...simulated.timeline_recording, ticks_before_recording: warmup_window_cycle.ticks } : simulated.timeline_recording,
-        stability_check: output.stability_check,
-        total_expected_output: output.total_expected_output,
-        used_terminal_swing_count: output.used_terminal_swing_count,
-        disturbance_trial,
-        pickups_from_the_take,
-        late_output_hands: controlled.late_output_hands,
-        ...(late_output_hands_check !== undefined && { late_output_hands_check }),
-    };
-}
-
-/**
- * A build with what records its run. The recorded ticks count from `relative_tick.start`, which a step that starts
- * the count again moves on.
- */
-interface RecordedBuild {
-    simulation_context: SimulationContext;
-    relative_tick: { start: number };
-    relative_tick_provider: TickProvider;
-    inventory_transfer_history: InventoryTransferHistory;
-    state_transition_history: StateTransitionHistory;
-    /** The observers of inserters, machines and drills that only feed the two histories */
-    history_observers: ReadonlySet<object>;
-    /** Where the pickups of belt-fed inserters count from; null with "entry" */
-    pickup_leads: PickupStartAtTheTake | null;
-}
-
-/** Takes the observers that only feed the two histories off every entity of these contexts */
-function detachHistoryObservers(build: RecordedBuild, ...contexts: SimulationContext[]): void {
-    for (const context of contexts) {
-        for (const inserter of context.inserters) {
-            inserter.observers.remove(build.history_observers);
-        }
-        for (const machine of context.machines) {
-            machine.observers.remove(build.history_observers);
-        }
-        for (const drill of context.drills) {
-            drill.observers.remove(build.history_observers);
-        }
-    }
-}
-
-/** The simulation of a config, with the debug, transfer and state observers on every entity; nothing is recorded yet */
-function recordedBuildOf(config: Config, options: RunOptions, debug: MutableDebugSettingsProvider, logger: Logger, copies?: BuildCopies): RecordedBuild {
-    // Validate inserter coverage before building the entity graph.
-    // Throws InserterCoverageError if any machine ingredient or output lacks an inserter.
-    assertOutputTransferGenerationSupported(config);
-    assertInserterCoverage(config);
-    // Throws where an inserter is out of the scope a build of copies needs; a config of several identical units is clocked as given.
-    validateCopies(config);
-    // Throws FlowAcrossCopySpacingError if a belt states that its items move across the copy spacing, on a lane the copies share.
-    assertFlowAlongCopySpacing(config);
-    // Throws FeasibilityError if no clock can carry the target (crafting/feasibility/), before any simulation.
-    assertFeasible(config);
-
-    // Initialize simulation context
-    const simulation_context = SimulationContext.fromConfig(config, copies);
-    simulation_context.competing_takers_order = options.competing_takers_order ?? DEFAULT_TAKER_ORDER;
-    if (options.moving_pickup_phases) simulation_context.initializeMovingPickupPhases(options.moving_pickup_phases);
-
-    simulation_context.machines
-        .map(it => it.machine_state.machine)
-        .forEach(machine => Machine.printMachineFacts(machine, logger));
-
-    const relative_tick_provider = new RelativeTickProvider(simulation_context.tick_provider);
-    const relative_tick = relative_tick_provider;
-
-    // The observers, debug output first. Debugging is only switched on for the steps debug_steps names (see
-    // withDebugFor): without any, the debug observers would log nothing and only cost time every tick.
-    if (Object.values(options.debug_steps ?? {}).some(Boolean)) {
-        new DebugObserverFactory(relative_tick_provider, debug).attachTo(simulation_context);
-    }
-    const { inventory_transfer_history, state_transition_history, history_observers, pickup_leads } =
-        attachHistoryObservers(simulation_context, relative_tick_provider, options.factorio_states ?? true, options.pickup_start ?? "take");
-    inventory_transfer_history.recording = false;
-    state_transition_history.recording = false;
-
-    logger.log(`Created simulation context with ${simulation_context.machines.length} machines and ${simulation_context.inserters.length} inserters.`);
-
-    return { simulation_context, relative_tick, relative_tick_provider, inventory_transfer_history, state_transition_history, history_observers, pickup_leads };
-}
-
-/**
- * The same build with nothing in it, as a staged scaffold is when its clock starts: no ingredient, product or fuel in a
- * machine, every bar and hand empty, and the chests and belts that feed it the supplies they always are. A recipe that
- * makes its own ingredient is given `overrides.kick_start_items` of it once (see `kickStartLoopingRecipes`).
- */
-function coldBuildOf(config: Config, options: RunOptions, debug: MutableDebugSettingsProvider, logger: Logger): RecordedBuild {
-    return withTheColdStart(recordedBuildOf(config, options, debug, logger, options.build_copies), config, options);
-}
-
-function withTheColdStart(build: RecordedBuild, config: Config, options: RunOptions): RecordedBuild {
-    kickStartLoopingRecipes(build.simulation_context, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS);
-    withTheOutputBelt(build.simulation_context, config, options);
-    options.on_context?.(build.simulation_context);
-    return build;
-}
-
-/**
- * The output belt the config states, in a run of its own build (`installOutputBeltOfOneCopy`), before its first tick. A run of
- * the copies puts it in with the lanes they share (`installSharedLanes`, from its `on_context`).
- */
-function withTheOutputBelt(context: SimulationContext, config: Config, options: RunOptions): void {
-    if (options.output_belt === true && options.build_copies === undefined) installOutputBeltOfOneCopy(context, config);
-}
-
-/**
- * The backpressure start of ruling 60 (`overrides.judged_start`), for a run that judges a clock: the build anew, run with
- * every clocked inserter and drill off and every other one on until the part nothing clocks repeats (`BackpressureFillStep`),
- * then every machine that makes its own ingredient is given its kick start, and the clock starts. Inserters on fuel clocks of
- * their own stay on in the fill; the inserters of a loop are off in it. A later copy's inserter or drill is held with its twin.
- *
- * - A run with nothing clocked is its own fill: it starts as the cold start does.
- * - A run read by an `on_context` reader or made of copies has the readers put in before the fill, as the cold start puts them
- *   in before its first tick (the shared lanes go in at tick 0), so that they see the fill as they see a warm-up; the fill then
- *   ends at a whole number of window cycles, so that the tick a reader sees is the tick of the clock. Where the window cycle is
- *   not a whole number of ticks that cannot be done, and such a run keeps the cold start.
- * - Whatever the run is, the fill ends at the lane phase the cold start has at its tick 0 (`BackpressureFillStep`).
- */
-function backpressureBuildOf(config: Config, options: RunOptions, output_cycle_plan: OutputCyclePlan, recipe_lcm: number,
-    debug: MutableDebugSettingsProvider, logger: Logger): RecordedBuild {
-    const window_cycle_ticks = options.window_cycle_ticks ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm);
-    const build = recordedBuildOf(config, options, debug, logger, options.build_copies);
-    const { simulation_context } = build;
-    const held_off = heldOffByTheClock(config, simulation_context, OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm));
-    if (held_off.size === 0) {
-        reportFill({ window_cycle_ticks, held_off: 0, kept_cold: "nothing_clocked" });
-        return withTheColdStart(build, config, options);
-    }
-    const read = options.on_context !== undefined || options.build_copies !== undefined;
-    if (read && !Number.isInteger(window_cycle_ticks)) {
-        reportFill({ window_cycle_ticks, held_off: held_off.size, kept_cold: "fractional_window_cycle" });
-        return withTheColdStart(build, config, options);
-    }
-    withTheOutputBelt(simulation_context, config, options);
-    options.on_context?.(simulation_context);
-    const fill = new BackpressureFillStep(simulation_context, held_off, read ? window_cycle_ticks : 1).execute();
-    if (fill.end === "cap") {
-        logger.warn(`The fill of the backpressure start did not settle in ${fill.ticks} ticks; the clock starts from where it stands. Lines still changing: ${fill.changing?.join(", ")}`);
-    }
-    kickStartLoopingRecipes(simulation_context, config.overrides?.kick_start_items ?? DEFAULT_KICK_START_ITEMS);
-    reportFill({ window_cycle_ticks, held_off: held_off.size, fill });
-    build.inventory_transfer_history.clear();
-    build.relative_tick.start = simulation_context.tick_provider.getCurrentTick();
-    return build;
-}
-
-/**
- * The inserters and drills a clock holds in a run on clock windows, by the id the config gives them: those with a clocked
- * control (`overrides.enable_control.mode` CLOCKED) but the fuel inserters on a clock of their own, and the inserters of a loop
- */
-function heldOffByTheClock(config: Config, simulation_context: SimulationContext, window_cycle_ticks: number): Set<string> {
-    const registry = simulation_context.entity_registry;
-    const own_clock = new Set(Array.from(unplannedInserterClocks(registry, window_cycle_ticks, undefined, undefined, alwaysEnabledByConfig(config)))
-        .filter(([, clock]) => clock.own_clock).map(([id]) => id));
-    const held = new Set<string>(loopInserters(registry).map(inserter => inserter.entity_id.id));
-    config.inserters.forEach((inserter, index) => {
-        const id = EntityId.forInserter(inserter.id ?? index + 1).id;
-        if (!own_clock.has(id) && inserter.overrides?.enable_control?.mode === "CLOCKED") held.add(id);
-    });
-    for (const drill of config.drills?.configs ?? []) {
-        if (drill.overrides?.enable_control?.mode === "CLOCKED") held.add(EntityId.forDrill(drill.id).id);
-    }
-    return held;
-}
-
-/** Runs a step with debugging on when `debug_steps` asks for it for that step, and turns it off after */
-function withDebugFor<T>(debug: MutableDebugSettingsProvider, debug_steps: DebugSteps, step: RunnerStepType, run: () => T): T {
-    if (debug_steps[step]) {
-        debug.enable();
-    } else {
-        debug.disable();
-    }
-    const result = run();
-    debug.disable();
-    return result;
-}
-
-/** Step 1: runs the build until every machine is output blocked; the recorded ticks count from there */
-function prepareBuild(build: RecordedBuild, debug: MutableDebugSettingsProvider, debug_steps: DebugSteps, logger: Logger): void {
-    const { simulation_context, inventory_transfer_history } = build;
-    logger.log("Pre loading all machines until output blocked...");
-    logger.log("Executing Prepare Step");
-    withDebugFor(debug, debug_steps, RunnerStepType.PREPARE, () => {
-        const prepare_step = new PrepareStep(simulation_context);
-        prepare_step.execute();
-
-        inventory_transfer_history.clear();
-        build.relative_tick.start = simulation_context.tick_provider.getCurrentTick();
-    });
-}
-
-/** Empties the output machines (unless kept) and puts in what the machines hold at the start, when one is given */
-function setUpTheStart(
-    simulation_context: SimulationContext,
-    output_machine_state_machines: CraftingMachineArchetype[],
-    options: RunOptions,
-    logger: Logger,
-): void {
-    // Clear final output machine buffers to prevent OUTPUT_FULL during simulation start
-    // This is especially important for fractional swing scenarios where the machine
-    // produces slightly more than what gets cleared per sub-cycle
-    logger.log("Clearing final output machine buffers before the warm-up...");
-    output_machine_state_machines.filter(() => !options.keep_output_buffers).forEach(machine_sm => {
-        const machine_state = machine_sm.machine_state;
-        const output_item = machine_state.machine.output.item_name;
-        const current_qty = machine_state.inventoryState.getQuantity(output_item);
-        if (current_qty > 0) {
-            logger.log(`  Clearing ${current_qty} ${output_item} from ${machine_state.machine.entity_id}`);
-            machine_state.inventoryState.setQuantity(output_item, 0);
-        }
-    });
-
-    if (options.start_stock) {
-        for (const { machine_state } of simulation_context.machines) {
-            const start = options.start_stock[machine_state.machine.entity_id.id];
-            if (start === undefined) {
-                continue;
-            }
-            for (const [item_name, quantity] of Object.entries(start.items)) {
-                machine_state.ingress.ingredientInventory(item_name).setQuantity(item_name, quantity);
-            }
-            machine_state.craftingProgress.progress = start.crafting_progress ?? machine_state.craftingProgress.progress;
-            machine_state.bonusProgress.progress = start.bonus_progress ?? machine_state.bonusProgress.progress;
-            machine_state.pendingOutput = 0;
-        }
-        for (const { inserter_state } of simulation_context.inserters) {
-            if (inserter_state.held_item !== null) {
-                inserter_state.inventoryState.removeQuantity(inserter_state.held_item.item_name, inserter_state.held_item.quantity);
-                inserter_state.held_item = null;
-            }
-        }
-    }
-    for (const [entity_id, items] of Object.entries(options.start_containers ?? {})) {
-        const state = simulation_context.state_registry.getAllStates().find(it => it.entity_id.id === entity_id);
-        assert(state !== undefined && ContainerStorage.is(state), `${entity_id} is not a container of the build`);
-        for (const [item_name, quantity] of Object.entries(items)) {
-            const held = state.getCurrentQuantity(item_name);
-            if (held > quantity) state.take(item_name, held - quantity);
-            else if (held < quantity) state.insert(item_name, quantity - held);
-        }
-    }
-    if (options.start_hands) {
-        for (const { inserter_state } of simulation_context.inserters) {
-            const hand = options.start_hands[inserter_state.entity_id.id];
-            if (hand === undefined || hand.quantity <= 0) {
-                continue;
-            }
-            inserter_state.held_item = { item_name: hand.item_name, quantity: hand.quantity };
-            inserter_state.inventoryState.addQuantity(hand.item_name, hand.quantity);
-        }
-    }
-
-    logger.log("All machines are output blocked.");
-    simulation_context.machines.forEach(it => {
-        MachineState.print(it.machine_state, logger);
-    });
-}
-
-/** The transfer plan of the crafting cycle (see `transferPlanOf`), with its swing counts and distributions logged */
-function planTransfers(config: Config, output_cycle_plan: OutputCyclePlan, simulation_context: SimulationContext, logger: Logger): TransferPlan {
-    EntityTransferCountMap.print(output_cycle_plan.entity_transfer_map, logger);
-    const transfer_plan = transferPlanOf(config, output_cycle_plan, simulation_context.entity_registry);
-    logger.log(`Simulation context ingredient LCM: ${transfer_plan.recipe_lcm}`);
-
-    logger.log("\n--- Swing Distributions ---");
-    if (output_cycle_plan.swing_distribution) {
-        for (const [entityId, dist] of output_cycle_plan.swing_distribution.entries()) {
-            logger.log(`Entity "${entityId}":`);
-            logger.log(`  Total swings: ${dist.total_swings}`);
-            logger.log(`  Swings per sub-cycle: [${dist.swings_per_subcycle.join(', ')}]`);
-        }
-    } else {
-        logger.log("No swing distribution");
-    }
-    return transfer_plan;
-}
-
-/**
- * What putting a build's inserters and drills on their enable controls adds to it (its own context is swapped in place,
- * `withEnableControls`): what resets the controls, and the clocks of the inserters outside the plan
- */
-interface ControlledBuild {
-    /** Resets every enable control as a step starts */
-    resettable_registry: ResettableRegistry;
-    crafting_shares: Map<string, number>;
-    always_enabled_by_config: Set<string>;
-    inserter_clocks: Map<string, InserterClock>;
-    /** The control each inserter and drill was put on, in the order of the context's lists */
-    installed_controls: InstalledControl[];
-    /** The output inserters whose hand their machine fills only after the window they get otherwise (`EnableControlFactory`) */
-    late_output_hands: ReadonlySet<string>;
-}
-
-/**
- * Puts every inserter and drill of the build's context on its enable control, in place (same-tick rule 12): the
- * config's override where it has one, the one the plan makes for it otherwise.
- */
-function withEnableControls(
-    config: Config,
-    build: RecordedBuild,
-    output_cycle_plan: OutputCyclePlan,
-    recipe_lcm: number,
-    logger: Logger,
-    /** Whether a clock of the game of a p/q-tick window cycle runs through too, where they run through (`RunOptions.counter_runs_through`) */
-    counter_runs_through: boolean = false,
-    trial_window_cycle?: Ratio,
-    /** Hold the output inserters whose hand is filled late to their planned hand alone (`RunOptions.fill_late_output_hands`) */
-    fill_late_output_hands: boolean = false,
-): ControlledBuild {
-    const { simulation_context, relative_tick_provider } = build;
-    // the clocks of the game (an inserter's own clock, a configured clocked control) run on through the start of a later
-    // step of a run, as they do in the game, where nothing restarts them when a recording starts: they count the context's
-    // own ticks (the clocks of a whole-tick window cycle, `runThroughTicks`)
-    const game_tick_provider = simulation_context.tick_provider;
-    // a clock of a p/q-tick window cycle answers in whole 1/q ticks
-    const exact_subtick_positions = true;
-
-    // Create resettable registry for centralized reset management
-    const resettable_registry = new ResettableRegistry();
-
-    // Build enable control override map from config
-    const enable_control_override_map = buildEnableControlOverrideMap(config);
-
-    // Create configurable enable control factory for user overrides
-    const configurable_enable_control_factory = new ConfigurableEnableControlFactory(
-        enable_control_override_map,
-        relative_tick_provider,
-        output_cycle_plan,
-        resettable_registry,
-        simulation_context.state_registry,
-        game_tick_provider,
-        exact_subtick_positions,
-        counter_runs_through,
-        trial_window_cycle,
-    );
-
-    // Fuel is not part of the plan, so the fuel inserters swing on clocks of their own that repeat within the window cycle
-    const crafting_shares = plannedCraftingShares(simulation_context.entity_registry, output_cycle_plan);
-    // The fuel clocks of the planning run are made from the crafting share of the plan. The exported ones are made
-    // from what a run of the exported clock burns, once its windows are known: see settledFuelClocks.
-    const always_enabled_by_config = alwaysEnabledByConfig(config);
-    const inserter_clocks = unplannedInserterClocks(
-        simulation_context.entity_registry,
-        OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),
-        crafting_shares,
-        undefined,
-        always_enabled_by_config,
-    );
-
-    // Create automatic enable control factory
-    const enable_control_factory = new EnableControlFactory(
-        simulation_context.state_registry,
-        output_cycle_plan,
-        relative_tick_provider,
-        resettable_registry,
-        logger,
-        inserter_clocks,
-        game_tick_provider,
-        exact_subtick_positions,
-        counter_runs_through,
-        fill_late_output_hands,
-    );
-
-    // Swap the controls of the build's context, in place
-    // Route to configurable factory if override mode is not AUTO, otherwise use automatic factory
-    // a later copy's inserter or drill runs on the control of the config's own (build-copies.ts); a condition reads the
-    // copy's own entities; what each is put on is kept for the warm-up's proof of a repeat (`warmUpRepeatOf`)
-    const installed_controls: InstalledControl[] = [];
-    const install = (entity_id: EntityId, control: InstalledControl["control"]) => {
-        installed_controls.push({ control, override: enable_control_override_map.get(entity_id.id) });
-        return control;
-    };
-    simulation_context.useControls({
-        drill: (drill_state) => {
-            const entity_id = twinOf(drill_state.entity_id);
-            if (configurable_enable_control_factory.hasOverride(entity_id)) {
-                const override_mode = configurable_enable_control_factory.getOverrideOrThrow(entity_id).mode;
-                logger.log(`Using configurable override for drill ${drill_state.entity_id.id} with mode ${override_mode}`);
-                return install(entity_id, configurable_enable_control_factory.createForEntityId(entity_id));
-            }
-            return install(entity_id, enable_control_factory.createForEntityId(entity_id));
-        },
-        inserter: (inserter_state) => {
-            const entity_id = twinOf(inserter_state.entity_id);
-            if (configurable_enable_control_factory.hasOverride(entity_id)) {
-                const override_mode = configurable_enable_control_factory.getOverrideOrThrow(entity_id).mode;
-                logger.log(`Using configurable override for inserter ${inserter_state.entity_id.id} with mode ${override_mode}`);
-                return install(entity_id, configurable_enable_control_factory.createForEntityId(entity_id, inserter_state.inserter));
-            }
-            return install(entity_id, enable_control_factory.createForEntityId(entity_id));
-        }
-    });
-
-    return { resettable_registry, crafting_shares, always_enabled_by_config, inserter_clocks, installed_controls,
-        late_output_hands: enable_control_factory.late_output_hands };
-}
-
-/** How long a build runs: the window cycle of the clock, and the warmup before it */
-interface RunWindowCycles {
-    duration: Duration;
-    warmup_window_cycle: Duration;
-}
-
-/**
- * The shadow of a run's warm-up (`tick-ledger.ts`): what each output inserter has dropped is read at the end of every whole window
- * cycle of the warm-up and of the judged cycle, which is the first window cycle of the recorded run
- */
-function shadowOfOutputs(build: RecordedBuild, all_output_inserters: InserterState[], duration: Duration, warmup_window_cycle: Duration): ShadowWatch | undefined {
-    const output_states = build.simulation_context.inserters
-        .map(it => it.inserter_state)
-        .filter(state => all_output_inserters.some(os => os.inserter.entity_id.id === state.entity_id.id));
-    return beginShadow(duration.ticks, Math.floor(warmup_window_cycle.ticks / duration.ticks), output_states.length, () => output_states.map(state => state.items_dropped));
-}
-
 export const DEFAULT_WARMUP_WINDOW_CYCLES = 10;
-
-/** The window cycle of the plan and the warmup, shortened where a long window cycle would take it past SIMULATION_BUDGET_TICKS */
-function runWindowCyclesOf(output_cycle_plan: OutputCyclePlan, recipe_lcm: number, options: RunOptions, logger: Logger,
-    overLimit: (window_cycle_ticks: number) => ClockWindowCycleLimitError): RunWindowCycles {
-    const override = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
-    const exact = output_cycle_plan.production_rate.exact_setpoint;
-    const period = options.exact_window_cycle ? fractionOf(options.exact_window_cycle)
-        : exact && override === undefined ? composedPeriod(output_cycle_plan.total_duration_ticks, recipe_lcm, exact) : undefined;
-    const duration = Duration.ofTicks(override ?? period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm));
-    if (period) duration.exact_ticks = ratioOf(period);
-    const over_limit = period ? periodAtLimit(period, SIMULATION_BUDGET_TICKS, true) : duration.ticks >= SIMULATION_BUDGET_TICKS;
-    if (Number.isFinite(duration.ticks) && duration.ticks > 0 && over_limit) throw overLimit(duration.ticks);
-    assert(Number.isFinite(duration.ticks) && duration.ticks > 0 && !over_limit, `Window cycle time of ${duration.ticks} ticks exceeds maximum allowed ${SIMULATION_BUDGET_TICKS} ticks`);
-    // a recording of a settled window cycle runs the build that long from its cold start, as the long run of the clock does
-    const requested_warmup_window_cycles = Math.max(options.warmup_window_cycles ?? DEFAULT_WARMUP_WINDOW_CYCLES, options.timeline_recording?.settle_window_cycles ?? 0);
-    // long window cycles (large ingredient LCMs) get fewer warmup window cycles to stay under the tick budget
-    const warmup_window_cycles = Math.min(requested_warmup_window_cycles, Math.floor((SIMULATION_BUDGET_TICKS - 1) / duration.ticks));
-    const exact_ticks = options.timeline_recording?.settle_ticks;
-    if (exact_ticks === undefined && warmup_window_cycles < requested_warmup_window_cycles) {
-        logger.log(`Warm-up shortened to ${warmup_window_cycles} window cycles to stay under ${SIMULATION_BUDGET_TICKS} ticks`);
-    }
-    assert(exact_ticks === undefined || (Number.isInteger(exact_ticks) && exact_ticks >= 0), "The exact timeline start must be a nonnegative whole tick");
-    assert(exact_ticks === undefined || exact_ticks <= duration.ticks * Math.floor((SIMULATION_BUDGET_TICKS - 1) / duration.ticks),
-        "The exact timeline start exceeds the warm-up tick budget");
-    const warmup_window_cycle: Duration = Duration.ofTicks(exact_ticks === undefined ? duration.ticks * warmup_window_cycles
-        : exact_ticks);
-
-    logger.log(`Base Cycle Ticks: ${output_cycle_plan.total_duration.ticks}`);
-    logger.log(`Warm-up: ${warmup_window_cycle.ticks} ticks`);
-    logger.log(`Window cycle time: ${duration.ticks} ticks`);
-    return { duration, warmup_window_cycle };
-}
-
-/**
- * Step 2: warms the build up, and stops where its state repeats wherever its controls let the key prove a repeat
- * (`warmUpRepeatOf`); in a run of the copies the key holds the lanes they share too. Returns the window cycles its state repeats over, when the warmup reached a repeating state on a
- * build clocked throughout on the run's window cycle; the stability check reads them, and no other repeat.
- */
-function warmUp(
-    config: Config,
-    build: RecordedBuild,
-    controlled: ControlledBuild,
-    duration: Duration,
-    warmup_window_cycle: Duration,
-    /** The lanes a run of the copies shares, which the context's states do not hold: keyed with them (`stateKeyWithLanes`) */
-    shared_lanes: readonly SharedLane[],
-    debug: MutableDebugSettingsProvider,
-    debug_steps: DebugSteps,
-    logger: Logger,
-    shadow?: ShadowWatch,
-    /** Told where each whole window cycle of the warm-up ends, beside the shadow's: it only reads (`outputDropsOf`) */
-    output_watch?: WindowCycleWatch,
-): { repeat_window_cycles: number | undefined; repeat_ticks: number | undefined; ticks_run: number } {
-    const { simulation_context } = build;
-    const { resettable_registry } = controlled;
-    logger.log("Running the warm-up...");
-    logger.log("Executing Warmup Step");
-    // the clocks start here, on a cold build at its tick 0
-    resettable_registry.resetAll(true);
-    return withDebugFor(debug, debug_steps, RunnerStepType.WARM_UP, () => {
-        const repeat = warmUpRepeatOf(duration.ticks, controlled.installed_controls, warmup_window_cycle.ticks, duration.exact_ticks);
-        const controls_key = repeat.armed ? controlsKeyOf(controlled.installed_controls) : undefined;
-        const warmup_step = new WarmupStep(simulation_context, warmup_window_cycle,
-            repeat.armed
-                ? { bin_ticks: repeat.bin_ticks, keyed_from_ticks: repeat.keyed_from_ticks, key: () => `${stateKeyWithLanes(simulation_context, shared_lanes)}\n${controls_key!()}` }
-                : undefined, bothWatches(shadow?.warm_up, output_watch));
-        warmup_step.execute();
-        // a stop left out whole repeats: what the controls count in spans of the run moves on by them
-        if (warmup_step.repeat_ticks !== undefined) {
-            skipRepeatedTicks(controlled.installed_controls, Math.ceil(warmup_window_cycle.ticks) - warmup_step.ticks_run);
-        }
-        if (warmup_step.ticks_run < warmup_window_cycle.ticks) {
-            logger.log(`Warm-up reached a repeating state after ${warmup_step.ticks_run} ticks`);
-        }
-        const repeat_ticks = warmup_step.repeat_ticks;
-        return {
-            repeat_window_cycles: repeat_ticks !== undefined && isPurelyClocked(config, duration.ticks) ? repeat_ticks / duration.ticks : undefined,
-            repeat_ticks,
-            ticks_run: warmup_step.ticks_run,
-        };
-    });
-}
-
-/**
- * A cold controlled build of a config for a trial that reads nothing but entity states: the staged scaffold's start
- * (nothing in the machines, the loop seeds given once), every inserter and drill on its enable control, and the
- * history observers stripped, since nothing of such a run is recorded. The crafting cycle plan and its LCM come from a
- * run of the same build (rotating clock windows changes neither), so the prepare and planning steps are not run
- * again. The enable controls are reset before the build is handed over; its clock starts at tick 0.
- */
-export function coldControlledTrialBuild(
-    config: Config,
-    output_cycle_plan: OutputCyclePlan,
-    recipe_lcm: number,
-    options: Pick<RunOptions, "competing_takers_order" | "moving_pickup_phases" | "exact_window_cycle">,
-    logger: Logger,
-): SimulationContext {
-    const build = coldBuildOf(config, options, DebugSettingsProvider.mutable(), logger);
-    const controlled = withEnableControls(config, build, output_cycle_plan, recipe_lcm, logger, false, options.exact_window_cycle);
-    const context = build.simulation_context;
-    detachHistoryObservers(build, context);
-    controlled.resettable_registry.resetAll(true);
-    return context;
-}
 
 /**
  * The simulation state at a bin boundary of the recorded run came up at an earlier boundary. The build is on fixed
@@ -1484,324 +836,6 @@ export interface StateRepeat {
     cycle_bins: number;
 }
 
-/** What the recorded run yields beyond the histories of the build */
-interface SimulatedRun {
-    /** What was recorded: `simulate_window_cycles` window cycles, or less when `detect_repeat` ended the run at a repeat */
-    recorded_duration: Duration;
-    /** The repeat that ended the run early, when `detect_repeat` found one */
-    state_repeat?: StateRepeat;
-    /** The states of the inserters that take the target item out of the build, as it runs */
-    output_inserter_states: InserterState[];
-    /** What those inserters had dropped before the recorded run */
-    dropped_before_run: number;
-    fuel_levels: FuelLevelSeries[] | undefined;
-    machine_stock: StockRecording | undefined;
-    output_dropped_at_first_tick?: number;
-    timeline_recording?: TimelineRecording;
-}
-
-/**
- * The window cycles that the stability check runs on after the recorded run (`checkOutput`): where the warm-up proved
- * the state repeating over more than one window cycle and that many fit the budget, all of them but the one recorded
- */
-function repeatCheckOf(duration: Duration, repeat_window_cycles: number | undefined): Duration | undefined {
-    return repeat_window_cycles !== undefined && repeat_window_cycles > 1 && duration.ticks * repeat_window_cycles < SIMULATION_BUDGET_TICKS
-        ? Duration.ofTicks(duration.ticks * (repeat_window_cycles - 1))
-        : undefined;
-}
-
-/**
- * The stop of a run told to ask at ends of its own (`go_on_at`): after each tick, true once `goOn` answers false at the
- * first end the run has reached and not asked at. Each end is where a run made for that many window cycles has run its
- * last tick: its recorded run, as the run's own length is worked out, then the repeat of its stability check
- * (`repeatCheckOf`). Each is a step of its own that runs while its tick is before its end, so each is rounded up on its own.
- */
-function goOnStopOf(options: RunOptions, duration: Duration, repeat_window_cycles: number | undefined, first_tick: number, recorded_end: number,
-    now: () => number): () => boolean {
-    const { window_cycles, goOn } = options.go_on_at!;
-    const repeat_check = repeatCheckOf(duration, repeat_window_cycles);
-    const simulate_window_cycles = options.simulate_window_cycles ?? 1;
-    assert(options.on_context !== undefined, "A run told where to stop is one something is put into (on_context)");
-    assert(options.observation_ticks === undefined, "A run told where to stop runs its window cycles, not observation_ticks");
-    assert(window_cycles.every((count, at) => Number.isInteger(count) && count > 0 && count < simulate_window_cycles && (at === 0 || count > window_cycles[at - 1])),
-        `The counts to stop at (${window_cycles.join(", ")}) must be whole, rising and fewer than the run's ${simulate_window_cycles} window cycles`);
-    const ends = window_cycles.map(count => {
-        const recorded = Math.ceil(first_tick + Duration.ofTicks(duration.ticks * count).ticks);
-        return { count, end: repeat_check === undefined ? recorded : Math.ceil(recorded + repeat_check.ticks) };
-    });
-    assert(ends.every(it => it.end < recorded_end),
-        `The ends to stop at (ticks ${ends.map(it => it.end).join(", ")}, of ${window_cycles.join(", ")} window cycles of ${duration.ticks} ticks, the state `
-        + `repeating every ${repeat_window_cycles ?? "(none proved)"}) must come before the run's recorded end at tick ${recorded_end}`);
-    let next = 0;
-    return () => {
-        if (next >= ends.length || now() < ends[next].end) return false;
-        return !goOn(ends[next++].count);
-    };
-}
-
-/** Step 3: runs the build for the window cycles asked for, with its transfers and states recorded */
-function simulate(
-    build: RecordedBuild,
-    controlled: ControlledBuild,
-    all_output_inserters: InserterState[],
-    duration: Duration,
-    options: RunOptions,
-    debug: MutableDebugSettingsProvider,
-    debug_steps: DebugSteps,
-    logger: Logger,
-    /** Bin at whose boundaries a repeated state repeats forever; the run stops early at a repeat (see detect_repeat) */
-    repeat_bin: { ticks: number; window_cycles: number } | null = null,
-    /** The shadow of the warm-up, told what the recorded run's first window cycle gave */
-    shadow?: ShadowWatch,
-    /** The window cycles over which the warm-up proved the state repeating, which the stability check runs on (`go_on_at`) */
-    repeat_window_cycles?: number,
-): SimulatedRun {
-    const { simulation_context, inventory_transfer_history, state_transition_history } = build;
-    const { resettable_registry } = controlled;
-    logger.log(`Starting simulation for ${duration.ticks} ticks`);
-    logger.log("Executing Simulate Step");
-    inventory_transfer_history.clear();
-    state_transition_history.clear();
-    // a run whose caller reads no histories records none (the run's histories are then empty)
-    inventory_transfer_history.recording = options.record_histories !== false;
-    state_transition_history.recording = options.record_histories !== false;
-    const ticks_before_run = simulation_context.tick_provider.getCurrentTick() - build.relative_tick.start;
-    inventory_transfer_history.ticks_before_run = ticks_before_run;
-    build.relative_tick.start = simulation_context.tick_provider.getCurrentTick();
-    // with no warm-up the clocks start with the recorded run; after one they have run since the warm-up started them: the
-    // planning schedules start again for the recorded run, and so do the clocks of the game, unless they run through it
-    // (`withEnableControls`)
-    resettable_registry.resetAll(ticks_before_run === 0);
-
-    const simulate_window_cycles = options.simulate_window_cycles ?? 1;
-    const recorded_duration = Duration.ofTicks(options.observation_ticks ?? duration.ticks * simulate_window_cycles);
-    const fuel_level_recorder = options.fuel_levels
-        ? new FuelLevelRecorder(simulation_context.machines.map(it => it.machine_state))
-        : undefined;
-    // What the output inserters drop in the recorded run is counted as they drop it. Their transfers are no measure
-    // of it: a hand is recorded when the inserter is back, so one dropped in the last ticks of the run is missing.
-    const output_inserter_states = simulation_context.inserters
-        .map(it => it.inserter_state)
-        .filter(state => all_output_inserters.some(os => os.inserter.entity_id.id === state.entity_id.id));
-    const dropped_before_run = output_inserter_states.reduce((sum, state) => sum + state.items_dropped, 0);
-    // a run that is watched for a repeat may end long before the window cycles it was asked for, so it grows its series
-    const may_end_early = repeat_bin !== null && repeat_bin.ticks < recorded_duration.ticks;
-    const stock_recorder = options.machine_stock
-        ? new StockRecorder(simulation_context.machines.map(it => it.machine_state), simulation_context.inserters.map(it => ({
-            state: it.inserter_state, sink: it.sink_state,
-            drop_room: it.hand.drop.roomForStack === undefined ? undefined : () => it.hand.drop.roomForStack!(),
-            // the update list, made with the run's first World: asked only once it is
-            listing: () => simulation_context.inserterScheduling().listingOf(it),
-        })),
-            may_end_early ? undefined : recorded_duration.ticks, options.stock_detail)
-        : undefined;
-    const timeline_recorder = options.timeline_recording
-        ? new TimelineRecorder(simulation_context, options.timeline_recording)
-        : undefined;
-    let state_repeat: StateRepeat | undefined;
-    let repeat_stop: (() => boolean) | undefined;
-    if (repeat_bin !== null && repeat_bin.ticks < recorded_duration.ticks) {
-        const boundary_by_key = new Map<string, number>();
-        const first_tick = simulation_context.tick_provider.getCurrentTick();
-        boundary_by_key.set(simulationStateKey(simulation_context), 0);
-        repeat_stop = () => {
-            const ticks = simulation_context.tick_provider.getCurrentTick() - first_tick;
-            if (ticks % repeat_bin.ticks !== 0) {
-                return false;
-            }
-            const boundary = ticks / repeat_bin.ticks;
-            const key = simulationStateKey(simulation_context);
-            const earlier = boundary_by_key.get(key);
-            if (earlier !== undefined) {
-                state_repeat = { bin_ticks: repeat_bin.ticks, window_cycles_per_bin: repeat_bin.window_cycles, from_bin: earlier, cycle_bins: boundary - earlier };
-                return true;
-            }
-            boundary_by_key.set(key, boundary);
-            return false;
-        };
-    }
-    // the after-tick phase's recorders, in this order
-    const first_tick_of_run = simulation_context.tick_provider.getCurrentTick();
-    const go_on_stop = options.go_on_at === undefined ? undefined
-        : goOnStopOf(options, duration, repeat_window_cycles, first_tick_of_run, first_tick_of_run + recorded_duration.ticks,
-            () => simulation_context.tick_provider.getCurrentTick());
-    const repeat = repeat_stop;
-    const stop_early = repeat === undefined ? go_on_stop : go_on_stop === undefined ? repeat : () => repeat() || go_on_stop();
-    const judged_recorder = shadow?.judged(() => simulation_context.tick_provider.getCurrentTick() - first_tick_of_run);
-    // The held series starts after this tick, so only the physical drop counter can account for its full delivery.
-    let output_dropped_at_first_tick: number | undefined;
-    const first_drop_recorder: TickRecorder | undefined = stock_recorder === undefined ? undefined : {
-        record() {
-            output_dropped_at_first_tick ??= output_inserter_states.reduce((sum, state) => sum + state.items_dropped, 0) - dropped_before_run;
-        },
-    };
-    const recorders: TickRecorder[] = [fuel_level_recorder, stock_recorder, timeline_recorder, judged_recorder, first_drop_recorder]
-        .filter(recorder => recorder !== undefined);
-    const simulate_step = new SimulateStep(simulation_context, recorded_duration, recorders, stop_early);
-    withDebugFor(debug, debug_steps, RunnerStepType.SIMULATE, () => simulate_step.execute());
-    // the drills still enabled where the run ends have their last run recorded
-    for (const observer of build.history_observers) {
-        if (observer instanceof DrillTransferTracker) observer.endRun();
-    }
-
-    const actual_duration = simulate_step.ticks_run < recorded_duration.ticks ? Duration.ofTicks(simulate_step.ticks_run) : recorded_duration;
-    if (state_repeat !== undefined) {
-        logger.log(`Simulation repeats: the state at bin ${state_repeat.from_bin + state_repeat.cycle_bins} equals bin ${state_repeat.from_bin} (${state_repeat.bin_ticks} ticks a bin), so the run repeats those ${state_repeat.cycle_bins} bins forever`);
-    }
-    logger.log(`Simulation complete`);
-
-    return {
-        recorded_duration: actual_duration,
-        state_repeat,
-        output_inserter_states,
-        dropped_before_run,
-        fuel_levels: fuel_level_recorder?.series(),
-        machine_stock: stock_recorder?.recording(),
-        output_dropped_at_first_tick,
-        timeline_recording: timeline_recorder?.recording("clock", actual_duration.ticks,
-            inventory_transfer_history.ticks_before_run, simulation_context.target_production_rate.copies),
-    };
-}
-
-/** The transfers of the recorded run, as the windows of the plan are read off them */
-function finalHistoryOf(
-    build: RecordedBuild,
-    output_cycle_plan: OutputCyclePlan,
-    all_output_inserters: InserterState[],
-    duration: Duration,
-    logger: Logger,
-): InventoryTransferHistory {
-    const { simulation_context, inventory_transfer_history } = build;
-    // Process transfer history
-    const merged_ranges = InventoryTransferHistory.mergeOverlappingRanges(inventory_transfer_history);
-    const offset_history = InventoryTransferHistory.correctNegativeOffsets(merged_ranges);
-    const trimmed_history = InventoryTransferHistory.trimEndsToAvoidBackSwingWakeLists(
-        offset_history,
-        simulation_context.entity_registry,
-        output_cycle_plan.entity_transfer_map,
-        duration.ticks,
-    );
-    const final_history = windowsOfThePlanWhereInsertersRunFree(
-        clipBeltFillerWindows(
-            trimmed_history,
-            simulation_context.entity_registry,
-            new Set(all_output_inserters.map(os => os.inserter.entity_id.id)),
-        ),
-        simulation_context.entity_registry,
-        output_cycle_plan,
-        duration.ticks,
-    );
-
-    logger.log("\n--- Transfer History ---");
-    InventoryTransferHistory.print(final_history, logger);
-    return final_history;
-}
-
-/** The same planned count used in a result and in a pre-simulation window cycle refusal, including final container takers. */
-function plannedOutputSwingCount(output_cycle_plan: OutputCyclePlan, output_inserters: readonly InserterState[],
-    output_inserter_ids: ReadonlySet<string>): number {
-    const swing_counts = output_cycle_plan.entity_transfer_map;
-    // The output swings of one output machine a cycle, over all the inserters that take from it; for a target that counts
-    // an item destroyed, the hands brought into one machine that destroys it, over all the inserters that bring them
-    const destroyed = output_cycle_plan.production_rate.counts === "destroyed";
-    const endOf = (inserter: Inserter) => destroyed ? inserter.sink.entity_id.id : inserter.source.entity_id.id;
-    const first_output_machine_id = endOf(output_inserters[0].inserter);
-    let swings_of_first_output_machine = 0;
-    for (const [entity_id, etc] of swing_counts.entries()) {
-        if (output_inserter_ids.has(entity_id.id) && Entity.isInserter(etc.entity) && endOf(etc.entity) === first_output_machine_id) {
-            swings_of_first_output_machine += etc.total_transfer_count.toDecimal();
-        }
-    }
-    return Math.max(1, Math.round(swings_of_first_output_machine));
-
-}
-
-/** What the recorded run made, against what the plan expects */
-interface OutputCheck {
-    output_inserter_ids: Set<string>;
-    stability_check: SimulationStabilityCheck;
-    total_expected_output: number;
-    used_terminal_swing_count: number;
-}
-
-/**
- * Counts what the recorded run made against what the plan expects, the lanes it exports against what their consumers
- * take, and, when the warmup found the state repeating over several window cycles, the output over all of them.
- */
-function checkOutput(
-    build: RecordedBuild,
-    planned_cycle: PlannedOutputCycle,
-    recipe_lcm: number,
-    duration: Duration,
-    simulated: SimulatedRun,
-    final_history: InventoryTransferHistory,
-    repeat_window_cycles: number | undefined,
-    logger: Logger,
-): OutputCheck {
-    const { simulation_context, inventory_transfer_history, state_transition_history } = build;
-    const { output_inserters, all_output_inserters, output_cycle_plan } = planned_cycle;
-    const { output_inserter_states, dropped_before_run } = simulated;
-    const swing_counts = output_cycle_plan.entity_transfer_map;
-
-    // Compute output stability: compare actual items transferred by output inserters
-    // against the expected amount derived from the crafting cycle plan.
-    const output_inserter_ids = new Set(all_output_inserters.map(os => os.inserter.entity_id.id));
-    const total_actual_output = output_inserter_states.reduce((sum, state) => sum + state.items_dropped, 0) - dropped_before_run;
-    const total_expected_output_float = expectedOutputOf(swing_counts, output_inserter_ids, recipe_lcm);
-    const total_expected_output = Math.round(total_expected_output_float);
-    const used_terminal_swing_count = plannedOutputSwingCount(output_cycle_plan, output_inserters, output_inserter_ids);
-
-    const export_shortfalls = exportedLanesShortOfConsumption(simulation_context.entity_registry, final_history, output_inserter_ids, duration.ticks);
-    for (const lane of export_shortfalls) {
-        logger.log(`Stability check: belt ${lane.belt_id} ${lane.item} exported ${Number(lane.delivered_per_second.toFixed(2))} a second, consumers take ${lane.expected_per_second}`);
-    }
-
-    const full_output_chests = fullOutputChestsOf(simulation_context, output_inserter_states);
-
-    // the simulated window cycle can hit the expected output while the window cycles it alternates with fall short
-    let repeat_output_items: number | undefined;
-    const repeat_check = repeatCheckOf(duration, repeat_window_cycles);
-    if (repeat_check !== undefined) {
-        state_transition_history.recording = false;
-        new SimulateStep(simulation_context, repeat_check).execute();
-        repeat_output_items = 0;
-        for (const [entity_id, transfers] of inventory_transfer_history.entries()) {
-            if (output_inserter_ids.has(entity_id.id)) {
-                repeat_output_items += transfers.reduce((s, t) => s + t.amount, 0);
-            }
-        }
-        logger.log(`Stability check: state repeats every ${repeat_window_cycles} window cycles, output over them=${repeat_output_items}`);
-    }
-    const repeats_at_expected_output = repeat_window_cycles === undefined || repeat_output_items === undefined
-        || Math.abs(repeat_output_items - total_expected_output_float * repeat_window_cycles) <= LCM_STABILITY_TOLERANCE * repeat_window_cycles;
-
-    const stability_check: SimulationStabilityCheck = {
-        holds: Math.abs(total_actual_output - total_expected_output) <= LCM_STABILITY_TOLERANCE && export_shortfalls.length === 0
-            && repeats_at_expected_output,
-        actual_output_items: total_actual_output,
-        expected_output_items: total_expected_output,
-        used_lcm: recipe_lcm,
-        repeat_window_cycles,
-        repeat_output_items,
-        ...(full_output_chests.length > 0 && { full_output_chests }),
-        ...(export_shortfalls.length > 0 && { export_shortfalls }),
-    };
-    logger.log(`Stability check: actual=${total_actual_output} expected=${total_expected_output} stable=${stability_check.holds} (tolerance=${LCM_STABILITY_TOLERANCE})`);
-
-    return { output_inserter_ids, stability_check, total_expected_output, used_terminal_swing_count };
-}
-
-/** What the output inserters are planned to move in a window cycle of the plan, unrounded */
-function expectedOutputOf(swing_counts: EntityTransferCountMap, output_inserter_ids: ReadonlySet<string>, recipe_lcm: number): number {
-    let expected = 0;
-    for (const [entity_id, etc] of swing_counts.entries()) {
-        if (output_inserter_ids.has(entity_id.id)) {
-            expected += etc.total_transfer_count.toDecimal() * etc.stack_size * recipe_lcm;
-        }
-    }
-    return expected;
-}
-
 /** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
 export interface LateOutputHandsCheck {
     /** The window cycles the warm-up's state repeats over; undefined where it proved no repeat */
@@ -1812,120 +846,6 @@ export interface LateOutputHandsCheck {
     expected_items: number | undefined;
     /** Whether the run moves its output over the repeat: the plan is kept only then */
     holds: boolean;
-}
-
-/** What the output inserters of a run had dropped at the start of each window cycle of its warm-up, and its watch */
-interface OutputDrops {
-    /** Told where each window cycle of the warm-up ends; undefined where the window cycle is not a whole number of ticks */
-    watch: WindowCycleWatch | undefined;
-    /** What the output inserters had dropped at the warm-up's start and at the end of each of its window cycles, in order */
-    at_cycle_starts: number[];
-    /** What they have dropped so far */
-    dropped(): number;
-}
-
-/**
- * A reader of what a run's output inserters drop, kept at the start of each window cycle of its warm-up (`OutputDrops`):
- * made just before the warm-up starts, which it reads as the first window cycle's start. It changes nothing in the run.
- */
-function outputDropsOf(build: RecordedBuild, all_output_inserters: InserterState[], duration: Duration): OutputDrops {
-    const ids = new Set(all_output_inserters.map(it => it.inserter.entity_id.id));
-    const states = build.simulation_context.inserters.map(it => it.inserter_state).filter(state => ids.has(state.entity_id.id));
-    const dropped = () => states.reduce((sum, state) => sum + state.items_dropped, 0);
-    const at_cycle_starts = [dropped()];
-    const watch = Number.isInteger(duration.ticks)
-        ? { window_cycle_ticks: duration.ticks, cycle_ended: () => { at_cycle_starts.push(dropped()); } }
-        : undefined;
-    return { watch, at_cycle_starts, dropped };
-}
-
-/** Both watches of a warm-up's window cycles, where both are given; they count the same window cycle */
-function bothWatches(first: WindowCycleWatch | undefined, second: WindowCycleWatch | undefined): WindowCycleWatch | undefined {
-    if (first === undefined || second === undefined) return first ?? second;
-    assert(first.window_cycle_ticks === second.window_cycle_ticks, `Two watches of a warm-up count window cycles of ${first.window_cycle_ticks} and ${second.window_cycle_ticks} ticks`);
-    return { window_cycle_ticks: first.window_cycle_ticks, cycle_ended: () => { first.cycle_ended(); second.cycle_ended(); } };
-}
-
-/**
- * Whether a planning run with its late output hands filled (`fill_late_output_hands`) moves its output over the repeat its
- * warm-up proved, not over its one recorded window cycle alone: where the state repeats every p window cycles, what its
- * output inserters dropped over the p window cycles that end with the recorded one (the p - 1 last of the warm-up and the
- * recorded one) is counted against the expected output times p. Over a proven repeat any p window cycles from its start
- * move the same, and the run is not taken past its recorded window cycle. It does not hold where the warm-up proved no
- * repeat, where the repeat or the warm-up is not a whole number of window cycles, or where the repeat would run past the
- * tick budget.
- */
-function lateOutputHandsCheckOf(
-    planned_cycle: PlannedOutputCycle,
-    recipe_lcm: number,
-    duration: Duration,
-    output: OutputCheck,
-    output_drops: OutputDrops,
-    /** What the output inserters had dropped when the recorded window cycle ended */
-    dropped_at_recorded_end: number,
-    warmup: { repeat_ticks: number | undefined; ticks_run: number },
-    logger: Logger,
-): LateOutputHandsCheck {
-    const window_cycles = warmup.repeat_ticks === undefined ? undefined : warmup.repeat_ticks / duration.ticks;
-    const warm_up_window_cycles = warmup.ticks_run / duration.ticks;
-    // the start of the first of the p window cycles, among the warm-up's window-cycle starts
-    const first = window_cycles === undefined ? -1 : warm_up_window_cycles - (window_cycles - 1);
-    if (window_cycles === undefined || !Number.isInteger(window_cycles) || !Number.isInteger(warm_up_window_cycles)
-        || duration.ticks * window_cycles >= SIMULATION_BUDGET_TICKS || first < 0 || first >= output_drops.at_cycle_starts.length) {
-        logger.log(`Planning run with the late output hands filled: no repeat counted (repeat ${warmup.repeat_ticks ?? "none"} ticks, warm-up ${warmup.ticks_run} ticks)`);
-        return { repeat_window_cycles: window_cycles, output_items: undefined, expected_items: undefined, holds: false };
-    }
-    const expected_items = expectedOutputOf(planned_cycle.output_cycle_plan.entity_transfer_map, output.output_inserter_ids, recipe_lcm) * window_cycles;
-    const output_items = dropped_at_recorded_end - output_drops.at_cycle_starts[first];
-    const holds = Math.abs(output_items - expected_items) <= LCM_STABILITY_TOLERANCE * window_cycles;
-    logger.log(`Planning run with the late output hands filled: state repeats every ${window_cycles} window cycles, output over the ${window_cycles} ending with the recorded one=${output_items} expected=${expected_items} holds=${holds}`);
-    return { repeat_window_cycles: window_cycles, output_items, expected_items, holds };
-}
-
-/**
- * With the disturbance_trial option: the trials of the loss, from where the recorded run ended (see
- * disturbance-trial.ts). Nothing of them goes into the run's histories.
- */
-function disturbanceTrialOf(
-    config: Config,
-    build: RecordedBuild,
-    controlled: ControlledBuild,
-    simulated: SimulatedRun,
-    options: RunOptions,
-    logger: Logger,
-    /** Where every terminal output drops into a sink that never blocks, its branches: judged by their rate (terminal-rate.ts) */
-    terminal_branches: readonly TerminalBranch[],
-): LossOutcome | undefined {
-    if (!options.disturbance_trial) {
-        return undefined;
-    }
-    // the run above is over: the trials go on from where it ended, and nothing of them goes into its histories
-    build.inventory_transfer_history.recording = false;
-    build.state_transition_history.recording = false;
-    // so the observers that feed them have nothing to do: a trial ticks a few hundred thousand times
-    const trial_context = build.simulation_context;
-    detachHistoryObservers(build, trial_context);
-    const loss_window_cycle = options.disturbance_trial.window_cycle_ticks;
-    const repeat = subtickClockForWindowCycle(loss_window_cycle, options.exact_window_cycle);
-    const bin = Number.isInteger(loss_window_cycle) ? { ticks: loss_window_cycle, window_cycles: 1 }
-        : repeat === null ? null : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
-    assert(bin !== null, `A clock of ${Number(loss_window_cycle.toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
-    const own_clock_ticks = Array.from(controlled.inserter_clocks.values()).filter(clock => clock.own_clock).map(clock => clock.modulus);
-    // boundaries a whole proven bin apart repeat for good; in bins of the window cycle that is every `stride`-th boundary
-    const proven_bin = provenRepeatBin(config, loss_window_cycle, options.exact_window_cycle);
-    const proof_stride = proven_bin !== null && Number.isInteger(proven_bin.ticks / bin.ticks) ? proven_bin.ticks / bin.ticks : null;
-    // the belts with a consumption rate have to keep receiving it, as the output keeps coming
-    const inserter_states = new Map(trial_context.inserters.map(it => [it.inserter_state.entity_id.id, it.inserter_state] as const));
-    const watched_exports = exportedItemsOf(trial_context.entity_registry, new Set(simulated.output_inserter_states.map(state => state.entity_id.id)))
-        .map(exported => ({ exported, fillers: exported.filler_ids.flatMap(id => inserter_states.get(id) ?? []) }));
-    // where the clock counts 1: a repeat that is not at the rate in its bins is counted again on the clock
-    const clock_counts_one_at = clockCountsOneAt(controlled.resettable_registry.clocks(), loss_window_cycle, bin.ticks, trial_context.tick_provider.getCurrentTick());
-    // the build has stopped once a window cycle of the clock (in whole ticks: every window opens in it) has gone by with nothing
-    // done, not a bin: a subtick clock's bin is many window cycles
-    const disturbance_trial = runLossTrials(trial_context, simulated.output_inserter_states, options.disturbance_trial, bin,
-        Math.max(Math.ceil(loss_window_cycle), ...own_clock_ticks), proof_stride, watched_exports, terminal_branches, clock_counts_one_at);
-    logger.log(`Loss trial (${options.disturbance_trial.loss.kind}): back_to_rate=${disturbance_trial.recovers} over ${disturbance_trial.trials.length} trials`);
-    return disturbance_trial;
 }
 
 /**
@@ -1958,10 +878,10 @@ export interface TrialRun {
 }
 
 /** The facts of every machine of a context, in its order: each machine's traits are built once, from the configuration it keeps, and projected */
-function machineFactsOfContext(simulation_context: SimulationContext): MachineFactsEntry[] {
-    return simulation_context.machines.map(it => ({
-        entity_id: it.machine_state.machine.entity_id.id,
-        facts: machineFactsOfEntity(it.machine_state.machine),
+function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
+    return registry.getAll().filter(Entity.isMachine).map(machine => ({
+        entity_id: machine.entity_id.id,
+        facts: machineFactsOfEntity(machine),
     }));
 }
 
@@ -1976,9 +896,9 @@ export function trialRunOf(run: BuildRun): TrialRun {
         // a run made without its final history (the run backend's core mode, for a caller that reads none: core-result.ts
         // `isUnreadValue`) passes on the member it has, which throws where it is read
         serializable_transfer_history: isUnreadValue(run.final_history) ? run.final_history as never
-            : serializeTransferHistory(run.final_history, run.simulation_context.entity_registry, run.recorded_duration.ticks),
+            : serializeTransferHistory(run.final_history, run.entity_registry, run.recorded_duration.ticks),
         serializable_state_transition_history: run.state_transition_history,
-        machine_facts: machineFactsOfContext(run.simulation_context),
+        machine_facts: machineFactsOfRegistry(run.entity_registry),
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
         ...(run.timetable && { timetable: run.timetable }),
@@ -1987,7 +907,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
 }
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
-type UnclockedRunOptions = Pick<GenerateClockOptions, "debug" | "debug_steps" | "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart };
+type UnclockedRunOptions = Pick<GenerateClockOptions, "debug" | "debug_steps" | "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart; final_hand_drops?: string };
 
 /** The planning run of a build, with what a clock and its export read off it */
 export interface UnclockedRun {
@@ -2012,16 +932,16 @@ export interface UnclockedRun {
  */
 export function unclockedRun(config: Config, options: UnclockedRunOptions = {}): UnclockedRun {
     const logger = options.logger ?? defaultLogger;
-    const asked: RunOptions = { logger, debug: options.debug, debug_steps: options.debug_steps, factorio_states: options.factorio_states,
+    const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, debug: options.debug, debug_steps: options.debug_steps, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, runBuild(config, asked), logger));
     // Throws LaneCapacityError if one unit asks a belt lane for more than it carries; after the run, so the planner's
     // own refusal of the target comes first
     assertLaneCapacity(config);
-    const { simulation_context, final_history, always_enabled_by_config } = run;
-    const unslacked_windows = windowsFromHistory(final_history, simulation_context.entity_registry, always_enabled_by_config);
-    const entity_ids = new Map(simulation_context.entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id]));
+    const { entity_registry, final_history, always_enabled_by_config } = run;
+    const unslacked_windows = windowsFromHistory(final_history, entity_registry, always_enabled_by_config);
+    const entity_ids = new Map(entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id]));
     for (const entity_id of final_history.getAllTransfers().keys()) {
         // the blueprint looks up swing counts by EntityId identity, so prefer the history's own keys
         entity_ids.set(entity_id.id, entity_id);
@@ -2033,8 +953,8 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     // an inserter with a clock of its own takes the items it carries from the inserter: its transfers are not always in
     // the history, and its own name would keep inserters with the same windows from being merged into one combinator
     for (const inserter of [
-        ...fuelOnlyInserters(simulation_context.entity_registry),
-        ...byProductOnlyInserters(simulation_context.entity_registry),
+        ...fuelOnlyInserters(entity_registry),
+        ...byProductOnlyInserters(entity_registry),
     ]) {
         item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(","));
     }
@@ -2107,7 +1027,7 @@ export function clockOfPlan(plan: UnclockedRun, options: Pick<GenerateClockOptio
  * after its last pickup, whatever the pickup took. A window none of whose hands start in it holds nothing known.
  */
 export function handRoomInsideWindows(plan: UnclockedRun): Map<string, number> | null {
-    const { run: { simulation_context: { entity_registry }, final_history }, unslacked_windows } = plan;
+    const { run: { entity_registry, final_history }, unslacked_windows } = plan;
     const room = laneHandRoomTicks(entity_registry);
     const transfers = new Map(Array.from(final_history.entries(), ([id, it]) => [id.id, it] as const));
     const inside = new Map<string, number>();
@@ -2139,9 +1059,9 @@ export function clockOfWindows(
     unslacked_windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "lane_hand_room" | "fuel_hand_room"> = {},
 ): PlannedClock {
-    const { config, logger, run: { simulation_context, duration, total_expected_output } } = plan;
+    const { config, logger, run: { entity_registry, duration, total_expected_output } } = plan;
     const window_cycle = duration.exact_ticks ?? duration.ticks;
-    const full_lane_hand_room = laneHandRoomTicks(simulation_context.entity_registry);
+    const full_lane_hand_room = laneHandRoomTicks(entity_registry);
     // on a window cycle of part ticks the room is added only where the clock does not hold without it, asked for always or not
     const asked = options.lane_hand_room ?? "trial";
     const mode = asked === "always" && !Number.isInteger(duration.ticks) ? "trial" : asked;
@@ -2153,12 +1073,12 @@ export function clockOfWindows(
     // the room a clock made again for its fuel gets (fuelRoomTicks): a hand of fuel's, or the delayed hand's on top of
     // the room for one hand
     const fuel_hand_room = options.fuel_hand_room && Number.isInteger(duration.ticks)
-        ? new Map(Array.from(fuelRoomTicks(simulation_context.entity_registry))
+        ? new Map(Array.from(fuelRoomTicks(entity_registry))
             .filter(([key]) => (unslacked_windows.get(key)?.length ?? 0) > 0))
         : new Map<string, number>();
     // where a lane has backpressure every window of an inserter that takes from it lasts as long as a hand takes from the
     // lanes at rest at the belt's speed, and the room for one more hand is added after that.
-    const backpressure_hand_ticks = backpressureHandTicks(simulation_context.entity_registry);
+    const backpressure_hand_ticks = backpressureHandTicks(entity_registry);
     const base_windows = withWindowsAtLeast(withWindowsLengthened(unslacked_windows, fuel_hand_room, window_cycle), backpressure_hand_ticks, window_cycle);
     const trial = mode === "trial"
         ? laneHandRoomTrial(config, base_windows, full_lane_hand_room, duration.ticks, total_expected_output, logger,
@@ -2166,7 +1086,7 @@ export function clockOfWindows(
         : null;
     const use_lane_hand_room = mode === "always" || (trial !== null && trial.helps);
     const added = use_lane_hand_room ? full_lane_hand_room : new Map<string, number>();
-    const belt = clockBeltOf(config, simulation_context.entity_registry, unslacked_windows);
+    const belt = clockBeltOf(config, entity_registry, unslacked_windows);
     // the trial already checked the windows with the room: its run is handed over, with the exact map it ran on
     const verified = use_lane_hand_room ? trial?.verified ?? null : null;
     const windows = verified !== null ? verified.windows : withWindowsLengthened(base_windows, added, window_cycle);
@@ -2200,8 +1120,8 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
     windows: Map<string, OpenRange[]>;
     random_margins?: { windows: RandomAmountMargin[]; crafting: CraftingMargin[] };
 } {
-    const { logger, run: { output_cycle_plan, simulation_context, duration, recipe_lcm } } = plan;
-    const margins = randomAmountMargins(output_cycle_plan, simulation_context.entity_registry, windows, duration.ticks, recipe_lcm);
+    const { logger, run: { output_cycle_plan, entity_registry, duration, recipe_lcm } } = plan;
+    const margins = randomAmountMargins(output_cycle_plan, entity_registry, windows, duration.ticks, recipe_lcm);
     if (margins.margins.length === 0 && margins.crafting.length === 0) {
         return { windows };
     }
@@ -2247,7 +1167,7 @@ export function exportClock(
 ): BlueprintGenerationResult {
     const { entity_ids } = plan;
     const {
-        simulation_context, target_production_rate, output_cycle_plan, recipe_lcm, computed_lcm, serializable_transfer_plan,
+        entity_registry, target_production_rate, output_cycle_plan, recipe_lcm, computed_lcm, serializable_transfer_plan,
         duration, recorded_duration, final_history, state_transition_history, stability_check, used_terminal_swing_count,
     } = plan.run;
     // the windows of the drills into chests, from their takers' as the clock-only check made them (see runAsBuiltCheck)
@@ -2267,7 +1187,7 @@ export function exportClock(
 
     const clock_windows = withInserterClocks(windows, inserter_clocks, duration.ticks);
     // phase 1 of the router: the route of every inserter and drill, whose Lefts are the clock's reasons (enable-control-router.ts)
-    const always_on_reasons = alwaysOnReasonsOf(classifyEntities(simulation_context.entity_registry, {
+    const always_on_reasons = alwaysOnReasonsOf(classifyEntities(entity_registry, {
         has_windows: id => clock_windows.has(id),
         inserter_clock: id => inserter_clocks.get(id),
         chest_drills: chest_drill_clock.drills,
@@ -2291,7 +1211,7 @@ export function exportClock(
                     ranges.map(tick_range => ({ item_name: inserter_clocks.has(key) ? item_names.get(key) ?? key : "", tick_range, amount: 0 })),
                 ])
             ))),
-            simulation_context.entity_registry,
+            entity_registry,
             subtick_clock,
             use_modulo,
             inserter_clocks,
@@ -2320,9 +1240,9 @@ export function exportClock(
         extras.histories ?? {
             simulation_duration: duration,
             transfer_history: final_history,
-            serializable_transfer_history: serializeTransferHistory(final_history, simulation_context.entity_registry, recorded_duration.ticks),
+            serializable_transfer_history: serializeTransferHistory(final_history, entity_registry, recorded_duration.ticks),
             serializable_state_transition_history: state_transition_history,
-            machine_facts: machineFactsOfContext(simulation_context),
+            machine_facts: machineFactsOfRegistry(entity_registry),
         };
     return {
         ...histories,
@@ -2372,8 +1292,8 @@ function settledFuelClocks(
     options: Pick<GenerateClockOptions, "fuel_consumption_view">,
 ): SettledFuelClocks {
     const { config, logger } = plan;
-    const { simulation_context, crafting_shares, always_enabled_by_config, duration, inserter_clocks } = plan.run;
-    const fuel_plan = fuelPlan(simulation_context.entity_registry, inserter_clocks, crafting_shares, duration.ticks);
+    const { entity_registry, crafting_shares, always_enabled_by_config, duration, inserter_clocks } = plan.run;
+    const fuel_plan = fuelPlan(entity_registry, inserter_clocks, crafting_shares, duration.ticks);
     const keptFromThePlan = (fuel_consumption_view: FuelConsumptionView | undefined): SettledFuelClocks =>
         ({ inserter_clocks, fuel_plan, fuel_consumption_view });
 
@@ -2395,7 +1315,7 @@ function settledFuelClocks(
     const measured_intervals = limit_lasted;
     let measured_clocks: Map<string, InserterClock>;
     try {
-        measured_clocks = unplannedInserterClocks(simulation_context.entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config);
+        measured_clocks = unplannedInserterClocks(entity_registry, duration.ticks, crafting_shares, measured_intervals, always_enabled_by_config);
     } catch (error) {
         logger.log(`Fuel clocks: kept from the plan, the measured ones cannot be made (${error instanceof Error ? error.message : error})`);
         return keptFromThePlan(planned_view);
@@ -2408,7 +1328,7 @@ function settledFuelClocks(
     if (same) {
         return {
             inserter_clocks,
-            fuel_plan: fuelPlan(simulation_context.entity_registry, inserter_clocks, crafting_shares, duration.ticks, limit_lasted),
+            fuel_plan: fuelPlan(entity_registry, inserter_clocks, crafting_shares, duration.ticks, limit_lasted),
             fuel_consumption_view: planned_view,
         };
     }
@@ -2425,7 +1345,7 @@ function settledFuelClocks(
     logger.log(`Fuel clocks: made from the measured burn (${Array.from(measured_clocks.values()).filter(it => it.kind === "fuel").map(it => `${it.inserter_id} every ${it.modulus}`).join(", ")})`);
     return {
         inserter_clocks: measured_clocks,
-        fuel_plan: fuelPlan(simulation_context.entity_registry, measured_clocks, crafting_shares, duration.ticks,
+        fuel_plan: fuelPlan(entity_registry, measured_clocks, crafting_shares, duration.ticks,
             new Map(measured_view.fuel_levels.flatMap(levels => levels.limit_lasts_ticks === null
                 ? [] : [[levels.machine_id, levels.limit_lasts_ticks] as const]))),
         fuel_consumption_view: measured_view,
@@ -2539,17 +1459,6 @@ export function completedClockCheck(plan: UnclockedRun, windows: Map<string, Ope
         fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks));
 }
 
-/** The crafting cycle of a build, with the machines that make the target item and the inserters that take it out */
-interface PlannedOutputCycle {
-    target_production_rate: TargetProductionRate;
-    output_machine_state_machines: CraftingMachineArchetype[];
-    /** One output inserter per output machine, which the swings of a cycle are counted by */
-    output_inserters: InserterState[];
-    /** Every inserter that takes the target item out of the build */
-    all_output_inserters: InserterState[];
-    output_cycle_plan: OutputCyclePlan;
-}
-
 /**
  * The crafting cycle as a run hands it out (`BuildRun`): the output machines and inserters as the config's entities, which
  * a planning answer of the core gives with no simulation context (core-result.ts `planningRunOf`)
@@ -2583,35 +1492,6 @@ export interface PlannedCycleOfEntities {
     output_cycle_plan: OutputCyclePlan;
 }
 
-/** What each machine of a context's build crafted so far, by machine id (`PreparedCrafts`) */
-export function craftsOfContext(simulation_context: SimulationContext): PreparedCrafts {
-    return new Map(simulation_context.machines.map(({ machine_state }) => [machine_state.entity_id.id, machine_state.craftCount]));
-}
-
-/**
- * The crafting cycle the clock is planned around, for a build whose machines have been run until output blocked
- * (the prepare step): what was crafted by then sets how many hands the output inserters take per cycle.
- * Throws when the build cannot reach the target rate or an output machine has no inserter taking from it.
- */
-export function planOutputCycle(config: Config, simulation_context: SimulationContext, logger: Logger, fractional_swings: boolean = false): PlannedOutputCycle {
-    const planned = plannedOutputCycleOf(config, simulation_context.entity_registry, craftsOfContext(simulation_context), logger, fractional_swings);
-    // the context's states of the planned entities, by id (the states are the registry's entities in its order)
-    const inserter_states = simulation_context.state_registry.getAllStates().filter(EntityState.isInserter);
-    const stateOf = (inserter: Inserter): InserterState => {
-        const state = inserter_states.find(it => it.entity_id.id === inserter.entity_id.id);
-        assert(state !== undefined, `No state of ${inserter.entity_id}`);
-        return state;
-    };
-    const machine_ids = new Set(planned.output_machines.map(machine => machine.entity_id.id));
-    return {
-        target_production_rate: planned.target_production_rate,
-        output_machine_state_machines: simulation_context.machines.filter(it => machine_ids.has(it.machine_state.entity_id.id)),
-        output_inserters: planned.output_inserters.map(stateOf),
-        all_output_inserters: planned.all_output_inserters.map(stateOf),
-        output_cycle_plan: planned.output_cycle_plan,
-    };
-}
-
 /**
  * `planOutputCycle` of the entities of a build and the crafts its prepare step made (none are read for a target that
  * counts an item destroyed): no simulation context is read
@@ -2636,10 +1516,11 @@ export function plannedOutputCycleOf(config: Config, entity_registry: ReadableEn
  * The output swings a cycle the output machines of a prepared build can make before they block, before the cycle plan
  * makes them whole (maxSwingsPossibleOf), as the planning run finds them; for a target that counts an item made
  */
-export function maxSwingsOfPreparedBuild(config: Config, simulation_context: SimulationContext, logger: Logger, fractional_swings: boolean = false): Fraction {
+export function maxSwingsOfPreparedBuild(config: Config, logger: Logger, fractional_swings = false): Fraction {
     assert(config.setpoint.counts !== "destroyed", "a target that counts an item destroyed is planned with no prepare step");
-    const outputs = outputsOfBuild(config, simulation_context.entity_registry);
-    return maxSwingsPossibleOf(outputs.output_machines, craftsOfContext(simulation_context), outputs.output_inserters, config, logger, fractional_swings);
+    const outputs = outputsOfBuild(config, createEntityRegistryFromConfig(config));
+    return maxSwingsPossibleOf(outputs.output_machines, new Map(corePrepare(config, false).crafts),
+        outputs.output_inserters, config, logger, fractional_swings);
 }
 
 /** The machines that make (or destroy) the target and the inserters that take it out, once the target is checked */
@@ -2725,169 +1606,6 @@ export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePla
     };
 }
 
-/**
- * An inserter clocked onto a belt has to stay enabled until its hand is full and dropped, but not until it is back:
- * a window still on when it returns lets it swing again onto the endless belt. An output taker from a container
- * dropping into another container also has a whole hand available on its return, so its window must end before
- * that next pickup too. Takers onto belts keep the belt drop timing.
- */
-function clipBeltFillerWindows(
-    history: InventoryTransferHistory,
-    entity_registry: ReadableEntityRegistry,
-    output_inserter_ids: Set<string>,
-): InventoryTransferHistory {
-    return new InventoryTransferHistory(new Map(Array.from(history.entries(), ([entity_id, transfers]) => {
-        const entity = entity_registry.getEntityByIdOrThrow(entity_id);
-        if (!Entity.isInserter(entity)) return [entity_id, transfers] as const;
-        const belt_filler = !output_inserter_ids.has(entity_id.id)
-            && EntityId.isMachine(entity.source.entity_id) && EntityId.isBelt(entity.sink.entity_id);
-        const container_output = output_inserter_ids.has(entity_id.id)
-            && EntityId.isChest(entity.source.entity_id) && EntityId.isChest(entity.sink.entity_id);
-        if (!belt_filler && !container_output) return [entity_id, transfers] as const;
-        const return_swing_ticks = entity.animation.rotation.ticks + 1;
-        const min_window_ticks = entity.animation.pickup.ticks + 2;
-        return [entity_id, transfers.map(transfer => ({
-            ...transfer,
-            tick_range: OpenRange.fromStartAndDuration(
-                transfer.tick_range.start_inclusive,
-                Math.min(
-                    transfer.tick_range.duration().ticks,
-                    Math.max(min_window_ticks, transfer.tick_range.duration().ticks - return_swing_ticks),
-                ),
-            ),
-        }))] as const;
-    })));
-}
-
-/**
- * Hands an inserter taking from a machine can start in one window: its window runs from `start` to
- * `start + swing * (hands - 1) + 1` inclusive, so `swing * (hands - 1) + 2` ticks (10 for a swing of 8), and that many
- * hands can start back to back.
- */
-const HANDS_PER_MACHINE_WINDOW = 2;
-
-/**
- * How many more hands than the machine needs the windows of an inserter taking from a machine allow. A hand the sink
- * has no room for is not taken, so a window can come up empty, and an egg biochamber refuses nutrients while its
- * output holds 14 or more eggs. Measured in the game on 2026-10-09 on the agricultural science build, which needs
- * 30.652 hands an inserter in 480 ticks on every clock: 40 hands let the egg biochambers run out of nutrients on the
- * 1- and 2-swing clocks, 44 never did. 44 / 30.652 is 1.435; the constant is applied to the hands the machine needs,
- * ingredients and fuel together, and not to the plan's, whose fuel is rounded up by a different amount on each clock.
- *
- * The simulator cannot tell a sufficient surplus from an insufficient one: its as-built check and long run pass 1.30,
- * which starved the 1- and 2-swing clocks of agricultural science in the game on 2026-10-09. The value rests on game
- * recordings of that one build.
- *
- * TODO: this is a fitted number. Derive it per build, or make it a setting the user controls (not done yet).
- */
-const MACHINE_HANDS_SURPLUS = 1.43;
-
-/** Ticks an output window stays on after its last planned pickup can start, well short of the next one */
-const OUTPUT_WINDOW_LAST_PICKUP_TICKS = 4;
-
-/**
- * In a build with inserters left always enabled, what the planning run did does not repeat: when its swings were
- * taken depends on when the free running inserters happened to deliver. Windows taken from that run are a little
- * off in every window cycle, and in game a build fell behind by a hand every few window cycles, or made a hand too many. So the
- * inserters at the two ends of such a build, which are the ones the clock still holds, get the windows of the plan
- * and not of the run:
- *
- * - the output inserter: one window at the start of every cycle, on until its last planned pickup can start. It
- *   swings every `animation.total` ticks, and a pickup it cannot start it does not make up for later, so the build
- *   makes at most its target, and the target while the machines keep up. A window as long as the swings took in the
- *   run, waits for the machine included, fits one swing more when the machine has product to spare.
- * - an inserter between machines that is not left always enabled (nutrients from a machine outside the loop): its
- *   needed hands a window cycle, fuel included, times `MACHINE_HANDS_SURPLUS`, as windows of two hands spread evenly.
- * - an inserter taking from a belt: its planned hands, fuel included and rounded up. Into the output machine they
- *   come in one window a cycle that opens with the output window; into any other machine as windows of one hand
- *   spread evenly over the window cycle. A hand its machine has no room for is not taken.
- */
-function windowsOfThePlanWhereInsertersRunFree(
-    history: InventoryTransferHistory,
-    entity_registry: ReadableEntityRegistry,
-    output_cycle_plan: OutputCyclePlan,
-    window_cycle_ticks: number,
-): InventoryTransferHistory {
-    const always_enabled = new Set(alwaysEnabledInserters(entity_registry).map(it => it.entity_id.id));
-    if (always_enabled.size === 0) {
-        return history;
-    }
-    const target_item = output_cycle_plan.production_rate.machine_production_rate.item;
-    const cycle_ticks = output_cycle_plan.total_duration.ticks;
-    const result = new Map<EntityId, InventoryTransfer[]>(history.entries());
-    const keyFor = (entity_id: EntityId) => Array.from(result.keys()).find(it => it.id === entity_id.id) ?? entity_id;
-
-    for (const planned of output_cycle_plan.entity_transfer_map.values()) {
-        const inserter = planned.entity;
-        if (!Entity.isInserter(inserter)) {
-            continue;
-        }
-        const source = entity_registry.getEntityByIdOrThrow(inserter.source.entity_id);
-        const item_name = planned.item_transfers[0].item_name;
-
-        if (Entity.isMachine(source) && source.output.item_name === target_item && !EntityId.isMachine(inserter.sink.entity_id)) {
-            if (planned.total_transfer_count.getDenominator !== 1) {
-                continue;
-            }
-            const swings = planned.total_transfer_count.getNumerator;
-            const window_ticks = inserter.animation.total.ticks * (swings - 1) + OUTPUT_WINDOW_LAST_PICKUP_TICKS;
-            const windows: InventoryTransfer[] = [];
-            for (let cycle = 0; Math.floor(cycle * cycle_ticks) + window_ticks < window_cycle_ticks; cycle++) {
-                const start = Math.floor(cycle * cycle_ticks);
-                windows.push({ item_name: target_item, tick_range: OpenRange.from(start, start + window_ticks), amount: swings * planned.stack_size });
-            }
-            result.set(keyFor(inserter.entity_id), windows);
-        } else if (Entity.isMachine(source) && EntityId.isMachine(inserter.sink.entity_id) && !always_enabled.has(inserter.entity_id.id)) {
-            // Windows long enough to start two hands back to back, spread evenly over the window cycle, in number for the
-            // surplus the sink's refusals need: a hand the machine has no room for is not taken, so what matters is that
-            // there are never too few. The window count is not a count of hands: each window is given the amount it is
-            // expected to carry, which is what the transfer table shows.
-            const needed_hands = (planned.needed_transfer_count ?? planned.total_transfer_count).toDecimal() * window_cycle_ticks / cycle_ticks;
-            const window_count = Math.max(1, Math.ceil(needed_hands * MACHINE_HANDS_SURPLUS / HANDS_PER_MACHINE_WINDOW - 1e-9));
-            const window_ticks = Math.min(
-                inserter.animation.total.ticks * (HANDS_PER_MACHINE_WINDOW - 1) + 1,
-                Math.max(1, Math.floor(window_cycle_ticks / window_count) - 1),
-            );
-            const expected_amount = Math.max(1, Math.round(needed_hands * planned.stack_size / window_count));
-            const windows: InventoryTransfer[] = [];
-            for (let window = 0; window < window_count; window++) {
-                const start = Math.floor(window * window_cycle_ticks / window_count);
-                windows.push({ item_name, tick_range: OpenRange.from(start, Math.min(start + window_ticks, Math.floor(window_cycle_ticks) - 1)), amount: expected_amount });
-            }
-            result.set(keyFor(inserter.entity_id), windows);
-        } else if (Entity.isBelt(source) && EntityId.isMachine(inserter.sink.entity_id)) {
-            const sink = entity_registry.getEntityByIdOrThrow(inserter.sink.entity_id);
-            const lane_stack_size = source.lanes.find(lane => lane.ingredient_name === item_name)?.stack_size ?? planned.stack_size;
-            const pickup_ticks = Math.ceil(planned.stack_size / lane_stack_size);
-            // On from the first item picked up until the hand is dropped, as the windows of a run are, and as long
-            // again as a pickup takes, twice: in game a pickup starts a few ticks into its window, and behind another
-            // inserter on the same belt it took 8 ticks and not 3 to fill the hand, while the gap that one left went by.
-            // A window that closed on a partly filled hand left it for the next window, and the machine without fuel.
-            const hand_ticks = pickup_ticks + inserter.animation.rotation.ticks + inserter.animation.drop.ticks + 2 * pickup_ticks;
-            const swing_ticks = pickup_ticks + 2 * inserter.animation.rotation.ticks + inserter.animation.drop.ticks;
-            const windows: InventoryTransfer[] = [];
-            if (Entity.isMachine(sink) && sink.output.item_name === target_item) {
-                // The output machine takes nothing while its output is full, which it is until the output inserter
-                // swings: its hands come in one window that opens with the output window of every cycle.
-                const hands = Math.ceil(planned.total_transfer_count.toDecimal() - 1e-9);
-                const window_ticks = Math.min(swing_ticks * (hands - 1) + hand_ticks, Math.floor(cycle_ticks) - 1);
-                for (let cycle = 0; Math.floor(cycle * cycle_ticks) + window_ticks < window_cycle_ticks; cycle++) {
-                    const start = Math.floor(cycle * cycle_ticks);
-                    windows.push({ item_name, tick_range: OpenRange.from(start, start + window_ticks), amount: hands * planned.stack_size });
-                }
-            } else {
-                const hands = Math.ceil(planned.total_transfer_count.toDecimal() * window_cycle_ticks / cycle_ticks - 1e-9);
-                for (let hand = 0; hand < hands; hand++) {
-                    const start = Math.floor(hand * window_cycle_ticks / hands);
-                    windows.push({ item_name, tick_range: OpenRange.from(start, Math.min(start + hand_ticks, Math.floor(window_cycle_ticks) - 1)), amount: planned.stack_size });
-                }
-            }
-            result.set(keyFor(inserter.entity_id), windows);
-        }
-    }
-    return new InventoryTransferHistory(result);
-}
-
 /** An inserter filling a belt nothing in the config empties has no rate to plan for */
 function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing_counts: EntityTransferCountMap): void {
     for (const inserter of entity_registry.getAll().filter(Entity.isInserter)) {
@@ -2903,45 +1621,6 @@ function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing
             + `but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.`
         );
     }
-}
-
-/**
- * Belt lanes with a consumption rate must be filled at that rate (outside consumers would run dry otherwise).
- * Returns the belts that fell short over the window cycle, by item (see exportedItemsOf).
- */
-function exportedLanesShortOfConsumption(
-    entity_registry: ReadableEntityRegistry,
-    history: InventoryTransferHistory,
-    output_inserter_ids: Set<string>,
-    window_cycle_ticks: number,
-): ExportShortfall[] {
-    const moved = new Map<string, number>();
-    for (const [entity_id, transfers] of history.entries()) {
-        for (const transfer of transfers) {
-            const key = `${entity_id.id}|${transfer.item_name}`;
-            moved.set(key, (moved.get(key) ?? 0) + transfer.amount);
-        }
-    }
-    return exportShortfallsOfWindowCycle(exportedItemsOf(entity_registry, output_inserter_ids),
-        (inserter_id, item) => moved.get(`${inserter_id}|${item}`) ?? 0, window_cycle_ticks, LCM_STABILITY_TOLERANCE);
-}
-
-/**
- * Every inserter and drill runs on a fixed clock of a whole-tick window cycle (or always on), as in a clock-only
- * check, so the simulation is deterministic with that window cycle and a repeated state repeats forever.
- */
-function isPurelyClocked(config: Config, window_cycle_ticks: number): boolean {
-    return Number.isInteger(window_cycle_ticks) && isClockedThroughout(config, window_cycle_ticks);
-}
-
-/** Every inserter and drill is always enabled, or on windows of a clock of this window cycle, whole ticks or not */
-function isClockedThroughout(config: Config, window_cycle_ticks: number): boolean {
-    const fixed = (control: EnableControlOverrideConfig | undefined) => control !== undefined && (
-        control.mode === "ALWAYS"
-        || (control.mode === "CLOCKED" && control.window_cycle_ticks === window_cycle_ticks)
-    );
-    return config.inserters.every(inserter => fixed(inserter.overrides?.enable_control))
-        && (config.drills?.configs ?? []).every(drill => fixed(drill.overrides?.enable_control));
 }
 
 /**
@@ -3055,38 +1734,6 @@ function fuelConsumptionView(
         }
         window_cycles = Math.min(window_cycles * 2, max_window_cycles);
     }
-}
-
-/**
- * The part of the time each machine crafts in the plan, by machine id: what its planned inserters take of its main
- * product in a cycle, over what it makes in a cycle when it never stops. A machine nothing planned takes from is left
- * out.
- */
-function plannedCraftingShares(entity_registry: ReadableEntityRegistry, output_cycle_plan: OutputCyclePlan): Map<string, number> {
-    const taken_per_cycle = new Map<string, number>();
-    for (const [, transfer_count] of output_cycle_plan.entity_transfer_map.entries()) {
-        const inserter = transfer_count.entity;
-        if (!Entity.isInserter(inserter)) {
-            continue;
-        }
-        const source = entity_registry.getEntityById(inserter.source.entity_id);
-        if (source === null || !Entity.isMachine(source)) {
-            continue;
-        }
-        const item_name = source.output.item_name;
-        const hands = transfer_count.item_transfers.find(it => it.item_name === item_name)?.transfer_count.toDecimal() ?? 0;
-        taken_per_cycle.set(source.entity_id.id, (taken_per_cycle.get(source.entity_id.id) ?? 0) + hands * handSizeFor(inserter, item_name));
-    }
-
-    const shares = new Map<string, number>();
-    for (const machine of entity_registry.getAll().filter(Entity.isMachine)) {
-        const taken = taken_per_cycle.get(machine.entity_id.id);
-        const made_per_cycle = machine.output.production_rate.amount_per_tick.toDecimal() * output_cycle_plan.total_duration.ticks;
-        if (taken !== undefined && taken > 0 && made_per_cycle > 0) {
-            shares.set(machine.entity_id.id, Math.min(1, taken / made_per_cycle));
-        }
-    }
-    return shares;
 }
 
 /**
@@ -3375,112 +2022,3 @@ function buildEnableControlOverrideMap(config: Config): EntityEnableControlOverr
  */
 /** Where a belt-fed inserter's pickup after a wait at its machine's output block is recorded from (see `RunOptions.pickup_start`) */
 export type PickupStart = "take" | "entry";
-
-class PickupStartAtTheTake {
-    /** The machines belt-fed inserters drop into, with the tick their block was last taken down (-1 for none yet) */
-    private readonly lifted = new Map<string, number>();
-    /** The pickups counted from the take so far, warm-up included */
-    public given = 0;
-
-    constructor(private readonly context: SimulationContext) {
-        for (const inserter of context.inserters) {
-            const definition = inserter.inserter_state.inserter;
-            if (EntityId.isBelt(definition.source.entity_id) && EntityId.isMachine(definition.sink.entity_id)) {
-                this.lifted.set(definition.sink.entity_id.id, -1);
-            }
-        }
-    }
-
-    public watches(machine_id: string): boolean {
-        return this.lifted.has(machine_id);
-    }
-
-    /** At the end of each of its ticks, after its Wakes: whether the take of this tick took it down from its block */
-    public observerOf(machine_state: MachineState): EntityObserver<CraftingStatus> {
-        const id = machine_state.entity_id.id;
-        let blocked = machine_state.wakes.outputBlockedAfterLastTick;
-        return {
-            onTick: () => {
-                const now = machine_state.wakes.outputBlockedAfterLastTick;
-                if (blocked && !now) this.lifted.set(id, this.context.tick_provider.getCurrentTick());
-                blocked = now;
-            },
-        };
-    }
-
-    /** One tick for a pickup after a wait at the sink whose block was taken down in the tick before; none for others */
-    public leadOf(inserter_state: InserterState): ((from: InserterPhase) => number) | undefined {
-        const sink = inserter_state.inserter.sink.entity_id.id;
-        if (!EntityId.isBelt(inserter_state.inserter.source.entity_id) || !this.lifted.has(sink)) return undefined;
-        return from => {
-            const waited = from === InserterPhase.WAITING_FOR_SINK || (from === InserterPhase.IDLE && inserter_state.waits_for_sink);
-            if (!waited || this.lifted.get(sink) !== this.context.tick_provider.getCurrentTick() - 1) return 0;
-            this.given++;
-            return 1;
-        };
-    }
-}
-
-/**
- * The observers that feed a run's two histories, onto every entity of its context: per inserter its transfer tracker,
- * its state transition tracker and, with `factorio_states`, the tracker of the state the game shows; per machine the
- * last two; per drill the transfer tracker where it mines into a machine, then the last two. Each history is made
- * here, and the observers are collected as they are added, to be taken off together when the run is over.
- */
-function attachHistoryObservers(
-    simulation_context: SimulationContext,
-    relative_tick_provider: TickProvider,
-    factorio_states: boolean,
-    pickup_start: PickupStart,
-): {
-    inventory_transfer_history: InventoryTransferHistory;
-    state_transition_history: StateTransitionHistory;
-    history_observers: ReadonlySet<object>;
-    pickup_leads: PickupStartAtTheTake | null;
-} {
-    const inventory_transfer_history = new InventoryTransferHistory();
-    const state_transition_history = new StateTransitionHistory();
-    const history_observers = new Set<object>();
-    const attach = <S extends number>(observers: Observers<S>, observer: EntityObserver<S>) => {
-        observers.add(observer);
-        history_observers.add(observer);
-    };
-
-    const pickup_leads = pickup_start === "entry" ? null
-        : new PickupStartAtTheTake(simulation_context);
-    simulation_context.machines.forEach(it => {
-        if (pickup_leads?.watches(it.machine_state.entity_id.id)) attach(it.observers, pickup_leads.observerOf(it.machine_state));
-    });
-    simulation_context.inserters.forEach(it => {
-        attach(it.observers, new InserterTransferTracker(relative_tick_provider, it.inserter_state, inventory_transfer_history,
-            pickup_leads?.leadOf(it.inserter_state)));
-        const recorder = state_transition_history.recorderFor(it.inserter_state.entity_id, "inserter");
-        attach(it.observers, new StateTransitionTracker(relative_tick_provider, recorder, inserterStatusOf));
-        if (factorio_states) {
-            attach(it.observers, new FactorioStateTracker(relative_tick_provider, () => factorioInserterState(it.inserter_state, it.sink_state), recorder));
-        }
-    });
-
-    simulation_context.machines.forEach(it => {
-        const recorder = state_transition_history.recorderFor(it.machine_state.entity_id, "machine");
-        attach(it.observers, new StateTransitionTracker(relative_tick_provider, recorder, machineStatusOf));
-        if (factorio_states) {
-            attach(it.observers, new FactorioStateTracker(relative_tick_provider, () => factorioMachineState(it.machine_state), recorder));
-        }
-    });
-
-    simulation_context.drills.forEach(it => {
-        const sink_machine = simulation_context.entity_registry.getEntityByIdOrThrow(it.drill_state.drill.sink_id);
-        // a drill into a chest has no transfers to record: its windows are made from its takers' (see chestDrillWindows)
-        if (Entity.isMachine(sink_machine)) {
-            attach(it.observers, new DrillTransferTracker(it.drill_state.drill, sink_machine, relative_tick_provider, inventory_transfer_history));
-        }
-        const recorder = state_transition_history.recorderFor(it.drill_state.entity_id, "drill");
-        attach(it.observers, new StateTransitionTracker(relative_tick_provider, recorder, drillStatusOf));
-        if (factorio_states) {
-            attach(it.observers, new DrillStateTracker(relative_tick_provider, it.drill_state, recorder));
-        }
-    });
-
-    return { inventory_transfer_history, state_transition_history, history_observers, pickup_leads };
-}

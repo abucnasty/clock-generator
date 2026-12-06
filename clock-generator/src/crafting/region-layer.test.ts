@@ -226,7 +226,7 @@ describe("the stagger step inside a repeated group's generation", () => {
     const own_bounded = outputs({ 1: "already_bounded", 4: "already_bounded", 13: "already_bounded", 11: "bounded", 18: "bounded", 19: "bounded" });
 
     it("relates an own output with no sibling to its own machine's metered taker", () => {
-        const inserter = (id: number) => plan.run.simulation_context.entity_registry.getAll().filter(Entity.isInserter).find(it => it.entity_id.id === `inserter:${id}`)!;
+        const inserter = (id: number) => plan.run.entity_registry.getAll().filter(Entity.isInserter).find(it => it.entity_id.id === `inserter:${id}`)!;
         const arm = inserter(1), taker = inserter(5);
         const run = ownOutputRelation(arm, taker, plan, SERVICE)!;
         const hands = Math.ceil(plan.run.swing_counts.get(arm.entity_id)!.total_transfer_count.toDecimal() * SERVICE / PERIOD);

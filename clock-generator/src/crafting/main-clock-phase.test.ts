@@ -1,3 +1,4 @@
+import * as crossing from "./plan/phase-crossings";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -204,9 +205,9 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("uses the same composed phase in exhaustive cold builds and retains the complete future-control alignment", () => {
-        const original = planning.coldControlledTrialBuild, observed: Config[] = [];
-        const spy = vi.spyOn(planning, "coldControlledTrialBuild").mockImplementation((config, plan, cycles, options, logger) => {
-            observed.push(config); return original(config, plan, cycles, options, logger);
+        const original = crossing.phaseCrossings, observed: Config[] = [];
+        const spy = vi.spyOn(crossing, "phaseCrossings").mockImplementation((config, ...args) => {
+            observed.push(config); return original(config, ...args);
         });
         try {
             const result = exhaustiveStartPhases(derived, windows, 40, quiet);
