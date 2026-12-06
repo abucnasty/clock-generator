@@ -9,6 +9,7 @@ pub mod codec;
 pub mod config;
 pub mod copies;
 pub mod copies_record;
+mod copies_trace;
 pub mod drops_record;
 pub mod export;
 pub mod fraction;

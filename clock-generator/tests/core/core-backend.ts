@@ -84,6 +84,16 @@ let open_call: ((request: string) => string) | undefined;
 /** The installed backend, while a job is open (`askingMembers` asks through it) */
 let installed: RunBackend | undefined;
 let part_answered = 0;
+let direct_runs = 0;
+
+/** A complete native run whose recording is inspected directly by an offline replay. */
+export function recordedCoreRun(text: string): Record<string, any> {
+    if (!open_call) throw new Error('a native replay needs an open core job');
+    const answer = JSON.parse(open_call(text));
+    if (answer?.ok !== true) throw new Error(`the native simulator refused the replay: ${answer?.refused ?? 'missing answer'}`);
+    direct_runs++;
+    return answer;
+}
 
 /**
  * Runs `body` with every run request asking the core for `members` too (a recorder the core keeps only where asked by
@@ -154,8 +164,14 @@ export function openCoreForTests(): { watch(): void; read(): TestOnCore; close()
             installRunBackend(backend);
             ticks = 0;
             part_answered = 0;
+            direct_runs = 0;
         },
-        read: () => onCoreOf(runBackendCounts(), ticks, part_answered),
+        read: () => {
+            const result = onCoreOf(runBackendCounts(), ticks, part_answered);
+            result.runs += direct_runs;
+            result.answered += direct_runs;
+            return result;
+        },
         close() {
             open_call = undefined;
             installed = undefined;

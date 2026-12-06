@@ -76,6 +76,7 @@ struct Stops {
 /// The recorders of a run of the copies
 #[derive(Debug, Clone)]
 pub struct CopiesRecord {
+    pub(crate) trace: Option<crate::copies_trace::Trace>,
     /// The takers' drop recorders in the reaches' order (`installSharedLanes`): (copy, config's inserter id, recorder)
     takers: Vec<(u64, String, Drops)>,
     /// Per row: (belt number, lane, the lane's item name), and the row's takers by index into `takers`
@@ -169,13 +170,13 @@ impl CopiesRecord {
             stops.push(Stops { copy, inserter_id, inserter: k, reaches, machine, held: 0.0, stopped: vec![], pickups: vec![] });
         }
         let target = ends.and_then(|(item, _)| item_of(item));
-        Ok(CopiesRecord { takers, rows: row_takers, machines, outputs, target, stops, run_last_tick: 0 })
+        Ok(CopiesRecord { trace: None, takers, rows: row_takers, machines, outputs, target, stops, run_last_tick: 0 })
     }
 
     /// A record of no taker, machine or output inserter: the ticker alone (tests)
     #[cfg(test)]
     pub(crate) fn ticker_only() -> CopiesRecord {
-        CopiesRecord { takers: vec![], rows: vec![], machines: vec![], outputs: vec![], target: None, stops: vec![], run_last_tick: 0 }
+        CopiesRecord { trace: None, takers: vec![], rows: vec![], machines: vec![], outputs: vec![], target: None, stops: vec![], run_last_tick: 0 }
     }
 
     /// `recordCopiesMade`'s recorders alone (each machine's crafts, each output inserter's drops), for a run that reads
@@ -208,6 +209,7 @@ impl CopiesRecord {
 
     /// One tick, after the inserters' update and before the machines
     pub fn tick(&mut self, world: &mut World) {
+        if let Some(trace) = &mut self.trace { trace.after_inserters(world); }
         let tick = world.tick;
         self.run_last_tick = tick;
         for (_, _, d) in &mut self.takers {

@@ -50,21 +50,9 @@
    "tests": 45,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },
-  "src/crafting/copper-stop-replay.test.ts": {
-   "tests": 1,
-   "why": "1 tests to TypeScript: reader (on_context: a live context)"
-  },
-  "src/crafting/entrance-wait-replay.test.ts": {
-   "tests": 5,
-   "why": "5 tests to TypeScript: reader (on_context: a live context)"
-  },
   "src/crafting/feasibility/feasibility-samples.test.ts": {
    "tests": 82,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
-  },
-  "src/crafting/feeder-entry-replay.test.ts": {
-   "tests": 1,
-   "why": "1 tests to TypeScript: reader (on_context: a live context)"
   },
   "src/crafting/plan-reads-traits.test.ts": {
    "tests": 2,

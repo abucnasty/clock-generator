@@ -1020,6 +1020,9 @@ fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOpt
 }
 
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
+    if input.copies.is_some_and(|c| c.trace.is_some()) && !input.members.copies {
+        return Err("copies trace: request the copies member".into());
+    }
     let o = input.options;
     let planning = o.cold_start != Some(true);
     // `keep_output_buffers` acts on the planned build only (unclocked-run.ts 823, 1112), which a cold run leaves: no run
@@ -1307,7 +1310,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             if input.members.copies || o.go_on_at.is_some() {
                 let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
                 let ends = plan::output_ends(&build.plan_build(), &setpoint);
-                let record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
+                let mut record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
+                if let Some(request) = &c.trace { record.trace = Some(crate::copies_trace::Trace::new(request, &world, &labels)?); }
                 world.copies_record = Some(Box::new(if input.members.copies { record } else { record.made_only() }));
             }
         }
@@ -1869,12 +1873,17 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         loss: loss_ticks,
     };
     // the copies record goes in for `go_on_at` too; the member only where asked
-    let mut copies_made = world.copies_record.take().filter(|_| input.members.copies).map(|r| r.value(&world.items));
-    // `copyLaneTakes`' `output_belt`, as its hands
+    let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));
     if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
         member.insert("output_belt".into(), belt.hands.value());
     }
     let drops = world.drops_record.take().map(|r| r.value(&world));
+    // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
+    if let (Some(Value::Object(member)), Some(c)) = (copies_made.as_mut(), copies.filter(|c| c.trace.is_some())) {
+        let lanes = crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?;
+        let trace = crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?;
+        member.insert("trace".into(), trace);
+    }
     Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,

@@ -3,35 +3,6 @@
  * as the game's probe reads them at the start of a tick, the rows of a recording compared with the model's, and the
  * stacks of a lane that wait a tick although they have room.
  */
-import { COPY_NUMBER_STRIDE } from "./sequence/build-copies";
-import type { SimulationContext } from "./sequence/simulation-context";
-
-const COPPER = "copper-plate", GEARS = "iron-gear-wheel", PACKS = "automation-science-pack";
-const COPIES = 9;
-
-/** Each copy's columns as the game's probe reads them (copper, gears, packs, the bars, the taker's and the output's hands), from the model's context */
-export function copyColumnsOf(context: SimulationContext): () => Map<string, number> {
-    const copyOf = (id: { number: number }) => Math.floor(id.number / COPY_NUMBER_STRIDE);
-    const machines = context.machines.map(machine => machine.machine_state);
-    const inserters = context.inserters.map(inserter => inserter.inserter_state);
-    const of = <T extends { entity_id: { number: number } }>(list: T[], copy: number, config_id?: number) => list.find(state =>
-        copyOf(state.entity_id) === copy && (config_id === undefined || state.entity_id.number % COPY_NUMBER_STRIDE === config_id))!;
-    return () => {
-        const read = new Map<string, number>();
-        for (let copy = 0; copy < COPIES; copy++) {
-            const n = copy + 1, machine = of(machines, copy);
-            read.set(`cu_${n}`, machine.inventoryState.getQuantity(COPPER));
-            read.set(`gear_${n}`, machine.inventoryState.getQuantity(GEARS));
-            read.set(`pack_${n}`, machine.inventoryState.getQuantity(PACKS));
-            read.set(`progress_${n}`, machine.craftingProgress.progress);
-            read.set(`bonus_${n}`, machine.bonusProgress.progress);
-            read.set(`taker_${n}`, of(inserters, copy, 1).held_item?.quantity ?? 0);
-            read.set(`out_${n}`, of(inserters, copy, 2).held_item?.quantity ?? 0);
-        }
-        return read;
-    };
-}
-
 /** The columns of a model's read that differ from the game's row (the bars to 1e-3, as the probe rounds them to 4 places) */
 export function differingColumns(model: Map<string, number>, columns: readonly string[], row: readonly number[]): string[] {
     const differ: string[] = [];

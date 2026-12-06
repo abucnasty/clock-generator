@@ -196,6 +196,7 @@ pub struct Copies {
     pub rows: Vec<LaneRow>,
     /// The copies record's own config (`runOnSharedLanes`' `config`), where the layout carries it as its member `config`
     pub record: Option<Config>,
+    pub trace: Option<crate::copies_trace::Request>,
 }
 
 impl Copies {
@@ -215,7 +216,8 @@ impl Copies {
         };
         let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
         let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
-        Ok(Copies { all, rows: rows_of(layout)?, record })
+        let trace = layout.get("trace").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies trace: {e}"))?;
+        Ok(Copies { all, rows: rows_of(layout)?, record, trace })
     }
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,

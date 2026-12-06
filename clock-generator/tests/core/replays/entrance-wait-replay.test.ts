@@ -1,19 +1,14 @@
+import { recordedCopies } from "../copies-trace";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import { OpenRange } from "../data-types";
-import { EntityId } from "../entities";
-import { Logger } from "../common/logger";
-import { isWindowCycleClock } from "../simulation/controls/enable-control";
-import { SimulationTick } from "./runner/simulation-tick";
-import type { SimulationContext } from "./sequence/simulation-context";
-import { switchOf } from "./disturbance-trial";
-import { runOnSharedLanes } from "./shared-lane-model";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
-import { copyColumnsOf, differingColumns } from "./copies-replay";
+import { ConfigPaths } from "../../../src/config/config-paths";
+import { loadConfigFromFile } from "../../../src/config/loader";
+import { OpenRange } from "../../../src/data-types";
+import { Logger } from "../../../src/common/logger";
+import { sharedLaneRunsOf } from "../../../src/crafting/shared-lane-verdict";
+import { differingColumns } from "../copies-comparison";
 
 /**
  * The stacks of a lane wait a tick at an underground entrance as in the game (#737): the nine copies of
@@ -23,7 +18,7 @@ import { copyColumnsOf, differingColumns } from "./copies-replay";
 const quiet: Logger = { log() { }, info() { }, warn() { }, error() { }, debug() { } } as unknown as Logger;
 const COPPER = "copper-plate";
 
-const fixture = <T>(name: string): T => JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(path.join(__dirname, "fixtures", name))).toString("utf8"));
+const fixture = <T>(name: string): T => JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(path.join(__dirname, "../../../src/crafting/fixtures", name))).toString("utf8"));
 
 /** The window cycles of a copy's output hand, each the items its hand put down, from the rows of a run */
 function itemsPerWindowCycle(columns: readonly string[], rows: readonly number[][], copy: number, from_row: number, period: number): number[] {
@@ -57,32 +52,19 @@ describe("the copper stops of Euclidean Swings on the nine copies of automation 
         const windows = new Map([["inserter:1", [OpenRange.from(1, 20)]],
             ["inserter:2", [OpenRange.from(1, 12), OpenRange.from(37, 48), OpenRange.from(73, 73)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
-        let context: SimulationContext | undefined;
-        const model = runOnSharedLanes(under, windows, P, layouts[0], 1, quiet, it => { context = it; });
-        const ctx = context!;
-        const tick = new SimulationTick(ctx);
-        const [clock] = ctx.inserters.flatMap(inserter => { const asked: unknown = inserter.control.asked; return isWindowCycleClock(asked) ? [asked] : []; });
-        const place = () => ((clock.clockTick() % P) + P) % P;
-        const read = copyColumnsOf(ctx);
         const at = (row: number[], name: string) => row[game.columns.indexOf(name)];
-
-        // the model runs free to the cut's place, in the window cycle of its repeat of four whose state is the game's at the cut
-        const cut_place = (at(cut.rows[0], "reading") - 3 + P) % P;
-        for (let t = 0; t < (100 + cut.phase) * P || place() !== cut_place; t++) tick.executeForTick();
-        const stop = switchOf(ctx, { kind: "supply", item: COPPER }, {
-            lanes: model.rows.map((row, index) => ({ belt_entity_id: EntityId.forBelt(row.belt_id).id,
-                item: under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient, lane: model.lanes[index] })),
+        const model = recordedCopies(under, windows, P, layouts[0], quiet, {
+            start: { phase: "after_run", settle: (100 + cut.phase) * P, clock_place: (at(cut.rows[0], "reading") - 3 + P) % P },
+            rows: cut.rows.length,
+            supply: { item: COPPER, cut_after_row: 0, restore_after_row: cut.restore - cut.cut },
         });
         const parted: string[] = [];
         const model_rows: number[][] = [];
-        cut.rows.forEach(row => {
+        cut.rows.forEach((row, i) => {
             const t = at(row, "t");
-            const now = read();
+            const now = model.read(i);
             for (const differ of differingColumns(now, game.columns, row)) if (parted.length < 5) parted.push(`at ${t}: ${differ}`);
             model_rows.push(game.columns.map(name => name === "t" || name === "reading" ? at(row, name) : now.get(name)!));
-            if (t === cut.cut) stop.cut();
-            if (t === cut.restore) stop.restore();
-            tick.executeForTick();
         });
         expect(parted).toEqual([]);
         // so each copy is back at 32 a window cycle from where the game's is: copy 2 from 53, 53, 72, 53 at the four cuts
@@ -104,18 +86,13 @@ describe("the Time-Study Windows clock on the nine copies of automation science 
         const windows = new Map([["inserter:1", [OpenRange.from(0, 50), OpenRange.from(122, 149), OpenRange.from(159, 186), OpenRange.from(215, 215)]],
             ["inserter:2", [OpenRange.from(1, 37), OpenRange.from(109, 145)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
-        let context: SimulationContext | undefined;
-        runOnSharedLanes(under, windows, P, layouts[0], 1, quiet, it => { context = it; });
-        const ctx = context!;
-        const tick = new SimulationTick(ctx);
-        const read = copyColumnsOf(ctx);
+        const model = recordedCopies(under, windows, P, layouts[0], quiet, { start: { phase: "after_run", settle: 0 }, rows: game.rows.length });
         const at = (row: number[], name: string) => row[game.columns.indexOf(name)];
-        expect(ctx.tick_provider.getCurrentTick()).toBe(at(game.rows[0], "t") + game.offset);
+        expect(model.end_of_run).toBe(at(game.rows[0], "t") + game.offset);
 
         const parted: string[] = [];
-        for (const row of game.rows) {
-            for (const differ of differingColumns(read(), game.columns, row)) if (parted.length < 5) parted.push(`at ${at(row, "t")}: ${differ}`);
-            tick.executeForTick();
+        for (const [i, row] of game.rows.entries()) {
+            for (const differ of differingColumns(model.read(i), game.columns, row)) if (parted.length < 5) parted.push(`at ${at(row, "t")}: ${differ}`);
         }
         expect(parted).toEqual([]);
         // the game's copy 4 is short every other window cycle for good, from the second window cycle here: 96 and 80 packs in turn

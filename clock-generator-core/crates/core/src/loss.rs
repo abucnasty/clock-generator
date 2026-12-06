@@ -189,7 +189,7 @@ pub struct Outcome {
 
 /// One gate entry of the switch (`switchOf`): a set a cut puts the item into
 #[derive(Debug, Clone, Copy)]
-enum Gate {
+pub(crate) enum Gate {
     ContainerWithheld(usize),
     ContainerRefused(usize),
     BeltWithheld(usize),
@@ -216,7 +216,7 @@ fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<String> {
 /// drops it there, none takes from them) refuse it. In a trial of the copies a supply loss closes the entry of each shared
 /// lane of its item instead, and the belts of those lanes (and their twins) neither withhold nor refuse; the entries
 /// close after the sets, as the TypeScript's cut orders them. `b` is the run's cold build (every copy's inserters).
-fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies: Option<&[SharedEntry]>) -> Vec<Gate> {
+pub(crate) fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies: Option<&[SharedEntry]>) -> Vec<Gate> {
     let (supply, item) = match loss {
         Loss::Supply { item } => (true, item),
         Loss::Output { item } => (false, item),
@@ -247,7 +247,7 @@ fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies:
     gates
 }
 
-fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool) {
+pub(crate) fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool) {
     let tick = world.tick;
     for &g in gates {
         let list = match g {
