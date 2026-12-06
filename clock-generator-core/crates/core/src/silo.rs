@@ -1,7 +1,7 @@
 //! A rocket silo taken as a chest (entities/chest/rocket-silo-chest.ts, components/weight-storage.ts): its rocket
 //! inventory, a slot inventory that grows a slot at a time and is filled up to the weight the rocket lifts
 //! (state/slot-inventory.ts with `weight_limit` and no `slot_filters`). The input slots are refused by name before the
-//! run (config.rs), so every item the build brings goes into the rocket inventory, and its totals are the container's
+//! run (build/mod.rs), so every item the build brings goes into the rocket inventory, and its totals are the container's
 //! `inventory`.
 #![forbid(unsafe_code)]
 

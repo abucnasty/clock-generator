@@ -17,7 +17,7 @@ pub struct Config {
     pub overrides: Option<Value>,
     /// The target rate: fromConfig reads none of it for the world
     pub setpoint: Value,
-    /// The output belt (`OutputBeltSchema`): fromConfig does not read it; a run puts it in (output_belt_config.rs)
+    /// The output belt (`OutputBeltSchema`): fromConfig does not read it; a run puts it in (build/output_belt.rs)
     pub output_belt: Option<OrderedJsonValue>,
 }
 

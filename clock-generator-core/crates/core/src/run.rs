@@ -449,7 +449,7 @@ fn runs_through(scale: i64, counter_runs_through: bool) -> bool {
 
 /// `resetAll(starts_clock)` over the clocks a run put its inserters on (ClockedEnableControl.reset): a clock that runs
 /// through keeps its count where the reset does not start the clock; any other counts from this tick, dark for its latency
-/// where the reset starts it (`latencies`, by inserter: config.rs builds `dark_until` at the latency) and not at all
+/// where the reset starts it (`latencies`, by inserter: build/controls.rs builds `dark_until` at the latency) and not at all
 /// otherwise
 fn reset_clocks(world: &mut World, starts_clock: bool, counter_runs_through: bool, latencies: &[i64]) {
     let tick = world.tick;
@@ -1036,7 +1036,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
         }
     }
-    // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
+    // the output belt (build/output_belt.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
         // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`); a planning run of one copy puts
         // it into its planned build (below)
@@ -1151,7 +1151,7 @@ pub enum ClockResult {
 
 pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult> {
     let o = input.options;
-    // a planning run goes on from the prepared planned build, on the planner's controls (planning.rs)
+    // a planning run goes on from the prepared planned build, on the planner's controls (planning/controls.rs)
     let planning = o.cold_start != Some(true);
     if planning && o.fill_start == Some(true) {
         return Err("a planning run with the fill".into());
@@ -1409,7 +1409,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         kick_start(&mut world, &looping, asked);
     }
 
-    // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it): read from the
+    // each clock's latency, which a reset that starts it leaves dark (build/controls.rs builds `dark_until` at it): read from the
     // controls the run is on, after a planning run's swap (a configured clock installed there has its latency); no reset
     // writes `dark_until` before this one, and the fill swaps the kept controls back as they were made
     let latencies: Vec<i64> = installed(&world).map(|c| match &c.kind {

@@ -47,7 +47,7 @@ pub enum ControlKind {
     /// The preparation's latch (inserter-interceptor.ts, LatchedEnableControl with release never): set at the first ask
     /// whose base holds, then set for good
     Latch { latched: bool, base: Base },
-    /// A control of the planner (inserter-enable-control-factory.ts, planning.rs): a tree of nodes, the root first,
+    /// A control of the planner (inserter-enable-control-factory.ts, planning/controls.rs): a tree of nodes, the root first,
     /// children by index. It has no `isEnabledIn` (it does not look ahead) and is asked only where a hand's rule asks.
     Planned(Vec<Node>),
 }

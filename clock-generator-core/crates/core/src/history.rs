@@ -7,6 +7,8 @@
 
 use crate::config::Labels;
 use crate::plan::{Plan, PlanBuild};
+pub use crate::planning::controls::always_enabled;
+use crate::planning::controls::kind;
 use crate::planning::{output_mode_is_normal, reduce_ranges};
 use crate::run::TransferHistory;
 use crate::world::World;
@@ -28,10 +30,6 @@ pub struct Window {
 
 /// Each entity with its windows, in the history's Map order
 pub type FinalHistory = Vec<(String, Vec<Window>)>;
-
-fn kind(id: &str) -> &str {
-    id.split(':').next().unwrap_or_default()
-}
 
 /// `finalHistoryOf`, the window cycle `w` being `duration.ticks`. `planned_build`: the run ran the planned build itself
 /// (no cold start). The trim looks an inserter up in the plan's swing counts by its `EntityId` object, and a cold start
@@ -244,25 +242,4 @@ fn clip_belt_filler(a: &crate::plan::PlanInserter, plan: &Plan, windows: Vec<Win
             Window { end: t.start + kept - 1.0, ..t }
         })
         .collect()
-}
-
-/// `alwaysEnabledInserters`: an inserter from a machine of a loop of machines (`loopInserters`) into a machine
-pub fn always_enabled(b: &PlanBuild) -> Vec<String> {
-    let between: Vec<(&str, &str)> = b.inserters.iter().filter(|a| kind(&a.source) == "machine" && kind(&a.sink) == "machine").map(|a| (a.source.as_str(), a.sink.as_str())).collect();
-    let reaches = |from: &str, to: &str| -> bool {
-        let (mut seen, mut queue) = (Vec::new(), vec![from]);
-        while let Some(current) = queue.pop() {
-            if current == to {
-                return true;
-            }
-            if seen.contains(&current) {
-                continue;
-            }
-            seen.push(current);
-            queue.extend(between.iter().filter(|(s, _)| *s == current).map(|(_, t)| *t));
-        }
-        false
-    };
-    let loop_machines: Vec<&str> = between.iter().filter(|(s, t)| reaches(t, s)).flat_map(|(s, t)| [*s, *t]).collect();
-    b.inserters.iter().filter(|a| loop_machines.contains(&a.source.as_str()) && kind(&a.sink) == "machine").map(|a| a.key.clone()).collect()
 }
