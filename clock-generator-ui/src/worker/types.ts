@@ -549,6 +549,7 @@ export type EngineQuery =
     | { kind: 'timeline-recording'; request: RecordTimelineRequest }
     | { kind: 'lookups' }
     | { kind: 'machine-facts'; params: ComputeMachineFactsParams }
+    | { kind: 'machine-row-fuels'; config: Config }
     | { kind: 'machine-target-rates'; config: Config }
     | { kind: 'target-rate-max'; config: Config }
     | { kind: 'output-transfers'; config: Config }
@@ -609,6 +610,8 @@ export interface EngineAnswers {
     'lookups': FactorioLookups;
     /** Null when they cannot be worked out, e.g. for an unknown recipe */
     'machine-facts': SerializableMachineFacts | null;
+    /** Inferred fuel by machine ID, for rows that omitted fuel. */
+    'machine-row-fuels': Partial<Record<number, string>>;
     'machine-target-rates': MachineTargetRate[];
     /** The most the target can be before the feasibility pass refuses it; null when the pass cannot say */
     'target-rate-max': TargetRateMax | null;

@@ -105,6 +105,7 @@ export { sideLoadedDrops, sideLoadedDropWarning } from './config/side-loaded-dro
 export type { UncalibratedBeltPickup } from './config/pickup-calibration';
 export { machinePrototypeIssues, machineRuleOf } from './config/machine-prototype';
 export type { MachinePrototypeIssue } from './config/machine-prototype';
+export { machineFuelOf } from './config/supplied-fuel';
 
 // ============================================================================
 // Blueprint Generation
