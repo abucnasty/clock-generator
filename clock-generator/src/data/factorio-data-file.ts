@@ -1,4 +1,5 @@
 import fs from "fs";
+import { useNativeSimulator } from "../core-node";
 import path from "path";
 import { FactorioData } from "./factorio-data-types";
 import { FactorioDataService } from "./factorio-data-service";
@@ -16,3 +17,4 @@ function readFactorioDataFile(): FactorioData {
 }
 
 FactorioDataService.setDefaultSource(readFactorioDataFile);
+useNativeSimulator();

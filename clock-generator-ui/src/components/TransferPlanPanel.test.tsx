@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import circuitExport from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
 import { fireEvent, screen, within } from '@testing-library/react';

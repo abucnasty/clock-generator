@@ -1,17 +1,10 @@
-/**
- * The prepare step alone, asked of the core where a run backend is installed in core mode (run-backend.ts): the Check
- * (`validateConfig`) and `craftsWithBackpressure` read only the crafts each machine made in the prepare (`PreparedCrafts`),
- * and the planner makes the rest from the config's entities. The request is the core's kind "prepare only":
- * `{"kind": "prepare_only", "config": <config codec text>, "options": <options codec text>}`, its answer `{ok, kind, ticks,
- * crafts: [[machine id, crafts], ...]}`. Its ticks go to an open ledger as TypeScript's prepare step would count them.
- *
- * A refusal, a panic, a call that throws and a config with a live member leave the prepare to TypeScript (the caller's own),
- * counted by reason: a config the core refuses is refused, or answered, as TypeScript's prepare does. Nothing of Node's.
- */
+import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
 import { coreModeBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
+
+export class SimulatorExecutionError extends Error {}
 
 /** The core's prepare: each machine's crafts by id, in the registry's order, and the ticks it ran */
 export interface CorePrepared {
@@ -25,8 +18,6 @@ export interface PrepareOnlyCounts {
     asked: number;
     /** Answered by the core: TypeScript made no prepare */
     answered: number;
-    /** Left to TypeScript, by reason */
-    fallback: Record<string, number>;
     core_ms: number;
 }
 
@@ -43,7 +34,7 @@ export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
 
 /** The request of the prepare of `config` alone, as the core takes it; with every lane a dead end where asked */
 export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolean): { text: string; live: string[] } {
-    const config_made = encodeCorpus(config);
+    const config_made = encodeCorpus(configForSimulator(config));
     const options_made = encodeCorpus(every_lane_dead_end ? { every_lane_dead_end: true } : {});
     return {
         text: JSON.stringify({ kind: "prepare_only", config: config_made.text, options: options_made.text }),
@@ -51,39 +42,39 @@ export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolea
     };
 }
 
-/**
- * The crafts of `config`'s prepare step from the core, where a backend is installed in core mode; undefined where none is,
- * or where the prepare is left to TypeScript (counted by reason). `every_lane_dead_end`: the config is already the one with
- * every lane a dead end (`craftsWithBackpressure`), and the core is told so.
- */
-export function corePrepare(config: Config, every_lane_dead_end: boolean): CorePrepared | undefined {
+/** Prepare the build and read each machine's craft count in registry order. */
+export function corePrepare(config: Config, every_lane_dead_end: boolean): CorePrepared {
     const to = coreModeBackend();
-    if (to === undefined) return undefined;
-    let counts = counted.get(to);
-    if (counts === undefined) counted.set(to, counts = { asked: 0, answered: 0, fallback: {}, core_ms: 0 });
-    const typescript = (reason: string): undefined => {
-        counts.fallback[reason] = (counts.fallback[reason] ?? 0) + 1;
-        to.log({ kind: "prepare_only", core: false, reason, every_lane_dead_end });
-        return undefined;
-    };
+    if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
     const request = prepareOnlyRequestOf(config, every_lane_dead_end);
-    if (request.live.length > 0) return typescript("live member");
+    if (request.live.length > 0) throw new SimulatorExecutionError(`Cannot send live values to the simulator: ${request.live.join(", ")}`);
+    let counts = counted.get(to);
+    if (counts === undefined) counted.set(to, counts = { asked: 0, answered: 0, core_ms: 0 });
     counts.asked++;
     const started = now();
-    let answer: any;
+    let answer: unknown;
     try {
         answer = JSON.parse(to.core.run(request.text));
     } catch (error) {
-        answer = { ok: false, refused: `call: ${error instanceof Error ? error.message : String(error)}` };
+        throw new SimulatorExecutionError(`The simulator prepare failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+        counts.core_ms += now() - started;
     }
-    const core_ms = now() - started;
-    counts.core_ms += core_ms;
-    if (answer?.ok !== true || answer.kind !== "prepare_only") return typescript(`core refused: ${String(answer?.refused ?? "no answer")}`);
-    const crafts = answer.crafts as [string, number][];
-    const ticks = Number(answer.ticks);
-    // the prepare's ticks, as TypeScript's prepare step counts them in an open ledger
-    feedTheLoops({ prepare: ticks });
+    if (answer === null || typeof answer !== "object" || !("ok" in answer)) throw malformed();
+    if (answer.ok === false && "refused" in answer && typeof answer.refused === "string") {
+        if ("panic" in answer && answer.panic === true) throw new SimulatorExecutionError(answer.refused);
+        throw new Error(answer.refused);
+    }
+    if (answer.ok !== true || !("kind" in answer) || answer.kind !== "prepare_only" ||
+        !("ticks" in answer) || !countOf(answer.ticks) || !("crafts" in answer) ||
+        !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
+    feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
-    to.log({ kind: "prepare_only", core: true, ticks, core_ms, every_lane_dead_end });
-    return { crafts, ticks };
+    to.log({ kind: "prepare_only", core: true, ticks: answer.ticks, every_lane_dead_end });
+    return { crafts: answer.crafts, ticks: answer.ticks };
 }
+
+const malformed = () => new SimulatorExecutionError("The simulator returned a malformed prepare_only answer.");
+const countOf = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const craftOf = (value: unknown): value is [string, number] =>
+    Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && countOf(value[1]);

@@ -4,9 +4,6 @@
  */
 
 import './data/factorio-data-file';
-import { useNativeSimulator } from './core-node';
-
-useNativeSimulator();
 
 export * from './browser';
 

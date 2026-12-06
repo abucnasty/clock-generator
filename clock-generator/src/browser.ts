@@ -419,6 +419,7 @@ export type { SetpointRate } from "./config/setpoint-rate";
 // The run backend: the Rust core behind the run seam, installed by the site's generation workers where it is switched on
 // ============================================================================
 
+export { SimulatorExecutionError } from "./crafting/plan/core-check";
 export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend";
 export type { CoreCall, RunBackend, ShadowCounts } from "./crafting/plan/run-backend";
 export { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from "./crafting/plan/core-result";

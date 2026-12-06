@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';

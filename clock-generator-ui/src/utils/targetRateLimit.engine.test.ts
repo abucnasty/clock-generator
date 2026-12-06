@@ -1,3 +1,4 @@
+import '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, FeasibilityError, SharedLaneSupplyError, targetRateMaxOf, validateConfig, type Config } from 'clock-generator/browser';

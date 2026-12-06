@@ -37,7 +37,6 @@ let missingSections: string[] = [];
 let gameData: FactorioData;
 let coreAssets: CoreAssets | undefined;
 let gameDataText: string;
-class SimulatorExecutionError extends Error {}
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
 let coreJob: { runId: number; job: CoreJob } | undefined;
 
@@ -301,7 +300,7 @@ function handleValidate(requestId: number, given: Config): void {
  * another version. A typed base class for every engine refusal would make this exact instead of by exclusion.
  */
 function isEngineRefusal(error: unknown): boolean {
-    if (!(error instanceof Error) || error instanceof SimulatorExecutionError) return false;
+    if (!(error instanceof Error) || error instanceof clockGenerator.SimulatorExecutionError) return false;
     if (error instanceof clockGenerator.ConfigValidationError
         || error instanceof clockGenerator.InserterCoverageError
         || error instanceof clockGenerator.FeasibilityError
@@ -622,7 +621,7 @@ function withCoreCheck<T>(work: () => T): T {
 }
 
 function withCore<T>(runId: number, work: () => T, report = true): T {
-    if (!coreAssets) throw new SimulatorExecutionError('The simulator module was not supplied to this worker.');
+    if (!coreAssets) throw new clockGenerator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
     const started = now();
     let open_ms = 0;
     if (coreJob?.runId !== runId) {
@@ -630,7 +629,7 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
         try {
             coreJob = { runId, job: openCoreJob(coreAssets.module, gameDataText, coreAssets.radius) };
         } catch (error) {
-            throw new SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
+            throw new clockGenerator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
         }
         open_ms = now() - started;
     }

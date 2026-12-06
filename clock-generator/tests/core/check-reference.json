@@ -1,0 +1,257 @@
+{
+  "AUTOMATION_SCIENCE_240": {
+    "transfer_plan": {
+      "entities": [
+        {
+          "entity_id": "inserter:2",
+          "entity_type": "inserter",
+          "entity_number": 2,
+          "item_transfers": [
+            {
+              "item_name": "automation-science-pack",
+              "numerator": 4,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:1",
+          "entity_type": "inserter",
+          "entity_number": 1,
+          "item_transfers": [
+            {
+              "item_name": "copper-plate",
+              "numerator": 2,
+              "denominator": 1
+            },
+            {
+              "item_name": "iron-gear-wheel",
+              "numerator": 2,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:3",
+          "entity_type": "inserter",
+          "entity_number": 3,
+          "item_transfers": [
+            {
+              "item_name": "copper-plate",
+              "numerator": 1,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:4",
+          "entity_type": "inserter",
+          "entity_number": 4,
+          "item_transfers": [
+            {
+              "item_name": "copper-plate",
+              "numerator": 1,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:5",
+          "entity_type": "inserter",
+          "entity_number": 5,
+          "item_transfers": [
+            {
+              "item_name": "iron-gear-wheel",
+              "numerator": 1,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:6",
+          "entity_type": "inserter",
+          "entity_number": 6,
+          "item_transfers": [
+            {
+              "item_name": "iron-gear-wheel",
+              "numerator": 1,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        }
+      ],
+      "computed_lcm": 1
+    },
+    "used_lcm": 1,
+    "output_swings_per_cycle": 4,
+    "counts": "made",
+    "cycle_ticks": 144,
+    "window_cycle_ticks": 144
+  },
+  "ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED": {
+    "transfer_plan": {
+      "entities": [
+        {
+          "entity_id": "inserter:2",
+          "entity_type": "inserter",
+          "entity_number": 2,
+          "item_transfers": [
+            {
+              "item_name": "electromagnetic-science-pack",
+              "numerator": 602,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:4",
+          "entity_type": "inserter",
+          "entity_number": 4,
+          "item_transfers": [
+            {
+              "item_name": "electromagnetic-science-pack",
+              "numerator": 602,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:1",
+          "entity_type": "inserter",
+          "entity_number": 1,
+          "item_transfers": [
+            {
+              "item_name": "electromagnetic-science-pack",
+              "numerator": 602,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:3",
+          "entity_type": "inserter",
+          "entity_number": 3,
+          "item_transfers": [
+            {
+              "item_name": "electromagnetic-science-pack",
+              "numerator": 602,
+              "denominator": 1
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:5",
+          "entity_type": "inserter",
+          "entity_number": 5,
+          "item_transfers": [
+            {
+              "item_name": "accumulator",
+              "numerator": 2408,
+              "denominator": 11
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:7",
+          "entity_type": "inserter",
+          "entity_number": 7,
+          "item_transfers": [
+            {
+              "item_name": "supercapacitor",
+              "numerator": 2408,
+              "denominator": 11
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:11",
+          "entity_type": "inserter",
+          "entity_number": 11,
+          "item_transfers": [
+            {
+              "item_name": "superconductor",
+              "numerator": 38528,
+              "denominator": 121
+            },
+            {
+              "item_name": "holmium-plate",
+              "numerator": 38528,
+              "denominator": 121
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:12",
+          "entity_type": "inserter",
+          "entity_number": 12,
+          "item_transfers": [
+            {
+              "item_name": "battery",
+              "numerator": 19264,
+              "denominator": 121
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:10",
+          "entity_type": "inserter",
+          "entity_number": 10,
+          "item_transfers": [
+            {
+              "item_name": "processing-unit",
+              "numerator": 77056,
+              "denominator": 605
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:6",
+          "entity_type": "inserter",
+          "entity_number": 6,
+          "item_transfers": [
+            {
+              "item_name": "supercapacitor",
+              "numerator": 2408,
+              "denominator": 11
+            }
+          ],
+          "stack_size": 16
+        },
+        {
+          "entity_id": "inserter:8",
+          "entity_type": "inserter",
+          "entity_number": 8,
+          "item_transfers": [
+            {
+              "item_name": "accumulator",
+              "numerator": 2408,
+              "denominator": 11
+            }
+          ],
+          "stack_size": 16
+        }
+      ],
+      "computed_lcm": 605
+    },
+    "used_lcm": 605,
+    "output_swings_per_cycle": 602,
+    "counts": "made",
+    "cycle_ticks": 24080,
+    "window_cycle_ticks": 14568400
+  }
+}

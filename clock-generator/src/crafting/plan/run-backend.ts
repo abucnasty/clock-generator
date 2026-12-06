@@ -22,6 +22,7 @@
  * - A second hook, above the seam: the loss trials on the copies (`copiesLossRun`), whose run the seam leaves to TypeScript
  *   (its `on_context` installs the lanes); the hook asks the core with the seam's texts it rebuilds and the layout.
  */
+import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
@@ -395,7 +396,7 @@ export function runBackendCounts(): ShadowCounts | undefined {
  */
 export function requestOf(config: Config, options: RunOptions, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; live: string[] } {
     const { logger: _logger, debug: _debug, debug_steps: _debug_steps, ...entered } = options;
-    const config_made = encodeCorpus(config);
+    const config_made = encodeCorpus(configForSimulator(config));
     const options_made = encodeCorpus(entered);
     return {
         text: JSON.stringify({ config: config_made.text, options: options_made.text, ...(members !== undefined && { members }) }),
@@ -922,7 +923,7 @@ const HOOK_MEMBERS = { shadow: true };
  */
 export function copiesRequestOf(input: CopiesSeamInput, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; layout_text: string; live: string[] } {
     const made = requestOf(input.config, input.options);
-    const layout = encodeCorpus({ ...(input.layout as object), config: input.record_config });
+    const layout = encodeCorpus({ ...(input.layout as object), config: configForSimulator(input.record_config) });
     if (counts !== undefined) {
         counts.copies_requests.made++;
         if (input.record_config !== undefined && input.record_config !== null) counts.copies_requests.with_config++;

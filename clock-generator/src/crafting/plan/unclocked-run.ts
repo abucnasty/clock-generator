@@ -3205,13 +3205,8 @@ function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map
         || fractional_swings || !config.inserters.some(inserter => inserter.source.type === "belt")) {
         return null;
     }
-    // where the core is installed in core mode, its prepare of the same config (core-check.ts), else TypeScript's
     const dead_end = withEveryLaneEnd(config, "dead_end");
-    const core = corePrepare(dead_end, true);
-    if (core !== undefined) return new Map(core.crafts);
-    const simulation_context = SimulationContext.fromConfig(dead_end);
-    new PrepareStep(simulation_context).execute();
-    return new Map(craftsOfContext(simulation_context));
+    return new Map(corePrepare(dead_end, true).crafts);
 }
 
 /**
