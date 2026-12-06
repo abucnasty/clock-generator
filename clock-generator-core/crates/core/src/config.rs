@@ -1618,7 +1618,7 @@ fn always() -> Control {
 
 /// The control coldControlledTrialBuild puts an inserter on from its config's override (ConfigurableEnableControlFactory),
 /// after `resetAll(true)`: a clock of the game on a whole-tick window cycle starts at tick 0, dark for its latency
-fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
+fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>) -> Res<Control> {
     let Some(c) = c else { return Err(format!("{id}: planning control (no override)")) };
     match c.mode.as_str() {
         "ALWAYS" => Ok(always()),
@@ -1634,12 +1634,13 @@ fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
             // the configurable factory clamps each window's end to the window cycle (configurable-enable-control-factory.ts
             // 113-121); the planner's factory does not
             let ranges: Vec<(f64, f64)> = c.ranges.iter().flatten().map(|r| (r.start, r.end.min(w))).collect();
-            let (window_cycle_ticks, scale, starts, ends) = clock_windows(w, &ranges).map_err(|e| format!("{id}: {e}"))?;
+            let matching = exact.filter(|p| p.to_decimal() == w);
+            let kind = clock_kind(w, &ranges, matching, latency as i64).map_err(|e| format!("{id}: {e}"))?;
             Ok(Control {
                 is_game_clock: true,
                 looks_ahead: true,
                 decider_build_order: c.decider_build_order,
-                kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: latency as i64, memo: Default::default() },
+                kind,
             })
         }
         "AUTO" => Err(format!("{id}: planning control")),
@@ -1657,15 +1658,28 @@ impl Build {
     /// `withEnableControls`' routing of each inserter (unclocked-run.ts 1292-1300), in the context's order with its id: an
     /// override whose mode is not AUTO (`hasOverride`) gets the configurable factory's control, made as the cold
     /// controlled build makes it; None where the planner's factory makes it (no override, or AUTO)
-    pub fn configured_inserter_controls(&self) -> Res<Vec<(String, Option<Control>)>> {
+    pub fn configured_inserter_controls(&self, exact: Option<crate::fraction::Fraction>) -> Res<Vec<(String, Option<Control>)>> {
         self.inserters
             .iter()
             .map(|a| {
                 let configured = a.control.as_ref().is_some_and(|c| c.mode != "AUTO");
-                Ok((a.id.clone(), if configured { Some(control_of(&a.id, &a.control)?) } else { None }))
+                Ok((a.id.clone(), if configured { Some(control_of(&a.id, &a.control, exact)?) } else { None }))
             })
             .collect()
     }
+}
+
+/// Construct the clock of this duration. The decimal search applies only when the duration has no exact pair.
+pub(crate) fn clock_kind(w: f64, ranges: &[(f64, f64)], exact: Option<crate::fraction::Fraction>, dark_until: i64) -> Res<ControlKind> {
+    let (window_cycle_ticks, scale, starts, ends) = if let Some(period) = exact.filter(|_| w.fract() != 0.0) {
+        let Some((p, q)) = exact_subtick_clock(period) else {
+            return Ok(ControlKind::FloatClock(crate::world::FloatClock { period: w, ranges: merged_clock_windows(ranges), offset: 0, dark_until }));
+        };
+        scaled_clock_windows(p, q, ranges)
+    } else {
+        clock_windows(w, ranges)?
+    };
+    Ok(ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until, memo: Default::default() })
 }
 
 /// A clock's windows as `ClockWindows` keeps them (enable-control.ts 171-186): sorted by start (stable), merged where a
@@ -1678,18 +1692,6 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
     if !(w.is_finite() && w > 0.0) {
         return Err(format!("a clock on a window cycle of {w} ticks"));
     }
-    let mut ranges: Vec<(f64, f64)> = ranges.to_vec();
-    ranges.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut starts, mut ends): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
-    for (s, e) in ranges {
-        match ends.last_mut() {
-            Some(last) if s <= *last => *last = last.max(e),
-            _ => {
-                starts.push(s);
-                ends.push(e);
-            }
-        }
-    }
     let (w, scale) = if w.fract() == 0.0 && w < 2f64.powi(53) {
         (w as i64, 1)
     } else {
@@ -1701,14 +1703,32 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
         }
         (p, q)
     };
-    let (mut whole_starts, mut whole_ends) = (Vec::new(), Vec::new());
-    for (s, e) in starts.iter().zip(&ends) {
-        if let Some((a, b)) = whole_bounds(s * scale as f64, e * scale as f64) {
-            whole_starts.push(a);
-            whole_ends.push(b);
+    Ok(scaled_clock_windows(w, scale, ranges))
+}
+
+pub(crate) fn merged_clock_windows(ranges: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (start, end) in sorted {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
         }
     }
-    Ok((w, scale, whole_starts, whole_ends))
+    merged
+}
+
+fn scaled_clock_windows(period: i64, scale: i64, ranges: &[(f64, f64)]) -> (i64, i64, Vec<i64>, Vec<i64>) {
+    let (starts, ends) = merged_clock_windows(ranges).into_iter()
+        .filter_map(|(s, e)| whole_bounds(s * scale as f64, e * scale as f64)).unzip();
+    (period, scale, starts, ends)
+}
+
+/// The exact pair takes precedence over the decimal search, even when it cannot fit a subtick clock.
+pub(crate) fn exact_subtick_clock(period: crate::fraction::Fraction) -> Option<(i64, i64)> {
+    let (p, q) = (period.numerator(), period.denominator());
+    ((2.0..=1000.0).contains(&q) && p * q < 2147483648.0).then_some((p as i64, q as i64))
 }
 
 /// `subtickClockForWindowCycle` (common/subtick-window-cycle.ts 19-36) from the float alone (no run gives the exact
@@ -1937,6 +1957,10 @@ impl TakerOrder {
 /// controlled build, the control of each inserter whose override is AUTO (or none) as the run's planner factory makes
 /// it (run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
 pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)]) -> Res<(World, Labels)> {
+    world_on_period(build, data, radius, controlled, order, planner, None)
+}
+
+pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>) -> Res<(World, Labels)> {
     let data = Data(data);
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
     let mut names: BTreeSet<&str> = BTreeSet::new();
@@ -2447,7 +2471,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {
                 (false, _) => always(),
                 (true, Some((_, c))) if a.control.as_ref().is_none_or(|c| c.mode == "AUTO") => c.clone(),
-                (true, _) => control_of(&a.id, &a.control)?,
+                (true, _) => control_of(&a.id, &a.control, exact)?,
             },
         });
     }
@@ -2478,7 +2502,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             bonus_step: d.bonus_step,
             results_placed: 0.0,
             target,
-            control: if controlled { control_of(&d.id, &d.control)? } else { always() },
+            control: if controlled { control_of(&d.id, &d.control, exact)? } else { always() },
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
         });
@@ -2533,6 +2557,21 @@ mod tests {
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
     const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
+    #[test]
+    fn configured_clock_uses_the_exact_trial_period_only_at_its_own_duration() {
+        let period = crate::fraction::Fraction::of(10499999999.0, 100000000.0).unwrap();
+        let configured = |w| Some(EnableControl {
+            mode: "CLOCKED".into(), ranges: Some(vec![Range { start: 104.0, end: 110.0 }]),
+            latency_ticks: Some(2.0), window_cycle_ticks: Some(w), decider_build_order: None,
+        });
+        let same = control_of("inserter:2", &configured(period.to_decimal()), Some(period)).unwrap();
+        let ControlKind::FloatClock(clock) = same.kind else { panic!("the matching noneligible pair uses float positions") };
+        assert_eq!(clock.ranges, vec![(104.0, period.to_decimal())]);
+        assert_eq!(clock.dark_until, 2);
+        let different = control_of("inserter:2", &configured(640.0 / 3.0), Some(period)).unwrap();
+        assert!(matches!(different.kind, ControlKind::Clock { window_cycle_ticks: 640, scale: 3, .. }));
+    }
 
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 

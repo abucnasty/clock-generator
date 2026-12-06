@@ -1,0 +1,69 @@
+{
+  "setpoint": {
+    "item": "iron-gear-wheel",
+    "items_per_second": {
+      "numerator": 24000000000,
+      "denominator": 10499999999
+    },
+    "copies": 1
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": "iron-gear-wheel",
+      "productivity": 0,
+      "crafting_speed": 4,
+      "prototype": "assembling-machine-3"
+    }
+  ],
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "stack_size": 2
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "chest",
+        "id": 2
+      },
+      "stack_size": 4
+    }
+  ],
+  "belts": [],
+  "chests": [
+    {
+      "type": "infinity-chest",
+      "id": 1,
+      "item_filter": [
+        {
+          "item_name": "iron-plate",
+          "request_count": 100
+        }
+      ]
+    },
+    {
+      "type": "buffer-chest",
+      "id": 2,
+      "storage_size": 4800,
+      "item_filter": "iron-gear-wheel",
+      "prototype": "steel-chest"
+    }
+  ],
+  "overrides": {
+    "lcm": 1,
+    "terminal_swing_count": 1
+  }
+}

@@ -1103,6 +1103,38 @@ impl Machine {
     }
 }
 
+/// A window clock whose position and inclusive bounds stay in floating-point ticks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FloatClock {
+    pub period: f64,
+    pub ranges: Vec<(f64, f64)>,
+    pub offset: i64,
+    pub dark_until: i64,
+}
+
+impl FloatClock {
+    pub(crate) fn position(tick: f64, period: f64) -> f64 {
+        let position = tick % period;
+        let nearest = crate::numbers::js_round(position);
+        let snapped = if (position - nearest).abs() < 1e-6 { nearest } else { position };
+        if snapped >= period { 0.0 } else { snapped }
+    }
+
+    pub(crate) fn reset(&mut self, now: i64, dark_until: i64) {
+        self.offset = -now;
+        self.dark_until = dark_until;
+    }
+
+    fn enabled(&self, now: i64) -> bool {
+        let local = now + self.offset;
+        if (0..self.dark_until).contains(&local) {
+            return false;
+        }
+        let pos = Self::position(local as f64, self.period);
+        self.ranges.iter().any(|&(start, end)| start <= pos && pos <= end)
+    }
+}
+
 /// A clock of the game (controls/enable-control.ts ClockedEnableControl over ClockWindows), or always on. The clock's
 /// window cycle is `window_cycle_ticks / scale` ticks: scale 1 for a whole-tick cycle, q for a p/q-tick one, whose
 /// windows are then in whole 1/q ticks (`SubtickPositions`: the bounds `wholeBounds` gave, the position `(t q) mod p`).
@@ -1113,6 +1145,7 @@ pub enum ControlKind {
     Never,
     /// `memo` keeps the answer over the stretches last worked out (a cache, not state: `ClockMemo`)
     Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64, dark_until: i64, memo: ClockMemo },
+    FloatClock(FloatClock),
     /// The preparation's latch (inserter-interceptor.ts, LatchedEnableControl with release never): set at the first ask
     /// whose base holds, then set for good
     Latch { latched: bool, base: Base },
@@ -1148,6 +1181,7 @@ pub enum Node {
     /// offset to minus the tick). A whole-tick window cycle has scale 1 and whole bounds; a p/q-tick one (`SubtickPositions`)
     /// has `window_cycle_ticks` p, scale q and its bounds in whole subticks, as `ControlKind::Clock`
     Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64 },
+    FloatClock(FloatClock),
     /// LatchedEnableControl
     Latched { latched: bool, base: usize, release: usize },
     /// AllEnableControl, AnyEnableControl (short-circuit, in order)
@@ -1196,7 +1230,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
     #[cfg(feature = "wakecount")]
     crate::wakecount::node_ask(match &nodes[i] {
         Node::Fixed(_) => 0,
-        Node::Clock { .. } => 1,
+        Node::Clock { .. } | Node::FloatClock(_) => 1,
         Node::Latched { .. } => 2,
         Node::All(_) => 3,
         Node::Any(_) => 4,
@@ -1230,6 +1264,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
     }
     match &mut nodes[i] {
         Node::Fixed(on) => *on,
+        Node::FloatClock(clock) => clock.enabled(now),
         Node::Clock { window_cycle_ticks, scale, starts, ends, offset } => clock_ask(*window_cycle_ticks, *scale, starts, ends, now + *offset),
         &mut Node::Latched { latched, base, release } => {
             // LatchedEnableControl.isEnabled: the release asked twice where it holds
@@ -1397,6 +1432,7 @@ impl Control {
     /// The answer `ticks` after `now`, worked out without the clock's kept stretches (shared access keeps nothing)
     pub fn enabled_in(&self, now: i64, ticks: i64) -> bool {
         match &self.kind {
+            ControlKind::FloatClock(clock) => clock.enabled(now + ticks),
             ControlKind::Always => true,
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
@@ -1412,6 +1448,7 @@ impl Control {
     /// `enabled_in`, answered from the clock's kept stretches where one holds `now + ticks`, else worked out and kept
     pub fn enabled_kept(&mut self, now: i64, ticks: i64) -> bool {
         match &mut self.kind {
+            ControlKind::FloatClock(clock) => clock.enabled(now + ticks),
             ControlKind::Always => true,
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
@@ -1618,6 +1655,9 @@ pub struct MachineSeal {
 pub fn next_due(control: &mut Control, now: i64) -> i64 {
     if !control.looks_ahead {
         return i64::MAX;
+    }
+    if matches!(control.kind, ControlKind::FloatClock(_)) {
+        return now + 1;
     }
     let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } = &mut control.kind else { return i64::MAX };
     // the end of the kept stretch of `now`: from any tick of the stretch the bound is the same
@@ -3271,8 +3311,8 @@ impl World {
                 let idle = a.phase == counted.0 && a.items_picked_up == counted.1 && a.items_dropped == counted.2;
                 crate::wakecount::update(self, idle, counted.0);
                 let control = match &snapshot.0.control.kind {
-                    ControlKind::Clock { .. } if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
-                    ControlKind::Clock { .. } => 1,
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) => 1,
                     ControlKind::Always => 2,
                     ControlKind::Never => 3,
                     ControlKind::Latch { .. } => 4,

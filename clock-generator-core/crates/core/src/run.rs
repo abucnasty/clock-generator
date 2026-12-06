@@ -78,7 +78,7 @@ pub struct RunOptions {
     /// The lanes a run of the copies shares: a live member, rebuilt from the copies record's rows (`RunInput.copies`)
     pub shared_lanes: Option<Value>,
     /// The verified period of the clock under trial as a ratio (`RunOptions.exact_window_cycle`): the run's
-    /// `duration.exact_ticks`; only a whole one is ported
+    /// `duration.exact_ticks`
     pub exact_window_cycle: Option<Ratio>,
     /// Where a run of the copies is asked whether to go on (`RunOptions.go_on_at`), with the answers as data: the run
     /// returns what the copies made at each end asked (`RunOutcome.copies_at_ends`)
@@ -187,7 +187,8 @@ impl RunOptions {
     /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
     /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
     pub fn world_of(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
-        let (mut world, labels) = config::world_of_in(build, data, radius, controlled, self.taker_order()?, planner)?;
+        let exact = self.exact_window_cycle.map(|r| crate::fraction::Fraction::of(r.numerator, r.denominator)).transpose()?;
+        let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
         Ok((world, labels))
     }
@@ -604,6 +605,11 @@ fn reset_clocks(world: &mut World, starts_clock: bool, counter_runs_through: boo
     for (control, &latency) in controls.zip(latencies) {
         // a planner's clock (no clock of the game) never runs through: it starts again with every step
         let game = control.is_game_clock;
+        if let ControlKind::FloatClock(clock) = &mut control.kind {
+            if !game || starts_clock || !counter_runs_through {
+                clock.reset(tick, if starts_clock { latency } else { 0 });
+            }
+        }
         if let ControlKind::Clock { scale, offset, dark_until, .. } = &mut control.kind {
             if game && runs_through(*scale, counter_runs_through) && !starts_clock {
                 continue;
@@ -622,24 +628,32 @@ fn installed(world: &World) -> impl Iterator<Item = &Control> {
 }
 
 /// `wholeTicksOf` (warm-up-repeat.ts 37-42): the whole ticks a window cycle repeats in, itself or the p of its p/q
-fn whole_ticks_of(window_cycle_ticks: f64) -> Option<i64> {
+fn whole_ticks_of(window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Option<i64> {
     if window_cycle_ticks.fract() == 0.0 {
         return (window_cycle_ticks > 0.0).then_some(window_cycle_ticks as i64);
     }
-    config::subtick_clock_for_window_cycle(window_cycle_ticks).map(|(p, _)| p)
+    subtick_period(window_cycle_ticks, exact).map(|(p, _)| p)
+}
+
+fn subtick_period(w: f64, exact: Option<crate::fraction::Fraction>) -> Option<(i64, i64)> {
+    match exact {
+        Some(period) => config::exact_subtick_clock(period),
+        None => config::subtick_clock_for_window_cycle(w),
+    }
 }
 
 /// `warmUpRepeatOf` (warm-up-repeat.ts 53-95) over the run's controls: the bin and the ticks keyed from, where armed. A
 /// clock's whole-tick repeat is its p (its `window_cycle_ticks`, scale 1 or q).
-fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Res<Option<(i64, i64)>> {
+fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole_period: Option<i64>, warm_up_ticks: f64) -> Res<Option<(i64, i64)>> {
     fn gcd(a: i64, b: i64) -> i64 {
         if b == 0 { a } else { gcd(b, a % b) }
     }
-    let Some(mut bin) = whole_ticks_of(window_cycle_ticks) else { return Ok(None) };
+    let Some(mut bin) = whole_period else { return Ok(None) };
     let mut keyed_from = 0;
-    for control in installed(world) {
+    for control in controls {
         match &control.kind {
             ControlKind::Always | ControlKind::Never => {}
+            ControlKind::FloatClock(_) => return Ok(None),
             ControlKind::Clock { window_cycle_ticks: w, dark_until, .. } => {
                 // TypeScript merges in doubles: a product past i64 is past the warm-up too
                 bin = match (bin / gcd(bin, *w)).checked_mul(*w) {
@@ -656,7 +670,8 @@ fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Re
             ControlKind::Planned(nodes) => {
                 let (mut clocks, mut periods) = (Vec::new(), Vec::new());
                 planning::repeats_of(nodes, 0, &mut clocks, &mut periods);
-                for w in clocks {
+                for whole in clocks {
+                    let Some(w) = whole else { return Ok(None) };
                     bin = match (bin / gcd(bin, w)).checked_mul(w) {
                         Some(b) => b,
                         None => return Ok(None),
@@ -929,6 +944,10 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
 /// cycles, the bin is merged with them (`mergedClockTicks`, blueprint.ts 316-329: whole ticks only, the lcm at most
 /// 2^31 - 1) and must stay under the simulation budget.
 pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option<(f64, f64)>> {
+    repeat_bin_on_period(config, window_cycle_ticks, None)
+}
+
+fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Res<Option<(f64, f64)>> {
     let mut own_moduli: Vec<f64> = Vec::new();
     for control in overrides_of(config) {
         match control {
@@ -945,7 +964,7 @@ pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option
     let base = if window_cycle_ticks.fract() == 0.0 {
         (window_cycle_ticks, 1.0)
     } else {
-        match config::subtick_clock_for_window_cycle(window_cycle_ticks) {
+        match subtick_period(window_cycle_ticks, exact) {
             Some((p, q)) => (p as f64, q as f64),
             None => return Ok(None),
         }
@@ -1195,17 +1214,17 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             return Err("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)".into());
         }
     }
-    // `exact_window_cycle`: a whole ratio changes nothing the core makes where the window cycle is whole too
-    // too; any other is refused by name
+    // A verified trial duration carries its reduced safe pair and agrees with any separately stated period.
     if let Some(r) = o.exact_window_cycle {
         let whole = |x: f64| x.fract() == 0.0 && x > 0.0 && x <= 9007199254740991.0;
         if !(whole(r.numerator) && whole(r.denominator)) {
             return Err("an exact_window_cycle that is not a ratio of safe positive integers".into());
         }
-        if r.denominator != 1.0 {
+        let reduced = crate::fraction::Fraction::of(r.numerator, r.denominator)?;
+        if reduced.denominator() != r.denominator {
             return Err("an exact_window_cycle that is not whole (its p/q from the ratio, not ported)".into());
         }
-        if o.window_cycle_ticks.is_some_and(|w| w != r.numerator) {
+        if o.window_cycle_ticks.is_some_and(|w| w != r.numerator / r.denominator) {
             return Err("an exact_window_cycle other than the window_cycle_ticks (not ported)".into());
         }
     }
@@ -1413,7 +1432,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         return Err("a window cycle that is not a positive number".into());
     }
     // Exact rate pairs carry a reduced fraction of safe whole numbers. Compare it to the budget before narrowing.
-    let over_budget = match period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some()) {
+    let exact_period = period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some());
+    let over_budget = match exact_period {
         Some(p) => p.numerator() as i128 >= p.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128,
         None => w >= SIMULATION_BUDGET_TICKS,
     };
@@ -1432,7 +1452,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             plan.recipe_lcm
         ));
     }
-    if whole_ticks_of(w) == Some(0) {
+    let whole_period = whole_ticks_of(w, exact_period);
+    if whole_period == Some(0) {
         // under 1e-6 ticks: TypeScript's bins are then 0 and its `% 0` NaN (never keyed); the core's would divide by 0
         return Err(format!("a window cycle of {w} ticks, whose p/q has p = 0"));
     }
@@ -1485,7 +1506,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
         // the configurable factory's control where the run's config overrides an inserter (not AUTO), by the World's ids
-        let by_id = build.configured_inserter_controls()?;
+        let by_id = build.configured_inserter_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()))?;
         let configured: Vec<Option<Control>> = labels
             .inserters
             .iter()
@@ -1555,7 +1576,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it): read from the
     // controls the run is on, after a planning run's swap (a configured clock installed there has its latency); no reset
     // writes `dark_until` before this one, and the fill swaps the kept controls back as they were made
-    let latencies: Vec<i64> = installed(&world).map(|c| if let ControlKind::Clock { dark_until, .. } = c.kind { dark_until } else { 0 }).collect();
+    let latencies: Vec<i64> = installed(&world).map(|c| match &c.kind {
+        ControlKind::Clock { dark_until, .. } => *dark_until,
+        ControlKind::FloatClock(clock) => clock.dark_until,
+        _ => 0,
+    }).collect();
     // the warm-up (warmUp, WarmupStep.execute): the clocks start; at each armed boundary, until a repeat is found, the
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
@@ -1563,7 +1588,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         return crate::phase_crossings::record(world, &labels, request).map(ClockResult::PhaseCrossings);
     }
     let full_warmup = copies.and_then(|c| c.lane_observation.as_ref()).is_some_and(|read| read.full_warmup);
-    let bin = if full_warmup { None } else { warm_up_bin(&world, w, warm_up_ticks)? };
+    let bin = if full_warmup { None } else { warm_up_bin(installed(&world), whole_period, warm_up_ticks)? };
     tell("warmup_start", &world);
     let start = world.tick;
     // the warm-up's end as a double (a part-tick window cycle's is not whole), and the whole ticks the full one runs
@@ -1660,7 +1685,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         Some(d) => return Err(format!("the stock detail {d}")),
     };
     // the stop at a repeated state: keyed at the span's tick 0 and at every bin boundary after a tick
-    let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { proven_repeat_bin(input.config, w)? } else { None };
+    let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { repeat_bin_on_period(input.config, w, exact_period)? } else { None };
     let stop_bin = repeat_bin.filter(|&(b, _)| b < recorded).map(|(b, cycles)| (b as i64, cycles));
     let mut boundary_by_key: HashMap<Vec<u64>, i64> = HashMap::new();
     if stop_bin.is_some() {
@@ -1903,7 +1928,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     };
     // `everyOneRunsThroughSteps` over the registry: the inserters' clocks and the drills'
     let every_clock_runs_through = installed(&world).all(|c| {
-        !planning::has_planner_clock(c) && !matches!(c.kind, ControlKind::Clock { scale, .. } if !runs_through(scale, counter_runs_through))
+        !planning::has_planner_clock(c) && match c.kind {
+            ControlKind::Clock { scale, .. } => runs_through(scale, counter_runs_through),
+            ControlKind::FloatClock(_) => counter_runs_through,
+            _ => true,
+        }
     });
     let loss_ticks = disturbance_trial.as_ref().map(|t: &crate::loss::Outcome| t.ticks as u64);
     let fields = Fields {
@@ -2206,10 +2235,34 @@ mod tests {
     }
 
     #[test]
+    fn floating_clock_cannot_arm_an_empty_or_installed_warmup() {
+        use crate::fraction::Fraction;
+        let small = Fraction::of(640.0, 3.0).unwrap();
+        let large = Fraction::of(10499999999.0, 100000000.0).unwrap();
+        let control = |p: Fraction| Control {
+            kind: config::clock_kind(p.to_decimal(), &[(0.0, 1.0)], Some(p), 0).unwrap(),
+            ..Control::always()
+        };
+        let clock = control(small);
+        let small_bin = whole_ticks_of(small.to_decimal(), Some(small));
+        assert_eq!(warm_up_bin([&clock].into_iter(), small_bin, 6400.0 / 3.0), Ok(Some((640, 0))));
+        let float = control(large);
+        let no_bin = whole_ticks_of(large.to_decimal(), Some(large));
+        assert_eq!(warm_up_bin(std::iter::empty(), no_bin, 1050.0), Ok(None));
+        assert_eq!(warm_up_bin([&float].into_iter(), no_bin, 1050.0), Ok(None));
+        assert_eq!(warm_up_bin([&float].into_iter(), Some(105), 1050.0), Ok(None));
+        let ControlKind::FloatClock(c) = float.kind else { panic!("the exact pair selected a subtick clock") };
+        let nested = Control { kind: ControlKind::Planned(vec![crate::world::Node::FloatClock(c)]), ..Control::always() };
+        assert_eq!(warm_up_bin([&nested].into_iter(), Some(105), 1050.0), Ok(None));
+        assert_eq!(config::exact_subtick_clock(Fraction::of(1073741825.0, 2.0).unwrap()), None);
+        assert_eq!(config::exact_subtick_clock(Fraction::of(1073741823.0, 2.0).unwrap()), Some((1073741823, 2)));
+    }
+
+    #[test]
     fn a_window_cycle_with_p_0_is_refused_not_divided_by() {
         // under 1e-6 ticks the p/q search of subtickClockForWindowCycle gives p = 0
-        assert_eq!(whole_ticks_of(1e-7), Some(0));
-        assert_eq!(whole_ticks_of(0.5), Some(1));
+        assert_eq!(whole_ticks_of(1e-7, None), Some(0));
+        assert_eq!(whole_ticks_of(0.5, None), Some(1));
         assert!(config::clock_windows(1e-7, &[(0.0, 1e-7)]).is_err_and(|e| e.contains("p = 0")));
         assert!(config::clock_windows(0.5, &[(0.0, 0.25)]).is_ok());
     }
@@ -2234,7 +2287,7 @@ mod tests {
             starts: vec![0], ends: vec![1], offset: 0, dark_until, memo: ClockMemo::default()};
         let plan = |node| ControlKind::Planned(vec![node]);
         let count = |span_ticks| Node::SpanBudget {items: 4.0, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: 0};
-        let bin = |w: &World| warm_up_bin(w, 60.0, 600.0).unwrap();
+        let bin = |w: &World| warm_up_bin(installed(w), Some(60), 600.0).unwrap();
         w.inserters[0].control.kind = clock(60, 2);
         w.inserters[1].control.kind = ControlKind::Always;
         assert_eq!(bin(&w), Some((60,2)));
