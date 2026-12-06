@@ -193,7 +193,7 @@ impl Session {
     /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
     /// its answer text (`response::outcome_text`), or the reason it is refused.
-    /// The layout may carry the copies record's config as its member `config` (copies.rs `Copies::of`): the install of
+    /// The layout may carry the copies record's config as its member `config` (build/copies.rs `Copies::of`): the install of
     /// the shared lanes and the output belt then reads it, as `installSharedLanes` does
     pub fn run_unkept(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let admitted = self.admit(config_text, options_text, copies_text, members)?;

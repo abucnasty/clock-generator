@@ -19,7 +19,7 @@ pub struct RunOptions {
     /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
     pub growing_control_key: Option<bool>,
     pub fill_start: Option<bool>,
-    /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
+    /// Installs the config's output belt in a one-copy run (build/output_belt.rs)
     pub output_belt: Option<bool>,
     pub window_cycle_ticks: Option<f64>,
     /// Whether the observers work out the game's states: they read only

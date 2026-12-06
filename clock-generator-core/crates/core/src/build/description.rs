@@ -680,7 +680,7 @@ mod physical_slot_tests {
 
     #[test]
     fn filtered_cell_holding_a_larger_stack_leaves_the_insert_to_the_free_cell() {
-        let mut world = world_from_text(include_str!("../tests/fixtures/conflicting-slot-filter.json"));
+        let mut world = world_from_text(include_str!("../../tests/fixtures/conflicting-slot-filter.json"));
         let container = &mut world.containers[0];
         container.insert(0, 1.0).unwrap();
         let ContainerKind::Slots { slots, .. } = &container.kind else { unreachable!() };

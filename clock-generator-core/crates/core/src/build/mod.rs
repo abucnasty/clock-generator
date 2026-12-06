@@ -1,0 +1,1481 @@
+//! Resolve the decoded config into the machines, belts, inserters, drills and storage used to build a world.
+#![forbid(unsafe_code)]
+
+pub(crate) mod copies;
+mod controls;
+mod description;
+pub(crate) mod output_belt;
+mod world;
+
+pub use description::{world_from_json, world_from_text, Field};
+pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
+pub(crate) use world::world_on_period;
+
+use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig};
+use crate::fraction::Fraction;
+use crate::game_data::{mined_item, recipe_items, recipe_of, FactorioGameData, Recipe};
+use crate::numbers::js_min;
+use crate::serialization::OrderedJsonValue;
+use crate::world::SlotCell;
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+type Res<T> = Result<T, String>;
+
+struct Machine {
+    id: String,
+    /// The config's recipe name (`metadata.recipe.name`)
+    recipe_name: String,
+    crafting_speed: f64,
+    productivity: f64,
+    recipe: Recipe,
+    blocked_at: f64,
+    limits: Vec<f64>,
+    /// The prototype has `vector_to_place_result` (placesResultsItself)
+    places_results: bool,
+    /// The machine it places its results into (a `result_target` of type machine)
+    target: Option<u64>,
+    /// The chest it places its results into (a `result_target` of type chest: a slot chest or matching single-item buffer)
+    chest_target: Option<u64>,
+    /// Each by-product's amount a craft (`amountPerCraftOf`)
+    by_product_amounts: Vec<f64>,
+    /// The fuel a burner machine burns (machineEnergy); None on any other energy source
+    burner: Option<BurnerOf>,
+    /// recipeLoopOf: the ingredients the recipe also makes, and those it makes at least a craft's worth of
+    self_ingredients: Vec<String>,
+    looping: Vec<String>,
+}
+
+/// What a burner machine burns (traits/energy.ts burnerFuelOf, fuel-consumption.ts, fuel-slot.ts)
+struct BurnerOf {
+    item: String,
+    supplied: bool,
+    fuel_value_mj: f64,
+    /// Fuel items a craft burns (FuelConsumption.amount_per_craft)
+    per_craft: f64,
+    /// Fuel items a tick burns while crafting (FuelConsumption.rate_per_tick)
+    per_tick: f64,
+    energy_per_craft_mj: f64,
+    slot_limit: f64,
+}
+
+/// energyValue: the game data's energy text ("500kW", "2MJ") in watts or joules
+fn energy_value(text: &str, unit: char) -> Res<f64> {
+    let refused = || format!("{text} is no energy in {unit} of the game data");
+    let body = text.strip_suffix(unit).ok_or_else(refused)?;
+    let (number, prefix) = match body.chars().last() {
+        Some('k') => (&body[..body.len() - 1], 1e3),
+        Some('M') => (&body[..body.len() - 1], 1e6),
+        Some('G') => (&body[..body.len() - 1], 1e9),
+        Some('T') => (&body[..body.len() - 1], 1e12),
+        _ => (body, 1.0),
+    };
+    // /^(\d+(?:\.\d+)?)/: digits, then at most one point with digits after it
+    let mut parts = number.splitn(2, '.');
+    let whole = parts.next().unwrap_or("");
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || parts.next().is_some_and(|f| !digits(f)) {
+        return Err(refused());
+    }
+    Ok(number.parse::<f64>().map_err(|_| refused())? * prefix)
+}
+
+/// machineEnergy for a burner prototype: the fuel it burns (`machineFuelOf` of supplied-fuel.ts: the one the config names,
+/// else the burner's first that the build supplies, `supplied`, else the burner's first), its burn a craft and the fuel
+/// slot's limit, in the TypeScript's double arithmetic
+fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineConfig, supplied: impl Fn(&str) -> bool, energy_required: f64) -> Res<BurnerOf> {
+    let source = &prototype["energy_source"];
+    let categories: Vec<&str> = match source.get("fuel_categories").and_then(Value::as_array) {
+        Some(list) => list.iter().filter_map(Value::as_str).collect(),
+        None => vec!["chemical"],
+    };
+    let effectivity = source.get("effectivity").and_then(Value::as_f64).unwrap_or(1.0);
+    let mut fuels = Vec::new();
+    for item in data.ordered_fuels()? {
+        let fields = &data["item_prototype"][item];
+        let burns = fields.get("fuel_categories").and_then(Value::as_array).is_some_and(|l| l.iter().any(|c| c.as_str().is_some_and(|c| categories.contains(&c))));
+        if let (Some(value), true) = (fields.get("fuel_value").and_then(Value::as_str), burns) {
+            fuels.push((item.clone(), energy_value(value, 'J')? / 1e6));
+        }
+    }
+    let usage_kw = energy_value(prototype["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')? / 1000.0;
+    // machineFuelOf, BurnerEnergySource.selectFuel: with no fuel named, the first of the data's order the build supplies,
+    // else the first
+    let (item, fuel_value_mj) = match &m.fuel {
+        None => fuels.iter().find(|(i, _)| supplied(i)).or(fuels.first()).cloned().ok_or(format!("{id}: a burner with no fuel in the game data"))?,
+        Some(name) => fuels.iter().find(|(i, _)| i == name).cloned().ok_or_else(|| {
+            format!("Unsupported fuel {name}; accepted fuels: {}", fuels.iter().map(|(i, _)| i.as_str()).collect::<Vec<_>>().join(", "))
+        })?,
+    };
+    // FuelConsumption.fromCraftingSpeed
+    let bonus = crate::numbers::js_max(m.energy_consumption_bonus.unwrap_or(0.0), -80.0);
+    let kw = usage_kw * (100.0 + bonus) / 100.0 / effectivity;
+    let items_per_second = kw / (fuel_value_mj * 1000.0);
+    let seconds_per_craft = energy_required / m.crafting_speed;
+    let per_craft = items_per_second * seconds_per_craft;
+    let per_tick = items_per_second / 60.0;
+    // FuelSlot.create
+    let slot_limit = crate::numbers::js_max(5.0, (per_tick * (16.0 / 15.0) * 180.0 - 1e-9).ceil());
+    Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
+}
+
+/// A machine of the config, with its burner reading the fuels its input hands can supply.
+fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str) -> bool) -> Res<Machine> {
+    let id = format!("machine:{}", m.id);
+    let prototype = m.prototype.as_deref().and_then(|p| data.entry("crafting_machine", p));
+    let is_burner = prototype.is_some_and(|p| p["energy_source"]["type"] == "burner");
+    if m.fuel.is_some() && !is_burner {
+        return Err(format!("{id}: a fuel on a machine that burns none"));
+    }
+    let places_results = prototype.is_some_and(|p| p.get("vector_to_place_result").is_some());
+    let furnace = prototype.is_some_and(|p| p["type"] == "furnace");
+    let (mut target, mut chest_target) = (None, None);
+    match &m.result_target {
+        None => {}
+        Some(t) if !places_results => return Err(format!("{id}: a result target {t} on a machine that does not place its results")),
+        Some(t) if t.object().map_or(0, |o| o.0.len()) != 2 => return Err(format!("{id}: a result target {t}")),
+        Some(t) if t.member("type") == "machine" => target = Some(t.member("id").as_u64().ok_or(format!("{id}: a result target {t}"))?),
+        Some(t) if t.member("type") == "chest" => chest_target = Some(t.member("id").as_u64().ok_or(format!("{id}: a result target {t}"))?),
+        Some(t) => return Err(format!("{id}: a result target {t}")),
+    }
+    let recipe = recipe_of(data, &m.recipe)?;
+    if !(m.crafting_speed > 0.0) {
+        return Err(format!("{id}: crafting speed {}", m.crafting_speed));
+    }
+    // OverloadMultiplier.fromCraftingSpeed, AutomatedInsertionLimit.fromIngredient
+    let overload = ((1.166 / (recipe.energy_required / m.crafting_speed)).ceil() + 1.0).clamp(2.0, 100.0);
+    let limits = recipe.ingredients.iter().map(|(_, a)| (a * overload).ceil()).collect();
+    // mainOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
+    // overload times the main product's amount
+    let main = recipe.main();
+    let blocked_at = if furnace || recipe.ingredients.is_empty() { main.stack } else { overload * main.amount };
+    // byProductOf: amountPerCraftOf, the expected amount, which productivity multiplies but for the ignored part (Fraction
+    // arithmetic), as the tick reads it (`amount_per_craft.toDecimal()`, yield.ts 191)
+    let by_product_amounts = recipe.outputs[1..]
+        .iter()
+        .map(|o| {
+            let p = Fraction::parse;
+            Ok(p(o.expected - o.ignored)?.mul(&p(1.0)?.add(&p(m.productivity)?.div(&p(100.0)?)?)?)?.add(&p(o.ignored)?)?.to_decimal())
+        })
+        .collect::<Res<Vec<_>>>()?;
+    // recipeLoopOf over the outputs, the main product first, with amountPerCraftOf's Fraction arithmetic
+    let ingredient_amount = |name: &str| recipe.ingredients.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+    let mut self_ingredients: Vec<String> = Vec::new();
+    let mut looping: Vec<String> = Vec::new();
+    for o in &recipe.outputs {
+        let Some(amount) = ingredient_amount(&o.name) else { continue };
+        if !self_ingredients.contains(&o.name) {
+            self_ingredients.push(o.name.clone());
+        }
+        let p = Fraction::parse;
+        let per_craft = p(o.expected - o.ignored)?.mul(&p(1.0)?.add(&p(m.productivity)?.div(&p(100.0)?)?)?)?.add(&p(o.ignored)?)?.to_decimal();
+        if per_craft >= amount && !looping.contains(&o.name) {
+            looping.push(o.name.clone());
+        }
+    }
+    // last, as in createMachine: an unsupported fuel is refused after every other check
+    let burner = match prototype {
+        Some(p) if is_burner => Some(burner_of(data, &id, p, m, supplied, recipe.energy_required)?),
+        _ => None,
+    };
+    Ok(Machine {
+        id,
+        recipe_name: m.recipe.clone(),
+        crafting_speed: m.crafting_speed,
+        productivity: m.productivity,
+        recipe,
+        blocked_at,
+        limits,
+        places_results,
+        target,
+        chest_target,
+        by_product_amounts,
+        burner,
+        self_ingredients,
+        looping,
+    })
+}
+
+struct Chest {
+    id: String,
+    /// (item, request count) in the config's order; a buffer chest's one item with its capacity
+    filters: Vec<(String, f64)>,
+    remove_unfiltered: bool,
+    /// A buffer chest (SingleItemStorage): its item and capacity
+    buffer: Option<(String, f64)>,
+    /// A car, tank or cargo wagon (SlotContainer)
+    slots: Option<SlotChest>,
+}
+
+/// A slot's filter by item name, as the config gives it (SlotFilter of common/slot-filter.ts)
+#[derive(Clone, PartialEq)]
+enum NamedFilter {
+    Free,
+    Only(String),
+    Blocked,
+}
+
+/// A slot chest: one filter a slot, what it holds at the start and the items the build puts into it (`itemsPutInto`)
+struct SlotChest {
+    filters: Vec<NamedFilter>,
+    /// The config's contents in its order: (slot from 1, item, count)
+    contents: Vec<(usize, String, u32)>,
+    put_in: Vec<String>,
+    /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (silo.rs)
+    silo: Option<SiloParts>,
+}
+
+/// A rocket silo's (RocketSiloChest.fromConfig): its rocket's lift weight and the items its input slots take (its fixed
+/// recipe's ingredients where the recipe is of quality level 0, else none)
+struct SiloParts {
+    lift_weight: f64,
+    input_items: Vec<String>,
+}
+
+/// RocketSiloChest.fromConfig; `contents` refused by name (placeAtStart not ported)
+fn silo_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<SlotChest> {
+    for (name, present) in [
+        ("contents", c.contents.is_some()),
+        ("item_filter", c.item_filter.is_some()),
+        ("slot_filters", c.slot_filters.is_some()),
+        ("quality", c.quality.is_some()),
+        ("storage_size", c.storage_size.is_some()),
+        ("remove_unfiltered_items", c.remove_unfiltered_items.is_some()),
+    ] {
+        if present {
+            return Err(format!("{id}: a rocket silo's {name} (not ported)"));
+        }
+    }
+    let prototype = data.entry("rocket_silo", &c.kind).ok_or(format!("{} is not a rocket silo of the game data", c.kind))?;
+    let lift_weight = prototype["lift_weight"].as_f64().ok_or(format!("{id}: no lift_weight"))?;
+    let recipe = prototype["fixed_recipe"].as_str().ok_or(format!("{id}: no fixed_recipe"))?;
+    let quality = c.recipe_quality.as_deref().unwrap_or("normal");
+    let level = data.entry("quality", quality).ok_or(format!("{quality} is not a quality of the game data"))?["level"].as_f64();
+    let ingredients = data.entry("recipe", recipe).ok_or(format!("{recipe} is not a recipe of the game data"))?["ingredients"].clone();
+    let input_items = if level == Some(0.0) {
+        ingredients.as_array().into_iter().flatten().filter_map(|i| i["name"].as_str().map(str::to_string)).collect()
+    } else {
+        vec![]
+    };
+    Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
+}
+
+impl SlotChest {
+    /// SlotContainer.getItemFilters: the contents' items, the slots' items, then the items put in, each once
+    fn item_filters(&self) -> Vec<&str> {
+        let mut items: Vec<&str> = Vec::new();
+        let slot_items = self.filters.iter().filter_map(|f| match f {
+            NamedFilter::Only(item) => Some(item.as_str()),
+            _ => None,
+        });
+        let content_items = self.contents.iter().map(|(_, item, _)| item.as_str());
+        for item in content_items.chain(slot_items).chain(self.put_in.iter().map(String::as_str)) {
+            if !items.contains(&item) {
+                items.push(item);
+            }
+        }
+        items
+    }
+}
+
+impl Chest {
+    /// What it gives (`getItemFilters`)
+    fn gives(&self) -> Vec<&str> {
+        match (&self.buffer, &self.slots) {
+            (Some((item, _)), _) => vec![item.as_str()],
+            (_, Some(s)) => s.item_filters(),
+            _ => self.filters.iter().filter(|(_, n)| *n > 0.0).map(|(i, _)| i.as_str()).collect(),
+        }
+    }
+    fn accepts(&self, item: &str) -> bool {
+        match (&self.buffer, &self.slots) {
+            (Some((own, _)), _) => own == item,
+            // RocketSiloChest.acceptsItem: any item of the game (`item` is one of the build's)
+            (_, Some(s)) if s.silo.is_some() => true,
+            // acceptsItem: any item of the game with a slot it may go into (free or filtered to it); `item` is one of
+            // the build's, so of the game data (the reader looked its stack up)
+            (_, Some(s)) => s.filters.iter().any(|f| *f == NamedFilter::Free || *f == NamedFilter::Only(item.to_string())),
+            _ => self.remove_unfiltered || self.filters.iter().any(|(i, _)| i == item),
+        }
+    }
+}
+
+/// SlotContainer.fromConfig with `containerSlots(type, quality)`: free slots, then the config's slot filters (an item or
+/// blocked), then what its slots hold at the start (`contents`)
+fn slot_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<SlotChest> {
+    if c.item_filter.is_some() {
+        return Err(format!("{id}: a slot chest's item_filter (not ported)"));
+    }
+    if c.remove_unfiltered_items.is_some() || c.storage_size.is_some() {
+        return Err(format!("{id}: a slot chest with remove_unfiltered_items or storage_size"));
+    }
+    // `("quality" in config ? config.quality : undefined) ?? "normal"`; findQualityOrThrow
+    let quality = match &c.quality {
+        None | Some(OrderedJsonValue::Scalar(Value::Null)) => "normal",
+        Some(OrderedJsonValue::Scalar(Value::String(q))) => q.as_str(),
+        Some(other) => return Err(format!("{id}: a quality {other} that is no name")),
+    };
+    if data.entry("quality", quality).is_none() {
+        return Err(format!("{quality} is not a quality of the game data"));
+    }
+    let container = data.entry("container", &c.kind).ok_or(format!("{} is not a container of the game data", c.kind))?;
+    let size = container["inventory_size"].as_f64().ok_or(format!("{id}: no inventory_size"))?;
+    let count = if container["quality_affects_inventory_size"] == true {
+        let multiplier = data["quality_inventory"][quality]["cargo_wagon_inventory_size_multiplier"].as_f64().unwrap_or(1.0);
+        (size * multiplier).floor()
+    } else {
+        size
+    };
+    let slots = count as usize;
+    let mut filters = vec![NamedFilter::Free; slots];
+    let where_ = format!("{} {}", c.kind, c.id);
+    for f in c.slot_filters.as_ref().map(|v| v.array().cloned().ok_or(format!("{id}: slot_filters that is no list"))).transpose()?.unwrap_or_default() {
+        let slot = f.member("slot").as_f64().filter(|s| s.fract() == 0.0 && *s >= 1.0).ok_or(format!("{id}: a slot filter {f} with no slot"))? as usize;
+        if slot > slots {
+            return Err(format!("{where_}: slot filter {slot} is past its {slots} slots"));
+        }
+        if filters[slot - 1] != NamedFilter::Free {
+            return Err(format!("{where_}: slot {slot} is filtered twice"));
+        }
+        if f.member("blocked").as_bool() == Some(true) {
+            filters[slot - 1] = NamedFilter::Blocked;
+            continue;
+        }
+        let item = f.member("item").as_str().ok_or(format!("{id}: a slot filter {f} with no item"))?;
+        data.stack_size(item)?;
+        filters[slot - 1] = NamedFilter::Only(item.to_string());
+    }
+    // the contents, each checked in the TypeScript's order: its slot, given once, its item, a stack at most, a slot
+    // that may hold it
+    let mut contents = Vec::new();
+    for content in c.contents.as_ref().map(|v| v.array().cloned().ok_or(format!("{id}: contents that is no list"))).transpose()?.unwrap_or_default() {
+        let whole = |name: &str| content.member(name).as_f64().filter(|n| n.fract() == 0.0 && *n >= 1.0);
+        let slot = whole("slot").ok_or(format!("{id}: contents {content} with no slot"))? as usize;
+        let item = content.member("item").as_str().filter(|i| !i.is_empty()).ok_or(format!("{id}: contents {content} with no item"))?;
+        let count = whole("count").ok_or(format!("{id}: contents {content} with no count"))?;
+        if slot > slots {
+            return Err(format!("{where_}: contents in slot {slot}, past its {slots} slots"));
+        }
+        if contents.iter().any(|&(s, _, _)| s == slot) {
+            return Err(format!("{where_}: slot {slot} is given contents twice"));
+        }
+        let stack = data.stack_size(item)?;
+        if count > stack {
+            return Err(format!("{where_}: {count} {item} in slot {slot}, more than a stack of {stack}"));
+        }
+        match &filters[slot - 1] {
+            NamedFilter::Blocked => return Err(format!("{where_}: slot {slot} is blocked and cannot hold {item}")),
+            NamedFilter::Only(filter) if filter != item => {
+                return Err(format!("{where_}: slot {slot} is filtered to {filter} and cannot hold {item}"));
+            }
+            _ => {}
+        }
+        let count = SlotCell::count_of(count).ok_or_else(|| format!("{where_}: {count} {item} in slot {slot} exceeds u32"))?;
+        contents.push((slot, item.to_string(), count));
+    }
+    Ok(SlotChest { filters, contents, put_in: vec![], silo: None })
+}
+
+fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
+    let id = format!("chest:{}", c.id);
+    if ["car", "tank", "cargo-wagon"].contains(&c.kind.as_str()) {
+        let slots = slot_chest_of(data, &id, c)?;
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+    }
+    if c.kind == "rocket-silo" {
+        let slots = silo_chest_of(data, &id, c)?;
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: None, slots: Some(slots) });
+    }
+    if c.recipe_quality.is_some() || c.crafting_speed.is_some() || c.productivity.is_some() {
+        return Err(format!("{id}: rocket silo members on a {}", c.kind));
+    }
+    let item_filter = c.item_filter.as_ref().ok_or(format!("{id}: a {} without item_filter", c.kind))?;
+    if c.quality.is_some() || c.slot_filters.is_some() || c.contents.is_some() {
+        return Err(format!("{id}: slot chest members on a {}", c.kind));
+    }
+    if c.kind == "buffer-chest" {
+        // BufferChest.fromConfig: storage_size slots of its one item's stack
+        let item = item_filter.scalar().as_str().ok_or(format!("{id}: a buffer chest's item_filter that is no item"))?.to_string();
+        let slots = c.storage_size.ok_or(format!("{id}: a buffer chest without storage_size"))?;
+        if c.remove_unfiltered_items.is_some() {
+            return Err(format!("{id}: remove_unfiltered_items on a buffer chest"));
+        }
+        let capacity = slots * data.stack_size(&item)?;
+        return Ok(Chest { id, filters: vec![], remove_unfiltered: false, buffer: Some((item, capacity)), slots: None });
+    }
+    if c.kind != "infinity-chest" {
+        return Err(format!("{id}: a chest of type {}", c.kind));
+    }
+    let mut filters: Vec<(String, f64)> = Vec::new();
+    for f in item_filter.array().ok_or(format!("{id}: an item_filter that is no list"))? {
+        let (Some(item), Some(count)) = (f.member("item_name").as_str(), f.member("request_count").as_f64()) else {
+            return Err(format!("{id}: an infinity filter {f}"));
+        };
+        if count <= 0.0 || filters.iter().any(|(i, _)| i == item) || f.object().map_or(0, |o| o.0.len()) != 2 {
+            return Err(format!("{id}: an infinity filter {f} (none, twice or with other members)"));
+        }
+        filters.push((item.to_string(), count));
+    }
+    Ok(Chest { id, filters, remove_unfiltered: c.remove_unfiltered_items.unwrap_or(false), buffer: None, slots: None })
+}
+
+/// A lane of a belt: its item, belt stack and whether a pickup on it meets a dead end (None: the config does not state
+/// its end, which the lane roles would give: not ported)
+struct BeltLaneOf {
+    item: String,
+    stack: f64,
+    dead_end: Option<bool>,
+    /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
+    consumption: Option<f64>,
+}
+
+struct Belt {
+    id: String,
+    /// The engine's belt speed (belt-speed.ts): 15, 30, 45 or 60
+    speed: f64,
+    lanes: Vec<BeltLaneOf>,
+}
+
+fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
+    let id = format!("belt:{}", b.id);
+    let speed = match b.kind.as_str() {
+        "transport-belt" => 15.0,
+        "fast-transport-belt" => 30.0,
+        "express-transport-belt" => 45.0,
+        "turbo-transport-belt" => 60.0,
+        other => return Err(format!("{id}: {other} is not a belt of the game")),
+    };
+    // BeltStrategy: "normal" or "export"; nothing on a run's path reads it (an export lane is read by its consumption)
+    if b.strategy.as_ref().is_some_and(|s| s != "normal" && s != "export") {
+        return Err(format!("{id}: a belt strategy"));
+    }
+    if b.lanes.is_empty() || b.lanes.len() > 2 {
+        return Err(format!("{id}: {} lanes", b.lanes.len()));
+    }
+    for l in &b.lanes {
+        if ![1.0, 2.0, 3.0, 4.0].contains(&l.stack_size) {
+            return Err(format!("Invalid stack size: {}", l.stack_size));
+        }
+        // Shared-lane runs apply the stated entry rate in copies::lane_args.
+        if l.supply_rate.as_ref().is_some_and(|rate| !rate.as_f64().is_some_and(|n| n.is_finite() && n > 0.0)) {
+            return Err(format!("{id}: a lane's supply_rate must be a positive number"));
+        }
+        // LaneSharing (schema.ts 603): read only above the run (which lanes the check lays out as a copies run's rows,
+        // shared-lane-lanes.ts 79); a copies run's rows come in its request. Nothing on the run's path reads it.
+        if l.sharing.as_ref().is_some_and(|s| s.scalar() != "shared" && s.scalar() != "per_copy") {
+            return Err(format!("{id}: a lane's sharing {}", l.sharing.as_ref().map_or(String::new(), OrderedJsonValue::to_string)));
+        }
+        if l.consumption_per_second.as_ref().is_some_and(|c| c.as_f64().is_none()) {
+            return Err(format!("{id}: a lane's consumption_per_second that is no number"));
+        }
+        if l.supply_tiles.is_some_and(|t| !(t.is_finite() && t > 0.0)) {
+            return Err(format!("{id}: a lane's supply_tiles that is no positive number"));
+        }
+    }
+    // consumes (lane-facts.ts): an export lane that states no end has an infinite end, whatever its role or the switch
+    let consumes = |l: &LaneConfig| l.consumption_per_second.is_some();
+    // laneFactsOf: a stated end as it is; a lane with no item and no end has the other lane's end where the config does
+    // not state the switch; any other lane without an end has the end its role gives (not ported: None)
+    let stated: Vec<Option<bool>> = b.lanes.iter().map(|l| l.lane_end.as_ref().map(|e| e.kind == "dead_end").or(consumes(l).then_some(false))).collect();
+    for l in b.lanes.iter().filter_map(|l| l.lane_end.as_ref()) {
+        if !["dead_end", "infinite", "unknown"].contains(&l.kind.as_str()) {
+            return Err(format!("{id}: a lane end {}", l.kind));
+        }
+    }
+    let lanes = b
+        .lanes
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let other = b.lanes.get(1 - k);
+            let dead_end = if l.ingredient.is_empty() && l.lane_end.is_none() && !consumes(l) && !switch_stated && other.is_some_and(|o| !o.ingredient.is_empty()) {
+                stated[1 - k]
+            } else {
+                stated[k]
+            };
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+        })
+        .collect();
+    Ok(Belt { id, speed, lanes })
+}
+
+/// A belt source as the hand reaches it: its layout, the lane nearest the inserter, the exposed length in tiles
+struct BeltSource {
+    layout: String,
+    near_lane: Option<u8>,
+    length: f64,
+}
+
+const LAYOUTS: [&str; 7] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "bend-right-upstream"];
+
+/// pickupLengthForLayout
+fn length_for_layout(layout: &str) -> f64 {
+    if layout == "side-straight" || layout == "bend-right-upstream" {
+        1.0
+    } else {
+        0.5
+    }
+}
+
+/// pickupLaneLength, in tiles
+fn lane_length(layout: &str, lane: usize, exposed: f64) -> f64 {
+    if layout == "bend-right-upstream" {
+        (if lane == 0 { 295.0 } else { 106.0 }) / 256.0
+    } else {
+        exposed
+    }
+}
+
+struct Inserter {
+    id: String,
+    number: u64,
+    /// Its place in the config's list (the order of the planner graph's edges)
+    listed: usize,
+    source: (String, u64),
+    sink: (String, u64),
+    /// The items it carries, in order (`filtered_items`)
+    items: Vec<String>,
+    /// Its hand by item (`hand_sizes`); the configured hand for any other
+    hands: Vec<f64>,
+    stack_size: f64,
+    swing_ticks: f64,
+    waits_for_full_hand: bool,
+    /// The arm's reach a tick in 1/256 tile, for a kind of the belt pickup calibration (legendary stack inserter)
+    arm_extension: Option<f64>,
+    belt_source: Option<BeltSource>,
+    /// The drop spot on a belt sink, if the config gives one
+    drop_spot: Option<DropSpot>,
+    control: Option<EnableControl>,
+}
+
+fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
+    let number = c.id.unwrap_or(index as u64 + 1);
+    let id = format!("inserter:{number}");
+    match c.filter_mode.as_deref() {
+        None | Some("whitelist") => {}
+        Some("blacklist") if c.filters.as_ref().is_none_or(Vec::is_empty) => {}
+        Some(mode) => return Err(format!("Inserter {number}: `filter_mode` \"{mode}\" is refused")),
+    }
+    if c.source.kind == "belt" && c.sink.kind == "belt" {
+        return Err(format!("{id}: Source and sink cannot both be a belt"));
+    }
+    let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some() || e.pickup_capture.is_some();
+    if c.source.kind != "belt" && belt_members(&c.source) || c.sink.kind != "belt" && (belt_members(&c.sink) || c.sink.drop.is_some()) {
+        return Err(format!("{id}: belt members on an end that is no belt"));
+    }
+    if c.source.drop.is_some() || belt_members(&c.sink) {
+        return Err(format!("{id}: a drop spot on its source or pickup members on its sink"));
+    }
+    // the schema has a drop's side-load mark on a belt sink only
+    if c.source.drop_capture.is_some() || c.sink.kind != "belt" && c.sink.drop_capture.is_some() {
+        return Err(format!("{id}: a drop_capture on its source or on a sink that is no belt"));
+    }
+    let overrides = c.overrides.as_ref();
+    if overrides.is_some_and(|o| o.animation.is_some()) {
+        return Err(format!("{id}: an animation override"));
+    }
+    let prototype = c.prototype.as_deref().unwrap_or("stack-inserter");
+    let quality = c.quality.as_deref().unwrap_or("legendary");
+    let proto = data.entry("inserter", prototype).ok_or(format!("{id}: inserter {prototype} not in the game data"))?;
+    if proto["energy_source"]["type"] == "burner" {
+        return Err(format!("{id}: the burner inserter is not supported"));
+    }
+    let level = data.entry("quality", quality).and_then(|q| q["level"].as_f64()).ok_or(format!("{id}: quality {quality}"))?;
+    // rotationTicks (inserter-spec.ts)
+    let speed = proto["rotation_speed"].as_f64().ok_or("no rotation speed")? * (1.0 + 0.3 * level);
+    let swing_ticks = (0.5 / speed - 1e-9).ceil() - 2.0;
+    // configuredHandSize, fullResearchHandSize
+    let stack_size = match c.stack_size {
+        Some(s) => s,
+        None => {
+            let research = &data["inserter_research"];
+            let bonus = if proto["bulk"] == true { &research["bulk_inserter_capacity_bonus"] } else { &research["inserter_stack_size_bonus"] };
+            1.0 + proto["stack_size_bonus"].as_f64().unwrap_or(0.0) + bonus.as_f64().ok_or("no research bonus")?
+        }
+    };
+    let machine = |n: u64| machines.iter().find(|(k, _)| *k == n).map(|(_, m)| m).ok_or(format!("{id}: no machine {n}"));
+    let chest = |n: u64| chests.iter().find(|(k, _)| *k == n).map(|(_, m)| m).ok_or(format!("{id}: no chest {n}"));
+    let belt = |n: u64| belts.iter().find(|(k, _)| *k == n).map(|(_, m)| m).ok_or(format!("{id}: no belt {n}"));
+    // inserterEndItems: Sets, first place kept
+    let mut source_items: Vec<String> = Vec::new();
+    let add = |list: &mut Vec<String>, item: &str| {
+        if !list.iter().any(|i| i == item) {
+            list.push(item.to_string());
+        }
+    };
+    match c.source.kind.as_str() {
+        "machine" => machine(c.source.id)?.recipe.outputs.iter().for_each(|o| add(&mut source_items, &o.name)),
+        "chest" => chest(c.source.id)?.gives().into_iter().for_each(|i| add(&mut source_items, i)),
+        "belt" => belt(c.source.id)?.lanes.iter().for_each(|l| add(&mut source_items, &l.item)),
+        other => return Err(format!("{id}: a source of type {other}")),
+    }
+    let mut sink_items: Vec<String> = Vec::new();
+    match c.sink.kind.as_str() {
+        // machineInputs: the ingredients, then the fuel a burner burns
+        "machine" => {
+            let m = machine(c.sink.id)?;
+            m.recipe.ingredients.iter().for_each(|(n, _)| add(&mut sink_items, n));
+            if let Some(b) = &m.burner {
+                add(&mut sink_items, &b.item);
+            }
+        }
+        "chest" => {
+            let ch = chest(c.sink.id)?;
+            if ch.buffer.is_none() && ch.slots.is_none() && ch.filters.is_empty() && !ch.remove_unfiltered {
+                return Err(format!("{id}: an empty infinity chest as an output without remove unfiltered items"));
+            }
+            source_items.iter().filter(|i| ch.accepts(i)).for_each(|i| add(&mut sink_items, i));
+        }
+        "belt" => source_items.iter().for_each(|i| add(&mut sink_items, i)),
+        other => return Err(format!("{id}: a sink of type {other}")),
+    }
+    let filters = c.filters.clone().unwrap_or_default();
+    for f in &filters {
+        let ok = match c.sink.kind.as_str() {
+            "machine" => sink_items.contains(f),
+            "chest" => data.entry("item", f).is_some() && chest(c.sink.id)?.accepts(f),
+            _ => data.entry("item", f).is_some(),
+        };
+        if !ok {
+            return Err(format!("{id}: filter {f} is not taken by its sink"));
+        }
+    }
+    // carriedItems: a Set, first place kept; the near lane's item first where the config names the near lane
+    let mut items: Vec<String> = Vec::new();
+    let chosen: Vec<String> = if filters.is_empty() { sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect() } else { filters };
+    chosen.iter().for_each(|i| add(&mut items, i));
+    let mut belt_source = None;
+    if c.source.kind == "belt" {
+        let b = belt(c.source.id)?;
+        if let Some(near) = c.source.near_lane {
+            if near != 1 && near != 2 {
+                return Err(format!("{id}: near lane {near}"));
+            }
+            // nearestLaneFirst
+            if let Some(near_item) = b.lanes.get(near as usize - 1).map(|l| &l.item) {
+                if items.contains(near_item) {
+                    let rest: Vec<String> = items.iter().filter(|i| *i != near_item).cloned().collect();
+                    items = std::iter::once(near_item.clone()).chain(rest).collect();
+                }
+            }
+        }
+        // pickupLayoutProblem
+        let layout = c.source.pickup_layout.clone();
+        if let Some(l) = &layout {
+            if !LAYOUTS.contains(&l.as_str()) {
+                return Err(format!("{id}: Unknown pickup layout."));
+            }
+        }
+        if layout.as_deref() == Some("bend-right-upstream") && c.source.near_lane != Some(1) {
+            return Err(format!("{id}: Right-bend upstream pickups use lane 1 first."));
+        }
+        let layout = layout.unwrap_or_else(|| "side-straight".into());
+        let length = c.source.pickup_length.unwrap_or(length_for_layout(&layout));
+        if length != length_for_layout(&layout) {
+            return Err(format!("{id}: pickup layout and exposed length disagree (or an underground pickup without its layout)"));
+        }
+        if layout == "bend-right-upstream" && b.speed != 60.0 {
+            return Err(format!("{id}: Right-bend upstream pickup timing is calibrated for turbo belts only."));
+        }
+        belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length });
+    }
+    // inserterHands, effectiveHandSize: onto a belt, a hand of at least a lane stack is floored to whole lane stacks
+    let sink_lanes: Option<&[BeltLaneOf]> = if c.sink.kind == "belt" { Some(&belt(c.sink.id)?.lanes) } else { None };
+    if let (Some(lanes), Some(spot)) = (sink_lanes, c.sink.drop) {
+        if spot.lane as usize > lanes.len() || spot.lane == 0 {
+            return Err(format!("{id}: drops on lane {} of belt {}, which has {}", spot.lane, c.sink.id, lanes.len()));
+        }
+    }
+    let mut hands = Vec::new();
+    for item in &items {
+        let capacity = js_min(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY));
+        let hand = match sink_lanes {
+            None => capacity,
+            Some(lanes) => {
+                // the lane that carries the item, else selectLaneForDrop: the first lane of a carried item, else the
+                // first of the largest stack
+                let lane = lanes.iter().find(|l| l.item == *item).or_else(|| lanes.iter().find(|l| items.contains(&l.item))).unwrap_or_else(|| {
+                    let mut max = &lanes[0];
+                    for l in &lanes[1..] {
+                        if l.stack > max.stack {
+                            max = l;
+                        }
+                    }
+                    max
+                });
+                if capacity < lane.stack {
+                    capacity
+                } else {
+                    (capacity / lane.stack).floor() * lane.stack
+                }
+            }
+        };
+        hands.push(hand);
+    }
+    // beltPickupCalibrated: the arm model only for the legendary stack inserter; BeltHandPickup's extension
+    let arm_extension = if c.source.kind == "belt" && prototype == "stack-inserter" && quality == "legendary" {
+        Some(proto["extension_speed"].as_f64().ok_or("no extension speed")? * (1.0 + 0.3 * level) * 256.0)
+    } else {
+        None
+    };
+    Ok(Inserter {
+        id,
+        number,
+        listed: index,
+        source: (c.source.kind.clone(), c.source.id),
+        sink: (c.sink.kind.clone(), c.sink.id),
+        items,
+        hands,
+        stack_size,
+        swing_ticks,
+        waits_for_full_hand: proto["wait_for_full_hand"] == true,
+        arm_extension,
+        belt_source,
+        drop_spot: c.sink.drop,
+        control: overrides.and_then(|o| o.enable_control.clone()),
+    })
+}
+
+/// A mining drill (MiningDrill.fromConfig, components/mining.ts): what its bars move a tick, in the TypeScript's doubles
+struct Drill {
+    id: String,
+    /// The item it mines (the resource's `minable.result`)
+    item: String,
+    mining_time: f64,
+    step: f64,
+    bonus_step: f64,
+    /// ("machine" or "chest", the config's number)
+    target: (String, u64),
+    control: Option<EnableControl>,
+    /// `production_rate.amount_per_tick.toDecimal()` (`ProductionRate.fromCraftingRate`)
+    out_per_tick: f64,
+    /// A burner drill's energy a tick of work, in MJ (`burnerEnergyPerTick(drillEnergy(spec))`); none for an electric drill
+    burner_per_tick: Option<f64>,
+}
+
+/// `burnerEnergyPerTick(drillEnergy(spec))` (entities/traits/energy.ts 161-176) of a burner drill: the usage with no
+/// energy consumption bonus (0, clamped at -80%) over the effectivity, a tick's share, in the TypeScript's order
+fn drill_burner_per_tick(id: &str, spec: &Value) -> Res<f64> {
+    let usage_kw = energy_value(spec["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')? / 1000.0;
+    let effectivity = spec["energy_source"].get("effectivity").and_then(Value::as_f64).unwrap_or(1.0);
+    let bonus = crate::numbers::js_max(0.0, -80.0);
+    Ok(usage_kw * (100.0 + bonus) / 100.0 / effectivity / 1000.0 / 60.0)
+}
+
+/// MiningDrill.fromConfig and Mining's steps; an electric drill, or a burner drill whose fuel is supplied
+/// (`Energy.ofDrill`: SuppliedBurnerEnergy)
+fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
+    let id = format!("drill:{}", d.id);
+    let resource = data.entry("resource", &d.mined_item_name).ok_or(format!("Resource {} was not found", d.mined_item_name))?;
+    let minable = &resource["minable"];
+    let mining_time = minable["mining_time"].as_f64().ok_or(format!("{id}: a resource without a mining time"))?;
+    let item = minable["result"].as_str().ok_or(format!("{id}: a resource without one result (minable.results)"))?.to_string();
+    data.stack_size(&item)?;
+    let spec = data.entry("mining-drill", &d.kind).ok_or(format!("Mining drill spec for type {} was not found", d.kind))?;
+    let burner_per_tick = match spec["energy_source"]["type"].as_str() {
+        Some("electric") => None,
+        Some("burner") => Some(drill_burner_per_tick(&id, spec)?),
+        _ => return Err(format!("{id}: a {} drill of an energy source that is neither electric nor burner (not ported)", d.kind)),
+    };
+    let mining_speed = spec["mining_speed"].as_f64().ok_or(format!("{id}: a drill without a mining speed"))?;
+    // drillCraftingRate: CraftingRate.fromCraftingSpeed(fraction(1), speed + speed x bonus, mining time)
+    let speed = mining_speed + mining_speed * d.speed_bonus;
+    let p = Fraction::parse;
+    let ticks_per_craft = p(mining_time)?.div(&p(speed)?)?.mul(&p(60.0)?)?;
+    let amount_per_tick_exact = p(1.0)?.mul(&p(1.0)?.div(&ticks_per_craft)?)?;
+    let amount_per_tick = amount_per_tick_exact.to_decimal();
+    // ProductionRate.fromCraftingRate: fraction(the crafting rate's amount a second, a double) x (1 + productivity / 100),
+    // a second to a tick (what the planner's `forDrill` reads)
+    let amount_per_second = amount_per_tick_exact.mul(&p(60.0)?)?.to_decimal();
+    let bonus = p(1.0)?.add(&p(d.productivity)?.div(&p(100.0)?)?)?;
+    let out_per_tick = p(amount_per_second)?.mul(&bonus)?.div(&p(60.0)?)?.to_decimal();
+    // Mining: the bars move by the mining speed a tick; the bonus bar by that times the productivity (normalized)
+    let step = amount_per_tick * mining_time;
+    let bonus_step = step * (d.productivity / 100.0);
+    if !["machine", "chest"].contains(&d.target.kind.as_str()) {
+        return Err(format!("{id}: a target of type {}", d.target.kind));
+    }
+    Ok(Drill {
+        id,
+        item,
+        mining_time,
+        step,
+        bonus_step,
+        target: (d.target.kind.clone(), d.target.id),
+        control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
+        out_per_tick,
+        burner_per_tick,
+    })
+}
+
+/// itemsPutInto a slot chest (items-put-into.ts 16-49), each item once in this order: per inserter whose sink it is, its
+/// filters, else what its source gives (a machine's outputs, `outputs_of`, a belt's lanes' items, a buffer chest's item,
+/// an infinity chest's filter items, a slot chest's contents' items); then each machine whose result
+/// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
+fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<String>, mined_of: &dyn Fn(&DrillConfig) -> Option<String>) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    let mut add = |item: &str| {
+        if !items.iter().any(|i| i == item) {
+            items.push(item.to_string());
+        }
+    };
+    for a in config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest) {
+        if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
+            filters.iter().for_each(|i| add(i));
+            continue;
+        }
+        match a.source.kind.as_str() {
+            "machine" => outputs_of(a.source.id).iter().for_each(|i| add(i)),
+            "belt" => config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).for_each(|l| add(&l.ingredient)),
+            "chest" => {
+                let Some(source) = config.chests.iter().flatten().find(|s| s.id == a.source.id) else { continue };
+                match source.kind.as_str() {
+                    "buffer-chest" => {
+                        if let Some(item) = source.item_filter.as_ref().and_then(|v| v.scalar().as_str()) {
+                            add(item);
+                        }
+                    }
+                    "infinity-chest" => {
+                        for f in source.item_filter.as_ref().and_then(OrderedJsonValue::array).into_iter().flatten() {
+                            if let Some(item) = f.member("item_name").as_str() {
+                                add(item);
+                            }
+                        }
+                    }
+                    // a slot chest's contents (a rocket silo's are refused by name: `silo_chest_of`)
+                    _ => {
+                        for content in source.contents.as_ref().and_then(OrderedJsonValue::array).into_iter().flatten() {
+                            if let Some(item) = content.member("item").as_str() {
+                                add(item);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let target = |m: &&MachineConfig| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(chest));
+    for m in config.machines.iter().filter(target) {
+        outputs_of(m.id).iter().for_each(|i| add(i));
+    }
+    // a drill that drops into the chest puts in what it mines
+    for d in config.drills.iter().flat_map(|d| &d.configs).filter(|d| d.target.kind == "chest" && d.target.id == chest) {
+        if let Some(item) = mined_of(d) {
+            add(&item);
+        }
+    }
+    items
+}
+
+/// Trace one fuel back from the machine's input hands. Finite chests need stock or an
+/// incoming transfer; the items a slot or hand allows only constrain that transfer.
+fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, item: &str) -> bool {
+    fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &str, visited: &mut BTreeSet<u64>) -> bool {
+        let filters = arm.filters.as_deref().unwrap_or_default();
+        if !filters.is_empty() && !filters.iter().any(|f| f == item) {
+            return false;
+        }
+        let source = arm.source.id;
+        let outputs = |id| config.machines.iter().find(|m| m.id == id).map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
+        let mined = |d: &DrillConfig| mined_item(data, &d.mined_item_name);
+        match arm.source.kind.as_str() {
+            "belt" => return config.belts.iter().any(|b| b.id == source && b.lanes.iter().any(|lane| lane.ingredient == item)),
+            "machine" => return outputs(source).iter().any(|result| result == item),
+            "chest" => {}
+            _ => return false,
+        }
+        let Some(c) = config.chests.iter().flatten().find(|c| c.id == source) else { return false };
+        if visited.contains(&source) {
+            return false;
+        }
+        if c.kind == "infinity-chest" {
+            return c.item_filter.as_ref().and_then(OrderedJsonValue::array).into_iter().flatten()
+                .any(|f| f.member("item_name") == item && f.member("request_count").as_f64().is_some_and(|n| n > 0.0));
+        }
+        // Invalid or unsupported chest configurations are refused by the build's chest reader.
+        let Ok(mut chest) = chest_of(data, c) else { return false };
+        if !chest.accepts(item) {
+            return false;
+        }
+        if let Some(slots) = &mut chest.slots {
+            if slots.silo.as_ref().is_some_and(|s| s.input_items.iter().any(|input| input == item)) {
+                return false;
+            }
+            if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0) {
+                return true;
+            }
+            if filters.is_empty() {
+                slots.put_in = items_put_into(config, source, &outputs, &mined);
+                if !slots.item_filters().contains(&item) {
+                    return false;
+                }
+            }
+        }
+        visited.insert(source);
+        config.drills.iter().flat_map(|d| &d.configs).any(|d| d.target.kind == "chest" && d.target.id == source && mined(d).as_deref() == Some(item))
+            || config.machines.iter().any(|m| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(source))
+                && outputs(m.id).iter().any(|result| result == item))
+            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, visited))
+    }
+    let mut visited = BTreeSet::new();
+    config.inserters.iter().any(|a| a.sink.kind == "machine" && a.sink.id == machine && carries(config, data, a, item, &mut visited))
+}
+
+/// The entities of a config and the game data, built as fromConfig builds them
+pub struct Build {
+    belts: Vec<(u64, Belt)>,
+    machines: Vec<(u64, Machine)>,
+    chests: Vec<(u64, Chest)>,
+    /// In the context's order: downstream first (orderByMachineDependencies), stable
+    inserters: Vec<Inserter>,
+    /// In the config's order (the registry's, the World's)
+    drills: Vec<Drill>,
+}
+
+pub fn build_of(config: &Config, data: &FactorioGameData) -> Res<Build> {
+    build_with_lane_ends(config, data, false, None)
+}
+
+/// A generator run requires a fuel route. A component replay can supply its own stock.
+pub fn build_for_run(config: &Config, data: &FactorioGameData) -> Res<Build> {
+    let build = build_of(config, data)?;
+    for (id, machine) in &build.machines {
+        if let Some(burner) = machine.burner.as_ref().filter(|b| !b.supplied) {
+            return Err(format!("Machine {id} ({}): missing input inserter for '{}'", machine.recipe_name, burner.item));
+        }
+    }
+    Ok(build)
+}
+
+/// Fuel belongs to the original machine even when a partial copy omits its fuel inserter.
+pub fn build_of_copies(expanded: &Config, original: &Config, data: &FactorioGameData) -> Res<Build> {
+    build_with_lane_ends(expanded, data, false, Some(original))
+}
+
+/// The build of the config with every lane's end a dead end (`withEveryLaneEnd(config, "dead_end")`; a lane with a
+/// consumption it leaves as it is)
+pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameData) -> Res<Build> {
+    build_with_lane_ends(config, data, true, None)
+}
+
+fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>) -> Res<Build> {
+    let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
+    let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
+    let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;
+    if every_dead_end {
+        belts.iter_mut().flat_map(|(_, b)| b.lanes.iter_mut()).filter(|l| l.consumption.is_none()).for_each(|l| l.dead_end = Some(true));
+    }
+    let machines = config.machines.iter().map(|m| {
+        let (supply, id) = match original {
+            Some(source) => (source, m.id % crate::copies::COPY_NUMBER_STRIDE),
+            None => (config, m.id),
+        };
+        Ok((m.id, machine_of(&data, m, |item| fuel_reaches_machine(supply, &data, id, item))?))
+    }).collect::<Res<Vec<_>>>()?;
+    let mut chests = config.chests.iter().flatten().map(|c| Ok((c.id, chest_of(&data, c)?))).collect::<Res<Vec<_>>>()?;
+    let outputs_of = |id: u64| -> Vec<String> {
+        machines.iter().find(|(k, _)| *k == id).map(|(_, m)| m.recipe.outputs.iter().map(|o| o.name.clone()).collect()).unwrap_or_default()
+    };
+    // a drill of the build mines its resource's `minable.result` (`drill_of`)
+    let mined_of = |d: &DrillConfig| mined_item(&data, &d.mined_item_name);
+    let mut put_into: Vec<(u64, Vec<String>)> = Vec::new();
+    for (n, c) in &chests {
+        if c.slots.is_none() {
+            continue;
+        }
+        put_into.push((*n, items_put_into(config, *n, &outputs_of, &mined_of)));
+    }
+    for (n, items) in put_into {
+        let slots = chests.iter_mut().find(|(k, _)| *k == n).and_then(|(_, c)| c.slots.as_mut()).expect("a slot chest");
+        slots.put_in = items;
+    }
+    // placeDrillInto: a chest by its own rules (a buffer chest of its item), a machine through its placement port
+    for d in &drills {
+        let (kind, n) = (&d.target.0, d.target.1);
+        if kind == "chest" {
+            let c = &chests.iter().find(|(k, _)| *k == n).ok_or(format!("{}: a target chest:{n} not in the build", d.id))?.1;
+            if let Some((item, _)) = c.buffer.as_ref().filter(|(item, _)| *item != d.item) {
+                return Err(format!("Drill {} mines {} into buffer chest {}, which holds {item}", d.id, d.item, c.id));
+            }
+        } else {
+            let m = &machines.iter().find(|(k, _)| *k == n).ok_or(format!("{}: a target machine:{n} not in the build", d.id))?.1;
+            if !m.self_ingredients.is_empty() || m.burner.is_some() {
+                return Err(format!("{}: a drill into a machine with a self ingredient or a fuel slot (its placement port is not ported for them)", d.id));
+            }
+        }
+    }
+    for (_, m) in &machines {
+        if let Some(t) = m.chest_target {
+            let accepts_results = chests.iter().any(|(n, chest)| {
+                *n == t && (chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
+                    matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item))))
+            });
+            if !accepts_results {
+                return Err(format!("{}: a result target chest:{t} that is no slot chest of the build", m.id));
+            }
+        }
+    }
+    // a rocket silo: what is not ported is refused by name before the run (silo.rs)
+    for (n, c) in &chests {
+        let Some(silo) = c.slots.as_ref().and_then(|s| s.silo.as_ref()) else { continue };
+        let put_in = &c.slots.as_ref().expect("a slot chest").put_in;
+        if machines.iter().any(|(_, m)| m.chest_target == Some(*n)) || drills.iter().any(|d| d.target.0 == "chest" && d.target.1 == *n) {
+            return Err(format!("{}: a machine or a drill placing into a rocket silo (not ported)", c.id));
+        }
+        if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)) {
+            return Err(format!("{}: {item} into a rocket silo's input slots (not ported)", c.id));
+        }
+        if let Some(item) = put_in.iter().find(|i| !data["item_weight"][i.as_str()].is_number()) {
+            return Err(format!("{}: {item} into a rocket silo, an item without a weight in the game data", c.id));
+        }
+    }
+    let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
+    // orderByMachineDependencies: depth = 0 without takers of its sink machine, else 1 + the deepest of them
+    let takers_of = |sink: &(String, u64)| -> Vec<usize> {
+        (0..listed.len()).filter(|&k| sink.0 == "machine" && listed[k].source == *sink).collect()
+    };
+    // in a loop of machines an inserter met again while its depth is worked out counts 0, and the depths kept follow
+    // the order the sort asks them in: V8's TimSort on fewer than 64 elements is one run (CountAndMakeRun, then binary
+    // insertion), whose first comparison is compare(a[1], a[0]) and which then takes each element in turn
+    fn depth(k: usize, takers: &dyn Fn(usize) -> Vec<usize>, memo: &mut Vec<Option<usize>>, visiting: &mut BTreeSet<usize>) -> usize {
+        if let Some(d) = memo[k] {
+            return d;
+        }
+        if !visiting.insert(k) {
+            return 0;
+        }
+        let mut d = 0;
+        for t in takers(k) {
+            d = d.max(1 + depth(t, takers, memo, visiting));
+        }
+        visiting.remove(&k);
+        memo[k] = Some(d);
+        d
+    }
+    let takers = |k: usize| takers_of(&listed[k].sink);
+    let mut memo = vec![None; listed.len()];
+    let asked: Vec<usize> = if listed.len() < 2 { (0..listed.len()).collect() } else { [1, 0].into_iter().chain(2..listed.len()).collect() };
+    let mut visiting = BTreeSet::new();
+    for &k in &asked {
+        depth(k, &takers, &mut memo, &mut visiting);
+    }
+    let looped = (0..listed.len()).any(|k| takers(k).iter().any(|&t| reaches(t, k, &takers, &mut BTreeSet::new())));
+    if looped && listed.len() >= 64 {
+        return Err("a loop of machines among 64 inserters or more (V8's sort merges runs there)".into());
+    }
+    fn reaches(from: usize, to: usize, takers: &dyn Fn(usize) -> Vec<usize>, seen: &mut BTreeSet<usize>) -> bool {
+        from == to || (seen.insert(from) && takers(from).into_iter().any(|t| reaches(t, to, takers, seen)))
+    }
+    let depths: Vec<usize> = memo.iter().map(|d| d.expect("every depth asked")).collect();
+    let mut order: Vec<usize> = (0..listed.len()).collect();
+    order.sort_by_key(|&k| depths[k]);
+    let mut slots: Vec<Option<Inserter>> = listed.into_iter().map(Some).collect();
+    let inserters = order.iter().map(|&k| slots[k].take().expect("each inserter once")).collect();
+    Ok(Build { belts, machines, chests, inserters, drills })
+}
+
+impl Build {
+    /// The World's inserters (this build's order) in the config's order, the entity registry's
+    pub fn inserters_listed(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.inserters.len()).collect();
+        order.sort_by_key(|&k| self.inserters[k].listed);
+        order
+    }
+
+    /// The drop of an inserter's animation: 1 tick into a machine or a chest; onto a belt `Belt.dropDuration` of the lane
+    /// `selectLaneForDrop` picks (the first lane of an item it carries, else the first of the largest stack) and the hand
+    /// of that lane's item, or the smallest hand (inserterHands' belt_drop)
+    fn drop_ticks_of(&self, a: &Inserter) -> Res<f64> {
+        if a.sink.0 != "belt" {
+            return Ok(1.0);
+        }
+        let belt = &self.belts.iter().find(|(k, _)| *k == a.sink.1).ok_or("the sink belt")?.1;
+        let lane = belt.lanes.iter().find(|l| a.items.contains(&l.item)).unwrap_or_else(|| {
+            let mut max = &belt.lanes[0];
+            for l in &belt.lanes[1..] {
+                if l.stack > max.stack {
+                    max = l;
+                }
+            }
+            max
+        });
+        let hand = match a.items.iter().position(|i| *i == lane.item) {
+            Some(k) => a.hands[k],
+            None => a.hands.iter().fold(a.stack_size, |m, &h| js_min(m, h)),
+        };
+        crate::plan::belt_drop_ticks(belt.speed, lane.stack, hand)
+    }
+
+    /// The facts the plan reads (planning/plan.rs), in the config's orders: the entity registry's and the planner graph's
+    pub fn plan_build(&self) -> crate::plan::PlanBuild {
+        use crate::plan::{PlanBuild, PlanInserter, PlanMachine, PlanOutput};
+        let key = |end: &(String, u64)| format!("{}:{}", end.0, end.1);
+        let mut inserters: Vec<&Inserter> = self.inserters.iter().collect();
+        inserters.sort_by_key(|a| a.listed);
+        PlanBuild {
+            machines: self
+                .machines
+                .iter()
+                .map(|(_, m)| PlanMachine {
+                    key: m.id.clone(),
+                    productivity: m.productivity,
+                    crafting_speed: m.crafting_speed,
+                    energy_required: m.recipe.energy_required,
+                    ingredients: m.recipe.ingredients.clone(),
+                    limits: m.limits.clone(),
+                    outputs: m
+                        .recipe
+                        .outputs
+                        .iter()
+                        .map(|o| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack })
+                        .collect(),
+                    places_results: m.places_results,
+                    target: m.target.map(|t| format!("machine:{t}")).or(m.chest_target.map(|t| format!("chest:{t}"))),
+                    fuel: m.burner.as_ref().map(|b| crate::plan::PlanFuel { item: b.item.clone(), per_craft: b.per_craft, per_tick: b.per_tick, slot_limit: b.slot_limit }),
+                })
+                .collect(),
+            inserters: inserters
+                .iter()
+                .map(|a| PlanInserter {
+                    key: a.id.clone(),
+                    source: key(&a.source),
+                    sink: key(&a.sink),
+                    items: a.items.clone(),
+                    hands: a.hands.clone(),
+                    stack_size: a.stack_size,
+                    swing_ticks: a.swing_ticks,
+                    // InserterSpec: 4 ticks at a belt, 1 at a machine or a chest; onto a belt Belt.dropDuration
+                    pickup_ticks: if a.source.0 == "belt" { 4.0 } else { 1.0 },
+                    drop_ticks: self.drop_ticks_of(a),
+                    always_by_config: a.control.as_ref().is_some_and(|c| c.mode == "ALWAYS"),
+                })
+                .collect(),
+            // Chest.isFinite: every chest but the infinity chest
+            finite_chests: self.chests.iter().filter(|(_, c)| c.buffer.is_some() || c.slots.is_some()).map(|(_, c)| c.id.clone()).collect(),
+            // containerMeasureOf: the free slots (filter null; a blocked slot is neither free nor an item's own) and each
+            // filtered item's own slots
+            slot_chests: self
+                .chests
+                .iter()
+                .filter_map(|(_, c)| {
+                    c.slots.as_ref().map(|s| {
+                        let free = s.filters.iter().filter(|f| **f == NamedFilter::Free).count() as f64;
+                        let mut own: Vec<(String, f64)> = Vec::new();
+                        for f in &s.filters {
+                            if let NamedFilter::Only(item) = f {
+                                match own.iter_mut().find(|(i, _)| i == item) {
+                                    Some(entry) => entry.1 += 1.0,
+                                    None => own.push((item.clone(), 1.0)),
+                                }
+                            }
+                        }
+                        crate::plan::SlotMeasure { key: c.id.clone(), free, own }
+                    })
+                })
+                .collect(),
+            belt_lanes: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.dead_end)).collect())).collect(),
+            belt_lane_stacks: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.stack)).collect())).collect(),
+            belt_lane_exports: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.consumption)).collect())).collect(),
+            drills: self
+                .drills
+                .iter()
+                .map(|d| crate::plan::PlanDrill { key: d.id.clone(), item: d.item.clone(), target: key(&d.target), out_per_tick: d.out_per_tick })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use super::*;
+    use crate::config::{config_of_input, config_of_value, RadiusTable};
+    use crate::world::World;
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
+    const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
+    const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
+
+    /// A stone furnace making iron plates from an infinity chest of `stock`, through an inserter of `filters`, its plates
+    /// taken to a second infinity chest; `fuel` the machine's fuel member
+    fn furnace_config(fuel: Option<&str>, stock: &[&str], filters: Option<&[&str]>) -> Config {
+        let mut machine = json!({ "id": 1, "recipe": "iron-plate", "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" });
+        if let Some(fuel) = fuel {
+            machine["fuel"] = json!(fuel);
+        }
+        let mut feed = json!({ "id": 1, "source": { "type": "chest", "id": 1 }, "sink": { "type": "machine", "id": 1 }, "prototype": "fast-inserter" });
+        if let Some(filters) = filters {
+            feed["filters"] = json!(filters);
+        }
+        let item_filter: Vec<Value> = stock.iter().map(|item| json!({ "item_name": item, "request_count": 50 })).collect();
+        config_of_value(json!({
+            "setpoint": { "item": "iron-plate", "items_per_second": 0.1, "copies": 1 },
+            "machines": [machine],
+            "belts": [],
+            "chests": [
+                { "type": "infinity-chest", "id": 1, "item_filter": item_filter },
+                { "type": "infinity-chest", "id": 2, "item_filter": [], "remove_unfiltered_items": true },
+            ],
+            "inserters": [feed, { "id": 2, "source": { "type": "machine", "id": 1 }, "sink": { "type": "chest", "id": 2 }, "prototype": "fast-inserter" }],
+        }))
+        .expect("the config")
+    }
+
+    /// Build the original isolated machine as a seeded component, using its real recipe and game data.
+    fn machine_for_acceptance(recipe: &str, fields: Value) -> World {
+        let mut machine = fields;
+        machine["id"] = json!(1);
+        machine["recipe"] = json!(recipe);
+        let config = config_of_value(json!({
+            "setpoint": { "item": recipe, "items_per_second": 1, "copies": 1 },
+            "machines": [machine], "inserters": [], "belts": []
+        })).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let build = build_of(&config, &data).unwrap();
+        world_of(&build, &data, &radius, false).unwrap().0
+    }
+
+    #[test]
+    fn a_full_stack_of_plastic_still_allows_the_coal_hand_at_69_but_blocks_at_73() {
+        let mut world = machine_for_acceptance("plastic-bar", json!({"crafting_speed": 61.5, "productivity": 300}));
+        let machine = &mut world.machines[0];
+        assert_eq!(world.items[machine.output_item], "plastic-bar");
+        assert_eq!((machine.output_stack_size, machine.ingredients_blocked_at), (100.0, 146.0));
+        let coal = world.items.iter().position(|item| item == "coal").unwrap();
+        let slot = machine.slot_of(coal);
+        machine.inventory.set(machine.output_item, 100.0);
+        machine.inventory.set(coal, 69.0);
+        assert!(!machine.output_blocked());
+        assert!(!machine.blocked_at(slot));
+        assert!(!machine.takes_nothing());
+        machine.inventory.set(coal, 73.0);
+        assert!(machine.blocked_at(slot));
+        assert!(machine.takes_nothing());
+    }
+
+    #[test]
+    fn fourteen_eggs_stop_a_nutrient_hand_unless_the_fuel_slot_has_room() {
+        let mut world = machine_for_acceptance("pentapod-egg", json!({
+            "prototype": "biochamber", "crafting_speed": 64.5, "productivity": 150, "energy_consumption_bonus": 1020
+        }));
+        let machine = &mut world.machines[0];
+        let burner = machine.burner.as_ref().unwrap();
+        let (nutrients, limit) = (burner.fuel_item, burner.fuel_limit);
+        assert_eq!(world.items[nutrients], "nutrients");
+        assert_eq!(machine.ingredients_blocked_at, 14.0);
+        let slot = machine.slot_of(nutrients);
+        machine.fuel_inventory.set(nutrients, limit);
+        machine.inventory.set(machine.output_item, 13.0);
+        assert!(!machine.blocked_at(slot));
+        machine.inventory.set(machine.output_item, 14.0);
+        assert!(machine.blocked_at(slot));
+        machine.fuel_inventory.set(nutrients, limit - 1.0);
+        assert!(!machine.blocked_at(slot));
+    }
+
+    /// The stock and counters before a real recorder samples a tick. Electric science uses the same
+    /// electromagnetic-330 entities as the generator's independent timeline test.
+    #[test]
+    fn electromagnetic_timeline_preserves_partial_hands_payouts_and_clip_boundaries() {
+        use crate::timeline::{Options, Timeline};
+        let sample_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json");
+        let mut sample: Value = serde_json::from_str(&std::fs::read_to_string(sample_path).unwrap()).unwrap();
+        sample.as_object_mut().unwrap().remove("format");
+        let config = config_of_value(sample).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let (mut world, labels) = world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap();
+        let arm = labels.inserters.iter().position(|(_, n)| *n == 1).unwrap();
+        let pack = world.items.iter().position(|i| i == "electromagnetic-science-pack").unwrap();
+        let accumulator = world.items.iter().position(|i| i == "accumulator").unwrap();
+        let options = Options { window_cycle_ticks: 20.0, ..Default::default() };
+        world.inserters[arm].items_picked_up = 200.0;
+        world.inserters[arm].items_dropped = 190.0;
+        world.inserters[arm].held = Some((pack, 10.0));
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([]));
+        let row = value["entities"].as_array().unwrap().iter().find(|e| e[0] == "inserter:1").unwrap();
+        let hand = row[1].as_array().unwrap().iter().find(|s| s[0] == "hand").unwrap();
+        assert_eq!(hand, &json!(["hand", [0.0], [10.0]]));
+        world.inserters[arm].items_dropped += 3.0;
+        world.inserters[arm].held = Some((pack, 7.0));
+        timeline.record(&world);
+        world.inserters[arm].items_dropped += 7.0;
+        world.inserters[arm].held = None;
+        timeline.record(&world);
+        world.inserters[arm].items_picked_up += 4.0;
+        world.inserters[arm].held = Some((accumulator, 4.0));
+        timeline.record(&world);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([
+            ["inserter:1", "drop", 1.0, 3.0, "electromagnetic-science-pack"],
+            ["inserter:1", "drop", 2.0, 7.0, "electromagnetic-science-pack"],
+            ["inserter:1", "pickup", 3.0, 4.0, "accumulator"]
+        ]));
+        assert_eq!(value["end_tick"], 3.0);
+        assert_eq!(value["ticks_before_recording"], 100.0);
+        assert_eq!(value["truncated"], false);
+
+        world.machines[0].craft_count = 10;
+        world.machines[0].products_finished = 12;
+        world.machines[0].total_crafted = 300.0;
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        world.machines[0].crafts_started += 1;
+        world.machines[0].craft_count += 1;
+        world.machines[0].products_finished += 3;
+        world.machines[0].total_crafted += 9.0;
+        timeline.record(&world);
+        assert_eq!(timeline.value(&world, 20.0, 0.0)["events"], json!([
+            ["machine:1", "craft-start", 1.0, 1.0, null],
+            ["machine:1", "craft-complete", 1.0, 1.0, null],
+            ["machine:1", "productivity-payout", 1.0, 2.0, null],
+            ["machine:1", "produce", 1.0, 9.0, "electromagnetic-science-pack"]
+        ]));
+        // Timeline only borrows the world immutably, including when the tick or point cap cuts a sample.
+        for (ticks, points, expected) in [(Some(2.0), None, 2.0), (None, Some(1.0), 0.0)] {
+            let mut bounded = Timeline::of(&world, &labels, &[arm], &Options { max_ticks: ticks, max_points: points, ..options.clone() });
+            for _ in 0..5 {
+                bounded.record(&world);
+            }
+            let value = bounded.value(&world, 20.0, 0.0);
+            assert_eq!(value["end_tick"], expected);
+            assert_eq!(value["truncated"], true);
+        }
+    }
+
+    #[test]
+    fn fuel_recorder_counts_partial_fuel_empty_ticks_and_extrema_in_a_long_sample() {
+        use crate::fuel::FuelLevels;
+        let electric = machine_for_acceptance("iron-gear-wheel", json!({"crafting_speed": 1, "productivity": 0}));
+        assert!(FuelLevels::of(&electric).series(&["machine:2".into()]).is_empty());
+        let mut world = machine_for_acceptance("nutrients-from-yumako-mash", json!({"crafting_speed": 2, "productivity": 0, "prototype": "biochamber"}));
+        let nutrients = world.machines[0].burner.as_ref().unwrap().fuel_item;
+        assert_eq!(world.items[nutrients], "nutrients");
+        let ids = ["machine:1".to_owned()];
+        let put = |world: &mut World, items, energy| {
+            world.machines[0].fuel_inventory.set(nutrients, items);
+            world.machines[0].burner.as_mut().unwrap().energy_remaining_mj = energy;
+        };
+        put(&mut world, 2.0, 0.5);
+        assert_eq!(FuelLevels::of(&world).series(&ids)[0].start_level, 2.25);
+        put(&mut world, 1.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for (items, mj) in [(0.0, 1.5), (0.0, 1.0), (0.0, 0.5), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (3.0, 1.5)] {
+            put(&mut world, items, mj);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!(levels.ticks_per_sample, 1.0);
+        assert_eq!(levels.min, [0.75, 0.5, 0.25, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(levels.max, [1.0, 0.75, 0.5, 0.25, 0.0, 0.0, 3.75]);
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (3.0, Some(3.0)));
+        assert_eq!((levels.inserted, levels.burned, levels.min_level, levels.max_level), (4.0, 1.25, 0.0, 3.75));
+        put(&mut world, 20.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for tick in 0..1000 {
+            put(&mut world, if tick == 500 { 0.0 } else { 20.0 }, 0.0);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!((levels.ticks_per_sample, levels.min.len()), (3.0, 334));
+        assert_eq!((levels.min[166], levels.max[166]), (0.0, 20.0));
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (1.0, Some(500.0)));
+    }
+
+    fn game_data() -> FactorioGameData {
+        serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
+    }
+
+    /// The world of the furnace build: the fuel its furnace burns, or the refusal
+    fn furnace_fuel(fuel: Option<&str>, stock: &[&str], filters: Option<&[&str]>) -> Res<String> {
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).expect("the radius table"))?;
+        let build = build_of(&furnace_config(fuel, stock, filters), &data)?;
+        let burned = build.machines[0].1.burner.as_ref().expect("a burner").item.clone();
+        world_of(&build, &data, &radius, false)?;
+        Ok(burned)
+    }
+
+    /// A furnace that names no fuel burns the first of its burner's fuels, in the game data's order (wood, coal, ...,
+    /// carbon, ...), that the build supplies to it: the coal of its ore chest. With no fuel supplied it takes the first of
+    /// all, wood, which no inserter brings: TypeScript's run throws its coverage error for it and the core refuses the
+    /// build with that issue's line
+    #[test]
+    fn a_burner_that_names_no_fuel_burns_the_first_fuel_the_build_supplies() {
+        let fuel = |stock: &[&str]| furnace_fuel(None, stock, None);
+        assert_eq!(fuel(&["iron-ore", "coal"]), Ok("coal".to_string()));
+        assert_eq!(fuel(&["iron-ore"]), Err(REFUSED.to_string()));
+        // two supplied fuels: the data's order, not the chest's (coal listed first) and not the alphabet (carbon first)
+        assert_eq!(fuel(&["iron-ore", "coal", "wood"]), Ok("wood".to_string()));
+        assert_eq!(fuel(&["iron-ore", "carbon", "coal"]), Ok("coal".to_string()));
+        // the inserter's filters: what they leave out is not supplied
+        assert_eq!(furnace_fuel(None, &["iron-ore", "wood", "coal"], Some(&["iron-ore", "coal"])), Ok("coal".to_string()));
+    }
+
+    #[test]
+    fn a_direct_coal_drop_does_not_compete_with_inserted_solid_fuel() {
+        let mut config = furnace_config(None, &["iron-ore", "solid-fuel"], None);
+        config.drills = Some(serde_json::from_value(json!({"configs": [{
+            "id": 1, "type": "electric-mining-drill", "mined_item_name": "coal", "speed_bonus": 0, "productivity": 0, "target": {"type": "machine", "id": 1}
+        }]})).unwrap());
+        let data = game_data();
+        let machine = machine_of(&data, &config.machines[0], |item| fuel_reaches_machine(&config, &data, 1, item)).unwrap();
+        assert_eq!(machine.burner.unwrap().item, "solid-fuel");
+    }
+
+    #[test]
+    fn a_chest_needs_stock_behind_a_slot_or_inserter_filter() {
+        let data = game_data();
+        for (slots, filters) in [(json!([{"slot": 1, "item": "wood"}]), json!([])), (json!([]), json!(["wood"]))] {
+            let mut config = furnace_config(None, &["iron-ore"], None);
+            config.chests.as_mut().unwrap().push(serde_json::from_value(json!({
+                "id": 3, "type": "car", "contents": [{"slot": 2, "item": "coal", "count": 10}], "slot_filters": slots
+            })).unwrap());
+            config.inserters.extend(serde_json::from_value::<Vec<InserterConfig>>(json!([
+                {"id": 3, "source": {"type": "chest", "id": 3}, "sink": {"type": "machine", "id": 1}},
+                {"id": 4, "source": {"type": "chest", "id": 1}, "sink": {"type": "chest", "id": 3}, "filters": filters}
+            ])).unwrap());
+            let machine = machine_of(&data, &config.machines[0], |item| fuel_reaches_machine(&config, &data, 1, item)).unwrap();
+            assert_eq!(machine.burner.unwrap().item, "coal");
+        }
+    }
+
+    /// A later copy's furnace burns what its twin in the config burns, as TypeScript gives a copy's entry its twin's fuel:
+    /// here a part copy that holds the furnace and its ore inserter but not the inserter of the coal chest
+    #[test]
+    fn a_later_copy_burns_the_fuel_of_its_twin() {
+        let config = json!({
+            "setpoint": { "item": "iron-plate", "items_per_second": 0.1, "copies": 1.5 },
+            "machines": [{ "id": 1, "recipe": "iron-plate", "crafting_speed": 1, "productivity": 0, "prototype": "stone-furnace" }],
+            "belts": [],
+            "chests": [
+                { "type": "infinity-chest", "id": 1, "item_filter": [{ "item_name": "iron-ore", "request_count": 100 }] },
+                { "type": "infinity-chest", "id": 2, "item_filter": [], "remove_unfiltered_items": true },
+                { "type": "infinity-chest", "id": 3, "item_filter": [{ "item_name": "coal", "request_count": 50 }] },
+            ],
+            "inserters": [
+                { "id": 1, "source": { "type": "chest", "id": 1 }, "sink": { "type": "machine", "id": 1 }, "prototype": "fast-inserter" },
+                { "id": 2, "source": { "type": "machine", "id": 1 }, "sink": { "type": "chest", "id": 2 }, "prototype": "fast-inserter" },
+                { "id": 3, "source": { "type": "chest", "id": 3 }, "sink": { "type": "machine", "id": 1 }, "prototype": "fast-inserter" },
+            ],
+        });
+        let part = crate::copies::Holds::Part(["machine:1", "chest:1", "chest:2", "inserter:1", "inserter:2"].map(String::from).to_vec());
+        let with_copies = config_of_input(&crate::copies::config_with_copies(&serde_json::from_value(config.clone()).unwrap(), &[part]).expect("the copies")).expect("the config");
+        let original = config_of_value(config).expect("the original config");
+        let build = build_of_copies(&with_copies, &original, &game_data()).expect("the build");
+        let burned: Vec<(u64, &str)> = build.machines.iter().map(|(id, m)| (*id, m.burner.as_ref().expect("a burner").item.as_str())).collect();
+        assert_eq!(burned, [(1, "coal"), (100_001, "coal")]);
+    }
+
+    /// A machine that names its fuel burns it, whatever the build supplies: named wood beside the chest's coal is refused
+    /// with the missing inserter, as before, and named coal is built
+    #[test]
+    fn a_burner_that_names_its_fuel_burns_it() {
+        assert_eq!(furnace_fuel(Some("wood"), &["iron-ore", "coal"], None), Err(REFUSED.to_string()));
+        assert_eq!(furnace_fuel(Some("coal"), &["iron-ore", "coal", "wood"], None), Ok("coal".to_string()));
+    }
+}

@@ -1,5 +1,6 @@
 //! Ordered observations from the original enable control, including the scaled/float singleton drift.
 use super::*;
+use crate::planning::key_words;
 use crate::world::{next_due, FloatClock};
 use serde::Deserialize;
 
@@ -40,7 +41,7 @@ struct Sequence {
 }
 
 fn fixture() -> Fixture {
-    serde_json::from_str(include_str!("../tests/fixtures/floating-clock.json")).unwrap()
+    serde_json::from_str(include_str!("../../tests/fixtures/floating-clock.json")).unwrap()
 }
 
 fn float_node(w: f64, ranges: &[Range]) -> FloatClock {
@@ -114,7 +115,7 @@ fn gear_planner_clock_runs_every_tick_of_the_unarmed_warmup() {
     let data = read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json")).unwrap();
     let radius = read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json")).unwrap();
     let mut session = Session::new(serde_json::from_str(&data).unwrap(), RadiusTable::parse(&radius).unwrap());
-    let config = include_str!("../tests/fixtures/near-whole-gears.json");
+    let config = include_str!("../../tests/fixtures/near-whole-gears.json");
     let members = Members { transitions: true, ..Default::default() };
     let run = session.run_unkept(config, "{}", None, members).unwrap();
     let answer: Value = serde_json::from_str(&run).unwrap();

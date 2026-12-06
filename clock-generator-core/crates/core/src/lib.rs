@@ -19,7 +19,13 @@ pub mod request {
     pub use crate::contracts::response::refused;
 }
 pub mod config;
-pub mod copies;
+pub mod copies {
+    pub use crate::build::copies::{
+        COPY_NUMBER_STRIDE, Copies, Holds, LaneObservation, LaneRow, RowFeeder, RowTaker, config_with_copies,
+        feeders_fill, install, install_shared_lanes, later_of, line_ends_of, outside_supply_of, rows_of,
+        trial_lanes, twin_of,
+    };
+}
 pub mod copies_record;
 mod copies_trace;
 mod output_block_trace;
@@ -29,17 +35,31 @@ pub mod drops_record;
 pub mod export;
 pub mod fraction;
 pub mod fuel;
+mod game_data;
 pub mod history;
 pub mod keys;
 pub mod loss;
 pub mod numbers;
 pub mod output_belt;
-pub mod output_belt_config;
+pub mod output_belt_config {
+    pub use crate::build::output_belt::{
+        DropTile, Installed, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Stretch,
+        install_copies, install_one_copy, section_of,
+    };
+}
 pub mod output_belt_hands;
 pub mod part {
     pub use crate::session::part::answer;
 }
-pub mod plan;
+pub mod plan {
+    pub use crate::planning::plan::{
+        DRILL_ITEMS_PER_SWING, Fraction, InserterClock, Plan, PlanBuild, PlanDrill, PlanFuel, PlanInserter,
+        PlanMachine, PlanOutput, PlanOverrides, Setpoint, SlotMeasure, Transfer, belt_drop_ticks,
+        crafting_shares, destroyed_plan_of, exact_copy_tick, exact_period, output_ends, plan_of, targets_of,
+        unplanned_inserter_clocks,
+    };
+    pub(crate) use crate::planning::plan::{by_product_only, fuel_only, per_craft};
+}
 pub mod plan_member;
 pub mod planning;
 pub mod record;

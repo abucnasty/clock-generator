@@ -16,7 +16,7 @@
 //! - `try_place {traffic, tick, spot_ticks}`: `Traffic::try_place`; the landing in 1/256 tile, or null where no room
 //!
 //! Lone parts, no config needed:
-//! - `stock {speed, length, stack_size, head_offset}`: a lane under backpressure (`Stock::Backpressure`, as config.rs
+//! - `stock {speed, length, stack_size, head_offset}`: a lane under backpressure (`Stock::Backpressure`, as build/world.rs
 //!   builds one, the head at its offset); its number. `take {stock, tick, capacity}`: `Stock::take`; the quantity.
 //!   `snapshot {stock, tick}`: its stacks before its length after `Stock::peek`; a list of [position, count]
 //! - `motion {speed}`: a tracked belt line (`Motion`); its number. `taken {motion, tick, stacks}`: `Motion::taken`; null.
@@ -367,7 +367,7 @@ impl Parts {
                 if speed <= 0.0 || length <= 0.0 || stack_size <= 0.0 || !(0.0..64.0).contains(&head_offset) {
                     return Err(format!("part: a stock of {args}"));
                 }
-                // as config.rs builds a dead end's stock: the visible stacks and one upstream, each 64 behind the one before
+                // as build/world.rs builds a dead end's stock: the visible stacks and one upstream, each 64 behind the one before
                 let n = (length / 64.0).ceil() as usize + 1;
                 let stock = (0..n).map(|i| (head_offset + i as f64 * 64.0, stack_size)).collect();
                 self.stocks.push(Stock::Backpressure { stock, speed, length, stack_size, head_offset, tick: 0, last_take_tick: f64::NEG_INFINITY });
