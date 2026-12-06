@@ -120,4 +120,3 @@ describe("the output belt of two lines, with three output inserters on each, on 
         expect(holds(platesByWindowCycle({ ...sample, output_belt: undefined }, short_in_game), short_in_game)).toBe(true);
     });
 });
-
