@@ -8,7 +8,7 @@ import { fuelMachineConfig, simulateMachine, simulateDrill, type SimRow } from "
 
 /**
  * The burner machines of tests/game/mechanics/fuel/simulation.test.ts asked of the core: the machine's own tick
- * (`machine_tick`, world.rs `Machine::run_tick`: held products into the output, the status rule, a working machine's
+ * (`machine_tick`, world/machine.rs `Machine::run_tick`: held products into the output, the status rule, a working machine's
  * work) with the probe's writes between ticks (`set`, `add`, `energy`), and the buffer, the burning item, the fuel slot,
  * the bar, the status and the output read before the probe acts (`machine`, `input`). The burner mining drill: its own
  * tick (`drill_tick`) with its buffer read (`drill`) and the probe's chest writes. The fuel slot's limit is in

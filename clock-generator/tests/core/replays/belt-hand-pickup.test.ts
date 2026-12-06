@@ -8,7 +8,7 @@ import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartSto
 
 /**
  * src/simulation/components/belt-hand-pickup.test.ts asked of the core: the hand of inserter 2 taking from its belt
- * (`pickup`, world.rs `pickup_pickup` and `take_from_belt`: the preferred lane, then the other lane with the same item, a
+ * (`pickup`, world/inserter.rs `pickup_pickup` and `take_from_belt`: the preferred lane, then the other lane with the same item, a
  * stack a tick), the stocks it reaches (`pickup_stock`) and their lengths as built. The lane registry's count of pickups
  * (TypeScript's own bookkeeping) and the configs the game cannot have (lanes of different stack sizes, the first-lane
  * convention, the default geometry) stay with TypeScript.

@@ -7,7 +7,7 @@ import { askCorePart, type PartEvent, type PartHand, type PartMachine, type Part
 /**
  * src/simulation/inserter-scheduling-native.test.ts asked of the core: three copper cable cells (an assembling machine 3,
  * a legendary stack inserter of 16, a buffer chest), whole ticks of the build (`tick`,
- * world.rs `World::run_tick`) with its update list observed (`observe`, `events`), the machines' outputs written as the
+ * world/mod.rs `World::run_tick`) with its update list observed (`observe`, `events`), the machines' outputs written as the
  * recording's probe wrote them (`add`, `progress`, `output_insert`: an insert that tells the output's subscribers). Each
  * tick's hands, outputs, products finished and chest contents are read before the tick (`hand`, `machine`, `container`),
  * and each inserter's events of the ticks up to 20 are laid against the game's. The core's tick k is the TypeScript test's
