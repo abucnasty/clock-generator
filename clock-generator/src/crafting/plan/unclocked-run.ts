@@ -763,9 +763,8 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
     const made = () => {
         // the core answers a run with no check of the config: a config TypeScript's run refuses is refused before the core is asked
-        if (coreModeBackend() !== undefined) assertTheRunChecks(configuration);
-        return backendRun(configuration, options, () => simulateBuild(configuration, options),
-            run => corpusFieldValues(run, serializeInserterClocks), RUN_DERIVATIONS,
+        assertTheRunChecks(configuration);
+        return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
     if (memo === undefined || !kept) return made();

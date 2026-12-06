@@ -250,18 +250,7 @@ function recordStops(context: SimulationContext, config: Config, layout: SharedL
  */
 export function copyLaneTakes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, ends: OutputEnds | null = null, for_log = false, log_errors: string[] = []): CopyLaneTakes {
-    const simulate = (): CopyLaneTakes => {
-        let recorded: TakesRecorders | undefined;
-        const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
-            recorded = recordTakes(context, config, layout, ends, for_log);
-        });
-        return recorded!.read(model, log_errors);
-    };
-    // the maker log's recorders (the takers' conditions, the timetable) are TypeScript's alone
-    if (for_log) return simulate();
-    // through the run backend's hook above the seam (plan/run-backend.ts `copiesTakesRun`); with none installed, the run as it is
-    return copiesTakesRun(() => copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger),
-        taken => taken as unknown as CopyLaneTakes, simulate);
+    return copiesTakesRun(copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger)) as unknown as CopyLaneTakes;
 }
 
 /** What `copyLaneTakes` gives of a run of the copies */
@@ -825,21 +814,10 @@ export function runAlone(under: Config, taker_ids: readonly string[], windows: M
     window_cycles: number, logger: Logger, output_ids: readonly string[] = []): AloneRun {
     const config: Config = { ...under, overrides: { ...under.overrides, derive_clock_windows: false } };
     const ids = [...new Set([...taker_ids, ...output_ids])];
-    const optionsWith = (on_context: (context: SimulationContext) => void) => ({
-        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, on_context });
-    return aloneLaneRun(() => {
-        const [seam_config, seam_options] = clockSeamInputs(config, windows, window_cycle, logger, optionsWith(() => { }));
-        return { config: seam_config, options: seam_options, ids, taker_ids };
-    }, (): AloneRun => {
-        let recorders = new Map<string, DropRecorder>();
-        let takers = new Map<string, Inserter>();
-        runClockOnBuild(config, windows, window_cycle, logger, optionsWith(context => {
-            recorders = recordInserters(context, ids);
-            takers = new Map(context.inserters.filter(it => taker_ids.includes(it.entity_id.id)).map(it => [it.entity_id.id, it.inserter_state.inserter]));
-        }));
-        const last_tick = Math.max(0, ...[...recorders.values()].map(recorder => recorder.last_tick));
-        return { recorders, last_tick, handOf: (inserter_id, item) => handSizeFor(takers.get(inserter_id)!, item) };
+    const [seam_config, options] = clockSeamInputs(config, windows, window_cycle, logger, {
+        simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, on_context: () => {},
     });
+    return aloneLaneRun({ config: seam_config, options, ids, taker_ids }) as unknown as AloneRun;
 }
 
 /** One run of the copies, read over its judged window cycles: the takers short of the run of one copy, and what each copy made */
@@ -1083,18 +1061,8 @@ export function copiesSpanOf(config: Config, layout: SharedLaneLayout, windows: 
     logger: Logger, ends: OutputEnds | null): CopiesSpan {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     // through the run backend's hook above the seam (plan/run-backend.ts `copiesSpanRun`); with none installed, the run as it is
-    return copiesSpanRun(() => copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger),
-        (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }),
-        () => {
-            let madeOf = (): CopyMade[] => [];
-            let last_tick = 0;
-            const model = runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, context => {
-                madeOf = recordCopiesMade(context, ends);
-                const now = () => context.tick_provider.getCurrentTick();
-                context.after_inserters.push({ tick() { last_tick = now(); } });
-            });
-            return { run: copiesViewOf(layout, madeOf(), last_tick, window_cycle_ticks, model.output_belt), last_tick };
-        });
+    return copiesSpanRun(copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger),
+        (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }));
 }
 
 /** What `copiesRunOf` reads of a run of the copies whose last tick so far is `last_tick` */
@@ -1132,35 +1100,7 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
             const alone = aloneOf();
             return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken as unknown as CopyLaneTakes, null), alone };
         },
-    }, judge, asked => ladderOnTypeScript(under, lanes, layout, windows, window_cycle, window_cycles, logger, ends, for_log, asked, aloneOf));
-}
-
-/** `ladderRunOf` as TypeScript makes it: `judge` asked at each end (the caller's `goOn`, or the hook's recording of it) */
-function ladderOnTypeScript(under: Config, lanes: readonly ModelLane[], layout: SharedLaneLayout, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
-    window_cycles: number, logger: Logger, ends: OutputEnds | null, for_log: { reading: number; errors: string[] } | null,
-    judge: (span: CopiesSpan, count: number) => boolean, aloneOf: () => AloneRun): { spans: CopiesSpan[]; four?: CopiesSpan & { alone: AloneRun } } {
-    const window_cycle_ticks = windowCycleTicks(window_cycle);
-    let installed: SharedLaneRun | undefined;
-    let recorded: TakesRecorders | undefined;
-    let last_tick = 0;
-    const spans: CopiesSpan[] = [];
-    let stopped = false;
-    const model = runOnSharedLanes(under, windows, window_cycle, layout, 4 * window_cycles, logger, (context, it) => {
-        installed = it;
-        recorded = recordTakes(context, under, layout, ends, for_log !== null);
-        const now = () => context.tick_provider.getCurrentTick();
-        context.after_inserters.push({ tick() { last_tick = now(); } });
-    }, undefined, { window_cycles: [window_cycles, 2 * window_cycles], goOn: count => {
-        // what the copies made so far, copied out of the recorders, which go on recording
-        const made = recorded!.madeOf().map(it => ({ ...it, counts: it.counts.map(entry => ({ ...entry })) }));
-        const span = { run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, installed!.output_belt), last_tick };
-        spans.push(span);
-        stopped = !judge(span, count);
-        return !stopped;
-    } });
-    if (stopped) return { spans };
-    const alone = aloneOf();
-    return { spans, four: { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, recorded!.read(model, for_log?.errors ?? []), for_log), alone } };
+    }, judge);
 }
 
 /** Items of the target's item that copy `copy`'s output inserters put down over the judged window cycles of `run` */

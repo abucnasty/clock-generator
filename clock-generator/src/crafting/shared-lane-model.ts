@@ -496,8 +496,7 @@ export function lossOutcomeOnSharedLanes(
     logger: Logger,
     disturbance_trial: DisturbanceTrialOptions,
 ): LossOutcome {
-    return copiesLossRun(() => copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial),
-        () => runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, undefined, disturbance_trial).disturbance_trial!);
+    return copiesLossRun(copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial));
 }
 
 /**
