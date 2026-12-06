@@ -56,6 +56,7 @@ impl SlotCell {
 
     /// The caller checked the whole transfer. Only the part fitting this cell is narrowed.
     pub(crate) fn fill(&mut self, item: Item, stack: u32, left: &mut f64) {
+        if self.count >= stack { return; }
         let put = (*left).min(f64::from(stack - self.count)) as u32;
         if put != 0 {
             self.item = Some(item);

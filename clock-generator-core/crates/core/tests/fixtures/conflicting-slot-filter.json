@@ -1,0 +1,16 @@
+{
+  "format": "clock-generator-build-2", "items": ["A", "B"], "start_tick": 0,
+  "containers": [{
+    "kind": "slots", "put_in": [0], "item_filters": [0, 1],
+    "stack_sizes": ["0x3ff0000000000000", "0x4000000000000000"],
+    "inventory": [[1, "0x4000000000000000"]],
+    "slots": [
+      {"filter": 0, "item": 1, "count": "0x4000000000000000"},
+      {"filter": null, "item": null, "count": "0x0000000000000000"}
+    ]
+  }],
+  "scheduling": {"channels": [], "members": [], "active_order": [], "phase": 0,
+                 "leaves": "after-update", "woken_in_walk": "next-tick"},
+  "machines": [], "inserters": [], "world_inserter_order": [],
+  "belts": [], "lanes": [], "traffics": [], "stocks": [], "traffic_cap": 0
+}

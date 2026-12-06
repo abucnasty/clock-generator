@@ -679,6 +679,17 @@ mod physical_slot_tests {
     use serde_json::json;
 
     #[test]
+    fn filtered_cell_holding_a_larger_stack_leaves_the_insert_to_the_free_cell() {
+        let mut world = world_from_text(include_str!("../tests/fixtures/conflicting-slot-filter.json"));
+        let container = &mut world.containers[0];
+        container.insert(0, 1.0).unwrap();
+        let ContainerKind::Slots { slots, .. } = &container.kind else { unreachable!() };
+        let cells: Vec<_> = slots.iter().map(|s| (s.item, s.count)).collect();
+        let totals = (container.current_quantity(0), container.current_quantity(1));
+        assert_eq!((cells, totals), (vec![(Some(1), 2), (Some(0), 1)], (1.0, 2.0)));
+    }
+
+    #[test]
     fn physical_slot_hex_fields_admit_only_whole_counts_and_positive_stacks() {
         let hex = |n: f64| format!("0x{:016x}", n.to_bits());
         let read = |count: f64, stack: f64| {
