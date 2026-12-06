@@ -1,4 +1,3 @@
-import { SimulationContext } from "../sequence";
 import { FactorioDataService } from "../../data";
 import { directMachineStop } from "../../entities/drill/mining-drill-ext";
 
@@ -18,14 +17,4 @@ export const DEFAULT_KICK_START_ITEMS = 200;
  */
 export function kickStartTaken(item_name: string, automated_insertion_limit: number, asked: number): number {
     return Math.min(asked, directMachineStop(FactorioDataService.findItemOrThrow(item_name).stack_size, automated_insertion_limit));
-}
-
-/** Gives every machine that makes its own ingredient `items` of it, once, as a player seeds a loop by hand (`kickStartTaken`) */
-export function kickStartLoopingRecipes(simulation_context: SimulationContext, items: number): void {
-    for (const { machine_state } of simulation_context.machines) {
-        for (const item_name of machine_state.machine.looping_ingredients) {
-            const limit = machine_state.machine.inputs.getOrThrow(item_name).automated_insertion_limit.quantity;
-            machine_state.selfIngredients.setQuantity(item_name, kickStartTaken(item_name, limit, items));
-        }
-    }
 }

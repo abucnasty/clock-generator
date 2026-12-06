@@ -1135,30 +1135,6 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
         }
     }
-    // `heldOffByTheClock` leaves out a CLOCKED inserter on a fuel clock of its own (`held_off`'s `own`); no run that the
-    // core answers reaches it, so a fill with one is refused
-    if o.fill_start == Some(true) {
-        let clocked = |c: &config::InserterConfig| {
-            c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_some_and(|e| e.mode == "CLOCKED")
-        };
-        if input.config.inserters.iter().any(clocked) {
-            let made;
-            let build = match build {
-                Some(b) => b,
-                None => {
-                    made = config::build_of(input.config, input.data)?;
-                    &made
-                }
-            };
-            let b = build.plan_build();
-            for (k, c) in input.config.inserters.iter().enumerate().filter(|(_, c)| clocked(c)) {
-                let id = format!("inserter:{}", c.id.unwrap_or(k as u64 + 1));
-                if b.inserters.iter().any(|p| p.key == id && plan::fuel_only(&b, p)) {
-                    return Err(format!("{id}: a CLOCKED inserter that brings only fuel, held off in a fill (not ported)"));
-                }
-            }
-        }
-    }
     // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
         // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`); a planning run of one copy puts

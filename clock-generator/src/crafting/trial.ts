@@ -8,7 +8,6 @@ import { Config } from "../config";
 import { EnableControlOverrideConfig, EnableControlRange } from "../config/schema";
 import { InserterClock, unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { type SimulationContext } from "./sequence/simulation-context";
 import { Duration, OpenRange } from "../data-types";
 import { Entity, EntityId, Inserter, Machine } from "../entities";
 import { Logger, defaultLogger } from "../common/logger";
@@ -24,8 +23,6 @@ import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
-import { SimulationTick } from "./runner/simulation-tick";
-import { simulationStateKey } from "./runner/steady-state";
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from "./start-dependence";
@@ -705,9 +702,9 @@ export function simulateClockOnly(
 ): StockRecording {
     const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
         [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    const run = runClockOnBuild(
+    const run = clockBuildRun(
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks, logger,
-        { ...start, simulate_window_cycles: window_cycles, machine_stock: true },
+        { ...start, simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false },
     );
     return run.machine_stock!;
 }

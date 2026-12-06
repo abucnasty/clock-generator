@@ -7,24 +7,17 @@ import { TargetType } from "../config/schema";
 import { EntityId } from "../entities";
 import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { laneFactsOfConfig } from "../entities/traits/build-traits";
-import { BeltPickupStock } from "../state/belt-pickup-stock";
-import { EntityState } from "../state/entity-state";
-import { SharedLane, SharedLaneFeeder } from "../state/shared-lane";
+import { SharedLaneFeeder } from "../state/shared-lane";
 import { FactorioDataService, ItemName } from "../data";
 import type { TileSize } from "../data/factorio-data-types";
-import type { InserterArchetype } from "../simulation/archetypes/inserter";
-import type { AfterInsertersTick } from "../simulation/world";
-import { BuildCopies, copyNumberOf } from "./sequence/build-copies";
+import { BuildCopies } from "./sequence/build-copies";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { SimulationContext } from "./sequence/simulation-context";
-import { clockSeamInputs, runClockOnBuild, type ClockTrialOptions } from "./trial";
+import { clockSeamInputs, type ClockTrialOptions } from "./trial";
 import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow } from "./shared-lane-lanes";
-import type { CopiesOnSharedLanes, DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
-import { installOutputBelt, OutputBeltRun } from "./output-belt-run";
+import type { DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
 
 /** A hand that an inserter put down, at the tick it did */
 export interface HandDropped {

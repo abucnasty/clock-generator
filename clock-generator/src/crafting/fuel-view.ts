@@ -1,7 +1,4 @@
-import { Entity, EntityId, handSizeFor, ReadableEntityRegistry } from "../entities";
-import { MachineState } from "../state";
-import { BurnerEnergy } from "../simulation/components/burner-energy";
-import type { TickRecorder } from "../simulation/observers/observer";
+import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { mergedClockTicks } from "./blueprint";
 import { InserterClock, fuelOnlyInserters } from "./sequence/unplanned-inserter-clock";
 
@@ -187,42 +184,8 @@ export interface FuelLevelSeries {
     limit_lasts_ticks: number | null;
 }
 
-/** Most samples a fuel level series is cut down to */
-const MAX_FUEL_LEVEL_SAMPLES = 480;
-
 // absorbs floating point drift in the energy left of the burning item
 const FUEL_EPSILON = 1e-6;
-
-/** Samples the fuel of every burner machine after each tick of a run: a recorder of the after-tick phase */
-export class FuelLevelRecorder implements TickRecorder {
-    private readonly levels: Map<MachineState, { energy: BurnerEnergy; levels: number[] }>;
-
-    constructor(machine_states: readonly MachineState[]) {
-        this.levels = new Map();
-        for (const state of machine_states) {
-            const energy = state.energy;
-            if (energy instanceof BurnerEnergy) {
-                this.levels.set(state, { energy, levels: [FuelLevelRecorder.levelOf(state, energy)] });
-            }
-        }
-    }
-
-    private static levelOf(state: MachineState, energy: BurnerEnergy): number {
-        const fuel = energy.fuel_slot.fuel;
-        return state.fuelInventory.getQuantity(fuel.item_name) + energy.energy_remaining_mj / fuel.fuel_value_mj;
-    }
-
-    public record(): void {
-        for (const [state, { energy, levels }] of this.levels) {
-            levels.push(FuelLevelRecorder.levelOf(state, energy));
-        }
-    }
-
-    public series(): FuelLevelSeries[] {
-        return Array.from(this.levels, ([state, { energy, levels }]) =>
-            seriesOf(state.machine.entity_id, levels, energy.fuel_slot.automated_insertion_limit));
-    }
-}
 
 /**
  * The fewest ticks in which `items` of fuel were burned, over every stretch of a run: how long that much fuel is sure
@@ -247,54 +210,4 @@ export function fewestTicksToBurn(burned_per_tick: readonly number[], items: num
         burned -= burned_per_tick[start];
     }
     return fewest;
-}
-
-/** `levels[0]` is the fuel before the run, `levels[n]` after its n-th tick */
-function seriesOf(machine_id: EntityId, levels: number[], insertion_limit: number): FuelLevelSeries {
-    const ticks = levels.length - 1;
-    const ticks_per_sample = Math.max(1, Math.ceil(ticks / MAX_FUEL_LEVEL_SAMPLES));
-    const round = (level: number) => Math.round(level * 100) / 100;
-    const min: number[] = [];
-    const max: number[] = [];
-    let inserted = 0;
-    const burned_per_tick: number[] = [];
-    let empty_ticks = 0;
-    let first_empty_tick: number | null = null;
-    let min_level = levels[0];
-    let max_level = levels[0];
-    for (let tick = 1; tick <= ticks; tick++) {
-        const level = levels[tick];
-        // a machine burns less than an item a tick, so a rise is the hand dropped in that tick less what was burned
-        const rise = level - levels[tick - 1];
-        const inserted_now = rise > FUEL_EPSILON ? Math.ceil(rise - FUEL_EPSILON) : 0;
-        inserted += inserted_now;
-        burned_per_tick.push(Math.max(0, inserted_now - rise));
-        if (level <= FUEL_EPSILON) {
-            empty_ticks += 1;
-            first_empty_tick ??= tick - 1;
-        }
-        min_level = Math.min(min_level, level);
-        max_level = Math.max(max_level, level);
-        const sample = Math.floor((tick - 1) / ticks_per_sample);
-        // a sample starts from the fuel it began with, so a hand dropped in it shows as a step
-        const before = (tick - 1) % ticks_per_sample === 0 ? levels[tick - 1] : level;
-        min[sample] = Math.min(min[sample] ?? Infinity, level, before);
-        max[sample] = Math.max(max[sample] ?? -Infinity, level, before);
-    }
-    return {
-        machine_id: machine_id.id,
-        machine_number: machine_id.number,
-        ticks_per_sample,
-        min: min.map(round),
-        max: max.map(round),
-        start_level: round(levels[0]),
-        end_level: round(levels[ticks]),
-        min_level: round(min_level),
-        max_level: round(max_level),
-        inserted,
-        burned: levels[0] + inserted - levels[ticks],
-        empty_ticks,
-        first_empty_tick,
-        limit_lasts_ticks: fewestTicksToBurn(burned_per_tick, insertion_limit),
-    };
 }

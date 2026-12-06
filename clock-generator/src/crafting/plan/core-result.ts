@@ -559,7 +559,7 @@ export function outputBeltOf(member: any, up_to?: number): OutputBeltRun {
         }
         return hand.last - hand.arrival > free;
     };
-    return { hands, held } as unknown as OutputBeltRun;
+    return { hands, held };
 }
 
 /**
@@ -874,5 +874,3 @@ export function feedTheShadow(shadow: unknown): void {
 export function feedTheFills(fills: unknown[] | undefined): void {
     for (const fill of fills ?? []) reportFill(decoded(fill) as FillReport);
 }
-
-// ---- the second shadow's compare ----

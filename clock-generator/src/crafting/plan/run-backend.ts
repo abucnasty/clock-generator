@@ -290,7 +290,7 @@ export interface LadderParts<S, F> {
     fourOf(taken: ReturnType<typeof copiesTakesOf>): F;
 }
 function ladderRequestOf(input: LadderSeamInput, window_cycles: readonly number[], stop_at: number | null, members: Record<string, boolean>) {
-    const go_on_at = { window_cycles: [...window_cycles], stop_at } as unknown as RunOptions["go_on_at"];
+    const go_on_at = { window_cycles: [...window_cycles], stop_at };
     return copiesRequestOf({ ...input, options: { ...input.options, go_on_at } }, members);
 }
 interface LadderMade<S, F> {

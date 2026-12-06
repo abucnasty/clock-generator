@@ -3,8 +3,6 @@ import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { TestConfigPaths } from '../../tests/configs/paths';
 import type { Config } from '../config';
-import { SimulationContext } from './sequence/simulation-context';
-import { TimelineRecorder } from './timeline-recording';
 import { SIMULATION_BUDGET_TICKS, runBuild, trialRunOf } from './plan/unclocked-run';
 import { recordSimulationTimeline } from './record-timeline';
 import { quiet } from './generate-blueprint-test-helpers';
@@ -21,57 +19,6 @@ describe('optional timeline observer', () => {
             terminal_swing_count: 2, windows: {}, settle_ticks: window_cycle_ticks + 1}))
             .toThrow('This window cycle time cannot be recorded safely.');
     });
-    it('records baseline values without inventing warm-up events, and exact partial drops with the previous hand item', () => {
-        const context = SimulationContext.fromConfig(config);
-        const state = context.inserters[0].inserter_state;
-        state.items_picked_up = 200; state.items_dropped = 190;
-        state.held_item = { item_name: 'electromagnetic-science-pack', quantity: 10 };
-        const recorder = new TimelineRecorder(context, { window_cycle_ticks: 20 });
-        const initial = recorder.recording('clock', 20, 100, 11);
-        expect(initial.events).toEqual([]);
-        expect(initial.entities.find(e => e.id === state.entity_id.id)?.signals.find(s => s.id === 'hand')).toMatchObject({ ticks: [0], values: [10] });
-        state.items_dropped += 3; state.held_item.quantity -= 3; recorder.record();
-        state.items_dropped += 7; state.held_item = null; recorder.record();
-        state.items_picked_up += 4; state.held_item = { item_name: 'accumulator', quantity: 4 }; recorder.record();
-        const recording = recorder.recording('clock', 20, 100, 11);
-        expect(recording.events).toEqual([
-            expect.objectContaining({ tick: 1, kind: 'drop', item: 'electromagnetic-science-pack', amount: 3 }),
-            expect.objectContaining({ tick: 2, kind: 'drop', item: 'electromagnetic-science-pack', amount: 7 }),
-            expect.objectContaining({ tick: 3, kind: 'pickup', item: 'accumulator', amount: 4 }),
-        ]);
-        expect(recording).toMatchObject({ end_tick: 3, ticks_before_recording: 100, copies: 11, truncated: false });
-    });
-
-    it('keeps crafts, productivity payouts, and released product quantities distinct', () => {
-        const context = SimulationContext.fromConfig(config);
-        const state = context.machines[0].machine_state;
-        state.craftCount = 10; state.productsFinished = 12; state.totalCrafted = 300;
-        const recorder = new TimelineRecorder(context, { window_cycle_ticks: 20 });
-        state.craftsStarted += 1; state.craftCount += 1; state.productsFinished += 3; state.totalCrafted += 9;
-        recorder.record();
-        expect(recorder.recording('plan', 20, 0, 1).events).toEqual([
-            expect.objectContaining({ kind: 'craft-start', amount: 1 }),
-            expect.objectContaining({ kind: 'craft-complete', amount: 1 }),
-            expect.objectContaining({ kind: 'productivity-payout', amount: 2 }),
-            expect.objectContaining({ kind: 'produce', amount: 9, item: 'electromagnetic-science-pack' }),
-        ]);
-    });
-
-    it('clips whole ticks, preserves the baseline and never changes simulation state', () => {
-        const context = SimulationContext.fromConfig(config);
-        const state = context.machines[0].machine_state;
-        // the Ingress's views and "until written" memos mirror the inventories: caches, which an ask may fill
-        const simulationState = () => JSON.stringify(state, (key, value) => key === 'ingress' ? undefined : value);
-        const before = simulationState();
-        const recorder = new TimelineRecorder(context, { window_cycle_ticks: 20, max_ticks: 2 });
-        for (let tick = 0; tick < 5; tick++) recorder.record();
-        expect(recorder.recording('clock', 20, 0, 1)).toMatchObject({ end_tick: 2, truncated: true });
-        expect(simulationState()).toBe(before);
-        const bounded = new TimelineRecorder(context, { window_cycle_ticks: 20, max_points: 1 });
-        bounded.record();
-        expect(bounded.recording('clock', 20, 0, 1)).toMatchObject({ end_tick: 0, truncated: true });
-    });
-
     it('does not change the normal run or its histories and records the requested period on demand', () => {
         const plain = runBuild(config, { logger: quiet });
         const detailed = runBuild(config, { logger: quiet, timeline_recording: { window_cycle_ticks: plain.duration.ticks } });

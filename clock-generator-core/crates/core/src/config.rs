@@ -2604,6 +2604,116 @@ mod tests {
         assert!(!machine.blocked_at(slot));
     }
 
+    /// The stock and counters before a real recorder samples a tick. Electric science uses the same
+    /// electromagnetic-330 entities as the generator's independent timeline test.
+    #[test]
+    fn electromagnetic_timeline_preserves_partial_hands_payouts_and_clip_boundaries() {
+        use crate::timeline::{Options, Timeline};
+        let sample_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json");
+        let mut sample: Value = serde_json::from_str(&std::fs::read_to_string(sample_path).unwrap()).unwrap();
+        sample.as_object_mut().unwrap().remove("format");
+        let config = config_of_value(sample).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let (mut world, labels) = world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap();
+        let arm = labels.inserters.iter().position(|(_, n)| *n == 1).unwrap();
+        let pack = world.items.iter().position(|i| i == "electromagnetic-science-pack").unwrap();
+        let accumulator = world.items.iter().position(|i| i == "accumulator").unwrap();
+        let options = Options { window_cycle_ticks: 20.0, ..Default::default() };
+        world.inserters[arm].items_picked_up = 200.0;
+        world.inserters[arm].items_dropped = 190.0;
+        world.inserters[arm].held = Some((pack, 10.0));
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([]));
+        let row = value["entities"].as_array().unwrap().iter().find(|e| e[0] == "inserter:1").unwrap();
+        let hand = row[1].as_array().unwrap().iter().find(|s| s[0] == "hand").unwrap();
+        assert_eq!(hand, &json!(["hand", [0.0], [10.0]]));
+        world.inserters[arm].items_dropped += 3.0;
+        world.inserters[arm].held = Some((pack, 7.0));
+        timeline.record(&world);
+        world.inserters[arm].items_dropped += 7.0;
+        world.inserters[arm].held = None;
+        timeline.record(&world);
+        world.inserters[arm].items_picked_up += 4.0;
+        world.inserters[arm].held = Some((accumulator, 4.0));
+        timeline.record(&world);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([
+            ["inserter:1", "drop", 1.0, 3.0, "electromagnetic-science-pack"],
+            ["inserter:1", "drop", 2.0, 7.0, "electromagnetic-science-pack"],
+            ["inserter:1", "pickup", 3.0, 4.0, "accumulator"]
+        ]));
+        assert_eq!(value["end_tick"], 3.0);
+        assert_eq!(value["ticks_before_recording"], 100.0);
+        assert_eq!(value["truncated"], false);
+
+        world.machines[0].craft_count = 10;
+        world.machines[0].products_finished = 12;
+        world.machines[0].total_crafted = 300.0;
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        world.machines[0].crafts_started += 1;
+        world.machines[0].craft_count += 1;
+        world.machines[0].products_finished += 3;
+        world.machines[0].total_crafted += 9.0;
+        timeline.record(&world);
+        assert_eq!(timeline.value(&world, 20.0, 0.0)["events"], json!([
+            ["machine:1", "craft-start", 1.0, 1.0, null],
+            ["machine:1", "craft-complete", 1.0, 1.0, null],
+            ["machine:1", "productivity-payout", 1.0, 2.0, null],
+            ["machine:1", "produce", 1.0, 9.0, "electromagnetic-science-pack"]
+        ]));
+        // Timeline only borrows the world immutably, including when the tick or point cap cuts a sample.
+        for (ticks, points, expected) in [(Some(2.0), None, 2.0), (None, Some(1.0), 0.0)] {
+            let mut bounded = Timeline::of(&world, &labels, &[arm], &Options { max_ticks: ticks, max_points: points, ..options.clone() });
+            for _ in 0..5 {
+                bounded.record(&world);
+            }
+            let value = bounded.value(&world, 20.0, 0.0);
+            assert_eq!(value["end_tick"], expected);
+            assert_eq!(value["truncated"], true);
+        }
+    }
+
+    #[test]
+    fn fuel_recorder_counts_partial_fuel_empty_ticks_and_extrema_in_a_long_sample() {
+        use crate::fuel::FuelLevels;
+        let electric = machine_for_acceptance("iron-gear-wheel", json!({"crafting_speed": 1, "productivity": 0}));
+        assert!(FuelLevels::of(&electric).series(&["machine:2".into()]).is_empty());
+        let mut world = machine_for_acceptance("nutrients-from-yumako-mash", json!({"crafting_speed": 2, "productivity": 0, "prototype": "biochamber"}));
+        let nutrients = world.machines[0].burner.as_ref().unwrap().fuel_item;
+        assert_eq!(world.items[nutrients], "nutrients");
+        let ids = ["machine:1".to_owned()];
+        let put = |world: &mut World, items, energy| {
+            world.machines[0].fuel_inventory.set(nutrients, items);
+            world.machines[0].burner.as_mut().unwrap().energy_remaining_mj = energy;
+        };
+        put(&mut world, 2.0, 0.5);
+        assert_eq!(FuelLevels::of(&world).series(&ids)[0].start_level, 2.25);
+        put(&mut world, 1.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for (items, mj) in [(0.0, 1.5), (0.0, 1.0), (0.0, 0.5), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (3.0, 1.5)] {
+            put(&mut world, items, mj);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!(levels.ticks_per_sample, 1.0);
+        assert_eq!(levels.min, [0.75, 0.5, 0.25, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(levels.max, [1.0, 0.75, 0.5, 0.25, 0.0, 0.0, 3.75]);
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (3.0, Some(3.0)));
+        assert_eq!((levels.inserted, levels.burned, levels.min_level, levels.max_level), (4.0, 1.25, 0.0, 3.75));
+        put(&mut world, 20.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for tick in 0..1000 {
+            put(&mut world, if tick == 500 { 0.0 } else { 20.0 }, 0.0);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!((levels.ticks_per_sample, levels.min.len()), (3.0, 334));
+        assert_eq!((levels.min[166], levels.max[166]), (0.0, 20.0));
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (1.0, Some(500.0)));
+    }
+
     fn game_data() -> Value {
         serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
     }
