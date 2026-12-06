@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
 import { plannedOutputCycleOf } from "../../plan/unclocked-run";
 import { quiet } from "../../generate-blueprint-test-helpers";
-import { SimulationContext, createEntityRegistryFromConfig } from "../simulation-context";
+import { createEntityRegistryFromConfig } from "../config-registry";
 import { TargetProductionRate } from "../../target-production-rate";
 import { OutputCyclePlan } from "./output-cycle";
 import { targetInsertersOf, targetMachinesOf } from "./target-ends";

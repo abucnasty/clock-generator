@@ -45,7 +45,7 @@ export function recordedCoreRun(text: string): Record<string, any> {
  * name, such as `wake_activations`): each answer is given to `read` first, then those members are taken out of it, so the
  * run's result is made as without them. Throws where no job is open.
  */
-export function askingMembers<T>(members: Record<string, boolean>, read: (answer: any) => void, body: () => T): T {
+export function askingMembers<T>(members: Record<string, boolean>, read: (answer: any, request: {config: string; options:string; members?:Record<string,boolean>; copies?:string}) => void, body: () => T): T {
     const backend = installed ?? currentRunBackend();
     if (backend === undefined) throw new Error('no core job is open: members are asked inside a test of the core-replay project');
     const original = backend.core;
@@ -53,7 +53,7 @@ export function askingMembers<T>(members: Record<string, boolean>, read: (answer
         const asked = JSON.parse(request);
         const answer = JSON.parse(original.run(JSON.stringify({ ...asked, members: { ...asked.members, ...members } })));
         if (answer.ok) {
-            read(answer);
+            read(answer, asked);
             for (const member of Object.keys(members)) if (!asked.members?.[member]) delete answer[member];
         }
         return JSON.stringify(answer);

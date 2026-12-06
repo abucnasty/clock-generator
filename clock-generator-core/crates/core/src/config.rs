@@ -230,6 +230,16 @@ pub fn config_value(text: &str) -> Res<Value> {
 
 /// The config of a value `config_value` gave (or the copies made of one, copies.rs)
 pub fn config_of_value(value: Value) -> Res<Config> {
+    // The schema accepts explicit condition rules. The core does not compile their expression trees.
+    if let Some(inserters) = value.get("inserters").and_then(Value::as_array) {
+        for (i, inserter) in inserters.iter().enumerate() {
+            let control = inserter.pointer("/overrides/enable_control");
+            if control.and_then(|c| c.get("mode")).and_then(Value::as_str) == Some("CONDITIONAL") {
+                let id = inserter.get("id").and_then(Value::as_u64).unwrap_or(i as u64 + 1);
+                return Err(format!("inserter:{id}: an explicit CONDITIONAL rule_set is unsupported"));
+            }
+        }
+    }
     serde_json::from_value(value).map_err(|e| format!("config member: {e}"))
 }
 

@@ -1,12 +1,10 @@
+import { PartScenario } from "../../tests/core/part-scenario";
+import { CraftingStatus, InserterPhase } from "../state/phase-codes";
 import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { ConfigSchema } from '../config/schema';
-import { InserterStatus, MachineStatus } from '../state';
-import { SimulationContext } from './sequence/simulation-context';
-import { ContainerStorage } from '../simulation/components/container-storage';
-import { TickByHand } from './runner/tick-by-hand.fixture';
 
 const item = 'automation-science-pack';
 
@@ -14,31 +12,33 @@ it('fills a cargo wagon at the end of the line to its last free slot, then holds
     const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
     // 39 of its 40 slots hold wood: one slot, a stack of 200 packs, is left
     const contents = Array.from({ length: 39 }, (_, index) => ({ slot: index + 2, item: 'wood', count: 100 }));
-    const context = SimulationContext.fromConfig(ConfigSchema.parse({ ...sample,
+    const config = ConfigSchema.parse({ ...sample,
         chests: [{ id: 1, type: 'cargo-wagon', contents }],
         inserters: sample.inserters.map(inserter => inserter.source.type === 'machine' ? { ...inserter, sink: { type: 'chest', id: 1 } } : inserter),
-    }));
-    const wagon = context.state_registry.getAllStates().find(ContainerStorage.isSlots)!;
-    expect(wagon.chest.slot_count).toBe(40);
-    const output = context.inserters.find(inserter => inserter.inserter_state.inserter.sink.entity_id.id === wagon.entity_id.id)!.inserter_state;
-    const machine = context.machines[0].machine_state;
-    const tick = new TickByHand(context);
-    for (let i = 0; i < 40_000; i++) tick.executeForTick();
-    expect(wagon.getCurrentQuantity(item)).toBe(200);
-    expect(wagon.isFull(item)).toBe(true);
-    expect(output.items_dropped).toBe(200);
-    const made = machine.totalCrafted;
-    for (let i = 0; i < 2_000; i++) tick.executeForTick();
-    expect(machine.totalCrafted).toBe(made);
-    expect(machine.status).toBe(MachineStatus.OUTPUT_FULL);
-    // a hand that no longer fit stays in the hand, as in the game
-    expect(output.held_item === null || output.status === InserterStatus.TARGET_FULL).toBe(true);
+    });
+    const probe = new PartScenario(config);
+    const out = config.inserters.findIndex(i => i.sink.type === 'chest' && i.sink.id === 1);
+    const id = `inserter:${config.inserters[out].id ?? out + 1}`;
+    const slots = probe.slots('chest:1');
+    probe.advance(40_000);
+    const stock = probe.quantity('chest:1', item), room = probe.room('chest:1', item);
+    const filled = probe.hand(id), made = probe.machine('machine:1');
+    probe.advance(2_000);
+    const end = probe.machine('machine:1'), held = probe.hand(id);
+    probe.run();
+    expect(slots()).toHaveLength(40);
+    expect(stock()).toBe(200);
+    expect(room().full).toBe(true);
+    expect(filled().dropped).toBe(200);
+    expect(end().total_crafted).toBe(made().total_crafted);
+    expect(end().status).toBe(CraftingStatus.FULL_OUTPUT);
+    expect(held().item === null || held().phase === InserterPhase.TARGET_FULL).toBe(true);
 });
 
 it('gives a mixed car the item of its last slot first, across stacks, and waits for a full hand', () => {
     // as the game did: iron 40 in slot 1, copper 100 in 2, gears 30 in 5, iron 100 in 9; an unfiltered inserter into a
     // disposal chest took iron (16 from slot 9 at a time, then 4 of it and 12 from slot 1), then the gears of slot 5
-    const context = SimulationContext.fromConfig(ConfigSchema.parse({
+    const config = ConfigSchema.parse({
         setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
         inserters: [
@@ -54,24 +54,27 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
             { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
             { id: 3, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] },
         ],
-    }));
-    const car = context.state_registry.getAllStates().find(ContainerStorage.isSlots)!;
-    const taker = context.inserters.find(inserter => inserter.inserter_state.inserter.source.entity_id.id === car.entity_id.id)!.inserter_state;
-    const tick = new TickByHand(context, { machines: false });
+    });
+    const probe = new PartScenario(config, {machines: false});
+    const reads = Array.from({length: 400}, () => { probe.advance(1); return probe.hand('inserter:1'); });
+    const slots = probe.slots('chest:1');
+    const gears = probe.quantity('chest:1', 'iron-gear-wheel');
+    const copper = probe.quantity('chest:1', 'copper-plate');
+    probe.run();
     const hands: string[] = [];
     let last = '';
-    for (let i = 0; i < 400; i++) {
-        tick.executeForTick();
-        const held = taker.held_item === null ? '' : `${taker.held_item.item_name}:${taker.held_item.quantity}`;
+    for (const read of reads) {
+        const {item, quantity} = read();
+        const held = item === null ? '' : `${item}:${quantity}`;
         if (held !== last && held !== '') hands.push(held);
         last = held;
     }
     // seven hands of iron, the last 4 from slot 9 and 12 from slot 1; then slot 5 is the last that holds anything
     expect(hands).toEqual([...new Array(7).fill('iron-plate:16'), 'iron-gear-wheel:16', 'iron-gear-wheel:14']);
-    expect(car.inventoryState.slots[8].item).toBeNull();
-    expect(car.inventoryState.slots[0]).toMatchObject({ item: 'iron-plate', count: 28 });
+    expect(slots()[8][0]).toBeNull();
+    expect(slots()[0]).toEqual(['iron-plate', 28]);
     // the hand of 14 gears waits for more gears, with iron and copper beside them
-    expect(taker.held_item).toEqual({ item_name: 'iron-gear-wheel', quantity: 14 });
-    expect(car.getCurrentQuantity('iron-gear-wheel')).toBe(0);
-    expect(car.getCurrentQuantity('copper-plate')).toBe(100);
+    expect(reads[399]()).toMatchObject({ item: 'iron-gear-wheel', quantity: 14 });
+    expect(gears()).toBe(0);
+    expect(copper()).toBe(100);
 });

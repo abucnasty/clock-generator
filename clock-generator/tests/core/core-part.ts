@@ -11,6 +11,7 @@ import { callCorePart } from './core-backend';
 
 /** A step of a part request, with its answer: see part.rs */
 export type PartStep =
+    | { prepare: Record<string, never> }
     | { fill: { held: string[]; orbit?: boolean } }
     | { belt_phase: Record<string, never> }
     | { machine_outputs: { machine: string } }
@@ -45,8 +46,9 @@ export type PartStep =
     | { seed_moving: { inserter: string; lane: number; phase: number; stack_size: number } }
     // a machine and a drill a tick at a time, and the writes between ticks
     | { machine_tick: { machine: string } }
-    | { machine: { machine: string } }
+    | { machine: { machine: string; stock?: string[] } }
     | { set: { machine: string; item: string; quantity: number } }
+    | { remove: { machine: string; item: string; quantity: number } }
     | { add: { machine: string; item: string; quantity: number } }
     | { energy: { machine: string; remaining: number } }
     | { progress: { machine: string; progress: number; bonus: number } }
@@ -64,6 +66,8 @@ export type PartStep =
     | { probe_tick: { tick: number; machines?: boolean; drills?: boolean } }
     | { tick: Record<string, never> }
     | { inserter_state: { inserter: string } }
+    | { container_room: { container: string; item: string } }
+    | { refuse_container: { container: string; item: string; refused: boolean } }
     | { container_capacity: { container: string } }
     | { control: { inserter: string; enabled: boolean; looks_ahead: boolean; game_clock: boolean } }
     | { update: { inserter: string } }

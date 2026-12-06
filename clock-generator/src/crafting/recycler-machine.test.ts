@@ -1,17 +1,16 @@
+import { PartScenario } from '../../tests/core/part-scenario';
+import { CraftingStatus } from '../state/phase-codes';
+import { createEntityRegistryFromConfig } from './sequence/config-registry';
+import { Entity } from '../entities';
 import {describe, expect, it} from 'vitest';
 import {ConfigSchema, type Config} from '../config/schema';
 import {assertInserterCoverage, validateInserterCoverage} from '../config/inserter-coverage-validator';
 import {directMachineInsertionLimit} from '../entities/drill/mining-drill-ext';
-import {MachineStatus} from '../state';
-import {SimulationContext} from './sequence/simulation-context';
 import {OutputCyclePlan} from './sequence/cycle/output-cycle';
 import {TargetProductionRate} from './target-production-rate';
 import {fraction} from '../data-types/fraction';
-import {PrepareStep} from './runner/steps/prepare-step';
 import {computeMachineTargetRates} from './machine-target-rates';
 import {assertOutputTransferGenerationSupported} from '../config/output-transfer-generation';
-import {ContainerStorage} from '../simulation/components/container-storage';
-import { TickByHand } from './runner/tick-by-hand.fixture';
 
 function cell(): Config {
     return ConfigSchema.parse({
@@ -41,25 +40,30 @@ describe('a recycler placing results into a machine', () => {
     });
     it('fills to the shared drill stop, keeps rejected results, and resumes once room returns', () => {
         const config = cell(); config.inserters = config.inserters.filter(inserter => inserter.id === 1);
-        const context = SimulationContext.fromConfig(config);
-        const source = context.machines[0].machine_state, target = context.machines[1].machine_state;
-        const item = source.machine.output.ingredient.item, limit = directMachineInsertionLimit(item, target.machine);
-        const tick = new TickByHand(context);
-        const run = (ticks: number) => { for (let i = 0; i < ticks; i++) tick.executeForTick(); };
-        run(10_000);
-        expect(target.ingress.ingredientQuantity(item.name)).toBe(limit);
-        expect(limit).toBeGreaterThan(target.machine.inputs.getOrThrow(item.name).automated_insertion_limit.quantity);
-        expect(target.inventoryState.getQuantity('advanced-circuit')).toBe(0);
-        expect(source.inventoryState.getQuantity('advanced-circuit')).toBeGreaterThan(0);
-        expect(source.status).toBe(MachineStatus.OUTPUT_FULL);
-        const crafts = source.craftCount; run(100); expect(source.craftCount).toBe(crafts);
-        target.inventoryState.removeQuantity(item.name, 20); run(120);
-        expect(source.craftCount).toBeGreaterThan(crafts);
-        expect(target.ingress.ingredientQuantity(item.name)).toBe(limit);
+        const [source, target] = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine);
+        const item = source.output.ingredient.item, limit = directMachineInsertionLimit(item, target);
+        const probe = new PartScenario(config);
+        probe.advance(10_000);
+        const first = probe.machine('machine:1', ['advanced-circuit']);
+        const stock = probe.machine('machine:2', [item.name, 'advanced-circuit']);
+        probe.advance(100);
+        const stopped = probe.machine('machine:1');
+        probe.write({remove: {machine:'machine:2', item:item.name, quantity: 20}});
+        probe.advance(120);
+        const resumed = probe.machine('machine:1'), after = probe.machine('machine:2', [item.name]);
+        probe.run();
+        expect(stock().inventory[item.name]).toBe(limit);
+        expect(limit).toBeGreaterThan(target.inputs.getOrThrow(item.name).automated_insertion_limit.quantity);
+        expect(stock().inventory['advanced-circuit']).toBe(0);
+        expect(first().inventory['advanced-circuit']).toBeGreaterThan(0);
+        expect(first().status).toBe(CraftingStatus.FULL_OUTPUT);
+        expect(stopped().crafts).toBe(first().crafts);
+        expect(resumed().crafts).toBeGreaterThan(first().crafts);
+        expect(after().inventory[item.name]).toBe(limit);
     });
     it('plans the recycler feed and target rate from the circuits its target needs', () => {
-        const config = cell(), context = SimulationContext.fromConfig(config);
-        const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), context.entity_registry, config, fraction(1));
+        const config = cell(), registry = createEntityRegistryFromConfig(config);
+        const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
         const feed = [...cycle.entity_transfer_map.values()].find(entry => entry.entity.entity_id.number === 1)!;
         const output = [...cycle.entity_transfer_map.values()].find(entry => entry.entity.entity_id.number === 4)!;
         expect(feed.total_transfer_count.toDecimal() / output.total_transfer_count.toDecimal()).toBeCloseTo(4 / 5 / 1.5);
@@ -70,9 +74,11 @@ describe('a recycler placing results into a machine', () => {
         expect(rates.outputs[1].rate_per_second).toBeCloseTo(rates.output_rate_per_second / 10);
     });
     it('prepares the downstream build without trapping an unused result in the recycler', () => {
-        const context = SimulationContext.fromConfig(cell());
-        new PrepareStep(context).execute();
-        expect(context.machines.map(machine => machine.machine_state.status)).toEqual([MachineStatus.OUTPUT_FULL, MachineStatus.OUTPUT_FULL]);
+        const probe = new PartScenario(cell());
+        probe.write({prepare:{}});
+        const source = probe.machine('machine:1'), target = probe.machine('machine:2');
+        probe.run();
+        expect([source().status, target().status]).toEqual([CraftingStatus.FULL_OUTPUT, CraftingStatus.FULL_OUTPUT]);
     });
     it('refuses missing and self targets while preserving a physical target accepting no results', () => {
         const config = cell();
@@ -92,7 +98,7 @@ describe('a recycler placing results into a machine', () => {
         const config = cell();
         config.inserters.push({id: 5, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 2}, filters: ['electronic-circuit']});
         config.chests![0] = {...config.chests![0], item_filter: [{item_name: 'electronic-circuit', request_count: 100}]} as never;
-        expect(() => SimulationContext.fromConfig(config)).toThrow('and another source');
+        expect(() => createEntityRegistryFromConfig(config)).toThrow('and another source');
     });
     it('keeps zero-accepted placement idle while real inserters remove every result and resume after a full chest', () => {
         // A simulator conservation check, not a claim that this layout can be planned or is verified in the game.
@@ -104,49 +110,53 @@ describe('a recycler placing results into a machine', () => {
             {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: ['advanced-circuit']},
             {id: 5, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: ['electronic-circuit']}];
         expect(() => assertOutputTransferGenerationSupported(config)).toThrow('takes none');
-        const context = SimulationContext.fromConfig(config);
-        const source = context.machines[0].machine_state, target = context.machines[1].machine_state;
-        const chest = context.state_registry.getAllStates().find(state => ContainerStorage.isSlots(state) && state.entity_id.number === 4)!;
-        if (!ContainerStorage.isSlots(chest)) throw new Error('expected car');
-        const tick = new TickByHand(context);
-        const run = (ticks: number) => {for (let i = 0; i < ticks; i++) tick.executeForTick();};
-        run(10_000);
-        expect(source.status).toBe(MachineStatus.OUTPUT_FULL);
-        expect(target.inventoryState.getQuantity('electronic-circuit')).toBe(0);
-        expect(target.inventoryState.getQuantity('advanced-circuit')).toBe(0);
-        // Every whole expected result is still in an inventory or a real inserter's hand.
-        for (const output of source.machine.outputs) {
-            const held = context.inserters.reduce((sum, inserter) => sum + (inserter.inserter_state.held_item?.item_name === output.item_name
-                ? inserter.inserter_state.held_item!.quantity : 0), 0);
-            expect(source.inventoryState.getQuantity(output.item_name) + chest.getCurrentQuantity(output.item_name) + held)
-                .toBe(Math.floor(source.craftCount * output.amount_per_craft.toDecimal()));
-        }
-        const crafts = source.craftCount; run(100); expect(source.craftCount).toBe(crafts);
-        chest.inventoryState.removeQuantity('electronic-circuit', 100);
-        run(500);
-        expect(source.craftCount).toBeGreaterThan(crafts);
+        const outputs = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine)[0].outputs;
+        const items = outputs.map(o => o.item_name);
+        const probe = new PartScenario(config);
+        probe.advance(10_000);
+        const source = probe.machine('machine:1', items), target = probe.machine('machine:2', items);
+        const chest = items.map(item => probe.quantity('chest:4', item));
+        const hands = config.inserters.map((ins, i) => probe.hand(`inserter:${ins.id ?? i+1}`));
+        probe.advance(100);
+        const stopped = probe.machine('machine:1');
+        probe.write({container_take:{container:'chest:4',item:'electronic-circuit',quantity:100}});
+        probe.advance(500);
+        const resumed = probe.machine('machine:1');
+        probe.run();
+        expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
+        expect(target().inventory['electronic-circuit']).toBe(0);
+        expect(target().inventory['advanced-circuit']).toBe(0);
+        outputs.forEach((output, i) => {
+            const held = hands.reduce((sum, read) => sum + (read().item === output.item_name ? read().quantity : 0), 0);
+            expect(source().inventory[output.item_name] + chest[i]() + held).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+        });
+        expect(stopped().crafts).toBe(source().crafts);
+        expect(resumed().crafts).toBeGreaterThan(source().crafts);
     });
     it('conserves both correlated results in the simulator when one target consumes both, while planning stays refused', () => {
         const config = cell(); config.machines[1] = {...config.machines[1], recipe: 'processing-unit'};
         config.inserters = [config.inserters[0]];
         expect(() => assertOutputTransferGenerationSupported(config)).toThrow('takes more than one');
-        const context = SimulationContext.fromConfig(config);
-        const source = context.machines[0].machine_state, target = context.machines[1].machine_state;
-        const tick = new TickByHand(context);
-        const run = (ticks: number) => {for (let i = 0; i < ticks; i++) tick.executeForTick();};
-        run(10_000);
-        expect(target.craftCount).toBeGreaterThan(0);
-        expect(source.status).toBe(MachineStatus.OUTPUT_FULL);
-        for (const output of source.machine.outputs) {
-            const consumed = target.craftsStarted * target.machine.inputs.getOrThrow(output.item_name).ingredient.amount;
-            expect(source.inventoryState.getQuantity(output.item_name) + target.inventoryState.getQuantity(output.item_name) + consumed)
-                .toBe(Math.floor(source.craftCount * output.amount_per_craft.toDecimal()));
-            expect(target.inventoryState.getQuantity(output.item_name))
-                .toBeLessThanOrEqual(directMachineInsertionLimit(output.ingredient.item, target.machine));
+        const [placer, sink] = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine);
+        const items = placer.outputs.map(o => o.item_name);
+        const probe = new PartScenario(config);
+        probe.advance(10_000);
+        const source = probe.machine('machine:1', items), target = probe.machine('machine:2', items);
+        probe.advance(100);
+        const stopped = probe.machine('machine:1');
+        probe.write({remove: {machine:'machine:2',item:'processing-unit',quantity: 20}});
+        probe.advance(1_000);
+        const resumed = probe.machine('machine:1');
+        probe.run();
+        expect(target().crafts).toBeGreaterThan(0);
+        expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
+        for (const output of placer.outputs) {
+            const item = output.item_name;
+            const consumed = target().started * sink.inputs.getOrThrow(item).ingredient.amount;
+            expect(source().inventory[item] + target().inventory[item] + consumed).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+            expect(target().inventory[item]).toBeLessThanOrEqual(directMachineInsertionLimit(output.ingredient.item, sink));
         }
-        const crafts = source.craftCount; run(100); expect(source.craftCount).toBe(crafts);
-        target.inventoryState.removeQuantity('processing-unit', 20);
-        run(1000);
-        expect(source.craftCount).toBeGreaterThan(crafts);
+        expect(stopped().crafts).toBe(source().crafts);
+        expect(resumed().crafts).toBeGreaterThan(source().crafts);
     });
 });

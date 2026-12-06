@@ -204,6 +204,10 @@ impl Parts {
             _ => return Err(format!("part: a step is an object of one key: {step}")),
         };
         match kind.as_str() {
+            "prepare" => {
+                let (world, _) = self.built()?;
+                Ok(json!(crate::run::prepare(world)?))
+            }
             "fill" => {
                 let (world, labels) = self.built()?;
                 let ids = arg(args, "held")?.as_array().ok_or("part: fill held must be an array")?;
@@ -345,8 +349,8 @@ impl Parts {
                 Ok(hand)
             }
             "pickup" | "pickup_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
-            "machine_tick" | "machine" | "set" | "add" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
-            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_capacity" | "slots" => self.drill_step(kind, args),
+            "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
+            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
             "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
@@ -559,8 +563,25 @@ impl Parts {
                     Some(b) => (json!(b.energy_buffer_mj), json!(b.energy_remaining_mj), json!(a.fuel_inventory.get(b.fuel_item))),
                     None => (Value::Null, Value::Null, Value::Null),
                 };
-                Ok(json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
-                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)}))
+                let mut read = json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
+                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)});
+                if let Some(items) = args.get("stock") {
+                    let mut inventory = serde_json::Map::new();
+                    let mut ingredients = serde_json::Map::new();
+                    for name in items.as_array().ok_or("part: machine stock must be an array")? {
+                        let name = name.as_str().ok_or("part: machine stock item must be text")?;
+                        let item = Self::item(world, name)?;
+                        inventory.insert(name.into(), json!(a.inventory.get(item)));
+                        ingredients.insert(name.into(), json!(a.self_inventory.get(item)));
+                    }
+                    read["inventory"] = Value::Object(inventory);
+                    read["self_ingredients"] = Value::Object(ingredients);
+                    read["blocked"] = json!(a.output_blocked());
+                    read["crafts"] = json!(a.craft_count);
+                    read["started"] = json!(a.crafts_started);
+                    read["total_crafted"] = json!(a.total_crafted);
+                }
+                Ok(read)
             }
             "energy" => {
                 let b = world.machines[m].burner.as_mut().ok_or_else(|| format!("part: {} burns nothing", labels.machines[m]))?;
@@ -607,14 +628,11 @@ impl Parts {
                         world::InvKind::SelfIngredients => &mut a.self_inventory,
                     }
                 };
-                let to = if kind == "set" { quantity } else { inventory.get(item) + quantity };
-                if to < 0.0 {
-                    return Err(format!("part: {} would hold {to} of an item", labels.machines[m]));
-                }
-                if kind == "set" {
-                    inventory.set(item, quantity);
-                } else {
-                    inventory.add(item, quantity);
+                match kind {
+                    "set" if quantity >= 0.0 => inventory.set(item, quantity),
+                    "add" if quantity >= 0.0 => inventory.add(item, quantity),
+                    "remove" if quantity >= 0.0 && inventory.get(item) >= quantity => inventory.remove(item, quantity),
+                    _ => return Err(format!("part: cannot {kind} {quantity} in {}", labels.machines[m])),
                 }
                 world.machines_changed();
                 Ok(Value::Null)
@@ -698,6 +716,21 @@ impl Parts {
                 let item = Self::item(world, text(args, "item")?)?;
                 if kind == "container" {
                     return Ok(json!(world.containers[c].current_quantity(item)));
+                }
+                if kind == "container_room" {
+                    let room = world.containers[c].space_for(item);
+                    return Ok(json!({"room": if room.is_infinite() { json!("unbounded") } else { json!(room) },
+                        "full": world.containers[c].is_full_for(item)}));
+                }
+                if kind == "refuse_container" {
+                    let refused = &mut world.containers[c].refused;
+                    if flag(args, "refused")? {
+                        if !refused.contains(&item) { refused.push(item); }
+                    } else {
+                        refused.retain(|&i| i != item);
+                    }
+                    world.machines_changed();
+                    return Ok(Value::Null);
                 }
                 let quantity = number(args, "quantity")?;
                 let container = &mut world.containers[c];

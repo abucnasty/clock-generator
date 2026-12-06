@@ -354,7 +354,7 @@ function reasonTextOf(reason: { template: string; args: unknown[] }): string {
     return text;
 }
 
-function transitionsOf(registry: EntityRegistry, transitions: any): CompactStateTransitionHistory {
+export function transitionsOf(registry: EntityRegistry, transitions: any): CompactStateTransitionHistory {
     const t = decoded(transitions);
     const reason_ids: number[] = t.reasons.map((reason: { template: string; args: unknown[] }) => reasonId(reasonTextOf(reason)));
     const entities: CompactEntityStateTransitions[] = t.entities.map((e: any) => {
