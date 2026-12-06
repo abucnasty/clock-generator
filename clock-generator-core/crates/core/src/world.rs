@@ -1117,6 +1117,22 @@ pub enum ControlKind {
     Planned(Vec<Node>),
 }
 
+/// The inventory read by a chest-fed inserter's latch (`quantityPutInOf`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ChestInput {
+    Ingredient,
+    Fuel,
+}
+
+impl ChestInput {
+    fn quantity(self, machine: &Machine, item: Item) -> f64 {
+        match self {
+            Self::Ingredient => machine.inventory.get(item),
+            Self::Fuel => machine.fuel_inventory.get(item),
+        }
+    }
+}
+
 /// A node of a planner's control: the data forms of `EnableControl`, each leaf one site of
 /// the factory's census
 #[derive(Debug, Clone)]
@@ -1137,9 +1153,9 @@ pub enum Node {
     /// less than allowed and `slack`. `start` is the absolute tick the run's relative ticks count from.
     SpanBudget { items: f64, span_ticks: f64, slack: f64, span: Option<f64>, allowed: f64, start: i64 },
     /// `fromChestToMachineForItem`'s base: the chest gives the item and the machine holds less than `below` of it
-    ChestFeeds { container: usize, machine: usize, item: Item, below: f64 },
+    ChestFeeds { container: usize, machine: usize, input: ChestInput, item: Item, below: f64 },
     /// `fromChestToMachineForItem`'s release: the machine holds its limit of the item, or the chest is empty
-    ChestStops { container: usize, machine: usize, item: Item, limit: f64 },
+    ChestStops { container: usize, machine: usize, input: ChestInput, item: Item, limit: f64 },
     /// `forDrill`'s base lambda: what the machine holds of the item (`quantityPutInOf`, inventory `kind`) less `minus` is
     /// below `below`
     PutInBelow { machine: usize, kind: InvKind, item: Item, minus: f64, below: f64 },
@@ -1237,11 +1253,12 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
             }
             picked < *allowed + *slack
         }
-        &mut Node::ChestFeeds { container, machine, item, below } => {
-            let put_in = machines[machine].inventory.get(item);
-            containers[container].current_quantity(item) > 0.0 && put_in < below
+        &mut Node::ChestFeeds { container, machine, input, item, below } => {
+            containers[container].current_quantity(item) > 0.0 && input.quantity(&machines[machine], item) < below
         }
-        &mut Node::ChestStops { container, machine, item, limit } => machines[machine].inventory.get(item) >= limit || containers[container].is_empty(),
+        &mut Node::ChestStops { container, machine, input, item, limit } => {
+            input.quantity(&machines[machine], item) >= limit || containers[container].is_empty()
+        }
         &mut Node::PutInBelow { machine, kind, item, minus, below } => machines[machine].inv(kind).get(item) - minus < below,
         &mut Node::PutInAtLeast { machine, kind, item, at_least } => machines[machine].inv(kind).get(item) >= at_least,
         Node::OutputReady { machine, item, per_craft, hand, kept } => {
@@ -3955,6 +3972,45 @@ mod tests {
 
     fn keeps_working(m: &mut Machine, keeps: bool) {
         m.seconds = if keeps { 1.0 } else { 0.0 };
+    }
+
+    #[test]
+    fn chest_latches_read_stored_fuel_and_ingredient_stock_separately() {
+        let ore = 0;
+        let coal = 3;
+        let mut machines = [burner_machine(0.0)];
+        let mut chests = [slot_chest(vec![(Some(ore), 3.0), (Some(coal), 1.0)])];
+        let latch = |input, item| [
+            Node::Latched { latched: false, base: 1, release: 2 },
+            Node::ChestFeeds { container: 0, machine: 0, input, item, below: 2.0 },
+            Node::ChestStops { container: 0, machine: 0, input, item, limit: 5.0 },
+        ];
+        let mut fuel = latch(ChestInput::Fuel, coal);
+        let mut ingredient = latch(ChestInput::Ingredient, ore);
+        let ask = |nodes: &mut [Node], machines: &[Machine], chests: &[Container]| node_ask(nodes, 0, machines, chests, 0, 0.0, None);
+
+        machines[0].inventory.set(coal, 5.0);
+        machines[0].fuel_inventory.set(ore, 5.0);
+        machines[0].fuel_inventory.set(coal, 2.0);
+        assert!(!ask(&mut fuel, &machines, &chests), "the start threshold is strict");
+        machines[0].fuel_inventory.set(coal, 1.0);
+        assert!(ask(&mut fuel, &machines, &chests));
+        assert!(ask(&mut ingredient, &machines, &chests));
+        machines[0].fuel_inventory.set(coal, 3.0);
+        machines[0].fuel_inventory.set(ore, 0.0);
+        machines[0].inventory.set(ore, 5.0);
+        chests[0].take(coal, 1.0);
+        assert!(ask(&mut fuel, &machines, &chests), "the source still has ore");
+        assert!(!ask(&mut ingredient, &machines, &chests));
+        machines[0].inventory.set(coal, 0.0);
+        machines[0].fuel_inventory.set(coal, 5.0);
+        assert!(!ask(&mut fuel, &machines, &chests), "the fuel slot reached its limit");
+        machines[0].fuel_inventory.set(coal, 0.0);
+        assert!(!ask(&mut fuel, &machines, &chests), "ore alone cannot start the coal latch");
+        chests[0] = slot_chest(vec![(Some(coal), 1.0)]);
+        assert!(ask(&mut fuel, &machines, &chests));
+        chests[0].take(coal, 1.0);
+        assert!(!ask(&mut fuel, &machines, &chests), "the entire source is empty");
     }
 
     fn close(a: f64, b: f64) -> bool {

@@ -71,6 +71,10 @@ function thrownBy(run: () => unknown) {
 
 /** A run's values by the fields the seam compares runs by (run-corpus.ts): a core-mode run gives no live member */
 const fieldsOf = (run: BuildRun) => corpusFieldValues(run, clocks => clocks);
+const chestCases = [
+    { name: "inferred", config: chestFed(["iron-ore", "coal"]) },
+    { name: "explicit", config: chestFed(["iron-ore", "coal"], "coal") },
+] as const;
 
 /** What a test reads of the seam's counts: runs, answered by the core, panics, runs given to TypeScript by reason */
 const countsRead = () => {
@@ -80,7 +84,9 @@ const countsRead = () => {
 
 /** TypeScript's runs alone: no backend is installed before the setup's first test */
 let alone: { high: ReturnType<typeof fieldsOf>; supplied: ReturnType<typeof fieldsOf>; named: ReturnType<typeof fieldsOf>; refused: ReturnType<typeof thrownBy> };
+const chestReferences = new Map<Config, ReturnType<typeof fieldsOf>>();
 beforeAll(() => {
+    for (const { config } of chestCases) chestReferences.set(config, fieldsOf(runBuild(config, options())));
     alone = {
         high: fieldsOf(runBuild(beltFed("coal", 100001), options())),
         supplied: fieldsOf(runBuild(beltFed(), options())),
@@ -110,13 +116,16 @@ test("an ordinary machine numbered 100001 burns the coal its own inserter brings
     expect(countsRead()).toEqual([1, 1, 0, {}]);
 });
 
-test("a chest-fed burner that names no fuel: the core builds it on the coal of its ore chest", () => {
-    // the core picks the chest's coal (no refusal for wood) and then refuses the latch of a chest-fed fuel slot by name, as
-    // it does with coal named (not ported): such a run goes to TypeScript, which makes the clock with coal named
-    // (src/crafting/burner-fuel.test.ts)
-    const LATCH = "inserter:1: a chest-fed latch of the fuel of machine:1, a burner (its fuel slot as the input, not ported)";
-    expect(coreAnswer(chestFed(["iron-ore", "coal"]))).toEqual({ ok: false, refused: LATCH, panic: false });
-    expect(coreAnswer(chestFed(["iron-ore", "coal"], "coal"))).toEqual({ ok: false, refused: LATCH, panic: false });
+test("the chest-fed burner's direct answers agree for inferred and explicit coal", () => {
+    const [inferred, explicit] = chestCases.map(({ config }) => coreAnswer(config));
+    expect([inferred.ok, explicit.ok]).toEqual([true, true]);
+    expect(inferred).toEqual(explicit);
+});
+
+test.each(chestCases)("a chest-fed burner with $name coal matches the TypeScript run on the core", ({ config }) => {
+    const result = fieldsOf(runBuild(config, options()));
+    expect(countsRead()).toEqual([1, 1, 0, {}]);
+    expect(result).toEqual(chestReferences.get(config));
 });
 
 test("a direct coal drill on a burner keeps the specific native placement refusal", () => {
