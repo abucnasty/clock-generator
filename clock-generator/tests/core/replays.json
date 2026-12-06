@@ -10,12 +10,7 @@
    "core": 6,
    "none": 1,
    "skip": {
-    "a clock-only run from the backpressure start > fills a run with an `on_context` reader too, and ends at a whole number of window cycles, the tick the reader sees": "to TypeScript: reader (on_context: a live context)",
-    "the fill step > ends at the lane phase the cold start has at its tick 0, whatever the belt's speed": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
-    "the fill step > ends where the lane stands as it did at tick 0 and not after a fixed pad: a basic belt takes more ticks than a turbo belt": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
-    "the fill step > ends a build whose unclocked part keeps flowing at its steady state, and not at the first still tick": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
-    "the fill step > compares the state exactly: a build that never repeats is stopped at the cap and named, not rounded into a repeat": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
-    "the fill step > starts a machine that no inserter feeds full: a casting foundry on fluid has made all it holds": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+    "a clock-only run from the backpressure start > fills a run with an `on_context` reader too, and ends at a whole number of window cycles, the tick the reader sees": "to TypeScript: reader (on_context: a live context)"
    }
   },
   "src/crafting/output-belt-run.test.ts": {

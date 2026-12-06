@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::belts::Stock;
-use crate::config::{self, Config, RadiusTable};
+use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
@@ -294,6 +294,20 @@ pub fn prepared(input: &RunInput) -> Res<Prepared> {
     prepared_with(&config::build_for_run(input.config, input.data)?, input, &mut |_, _| {})
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackpressureFill {
+    Repeat { ticks: u64, period: u64, phase_ticks: u64 },
+    Cap { ticks: u64, changing: Vec<String> },
+}
+
+impl BackpressureFill {
+    fn ticks(&self) -> u64 {
+        match self {
+            Self::Repeat { ticks, .. } | Self::Cap { ticks, .. } => *ticks,
+        }
+    }
+}
+
 /// What a run that asked for the fill did (`FillReport`, backpressure-fill-step.ts 159-168)
 #[derive(Debug, Clone, PartialEq)]
 pub struct FillReport {
@@ -301,7 +315,7 @@ pub struct FillReport {
     /// The inserters a clock holds off
     pub held_off: usize,
     /// The fill (its ticks, the period of the repeat, the ticks to the lane phase), or none: the cold start kept
-    pub fill: Option<(u64, u64, u64)>,
+    pub fill: Option<BackpressureFill>,
     /// Why the cold start was kept where there is no fill: "nothing_clocked", or "fractional_window_cycle" for a run
     /// with a reader on a window cycle that is not whole
     pub kept_cold: &'static str,
@@ -789,7 +803,7 @@ fn held_off(config: &Config, all: &Config, labels: &config::Labels, own: &[Strin
 }
 
 /// `lanePhaseTicks` (backpressure-fill-step.ts 75-85): the lcm of the phase ticks of every moving stock a hand reaches
-fn lane_phase_ticks(world: &World) -> i64 {
+pub(crate) fn lane_phase_ticks(world: &World) -> i64 {
     let mut ticks = 1;
     for ins in &world.inserters {
         let Pickup::Belt { stocks, .. } = &ins.pickup else { continue };
@@ -806,7 +820,7 @@ fn lane_phase_ticks(world: &World) -> i64 {
 /// `BackpressureFillStep.fill` (backpressure-fill-step.ts 110-155): every inserter never (held off) or always, as a swap
 /// before the first World; Brent's cycle search on the fill key; then on to the lane phase (and `aligned_to`). Returns
 /// (ticks, period, phase ticks).
-fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64)> {
+pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to: i64) -> Res<BackpressureFill> {
     let n = world.inserters.len();
     for (ins, &h) in world.inserters.iter_mut().zip(held) {
         use_control(ins, if h { Control::never() } else { Control::always() }, true);
@@ -818,9 +832,19 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
     let (mut tortoise, mut hare) = (Vec::new(), Vec::new());
     keys::key_into(world, true, &mut tortoise)?;
     let (mut power, mut lambda, mut ticks) = (1u64, 0u64, 0u64);
+    let mut final_checkpoint = None;
     let period = loop {
         if ticks >= FILL_MAX_TICKS {
-            return Err("the fill's cap: no repeat in 100,000 ticks (the clock starts from where it stands)".into());
+            let last = keys::fill_components(world)?;
+            let previous = final_checkpoint.ok_or("fill cap without its Brent checkpoint")?;
+            let ids = labels.belts.iter().map(String::as_str)
+                .chain(labels.containers.iter().map(|(id, _)| id.as_str()))
+                .chain(labels.machines.iter().map(String::as_str))
+                .chain(labels.inserters.iter().map(|(id, _)| id.as_str()))
+                .chain(labels.drills.iter().map(String::as_str)).chain(["scheduling"]);
+            let changing = ids.zip(last.iter().zip(&previous))
+                .filter_map(|(id, (now, then))| (now != then).then(|| id.to_owned())).collect();
+            return Ok(BackpressureFill::Cap { ticks, changing });
         }
         crate::step(world);
         ticks += 1;
@@ -836,6 +860,9 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
             std::mem::swap(&mut tortoise, &mut hare);
             power *= 2;
             lambda = 0;
+            if ticks + power >= FILL_MAX_TICKS {
+                final_checkpoint = Some(keys::fill_components(world)?);
+            }
         }
     };
     let lanes = lane_phase_ticks(world);
@@ -846,7 +873,7 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
         ticks += 1;
         phase_ticks += 1;
     }
-    Ok((ticks, period, phase_ticks))
+    Ok(BackpressureFill::Repeat { ticks, period, phase_ticks })
 }
 
 /// `provenRepeatBin` (unclocked-run.ts 2773-2807): the bin in ticks and the window cycles in it, where every config
@@ -1467,7 +1494,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             let kept: Vec<Control> = world.inserters.iter().map(|a| a.control.clone()).collect();
             let kept_drills: Vec<Control> = world.drills.iter().map(|d| d.control.clone()).collect();
             let aligned_to = if read { w as i64 } else { 1 };
-            let made = fill(&mut world, &held, aligned_to)?;
+            let made = fill(&mut world, &labels, &held, aligned_to)?;
             // the fill's end is recorded as BackpressureFillStep ends, before the kick start that follows it
             tell("fill_end", &world);
             kick_start(&mut world, &looping, asked);
@@ -1483,8 +1510,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
                 drill.use_control(control);
             }
             world.controls_changed();
+            fill_ticks = Some(made.ticks());
             report.fill = Some(made);
-            fill_ticks = Some(made.0);
             relative_start = world.tick;
             set_origin(&mut world, relative_start);
         }

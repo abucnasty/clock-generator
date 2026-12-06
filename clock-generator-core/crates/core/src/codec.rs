@@ -38,10 +38,18 @@ pub fn codec_number(x: f64) -> Value {
 }
 
 /// The core's fill report as `observeFills` gives it (backpressure-fill-step.ts 159-168)
+pub(crate) fn fill_value(fill: &crate::run::BackpressureFill) -> Value {
+    use crate::run::BackpressureFill::*;
+    match fill {
+        Repeat { ticks, period, phase_ticks } => json!({"ticks": ticks, "end":"repeat", "period":period, "phase_ticks":phase_ticks}),
+        Cap { ticks, changing } => json!({"ticks":ticks, "end":"cap", "period":Value::Null, "phase_ticks":0, "changing":changing}),
+    }
+}
+
 pub fn fill_as_report(f: &FillReport) -> Value {
     let mut report = json!({"window_cycle_ticks": number(f.window_cycle_ticks), "held_off": f.held_off});
-    match f.fill {
-        Some((ticks, period, phase_ticks)) => report["fill"] = json!({"ticks": ticks, "end": "repeat", "period": period, "phase_ticks": phase_ticks}),
+    match &f.fill {
+        Some(fill) => report["fill"] = fill_value(fill),
         None => report["kept_cold"] = json!(f.kept_cold),
     }
     report

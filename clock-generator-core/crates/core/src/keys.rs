@@ -43,9 +43,14 @@ fn progress_word(progress: f64) -> u64 {
 /// Writes the key of `world` as it stands into `out` (cleared first): the fill's key with `fill`, else the warm-up's.
 /// Taking it brings the lanes up to the tick, as the TypeScript's does.
 pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(), String> {
+    key_segments(world, fill, out, |_| {})
+}
+
+fn key_segments(world: &mut World, fill: bool, out: &mut Vec<u64>, mut end: impl FnMut(usize)) -> Result<(), String> {
     out.clear();
     let tick = world.tick;
     world.belts.key_into(tick, out)?;
+    end(out.len());
     for c in &world.containers {
         // ConstantStorage.key, SingleItemStorage.key: the inventory and the gate; SlotStorage.key then its slots
         inventory_words(&c.inventory, out);
@@ -81,6 +86,7 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
                 }
             }
         }
+        end(out.len());
     }
     for m in &world.machines {
         // CraftingMachineArchetype.stateKey: storage, crafting, yield, wakes, energy
@@ -96,6 +102,7 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
         if let Some(b) = &m.burner {
             out.extend([word(b.energy_remaining_mj), word(b.energy_buffer_mj)]);
         }
+        end(out.len());
     }
     for ins in &world.inserters {
         // InserterArchetype.stateKey / fillKey: the storage, the Hand (hand.ts 485-494), the Wakes
@@ -139,6 +146,7 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
             _ => out.push(0),
         }
         out.push(ins.enabled as u64);
+        end(out.len());
     }
     for d in &world.drills {
         // MiningDrillArchetype.stateKey (the fill's too): what it holds, its status, both bars as their text, and a burner
@@ -148,6 +156,7 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
         if let Some(e) = &d.energy {
             out.push(word(e.buffer));
         }
+        end(out.len());
     }
     // InserterScheduling.key: the list from its front with who of it is pending, the open walk's rest, each channel's
     // waiters, the leaving members, the open update
@@ -176,6 +185,7 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
         None => out.push(0),
         Some(m) => out.extend([1, m as u64, (world.inserters[s.members[m].inserter].items_picked_up > s.updating_pickups_before) as u64]),
     }
+    end(out.len());
     if !fill {
         // stateKeyWithLanes: the lanes the copies share, after the context's key (none in the fill's key)
         world.belts.lanes_key_into(tick, out);
@@ -197,4 +207,52 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// The individual belt keys used in a capped fill's diagnostic and the cold-start phase replay.
+/// The same flat-key writer takes each belt's inventory, lanes, local drops and pickup stocks.
+pub(crate) fn belt_keys(world: &World) -> Result<Vec<Vec<u64>>, String> {
+    let all = &world.belts;
+    let first_output = all.traffics.iter().position(|t| t.output_drop.is_some());
+    let mut keys = Vec::with_capacity(all.belts.len());
+    for (bi, belt) in all.belts.iter().enumerate() {
+        let mut traffic: Vec<usize> = belt.lanes.iter().map(|&lane| all.lanes[lane].shared).collect();
+        let mut pickups = Vec::new();
+        for arm in &world.inserters {
+            if let Pickup::Belt { belt, stocks, .. } = &arm.pickup {
+                if bi == *belt { pickups.extend(stocks.iter().copied()); }
+            }
+            if let Drop::Belt { belt, traffics, .. } = &arm.drop {
+                if bi == *belt { traffic.extend(traffics.iter().copied()); }
+            }
+        }
+        traffic.sort_unstable();
+        traffic.dedup();
+        pickups.sort_unstable();
+        pickups.dedup();
+        let mut belt_parts = crate::belts::Belts {
+            belts: vec![belt.clone()],
+            lanes: belt.lanes.iter().map(|&i| all.lanes[i].clone()).collect(),
+            traffics: traffic.into_iter().filter(|&i| all.traffics[i].output_drop.is_none() || Some(i) == first_output)
+                .map(|i| all.traffics[i].clone()).collect(),
+            stocks: pickups.iter().map(|&i| all.stocks[i].clone()).collect(),
+            shared_lanes: all.shared_lanes.clone(),
+            output_belt: all.output_belt.clone(),
+            ..Default::default()
+        };
+        let mut words = vec![];
+        belt_parts.key_into(world.tick, &mut words)?;
+        keys.push(words);
+    }
+    Ok(keys)
+}
+
+/// The labelled values Brent last compared, in the same order as the fill report.
+pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String> {
+    let mut words = vec![];
+    let mut ends = vec![];
+    key_segments(world, true, &mut words, |end| ends.push(end))?;
+    let mut keys = belt_keys(world)?;
+    keys.extend(ends.windows(2).map(|span| words[span[0]..span[1]].to_vec()));
+    Ok(keys)
 }

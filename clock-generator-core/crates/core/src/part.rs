@@ -190,6 +190,47 @@ impl Parts {
             _ => return Err(format!("part: a step is an object of one key: {step}")),
         };
         match kind.as_str() {
+            "fill" => {
+                let (world, labels) = self.built()?;
+                let ids = arg(args, "held")?.as_array().ok_or("part: fill held must be an array")?;
+                let mut held = vec![false; labels.inserters.len() + labels.drills.len()];
+                for id in ids {
+                    let name = id.as_str().ok_or("part: fill held id must be text")?;
+                    let index = labels.inserters.iter().map(|(id, _)| id).chain(&labels.drills).position(|id| id == name)
+                        .ok_or_else(|| format!("part: fill has no inserter or drill {name}"))?;
+                    held[index] = true;
+                }
+                let made = crate::run::fill(world, labels, &held, 1)?;
+                let mut result = json!({"report": crate::codec::fill_value(&made), "tick": world.tick});
+                if let Some(orbit) = args.get("orbit") {
+                    if !orbit.is_boolean() { return Err("part: fill orbit must be boolean".into()); }
+                    if orbit == true {
+                        let crate::run::BackpressureFill::Repeat { period, .. } = made else { return Err("part: a capped fill has no orbit".into()) };
+                        let mut initial = vec![];
+                        crate::keys::key_into(world, true, &mut initial)?;
+                        let mut distinct = std::collections::HashSet::new();
+                        let mut key = initial.clone();
+                        for _ in 0..period {
+                            distinct.insert(key.clone());
+                            world.run_tick();
+                            crate::keys::key_into(world, true, &mut key)?;
+                        }
+                        result["orbit"] = json!({"distinct":distinct.len(), "returned":key == initial});
+                    }
+                }
+                Ok(result)
+            }
+            "belt_phase" => {
+                let (world, _) = self.built()?;
+                let keys = crate::keys::belt_keys(world)?.into_iter().map(|words|
+                    words.into_iter().map(|word| format!("{word:x}")).collect::<Vec<_>>()).collect::<Vec<_>>();
+                Ok(json!({"period":crate::run::lane_phase_ticks(world), "belts":keys}))
+            }
+            "machine_outputs" => {
+                let (world, labels) = self.built()?;
+                let m = &world.machines[Self::machine(labels, text(args, "machine")?)?];
+                Ok(json!(m.results.iter().map(|&(item, _)| m.inventory.get(item)).collect::<Vec<_>>()))
+            }
             "insert" | "blocked" | "input" => {
                 let (world, labels) = self.built()?;
                 let m = Self::machine(labels, text(args, "machine")?)?;
