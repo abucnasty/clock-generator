@@ -226,7 +226,7 @@ impl Parts {
                     if !orbit.is_boolean() { return Err("part: fill orbit must be boolean".into()); }
                     if orbit == true {
                         let crate::run::BackpressureFill::Repeat { period, .. } = made else { return Err("part: a capped fill has no orbit".into()) };
-                        let mut initial = vec![];
+                        let mut initial = Default::default();
                         crate::keys::key_into(world, true, &mut initial)?;
                         let mut distinct = std::collections::HashSet::new();
                         let mut key = initial.clone();

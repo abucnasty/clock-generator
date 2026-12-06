@@ -29,11 +29,10 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
     let exports = request.exports.iter().map(|ids| indices(ids)).collect::<Result<Vec<_>, _>>()?;
     let mut rows = vec![];
     let mut own = HashSet::new();
-    let mut words = vec![];
     let mut until = request.offset;
     for _ in 0..=request.max_crossings {
         while world.tick < until { crate::step(&mut world); }
-        crate::keys::physical_key(&mut world, &mut words)?;
+        let words = crate::keys::observed_words(&mut world, false)?;
         let mut key = format!("{}:", (request.circuit_latency - world.tick).max(0));
         for word in &words { write!(key, "{word:x},").expect("write to String"); }
         let sum = |ids: &[usize]| ids.iter().map(|&id| world.inserters[id].items_dropped).sum::<f64>();

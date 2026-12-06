@@ -5074,7 +5074,7 @@ pub(crate) mod tests {
     #[test]
     fn the_key_holds_the_slot_layout_and_the_carry() {
         let key = |world: &mut World| {
-            let mut out = Vec::new();
+            let mut out = Default::default();
             crate::keys::key_into(world, false, &mut out).unwrap();
             out
         };
@@ -5098,7 +5098,7 @@ pub(crate) mod tests {
     #[test]
     fn a_silo_keys_no_slot_as_one_empty_slot() {
         let key = |world: &mut World| {
-            let mut out = Vec::new();
+            let mut out = Default::default();
             crate::keys::key_into(world, false, &mut out).unwrap();
             out
         };

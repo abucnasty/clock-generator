@@ -513,9 +513,9 @@ fn whole_window_cycles_after(elapsed: f64, bin_ticks: f64, window_cycles: f64) -
 struct Recovery {
     output_per_bin: Vec<f64>,
     copies: Vec<CopyBins>,
-    by_state: HashMap<Vec<u64>, usize>,
+    by_state: HashMap<keys::StateKey, usize>,
     repeats_from: Option<usize>,
-    key: Vec<u64>,
+    key: keys::StateKey,
     /// `export_per_bin`: each watched export's fillers' drops in every bin
     exports: Vec<Vec<f64>>,
 }
@@ -847,7 +847,7 @@ pub fn loss_trials(
             copies: vec![CopyBins { branches: vec![vec![]; rates.len()], ..CopyBins::default() }; groups.len()],
             by_state: HashMap::new(),
             repeats_from: None,
-            key: Vec::new(),
+            key: keys::StateKey::default(),
             exports: vec![vec![]; args.watched_exports.len()],
         };
         if args.proof_stride.is_some() {

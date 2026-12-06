@@ -725,7 +725,7 @@ fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole_period: Op
 
 #[derive(Default)]
 struct WarmupBoundaries {
-    seen: HashMap<Vec<u64>, i64>,
+    seen: HashMap<keys::StateKey, i64>,
     repeat: Option<i64>,
     stop_at: Option<i64>,
 }
@@ -735,7 +735,7 @@ impl WarmupBoundaries {
         self.stop_at.is_none() && bin.is_some_and(|(period, first)| ticks >= first && ticks % period == 0)
     }
 
-    fn observe(&mut self, ticks: i64, full: i64, key: &mut Vec<u64>) {
+    fn observe(&mut self, ticks: i64, full: i64, key: &mut keys::StateKey) {
         if let Some(earlier) = self.seen.get(key) {
             let repeat = ticks - earlier;
             self.repeat = Some(repeat);
@@ -915,7 +915,7 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
         drill.use_control(if h { Control::never() } else { Control::always() });
     }
     world.controls_changed();
-    let (mut tortoise, mut hare) = (Vec::new(), Vec::new());
+    let (mut tortoise, mut hare) = Default::default();
     keys::key_into(world, true, &mut tortoise)?;
     let (mut power, mut lambda, mut ticks) = (1u64, 0u64, 0u64);
     let mut final_checkpoint = None;
@@ -1600,7 +1600,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     let end = start as f64 + warm_up_ticks;
     let full = ticks_until(start as f64, end);
     let mut boundaries = WarmupBoundaries::default();
-    let mut key = Vec::new();
+    let mut key = keys::StateKey::default();
     let mut probe_count = 0;
     // the shadow, where asked: the outputs in the context's order, read at the warm-up's start and where each whole
     // window cycle of it ends (WarmupStep's loop top, before its stop)
@@ -1633,7 +1633,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         if boundaries.should_key(ticks, bin) {
             keys::key_into(&mut world, false, &mut key)?;
             if o.growing_control_key == Some(true) {
-                key.push(probe_count);
+                key.probe = Some(probe_count);
                 probe_count += 1;
             }
             boundaries.observe(ticks, full, &mut key);
@@ -1692,7 +1692,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     // the stop at a repeated state: keyed at the span's tick 0 and at every bin boundary after a tick
     let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { repeat_bin_on_period(input.config, w, exact_period)? } else { None };
     let stop_bin = repeat_bin.filter(|&(b, _)| b < recorded).map(|(b, cycles)| (b as i64, cycles));
-    let mut boundary_by_key: HashMap<Vec<u64>, i64> = HashMap::new();
+    let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
     if stop_bin.is_some() {
         keys::key_into(&mut world, false, &mut key)?;
         boundary_by_key.insert(std::mem::take(&mut key), 0);
@@ -1973,8 +1973,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         let mut belt_key = vec![];
         belt.key_into(world.tick, &mut belt_key);
         let stacks: usize = belt.lines.iter().map(|line| line.stacks.len()).sum();
-        let mut key = vec![];
-        keys::key_into(&mut world, false, &mut key)?;
+        let key = keys::observed_words(&mut world, true)?;
         let occurrences = key.windows(belt_key.len()).filter(|&words| words == belt_key).count();
         member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
     }
@@ -2327,7 +2326,7 @@ mod tests {
             for tick in 0..full {
                 if boundaries.should_key(tick, Some((period, from))) {
                     keys.push(tick);
-                    boundaries.observe(tick, full, &mut vec![key(tick)]);
+                    boundaries.observe(tick, full, &mut keys::StateKey::with_probe(key(tick)));
                 }
                 if boundaries.stop_at == Some(tick) { return (tick, boundaries.repeat, keys); }
             }
