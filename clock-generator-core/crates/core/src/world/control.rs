@@ -866,7 +866,7 @@ mod tests {
         machines[0].fuel_inventory.set(coal, 3.0);
         machines[0].fuel_inventory.set(ore, 0.0);
         machines[0].inventory.set(ore, 5.0);
-        chests[0].take(coal, 1.0);
+        chests[0].take(coal, 1.0).unwrap();
         assert!(ask(&mut fuel, &machines, &chests), "the source still has ore");
         assert!(!ask(&mut ingredient, &machines, &chests));
         machines[0].inventory.set(coal, 0.0);
@@ -876,7 +876,7 @@ mod tests {
         assert!(!ask(&mut fuel, &machines, &chests), "ore alone cannot start the coal latch");
         chests[0] = slot_chest(vec![(Some(coal), 1.0)]);
         assert!(ask(&mut fuel, &machines, &chests));
-        chests[0].take(coal, 1.0);
+        chests[0].take(coal, 1.0).unwrap();
         assert!(!ask(&mut fuel, &machines, &chests), "the entire source is empty");
     }
 }

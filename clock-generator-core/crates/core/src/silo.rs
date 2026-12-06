@@ -16,7 +16,7 @@ pub struct WeightSlots {
     /// Every slot pushed so far, in order; an emptied slot stays (item None)
     pub slots: Vec<SlotCell>,
     /// The stack of every item of the build
-    pub stack_sizes: Vec<f64>,
+    pub stack_sizes: Vec<u32>,
     /// An item's weight in 1/65536 parts (`weightUnitsOf`), None where the data has none (no such item reaches it)
     pub weights: Vec<Option<f64>>,
     /// The rocket's lift weight in 1/65536 parts (`weightUnits(lift_weight)`)
@@ -44,58 +44,40 @@ impl WeightSlots {
 
     /// `addQuantity`: the slots holding the item topped up, then the empty slots filled, then new slots pushed, each in
     /// slot order; the weight held grows by weight times amount
-    pub fn add(&mut self, item: Item, amount: f64) {
+    pub fn add(&mut self, item: Item, amount: f64) -> Result<(), String> {
         assert!(amount >= 0.0, "Cannot add negative amount: {amount}");
         let room = self.room_for(item);
         assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
+        SlotCell::check_amount("add", item, amount)?;
         let stack = self.stack_sizes[item];
         let mut left = amount;
-        let fill = |slot: &mut SlotCell, left: &mut f64| {
-            let put = js_min(*left, stack - slot.count);
-            if put > 0.0 {
-                slot.item = Some(item);
-                slot.count += put;
-                *left -= put;
-            }
-        };
         for slot in self.slots.iter_mut() {
             if left > 0.0 && slot.item == Some(item) {
-                fill(slot, &mut left);
+                slot.fill(item, stack, &mut left);
             }
         }
         for slot in self.slots.iter_mut() {
             if left > 0.0 && slot.item.is_none() {
-                fill(slot, &mut left);
+                slot.fill(item, stack, &mut left);
             }
         }
         while left > 0.0 {
-            self.slots.push(SlotCell { filter: SlotFilter::Free, item: None, count: 0.0 });
+            self.slots.push(SlotCell { filter: SlotFilter::Free, item: None, count: 0 });
             let last = self.slots.len() - 1;
-            fill(&mut self.slots[last], &mut left);
+            self.slots[last].fill(item, stack, &mut left);
         }
         self.used += self.weight_of(item) * amount;
+        Ok(())
     }
 
     /// `removeQuantity`: from the last slot holding the item backwards, an emptied slot kept; the caller checked the
     /// totals hold the amount
-    pub fn remove(&mut self, item: Item, amount: f64) {
+    pub fn remove(&mut self, item: Item, amount: f64) -> Result<(), String> {
         assert!(amount >= 0.0, "Cannot remove negative amount: {amount}");
-        let mut left = amount;
-        for slot in self.slots.iter_mut().rev() {
-            if left <= 0.0 {
-                break;
-            }
-            if slot.item != Some(item) {
-                continue;
-            }
-            let taken = js_min(left, slot.count);
-            slot.count -= taken;
-            left -= taken;
-            if slot.count == 0.0 {
-                slot.item = None;
-            }
-        }
+        SlotCell::check_take(&self.slots, item, amount)?;
+        SlotCell::remove(&mut self.slots, item, amount);
         self.used -= self.weight_of(item) * amount;
+        Ok(())
     }
 
     /// The item of each slot that holds one, last slot first (`lastItemAmong`)
@@ -104,10 +86,10 @@ impl WeightSlots {
     }
 
     /// The record's bound on its slots: over the items it gives, the slots its whole lift fills of each, one more each
-    pub fn slot_cap_of(lift: f64, gives: &[Item], weights: &[Option<f64>], stack_sizes: &[f64]) -> usize {
+    pub fn slot_cap_of(lift: f64, gives: &[Item], weights: &[Option<f64>], stack_sizes: &[u32]) -> usize {
         gives
             .iter()
-            .map(|&i| weights[i].map_or(0.0, |w| ((lift / w).floor() / stack_sizes[i]).ceil()) as usize + 1)
+            .map(|&i| weights[i].map_or(0.0, |w| ((lift / w).floor() / f64::from(stack_sizes[i])).ceil()) as usize + 1)
             .sum()
     }
 }
@@ -121,7 +103,7 @@ mod tests {
     fn silo() -> WeightSlots {
         WeightSlots {
             slots: vec![],
-            stack_sizes: vec![50.0, 100.0],
+            stack_sizes: vec![50, 100],
             weights: vec![Some(4000.0 * 65536.0), Some(2000.0 * 65536.0)],
             lift: 1_000_000.0 * 65536.0,
             used: 0.0,
@@ -136,24 +118,24 @@ mod tests {
         let mut s = silo();
         assert_eq!(s.room_for(0), 250.0);
         assert_eq!(s.room_for(1), 500.0);
-        s.add(0, 0.0);
+        s.add(0, 0.0).unwrap();
         assert!(s.slots.is_empty(), "an add of 0 pushes no slot");
-        s.add(0, 16.0);
-        s.add(1, 120.0);
-        s.add(0, 40.0);
+        s.add(0, 16.0).unwrap();
+        s.add(1, 120.0).unwrap();
+        s.add(0, 40.0).unwrap();
         // item 0 tops up its slot (16 + 34), then a new slot (6); item 1 filled one slot (100) and a new one (20)
-        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, c.count)).collect();
+        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, f64::from(c.count))).collect();
         assert_eq!(held, vec![(Some(0), 50.0), (Some(1), 100.0), (Some(1), 20.0), (Some(0), 6.0)]);
         assert_eq!(s.used, (56.0 * 4000.0 + 120.0 * 2000.0) * 65536.0);
         assert_eq!(s.room_for(0), ((1_000_000.0 - 224_000.0 - 240_000.0) / 4000.0_f64).floor());
         assert_eq!(s.items_last_first(), vec![0, 1, 1, 0]);
-        s.remove(0, 10.0);
+        s.remove(0, 10.0).unwrap();
         // the last slot of item 0 first (6), then back to the first (4 of 50)
-        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, c.count)).collect();
+        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, f64::from(c.count))).collect();
         assert_eq!(held, vec![(Some(0), 46.0), (Some(1), 100.0), (Some(1), 20.0), (None, 0.0)]);
         // an emptied slot stays, and is filled before a new one is pushed
-        s.add(1, 90.0);
-        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, c.count)).collect();
+        s.add(1, 90.0).unwrap();
+        let held: Vec<(Option<Item>, f64)> = s.slots.iter().map(|c| (c.item, f64::from(c.count))).collect();
         assert_eq!(held, vec![(Some(0), 46.0), (Some(1), 100.0), (Some(1), 100.0), (Some(1), 10.0)]);
         assert_eq!(s.items_last_first(), vec![1, 1, 1, 0]);
     }
@@ -164,7 +146,7 @@ mod tests {
         crate::world::Container {
             kind: crate::world::ContainerKind::Weight(WeightSlots {
                 slots: vec![],
-                stack_sizes: items.iter().map(|i| i.0).collect(),
+                stack_sizes: items.iter().map(|i| SlotCell::stack_size(i.0).unwrap()).collect(),
                 weights: items.iter().map(|i| Some(crate::numbers::js_round(i.1 * 65536.0))).collect(),
                 lift: 1_000_000.0 * 65536.0,
                 used: 0.0,
@@ -184,13 +166,13 @@ mod tests {
     fn a_silo_takes_a_hand_in_part_at_the_weight_the_rocket_lifts() {
         let mut c = container(&[(100.0, 1000.0)]);
         for _ in 0..62 {
-            c.insert(0, 16.0);
+            c.insert(0, 16.0).unwrap();
         }
         assert_eq!(c.accepts_item(0, 16.0), 8.0);
         assert_eq!(c.accepts(16.0), 8.0);
         assert_eq!(c.space_for(0), 8.0);
         assert!(c.accepts_hand(Some(0), &[0]));
-        c.insert(0, 8.0);
+        c.insert(0, 8.0).unwrap();
         assert!(c.is_full_for(0));
         assert!(c.is_full());
         assert!(!c.accepts_hand(None, &[0]));
@@ -206,7 +188,7 @@ mod tests {
         let mut c = container(&[(100.0, 1000.0), (100.0, 3333.3333282470703), (50.0, 5000.0), (20.0, 10000.0)]);
         assert_eq!(c.space_for(1), 300.0);
         for (item, amount) in [(0, 50.0), (1, 48.0), (2, 48.0), (3, 55.0)] {
-            c.insert(item, amount);
+            c.insert(item, amount).unwrap();
         }
         for item in 0..4 {
             assert_eq!(c.space_for(item), 0.0, "item {item}");
@@ -214,7 +196,7 @@ mod tests {
         assert_eq!(c.current_quantity(3), 55.0);
         // the last slot's item is given first, and an emptied slot gives the one before it
         assert_eq!(c.slot_items_last_first()[0], 3);
-        c.take(3, 55.0);
+        c.take(3, 55.0).unwrap();
         assert_eq!(c.slot_items_last_first()[0], 2);
         assert!(!c.is_empty());
     }
@@ -224,11 +206,11 @@ mod tests {
     #[test]
     fn a_silo_gives_its_last_slots_item_first() {
         let mut c = container(&[(100.0, 1000.0), (100.0, 1000.0), (100.0, 1000.0)]);
-        c.insert(0, 100.0);
-        c.insert(1, 40.0);
-        c.insert(2, 20.0);
+        c.insert(0, 100.0).unwrap();
+        c.insert(1, 40.0).unwrap();
+        c.insert(2, 20.0).unwrap();
         assert_eq!(c.slot_items_last_first(), vec![2, 1, 0]);
-        c.take(2, 20.0);
+        c.take(2, 20.0).unwrap();
         assert_eq!(c.slot_items_last_first(), vec![1, 0]);
         let taken = std::panic::catch_unwind(move || {
             let mut c = c;
@@ -242,20 +224,20 @@ mod tests {
         let make = || container(&[(100.0, 1000.0), (100.0, 3333.3333282470703), (50.0, 5000.0), (20.0, 10000.0)]);
         let mut c = make();
         assert_eq!((0..4).map(|i| c.space_for(i)).collect::<Vec<_>>(), [1000.0, 300.0, 200.0, 100.0]);
-        c.insert(0, 480.0);
+        c.insert(0, 480.0).unwrap();
         let crate::world::ContainerKind::Weight(w) = &c.kind else { unreachable!() };
         assert_eq!(w.slots.len(), 5);
         let mut mixed = make();
         for (item, amount) in [(0, 50.0), (1, 48.0), (2, 48.0), (3, 55.0)] {
-            mixed.insert(item, amount);
+            mixed.insert(item, amount).unwrap();
         }
         assert!((0..4).all(|i| mixed.space_for(i) == 0.0));
-        mixed.take(3, 1.0);
+        mixed.take(3, 1.0).unwrap();
         assert_eq!(mixed.space_for(0), 10.0);
         let mut original = make();
-        original.insert(0, 900.0);
+        original.insert(0, 900.0).unwrap();
         let mut copy = original.clone();
-        copy.insert(0, 100.0);
+        copy.insert(0, 100.0).unwrap();
         assert_eq!(original.current_quantity(0), 900.0);
         assert_eq!(copy.space_for(0), 0.0);
         assert_eq!(original.space_for(0), 100.0);
@@ -267,7 +249,7 @@ mod tests {
     fn a_silo_is_full_only_when_no_item_put_in_fits() {
         // a heavy item (stack 10, 400,000 kg) and a light one (stack 100, 1000 kg); 2 heavy leave 200,000 kg
         let mut c = container(&[(10.0, 400_000.0), (100.0, 1000.0)]);
-        c.insert(0, 2.0);
+        c.insert(0, 2.0).unwrap();
         assert_eq!(c.space_for(0), 0.0);
         assert_eq!(c.space_for(1), 200.0);
         assert_eq!(c.accepts(1000.0), 200.0, "the most room of the items put in (getAvailableSpace())");
@@ -277,7 +259,7 @@ mod tests {
         assert!(c.accepts_hand(None, &[0, 1]), "an empty hand that carries the light item");
         assert!(!c.accepts_hand(None, &[0]));
         assert_eq!(c.accepts_item(1, 16.0), 16.0);
-        c.insert(1, 200.0);
+        c.insert(1, 200.0).unwrap();
         assert_eq!(c.accepts(1000.0), 0.0);
         assert!(c.is_full());
         assert!(!c.accepts_hand(None, &[0, 1]));
@@ -303,9 +285,9 @@ mod tests {
     #[test]
     fn a_rocket_inventory_takes_a_hand_in_part_at_its_lift() {
         let mut s = silo();
-        s.add(0, 240.0);
+        s.add(0, 240.0).unwrap();
         assert_eq!(s.room_for(0), 10.0, "a hand of 16 goes in as 10");
-        s.add(0, 10.0);
+        s.add(0, 10.0).unwrap();
         assert_eq!(s.room_for(0), 0.0);
         assert_eq!(s.room_for(1), 0.0);
         assert_eq!(s.slots.len(), 5);

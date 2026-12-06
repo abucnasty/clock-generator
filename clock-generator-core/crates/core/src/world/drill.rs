@@ -73,33 +73,30 @@ impl Drill {
     /// left mine (Mining.mine with the share of the tick its energy pays: an electric drill's whole tick, a burner drill's
     /// buffer over a tick's energy; then the energy spent, which tops a burner drill's buffer up: Mining.keepsWorking)
     /// Returns the change of status of the control rule, where there was one (from, to)
-    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], now: i64) -> Option<(u8, u8)> {
+    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], now: i64) -> Result<Option<(u8, u8)>, String> {
         // asked once a tick (controlRule): a planner's tree (`forDrill`) reads the machines; a clock, always and never the tick
         let enabled = self.control.ask(machines, containers, now, 0.0);
         let from = self.status;
-        if self.status == DRILL_WORKING {
-            if !enabled {
-                self.status = DRILL_DISABLED_BY_CONTROL_BEHAVIOR;
-            }
-        } else if enabled {
-            self.status = DRILL_WORKING;
-        }
-        let changed = (from != self.status).then_some((from, self.status));
-        if self.status != DRILL_WORKING {
-            return changed;
-        }
         let item = self.item;
         let waiting = self.held.get(item);
-        if waiting > 0.0 {
-            let amount = placer_accepts(&self.target, 0, item, waiting, machines, containers);
-            if amount > 0.0 {
-                self.held.remove(item, amount);
-                placer_insert(&self.target, 0, item, amount, machines, containers);
-                self.results_placed += amount;
+        let amount = if enabled && waiting > 0.0 {
+            placer_accepts(&self.target, 0, item, waiting, machines, containers)
+        } else { 0.0 };
+        if amount > 0.0 {
+            if let Target::Container { container } = self.target {
+                containers[container].check_insert(item, amount)?;
             }
         }
+        self.status = if enabled { DRILL_WORKING } else if from == DRILL_WORKING { DRILL_DISABLED_BY_CONTROL_BEHAVIOR } else { from };
+        let changed = (from != self.status).then_some((from, self.status));
+        if !enabled { return Ok(changed); }
+        if amount > 0.0 {
+            self.held.remove(item, amount);
+            placer_insert(&self.target, 0, item, amount, machines, containers)?;
+            self.results_placed += amount;
+        }
         if self.held.get(item) > 0.0 {
-            return changed;
+            return Ok(changed);
         }
         // poweredShare: ElectricEnergy's 1, SuppliedBurnerEnergy's min(1, buffer / a tick's energy)
         let share = match &self.energy {
@@ -121,7 +118,7 @@ impl Drill {
         if mined > 0.0 {
             self.held.add(item, mined);
         }
-        changed
+        Ok(changed)
     }
 
     /// `useControl` (same-tick rule 12): the Control asks `next` from now on; WORKING with both bars at 0; what it holds kept

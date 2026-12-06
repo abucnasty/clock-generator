@@ -604,7 +604,7 @@ enum NamedFilter {
 struct SlotChest {
     filters: Vec<NamedFilter>,
     /// The config's contents in its order: (slot from 1, item, count)
-    contents: Vec<(usize, String, f64)>,
+    contents: Vec<(usize, String, u32)>,
     put_in: Vec<String>,
     /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (silo.rs)
     silo: Option<SiloParts>,
@@ -755,6 +755,7 @@ fn slot_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
             }
             _ => {}
         }
+        let count = SlotCell::count_of(count).ok_or_else(|| format!("{where_}: {count} {item} in slot {slot} exceeds u32"))?;
         contents.push((slot, item.to_string(), count));
     }
     Ok(SlotChest { filters, contents, put_in: vec![], silo: None })
@@ -1297,7 +1298,7 @@ fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, 
             if slots.silo.as_ref().is_some_and(|s| s.input_items.iter().any(|input| input == item)) {
                 return false;
             }
-            if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0.0) {
+            if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0) {
                 return true;
             }
             if filters.is_empty() {
@@ -2160,7 +2161,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
 
     // SlotStorage.forChest: every slot empty with its filter, each item it gives at 0 (getItemFilters' order); the stack
     // of every item of the build
-    let stack_sizes = items.iter().map(|i| data.stack_size(i)).collect::<Res<Vec<f64>>>();
+    let stack_sizes = items.iter().map(|i| {
+        SlotCell::stack_size(data.stack_size(i)?).ok_or_else(|| format!("physical slot stack size for {i} must be a positive u32"))
+    }).collect::<Res<Vec<_>>>();
     let slot_filter = |f: &NamedFilter| match f {
         NamedFilter::Free => SlotFilter::Free,
         NamedFilter::Only(name) => SlotFilter::Only(item(name)),
@@ -2204,13 +2207,13 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             // placeInSlot for each of the contents: its slot holds it, the item's total counts it (the contents' items
             // lead getItemFilters, so the records keep its order)
             (_, Some(s)) => {
-                let mut slots: Vec<SlotCell> = s.filters.iter().map(|f| SlotCell { filter: slot_filter(f), item: None, count: 0.0 }).collect();
+                let mut slots: Vec<SlotCell> = s.filters.iter().map(|f| SlotCell { filter: slot_filter(f), item: None, count: 0 }).collect();
                 let mut records: Vec<(usize, f64)> = s.item_filters().into_iter().map(|i| (item(i), 0.0)).collect();
                 for (slot, name, count) in &s.contents {
                     let i = item(name);
                     slots[slot - 1].item = Some(i);
                     slots[slot - 1].count = *count;
-                    records.iter_mut().find(|r| r.0 == i).expect("a content's item among the items it gives").1 += count;
+                    records.iter_mut().find(|r| r.0 == i).expect("a content's item among the items it gives").1 += f64::from(*count);
                 }
                 Ok(Container {
                     kind: ContainerKind::Slots {

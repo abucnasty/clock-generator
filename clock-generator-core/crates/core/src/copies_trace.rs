@@ -133,7 +133,7 @@ impl Trace {
             Start::AfterInserters { first_tick } => {
                 let last_tick = first_tick + trace.request.rows as i64 - 1;
                 world.copies_record.as_mut().unwrap().trace = Some(trace);
-                while world.tick < last_tick { crate::step(world); }
+                while world.tick < last_tick { crate::step(world)?; }
                 trace = world.copies_record.as_mut().unwrap().trace.take().unwrap();
             }
             Start::AfterRun { settle, clock_place } => {
@@ -147,7 +147,7 @@ impl Trace {
                     if let Some((gates, item, cut, restore)) = &switch {
                         if row == *cut || row == *restore { loss::set_gates(world, gates, *item, row == *cut); }
                     }
-                    crate::step(world);
+                    crate::step(world)?;
                 }
             }
         }

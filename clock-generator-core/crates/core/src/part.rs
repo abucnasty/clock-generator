@@ -142,15 +142,16 @@ fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
 }
 
 /// The isolated inserter update in a probe, without the production dispatch list.
-fn update_part_inserter(world: &mut World, k: usize) {
+fn update_part_inserter(world: &mut World, k: usize) -> Result<(), String> {
     let World { inserters, machines, containers, belts, sched, tick, .. } = world;
     let now = *tick;
     let ins = &mut inserters[k];
     let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: now };
     world::phase_rule(ins, &mut env);
-    world::phase_step(ins, &mut env);
+    world::phase_step(ins, &mut env)?;
     world::inserter_end_of_tick(ins, now);
     world.machines_changed();
+    Ok(())
 }
 
 fn hand_of(world: &World, k: usize) -> Value {
@@ -232,7 +233,7 @@ impl Parts {
                         let mut key = initial.clone();
                         for _ in 0..period {
                             distinct.insert(key.clone());
-                            world.run_tick();
+                            world.run_tick()?;
                             crate::keys::key_into(world, true, &mut key)?;
                         }
                         result["orbit"] = json!({"distinct":distinct.len(), "returned":key == initial});
@@ -303,7 +304,7 @@ impl Parts {
                     }
                 }
                 let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
-                world::drop_drop(ins, &mut env);
+                world::drop_drop(ins, &mut env)?;
                 Ok(json!(ins.held.map_or(0.0, |h| h.1)))
             }
             "drop_lanes" => {
@@ -490,7 +491,7 @@ impl Parts {
                 }
             }
             let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
-            world::pickup_pickup(ins, &mut env);
+            world::pickup_pickup(ins, &mut env)?;
             return Ok(hand_of(world, k));
         }
         let lane = index(args, "lane")?;
@@ -696,7 +697,7 @@ impl Parts {
                     world.states = Some(states);
                 }
                 world.tick = at;
-                world.run_drill(d);
+                world.run_drill(d)?;
                 Ok(drill_of(&world.drills[d]))
             }
             "container_total" => {
@@ -720,7 +721,7 @@ impl Parts {
                 match &container.kind {
                     ContainerKind::Slots { slots, .. } => {
                         let values = slots.iter().map(|s| {
-                            let mut row = vec![json!(s.item.map(|i| &world.items[i])), json!(s.count)];
+                            let mut row = vec![json!(s.item.map(|i| &world.items[i])), json!(f64::from(s.count))];
                             if args.member("filters").as_bool() == Some(true) {
                                 use world::SlotFilter;
                                 row.push(match s.filter {
@@ -766,13 +767,13 @@ impl Parts {
                         if quantity < 0.0 || (matches!(container.kind, ContainerKind::Slots { .. } | ContainerKind::Weight(_)) && room < quantity) {
                             return Err(format!("part: no room for {quantity} in {id}"));
                         }
-                        container.insert(item, quantity);
+                        container.insert(item, quantity)?;
                     }
                     "container_take" => {
                         if quantity < 0.0 || container.inventory.get(item) < quantity {
                             return Err(format!("part: {id} holds less than {quantity}"));
                         }
-                        container.take(item, quantity);
+                        container.take(item, quantity)?;
                     }
                     _ => {
                         if !matches!(container.kind, ContainerKind::Single { .. } | ContainerKind::Constant) || quantity < 0.0 {
@@ -814,13 +815,13 @@ impl Parts {
             }
             world.tick = at;
             if args.member("machines").as_bool() != Some(false) {
-                for m in 0..world.machines.len() { world.run_machine(m); }
+                for m in 0..world.machines.len() { world.run_machine(m)?; }
             }
             for i in 0..world.world_inserter_order.len() {
-                update_part_inserter(world, world.world_inserter_order[i]);
+                update_part_inserter(world, world.world_inserter_order[i])?;
             }
             if args.member("drills").as_bool() == Some(true) {
-                for d in 0..world.drills.len() { world.run_drill(d); }
+                for d in 0..world.drills.len() { world.run_drill(d)?; }
             }
             if let Some(timeline) = &mut self.timeline { timeline.record(world); }
             return Ok(json!(at));
@@ -829,7 +830,7 @@ impl Parts {
             if world.states.is_some() {
                 return Err("part: a whole tick after a drill's own".into());
             }
-            world.run_tick();
+            world.run_tick()?;
             return Ok(json!(world.tick));
         }
         let k = Self::inserter(labels, text(args, "inserter")?)?;
@@ -847,7 +848,7 @@ impl Parts {
                 Ok(Value::Null)
             }
             "update" => {
-                update_part_inserter(world, k);
+                update_part_inserter(world, k)?;
                 let ins = &world.inserters[k];
                 let mut hand = hand_of(world, k);
                 hand["picked"] = json!(ins.items_picked_up);

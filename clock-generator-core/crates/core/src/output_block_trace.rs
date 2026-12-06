@@ -31,14 +31,14 @@ pub struct Request {
 
 /// Advance to a clock position after the requested settling interval.
 pub(crate) fn settle(world: &mut World, ticks: usize, place: Option<i64>) -> Result<(), String> {
-    for _ in 0..ticks { crate::step(world); }
+    for _ in 0..ticks { crate::step(world)?; }
     if let Some(place) = place {
         let (offset, period) = world.inserters.iter().find_map(|a| match a.control.kind {
             ControlKind::Clock { offset, window_cycle_ticks, scale: 1, .. } => Some((offset, window_cycle_ticks)),
             _ => None,
         }).ok_or("replay trace: no whole-tick clock to align")?;
         if !(0..period).contains(&place) { return Err("replay trace: clock position outside the period".into()); }
-        while (world.tick + offset).rem_euclid(period) != place { crate::step(world); }
+        while (world.tick + offset).rem_euclid(period) != place { crate::step(world)?; }
     }
     Ok(())
 }
@@ -77,7 +77,7 @@ pub fn record(world: &mut World, labels: &Labels, build: &PlanBuild, request: &R
         if row == request.cut_after_row || row == request.restore_after_row {
             loss::set_gates(world, &gates, stock, row == request.cut_after_row);
         }
-        crate::step(world);
+        crate::step(world)?;
     }
     Ok(rows)
 }

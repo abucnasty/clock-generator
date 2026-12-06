@@ -182,13 +182,13 @@ pub(super) fn drop_room_for_stack(ins: &Inserter, env: &mut Env) -> Option<bool>
     Some(env.belts.traffic_has_room(traffics[index], env.tick, *spot_ticks))
 }
 
-pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) {
+pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     // the drop is read in place (no clone): what the hand's steps below change is not the drop
     match &ins.drop {
         &Drop::Belt { belt, ref lanes, ref traffics, spot_ticks, at_spot } => {
             if let Some((item, _)) = ins.held {
                 if env.belts.belts[belt].refused[item] {
-                    return;
+                    return Ok(());
                 }
             }
             let (item, _) = ins.held.expect("Held item should not be null when dropping off to belt");
@@ -204,7 +204,7 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) {
                 // `sink.accepts(item, held, HAND)`: a slot storage by the room of the held item
                 let amount = env.containers[container].accepts_item(item, quantity);
                 if amount > 0.0 {
-                    env.containers[container].insert(item, amount);
+                    env.containers[container].insert(item, amount)?;
                     drop_from_hand(ins, env, amount);
                 }
             }
@@ -220,6 +220,7 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) {
             ins.drop_ticks += 1;
         }
     }
+    Ok(())
 }
 
 fn drop_accepts_hand(ins: &Inserter, env: &Env) -> bool {
@@ -399,25 +400,25 @@ pub(super) fn pickup_waits_for_items(ins: &Inserter, env: &Env) -> Option<bool> 
     }
 }
 
-pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
+pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     if let Pickup::Belt { belt, sink_is_chest, .. } = ins.pickup {
         // BeltHandPickup.pickup
         assert!(sink_machine(ins).is_some() || sink_is_chest, "Inserter sink is not a machine");
         if let Some((item, quantity)) = ins.held {
             // a part hand from a belt stops at every grab while the machine cannot take its item
             if !drop_takes(ins, env, item) || env.belts.belts[belt].withheld[item] {
-                return;
+                return Ok(());
             }
             if !ins.belt_grab_decided {
                 ins.belt_grab_decided = true;
-                return;
+                return Ok(());
             }
             let taken = take_from_belt(ins, env, item, ins.hand_size_of[item] - quantity);
             if taken <= 0.0 {
-                return;
+                return Ok(());
             }
             take_into_hand(ins, env, item, taken);
-            return;
+            return Ok(());
         }
         for index in 0..ins.items.len() {
             let item = ins.items[index];
@@ -426,16 +427,16 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
             }
             if !ins.belt_grab_decided {
                 ins.belt_grab_decided = true;
-                return;
+                return Ok(());
             }
             let taken = take_from_belt(ins, env, item, ins.hand_size_of[item]);
             if taken == 0.0 {
                 continue;
             }
             take_into_hand(ins, env, item, taken);
-            return;
+            return Ok(());
         }
-        return;
+        return Ok(());
     }
     // the pickup is read in place (no clone): what the hand's steps below change is not the pickup
     match &ins.pickup {
@@ -443,9 +444,8 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
         &Pickup::Container { container, ref offered, ref pick_order, mixed } => {
             if !offered.iter().any(|&item| env.containers[container].has(item)) {
                 ins.status = InserterPhase::Idle;
-                return;
+                return Ok(());
             }
-            ins.pickup_ticks += 1;
             // take: the item of the last slot the sink takes now
             let mut next = None;
             if mixed {
@@ -469,28 +469,31 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
                     }
                 }
             }
-            let Some(item) = next else { return };
+            let Some(item) = next else { ins.pickup_ticks += 1; return Ok(()) };
             let held = ins.held;
             let size = ins.hand_size_of[held.map(|h| h.0).unwrap_or(item)];
             let quantity = js_min(size - held.map(|h| h.1).unwrap_or(0.0), env.containers[container].current_quantity(item));
             if quantity <= 0.0 {
-                return;
+                ins.pickup_ticks += 1;
+                return Ok(());
             }
+            env.containers[container].check_take(item, quantity)?;
+            ins.pickup_ticks += 1;
             take_into_hand(ins, env, item, quantity);
-            env.containers[container].take(item, quantity);
+            env.containers[container].take(item, quantity)?;
         }
         &Pickup::Machine { machine, ref offered } => {
             ins.ticks_in_pickup += 1;
             if !machine_offers_anything(ins, &env.machines[machine], offered) {
                 ins.status = InserterPhase::Idle;
-                return;
+                return Ok(());
             }
             ins.pickup_ticks += 1;
             let held = ins.held;
             let (item, output_quantity) = match held {
                 Some((item, _)) => {
                     if !drop_takes(ins, env, item) {
-                        return;
+                        return Ok(());
                     }
                     (item, env.machines[machine].inventory.get(item))
                 }
@@ -502,14 +505,14 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
                             break;
                         }
                     }
-                    let Some(index) = first else { return };
+                    let Some(index) = first else { return Ok(()) };
                     let item = ins.items[index];
                     (item, env.machines[machine].inventory.get(item))
                 }
             };
             let quantity = js_min(ins.hand_size_of[item] - held.map(|h| h.1).unwrap_or(0.0), output_quantity);
             if quantity <= 0.0 {
-                return;
+                return Ok(());
             }
             take_into_hand(ins, env, item, quantity);
             env.machines[machine].take_output(item, quantity, env.sched);
@@ -520,6 +523,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
             }
         }
     }
+    Ok(())
 }
 
 // ---- hand.ts: the Hand's rules and steps ----
@@ -841,13 +845,14 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
 }
 
 /// Hand.step
-pub fn phase_step(ins: &mut Inserter, env: &mut Env) {
-    ins.after_swap = false;
+pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     match ins.phase {
-        InserterPhase::Pickup => pickup_pickup(ins, env),
-        InserterPhase::Drop | InserterPhase::TargetFull => drop_drop(ins, env),
+        InserterPhase::Pickup => pickup_pickup(ins, env)?,
+        InserterPhase::Drop | InserterPhase::TargetFull => drop_drop(ins, env)?,
         _ => {}
     }
+    ins.after_swap = false;
+    Ok(())
 }
 
 /// Hand.sleepReason
@@ -1004,7 +1009,7 @@ mod tests {
             env.machines[0].finished_craft_in_last_tick = finished;
             if resumed { pickup_enter(hand, &env, InserterPhase::WaitingForSink); }
             env.tick += 1;
-            pickup_pickup(hand, &mut env);
+            pickup_pickup(hand, &mut env).unwrap();
             assert_eq!(hand.held.unwrap().1, expected, "belt hand at tick {}", env.tick);
         }
         let mut w = clearing_a_machine(false);
@@ -1017,7 +1022,7 @@ mod tests {
         for (source_stock, sink_stock, expected) in [(5.0,0.0,5.0), (5.0,limit,5.0), (5.0,0.0,10.0)] {
             env.machines[0].inventory.set(source, source_stock);
             env.machines[1].inventory.set(output, sink_stock);
-            pickup_pickup(hand, &mut env);
+            pickup_pickup(hand, &mut env).unwrap();
             assert_eq!(hand.held.unwrap().1, expected);
         }
         let mut w = belt_machine("iron-gear-wheel", 12);
@@ -1027,7 +1032,7 @@ mod tests {
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
         for expected in [4.0, 8.0, 12.0, 12.0] {
             env.tick += 1;
-            pickup_pickup(hand, &mut env);
+            pickup_pickup(hand, &mut env).unwrap();
             assert_eq!(hand.held.unwrap().1, expected);
         }
     }

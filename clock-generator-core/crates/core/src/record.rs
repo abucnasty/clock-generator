@@ -131,7 +131,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
         if let ContainerKind::Slots { slots, .. } = &c.kind {
             for s in slots {
                 out.push(s.item.map(|i| i as f64).unwrap_or(-1.0));
-                out.push(s.count);
+                out.push(f64::from(s.count));
             }
         }
         // a rocket silo's rocket inventory: its slot count, the weight held, then its slots up to the bound
@@ -141,7 +141,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
             for k in 0..w.slot_cap {
                 let s = w.slots.get(k);
                 out.push(s.and_then(|s| s.item).map(|i| i as f64).unwrap_or(-1.0));
-                out.push(s.map_or(-1.0, |s| s.count));
+                out.push(s.map_or(-1.0, |s| f64::from(s.count)));
             }
         }
     }

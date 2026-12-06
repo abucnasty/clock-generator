@@ -393,14 +393,15 @@ fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64, machines:
 
 /// `target.insert(item, amount)` of a placer's target: into the machine's input inventory bare (no notification), into a
 /// container's storage
-fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, machines: &mut [Machine], containers: &mut [Container]) {
+fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, machines: &mut [Machine], containers: &mut [Container]) -> Result<(), String> {
     match target {
         Target::Machine { machine, inputs } => {
             let (kind, _) = inputs[k].expect("a placer input");
             machines[*machine].inv_mut(kind).add(item, amount);
         }
-        Target::Container { container } => containers[*container].insert(item, amount),
+        Target::Container { container } => containers[*container].insert(item, amount)?,
     }
+    Ok(())
 }
 
 /// The world of one run (world.ts World, with the context's lists)
@@ -682,11 +683,11 @@ impl World {
     /// Wakes in the World's order, the machines in config order, then finishControls (no after-inserters hooks). The
     /// drills first, in their order (runDrills): control rule, then mining, then their tick observers (the state history's
     /// trackers, where the run asks for transitions).
-    pub fn run_tick(&mut self) {
+    pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
         {
             for d in 0..self.drills.len() {
-                self.run_drill(d);
+                self.run_drill(d)?;
             }
         }
         {
@@ -754,7 +755,7 @@ impl World {
                 }
                 #[cfg(feature = "wakecount")]
                 crate::wakecount::site(crate::wakecount::SITE_STEP);
-                phase_step(&mut inserters[i], &mut env);
+                phase_step(&mut inserters[i], &mut env)?;
             }
             {
                 #[cfg(feature = "wakecount")]
@@ -886,7 +887,7 @@ impl World {
                     {
                         let mut lean = self.machines[m].clone();
                         if lean.lean_step() {
-                            self.run_machine(m);
+                            self.run_machine(m)?;
                             assert!(self.machines[m] == lean, "tick {}: machine {m}'s lean step differs from its visit", self.tick);
                             continue;
                         }
@@ -897,7 +898,7 @@ impl World {
                 // a working machine does not sleep after this visit (it would have to stay not working): no sleep seal
                 #[cfg(not(feature = "wakecount"))]
                 {
-                    self.run_machine(m);
+                    self.run_machine(m)?;
                     self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
                     continue;
                 }
@@ -913,7 +914,7 @@ impl World {
                 #[cfg(feature = "wakecheck")]
                 {
                     let before = self.machine_and_target(m);
-                    self.run_machine(m);
+                    self.run_machine(m)?;
                     assert!(self.machine_and_target(m) == before, "tick {}: machine {m}'s visit wrote while asleep", self.tick);
                     continue;
                 }
@@ -923,7 +924,7 @@ impl World {
             let before = (self.machines[m].status, self.machines[m].results_placed, self.machines[m].craft_count);
             #[cfg(feature = "wakecount")]
             let still_before = self.machine_and_target(m);
-            self.run_machine(m);
+            self.run_machine(m)?;
             #[cfg(feature = "wakecount")]
             {
                 let a = &self.machines[m];
@@ -940,6 +941,7 @@ impl World {
             self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
         }
         self.finish_controls();
+        Ok(())
     }
 
     /// What a visit of a machine not working can write other than an inventory (the status; held products, finished
@@ -969,8 +971,8 @@ impl World {
 
     /// tick-phases.ts runMachines for one machine: place, held products to the output, status rule, status step, place
     /// again (so a tick's crafts reach the target in that tick), the Wakes
-    pub(crate) fn run_machine(&mut self, m: usize) {
-        self.place(m);
+    pub(crate) fn run_machine(&mut self, m: usize) -> Result<(), String> {
+        self.place(m)?;
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
         if to != from {
@@ -985,9 +987,10 @@ impl World {
             }
         }
         self.machines[m].status_step(&mut self.sched);
-        self.place(m);
+        self.place(m)?;
         self.machines[m].wakes_end_of_tick();
         self.machine_observed(m);
+        Ok(())
     }
 
     /// A machine's tick observers, after its Wakes: the pickups counted from the take, the game's state of it (where
@@ -1002,12 +1005,13 @@ impl World {
     }
 
     /// runDrills for one drill at the tick that stands: control rule, then mining, then its tick observers
-    pub(crate) fn run_drill(&mut self, d: usize) {
-        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick);
+    pub(crate) fn run_drill(&mut self, d: usize) -> Result<(), String> {
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick)?;
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
         }
         self.drill_observed(d);
+        Ok(())
     }
 
     /// A drill's change of status in its control rule, before it drops or mines (same-tick rule 17): what watches it is
@@ -1036,29 +1040,36 @@ impl World {
     /// Placement.place: each result waiting in the machine's output into its target, as far as the target takes it from
     /// a placer (MachinePlacementPort: an ingredient up to its stop; a container: as far as it has room). The take goes
     /// through the output port (it tells the machine's input subscribers); the put into the target tells nobody.
-    fn place(&mut self, m: usize) {
-        // held out of the machine while it places (nothing it calls reads it), put back after
-        let Some(target) = self.machines[m].target.take() else { return };
+    fn place(&mut self, m: usize) -> Result<(), String> {
+        if self.machines[m].target.is_none() { return Ok(()) }
         for k in 0..self.machines[m].results.len() {
             let item = self.machines[m].results[k].0;
             let waiting = self.machines[m].inventory.get(item);
             if waiting <= 0.0 {
                 continue;
             }
-            let amount = placer_accepts(&target, k, item, waiting, &self.machines, &self.containers);
+            let target = self.machines[m].target.as_ref().unwrap();
+            let amount = placer_accepts(target, k, item, waiting, &self.machines, &self.containers);
             if amount > 0.0 {
+                if let Target::Container { container } = target {
+                    self.containers[*container].check_insert(item, amount)?;
+                }
+                let target = self.machines[m].target.take().unwrap();
                 self.machines[m].take_output(item, amount, &mut self.sched);
-                placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers);
+                let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers);
+                self.machines[m].target = Some(target);
+                put?;
                 self.machines[m].results_placed += amount;
             }
         }
-        self.machines[m].target = Some(target);
+        Ok(())
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    mod physical_slots;
 
     pub(super) fn game_clock(window_cycle_ticks: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64) -> Control {
         Control {
@@ -1099,7 +1110,7 @@ pub(crate) mod tests {
         config.as_object_mut().unwrap().remove("format"); // the file loader strips the envelope field
         let mut w = fixture_world(config);
         let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
-        while w.tick < 600 && (w.inserters[k].status != InserterPhase::Pickup || w.inserters[k].held.is_none()) { w.run_tick(); }
+        while w.tick < 600 && (w.inserters[k].status != InserterPhase::Pickup || w.inserters[k].held.is_none()) { w.run_tick().unwrap(); }
         let ins = &mut w.inserters[k];
         assert_eq!(ins.status, InserterPhase::Pickup);
         let held = ins.held.expect("a hand in pickup");
@@ -1180,14 +1191,14 @@ pub(crate) mod tests {
         let mut m = gear_machine(1.0, 0.0);
         m.inventory.set(0, 1.0);
         let mut world = world_of(vec![m], vec![]);
-        world.run_tick();
-        world.run_tick();
+        world.run_tick().unwrap();
+        world.run_tick().unwrap();
         assert!(world.wakes.machines[0].is_some(), "a machine short of its ingredients sleeps");
         assert_eq!(world.machines[0].status, MachineStatus::ItemIngredientShortage);
-        world.run_tick();
+        world.run_tick().unwrap();
         assert_eq!(world.machines[0].status, MachineStatus::ItemIngredientShortage);
         world.machines[0].inventory.add(0, 1.0);
-        world.run_tick();
+        world.run_tick().unwrap();
         assert_eq!(world.machines[0].status, MachineStatus::Working);
         assert!(world.wakes.machines[0].is_none());
     }
@@ -1199,7 +1210,7 @@ pub(crate) mod tests {
         let mut world = world_of(vec![], vec![]);
         world.copies_record = Some(Box::new(crate::copies_record::CopiesRecord::ticker_only()));
         for _ in 0..7 {
-            world.run_tick();
+            world.run_tick().unwrap();
         }
         let value = world.copies_record.take().unwrap().value(&world.items);
         assert_eq!((value["last_tick"].as_i64(), value["run_last_tick"].as_i64()), (Some(0), Some(7)));
@@ -1284,8 +1295,8 @@ pub(crate) mod tests {
     pub(super) fn slot_chest(slots: Vec<(Option<Item>, f64)>) -> Container {
         let mut chest = Container {
             kind: ContainerKind::Slots {
-                slots: slots.iter().map(|&(item, count)| SlotCell { filter: SlotFilter::Free, item, count }).collect(),
-                stack_sizes: vec![50.0, 50.0],
+                slots: slots.iter().map(|&(item, count)| SlotCell { filter: SlotFilter::Free, item, count: SlotCell::count_of(count).unwrap() }).collect(),
+                stack_sizes: vec![50, 50],
                 put_in: vec![],
                 gives: vec![],
             },
@@ -1310,10 +1321,10 @@ pub(crate) mod tests {
         source.results = vec![(1, 50.0)];
         source.target = Some(Target::Container { container: 0 });
         let mut world = world_of(vec![source], vec![slot_chest(vec![(Some(1), 30.0), (None, 0.0)])]);
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(1), world.containers[0].inventory.get(1), world.machines[0].results_placed), (0.0, 100.0, 70.0));
         world.machines[0].inventory.add(1, 5.0);
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(1), world.machines[0].results_placed), (5.0, 70.0));
     }
 
@@ -1410,7 +1421,7 @@ pub(crate) mod tests {
         let silo = || Container {
             kind: ContainerKind::Weight(crate::silo::WeightSlots {
                 slots: vec![],
-                stack_sizes: vec![50.0, 100.0],
+                stack_sizes: vec![50, 100],
                 weights: vec![Some(2500.0 * 65536.0), Some(1000.0 * 65536.0)],
                 lift: 1_000_000.0 * 65536.0,
                 used: 0.0,
@@ -1424,13 +1435,13 @@ pub(crate) mod tests {
         };
         let mut new = world_of(vec![], vec![silo()]);
         let mut one_empty = world_of(vec![], vec![silo()]);
-        one_empty.containers[0].insert(0, 10.0);
-        one_empty.containers[0].take(0, 10.0);
+        one_empty.containers[0].insert(0, 10.0).unwrap();
+        one_empty.containers[0].take(0, 10.0).unwrap();
         let mut two_empty = world_of(vec![], vec![silo()]);
-        two_empty.containers[0].insert(1, 10.0);
-        two_empty.containers[0].insert(0, 10.0);
-        two_empty.containers[0].take(0, 10.0);
-        two_empty.containers[0].take(1, 10.0);
+        two_empty.containers[0].insert(1, 10.0).unwrap();
+        two_empty.containers[0].insert(0, 10.0).unwrap();
+        two_empty.containers[0].take(0, 10.0).unwrap();
+        two_empty.containers[0].take(1, 10.0).unwrap();
         let ContainerKind::Weight(w) = &two_empty.containers[0].kind else { unreachable!() };
         assert_eq!(w.slots.len(), 2);
         assert_eq!(key(&mut new), key(&mut one_empty));
@@ -1458,9 +1469,9 @@ pub(crate) mod tests {
         let mut target = gear_machine(1.0, 0.0);
         target.inventory.add(1, 52.0);
         let mut world = world_of(vec![source, target], vec![]);
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(1), world.machines[1].inventory.get(1), world.machines[0].results_placed), (18.0, 64.0, 12.0));
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(1), world.machines[0].results_placed), (18.0, 12.0));
     }
 
@@ -1473,10 +1484,10 @@ pub(crate) mod tests {
         source.results = vec![(0, 200.0), (1, 200.0)];
         source.target = Some(Target::Container { container: 0 });
         let mut world = world_of(vec![source], vec![buffer_chest(5.0)]);
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(0), world.containers[0].inventory.get(0), world.machines[0].results_placed), (2.0, 5.0, 5.0));
         world.machines[0].target = None;
-        world.place(0);
+        world.place(0).unwrap();
         assert_eq!(world.machines[0].inventory.get(0), 2.0);
     }
 

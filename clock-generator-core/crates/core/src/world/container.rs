@@ -11,7 +11,7 @@ pub enum ContainerKind {
     /// A car, tank or wagon (components/slot-storage.ts, state/slot-inventory.ts): fixed slots, no weight limit; the
     /// totals per item are the container's `inventory`. `put_in`: the items the build puts into it (itemsPutInto);
     /// `gives`: what it can give (SlotContainer.getItemFilters: contents, the slots' items, then `put_in`)
-    Slots { slots: Vec<SlotCell>, stack_sizes: Vec<f64>, put_in: Vec<Item>, gives: Vec<Item> },
+    Slots { slots: Vec<SlotCell>, stack_sizes: Vec<u32>, put_in: Vec<Item>, gives: Vec<Item> },
     /// A rocket silo taken as a chest (components/weight-storage.ts): its rocket inventory (silo.rs); the totals per item
     /// are the container's `inventory`
     Weight(crate::silo::WeightSlots),
@@ -42,15 +42,57 @@ impl SlotFilter {
 pub struct SlotCell {
     pub filter: SlotFilter,
     pub item: Option<Item>,
-    pub count: f64,
+    pub count: u32,
+}
+
+impl SlotCell {
+    pub(crate) fn count_of(value: f64) -> Option<u32> {
+        (value.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&value)).then(|| value as u32)
+    }
+
+    pub(crate) fn stack_size(value: f64) -> Option<u32> {
+        Self::count_of(value).filter(|&n| n > 0)
+    }
+
+    /// The caller checked the whole transfer. Only the part fitting this cell is narrowed.
+    pub(crate) fn fill(&mut self, item: Item, stack: u32, left: &mut f64) {
+        let put = (*left).min(f64::from(stack - self.count)) as u32;
+        if put != 0 {
+            self.item = Some(item);
+            self.count += put;
+            *left -= f64::from(put);
+        }
+    }
+
+    pub(crate) fn remove(slots: &mut [Self], item: Item, mut left: f64) {
+        for slot in slots.iter_mut().rev() {
+            if left == 0.0 { break; }
+            if slot.item != Some(item) { continue; }
+            let taken = left.min(f64::from(slot.count)) as u32;
+            slot.count -= taken;
+            left -= f64::from(taken);
+            if slot.count == 0 { slot.item = None; }
+        }
+    }
+
+    pub(crate) fn check_amount(operation: &str, item: Item, amount: f64) -> Result<(), String> {
+        if amount >= 0.0 && amount.fract() == 0.0 { Ok(()) }
+        else { Err(format!("physical slot {operation} of item {item} requires whole items, got {amount}")) }
+    }
+
+    pub(crate) fn check_take(slots: &[Self], item: Item, amount: f64) -> Result<(), String> {
+        Self::check_amount("take", item, amount)?;
+        let stock: f64 = slots.iter().filter(|s| s.item == Some(item)).map(|s| f64::from(s.count)).sum();
+        if stock >= amount { Ok(()) } else { Err(format!("physical slots hold {stock} of item {item}, need {amount}")) }
+    }
 }
 
 /// SlotInventoryState.roomFor without a weight limit
-fn slot_room_for(slots: &[SlotCell], stack: f64, item: Item) -> f64 {
+fn slot_room_for(slots: &[SlotCell], stack: u32, item: Item) -> f64 {
     let mut room = 0.0;
     for slot in slots {
         if slot.filter.is(item) || (slot.filter.is_free() && (slot.item.is_none() || slot.item == Some(item))) {
-            room += stack - if slot.item == Some(item) { slot.count } else { 0.0 };
+            room += f64::from(stack - if slot.item == Some(item) { slot.count } else { 0 });
         }
     }
     js_max(0.0, room)
@@ -58,48 +100,21 @@ fn slot_room_for(slots: &[SlotCell], stack: f64, item: Item) -> f64 {
 
 /// SlotInventoryState.addQuantity's slots: those filtered to the item, then unfiltered ones holding it, then empty
 /// unfiltered ones, each in slot order
-fn slot_add(slots: &mut [SlotCell], stack: f64, item: Item, amount: f64) {
+fn slot_add(slots: &mut [SlotCell], stack: u32, item: Item, amount: f64) {
     let mut left = amount;
-    let fill = |slot: &mut SlotCell, left: &mut f64| {
-        let put = js_min(*left, stack - slot.count);
-        if put > 0.0 {
-            slot.item = Some(item);
-            slot.count += put;
-            *left -= put;
-        }
-    };
     for slot in slots.iter_mut() {
         if left > 0.0 && slot.filter.is(item) {
-            fill(slot, &mut left);
+            slot.fill(item, stack, &mut left);
         }
     }
     for slot in slots.iter_mut() {
         if left > 0.0 && slot.filter.is_free() && slot.item == Some(item) {
-            fill(slot, &mut left);
+            slot.fill(item, stack, &mut left);
         }
     }
     for slot in slots.iter_mut() {
         if left > 0.0 && slot.filter.is_free() && slot.item.is_none() {
-            fill(slot, &mut left);
-        }
-    }
-}
-
-/// SlotInventoryState.removeQuantity's slots: from the last slot holding the item backwards
-fn slot_remove(slots: &mut [SlotCell], item: Item, amount: f64) {
-    let mut left = amount;
-    for slot in slots.iter_mut().rev() {
-        if left <= 0.0 {
-            break;
-        }
-        if slot.item != Some(item) {
-            continue;
-        }
-        let taken = js_min(left, slot.count);
-        slot.count -= taken;
-        left -= taken;
-        if slot.count == 0.0 {
-            slot.item = None;
+            slot.fill(item, stack, &mut left);
         }
     }
 }
@@ -259,33 +274,52 @@ impl Container {
         js_min(held, js_max(0.0, self.available_space()))
     }
 
-    pub fn insert(&mut self, item: Item, amount: f64) {
+    pub(super) fn check_insert(&self, item: Item, amount: f64) -> Result<(), String> {
+        if matches!(self.kind, ContainerKind::Slots { .. } | ContainerKind::Weight(_)) {
+            SlotCell::check_amount("add", item, amount)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_take(&self, item: Item, amount: f64) -> Result<(), String> {
+        match &self.kind {
+            ContainerKind::Slots { slots, .. } => SlotCell::check_take(slots, item, amount),
+            ContainerKind::Weight(w) => SlotCell::check_take(&w.slots, item, amount),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn insert(&mut self, item: Item, amount: f64) -> Result<(), String> {
         if let ContainerKind::Slots { slots, stack_sizes, .. } = &mut self.kind {
             assert!(amount >= 0.0, "Cannot add negative amount: {amount}");
             let room = slot_room_for(slots, stack_sizes[item], item);
             assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
+            SlotCell::check_amount("add", item, amount)?;
             slot_add(slots, stack_sizes[item], item, amount);
         }
         // the rocket inventory's slots and weight, in the same call as the counted write of its totals below
         if let ContainerKind::Weight(w) = &mut self.kind {
-            w.add(item, amount);
+            w.add(item, amount)?;
         }
         self.inventory.add(item, amount);
+        Ok(())
     }
 
-    pub fn take(&mut self, item: Item, amount: f64) {
+    pub fn take(&mut self, item: Item, amount: f64) -> Result<(), String> {
         if let ContainerKind::Slots { slots, .. } = &mut self.kind {
             assert!(amount >= 0.0, "Cannot remove negative amount: {amount}");
             let current = self.inventory.get(item);
             assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
-            slot_remove(slots, item, amount);
+            SlotCell::check_take(slots, item, amount)?;
+            SlotCell::remove(slots, item, amount);
         }
         if let ContainerKind::Weight(w) = &mut self.kind {
             let current = self.inventory.get(item);
             assert!(current >= amount, "Insufficient inventory: have {current}, need {amount} of item {item}");
-            w.remove(item, amount);
+            w.remove(item, amount)?;
         }
         self.inventory.remove(item, amount);
+        Ok(())
     }
 }
 
@@ -299,12 +333,12 @@ mod tests {
     /// sees the item of the last slot
     #[test]
     fn slot_storage_fills_filtered_then_held_then_empty_slots_and_gives_from_the_last() {
-        let cell = |filter: SlotFilter| SlotCell { filter, item: None, count: 0.0 };
+        let cell = |filter: SlotFilter| SlotCell { filter, item: None, count: 0 };
         let (free, only) = (SlotFilter::Free, SlotFilter::Only);
         let mut chest = Container {
             kind: ContainerKind::Slots {
                 slots: vec![cell(free), cell(only(0)), cell(free), cell(only(1))],
-                stack_sizes: vec![50.0, 100.0],
+                stack_sizes: vec![50, 100],
                 put_in: vec![],
                 gives: vec![],
             },
@@ -313,17 +347,17 @@ mod tests {
             refused: vec![],
         };
         assert_eq!(chest.accepts_item(0, 500.0), 150.0);
-        chest.insert(0, 60.0);
-        chest.insert(1, 30.0);
+        chest.insert(0, 60.0).unwrap();
+        chest.insert(1, 30.0).unwrap();
         let ContainerKind::Slots { slots, .. } = &chest.kind else { unreachable!() };
-        let held: Vec<(Option<Item>, f64)> = slots.iter().map(|s| (s.item, s.count)).collect();
+        let held: Vec<(Option<Item>, f64)> = slots.iter().map(|s| (s.item, f64::from(s.count))).collect();
         assert_eq!(held, vec![(Some(0), 10.0), (Some(0), 50.0), (None, 0.0), (Some(1), 30.0)]);
         assert_eq!(chest.slot_items_last_first(), vec![1, 0, 0]);
         // the filtered slot of 0 is full; the unfiltered slot holding 0 tops up first, then the empty one
         assert_eq!(chest.accepts_item(0, 500.0), 90.0);
-        chest.take(0, 55.0);
+        chest.take(0, 55.0).unwrap();
         let ContainerKind::Slots { slots, .. } = &chest.kind else { unreachable!() };
-        let held: Vec<(Option<Item>, f64)> = slots.iter().map(|s| (s.item, s.count)).collect();
+        let held: Vec<(Option<Item>, f64)> = slots.iter().map(|s| (s.item, f64::from(s.count))).collect();
         assert_eq!(held, vec![(Some(0), 5.0), (None, 0.0), (None, 0.0), (Some(1), 30.0)]);
         assert_eq!((chest.inventory.get(0), chest.inventory.get(1)), (5.0, 30.0));
     }
@@ -333,11 +367,11 @@ mod tests {
     /// is accepted by its held item, an empty one by any carried item with room; empty by the totals
     #[test]
     fn a_slot_chest_answers_by_item_and_a_blocked_slot_takes_nothing() {
-        let cell = |filter: SlotFilter| SlotCell { filter, item: None, count: 0.0 };
+        let cell = |filter: SlotFilter| SlotCell { filter, item: None, count: 0 };
         let mut chest = Container {
             kind: ContainerKind::Slots {
                 slots: vec![cell(SlotFilter::Only(0)), cell(SlotFilter::Blocked), cell(SlotFilter::Only(1))],
-                stack_sizes: vec![50.0, 100.0, 10.0],
+                stack_sizes: vec![50, 100, 10],
                 put_in: vec![0],
                 gives: vec![0, 1],
             },
@@ -349,7 +383,7 @@ mod tests {
         // the blocked slot gives no room: 0 has its own slot alone
         assert_eq!(chest.accepts_item(0, 500.0), 50.0);
         assert_eq!(chest.accepts_item(2, 500.0), 0.0);
-        chest.insert(0, 50.0);
+        chest.insert(0, 50.0).unwrap();
         assert!(!chest.is_empty());
         // full of 0 (the item put in), not of 1
         assert!(chest.is_full_for(0));
@@ -375,12 +409,12 @@ mod tests {
     fn ts_a_buffer_chest_accepts_what_it_has_room_for() {
         let mut chest = buffer_chest(100.0);
         assert_eq!(chest.accepts(12.0), 12.0);
-        chest.insert(0, 95.0);
+        chest.insert(0, 95.0).unwrap();
         assert_eq!(chest.accepts(12.0), 5.0);
-        chest.insert(0, 5.0);
+        chest.insert(0, 5.0).unwrap();
         assert_eq!(chest.accepts(12.0), 0.0);
         assert!(chest.is_full());
-        chest.take(0, 100.0);
+        chest.take(0, 100.0).unwrap();
         assert!(!chest.has(0));
     }
 
@@ -394,24 +428,24 @@ mod tests {
         let trunk = |contents: Vec<(Option<Item>, f64)>| {
             let mut chest = slot_chest(contents);
             if let ContainerKind::Slots { slots, stack_sizes, .. } = &mut chest.kind {
-                *stack_sizes = vec![100.0, 100.0, 100.0, 50.0];
+                *stack_sizes = vec![100, 100, 100, 50];
                 for i in [0, 3] { slots[i].filter = SlotFilter::Only(COPPER); }
             }
             chest
         };
         let read = |chest: &Container| {
             let ContainerKind::Slots { slots, .. } = &chest.kind else { unreachable!() };
-            slots.iter().map(|s| (s.item, s.count)).collect::<Vec<_>>()
+            slots.iter().map(|s| (s.item, f64::from(s.count))).collect::<Vec<_>>()
         };
         let empty = (None, 0.0);
         let copper = |n| (Some(COPPER), n);
         let wood = (Some(WOOD), 100.0);
         let mut chest = trunk(vec![empty, empty, copper(50.0), copper(30.0), wood, empty]);
-        chest.insert(COPPER, 100.0);
+        chest.insert(COPPER, 100.0).unwrap();
         assert_eq!(read(&chest), [copper(100.0), empty, copper(50.0), copper(30.0), wood, empty]);
-        chest.insert(COPPER, 120.0);
+        chest.insert(COPPER, 120.0).unwrap();
         assert_eq!(read(&chest), [copper(100.0), empty, copper(100.0), copper(100.0), wood, empty]);
-        chest.insert(COPPER, 150.0);
+        chest.insert(COPPER, 150.0).unwrap();
         assert_eq!(read(&chest), [copper(100.0), copper(100.0), copper(100.0), copper(100.0), wood, copper(50.0)]);
         assert_eq!(chest.current_quantity(COPPER), 450.0);
 
@@ -420,8 +454,8 @@ mod tests {
         assert_eq!(chest.space_for(COPPER), 600.0);
         assert_eq!(chest.accepts_item(IRON, 401.0), 400.0);
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| chest.insert(IRON, 401.0))).is_err());
-        chest.insert(IRON, 250.0);
-        chest.insert(COAL, 50.0);
+        chest.insert(IRON, 250.0).unwrap();
+        chest.insert(COAL, 50.0).unwrap();
         assert_eq!(read(&chest), [empty, (Some(IRON), 100.0), (Some(IRON), 100.0), empty, (Some(IRON), 50.0), (Some(COAL), 50.0)]);
         assert_eq!((chest.space_for(COPPER), chest.space_for(IRON), chest.space_for(COAL)), (200.0, 50.0, 0.0));
 
@@ -432,9 +466,9 @@ mod tests {
         }
         let mut chest = slot_chest(contents);
         assert_eq!(chest.slot_items_last_first()[0], IRON);
-        for _ in 0..6 { chest.take(IRON, 16.0); }
+        for _ in 0..6 { chest.take(IRON, 16.0).unwrap(); }
         assert_eq!(read(&chest)[8], (Some(IRON), 4.0));
-        chest.take(IRON, 16.0);
+        chest.take(IRON, 16.0).unwrap();
         assert_eq!(read(&chest)[0], (Some(IRON), 28.0));
         assert_eq!(read(&chest)[8], empty);
         assert_eq!(chest.slot_items_last_first()[0], gear);

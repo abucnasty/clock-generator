@@ -156,6 +156,20 @@ fn control_of(c: &Json) -> Control {
     }
 }
 
+fn physical_slots(c: &Json, filter: impl Fn(&Json) -> SlotFilter) -> (Vec<SlotCell>, Vec<u32>) {
+    let stacks: Vec<_> = c.at("stack_sizes").array().iter().map(|s|
+        SlotCell::stack_size(s.f64()).expect("build description: physical slot stack size must be a positive u32")
+    ).collect();
+    let cells = c.at("slots").array().iter().map(|s| {
+        let item = (!s.at("item").is_null()).then(|| s.at("item").usize());
+        let count = SlotCell::count_of(s.at("count").f64()).expect("build description: physical slot count must be a nonnegative u32");
+        assert!(item.map_or(count == 0, |i| stacks.get(i).is_some_and(|&stack| count <= stack)),
+            "build description: physical slot count exceeds its stack");
+        SlotCell { filter: filter(s), item, count }
+    }).collect();
+    (cells, stacks)
+}
+
 pub fn world_from_text(text: &str) -> World {
     let json = parse(text).unwrap_or_else(|e| panic!("build description: {e}"));
     world_from_json(&json)
@@ -179,14 +193,9 @@ pub fn world_from_json(json: &Json) -> World {
                         Some("blocked") => SlotFilter::Blocked,
                         _ => opt(j).map_or(SlotFilter::Free, SlotFilter::Only),
                     };
+                    let (slots, stack_sizes) = physical_slots(c, |s| filter(s.at("filter")));
                     ContainerKind::Slots {
-                        slots: c
-                            .at("slots")
-                            .array()
-                            .iter()
-                            .map(|s| SlotCell { filter: filter(s.at("filter")), item: opt(s.at("item")), count: s.at("count").f64() })
-                            .collect(),
-                        stack_sizes: c.at("stack_sizes").array().iter().map(Json::f64).collect(),
+                        slots, stack_sizes,
                         put_in: indices(c.at("put_in")),
                         gives: indices(c.at("item_filters")),
                     }
@@ -194,15 +203,9 @@ pub fn world_from_json(json: &Json) -> World {
                 // a rocket silo taken as a chest (silo.rs): its rocket inventory's slots, weights in 1/65536 parts
                 "weight" => {
                     assert!(c.at("input").array().is_empty(), "build description: a rocket silo's input slots hold items");
-                    let opt = |j: &Json| if j.is_null() { None } else { Some(j.usize()) };
+                    let (slots, stack_sizes) = physical_slots(c, |_| SlotFilter::Free);
                     ContainerKind::Weight(crate::silo::WeightSlots {
-                        slots: c
-                            .at("slots")
-                            .array()
-                            .iter()
-                            .map(|s| SlotCell { filter: SlotFilter::Free, item: opt(s.at("item")), count: s.at("count").f64() })
-                            .collect(),
-                        stack_sizes: c.at("stack_sizes").array().iter().map(Json::f64).collect(),
+                        slots, stack_sizes,
                         weights: c.at("weights").array().iter().map(|w| if w.is_null() { None } else { Some(w.f64()) }).collect(),
                         lift: c.at("lift").f64(),
                         used: c.at("used").f64(),
@@ -667,5 +670,32 @@ fn output_belt_of(o: &Json) -> OutputBelt {
         ends: Default::default(),
         // nor the hands' state (a described build's drops record none)
         hands: Default::default(),
+    }
+}
+
+#[cfg(test)]
+mod physical_slot_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn physical_slot_hex_fields_admit_only_whole_counts_and_positive_stacks() {
+        let hex = |n: f64| format!("0x{:016x}", n.to_bits());
+        let read = |count: f64, stack: f64| {
+            let shape = json!({"slots":[{"item":0,"count":hex(count)}],"stack_sizes":[hex(stack)]});
+            physical_slots(&shape, |_| SlotFilter::Free)
+        };
+        for n in [0, 65_535, 65_536, 100_000, u32::MAX] {
+            let (cells, sizes) = read(f64::from(n), f64::from(u32::MAX));
+            assert_eq!(cells[0].count, n);
+            assert_eq!(sizes, [u32::MAX]);
+        }
+        assert_eq!(f64::from(read(-0.0, 1.0).0[0].count).to_bits(), 0);
+        for bad in [-1.0, 0.5, f64::from(u32::MAX) + 1.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            assert!(std::panic::catch_unwind(|| read(bad, f64::from(u32::MAX))).is_err());
+            assert!(std::panic::catch_unwind(|| read(0.0, bad)).is_err());
+        }
+        assert!(std::panic::catch_unwind(|| read(0.0, 0.0)).is_err());
+        assert!(std::panic::catch_unwind(|| read(2.0, 1.0)).is_err());
     }
 }

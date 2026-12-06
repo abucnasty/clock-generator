@@ -928,7 +928,7 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
                 .filter_map(|(id, (now, then))| (now != then).then(|| id.to_owned())).collect();
             return Ok(BackpressureFill::Cap { ticks, changing });
         }
-        crate::step(world);
+        crate::step(world)?;
         ticks += 1;
         lambda += 1;
         let same = {
@@ -951,7 +951,7 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
     let every = lanes / gcd(lanes, aligned_to) * aligned_to;
     let mut phase_ticks = 0;
     while world.tick % every != 0 {
-        crate::step(world);
+        crate::step(world)?;
         ticks += 1;
         phase_ticks += 1;
     }
@@ -1100,9 +1100,9 @@ fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOpt
                 let container = &mut world.containers[c];
                 let held = container.current_quantity(item);
                 if held > quantity {
-                    container.take(item, held - quantity);
+                    container.take(item, held - quantity)?;
                 } else if held < quantity {
-                    container.insert(item, quantity - held);
+                    container.insert(item, quantity - held)?;
                 }
             }
         }
@@ -1635,7 +1635,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             boundaries.observe(ticks, full, &mut key);
             if boundaries.stop_at == Some(ticks) { break; }
         }
-        crate::step(&mut world);
+        crate::step(&mut world)?;
     }
     let warm_up_ran = (world.tick - start) as u64;
     tell("warmup_end", &world);
@@ -1739,7 +1739,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         world.sched.events = Some(Vec::new());
     }
     while (world.tick as f64) < span_end {
-        crate::step(&mut world);
+        crate::step(&mut world)?;
         let ticks = world.tick - span_start;
         if let (Some(kept), Some(events)) = (wake_activations.as_mut(), world.sched.events.as_mut()) {
             for e in events.drain(..).filter(|e| e.kind == crate::scheduling::EVENT_ACTIVATION) {
@@ -1871,7 +1871,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         tell("simulate_start", &world);
         let extra_start = world.tick;
         while world.tick < extra_start + (w * (n - 1.0)) as i64 {
-            crate::step(&mut world);
+            crate::step(&mut world)?;
         }
         extra_span = Some((world.tick - extra_start) as u64);
         tell("simulate_end", &world);
@@ -2207,7 +2207,7 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
                 world.machines[mi].self_inventory.set(item, limit);
             }
         }
-        crate::step(world);
+        crate::step(world)?;
         after_tick(world);
         if world.tick > PREPARE_TICK_LIMIT {
             return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());

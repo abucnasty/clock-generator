@@ -154,7 +154,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
         };
         let slots = match cells {
             Some([]) if matches!(c.kind, ContainerKind::Weight(_)) => Some(vec![None]),
-            Some(slots) => Some(slots.iter().map(|s| s.item.map(|i| (i, word(s.count)))).collect()),
+            Some(slots) => Some(slots.iter().map(|s| s.item.map(|i| (i, word(f64::from(s.count))))).collect()),
             None => None,
         };
         ContainerKey {
