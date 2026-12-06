@@ -63,13 +63,13 @@ function requestFacts(key: string, params: UseMachineFactsParams): Promise<Seria
  * The engine's worker computes them. Facts computed before are at hand at once; while new ones are computed, the
  * last ones stay shown, so the form does not flicker.
  */
-export function useMachineFacts(params: UseMachineFactsParams): UseMachineFactsResult {
+export function useMachineFacts(params: UseMachineFactsParams, enabled = true): UseMachineFactsResult {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
     const key = keyOf(params);
     const [shown, setShown] = useState<{ key: string; facts: SerializableMachineFacts | null; error: string | null }>({ key: '', facts: null, error: null });
 
     useEffect(() => {
-        if (!recipe || known.has(key)) {
+        if (!enabled || !recipe || known.has(key)) {
             return;
         }
         let current = true;
@@ -84,9 +84,9 @@ export function useMachineFacts(params: UseMachineFactsParams): UseMachineFactsR
         return () => {
             current = false;
         };
-    }, [key, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel]);
+    }, [enabled, key, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel]);
 
-    if (!recipe) {
+    if (!enabled || !recipe) {
         return { facts: null, error: null, updating: false };
     }
     const facts = known.get(key);

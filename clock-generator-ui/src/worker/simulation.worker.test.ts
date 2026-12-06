@@ -17,6 +17,7 @@ import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareL
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
+import { furnaceBuild } from '../test/furnaceBuild';
 import { Option } from 'clock-generator/light';
 import type { ClockAlternativeView } from './types';
 
@@ -46,6 +47,45 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
 
 /** What the editor asks of the build live, before any Check (the 'inserter-coverage' query of useInserterValidation) */
 const coverageOf = (config: Config) => ask({ kind: 'inserter-coverage', config });
+
+async function rowFuelFacts(config: Config) {
+    const fuels = await ask({ kind: 'machine-row-fuels', config });
+    const machine = config.machines[0];
+    return ask({ kind: 'machine-facts', params: { ...machine, fuel: machine.fuel ?? fuels[1] } });
+}
+
+describe('machine row fuel', () => {
+    it('matches explicit coal and follows stock and filter edits independently', async () => {
+        const coal = furnaceBuild(['iron-ore', 'coal']);
+        const explicit = furnaceBuild(['iron-ore', 'coal'], 'coal');
+        const explicitFacts = await ask({ kind: 'machine-facts', params: explicit.machines[0] });
+        expect(explicitFacts?.fuel?.item_name).toBe('coal');
+        expect(await rowFuelFacts(coal)).toEqual(explicitFacts);
+
+        const withWood = { ...coal, chests: furnaceBuild(['iron-ore', 'coal', 'wood']).chests };
+        expect((await rowFuelFacts(withWood))?.fuel?.item_name).toBe('wood');
+        const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
+            ? { ...inserter, filters: ['iron-ore', 'coal'] } : inserter) };
+        expect(await rowFuelFacts(filtered)).toEqual(explicitFacts);
+        for (const config of [coal, withWood, filtered]) {
+            expect(await rowFuelFacts({ ...config, machines: explicit.machines })).toEqual(explicitFacts);
+        }
+    });
+
+    it('keeps the default and coverage diagnostic when there is no fuel supply', async () => {
+        const ore = furnaceBuild(['iron-ore']);
+        const defaultFacts = await ask({ kind: 'machine-facts', params: ore.machines[0] });
+        expect(defaultFacts?.fuel?.item_name).toBe('wood');
+        expect(await rowFuelFacts(ore)).toEqual(defaultFacts);
+        expect((await coverageOf(ore)).issues).toContainEqual(expect.objectContaining({
+            kind: 'missing_input_inserter', machine_id: 1, item_name: 'wood', is_fuel: true,
+        }));
+    });
+
+    it('keeps facts unavailable for a named fuel the furnace cannot burn', async () => {
+        expect(await rowFuelFacts(furnaceBuild(['iron-ore', 'coal'], 'iron-ore'))).toBeNull();
+    });
+});
 
 /** A live answer with nothing to say */
 const nothingLive: LiveCoverage = { issues: [], refusal: null, refusal_inserters: [], pickupsNotTested: [], laneSharedByCopies: null, laneSharedByCopiesInserters: [],
