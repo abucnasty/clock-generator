@@ -1,32 +1,64 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import type { FactorioData } from "../data/factorio-data-types";
-import { FactorioDataService, generateClockAlternatives, parseConfigFromJson } from "../index";
+import { FactorioDataService, FeasibilityError, generateClockAlternatives, parseConfigFromJson } from "../index";
+import type { ClockAlternativesResult } from "./alternatives";
+import { runBackendCounts } from "./plan/run-backend";
+import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
 
-// Its own test file keeps the cold recipe-data reads independent of earlier generation in the process.
-it("keeps the public default listing's reads of caller-initialized recipe data", async () => {
-    const dataPath = path.resolve(__dirname, "../../resources/data-filtered.json");
-    const [dataText, configText] = await Promise.all([readFile(dataPath, "utf8"), readFile(ConfigPaths.ELECTRIC_FURNACE_20, "utf8")]);
+function projection(listing: ClockAlternativesResult) {
+    return {
+        selected_index: listing.selected_index,
+        alternatives: listing.alternatives.map(({ id, verdict, assessment, result }) => ({
+            id, verdict, assessment,
+            holds: result.stability_check.holds,
+            duration: result.simulation_duration.ticks,
+            expected: result.stability_check.expected_output_items,
+            actual: result.stability_check.actual_output_items,
+            as_built: result.stability_check.as_built?.actual_output_items,
+            windows: result.clock_windows,
+        })),
+    };
+}
+
+// Historical public generation at 35a53566, on this cold config, supplied the ordered values and work below.
+it("runs every public retry on the caller's current recipe data, including after reinitializing the same object", async () => {
+    const [dataText, configText, fixture] = await Promise.all([
+        readFile(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8"),
+        readFile(ConfigPaths.ELECTRIC_FURNACE_20, "utf8"),
+        readFile(path.join(__dirname, "fixtures/historical-public-furnace-data.json.gz")),
+    ]);
+    const expected = JSON.parse(gunzipSync(fixture).toString("utf8"));
     const data: FactorioData = JSON.parse(dataText);
     const recipe = data.recipe["electric-furnace"];
-    const original = Object.getOwnPropertyDescriptor(recipe, "energy_required")!;
-    const energy_required = recipe.energy_required;
-    expect(energy_required).toBe(5);
-    let reads = 0;
-    Object.defineProperty(recipe, "energy_required", {
-        configurable: original.configurable, enumerable: original.enumerable,
-        get() { reads++; return energy_required; },
-    });
-    try {
-        FactorioDataService.initialize(data);
-        const config = parseConfigFromJson(configText);
-        const before = reads;
-        generateClockAlternatives(config);
-        // 2 reads each from the region finder, the copies conversion, the speed-as-capacity rule and the joined-groups notice
-        expect(reads - before).toBe(8_754);
-    } finally {
-        Object.defineProperty(recipe, "energy_required", original);
-    }
+    const energy = recipe.energy_required;
+    expect(energy).toBe(5);
+    Object.defineProperty(recipe, "energy_required", { configurable: true, enumerable: true, get: () => energy });
+    FactorioDataService.initialize(data);
+    const config = parseConfigFromJson(configText);
+    // The ledger reads work after it finished. A fill or progress callback here would itself request the eager retry.
+    let shifted: Pick<TickLedgerRow, "loop" | "runs" | "ticks">[] = [];
+    const atFive = withTickLedger(count => {
+        shifted = count.rows.filter(row => row.maker === "fractional" && row.purpose === "start_phase")
+            .map(({ loop, runs, ticks }) => ({ loop, runs, ticks }));
+    }, () => generateClockAlternatives(config));
+    expect(shifted).toEqual(expected.shifted);
+    expect(projection(atFive)).toEqual(expected["5"]);
+    expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
+
+    Object.defineProperty(recipe, "energy_required", { configurable: true, enumerable: true, writable: true, value: 4 });
+    FactorioDataService.initialize(data);
+    expect(projection(generateClockAlternatives(config))).toEqual(expected["4"]);
+    expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
+
+    recipe.energy_required = 6;
+    FactorioDataService.initialize(data);
+    let refusal: unknown;
+    try { generateClockAlternatives(config); }
+    catch (error) { refusal = error; }
+    expect(refusal).toBeInstanceOf(FeasibilityError);
+    expect(refusal).toMatchObject(expected.refusal);
 });

@@ -99,6 +99,11 @@ export function installRunBackend(next: RunBackend | undefined): void {
     counts = next && { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
 }
 
+/** Discard this owner's prefetched answers without replacing a job another caller installed. */
+export function replaceOwnedRunBackend(owner: RunBackend, next: RunBackend | undefined): void {
+    if (backend === owner) installRunBackend(next);
+}
+
 export function runBackendCounts(): RunCounts | undefined {
     return counts && { ...counts, answered: { ...counts.answered } };
 }

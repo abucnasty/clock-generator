@@ -25,6 +25,7 @@ export class FactorioDataService {
     private static initialized: boolean = false;
     private static default_source: (() => FactorioData) | null = null;
     private static loaded_from_default: boolean = false;
+    private static on_initialize?: (data: FactorioData) => void;
     /** Each item's place in `item_order`, made from the data on first use */
     private static item_ranks: Map<ItemName, number> | null = null;
 
@@ -38,13 +39,16 @@ export class FactorioDataService {
         this.item_ranks = null;
         this.initialized = true;
         this.loaded_from_default = false;
+        this.on_initialize?.(data);
     }
 
     /**
      * Where the data comes from when it is used before `initialize`: `factorio-data-file` sets the file in resources/.
      */
-    public static setDefaultSource(source: () => FactorioData): void {
+    public static setDefaultSource(source: () => FactorioData, onInitialize?: (data: FactorioData) => void): void {
         this.default_source = source;
+        this.on_initialize = onInitialize;
+        if (this.factorio_data && !this.loaded_from_default) onInitialize?.(this.factorio_data);
     }
 
     /**

@@ -16,5 +16,4 @@ function readFactorioDataFile(): FactorioData {
     return parseBundledData(fs.readFileSync(FACTORIO_DATA_FILE, "utf-8"));
 }
 
-FactorioDataService.setDefaultSource(readFactorioDataFile);
-useNativeSimulator();
+FactorioDataService.setDefaultSource(readFactorioDataFile, useNativeSimulator());
