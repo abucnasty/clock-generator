@@ -1,4 +1,6 @@
 import { timetableRecordsOf } from "../timetable";
+import { chestName } from "../../common/entity-types";
+import { textWords } from "../entity-name";
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
@@ -671,7 +673,16 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         timeline_recording: options.timeline_recording === undefined ? undefined
             : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
-        stability_check: fields.stability_check,
+        stability_check: fields.stability_check.full_output_chests === undefined ? fields.stability_check : {
+            ...fields.stability_check,
+            full_output_chests: fields.stability_check.full_output_chests.map((row: { chest: string; item: string; held: number; inserters: string[] }) => {
+                const chest = registry.get(row.chest);
+                if (!chest || !Entity.isChest(chest)) throw new Error(`Unknown output chest ${row.chest}`);
+                return { chest_id: chest.entity_id.number, chest_type: chest.chest_type, name: chestName(chest.chest_type, chest.entity_id.number),
+                    item: row.item, item_label: textWords().item(row.item), held: row.held, capacity: chest.getCapacity(row.item),
+                    inserter_ids: row.inserters.map(id => freshIdOf(registry, id).number) };
+            }),
+        },
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,
         disturbance_trial: fields.disturbance_trial,

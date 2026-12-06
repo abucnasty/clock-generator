@@ -3,6 +3,7 @@ import fs from "fs";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
+import { corePrepare } from "../plan/core-check";
 import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
@@ -121,6 +122,14 @@ describe("the balance with inserters that carry nothing", () => {
         expect(await planOf(FIXTURES.stone_bricks_and_an_empty_taker(), true)).toEqual({
             lcm: 16, window_cycle_ticks: 2448, transfers: ["inserter:1 stone-brick 51/16", "inserter:2 stone-brick 51/16", "drill:1 stone 17/2"],
         });
+    });
+
+    it("keeps the native refusal for an active belt pickup into the wagon", async () => {
+        const moving = FIXTURES.steel_wagon_and_an_empty_filler();
+        moving.belts.find((belt: { id: number }) => belt.id === 2).lanes[0].ingredient = "iron-ore";
+        expect((await planOf(moving, false)).refused).toContain("Inserter 6 takes from Belt 2 and drops into Cargo wagon 2.");
+        const parsed = await parseConfig(JSON.stringify(moving));
+        expect(() => corePrepare(parsed, false)).toThrow("inserter:6: a belt pickup into neither a machine nor a buffer chest");
     });
 
     it("an empty filler of a container counts among its fillers", async () => {

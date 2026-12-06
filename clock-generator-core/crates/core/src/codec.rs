@@ -128,6 +128,11 @@ pub fn fields_as_codec(f: &Fields) -> Vec<(&'static str, Value)> {
     }
     let mut stability = json!({"holds": s.holds, "actual_output_items": number(s.actual_output_items), "expected_output_items": number(s.expected_output_items),
         "used_lcm": number(s.used_lcm), "repeat_window_cycles": opt(s.repeat_window_cycles), "repeat_output_items": opt(s.repeat_output_items)});
+    if !s.full_output_stocks.is_empty() {
+        stability["full_output_chests"] = s.full_output_stocks.iter().map(|row| json!({
+            "chest": row.chest, "item": row.item, "held": number(row.held), "inserters": row.inserters,
+        })).collect();
+    }
     // `...(export_shortfalls.length > 0 && { export_shortfalls })`: its last member
     if !s.export_shortfalls.is_empty() {
         stability["export_shortfalls"] = s.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect();
@@ -1011,7 +1016,10 @@ impl Session {
         });
         let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = RunOptions::parse(options_text)?;
-        let key = prepared_key(world, &opts);
+        let mut key = prepared_key(world, &opts);
+        if run::tracks_prepare_states(&opts, &members) {
+            key.push_str("|prepare_game_states");
+        }
         if !prepared.contains_key(&key) {
             let input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
             // what the config and the options refuse, before the preparation ticks

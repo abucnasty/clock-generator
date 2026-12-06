@@ -2375,7 +2375,11 @@ pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable,
                 let src = a.belt_source.as_ref().expect("a belt source");
                 let bi = belt_index(a.source.1);
                 let b = &belts[bi].1;
-                let sink_is_chest = a.sink.0 == "chest" && chests[chest_index(a.sink.1)].1.buffer.is_some();
+                let sink_is_chest = a.sink.0 == "chest" && {
+                    let chest = &chests[chest_index(a.sink.1)].1;
+                    // A belt carrying nothing this slot container accepts has no item to pick up.
+                    chest.buffer.is_some() || (chest.slots.is_some() && a.items.is_empty())
+                };
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }

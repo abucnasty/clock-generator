@@ -707,7 +707,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
-        assertTheRunChecks(configuration, options.logger);
+        assertTheRunChecks(configuration, options);
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
@@ -723,7 +723,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
  * Callers can change a config in place, so the target and its outputs are checked each time.
  */
-function assertTheRunChecks(config: Config, logger?: Logger): void {
+function assertTheRunChecks(config: Config, options: RunOptions): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
@@ -731,8 +731,17 @@ function assertTheRunChecks(config: Config, logger?: Logger): void {
     assertFeasible(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);
+    if (options.cold_start !== true) {
+        for (const drill of config.drills?.configs ?? []) {
+            const mode = drill.overrides?.enable_control?.mode ?? "AUTO";
+            if (mode !== "AUTO" || drill.target.type !== "machine") continue;
+            const sink = registry.getEntityByIdOrThrow(EntityId.forMachine(drill.target.id));
+            const source = registry.getEntityByIdOrThrow(EntityId.forDrill(drill.id));
+            if (Entity.isMachine(sink) && Entity.isDrill(source)) sink.getInsertableInputOrThrow(source.item.name);
+        }
+    }
     if (outputs.target_production_rate.counts === "destroyed") {
-        assertSeparateResultHands(outputs.output_machines, registry, logger);
+        assertSeparateResultHands(outputs.output_machines, registry, options.logger);
     }
 }
 

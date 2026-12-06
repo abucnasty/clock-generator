@@ -246,6 +246,13 @@ pub struct Prepared {
     pub planned: Option<(World, config::Labels)>,
 }
 
+/// A planning history without warm-up begins with the game states last observed during preparation.
+pub fn tracks_prepare_states(options: &RunOptions, members: &Members) -> bool {
+    members.transitions && options.cold_start != Some(true) && options.factorio_states != Some(false)
+        && (options.warmup_window_cycles == Some(0.0)
+            || options.timeline_recording.as_ref().and_then(|timeline| timeline.get("settle_ticks")).and_then(Value::as_f64) == Some(0.0))
+}
+
 /// The planned build prepared (`prepareBuild`) and planned, `tell` told where the prepare step starts and ends
 fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&str, &World)) -> Res<Prepared> {
     let (setpoint, overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
@@ -262,6 +269,9 @@ fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
     planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
     planned.transfers = Some(Transfers::of(&planned));
+    if tracks_prepare_states(input.options, &input.members) {
+        planned.states = Some(crate::states::States::of(planned.inserters.len(), planned.machines.len(), planned.drills.len(), true));
+    }
     prepare_controls(&mut planned)?;
     tell("prepare_start", &planned);
     let ticks = prepare_ticks(&mut planned, |_| {})?;
@@ -340,6 +350,14 @@ pub struct FillReport {
     pub kept_cold: &'static str,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct FullOutputStock {
+    pub chest: String,
+    pub item: String,
+    pub held: f64,
+    pub inserters: Vec<String>,
+}
+
 /// `SimulationStabilityCheck` as the run gives it
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stability {
@@ -351,6 +369,7 @@ pub struct Stability {
     pub repeat_output_items: Option<f64>,
     /// The export belts that received less than their consumers take (`export_shortfalls`; absent when empty)
     pub export_shortfalls: Vec<crate::export::Shortfall>,
+    pub full_output_stocks: Vec<FullOutputStock>,
 }
 
 /// The repeat that ended a span early (`StateRepeat`)
@@ -735,35 +754,36 @@ fn ticks_until(start: f64, end: f64) -> i64 {
     ticks as i64
 }
 
-/// `fullOutputChestsOf` (crafting/full-output-chests.ts): whether an output inserter drops into a finite chest no hand
-/// takes from that is full
-fn full_output_chest(world: &World, outputs: &[usize]) -> bool {
-    outputs.iter().any(|&k| match world.inserters[k].drop {
-        Drop::Container { container } => {
-            let finite = !matches!(world.containers[container].kind, ContainerKind::Constant);
-            let emptied = world.inserters.iter().any(|o| matches!(o.pickup, Pickup::Container { container: c, .. } if c == container));
-            let chest = &world.containers[container];
-            // `itemsCarried(...).find(it => sink.isFull(it))`: a slot storage by the room of each item carried (the
-            // hand's items, else what its source machine makes); a constant or buffer chest as before (`isFull()`)
-            let ins = &world.inserters[k];
-            let full = match (&chest.kind, &ins.pickup) {
-                (ContainerKind::Slots { .. }, _) if !ins.items.is_empty() => ins.items.iter().any(|&item| chest.is_full_for(item)),
-                (ContainerKind::Slots { .. }, Pickup::Machine { machine, .. }) => {
-                    world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
-                }
-                (ContainerKind::Slots { .. }, _) => false,
-                // a rocket silo as a slot storage: `sink.isFull(it)` of each item carried
-                (ContainerKind::Weight(_), _) if !ins.items.is_empty() => ins.items.iter().any(|&item| chest.is_full_for(item)),
-                (ContainerKind::Weight(_), Pickup::Machine { machine, .. }) => {
-                    world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
-                }
-                (ContainerKind::Weight(_), _) => false,
-                _ => chest.is_full(),
-            };
-            finite && !emptied && full
+/// Final output containers with no taker and no room for the item carried into them.
+fn full_output_chests(world: &World, outputs: &[usize], labels: &Labels) -> Vec<FullOutputStock> {
+    let mut rows: Vec<FullOutputStock> = Vec::new();
+    for &k in outputs {
+        let hand = &world.inserters[k];
+        let Drop::Container { container } = hand.drop else { continue };
+        let chest = &world.containers[container];
+        if matches!(chest.kind, ContainerKind::Constant)
+            || world.inserters.iter().any(|other| matches!(other.pickup, Pickup::Container { container: index, .. } if index == container))
+        {
+            continue;
         }
-        _ => false,
-    })
+        let item = if !hand.items.is_empty() {
+            hand.items.iter().copied().find(|&item| chest.is_full_for(item))
+        } else if let Pickup::Machine { machine, .. } = hand.pickup {
+            world.machines[machine].results.iter().map(|&(item, _)| item).find(|&item| chest.is_full_for(item))
+        } else {
+            None
+        };
+        let Some(item) = item else { continue };
+        let chest_key = &labels.containers[container].0;
+        let given_item = &world.items[item];
+        let hand_key = &labels.inserters[k].0;
+        if let Some(row) = rows.iter_mut().find(|row| row.chest == *chest_key && row.item == *given_item) {
+            row.inserters.push(hand_key.clone());
+        } else {
+            rows.push(FullOutputStock { chest: chest_key.clone(), item: given_item.clone(), held: chest.current_quantity(item), inserters: vec![hand_key.clone()] });
+        }
+    }
+    rows
 }
 
 /// `BACKPRESSURE_FILL_MAX_TICKS` (backpressure-fill-step.ts 30)
@@ -1402,7 +1422,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     let mut labels = labels;
     // the state transitions, where asked: on the run's build from here (a planning run's from its warm-up, whose first
     // tick replaces whatever its prepare left in the trackers' memory; checked below)
-    if input.members.transitions {
+    if input.members.transitions && world.states.is_none() {
         world.states = Some(crate::states::States::of(world.inserters.len(), world.machines.len(), world.drills.len(), o.factorio_states != Some(false)));
     }
     let counter_runs_through = o.counter_runs_through == Some(true);
@@ -1820,7 +1840,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     tell("simulate_end", &world);
     // the recorded run is over: its state transitions sealed, the history records nothing after it
     let transitions = world.states.take().map(|states| {
-        if planning && warm_up_ran == 0 && states.game_states {
+        if planning && warm_up_ran == 0 && states.game_states && !tracks_prepare_states(o, &input.members) {
             return Err("a planning run's game states from its prepare (no warm-up tick)".to_string());
         }
         states.seal(&labels, &world.items, recorded)
@@ -1862,9 +1882,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     let late_output_hands_check = fill_late.then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
-    if full_output_chest(&world, &outputs) {
-        return Err("full output chest (its text needs the game's item words)".into());
-    }
+    let full_output_stocks = full_output_chests(&world, &outputs, &labels);
     // over the window cycles the state repeats in, where they are more than one: one more span, its transfers counted
     let (mut extra_span, mut repeat_output_items) = (None, None);
     if let Some(n) = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS) {
@@ -1891,13 +1909,14 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         _ => true,
     };
     let stability_check = Stability {
-        holds: (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && repeats_at_expected,
+        holds: (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && repeats_at_expected,
         actual_output_items: actual,
         expected_output_items: expected,
         used_lcm: plan.recipe_lcm,
         repeat_window_cycles,
         repeat_output_items,
         export_shortfalls,
+        full_output_stocks,
     };
     // the loss trials (disturbanceTrialOf) go on from where the run ended, its counters of pickups and transfers taken off
     // first: the pickups are those counted before the trials
