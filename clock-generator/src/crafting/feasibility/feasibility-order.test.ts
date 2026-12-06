@@ -8,7 +8,7 @@ import { generateClockForConfig, validateConfig } from "../generate-blueprint";
 import { computeMachineTargetRates } from "../machine-target-rates";
 import { assertFeasible } from "./assert-feasible";
 import { withTarget } from "./feasibility-test-helpers";
-import { thrownInCoreMode } from "../plan/core-mode-test-helpers";
+import { capturePreflightRefusal } from "../plan/preflight-test-helpers";
 
 /** The three places a config is checked before any simulation: generation, validation and the at-target preview */
 const CALL_SITES: [string, (config: Config) => unknown][] = [
@@ -31,12 +31,12 @@ describe("the feasibility pass runs after the coverage check (D10)", async () =>
         expect(() => run(over)).toThrow(FeasibilityError);
     });
 
-    it.each(CALL_SITES)("%s in core mode: the same errors, before the core is asked", (_site, run) => {
+    it.each(CALL_SITES)("%s reports the same errors before simulation", (_site, run) => {
         for (const config of [uncovered, over]) {
-            const typescript = (() => { try { run(config); } catch (error) { return error; } })();
-            const { error, asked } = thrownInCoreMode(() => run(config));
-            expect(error).toEqual(typescript);
-            expect((error as Error).constructor).toBe((typescript as Error).constructor);
+            const ordinaryRefusal = (() => { try { run(config); } catch (error) { return error; } })();
+            const { error, asked } = capturePreflightRefusal(() => run(config));
+            expect(error).toEqual(ordinaryRefusal);
+            expect((error as Error).constructor).toBe((ordinaryRefusal as Error).constructor);
             expect(asked).toEqual([]);
         }
     });

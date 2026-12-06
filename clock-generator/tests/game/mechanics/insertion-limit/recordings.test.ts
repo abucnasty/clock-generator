@@ -1,5 +1,5 @@
 import {describe, expect, test} from "vitest";
-import {Inserter, Machine, RecipeMetadata} from "../../../../src/entities";
+import {Machine, RecipeMetadata} from "../../../../src/entities";
 import {SIMULATOR_LIMITS} from "./cases";
 import {LimitRecording, LimitScenarioInfo, loadRecording, Trial} from "./recording";
 

@@ -19,7 +19,7 @@ import type { OpenRange } from "../data-types";
  */
 
 /** The bits of one tick of an inserter's record */
-const READ = 1, READ_ON = 2, OPEN = 4, AT_PICKUP = 8, WAITS = 16, TOOK = 32, CUT = 64, SWINGS_OUT = 128, HELD = 256;
+const READ_ON = 2, OPEN = 4, AT_PICKUP = 8, WAITS = 16, CUT = 64, SWINGS_OUT = 128, HELD = 256;
 
 /** What the recorder kept of one inserter of one copy, a tick at a time from `first_tick` */
 export class InserterTimetableRecord {

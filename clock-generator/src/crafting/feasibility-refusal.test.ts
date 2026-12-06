@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import { FeasibilityError } from "../config/errors";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { thrownInCoreMode } from "./plan/core-mode-test-helpers";
+import { capturePreflightRefusal } from "./plan/preflight-test-helpers";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves
@@ -17,13 +17,13 @@ describe("why a build is refused", () => {
             + "pack out of the build (1 hand of 2 every 8 ticks), and the target is 21.82 a second.");
     });
 
-    it("in core mode: the same refusal, before the core is asked", async () => {
+    it("reports the same refusal before simulation", async () => {
         const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
         const config = { ...sample, inserters: sample.inserters.map(inserter => ({ ...inserter, stack_size: 2 })) };
-        const typescript = (() => { try { generateClockAlternatives(config, { logger: quiet }); } catch (error) { return error; } })();
-        const { error, asked } = thrownInCoreMode(() => generateClockAlternatives(config, { logger: quiet }));
+        const ordinaryRefusal = (() => { try { generateClockAlternatives(config, { logger: quiet }); } catch (error) { return error; } })();
+        const { error, asked } = capturePreflightRefusal(() => generateClockAlternatives(config, { logger: quiet }));
         expect(error).toBeInstanceOf(FeasibilityError);
-        expect(error).toEqual(typescript);
+        expect(error).toEqual(ordinaryRefusal);
         expect(asked).toEqual([]);
     });
 });

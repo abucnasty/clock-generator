@@ -560,10 +560,12 @@ async function checkFurnace(browser, url) {
         })), chests: [],
     };
     const open = async build => {
+        await page.getByRole('button', {name: 'More options'}).click();
+        await page.getByRole('menuitem', {name: 'Open configuration file…'}).click();
         await page.locator('input[type=file]').setInputFiles({
             name: 'furnace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(build)),
         });
-        await page.getByText('Configuration file opened.', {exact: true}).first().waitFor();
+        await page.getByRole('button', {name: 'Configure', exact: true}).click();
     };
     try {
         await page.goto(url);
@@ -572,6 +574,7 @@ async function checkFurnace(browser, url) {
         await page.getByText('Check passed', {exact: true}).first().waitFor();
         await page.getByRole('button', {name: 'Generate', exact: true}).click();
         await page.getByRole('button', {name: 'Copy blueprint'}).waitFor();
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         await page.locator('summary').filter({hasText: /^Fuel use$/}).click();
         await page.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
         await page.getByRole('tab', {name: 'Timeline', exact: true}).click();
@@ -590,7 +593,7 @@ async function checkFurnace(browser, url) {
         console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
         return [];
     } catch (error) {
-        return [`furnace: ${error.message}`];
+        return [`furnace: ${error.message}\n${(await page.locator('body').innerText()).slice(-3500)}`];
     } finally {
         await page.close();
     }
@@ -600,7 +603,9 @@ async function unavailableSimulator(browser, url) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
     try {
-        await page.route(/\.wasm(?:\?|$)/, route => route.fulfill({ status: 404, body: '' }));
+        // Vite also serves an ES module for the asset URL. Refuse the fetch of the actual binary.
+        await page.route(/\.wasm(?:\?|$)/, route => route.request().resourceType() === 'fetch'
+            ? route.fulfill({ status: 404, body: '' }) : route.continue());
         await page.goto(url);
         await page.getByText(/Failed to load the simulator:.*HTTP 404/).first().waitFor();
         if (await page.getByRole('button', { name: 'Copy blueprint' }).count()) return ['a missing simulator produced a result'];

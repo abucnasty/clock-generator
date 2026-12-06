@@ -12,13 +12,13 @@ export interface PhaseCrossing {
 
 /** Read the cold build where its rotated main clock crosses phase zero, up to a repeat, known orbit or the cap. */
 export function phaseCrossings(config: Config, swings: FractionalSwings, offset: number, bin: number, cap: number,
-    outputIds: ReadonlySet<string>, exports: readonly { filler_ids: readonly string[] }[], known: Iterable<string>): PhaseCrossing[] {
+    outputIds: ReadonlySet<string>, outputGroups: readonly { filler_ids: readonly string[] }[], known: Iterable<string>): PhaseCrossing[] {
     const observation = { offset, bin_ticks: bin, max_crossings: cap, circuit_latency: CIRCUIT_LATENCY_TICKS, output_ids: [...outputIds],
-        exports: exports.map(output => output.filler_ids), known: [...known] };
+        exports: outputGroups.map(output => output.filler_ids), known: [...known] };
     const rows = runObservation(config, { ...swings, cold_start: true, warmup_window_cycles: 0, simulate_window_cycles: 1, factorio_states: false },
         "phase_crossings", observation);
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > cap + 1 || !rows.every((r, index) => r?.tick === offset + index * bin &&
-        typeof r.key === "string" && Number.isFinite(r.dropped) && Array.isArray(r.exports) && r.exports.length === exports.length && r.exports.every(Number.isFinite))) {
+        typeof r.key === "string" && Number.isFinite(r.dropped) && Array.isArray(r.exports) && r.exports.length === outputGroups.length && r.exports.every(Number.isFinite))) {
         throw new Error("Malformed simulator start-phase proof crossings.");
     }
     return rows;

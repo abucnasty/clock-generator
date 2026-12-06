@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CraftingStatus } from "../../../src/state/phase-codes";
 import { FUEL_RUNS, type FuelCase } from "../../game/mechanics/fuel/cases";
 import { statusSpans, swaps } from "../../game/mechanics/fuel/checks";
-import { type FuelRecording, loadRecording, rowsOf, scenarioOf, type ScenarioInfo } from "../../game/mechanics/fuel/recording";
+import { type FuelRecording, loadRecording, rowsOf, scenarioOf } from "../../game/mechanics/fuel/recording";
 import { askCorePart, type PartMachine, type PartStep } from "../core-part";
 import { fuelMachineConfig, simulateMachine, simulateDrill, type SimRow } from "../../game/mechanics/fuel/simulation";
 

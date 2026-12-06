@@ -13,8 +13,7 @@ import { coreAddonFile } from "./core-backend";
 /**
  * A burner machine with no `fuel` burns the first of its burner's fuels, in the game data's order, that the build
  * supplies to it (config/supplied-fuel.ts in TypeScript, `fuel_reaches_machine` in the core). With no fuel supplied it takes its
- * burner's first, wood, which no inserter brings: TypeScript's run refuses the config (its coverage error), in core mode
- * before the core is asked, and the core asked directly refuses it with the issue's line.
+ * burner's first, wood. Preflight refuses uncovered fuel before simulation, and a direct native call reports the issue.
  *
  * The expected values were captured with the TypeScript simulator, including the planning fuel series.
  */
@@ -88,7 +87,6 @@ test("a belt-fed burner that names no fuel burns the coal its belt brings: the c
     expect([answer.ok, answer.refused]).toEqual([true, undefined]);
     expect(answer).toEqual(coreAnswer(beltFed("coal")));
 
-    // core mode: the setup's backend
     const cored = fieldsOf(runBuild(beltFed(), options()));
     expect(runBackendCounts()?.answered.seam).toBe(1);
     expect(reference.supplied).toEqual(reference.named);
@@ -142,7 +140,7 @@ test("a burner supplied no fuel: the core refuses it by name and TypeScript's ow
     const config = chestFed(["iron-ore"]);
     expect(coreAnswer(config)).toEqual({ ok: false, refused: REFUSAL, panic: false });
 
-    // core mode: TypeScript's checks of the run refuse the config before the core is asked (unclocked-run.ts)
+    // Ordinary generation reports the coverage error before calling the native binding.
     const cored = thrownBy(() => runBuild(config, options()));
     expect(runBackendCounts()?.answered.seam).toBe(0);
 

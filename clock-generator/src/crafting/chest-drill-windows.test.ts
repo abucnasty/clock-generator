@@ -2,7 +2,6 @@ import { askCorePart, type PartStep } from "../../tests/core/core-part";
 import { describe, expect, it } from 'vitest';
 import { Config, ConfigSchema } from '../config/schema';
 import { OpenRange } from '../data-types';
-import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { chestDrillBecause, chestDrillFallbackConfig, chestDrillWindows, chestDrillWindowsKeepUp, hasPlannedChestDrill } from './chest-drill-windows';
 
 const stack = (source: object, sink: object) => ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 });

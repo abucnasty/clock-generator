@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import '../test/browserSimulator';
+import { installRunBackend } from 'clock-generator/browser';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -8,6 +9,8 @@ import { show } from '../test/fixtures';
 import { DEFAULT_INSPECTION } from '../utils/timelineInspection';
 import { flowReplayIndex, flowReplaySnapshot } from '../utils/flowReplay';
 import { FlowReplay } from './FlowReplay';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 it('renders replay controls using an agricultural build with recorded fuel and machine loops', async () => {
     const engine = await import('clock-generator/browser');

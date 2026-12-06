@@ -1,11 +1,13 @@
-import '../test/browserSimulator';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
-import { computeMachineFacts, ConfigSchema, FactorioDataService, FeasibilityError, SharedLaneSupplyError, targetRateMaxOf, validateConfig, type Config } from 'clock-generator/browser';
+import { installRunBackend, computeMachineFacts, ConfigSchema, FactorioDataService, FeasibilityError, SharedLaneSupplyError, targetRateMaxOf, validateConfig, type Config } from 'clock-generator/browser';
 import oreVoiderExact from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import oreVoiderOverbeaconed from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
 import { configToFormData } from './configForm/configMapping';
 import { isTargetAboveMax, machinesMaxOf, rateMaxOf, resultComesBack, targetRateLineOf, totalMachineCapacity } from './targetRateLimit';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 FactorioDataService.initialize(JSON.parse(factorioData));
 

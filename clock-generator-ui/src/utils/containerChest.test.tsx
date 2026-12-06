@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import '../test/browserSimulator';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, FactorioDataService, validateConfig, type Config } from 'clock-generator/browser';
+import { installRunBackend, ConfigSchema, FactorioDataService, validateConfig, type Config } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { addChest, switchedChest, updateChest } from './configForm/edits';
@@ -15,6 +15,8 @@ import { ChestFields } from '../components/EntityFields';
 import { paintSlotFilters, slotCountsText } from './containerSlotFilters';
 import { chestLabel } from './entityLabel';
 import { qualityLabel } from './machinePrototype';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 FactorioDataService.initialize(JSON.parse(factorioData));
 

@@ -1,6 +1,6 @@
 import {describe, expect, test} from "vitest";
 import {DRILL_RUNS} from "./cases";
-import {DrillRow, loadRecording, rowsOf, statusChanges, statusName} from "./recording";
+import {loadRecording, rowsOf, statusChanges, statusName} from "./recording";
 
 /**
  * The retained recordings of the drill status runs (drill-status.game.test.ts, probe.lua), read offline: the status the game

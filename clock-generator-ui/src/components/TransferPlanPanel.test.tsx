@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import '../test/browserSimulator';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import circuitExport from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, FactorioDataService, validateConfig, type SerializableTransferPlan } from 'clock-generator/browser';
+import { installRunBackend, ConfigSchema, FactorioDataService, validateConfig, type SerializableTransferPlan } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import { TransferPlanPanel } from './TransferPlanPanel';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 FactorioDataService.initialize(JSON.parse(factorioData));
 

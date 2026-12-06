@@ -16,7 +16,7 @@ export interface CorePrepared {
 export interface PrepareOnlyCounts {
     /** Requests sent to the core */
     asked: number;
-    /** Answered by the core: TypeScript made no prepare */
+    /** Successful native prepare responses */
     answered: number;
     core_ms: number;
 }
@@ -25,7 +25,7 @@ const counted = new WeakMap<RunBackend, PrepareOnlyCounts>();
 
 const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
 
-/** The counts of the backend installed now (undefined where none is installed in core mode) */
+/** Prepare counters for the current simulator session */
 export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
     const to = currentRunBackend();
     const counts = to === undefined ? undefined : counted.get(to);

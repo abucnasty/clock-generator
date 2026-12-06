@@ -1,7 +1,7 @@
 import { installRunBackend } from "./run-backend";
 
 /** Record the typed refusal and whether preflight reached the simulator. */
-export function thrownInCoreMode(work: () => unknown): { error: unknown; asked: string[] } {
+export function capturePreflightRefusal(work: () => unknown): { error: unknown; asked: string[] } {
     const asked: string[] = [];
     installRunBackend({ core: { run: request => {
         asked.push(request);
@@ -14,5 +14,5 @@ export function thrownInCoreMode(work: () => unknown): { error: unknown; asked: 
     } finally {
         installRunBackend(undefined);
     }
-    throw new Error("nothing was thrown in core mode");
+    throw new Error("preflight did not refuse the input");
 }

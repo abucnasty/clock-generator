@@ -6,7 +6,6 @@ import {rotationTicks} from "../../../../src/entities/inserter/metadata/inserter
 import {Hand, scenarioOf, summarise} from "./analysis";
 import {ALL_RUNS, DropRun, KIND_RUNS, STACK_RUNS, VALIDATION_RUNS} from "./cases";
 import {loadRecording, TrimmedRecording} from "./recording";
-import {compareRun} from "./simulator-replay";
 import {runFigures} from "./summary";
 
 /**

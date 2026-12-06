@@ -400,8 +400,7 @@ function finalHistoryOf(registry: EntityRegistry, final_history: any): Inventory
 }
 
 /**
- * What the loss trials of a run found, from the core's answer: its field `disturbance_trial`, the codec's markers read (the
- * object TypeScript's run gives its caller, `BuildRun.disturbance_trial`; on the copies with each trial's `copies` member)
+ * Read the loss trials from the native answer, including each trial's per-copy results.
  */
 export function lossOutcomeOf(answer: any): LossOutcome {
     const value = answer?.fields?.disturbance_trial;
@@ -443,7 +442,7 @@ export function aloneReadOf(answer: any, ids: readonly string[], taker_ids: read
     const last_tick = Math.max(0, ...[...recorders.values()].map(recorder => recorder.last_tick));
     return { recorders, last_tick, handOf: (inserter_id, item) => {
         const hand = sizes.get(inserter_id)?.get(item);
-        if (hand === undefined) throw new Error(`core mode: the hand of ${inserter_id} for ${item}, which the core's drops do not give`);
+        if (hand === undefined) throw new Error(`missing simulator result: the hand of ${inserter_id} for ${item}, which the core's drops do not give`);
         return hand;
     } };
 }

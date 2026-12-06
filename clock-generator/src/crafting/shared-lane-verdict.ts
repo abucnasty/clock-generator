@@ -3,7 +3,7 @@ import { Config } from "../config";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import Fraction, { fraction } from "../data-types/fraction";
-import { Entity, EntityId, handSizeFor, Inserter } from "../entities";
+import { Entity, EntityId } from "../entities";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { FlowDirection, LaneEnd } from "../entities/traits/lane-facts";
 import { fractionOf } from "../entities/traits/ratio";
@@ -22,7 +22,7 @@ import type { OutputBeltRun } from "./output-belt-run";
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillOf, LoggedRun, pickupPhasesOf,
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
-import { clockSeamInputs, longRunWindowCyclesOf, runClockOnBuild } from "./trial";
+import { clockSeamInputs, longRunWindowCyclesOf } from "./trial";
 import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from "./plan/run-backend";
 import { lossLimitOf } from "./disturbance-trial";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";

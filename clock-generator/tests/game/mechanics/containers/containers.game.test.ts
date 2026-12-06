@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {expect, test} from "vitest";
-import {CargoWagonConfigSchema, Config, ConfigSchema} from "../../../../src/config";
+import {CargoWagonConfigSchema, ConfigSchema} from "../../../../src/config";
 import {drillResourceOf, recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {SlotContainer} from "../../../../src/entities/chest/slot-container";
 import {composeProbeSource} from "../../helpers/probe-source";

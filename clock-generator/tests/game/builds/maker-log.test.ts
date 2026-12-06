@@ -11,8 +11,6 @@ import { windowsHashOf } from '../../../src/crafting/maker-log-events';
 import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
 import { tickLedgerOn } from '../../../src/crafting/tick-ledger';
-import { judgeSharedLanes } from '../../../src/crafting/shared-lane-verdict';
-import type { SerializableClockWindows } from '../../../src/crafting/clock';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives';
 
 /** The kinds of event a job gives only where its copies share a lane */
@@ -46,7 +44,7 @@ describe('the maker log of a blast job', () => {
     let result: Awaited<ReturnType<typeof generated>>;
     let events: MakerLogEvent[];
     let again: MakerLogEvent[];
-    // the calls of `SimulationTick.executeForTick` in the first generation, counted apart from the ledger
+    // native job ticks in the first generation, counted independently of the ledger
     let simulated_ticks = 0;
     beforeAll(async () => {
         fs.rmSync(SCRATCH, { recursive: true, force: true });

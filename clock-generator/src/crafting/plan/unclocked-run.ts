@@ -705,7 +705,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const kept = memo !== undefined && RunMemo.accepts(options);
     // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
     const made = () => {
-        // the core answers a run with no check of the config: a config TypeScript's run refuses is refused before the core is asked
+        // Preflight retains the generator's validation order before sending the request.
         assertTheRunChecks(configuration);
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
