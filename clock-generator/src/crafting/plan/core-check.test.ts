@@ -5,7 +5,10 @@ import { ADDON_FILE, loadCore, openCoreJob, RADIUS_FILE } from '../../core-node'
 import { installRunBackend } from './run-backend';
 import { prepareOnlyCounts, SimulatorExecutionError } from './core-check';
 import { validateConfig } from './validate-config';
-import expected from '../../../tests/core/check-reference.json';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+const expected = JSON.parse(readFileSync(path.join(__dirname, '../../../tests/core/check-reference.json'), 'utf8'));
 
 afterEach(() => installRunBackend(undefined));
 
@@ -29,12 +32,12 @@ describe('simulator preparation in Check', () => {
     );
 
     it.each([
-        ['build refusal', () => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'chest:1: unsupported'],
-        ['prepare tick limit', () => '{"ok":false,"refused":"Simulation exceeded 1,000,000 ticks without reaching ready state"}', Error, '1,000,000 ticks'],
-        ['panic', () => '{"ok":false,"refused":"prepare panic","panic":true}', SimulatorExecutionError, 'prepare panic'],
-        ['invalid JSON', () => '{', SimulatorExecutionError, 'simulator prepare failed'],
-        ['missing crafts', () => '{"kind":"prepare_only","ok":true,"ticks":2}', SimulatorExecutionError, 'malformed prepare_only'],
-        ['bad craft amount', () => '{"kind":"prepare_only","ok":true,"ticks":2,"crafts":[["machine:1",null]]}', SimulatorExecutionError, 'malformed prepare_only'],
+        ['build refusal', (): string => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'chest:1: unsupported'],
+        ['prepare tick limit', (): string => '{"ok":false,"refused":"Simulation exceeded 1,000,000 ticks without reaching ready state"}', Error, '1,000,000 ticks'],
+        ['panic', (): string => '{"ok":false,"refused":"prepare panic","panic":true}', SimulatorExecutionError, 'prepare panic'],
+        ['invalid JSON', (): string => '{', SimulatorExecutionError, 'simulator prepare failed'],
+        ['missing crafts', (): string => '{"kind":"prepare_only","ok":true,"ticks":2}', SimulatorExecutionError, 'malformed prepare_only'],
+        ['bad craft amount', (): string => '{"kind":"prepare_only","ok":true,"ticks":2,"crafts":[["machine:1",null]]}', SimulatorExecutionError, 'malformed prepare_only'],
         ['call exception', () => { throw new Error('job closed'); }, SimulatorExecutionError, 'job closed'],
     ] as const)('propagates %s', async (_case, run, error, message) => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
