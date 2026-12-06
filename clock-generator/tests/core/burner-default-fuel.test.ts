@@ -119,6 +119,12 @@ test("a chest-fed burner that names no fuel: the core builds it on the coal of i
     expect(coreAnswer(chestFed(["iron-ore", "coal"], "coal"))).toEqual({ ok: false, refused: LATCH, panic: false });
 });
 
+test("a generation run requires the inserted fuel even when a chest stocks it", () => {
+    const config = chestFed(["iron-ore", "coal"], "coal");
+    config.inserters[0].filters = ["iron-ore"];
+    expect(coreAnswer(config)).toEqual({ ok: false, refused: "Machine 1 (iron-plate): missing input inserter for 'coal'", panic: false });
+});
+
 test("a burner supplied no fuel: the core refuses it by name and TypeScript's own error is thrown", () => {
     const config = chestFed(["iron-ore"]);
     expect(coreAnswer(config)).toEqual({ ok: false, refused: REFUSAL, panic: false });

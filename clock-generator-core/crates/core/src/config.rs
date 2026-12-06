@@ -1306,6 +1306,17 @@ pub fn build_of(config: &Config, data: &Value) -> Res<Build> {
     build_with_lane_ends(config, data, false, None)
 }
 
+/// A generator run requires a fuel route. A component replay can supply its own stock.
+pub fn build_for_run(config: &Config, data: &Value) -> Res<Build> {
+    let build = build_of(config, data)?;
+    for (id, machine) in &build.machines {
+        if let Some(burner) = machine.burner.as_ref().filter(|b| !b.supplied) {
+            return Err(format!("Machine {id} ({}): missing input inserter for '{}'", machine.recipe_name, burner.item));
+        }
+    }
+    Ok(build)
+}
+
 /// Fuel belongs to the original machine even when a partial copy omits its fuel inserter.
 pub fn build_of_copies(expanded: &Config, original: &Config, data: &Value) -> Res<Build> {
     build_with_lane_ends(expanded, data, false, Some(original))
@@ -1934,9 +1945,9 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
     if !names.iter().all(|n| n.is_ascii()) {
         return Err("an item name that is not ASCII (the exporter sorts by UTF-16 units)".into());
     }
-    // Match the coverage issue for a fuel that no input hand can bring to the original machine.
+    // The world indexes fuel by its item among the build's entities, including in part replays.
     for (id, m) in machines {
-        if let Some(b) = m.burner.as_ref().filter(|b| !b.supplied || !names.contains(b.item.as_str())) {
+        if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(b.item.as_str())) {
             return Err(format!("Machine {id} ({}): missing input inserter for '{}'", m.recipe_name, b.item));
         }
     }
