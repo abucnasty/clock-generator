@@ -3,12 +3,13 @@
 // vitest.game.config.ts (the game tests).
 //
 //   CLOCK_CORE_ADDON=<file>          the add-on (default: clock-generator-core/target/engine-node.node)
+//   CLOCK_CORE_REQUIRED=1            fail if the add-on is missing (set by the CI unit test step)
 //   CLOCK_CORE_WATCH=strict|observe  strict (default): a test fails where TypeScript ticked or a run went to TypeScript;
 //                                    observe: nothing fails for that, the record says it
 //   CLOCK_CORE_TESTS_OUT=<file>      a line a test (file, name, state, verdict and counts), appended
 //
 // A test replays.json names under `on_core.<file>.skip` goes to TypeScript today: it is skipped, with the reason as its note.
-// With no add-on every test is skipped, with that as its note: the core is not built here (the CI unit job builds no Rust).
+// With no add-on in optional mode, every test is skipped with the reason as its note.
 import fs from 'fs';
 import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';

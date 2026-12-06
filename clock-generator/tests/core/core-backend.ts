@@ -17,10 +17,13 @@ const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
 export const coreAddonFile = (): string => path.resolve(process.env.CLOCK_CORE_ADDON ?? path.join(CORE_WORKSPACE, 'target/engine-node.node'));
 const RADIUS_FILE = path.join(CORE_WORKSPACE, 'data/pickup-radius.json');
 
-/** Why the core cannot be installed here (no add-on), or undefined */
+/** Why the core cannot be installed here, or undefined. CLOCK_CORE_REQUIRED=1 makes a missing add-on an error. */
 export function coreMissing(): string | undefined {
     const file = coreAddonFile();
-    return fs.existsSync(file) ? undefined : `no core add-on at ${file}: build it with \`npm run build:core-addon\``;
+    if (fs.existsSync(file)) return undefined;
+    const reason = `no core add-on at ${file}: build it with \`npm run build:core-addon\``;
+    if (process.env.CLOCK_CORE_REQUIRED === '1') throw new Error(reason);
+    return reason;
 }
 
 /** What one test did on the core */
