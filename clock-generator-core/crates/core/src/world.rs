@@ -1696,6 +1696,7 @@ impl Inserter {
 
 /// What a hand reaches in a tick besides itself
 pub struct Env<'a> {
+    pub rule_read: Option<&'a std::cell::Cell<u8>>,
     pub machines: &'a mut [Machine],
     pub containers: &'a mut [Container],
     pub belts: &'a mut Belts,
@@ -2140,7 +2141,9 @@ fn woken_this_tick(ins: &Inserter, env: &Env, window_opens: bool) -> bool {
 fn asked(ins: &mut Inserter, env: &Env) -> bool {
     let picked = ins.items_picked_up;
     let held = ins.held.map(|(item, _)| item);
-    ins.control.ask_holding(&*env.machines, &*env.containers, env.tick, picked, held)
+    let answer = ins.control.ask_holding(&*env.machines, &*env.containers, env.tick, picked, held);
+    if let Some(read) = env.rule_read { read.set(if answer { 2 } else { 1 }); }
+    answer
 }
 
 fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
@@ -2915,6 +2918,7 @@ pub struct World {
     pub copies_record: Option<Box<crate::copies_record::CopiesRecord>>,
     /// What the lane check's run of one copy alone reads, where the run asks for it (drops_record.rs)
     pub drops_record: Option<Box<crate::drops_record::DropsRecord>>,
+    pub timetable: Option<Vec<crate::timetable::Record>>,
     /// The wake list's due ticks (a cache, not state)
     pub wakes: WakeTable,
 }
@@ -2971,7 +2975,7 @@ impl World {
     /// drops on no belt; on a belt it brings the lane's traffic up to the tick that stands
     pub fn drop_room_for_stack(&mut self, i: usize) -> Option<bool> {
         let World { inserters, machines, containers, sched, tick, belts, .. } = self;
-        let mut env = Env { machines, containers, belts, sched, tick: *tick };
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
         drop_room_for_stack(&inserters[i], &mut env)
     }
 
@@ -3001,7 +3005,7 @@ impl World {
         if !ins.control.looks_ahead {
             return;
         }
-        let mut env = Env { machines, containers, belts, sched, tick: *tick };
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
         let reason = sleep_reason(ins, &env);
         let Some(reason) = reason else {
             env.sched.members[member].leaving = false;
@@ -3216,10 +3220,12 @@ impl World {
             let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
             {
                 let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, .. } = self;
-                let mut env = Env { machines, containers, belts, sched, tick: *tick };
-                let told = {
-                    phase_rule(&mut inserters[i], &mut env)
-                };
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+                let read = std::cell::Cell::new(0);
+                env.rule_read = self.timetable.as_ref().map(|_| &read);
+                let told = phase_rule(&mut inserters[i], &mut env);
+                env.rule_read = None;
+                if let Some(records) = &mut self.timetable { records[i].read = read.get(); }
                 if let Some(t) = told {
                     // the transfer tracker, which asks the pickup lead (inserter-transfer-tracker.ts 43-50)
                     let lead = leads.as_mut().map_or(0, |leads| leads.told(i, t, *tick));
@@ -3335,6 +3341,9 @@ impl World {
         if let Some(mut record) = self.copies_record.take() {
             record.tick(self);
             self.copies_record = Some(record);
+        }
+        if let Some(records) = &mut self.timetable {
+            for (record, hand) in records.iter_mut().zip(&self.inserters) { record.tick(hand, self.tick); }
         }
         if let Some(mut record) = self.drops_record.take() {
             record.tick(self);
@@ -4488,6 +4497,7 @@ mod tests {
             tick: 0, items: vec![], containers, machines, inserters: vec![], world_inserter_order: vec![], drills: vec![],
             sched: no_scheduling(), belts: Belts::default(), disturb: vec![], leads: None, transfers: None, states: None, copies_record: None,
             drops_record: None,
+        timetable: None,
             wakes: WakeTable::default(),
         }
     }

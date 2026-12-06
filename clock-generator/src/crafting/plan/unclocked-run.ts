@@ -1,3 +1,4 @@
+import type { InserterTimetableRecord } from "../timetable";
 import { compareRateToCapacity, composedPeriod, periodAtLimit, rateText } from "../../config/setpoint-rate";
 import { fractionOf, ratioOf, type Ratio } from "../../entities/traits/ratio";
 import { BuildCopies, twinOf } from "../sequence/build-copies";
@@ -522,6 +523,7 @@ export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fr
  * the trial of a clock (`runBuild`).
  */
 export interface RunOptions {
+    record_timetable?: boolean;
     /** The verified period of the clock under trial, when it comes from a rate pair. */
     exact_window_cycle?: Ratio;
     /**
@@ -684,6 +686,7 @@ export interface RunOptions {
 
 /** Everything one run of a build yields, for the planning run to read its windows off and for a trial to judge */
 export interface BuildRun extends RunOutputCycle, TransferPlan {
+    timetable?: InserterTimetableRecord[];
     /**
      * The ticks the clocks of the game have run when the recorded run starts, where they run through the warm-up
      * (`withEnableControls`): those of a whole-tick window cycle (`runThroughTicks`); a clock of p/q ticks starts again with the
@@ -1930,6 +1933,7 @@ function disturbanceTrialOf(
  * what was recorded of it. It plans nothing of its own and exports nothing.
  */
 export interface TrialRun {
+    timetable?: InserterTimetableRecord[];
     /** The ticks the clocks of the game have run when the recorded run starts, where they run through the warm-up (`BuildRun`) */
     clock_tick_at_start?: number;
     /** On-demand timeline detail; absent from normal generation runs. */
@@ -1977,6 +1981,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         machine_facts: machineFactsOfContext(run.simulation_context),
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
+        ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
     };
 }

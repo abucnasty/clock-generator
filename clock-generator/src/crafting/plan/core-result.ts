@@ -1,3 +1,4 @@
+import { timetableRecordsOf } from "../timetable";
 /**
  * The run backend's result builder (plan/run-backend.ts): a run's `BuildRun` made from the core's answer, for core mode, and the
  * deep compare of the second shadow, which lays the built result beside TypeScript's own. It holds no simulator logic: every
@@ -978,6 +979,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     const plan = decoded(answer.transfer_plan);
     const window_cycle_ticks: number = options.window_cycle_ticks ?? decoded(answer.shadow).window_cycle_ticks;
     const run = {
+        ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
         simulation_context: contextOf(world),

@@ -484,6 +484,7 @@ pub fn world_from_json(json: &Json) -> World {
         states: None,
         copies_record: None,
         drops_record: None,
+        timetable: None,
         wakes: Default::default(),
     }
 }

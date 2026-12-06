@@ -456,8 +456,13 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
         let args = SharedLaneArgs {
             speed: belt_speed / 15.0 * 8.0,
             stack_size,
-            // the supply rate a lane states is refused by belt_of: its capacity
-            supply: lane_capacity(belt_speed, capacity_stack)?,
+            supply: match lane_config.supply_rate.as_ref().and_then(Value::as_f64) {
+                Some(rate) => {
+                    let fraction = Fraction::parse(rate)?;
+                    Ratio { numerator: fraction.numerator(), denominator: fraction.denominator() }
+                }
+                None => lane_capacity(belt_speed, capacity_stack)?,
+            },
             infinite_end: if infinite { Some(lane_capacity(belt_speed, stack_size)?) } else { None },
             length_tiles: row.length_tiles,
             feeders,

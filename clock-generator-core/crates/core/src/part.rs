@@ -282,7 +282,7 @@ impl Parts {
                         return Err(format!("part: a drop at tick {at} behind its lane's tick"));
                     }
                 }
-                let mut env = Env { machines, containers, belts, sched, tick: at };
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
                 world::drop_drop(ins, &mut env);
                 Ok(json!(ins.held.map_or(0.0, |h| h.1)))
             }
@@ -466,7 +466,7 @@ impl Parts {
                     return Err(format!("part: a pickup at tick {at} behind its arm's tick"));
                 }
             }
-            let mut env = Env { machines, containers, belts, sched, tick: at };
+            let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
             world::pickup_pickup(ins, &mut env);
             return Ok(hand_of(world, k));
         }
@@ -720,7 +720,7 @@ impl Parts {
                 let World { inserters, machines, containers, belts, sched, tick, .. } = world;
                 let now = *tick;
                 let ins = &mut inserters[k];
-                let mut env = Env { machines, containers, belts, sched, tick: now };
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: now };
                 world::phase_rule(ins, &mut env);
                 world::phase_step(ins, &mut env);
                 world::inserter_end_of_tick(ins, now);

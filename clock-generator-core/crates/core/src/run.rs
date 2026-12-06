@@ -31,6 +31,7 @@ pub struct RunOptions {
     pub cold_start: Option<bool>,
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
+    pub record_timetable: Option<bool>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -435,6 +436,7 @@ pub struct RunOutcome {
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub reader_ticks: Option<(u64, i64)>,
     pub phase_crossings: Option<Value>,
+    pub timetable: Option<Vec<crate::timetable::Record>>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
@@ -1348,6 +1350,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             }
         }
         // `runAlone`'s recorders (`recordInserters`, on_context), where asked: before the fill, as the copies record
+        if o.record_timetable == Some(true) {
+            world.timetable = Some(crate::timetable::Record::of(&world, &labels));
+        }
         if input.members.drops {
             world.drops_record = Some(Box::new(crate::drops_record::DropsRecord::of(&world, &labels)?));
         }
@@ -1491,7 +1496,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
-        let read = o.on_context.is_some() || o.build_copies.is_some();
+        let read = o.on_context.is_some() || o.build_copies.is_some() || o.record_timetable == Some(true);
         if held_count > 0 && read && w.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
@@ -1932,7 +1937,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
-    Ok(RunOutcome { phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(RunOutcome { timetable: world.timetable.take(), phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

@@ -1,12 +1,6 @@
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import type { OpenRange } from "../data-types";
-import { EntityId } from "../entities";
-import type { InserterArchetype } from "../simulation/archetypes/inserter";
-import { isWindowCycleClock } from "../simulation/controls/enable-control";
-import { InserterPhase } from "../simulation/status-codes";
 import { handStartsOf, type HandCondition, type TakerConditions } from "./hand-conditions";
-import { COPY_NUMBER_STRIDE } from "./sequence/build-copies";
-import type { SimulationContext } from "./sequence/simulation-context";
 
 /**
  * The timetable of a run for the maker log (scripts/blast/MAKER-LOG.md): for each inserter and each of its windows, the
@@ -120,95 +114,23 @@ export class InserterTimetableRecord {
 /** How many recorders were put into runs, for a test that the log off puts none in */
 export const timetableRecorders = { made: 0 };
 
-/** What the recorder reads of one inserter between two of its ticks */
-interface Reader {
-    archetype: InserterArchetype;
-    record: InserterTimetableRecord;
-    in_rule: boolean;
-    /** The last read of the phase rule in the tick: 0 none, 1 closed, 2 open */
-    read: number;
-    phase: InserterPhase;
-    held: number;
-}
-
-/**
- * Puts the recorder of the timetable into a run's context before its first tick: one record for each inserter of each copy.
- * It wraps the inserter's phase rule and the reads of its control, on the inserter itself, so that a control swap keeps it;
- * the wrapped calls give what they gave. In each tick after the inserters' update it reads the hand's phase and what it
- * holds, and the window from the control asked for this tick without moving it on (a control that answers for ticks
- * ahead; for any other, the read of the phase rule).
- */
-export function recordTimetable(context: SimulationContext): () => InserterTimetableRecord[] {
+/** Decode the optional after-inserter observation in the one-copy run answer. */
+export function timetableRecordsOf(value: unknown): InserterTimetableRecord[] {
+    if (!Array.isArray(value)) throw new Error("The simulator returned no timetable for this run.");
     timetableRecorders.made++;
-    const readers: Reader[] = context.inserters.map(archetype => {
-        const number = archetype.entity_id.number;
-        const record = new InserterTimetableRecord(Math.floor(number / COPY_NUMBER_STRIDE), EntityId.forInserter(number % COPY_NUMBER_STRIDE).id);
-        const reader: Reader = { archetype, record, in_rule: false, read: 0, phase: archetype.hand.phase, held: archetype.inserter_state.held_item?.quantity ?? 0 };
-        const control = archetype.control;
-        const enabled = control.enabled.bind(control);
-        control.enabled = () => {
-            const value = enabled();
-            if (reader.in_rule) reader.read = value ? 2 : 1;
-            return value;
-        };
-        const rule = archetype.phaseRule.bind(archetype);
-        archetype.phaseRule = () => {
-            reader.in_rule = true;
-            try {
-                rule();
-            } finally {
-                reader.in_rule = false;
-            }
-        };
-        return reader;
+    return value.map(entry => {
+        if (typeof entry?.id !== "string" || !Number.isSafeInteger(entry.first_tick) || !Array.isArray(entry.rows)
+            || !(entry.window_cycle_ticks === null || Number.isSafeInteger(entry.window_cycle_ticks) && entry.window_cycle_ticks > 0)) {
+            throw new Error("The simulator returned an invalid inserter timetable.");
+        }
+        const record = new InserterTimetableRecord(0, entry.id);
+        record.window_cycle_ticks = entry.window_cycle_ticks;
+        entry.rows.forEach((row: unknown, index: number) => {
+            if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isSafeInteger)) throw new Error("Invalid simulator timetable tick.");
+            record.push(entry.first_tick + index, row[0], row[1], row[2]);
+        });
+        return record;
     });
-    // a read that fails ends the record: the run goes on as it would without the recorder
-    let failed: string | null = null;
-    context.after_inserters.push({ tick() {
-        if (failed !== null) return;
-        const tick = context.tick_provider.getCurrentTick();
-        try {
-            for (const reader of readers) readTick(reader, tick);
-        } catch (error) {
-            failed = error instanceof Error ? error.message : String(error);
-        }
-    } });
-    return () => {
-        if (failed !== null) throw new Error(`The record of the timetable stopped: ${failed}`);
-        return readers.map(it => it.record);
-    };
-}
-
-function readTick(reader: Reader, tick: number): void {
-    const { archetype, record } = reader;
-    const control = archetype.control;
-    const asked = control.asked;
-    let position = -1;
-    if (isWindowCycleClock(asked)) {
-        const T = asked.windowCycleDuration.ticks;
-        if (Number.isInteger(T) && T > 0) {
-            position = ((asked.clockTick() % T) + T) % T;
-            if (record.window_cycle_ticks === null) record.window_cycle_ticks = T;
-        }
-    }
-    const phase = archetype.hand.phase;
-    const held = archetype.inserter_state.held_item?.quantity ?? 0;
-    const before = reader.phase;
-    const at_pickup_before = before === InserterPhase.PICKUP || before === InserterPhase.WAITING_FOR_SINK;
-    let bits = 0;
-    if (reader.read !== 0) bits |= READ;
-    if (reader.read === 2) bits |= READ_ON;
-    if (control.looks_ahead ? control.enabledIn(0) : reader.read === 2) bits |= OPEN;
-    if (phase === InserterPhase.PICKUP) bits |= AT_PICKUP;
-    if (phase === InserterPhase.WAITING_FOR_SINK) bits |= WAITS;
-    if (held > reader.held) bits |= TOOK;
-    if (at_pickup_before && phase === InserterPhase.DISABLED) bits |= CUT;
-    if (at_pickup_before && phase === InserterPhase.SWING) bits |= SWINGS_OUT;
-    if (held > 0) bits |= HELD;
-    record.push(tick, bits, held, position);
-    reader.read = 0;
-    reader.phase = phase;
-    reader.held = held;
 }
 
 /** A window of a clock as the timetable names it: its first tick of the window cycle, and its ticks (it can run over the end of the window cycle) */

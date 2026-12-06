@@ -427,6 +427,7 @@ impl Serialize for Answer<'_> {
         if let Some(p) = &outcome.plan_marks {
             m.serialize_entry("plan_marks", &p.as_value())?;
         }
+        if let Some(records) = &outcome.timetable { m.serialize_entry("timetable", records)?; }
         if let Some(rows) = &outcome.phase_crossings {
             m.serialize_entry("phase_crossings", rows)?;
         }

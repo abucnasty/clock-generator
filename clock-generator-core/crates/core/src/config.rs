@@ -818,10 +818,9 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
         if ![1.0, 2.0, 3.0, 4.0].contains(&l.stack_size) {
             return Err(format!("Invalid stack size: {}", l.stack_size));
         }
-        for (name, member) in [("supply_rate", &l.supply_rate)] {
-            if member.is_some() {
-                return Err(format!("{id}: a lane's {name}"));
-            }
+        // Shared-lane runs apply the stated entry rate in copies::lane_args.
+        if l.supply_rate.as_ref().is_some_and(|rate| !rate.as_f64().is_some_and(|n| n.is_finite() && n > 0.0)) {
+            return Err(format!("{id}: a lane's supply_rate must be a positive number"));
         }
         // LaneSharing (schema.ts 603): read only above the run (which lanes the check lays out as a copies run's rows,
         // shared-lane-lanes.ts 79); a copies run's rows come in its request. Nothing on the run's path reads it.
@@ -2496,6 +2495,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
         states: None,
         copies_record: None,
         drops_record: None,
+        timetable: None,
         wakes: Default::default(),
     };
     let labels = Labels {

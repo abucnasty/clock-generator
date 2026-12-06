@@ -28,7 +28,7 @@ import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, take
 import { copiesSpanSeamInput, DropRecorder, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, recordInserters, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf, type SharedLaneRun } from "./shared-lane-model";
 import type { OutputBeltRun } from "./output-belt-run";
 import { recordHandConditions, TakerConditions } from "./hand-conditions";
-import { InserterTimetableRecord, recordTimetable, timetableOf as timetableLineOf, windowRangesOf } from "./timetable";
+import { InserterTimetableRecord, timetableOf as timetableLineOf, windowRangesOf } from "./timetable";
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillOf, LoggedRun, missedSwingsOf, MissedSwings, movedAtReach, pickupPhasesOf,
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
@@ -265,39 +265,6 @@ interface CopyLaneTakes {
     timetable?: InserterTimetableRecord[];
 }
 
-/** The recorders of `copyLaneTakes` in a run: what the copies made so far, and, once the run is over, all it gives */
-interface TakesRecorders {
-    madeOf: () => CopyMade[];
-    read: (model: SharedLaneRun, log_errors: string[]) => CopyLaneTakes;
-}
-
-/** Puts the recorders of `copyLaneTakes` into a run of the copies before its first tick, in this order */
-function recordTakes(context: SimulationContext, config: Config, layout: SharedLaneLayout, ends: OutputEnds | null, for_log: boolean): TakesRecorders {
-    const madeOf = recordCopiesMade(context, ends);
-    const stopsOf = recordStops(context, config, layout);
-    // for the maker log only: the four conditions of every taker, read and never changed
-    const conditionsOf = for_log ? recordHandConditions(context, config, new Set(layout.rows.flatMap(row => row.takers.map(taker => `${taker.copy}|${taker.inserter_id}`)))) : null;
-    // and the timetable of every inserter of every copy
-    const timetableOf = for_log ? recordTimetable(context) : null;
-    return { madeOf, read: (model, log_errors) => {
-        let last_tick = 0;
-        const takes = layout.rows.flatMap(row => {
-            const item = config.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient;
-            return row.takers.flatMap(taker => {
-                const record = model.takers.find(it => it.copy === taker.copy && it.inserter_id === taker.inserter_id);
-                if (record === undefined) return [];
-                last_tick = Math.max(last_tick, record.last_tick);
-                return [{ belt_id: row.belt_id, lane: row.lane, item, copy: taker.copy, inserter_id: taker.inserter_id, hands: record.hands.filter(hand => hand.item === item) }];
-            });
-        });
-        // every hand of each taker of each copy, of every item it takes: a missed swing of one item moves the next hand of another
-        const taker_hands = new Map(model.takers.map(record => [`${record.copy}|${record.inserter_id}`, record.hands] as const));
-        const conditions = conditionsOf === null ? undefined : forLog(conditionsOf, log_errors);
-        const timetable = timetableOf === null ? undefined : forLog(timetableOf, log_errors);
-        return { takes, made: madeOf(), last_tick, ...(model.output_belt !== undefined && { output_belt: model.output_belt }), stops: stopsOf(), taker_hands,
-            ...(conditions !== undefined && { conditions }), ...(timetable !== undefined && { timetable }) };
-    } };
-}
 
 /** One taker of one copy that loses swings on a lane the copies share */
 export interface SharedLaneLoss {

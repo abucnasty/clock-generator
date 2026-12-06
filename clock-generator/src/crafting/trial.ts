@@ -1,3 +1,4 @@
+import type { InserterTimetableRecord } from "./timetable";
 import { phaseCrossings } from "./plan/phase-crossings";
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
 import type { Ratio } from "../entities/traits/ratio";
@@ -519,7 +520,7 @@ function longRunOfFreeRunningBuild(
     /** What the caller reads of the stock: the stock it gets is recorded in no more detail */
     stock_detail: StockDetail = "full",
     /** A reader put into each run's context before its first tick (the maker log's); it changes nothing in the run */
-    on_context?: (context: SimulationContext) => void,
+    keepTimetable?: (records: InserterTimetableRecord[]) => void,
 ): {
     keeps_up: boolean;
     /** The judged span's amount under the strict target amount, which `keeps_up` requires */
@@ -562,7 +563,8 @@ function longRunOfFreeRunningBuild(
     // only its stock is read, which names the state of every inserter itself
     const runOf = (simulate_window_cycles: number) => {
         const build_run = withTickPurpose("long_run", () => clockBuildRun(config, decider_windows, window_cycle_ticks, logger, { simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true, ...start, stock_detail, record_histories: false,
-            ...(on_context !== undefined && { on_context }) }));
+            ...(keepTimetable && { record_timetable: true }) }));
+        if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
         return { build_run, run: trialRunOf(build_run) };
     };
     let { build_run, run } = runOf(window_cycles);
@@ -1276,7 +1278,7 @@ export function runAsBuiltCheck(
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
             // no long run when none is asked for (a quick trial of a search)
             const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
-                for_log?.on_context) : null;
+                for_log?.keepTimetable) : null;
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 // judged as the long run is: the proven cycle, or what follows the start-up of a sampled run
