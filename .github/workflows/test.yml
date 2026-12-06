@@ -47,9 +47,9 @@ jobs:
   # build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
   unit-shards:
     name: Unit ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: changes
-    # skipped when the pull request changes documentation only; run when `changes` did not run or failed
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    needs: [changes, core]
+    # skip documentation-only changes and require the add-on even when `changes` did not run or failed
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -99,8 +99,16 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Download the Rust core add-on
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
+
       # the game-backed tests need a Factorio install and are not part of this: `npm run test:game`
       - name: Unit tests
+        env:
+          CLOCK_CORE_REQUIRED: '1'
         run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
   # The code checks of the unit tests job, which the shards do not repeat.
@@ -152,7 +160,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-  # The Rust core's own tests (clock-generator-core): `cargo test` of the workspace, with the Rust of its rust-toolchain.toml.
+  # The Rust core's own tests and the add-on used by the unit shards, built with the Rust of its rust-toolchain.toml.
   # rustup is on the runner image, so no action installs it. The registry and the target folder are cached by the lock file.
   core:
     name: Rust core
@@ -165,6 +173,10 @@ jobs:
         working-directory: clock-generator-core
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target the site's build needs
       - name: Rust 1.92.0
@@ -183,6 +195,18 @@ jobs:
 
       - name: Tests
         run: cargo test --locked --workspace
+
+      - name: Build the Rust core add-on
+        working-directory: clock-generator
+        run: npm run build:core-addon
+
+      - name: Upload the Rust core add-on
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target/engine-node.node
+          if-no-files-found: error
+          overwrite: true
 
   # The check "Unit tests": one name for the code checks and the shards, whatever their number. It is skipped, which satisfies
   # a required check, when the pull request changes documentation only (the shards are skipped then), and fails when a shard or the
