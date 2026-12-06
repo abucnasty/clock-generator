@@ -198,6 +198,14 @@ pub struct Copies {
     pub record: Option<Config>,
     pub trace: Option<crate::copies_trace::Request>,
     pub read_output_key: bool,
+    /// Replay the exact final lane keys, accounting and cuts, optionally exercising the full warm-up.
+    pub lane_observation: Option<LaneObservation>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaneObservation {
+    pub full_warmup: bool,
 }
 
 impl Copies {
@@ -219,7 +227,8 @@ impl Copies {
         let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
         let trace = layout.get("trace").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies trace: {e}"))?;
         let read_output_key = layout.get("read_output_key").map(|v| v.as_bool().ok_or("copies: read_output_key must be boolean")).transpose()?.unwrap_or(false);
-        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key })
+        let lane_observation = layout.get("lane_observation").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("lane observation: {e}"))?;
+        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, lane_observation })
     }
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,

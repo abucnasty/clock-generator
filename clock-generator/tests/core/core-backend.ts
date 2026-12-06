@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { loadCore, openCoreJob } from '../../src/core-node';
-import { installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { currentRunBackend, installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
 
 const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
 
@@ -32,8 +32,9 @@ let direct_runs = 0;
 
 /** A complete native run whose recording is inspected directly by an offline replay. */
 export function recordedCoreRun(text: string): Record<string, any> {
-    if (!open_call) throw new Error('a native replay needs an open core job');
-    const answer = JSON.parse(open_call(text));
+    const call = open_call ?? currentRunBackend()?.core.run;
+    if (!call) throw new Error('a native replay needs an open core job');
+    const answer = JSON.parse(call(text));
     if (answer?.ok !== true) throw new Error(`the native simulator refused the replay: ${answer?.refused ?? 'missing answer'}`);
     direct_runs++;
     return answer;
@@ -45,7 +46,7 @@ export function recordedCoreRun(text: string): Record<string, any> {
  * run's result is made as without them. Throws where no job is open.
  */
 export function askingMembers<T>(members: Record<string, boolean>, read: (answer: any) => void, body: () => T): T {
-    const backend = installed;
+    const backend = installed ?? currentRunBackend();
     if (backend === undefined) throw new Error('no core job is open: members are asked inside a test of the core-replay project');
     const original = backend.core;
     backend.core = { run(request) {
@@ -53,7 +54,7 @@ export function askingMembers<T>(members: Record<string, boolean>, read: (answer
         const answer = JSON.parse(original.run(JSON.stringify({ ...asked, members: { ...asked.members, ...members } })));
         if (answer.ok) {
             read(answer);
-            for (const member of Object.keys(members)) delete answer[member];
+            for (const member of Object.keys(members)) if (!asked.members?.[member]) delete answer[member];
         }
         return JSON.stringify(answer);
     } };

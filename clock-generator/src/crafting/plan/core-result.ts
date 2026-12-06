@@ -38,6 +38,7 @@ import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
+    outputsOfBuild(config: Config, registry: EntityRegistry): { target_production_rate: TargetProductionRate; output_machines: Machine[]; output_inserters: Inserter[]; all_output_inserters: Inserter[] };
     alwaysEnabledByConfig(config: Config): Set<string>;
     /** unclocked-run.ts `setFractionalStart`: the mark `fractionalStartOf` reads of a plan rebuilt from a planning run's answer */
     setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
@@ -617,6 +618,8 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     }
     if (options.cold_start !== true) return planningRunOf(config, options, answer, derive);
     const world = worldOf(config);
+    let outputs: ReturnType<RunDerivations["outputsOfBuild"]> | undefined;
+    const target = () => outputs ??= derive.outputsOfBuild(config, world.registry);
     const fields = decoded(answer.fields);
     const plan = decoded(answer.transfer_plan);
     const window_cycle_ticks: number = options.window_cycle_ticks ?? decoded(answer.shadow).window_cycle_ticks;
@@ -626,11 +629,11 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         every_clock_runs_through: fields.every_clock_runs_through,
         ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
         entity_registry: world.registry,
-        target_production_rate: trapOf("target_production_rate"),
-        output_machine_state_machines: trapOf("output_machine_state_machines"),
-        output_inserters: trapOf("output_inserters"),
-        all_output_inserters: trapOf("all_output_inserters"),
-        output_inserter_ids: trapOf("output_inserter_ids"),
+        get target_production_rate() { return target().target_production_rate; },
+        get output_machine_state_machines() { return target().output_machines; },
+        get output_inserters() { return target().output_inserters; },
+        get all_output_inserters() { return target().all_output_inserters; },
+        get output_inserter_ids() { return new Set(target().all_output_inserters.map(it => it.entity_id.id)); },
         output_cycle_plan: trapOf("output_cycle_plan"),
         swing_counts: trapOf("swing_counts"),
         recipe_lcm: plan.recipe_lcm,

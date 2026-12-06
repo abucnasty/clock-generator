@@ -953,7 +953,7 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
     const judge = (span: CopiesSpan, count: number) => goOn(span.run, count === window_cycles ? 1 : 2);
     // through the run backend's hook above the seam (plan/run-backend.ts `ladderLaneRun`); with none installed, the run as it is
     return ladderLaneRun<CopiesSpan, CopiesSpan & { alone: AloneRun }>({
-        input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, goOn: () => true }),
+        input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, stop_at: null }),
         window_cycles: end_counts,
         // a config's output belt: its hands done by the end's tick, from the core's `copies` member (run-backend.ts `ladderCoreCalls`)
         spanOf: (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }),

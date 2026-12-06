@@ -1,3 +1,4 @@
+import { askingMembers } from "../../tests/core/core-backend";
 import path from "node:path";
 import { beforeAll, expect, test } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
@@ -31,23 +32,17 @@ function windowsOf(offset: number): Map<string, OpenRange[]> {
 
 test.each([3, 5, 6, 7, 18])("counts an entire recorded repeat at taker offset %i", offset => {
     const windows = windowsOf(offset);
-    const counters = new Map<number, number[]>();
-    const physical = runBuild(buildAsBuiltConfig(config, windows, window_cycle_ticks), {
-        logger: quiet, cold_start: true, output_belt: true, window_cycle_ticks,
+    const counters = new Map<string, { tick: number; items: number }[]>();
+    const physical = askingMembers({ drops: true }, answer => {
+        for (const { id, hands } of answer.drops) counters.set(id, hands);
+    }, () => runBuild(buildAsBuiltConfig(config, windows, window_cycle_ticks), {
+        logger: quiet, cold_start: true, output_belt: true, window_cycle_ticks, align_fill: true,
         simulate_window_cycles: 32, factorio_states: false, detect_repeat: true, record_histories: false,
-        on_context(context) {
-            const by_id = new Map(context.inserters.map(inserter => [inserter.entity_id.id, inserter.inserter_state]));
-            context.after_inserters.push({ tick() {
-                const tick = context.tick_provider.getCurrentTick();
-                if (tick < recorded_start || (tick !== recorded_start + 1 && (tick - recorded_start) % window_cycle_ticks !== 0)) return;
-                counters.set(tick, target_ids.map(id => by_id.get(id)!.items_dropped));
-            } });
-        },
-    });
+    }));
     expect([...physical.output_inserter_ids].sort()).toEqual([...target_ids].sort());
     expect(physical.state_repeat).toEqual({ bin_ticks: window_cycle_ticks, window_cycles_per_bin: 1, from_bin: 0, cycle_bins: 16 });
     expect(physical.recorded_duration.ticks).toBe(16 * window_cycle_ticks);
-    const dropBetween = (from: number, to: number) => counters.get(to)!.map((count, index) => count - counters.get(from)![index]);
+    const dropBetween = (from: number, to: number) => target_ids.map(id => counters.get(id)!.reduce((sum, hand) => hand.tick > from && hand.tick <= to ? sum + hand.items : sum, 0));
     expect(dropBetween(recorded_start, recorded_start + 1)).toEqual(offset === 18 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 4]);
     const bins = Array.from({ length: 16 }, (_, index) => {
         const start = recorded_start + index * window_cycle_ticks;

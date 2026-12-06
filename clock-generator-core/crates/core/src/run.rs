@@ -1547,7 +1547,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
     let phase_crossings = o.phase_crossings.as_ref().map(|request| crate::phase_crossings::record(world.clone(), &labels, request)).transpose()?;
-    let bin = warm_up_bin(&world, w, warm_up_ticks)?;
+    let full_warmup = copies.and_then(|c| c.lane_observation.as_ref()).is_some_and(|read| read.full_warmup);
+    let bin = if full_warmup { None } else { warm_up_bin(&world, w, warm_up_ticks)? };
     tell("warmup_start", &world);
     let start = world.tick;
     // the warm-up's end as a double (a part-tick window cycle's is not whole), and the whole ticks the full one runs
@@ -1932,6 +1933,17 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         keys::key_into(&mut world, false, &mut key)?;
         let occurrences = key.windows(belt_key.len()).filter(|&words| words == belt_key).count();
         member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
+    }
+    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.and_then(|c| c.lane_observation.as_ref())) {
+        let end = world.tick;
+        let lanes: Vec<_> = world.belts.shared_lanes.iter_mut().map(|lane| {
+            lane.advance_to(end);
+            let mut key = vec![];
+            lane.key_into(end, &mut key);
+            serde_json::json!({"key": key.iter().map(u64::to_string).collect::<Vec<_>>(), "cuts": lane.cuts,
+                "initial": lane.initial, "supplied": lane.supplied, "items": lane.items()})
+        }).collect();
+        member.insert("lanes".into(), serde_json::json!(lanes));
     }
     let reader_ticks = world.drops_record.as_ref()
         .filter(|_| o.read_tick_span == Some(true) || o.on_context.as_ref().and_then(|reader| reader.get("read_tick_span")).and_then(Value::as_bool) == Some(true))

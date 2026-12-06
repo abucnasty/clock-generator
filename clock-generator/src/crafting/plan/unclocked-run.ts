@@ -553,23 +553,13 @@ export interface RunOptions {
      * they share (`installSharedLanes`) and never here.
      */
     output_belt?: boolean;
-    /**
-     * Called with the context of a run from a cold start (`cold_start`), once it is built and before its first tick, and
-     * not with the context the plan is made on: for a reader that puts something into the run (the lanes the copies
-     * share, `installSharedLanes`, or a recorder of what the inserters did)
-     */
-    on_context?: (context: SimulationContext) => void;
+    /** End the observed fill at a whole window cycle. */
     align_fill?: boolean;
     /**
      * The copies of the build a run from a cold start (`cold_start`) holds besides the config's own (build-copies.ts): the
      * plan is made on the config, and each copy's inserters and drills run on the controls of the config's own
      */
     build_copies?: BuildCopies;
-    /**
-     * The lanes a run of the copies shares (`runOnSharedLanes`), which the context's states do not hold: filled by
-     * `on_context` before the first tick, and keyed with the state where the warm-up looks for a repeat (`stateKeyWithLanes`)
-     */
-    shared_lanes?: { readonly lanes: readonly { readonly lane: SharedLane }[] };
     /**
      * After the run, cut one supply of the build and give it back, several times over, and count what the build makes
      * once it is back (see disturbance-trial.ts). For a run on clock windows alone; nothing is cut in any other run.
@@ -633,7 +623,7 @@ export interface RunOptions {
      * its repeat on, so a reader reads the run in `goOn`, not after it. For a run something is put into (`on_context`),
      * whose reader reads it at each end: no memo shares such a run.
      */
-    go_on_at?: { window_cycles: readonly number[]; goOn: (window_cycles: number) => boolean };
+    go_on_at?: { window_cycles: readonly number[]; stop_at: number | null };
     /** Detailed UI recording, requested separately from clock generation. */
     timeline_recording?: TimelineRecordingOptions;
     /**
@@ -751,6 +741,7 @@ function assertTheRunChecks(config: Config): void {
 
 /** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
 const RUN_DERIVATIONS = {
+    outputsOfBuild,
     alwaysEnabledByConfig: (config: Config) => alwaysEnabledByConfig(config),
     setFractionalStart: (output_cycle_plan: OutputCyclePlan, start: Fraction) => setFractionalStart(output_cycle_plan, start),
 };

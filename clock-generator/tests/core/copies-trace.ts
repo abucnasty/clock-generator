@@ -44,3 +44,14 @@ export function recordedCopies(under: Config, windows: Map<string, OpenRange[]>,
     if (recorded.rows.length !== trace.rows) throw new Error(`native trace returned ${recorded.rows.length} of ${trace.rows} rows`);
     return { ...recorded, read: i => new Map(names.map((name, j) => [name, recorded.rows[i][0][j]])) };
 }
+
+/** Observe the original warm-up duration, hands and final lane state after an ordinary copies run. */
+export function laneEndOf(config: Config, windows: Map<string, OpenRange[]>, period: number, layout: SharedLaneLayout,
+    cycles: number, logger: Logger, full_warmup = false) {
+    const input = copiesSpanSeamInput(config, windows, period, layout, cycles, logger);
+    const request = copiesRequestOf({ ...input, layout: { ...input.layout, lane_observation: { full_warmup } } }, { copies: true });
+    const answer = recordedCoreRun(request.text);
+    return { warm_up_ticks: answer.loops.warm_up as number, last_tick: answer.copies.last_tick as number,
+        lanes: answer.copies.lanes as { key: string[]; cuts: number[] | null; initial: number; supplied: number; items: number }[],
+        takers: answer.copies.takes as { copy: number; inserter_id: string; hands: { tick: number; item: string; items: number }[] }[] };
+}
