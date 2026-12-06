@@ -1389,7 +1389,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
                 let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
-                let ends = plan::output_ends(&build.plan_build(), &setpoint);
+                let ends = c.record_ends.clone().unwrap_or_else(|| plan::output_ends(&build.plan_build(), &setpoint));
                 let mut record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
                 if let Some(request) = &c.trace { record.trace = Some(crate::copies_trace::Trace::new(request, &world, &labels)?); }
                 world.copies_record = Some(Box::new(if input.members.copies { record } else { record.made_only() }));

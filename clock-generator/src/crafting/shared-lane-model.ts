@@ -291,8 +291,11 @@ export function lineEndsOf(row: LaneRow, entrances: readonly number[] | undefine
 
 /** The per-copy takes, stops, hand movements and output belt from one run on all the shared lanes. */
 export function runOnSharedLanes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
-    layout: SharedLaneLayout, window_cycles: number, logger: Logger): ReturnType<typeof copiesTakesRun> {
-    return copiesTakesRun(copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger));
+    layout: SharedLaneLayout, window_cycles: number, logger: Logger,
+    ends?: { item: string; inserter_ids: ReadonlySet<number> } | null): ReturnType<typeof copiesTakesRun> {
+    const input = copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger);
+    return copiesTakesRun(ends === undefined ? input : { ...input, layout: { ...layout,
+        record_ends: ends === null ? null : [ends.item, [...ends.inserter_ids]] } });
 }
 
 /** The config a run of the copies is made on (`runOnSharedLanes`), from the config without its outside supply: its clock windows not derived */

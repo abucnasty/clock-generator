@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
+import { currentRunBackend } from "./plan/run-backend";
+import { encodeCorpus } from "./plan/run-corpus";
 import { automationRow } from "../../tests/configs/automation-row";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { OpenRange } from "../data-types";
@@ -36,15 +41,29 @@ it("keeps the exact period for every candidate, trial and installed clock before
     const counter = vi.spyOn(clocks, "subtickClockForWindowCycle");
     try {
         const result = generateClockAlternatives(gearSetpoint({ numerator: 24_000_000_000, denominator: exact.numerator }, 4), { logger: quiet });
-        const planned_calls = counter.mock.calls.filter(([value]) => value === ticks).length;
-        expect(planned_calls).toBeGreaterThan(0);
-        const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second: 2 });
-        const { under, layouts } = sharedLaneRunsOf(row).readings[0];
-        copyLaneTakes(under, new Map([["inserter:1", [OpenRange.from(1, 24)]]]), exact, layouts[0], 1, quiet);
         const choices = counter.mock.calls.flatMap(([value, pair], index) => value === ticks ? [{ pair, decision: counter.mock.results[index].value }] : []);
-        expect(choices.length).toBeGreaterThan(planned_calls);
+        expect(choices.length).toBeGreaterThan(0);
         expect(choices.every(choice => choice.decision === null && choice.pair?.numerator === exact.numerator
             && choice.pair.denominator === exact.denominator)).toBe(true);
+        const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second: 2 });
+        const { under, layouts } = sharedLaneRunsOf(row).readings[0];
+        const expected = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "fixtures/historical-exact-copy-takes.json.gz"))).toString("utf8"));
+        const native = currentRunBackend()!;
+        const calls = vi.spyOn(native.core, "run");
+        try {
+            const taken = copyLaneTakes(under, new Map([["inserter:1", [OpenRange.from(1, 24)]]]), exact, layouts[0], 1, quiet);
+            expect(calls).toHaveBeenCalledTimes(1);
+            const request = JSON.parse(calls.mock.calls[0][0]);
+            expect(JSON.parse(request.options).exact_window_cycle).toEqual(exact);
+            expect(JSON.parse(calls.mock.results[0].value)).toMatchObject({ ok: true,
+                loops: { fill: 3840, warm_up: 1050, span: 105 },
+                fills: [{ window_cycle_ticks: 3840, held_off: 1, fill: { ticks: 3840, end: "repeat", period: 1, phase_ticks: 3838 } }],
+            });
+            // The copy controls now live in Rust. Compare all their original per-tick takes and stock observations.
+            expect(JSON.parse(encodeCorpus(taken).text)).toEqual(expected);
+        } finally {
+            calls.mockRestore();
+        }
         for (const alternative of result.alternatives) {
             expect(alternative.result.schedule.counted_ticks).toBe(104);
             expect(alternative.rounded).toMatchObject({ window_cycle_ticks: 104, tried_on_its_window_cycle: false });

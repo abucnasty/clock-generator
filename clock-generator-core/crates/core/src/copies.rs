@@ -198,6 +198,8 @@ pub struct Copies {
     pub record: Option<Config>,
     pub trace: Option<crate::copies_trace::Request>,
     pub read_output_key: bool,
+    /// Omitted uses the plan’s output ends. Null records machines alone. Otherwise record the supplied item and inserters.
+    pub record_ends: Option<Option<(String, Vec<u64>)>>,
     /// Replay the exact final lane keys, accounting and cuts, optionally exercising the full warm-up.
     pub lane_observation: Option<LaneObservation>,
 }
@@ -228,7 +230,8 @@ impl Copies {
         let trace = layout.get("trace").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies trace: {e}"))?;
         let read_output_key = layout.get("read_output_key").map(|v| v.as_bool().ok_or("copies: read_output_key must be boolean")).transpose()?.unwrap_or(false);
         let lane_observation = layout.get("lane_observation").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("lane observation: {e}"))?;
-        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, lane_observation })
+        let record_ends = layout.get("record_ends").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies record ends: {e}"))?;
+        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, record_ends, lane_observation })
     }
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,

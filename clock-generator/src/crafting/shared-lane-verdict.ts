@@ -158,8 +158,8 @@ export interface TakerStops {
  * (`taker_hands`). The verdict reads the copies' figures here alone, so that where they come from can change in this function only.
  */
 export function copyLaneTakes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
-    window_cycles: number, logger: Logger, ends: OutputEnds | null = null, for_log = false, log_errors: string[] = []): CopyLaneTakes {
-    return runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger) as unknown as CopyLaneTakes;
+    window_cycles: number, logger: Logger, ends: OutputEnds | null = null): CopyLaneTakes {
+    return runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, ends) as unknown as CopyLaneTakes;
 }
 
 /** What `copyLaneTakes` gives of a run of the copies */
@@ -759,7 +759,7 @@ export interface CopiesSpan {
 /** `shortfallsOf`, with the last tick it judged up to */
 export function shortfallsSpanOf(under: Config, lanes: readonly ModelLane[], layout: SharedLaneLayout, alone: AloneRun, windows: Map<string, OpenRange[]>,
     window_cycle: WindowCycle, window_cycles: number, logger: Logger, ends: OutputEnds | null, for_log: { reading: number; errors: string[] } | null = null): CopiesSpan {
-    const taken = copyLaneTakes(under, windows, window_cycle, layout, window_cycles, logger, ends, for_log !== null, for_log?.errors);
+    const taken = copyLaneTakes(under, windows, window_cycle, layout, window_cycles, logger, ends);
     return shortfallsViewOf(under, lanes, layout, alone, windows, windowCycleTicks(window_cycle), window_cycles, taken, for_log);
 }
 
