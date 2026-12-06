@@ -8,7 +8,7 @@ use crate::config::{self, Labels};
 use crate::fraction::Fraction;
 use crate::numbers::js_min;
 use crate::plan::{per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, Transfer};
-use crate::world::{Control, ControlKind, InvKind, Node, Target, World};
+use crate::world::{ChestInput, Control, ControlKind, InvKind, Node, Target, World};
 
 type Res<T> = Result<T, String>;
 
@@ -811,23 +811,21 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     let mut latches = Vec::new();
     for &item in &f.labels.containers[c].1 {
         let name = &f.world.items[item];
-        let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
-            // `getInsertableInput` answers a burner's fuel too: a latch on the fuel slot, not ported
-            if only_fuel(m).is_some_and(|fuel| fuel.item == *name) && a.items.contains(name) {
-                return Err(fuel_input_refused(a, m, "a chest-fed latch"));
-            }
-            continue;
-        };
         if !a.items.contains(name) {
             continue;
         }
-        if f.world.machines[mi].self_ingredients.contains(&item) {
-            // `quantityPutInOf` reads the ingredient's own inventory, which for an item the machine also makes is not
-            // the one `ChestFeeds` and `ChestStops` read
-            return Err(format!("{}: a chest-fed input of an item its machine also makes", a.key));
-        }
-        let base = tree.push(Node::ChestFeeds { container: c, machine: mi, item, below: m.ingredients[k].1 * 2.0 });
-        let release = tree.push(Node::ChestStops { container: c, machine: mi, item, limit: m.limits[k] });
+        let (input, per_craft, limit) = if let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) {
+            if f.world.machines[mi].self_ingredients.contains(&item) {
+                return Err(format!("{}: a chest-fed input of an item its machine also makes", a.key));
+            }
+            (ChestInput::Ingredient, m.ingredients[k].1, m.limits[k])
+        } else if let Some(fuel) = only_fuel(m).filter(|fuel| fuel.item == *name) {
+            (ChestInput::Fuel, fuel.per_craft, fuel.slot_limit)
+        } else {
+            continue;
+        };
+        let base = tree.push(Node::ChestFeeds { container: c, machine: mi, input, item, below: per_craft * 2.0 });
+        let release = tree.push(Node::ChestStops { container: c, machine: mi, input, item, limit });
         latches.push(tree.push(Node::Latched { latched: false, base, release }));
     }
     let chest = if latches.is_empty() { tree.push(Node::Fixed(false)) } else { tree.all_or_any(false, latches) };
