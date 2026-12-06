@@ -2,17 +2,14 @@
 
 This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
 
-The current Cargo workspace version is `0.3.0`.
+## [0.3.0]
 
-## [Unreleased]
+### Added
 
-## Selected repository history
+- batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
+- bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
-- The Node and WebAssembly bindings began using the same typed request decoder. The core serializes run responses
-  from borrowed data and compares typed state to detect repeats. [#960](https://github.com/abucnasty/clock-generator/pull/960)
-- Node and browser workers began using the Rust simulator for clock generation, build checks and timeline recordings.
-  Unsupported runs return a refusal to the caller. [#959](https://github.com/abucnasty/clock-generator/pull/959)
-- The batch crate added `runJobBatch` to the Node add-on. It admits requests in the order submitted and returns each
-  answer in the corresponding position. [#941](https://github.com/abucnasty/clock-generator/pull/941)
-- The Rust simulator joined the repository with a native Node add-on and a WebAssembly binding for browser workers.
-  The generator initially offered the simulator behind an opt-in switch. [#940](https://github.com/abucnasty/clock-generator/pull/940)
+### Changed
+
+- core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
+- simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)

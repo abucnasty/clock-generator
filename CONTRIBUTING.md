@@ -81,9 +81,9 @@ Changelogs and pull requests say "user", never "player".
   subject: `- exports which way a belt runs under an inserter's drop`.
 - `clock-generator-recorder/changelog.txt` is a developer log: one line per change, which may name recording fields.
   Recorder changes are `chore` or `test`.
-- In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add a concise `[Unreleased]` entry when core maintainers
-  or host integrators need to know about an API or response change, simulator correction, build requirement or substantial
-  refactor. Also update the applicable user changelog when the change affects generator or Sidecar users.
+- In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add one concise `<area>: <change>` entry under the
+  appropriate category of the current version when a change matters to core maintainers or host integrators. Also update
+  the applicable user changelog when the change affects generator or Sidecar users.
 
 ## Where files belong
 
