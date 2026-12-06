@@ -2590,9 +2590,13 @@ mod tests {
     #[test]
     fn unscaled_car_clock_keeps_its_fractional_position_and_next_tick_wake() {
         let period = 356.52389205248824;
-        let ranges = [(3.0, 48.0), (122.0, 179.0), (241.0, 286.0)];
-        let mut control = Control { kind: clock_kind(period, &ranges, None, 2).unwrap(), ..always() };
-        assert!(matches!(control.kind, ControlKind::FloatClock(_)));
+        let configured = Some(EnableControl {
+            mode: "CLOCKED".into(), ranges: Some(vec![Range { start: 3.0, end: 48.0 },
+                Range { start: 122.0, end: 179.0 }, Range { start: 241.0, end: 286.0 }]),
+            latency_ticks: Some(2.0), window_cycle_ticks: Some(period), decider_build_order: None,
+        });
+        let mut control = control_of("inserter:1", &configured, None, None).unwrap();
+        assert!(control.is_game_clock && control.looks_ahead && matches!(control.kind, ControlKind::FloatClock(_)));
         // Consecutive-tick decisions of the original car clock, including where flooring its period opens a tick early.
         for (tick, enabled, next) in [(0, false, false), (1, false, false), (2, false, true), (3, true, true),
             (359, false, true), (478, false, true), (597, false, true), (715, false, false), (716, false, true), (761, true, false)] {
