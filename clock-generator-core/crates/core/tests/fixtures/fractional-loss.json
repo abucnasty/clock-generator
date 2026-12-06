@@ -1,0 +1,124 @@
+{
+  "config": {
+    "setpoint": {
+      "item": "iron-gear-wheel",
+      "items_per_second": {
+        "numerator": 16,
+        "denominator": 7
+      },
+      "copies": 1
+    },
+    "machines": [
+      {
+        "id": 1,
+        "recipe": "iron-gear-wheel",
+        "productivity": 0,
+        "crafting_speed": 4,
+        "prototype": "assembling-machine-3"
+      }
+    ],
+    "inserters": [
+      {
+        "id": 1,
+        "source": {
+          "type": "chest",
+          "id": 1
+        },
+        "sink": {
+          "type": "machine",
+          "id": 1
+        },
+        "stack_size": 2,
+        "overrides": {
+          "enable_control": {
+            "mode": "CLOCKED",
+            "ranges": [
+              {
+                "start": 14,
+                "end": 19
+              }
+            ],
+            "window_cycle_ticks": 26.25,
+            "decider_build_order": 0,
+            "latency_ticks": 2
+          }
+        }
+      },
+      {
+        "id": 2,
+        "source": {
+          "type": "machine",
+          "id": 1
+        },
+        "sink": {
+          "type": "chest",
+          "id": 2
+        },
+        "stack_size": 1,
+        "overrides": {
+          "enable_control": {
+            "mode": "CLOCKED",
+            "ranges": [
+              {
+                "start": 3,
+                "end": 11
+              }
+            ],
+            "window_cycle_ticks": 26.25,
+            "decider_build_order": 1,
+            "latency_ticks": 2
+          }
+        }
+      }
+    ],
+    "belts": [],
+    "chests": [
+      {
+        "type": "infinity-chest",
+        "id": 1,
+        "item_filter": [
+          {
+            "item_name": "iron-plate",
+            "request_count": 100
+          }
+        ]
+      },
+      {
+        "type": "buffer-chest",
+        "id": 2,
+        "storage_size": 4800,
+        "item_filter": "iron-gear-wheel",
+        "prototype": "steel-chest"
+      }
+    ],
+    "overrides": {
+      "lcm": 1,
+      "terminal_swing_count": 1,
+      "derive_clock_windows": false
+    },
+    "drills": {
+      "~": "u"
+    }
+  },
+  "options": {
+    "cold_start": true,
+    "output_belt": true,
+    "exact_window_cycle": {
+      "numerator": 105,
+      "denominator": 4
+    },
+    "factorio_states": false,
+    "disturbance_trial": {
+      "loss_limit_ticks": {
+        "~": "u"
+      },
+      "loss": {
+        "kind": "supply",
+        "item": "iron-plate"
+      },
+      "window_cycle_ticks": 26.25,
+      "expected_output_items": 1
+    },
+    "fill_start": true
+  }
+}

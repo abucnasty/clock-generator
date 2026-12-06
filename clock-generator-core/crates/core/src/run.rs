@@ -658,7 +658,7 @@ fn whole_ticks_of(window_cycle_ticks: f64, exact: Option<crate::fraction::Fracti
     subtick_period(window_cycle_ticks, exact).map(|(p, _)| p)
 }
 
-fn subtick_period(w: f64, exact: Option<crate::fraction::Fraction>) -> Option<(i64, i64)> {
+pub(crate) fn subtick_period(w: f64, exact: Option<crate::fraction::Fraction>) -> Option<(i64, i64)> {
     match exact {
         Some(period) => config::exact_subtick_clock(period),
         None => config::subtick_clock_for_window_cycle(w),
@@ -971,7 +971,7 @@ pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option
     repeat_bin_on_period(config, window_cycle_ticks, None)
 }
 
-fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Res<Option<(f64, f64)>> {
+pub(crate) fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Res<Option<(f64, f64)>> {
     let mut own_moduli: Vec<f64> = Vec::new();
     for control in overrides_of(config) {
         match control {
@@ -1227,10 +1227,14 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         if input.copies.is_some() && trial.copies.is_none() {
             return Err("a loss trial of a run of the copies without its copies (stateKeyWithLanes with no lanes)".into());
         }
-        // the trial's bin: `subtickClockForWindowCycle(w, exact_window_cycle)` gives no p/q from a whole ratio, where the
-        // core searches the float (unclocked-run.ts 1868-1871)
-        if o.exact_window_cycle.is_some() && trial.window_cycle_ticks.fract() != 0.0 {
-            return Err("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)".into());
+        if let Some(r) = o.exact_window_cycle.filter(|_| trial.window_cycle_ticks.fract() != 0.0) {
+            // The loss can state its own duration even when the run leaves its top-level duration implicit.
+            let bin = crate::fraction::Fraction::of(r.numerator, r.denominator).ok()
+                .filter(|p| p.numerator() > 0.0 && p.denominator() == r.denominator && p.to_decimal() == trial.window_cycle_ticks)
+                .and_then(config::exact_subtick_clock);
+            if bin.is_none() {
+                return Err("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)".into());
+            }
         }
     }
     // A verified trial duration carries its reduced safe pair and agrees with any separately stated period.
@@ -1910,7 +1914,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             // `simulated.output_inserter_states`: the output inserters in the context's order
             let mut in_context_order = outputs.clone();
             in_context_order.sort_unstable();
-            let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, &inserter_clocks, &in_context_order)?;
+            let loss_period = period.filter(|_| o.exact_window_cycle.is_some());
+            let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts the output inserters do not fill
             args.watched_exports = crate::export::watched(input.data, exported.clone(), &labels);
             // a trial of the copies holds the rows' lanes (none in a run of one copy)

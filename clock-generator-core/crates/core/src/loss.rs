@@ -70,6 +70,8 @@ pub struct TrialOptions {
     pub skipped_trials: Vec<Skipped>,
     /// The places in the window cycle to cut at, in place of `LOSS_PLACES` (disturbance-trial.ts 853)
     pub places: Option<Vec<f64>>,
+    /// Durations as fractions of the measured stop, in caller order. A full share runs until stopped.
+    pub shares: Option<Vec<f64>>,
     /// `CopiesOnSharedLanes`: a trial of the copies, its lanes filled by the run (the World's shared lanes)
     pub copies: Option<CopiesOption>,
 }
@@ -295,15 +297,18 @@ fn numeric_order(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// `disturbanceTrialOf`'s arguments (unclocked-run.ts 1785-1825) and `neverBlockingBranchesOf` (terminal-rate.ts 53-82)
 #[allow(clippy::too_many_arguments)]
-pub fn args_of(world: &World, config: &Config, plan: &Plan, b: &PlanBuild, labels: &Labels, opts: &TrialOptions, clocks: &[InserterClock], outputs: &[usize]) -> Res<Args> {
+pub fn args_of(
+    world: &World, config: &Config, plan: &Plan, b: &PlanBuild, labels: &Labels, opts: &TrialOptions,
+    exact_window_cycle: Option<crate::fraction::Fraction>, clocks: &[InserterClock], outputs: &[usize],
+) -> Res<Args> {
     let w = opts.window_cycle_ticks;
     let (bin_ticks, window_cycles) = if w.fract() == 0.0 {
         (w as i64, 1)
     } else {
-        config::subtick_clock_for_window_cycle(w).ok_or(format!("threw: a clock of {w} ticks does not repeat in whole ticks"))?
+        crate::run::subtick_period(w, exact_window_cycle).ok_or(format!("threw: a clock of {w} ticks does not repeat in whole ticks"))?
     };
     let quiet_ticks = clocks.iter().filter(|c| c.own_clock).fold(w.ceil(), |m, c| js_max(m, c.modulus));
-    let proof_stride = crate::run::proven_repeat_bin(config, w)?.and_then(|(ticks, _)| {
+    let proof_stride = crate::run::repeat_bin_on_period(config, w, exact_window_cycle)?.and_then(|(ticks, _)| {
         let s = ticks / bin_ticks as f64;
         (s.fract() == 0.0).then_some(s as u64)
     });
@@ -641,13 +646,17 @@ pub fn loss_trials(
     let run_on_bins = js_max(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = (LATE_AFTER_WINDOW_CYCLES / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
+    let shares = opts.shares.as_deref().unwrap_or(&LOSS_SHARES);
     let at_places = |until_stopped| places.iter().map(|p| PlanOf { cut_at: (p * bin_f).floor(), until_stopped, loss_ticks: 0.0 }).collect();
     let mut plans: Vec<PlanOf> = match &opts.loss {
         Loss::None => vec![PlanOf { cut_at: 0.0, until_stopped: false, loss_ticks: 0.0 }],
         Loss::Excess { .. } => at_places(false),
-        _ => at_places(true),
+        _ if shares.contains(&1.0) => at_places(true),
+        _ => vec![PlanOf { cut_at: 0.0, until_stopped: true, loss_ticks: 0.0 }],
     };
     let mut part_of_the_way_planned = matches!(opts.loss, Loss::None | Loss::Excess { .. });
+    let partial_shares = shares.iter().copied().filter(|&s| s < 1.0);
+    let planned_trials = plans.len() + if part_of_the_way_planned { 0 } else { places.len() * partial_shares.clone().count() };
     // planPartOfTheWay: the trials that end part of the way, once the last that runs its course is done or left out
     let plan_part_of_the_way = |plans: &mut Vec<PlanOf>, planned: &mut bool, trials: &[Trial], index: usize| {
         if *planned || index != plans.len() - 1 {
@@ -656,7 +665,7 @@ pub fn loss_trials(
         *planned = true;
         let stops = trials.iter().map(|t| t.stopped_after_ticks).chain(opts.skipped_trials.iter().filter(|s| s.plan_index <= index).map(|s| s.stopped_after_ticks));
         let stops_after_ticks = stops.map(|s| s.unwrap_or(max_loss_ticks)).fold(f64::NEG_INFINITY, js_max);
-        for share in LOSS_SHARES.iter().filter(|&&s| s < 1.0) {
+        for share in partial_shares.clone() {
             for &place in places {
                 plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: js_max(1.0, (share * stops_after_ticks).ceil()) });
             }
@@ -925,11 +934,6 @@ pub fn loss_trials(
     let recovers = trials.iter().all(|t| t.judged.recovers);
     let ran_their_course: Vec<&Trial> = trials.iter().filter(|t| t.until_stopped).collect();
     let never_stopped = ran_their_course.iter().any(|t| t.stopped_after_ticks.is_none());
-    let planned_trials = match opts.loss {
-        Loss::None => 1.0,
-        Loss::Excess { .. } => places.len() as f64,
-        _ => (places.len() + places.len() * LOSS_SHARES.iter().filter(|&&s| s < 1.0).count()) as f64,
-    };
     let outcome = Outcome {
         loss: opts.loss_value.clone(),
         bin_ticks: bin_f,
@@ -938,7 +942,7 @@ pub fn loss_trials(
         recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, js_max)),
         stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, js_max)),
         trials,
-        planned_trials,
+        planned_trials: planned_trials as f64,
         recovers,
         ticks: (world.tick - start_tick) as f64,
     };
@@ -950,4 +954,51 @@ pub fn loss_trials(
 pub fn detach_history(world: &mut World) -> u64 {
     world.transfers = None;
     world.leads.take().map_or(0, |l| l.given)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::{ClockResult, Members, RunInput, RunOptions, clock_run};
+    use serde_json::json;
+
+    fn gear_loss(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
+        let mut request: Value = serde_json::from_str(include_str!("../tests/fixtures/fractional-loss.json")).unwrap();
+        change(&mut request["options"]);
+        let config = config::parse_config(&request["config"].to_string()).unwrap();
+        let options = RunOptions::parse(&request["options"].to_string()).unwrap();
+        let radius = config::RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
+            loss_series: false, members: Members::default(), copies: None };
+        clock_run(&input, Some(observe))
+    }
+
+    #[test]
+    fn fractional_loss_uses_the_verified_bin_and_measures_partial_shares_at_phase_zero() {
+        let run = gear_loss(|o| {
+            o["disturbance_trial"]["places"] = json!([0.75, 0.25]);
+            o["disturbance_trial"]["shares"] = json!([0.75, 0.25]);
+        }, &mut |_, _| {}).unwrap();
+        let ClockResult::Run(run) = run else {panic!("expected a clock run")};
+        let args = run.loss_args.unwrap();
+        assert_eq!((args.bin_ticks, args.window_cycles, args.quiet_ticks, args.proof_stride, args.clock_counts_one_at),
+            (105, 4, 27.0, Some(1), Some(55)));
+        let loss = run.fields.disturbance_trial.unwrap();
+        assert_eq!(loss.planned_trials, 5.0);
+        let directives: Vec<_> = loss.trials.iter().map(|t| (t.plan_index, t.cut_at, t.until_stopped, t.loss_ticks)).collect();
+        assert_eq!(directives, [(0.0, 0.0, true, 53.0), (1.0, 78.0, false, 6.0), (2.0, 26.0, false, 6.0),
+            (3.0, 78.0, false, 2.0), (4.0, 26.0, false, 2.0)]);
+    }
+
+    #[test]
+    fn an_explicit_fractional_loss_must_match_the_nested_trial_period_before_preparing() {
+        for outer in [None, Some(26.25)] {
+            let result = gear_loss(|o| {
+                if let Some(w) = outer { o["window_cycle_ticks"] = json!(w); }
+                o["disturbance_trial"]["window_cycle_ticks"] = json!(26.5);
+            }, &mut |stage, _| panic!("a mismatched trial reached {stage}"));
+            assert_eq!(result.err().as_deref(), Some("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)"));
+        }
+    }
 }
