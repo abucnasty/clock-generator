@@ -1,7 +1,9 @@
 import type { ChestConfig, Config, InserterConfig } from './schema';
 import { FactorioDataService } from '../data/factorio-data-service';
 import { expectedAmount } from '../entities/machine/recipe/recipe-metadata';
-import { machineFuelOf, machinePlacesResults } from './machine-prototype';
+import { machinePlacesResults } from './machine-prototype';
+import { filtersExclude } from './inserter-filters';
+import { machineFuelOf } from './supplied-fuel';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {
@@ -19,10 +21,7 @@ export interface OutputTransferSummary {
     results: OutputTransferResult[];
 }
 
-export function filtersExclude(inserter: Pick<InserterConfig, 'filters' | 'filter_mode'>, item: string): boolean {
-    if (!inserter.filters?.length) return false;
-    return inserter.filter_mode === 'blacklist' ? inserter.filters.includes(item) : !inserter.filters.includes(item);
-}
+export { filtersExclude };
 
 /** Configured acceptance, not free space or a promise of downstream removal. */
 function configuredChestAcceptance(chest: ChestConfig, item: string): boolean | undefined {
@@ -40,7 +39,8 @@ export function chestAcceptsItem(chest: ChestConfig, item: string): boolean {
     return configuredChestAcceptance(chest, item) ?? true;
 }
 
-type Topology = Pick<Config, 'machines' | 'belts' | 'chests'>;
+/** A machine target's fuel is the one its inputs bring (supplied-fuel.ts), so the inserters and drills are read too */
+type Topology = Pick<Config, 'machines' | 'belts' | 'chests' | 'inserters' | 'drills'>;
 
 /** undefined means missing entities or unavailable data, never assumed acceptance. */
 function targetAcceptsItem(target: OutputTransferTarget, item: string, config: Topology, direct: boolean): boolean | undefined {
@@ -60,7 +60,7 @@ function targetAcceptsItem(target: OutputTransferTarget, item: string, config: T
     try {
         if (FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(input => input.name === item)) return true;
         if (direct) return false;
-        return machineFuelOf(machine) === item;
+        return machineFuelOf(machine, config) === item;
     } catch { return undefined; }
 }
 

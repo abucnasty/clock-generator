@@ -1,4 +1,5 @@
 import { Config } from "../config";
+import { withBurnedFuels } from "../config/supplied-fuel";
 import { simulateClockOnly, SerializableClockWindows } from "../crafting/generate-blueprint";
 import { StockRecording } from "../crafting/machine-stock";
 import { configuredHandSize, EntityId, Machine } from "../entities";
@@ -36,7 +37,7 @@ function changeList<T>(values: readonly T[]): [number, T][] {
  */
 export function recordingOfStock(stock: StockRecording, config: Config, clock_ticks: number): Recording {
     const inserter_configs = new Map(config.inserters.map((inserter, index) => [inserter.id ?? index + 1, inserter]));
-    const fuel_items = new Map(config.machines.map(machine => [machine.id, Machine.fromConfig(machine).fuel_slot?.fuel.item_name]));
+    const fuel_items = new Map(withBurnedFuels(config).machines.map(machine => [machine.id, Machine.fromConfig(machine).fuel_slot?.fuel.item_name]));
     // the config id of each series, by the key of its entity id
     const inserter_ids = new Map(Array.from(inserter_configs.keys(), id => [EntityId.forInserter(id).id, id]));
     const machine_ids = new Map(config.machines.map(machine => [EntityId.forMachine(machine.id).id, machine.id]));

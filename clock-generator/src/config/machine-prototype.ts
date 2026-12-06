@@ -1,9 +1,7 @@
 import type { Logger } from "../common/logger";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { BurnerEnergySource } from "../entities/machine/fuel/energy-source";
 import { machineCanMake, machineRuleOfPrototype, placesResultsItself } from "../entities/machine/machine-rule";
 import { MachineType } from "../entities/machine/machine-type";
-import { modelledBurnerOf } from "../entities/traits/energy";
 import type { Config, MachineConfiguration } from "./schema";
 import { textWords } from "../crafting/entity-name";
 
@@ -15,16 +13,6 @@ import { textWords } from "../crafting/entity-name";
 export function machineRuleOf(machine: Pick<MachineConfiguration, "prototype">): MachineType {
     const prototype = machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype);
     return prototype === null ? MachineType.MACHINE : machineRuleOfPrototype(prototype);
-}
-
-/**
- * The fuel a machine of the config burns, as its Energy trait gives it (entities/traits/energy.ts): the one the config
- * names, else its burner's first; undefined for a machine whose fuel is not modelled. A fuel its burner does not burn
- * is refused, with the fuels it does.
- */
-export function machineFuelOf(machine: Pick<MachineConfiguration, "prototype" | "fuel">): string | undefined {
-    const source = modelledBurnerOf(machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype));
-    return source === undefined ? undefined : BurnerEnergySource.selectFuel(source, machine.fuel).item_name;
 }
 
 /** Whether a machine of the config places its results itself, by its prototype's game data (machine-rule.ts) */

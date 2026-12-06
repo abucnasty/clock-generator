@@ -44,7 +44,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `machines[].productivity` | number ≥ 0 | yes | The productivity bonus of the machine, in percent. |
 | `machines[].crafting_speed` | number > 0 | yes | The crafting speed of the machine, with its modules and beacons. |
 | `machines[].energy_consumption_bonus` | number ≥ -80 | no | The change in energy consumption of the machine from modules and beacons, in percent. |
-| `machines[].fuel` | string | no | The name of the fuel item that the machine burns. |
+| `machines[].fuel` | string | no | The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
 | `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
 | `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe that the machine makes, for labels only. |

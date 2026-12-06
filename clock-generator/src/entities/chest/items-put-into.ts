@@ -13,7 +13,7 @@ export interface PutIntoView {
  * products and the belts' lanes are read through `view`: the registry's entities (simulation-context.ts), or the
  * traits (entities/traits).
  */
-export function itemsPutInto(config: Config, chest_id: number, view: PutIntoView): string[] {
+export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills">, chest_id: number, view: PutIntoView): string[] {
     const items = new Set<string>();
     for (const inserter of config.inserters) {
         if (inserter.sink.type !== "chest" || inserter.sink.id !== chest_id) continue;

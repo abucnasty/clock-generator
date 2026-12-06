@@ -1,5 +1,5 @@
 import { FactorioDataService } from "../data/factorio-data-service";
-import { machineFuelOf } from "./machine-prototype";
+import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
 import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
@@ -31,7 +31,7 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: string): bool
         const machine = config.machines.find(it => it.id === sink.id);
         if (machine === undefined) return false;
         return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it => it.name === item)
-            || machineFuelOf(machine) === item;
+            || machineFuelOf(machine, config) === item;
     }
     if (sink.type === "chest") {
         const chest = config.chests?.find(it => it.id === sink.id);

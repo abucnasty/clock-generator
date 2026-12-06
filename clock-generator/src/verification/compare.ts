@@ -1,4 +1,5 @@
 import { Config } from "../config";
+import { withBurnedFuels } from "../config/supplied-fuel";
 import { BlueprintGenerationResult } from "../crafting/generate-blueprint";
 import { EntityId, Machine } from "../entities";
 import { EntityMatch } from "./entity-matching";
@@ -124,7 +125,7 @@ function compareClocked(
 
 /** Compares the fuel a recorded burner machine burned with what its configured energy consumption predicts */
 function compareFuel(recorded: RecordedMachine, config_id: number, config: Config, sample_count: number): FuelComparison | null {
-    const machine_config = config.machines.find(m => m.id === config_id);
+    const machine_config = withBurnedFuels(config).machines.find(m => m.id === config_id);
     if (!machine_config) return null;
     const machine = Machine.fromConfig(machine_config);
     const slot = machine.fuel_slot;

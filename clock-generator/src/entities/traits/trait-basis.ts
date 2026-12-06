@@ -176,7 +176,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
     "energy.burner.fuels.item": { standing: "game-data" },
     "energy.burner.fuels.fuel_value_mj": { standing: "game-data" },
     "energy.fuel_modelled": { standing: "derived", audit: "A27", doc: "docs/burner-fuel.md (What the simulator models)", note: "every crafting machine on a burner energy source; a drill's fuel is assumed supplied" },
-    "energy.fuel.item": { standing: "config", note: "the config's fuel, else the burner's first" },
+    "energy.fuel.item": { standing: "config", note: "the config's fuel, else the burner's first the build supplies, else the burner's first" },
     "energy.fuel.fuel_value_mj": { standing: "game-data" },
     "energy.fuel.per_craft": { standing: "derived", audit: "A27" },
     "energy.fuel.per_second": { standing: "derived", audit: "A27" },
