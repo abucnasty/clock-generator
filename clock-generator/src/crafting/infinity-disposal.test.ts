@@ -4,14 +4,19 @@ import { withoutOutsideSupply } from '../config/outside-supply';
 import { Config, ConfigSchema } from '../config/schema';
 import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
-import { Entity, EntityId } from '../entities';
+import { Chest, Entity, EntityId } from '../entities';
 import { MachineStatus } from '../state';
-import { SimulationContext } from './sequence/simulation-context';
-import { TimelineRecorder } from './timeline-recording';
+import { craftingStatusOf } from '../state/phase-codes';
+import { PartScenario } from '../../tests/core/part-scenario';
+import { timelineOf, type CoreTimeline } from './plan/core-timeline';
+import { decodeCorpus } from './plan/run-corpus';
 import { createInserterCoverageValidator, validateInserterCoverage } from '../config/inserter-coverage-validator';
 import { validateConfig } from './plan/validate-config';
-import { ContainerStorage } from '../simulation/components/container-storage';
-import { TickByHand } from './runner/tick-by-hand.fixture';
+function infinityOf(config: Config) {
+    const chest = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forChest(1));
+    if (!Entity.isChest(chest) || !Chest.isInfinityChest(chest)) throw new Error('expected an infinity chest');
+    return chest;
+}
 
 const item = 'automation-science-pack';
 async function disposalConfig(explicit = false): Promise<Config> {
@@ -26,44 +31,52 @@ async function disposalConfig(explicit = false): Promise<Config> {
 it.each([false, true])('accepts output with explicit filters=%s, records deliveries, and never accumulates discarded items', async explicit => {
     const config = await disposalConfig(explicit);
     expect(validateConfig(config).window_cycle_ticks).toBeGreaterThan(0);
-    const context = SimulationContext.fromConfig(config);
-    const chest = context.state_registry.getAllStates().find(ContainerStorage.isConstant)!;
-    const output = context.inserters.find(inserter => inserter.inserter_state.inserter.sink.entity_id.id === chest.entity_id.id)!.inserter_state;
-    expect([...output.inserter.filtered_items]).toEqual([item]);
-    const recorder = new TimelineRecorder(context, { window_cycle_ticks: 6_000 });
-    const tick = new TickByHand(context);
-    const advance = () => { for (let i = 0; i < 1_000; i++) { tick.executeForTick(); recorder.record(); } };
-    advance();
-    const delivered = output.items_dropped;
-    advance();
-    expect(output.items_dropped).toBeGreaterThan(delivered);
-    expect(chest.inventoryState.getTotalQuantity()).toBe(0);
-    const recording = recorder.recording('plan', 6_000, 0, 1);
+    const registry = createEntityRegistryFromConfig(config);
+    const container = 'chest:1';
+    const output = registry.getAll().filter(Entity.isInserter).find(ins => ins.sink.entity_id.id === container)!;
+    expect([...output.filtered_items]).toEqual([item]);
+    const part = new PartScenario(config);
+    const options = {window_cycle_ticks: 6_000};
+    part.write({timeline_start: options});
+    part.advance(1_000);
+    const first = part.hand(output.entity_id.id);
+    part.advance(1_000);
+    const delivered = part.hand(output.entity_id.id);
+    const discarded = part.read<number>({container_total: {container}});
+    const raw = part.read({timeline_read: {requested_ticks: 6_000, ticks_before_recording: 0}});
+    part.write({refuse_container: {container, item, refused: true}});
+    part.advance(1_000);
+    const stopped = part.hand(output.entity_id.id);
+    part.advance(1_000);
+    const still = part.hand(output.entity_id.id);
+    const blocked = part.machine('machine:1');
+    part.write({refuse_container: {container, item, refused: false}});
+    part.advance(1_000);
+    const reopened = part.hand(output.entity_id.id);
+    part.run();
+    expect(delivered().dropped).toBeGreaterThan(first().dropped);
+    expect(discarded()).toBe(0);
+    const recording = timelineOf(registry, options, 1, decodeCorpus(JSON.stringify(raw())) as CoreTimeline);
     expect(recording.events.some(event => event.kind === 'drop' && event.item === item && event.amount > 0)).toBe(true);
-    expect(recording.entities.find(entity => entity.id === chest.entity_id.id)).toMatchObject({ items: [], note: 'All incoming items are removed. This chest supplies no items.' });
-    // Output-loss trials can still close a disposal endpoint and restore it afterwards.
-    chest.supply.refused.add(item);
-    advance();
-    const stopped = output.items_dropped;
-    advance();
-    expect(output.items_dropped).toBe(stopped);
-    expect(context.machines[0].machine_state.status).toBe(MachineStatus.OUTPUT_FULL);
-    chest.supply.refused.clear();
-    advance();
-    expect(output.items_dropped).toBeGreaterThan(stopped);
+    expect(recording.entities.find(entity => entity.id === container)).toMatchObject({items: [], note: 'All incoming items are removed. This chest supplies no items.'});
+    expect(still().dropped).toBe(stopped().dropped);
+    expect(blocked().status).toBe(craftingStatusOf(MachineStatus.OUTPUT_FULL));
+    expect(reopened().dropped).toBeGreaterThan(stopped().dropped);
 });
 
 it('keeps configured supplies constant while disposing of other incoming items', async () => {
     const config = await disposalConfig();
     config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: 'iron-plate', request_count: 10 }], remove_unfiltered_items: true };
-    const context = SimulationContext.fromConfig(config);
-    const chest = context.state_registry.getAllStates().find(ContainerStorage.isConstant)!;
-    expect(chest.chest.getItemFilters()).toEqual(['iron-plate']);
-    expect(chest.chest.acceptsItem(item)).toBe(true);
-    chest.inventoryState.addQuantity(item, 500);
-    chest.inventoryState.removeQuantity('iron-plate', 5);
-    expect(chest.getCurrentQuantity('iron-plate')).toBe(10);
-    expect(chest.getCurrentQuantity(item)).toBe(0);
+    const chest = infinityOf(config);
+    expect(chest.getItemFilters()).toEqual(['iron-plate']);
+    expect(chest.acceptsItem(item)).toBe(true);
+    const container = chest.entity_id.id, part = new PartScenario(config);
+    part.write({container_add: {container, item, quantity: 500}});
+    part.write({container_take: {container, item: 'iron-plate', quantity: 5}});
+    const supply = part.quantity(container, 'iron-plate'), discarded = part.quantity(container, item);
+    part.run();
+    expect(supply()).toBe(10);
+    expect(discarded()).toBe(0);
 });
 
 it('does not treat a removal-only chest as an ingredient source or suggest one to fix a missing input', async () => {
@@ -86,20 +99,23 @@ it('gives an actionable error for an empty receiving chest with removal disabled
     expect(parsed.success).toBe(false);
     if (!parsed.success) expect(parsed.error.issues[0].message).toContain('enable Remove unfiltered items');
     config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: item, request_count: 1 }] };
-    const chest = SimulationContext.fromConfig(config).state_registry.getAllStates().find(ContainerStorage.isConstant)!;
-    expect(chest.chest.remove_unfiltered_items).toBe(false);
-    expect(chest.getCurrentQuantity(item)).toBe(1);
-    expect(chest.chest.acceptsItem('iron-plate')).toBe(false);
+    const chest = infinityOf(config);
+    const part = new PartScenario(config);
+    const stock = part.quantity(chest.entity_id.id, item);
+    part.run();
+    expect(chest.remove_unfiltered_items).toBe(false);
+    expect(stock()).toBe(1);
+    expect(chest.acceptsItem('iron-plate')).toBe(false);
 });
 
 it('supports zero-stock filters as accepting endpoints without turning them into supplies', async () => {
     const config = await disposalConfig();
     config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: item, request_count: 0 }] };
     expect(ConfigSchema.safeParse(config).success).toBe(true);
-    const chest = SimulationContext.fromConfig(config).state_registry.getAllStates().find(ContainerStorage.isConstant)!;
-    expect(chest.chest.getItemFilters()).toEqual([]);
-    expect(chest.chest.acceptsItem(item)).toBe(true);
-    expect(chest.getCurrentQuantity(item)).toBe(0);
+    const chest = infinityOf(config);
+    expect(chest.getItemFilters()).toEqual([]);
+    expect(chest.acceptsItem(item)).toBe(true);
+    expect(chest.getItemQuantity(item)).toBe(0);
 });
 
 

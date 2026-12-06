@@ -34,6 +34,8 @@ pub struct RunOptions {
     pub record_timetable: Option<bool>,
     pub final_hand_drops: Option<String>,
     pub planning_key_counts: Option<bool>,
+    /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
+    pub growing_control_key: Option<bool>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -44,9 +46,6 @@ pub struct RunOptions {
     pub fractional_swings: Option<bool>,
     /// In what order the takers of one machine are updated, on both builds of the run (`config::TakerOrder`)
     pub competing_takers_order: Option<Value>,
-    /// A reader of the cold build (`on_context`): present, the fill ends on a whole number of window cycles. The function
-    /// itself is not called (the run codec revives it as one that does nothing)
-    pub on_context: Option<Value>,
     /// End the fill on a complete window cycle for a run observed from its cold start.
     pub align_fill: Option<bool>,
     /// Return the tick count and last tick from the drop recorder.
@@ -200,6 +199,16 @@ impl RunOptions {
         let mut value: Value = serde_json::from_str(text).map_err(|e| format!("options text: {e}"))?;
         if let Value::Object(members) = &mut value {
             members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&Value::String("u".into())))));
+        }
+        // Archived corpus requests used the presence of a reader as their fill alignment flag.
+        // Convert those recorded inputs to the two data options at the wire boundary.
+        if let Value::Object(members) = &mut value {
+            if let Some(reader) = members.remove("on_context").filter(|v| !v.is_null()) {
+                members.insert("align_fill".into(), Value::Bool(true));
+                if reader.get("read_tick_span").and_then(Value::as_bool) == Some(true) {
+                    members.insert("read_tick_span".into(), Value::Bool(true));
+                }
+            }
         }
         // the refusal names the member; serde's list of the members read is left out of it
         serde_json::from_value(value).map_err(|e| format!("run option: {}", e.to_string().split(", expected").next().unwrap_or_default()))
@@ -443,6 +452,7 @@ pub struct RunOutcome {
     pub reader_ticks: Option<(u64, i64)>,
     pub final_hand_drops: Option<f64>,
     pub planning_key_counts: Option<Value>,
+    pub growing_control_key: Option<u64>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
@@ -673,6 +683,29 @@ fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Re
         }
     }
     Ok(if bin as f64 > warm_up_ticks { None } else { Some((bin, keyed_from)) })
+}
+
+#[derive(Default)]
+struct WarmupBoundaries {
+    seen: HashMap<Vec<u64>, i64>,
+    repeat: Option<i64>,
+    stop_at: Option<i64>,
+}
+
+impl WarmupBoundaries {
+    fn should_key(&self, ticks: i64, bin: Option<(i64, i64)>) -> bool {
+        self.stop_at.is_none() && bin.is_some_and(|(period, first)| ticks >= first && ticks % period == 0)
+    }
+
+    fn observe(&mut self, ticks: i64, full: i64, key: &mut Vec<u64>) {
+        if let Some(earlier) = self.seen.get(key) {
+            let repeat = ticks - earlier;
+            self.repeat = Some(repeat);
+            self.stop_at = Some(ticks + (full - ticks) % repeat);
+        } else {
+            self.seen.insert(std::mem::take(key), ticks);
+        }
+    }
 }
 
 /// `ticksUntil` (warmup-step.ts 86-91): the whole ticks from a whole start tick to the first tick at or past `end`
@@ -1178,7 +1211,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     }
     // `go_on_at` (goOnStopOf, unclocked-run.ts 1478-1486, which asserts the first three; the others the core's own)
     if let Some(g) = &o.go_on_at {
-        if o.on_context.is_none() && o.align_fill != Some(true) {
+        if o.align_fill != Some(true) {
             return Err("go_on_at: A run told where to stop is one something is put into (on_context)".into());
         }
         if o.observation_ticks.is_some() {
@@ -1484,7 +1517,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
-        let read = o.align_fill == Some(true) || o.on_context.is_some() || o.build_copies.is_some() || o.record_timetable == Some(true);
+        let read = o.align_fill == Some(true) || o.build_copies.is_some() || o.record_timetable == Some(true);
         if held_count > 0 && read && w.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
@@ -1536,9 +1569,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     // the warm-up's end as a double (a part-tick window cycle's is not whole), and the whole ticks the full one runs
     let end = start as f64 + warm_up_ticks;
     let full = ticks_until(start as f64, end);
-    let mut boundary_by_key: HashMap<Vec<u64>, i64> = HashMap::new();
+    let mut boundaries = WarmupBoundaries::default();
     let mut key = Vec::new();
-    let (mut repeat_ticks, mut stop_at) = (None, None);
+    let mut probe_count = 0;
     // the shadow, where asked: the outputs in the context's order, read at the warm-up's start and where each whole
     // window cycle of it ends (WarmupStep's loop top, before its stop)
     let mut shadow = input.members.shadow.then(|| {
@@ -1564,23 +1597,17 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             next_late_end = Some(world.tick + w as i64);
         }
         let ticks = world.tick - start;
-        if world.tick as f64 >= end || stop_at == Some(ticks) {
+        if world.tick as f64 >= end || boundaries.stop_at == Some(ticks) {
             break;
         }
-        if let (Some((bin, keyed_from)), None) = (bin, stop_at) {
-            if ticks >= keyed_from && ticks % bin == 0 {
-                keys::key_into(&mut world, false, &mut key)?;
-                if let Some(&earlier) = boundary_by_key.get(&key) {
-                    let r = ticks - earlier;
-                    repeat_ticks = Some(r);
-                    stop_at = Some(ticks + (full - ticks) % r);
-                    if stop_at == Some(ticks) {
-                        break;
-                    }
-                } else {
-                    boundary_by_key.insert(std::mem::take(&mut key), ticks);
-                }
+        if boundaries.should_key(ticks, bin) {
+            keys::key_into(&mut world, false, &mut key)?;
+            if o.growing_control_key == Some(true) {
+                key.push(probe_count);
+                probe_count += 1;
             }
+            boundaries.observe(ticks, full, &mut key);
+            if boundaries.stop_at == Some(ticks) { break; }
         }
         crate::step(&mut world);
     }
@@ -1588,6 +1615,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     tell("warmup_end", &world);
     // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
     // after WarmupStep.execute returns)
+    let repeat_ticks = boundaries.repeat;
     if repeat_ticks.is_some() {
         planning::skip_repeated_ticks(&mut world, warm_up_ticks.ceil() as i64 - warm_up_ran as i64)?;
     }
@@ -1928,7 +1956,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         member.insert("lanes".into(), serde_json::json!(lanes));
     }
     let reader_ticks = world.drops_record.as_ref()
-        .filter(|_| o.read_tick_span == Some(true) || o.on_context.as_ref().and_then(|reader| reader.get("read_tick_span")).and_then(Value::as_bool) == Some(true))
+        .filter(|_| o.read_tick_span == Some(true))
         .map(|r| (r.tick_count, r.last_tick));
     let drops = world.drops_record.take().map(|r| r.value(&world));
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
@@ -1958,7 +1986,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     });
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, timetable: world.timetable.take(), reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, growing_control_key: (o.growing_control_key == Some(true)).then_some(warm_up_ran), timetable: world.timetable.take(), reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
@@ -2196,6 +2224,66 @@ mod tests {
         let open = |t: i64| (4..=10).contains(&(t % 20));
         assert!((0..60).all(|t| crate::world::clock_ask(w, scale, &starts, &ends, t) == open(t)));
         assert!([11, 31, 51].iter().all(|&t| !crate::world::clock_ask(w, scale, &starts, &ends, t)));
+    }
+
+    #[test]
+    fn the_warmup_bin_merges_installed_clock_and_planner_periods_and_respects_dark_start() {
+        use crate::world::{ClockMemo, Node};
+        let mut w = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let clock = |period, dark_until| ControlKind::Clock {window_cycle_ticks: period, scale: 1,
+            starts: vec![0], ends: vec![1], offset: 0, dark_until, memo: ClockMemo::default()};
+        let plan = |node| ControlKind::Planned(vec![node]);
+        let count = |span_ticks| Node::SpanBudget {items: 4.0, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: 0};
+        let bin = |w: &World| warm_up_bin(w, 60.0, 600.0).unwrap();
+        w.inserters[0].control.kind = clock(60, 2);
+        w.inserters[1].control.kind = ControlKind::Always;
+        assert_eq!(bin(&w), Some((60,2)));
+        w.inserters[0].control.kind = clock(60, 0);
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[1].control.kind = clock(90, 0);
+        assert_eq!(bin(&w), Some((180,0)));
+        w.inserters[1].control.kind = plan(Node::Fixed(true));
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[1].control.kind = ControlKind::Planned(vec![Node::Latched {latched:false, base:1, release:2},
+            Node::Fixed(true), Node::Fixed(false)]);
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[0].control.kind = clock(90, 3);
+        assert_eq!(bin(&w), Some((180,3)));
+        w.inserters[0].control.kind = clock(60, 0);
+        w.inserters[1].control.kind = plan(count(120.0));
+        assert_eq!(bin(&w), Some((120,0)));
+        w.inserters[1].control.kind = plan(count(640.0/3.0));
+        assert_eq!(bin(&w), None);
+        w.inserters[1].control.kind = plan(count(1001.0));
+        assert_eq!(bin(&w), None);
+        w.inserters[1].control.kind = clock(1001, 0);
+        assert_eq!(bin(&w), None);
+    }
+
+    #[test]
+    fn warmup_stops_on_the_same_phase_as_the_full_span() {
+        fn run(asked: f64, period: i64, from: i64, key: fn(i64) -> u64) -> (i64, Option<i64>, Vec<i64>) {
+            let full = ticks_until(0.0, asked);
+            let mut boundaries = WarmupBoundaries::default();
+            let mut keys = Vec::new();
+            for tick in 0..full {
+                if boundaries.should_key(tick, Some((period, from))) {
+                    keys.push(tick);
+                    boundaries.observe(tick, full, &mut vec![key(tick)]);
+                }
+                if boundaries.stop_at == Some(tick) { return (tick, boundaries.repeat, keys); }
+            }
+            (full, boundaries.repeat, keys)
+        }
+        let settled = |t| u64::from(t != 0);
+        assert_eq!(run(600.0, 60, 0, settled), (120, Some(60), vec![0,60,120]));
+        assert_eq!(run(600.0, 60, 0, |t| if t == 0 {2} else {(t / 60 % 2) as u64}),
+            (240, Some(120), vec![0,60,120,180]));
+        assert_eq!(run(6400.0 / 3.0, 640, 0, settled), (1494, Some(640), vec![0,640,1280]));
+        let alternating = |t| u64::from(t % 120 == 0);
+        assert_eq!(run(600.0, 60, 0, alternating), (120, Some(120), vec![0,60,120]));
+        assert_eq!(run(600.0, 60, 2, alternating), (240, Some(120), vec![60,120,180]));
+        assert_eq!(run(600.0, 60, 0, |t| t as u64), (600, None, vec![0,60,120,180,240,300,360,420,480,540]));
     }
 
     #[test]

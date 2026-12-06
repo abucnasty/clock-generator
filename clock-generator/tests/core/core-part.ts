@@ -41,6 +41,7 @@ export type PartStep =
     | { pickup: { inserter: string; tick: number } }
     | { hand: { inserter: string; phase?: true } }
     | { pickup_stock: { inserter: string; lane: number; tick: number; taken_at?: true } }
+    | { take_moving_stock: { inserter: string; lane: number; tick: number; capacity: number } }
     | { seed_stock: { inserter: string; lane: number; head_offset: number } }
     | { seed_phase: { inserter: string; lane: number; phase: number } }
     | { seed_moving: { inserter: string; lane: number; phase: number; stack_size: number } }
@@ -61,14 +62,18 @@ export type PartStep =
     | { container_take: { container: string; item: string; quantity: number } }
     | { container_set: { container: string; item: string; quantity: number } }
     | { container: { container: string; item: string } }
-    | { slots: { container: string } }
+    | { slots: { container: string; filters?: true; clone?: true } }
     // whole ticks of the build
+    | { timeline_start: {window_cycle_ticks: number} }
+    | { timeline_read: {requested_ticks: number; ticks_before_recording: number} }
     | { probe_tick: { tick: number; machines?: boolean; drills?: boolean } }
     | { tick: Record<string, never> }
     | { inserter_state: { inserter: string } }
     | { container_room: { container: string; item: string } }
     | { refuse_container: { container: string; item: string; refused: boolean } }
+    | { container_total: {container: string} }
     | { container_capacity: { container: string } }
+    | { swap_to_always: Record<string, never> }
     | { control: { inserter: string; enabled: boolean; looks_ahead: boolean; game_clock: boolean } }
     | { update: { inserter: string } }
     | { drop_traffic: { inserter: string; tick: number } }

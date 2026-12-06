@@ -301,8 +301,7 @@ function copiesRunConfigOf(clocked: Config): Config {
 }
 
 /**
- * The options a run of the copies is made with (`runOnSharedLanes`), in their order: `copies` is both the run's shared lanes and
- * the trial's (`on_context` fills it before the first tick)
+ * The shared-lane run uses the layout's copy count and aligns its fill to whole windows.
  */
 function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, disturbance_trial?: DisturbanceTrialOptions,
     go_on_at?: RunOptions["go_on_at"]): ClockTrialOptions {
@@ -367,9 +366,7 @@ export function copiesSpanSeamInput(config: Config, windows: Map<string, OpenRan
 }
 
 /**
- * The seam input of the loss run on the copies `runOnSharedLanes` makes with these arguments, no reader and no stops of its own
- * (`go_on_at`): the config and options it gives `runClockOnBuild` (with an `on_context` of its own: the request names a function,
- * not which), through the steps `runClockOnBuild` takes before the seam (`clockSeamInputs`), and the layout as given
+ * The config, run options and shared-lane layout of a loss trial before it selects any early stops.
  */
 export function copiesLossSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, disturbance_trial: DisturbanceTrialOptions): CopiesSeamOf {

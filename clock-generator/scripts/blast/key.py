@@ -71,7 +71,7 @@ class UnknownEnvironment(Exception):
 
 def environment(env=None):
     """{name: value} of the keyed variables that are set in env (the process's environment by default): the CLOCK_* ones, and
-    in core mode the CORE_* ones. Raises UnknownEnvironment naming every CLOCK_* or CORE_* variable that is on no list."""
+    the listed CORE_* settings. Raises UnknownEnvironment naming every CLOCK_* or CORE_* variable that is on no list."""
     env = os.environ if env is None else env
     unknown = sorted(n for n in env if (n.startswith('CLOCK_') and n not in ENV_KEYED + ENV_CLEARED + ENV_IGNORED)
                      or (n.startswith('CORE_') and n not in CORE_KEYED + CORE_IGNORED))
@@ -125,7 +125,7 @@ def counted(path):
 
 
 def paths(env=None):
-    """The key's paths: the engine's, and in core mode the core's"""
+    """The generator and native simulator paths included in the key"""
     return PATHS + [CORE_TREE]
 
 
@@ -138,8 +138,7 @@ def file_sha256(path):
 
 
 def core_key(w, rev, env):
-    """The core field of a core-mode key (see the docstring); a relative path in a variable is the generator's folder's, where the
-    run's processes start"""
+    """The simulator source, add-on and radius identities. Relative add-on paths use the generator folder."""
     lines = [l for l in git(w, 'ls-tree', '-r', rev, '--', CORE_TREE).splitlines() if counted(l.split('\t', 1)[1])]
     here = os.path.join(w, 'clock-generator')
     addon = os.path.join(here, env['CLOCK_CORE_ADDON']) if env.get('CLOCK_CORE_ADDON') else os.path.join(w, CORE_ADDON)

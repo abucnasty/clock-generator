@@ -5,9 +5,9 @@ import { withEveryLaneEnd } from "../entities/traits/lane-ends";
 import { Config } from "../config";
 import { simulateRecording } from "../verification/simulated-recording";
 import { outputPerWindowCycle, recipesMaking } from "../harness/recording-output";
-import { SimulationContext } from "./sequence/simulation-context";
-import { AlwaysEnabledControl } from "../common/clock-position";
-import { EntityState } from "../state";
+import { Entity } from "../entities";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { PartScenario } from "../../tests/core/part-scenario";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
 const SAMPLE = GameFixturePaths.DIFFERENT_ITEMS_CONFIG;
@@ -27,17 +27,20 @@ function outputCounts(config: Config): Set<number> {
 
 describe("moving pickup affects the verdict of the old default clock", () => {
     it("keeps pickup holes when the runner replaces inserter controls", () => {
-        const context = SimulationContext.fromConfig(config);
-        const source = context.state_registry.getAllStates().find(state => EntityState.isBelt(state) && [...state.lanes[0].pickupIds()].length > 0)!;
-        expect(EntityState.isBelt(source)).toBe(true);
-        if (!EntityState.isBelt(source)) throw new Error("no input lane");
-        const id = [...source.lanes[0].pickupIds()][0];
-        const lane = source.pickupsOf(id)![0];
-        lane.take(0, 4);
-        lane.take(1, 4);
-        context.useControls({ inserter: () => AlwaysEnabledControl });
-        expect(source.pickupsOf(id)![0]).toBe(lane);
-        expect(lane.take(2, 4)).toBe(0);
+        const input = createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter)
+            .find(ins => ins.source.entity_id.type === "belt")!;
+        const inserter = input.entity_id.id;
+        const part = new PartScenario(config);
+        const take = (tick: number) => part.read<number>({take_moving_stock: {inserter, lane: 0, tick, capacity: 4}});
+        take(0);
+        take(1);
+        const before = part.read({pickup_stock: {inserter, lane: 0, tick: 1}});
+        part.write({swap_to_always: {}});
+        const after = part.read({pickup_stock: {inserter, lane: 0, tick: 1}});
+        const left = take(2);
+        part.run();
+        expect(after()).toEqual(before());
+        expect(left()).toBe(0);
     });
 
     it("finds missed output hands when reachable input stacks replace the infinite pickup supply", () => {
@@ -60,8 +63,9 @@ describe("moving pickup affects the verdict of the old default clock", () => {
         const straight: Config = { ...omitted, inserters: omitted.inserters.map(inserter => inserter.source.type === "belt"
             ? { ...inserter, source: { ...inserter.source, pickup_length: 1, pickup_layout: "side-straight" } } : inserter) };
         expect(outputCounts(omitted)).toEqual(outputCounts(straight));
-        const input = SimulationContext.fromConfig(omitted).inserters.find(i => i.inserter_state.inserter.source.entity_id.type === "belt")!;
-        expect(input.inserter_state.inserter.pickup_length).toBe(1);
-        expect(input.inserter_state.inserter.belt_lane_facts!.every(isDeadEnd)).toBe(false);
+        const input = createEntityRegistryFromConfig(omitted).getAll().filter(Entity.isInserter)
+            .find(ins => ins.source.entity_id.type === "belt")!;
+        expect(input.pickup_length).toBe(1);
+        expect(input.belt_lane_facts!.every(isDeadEnd)).toBe(false);
     });
 });

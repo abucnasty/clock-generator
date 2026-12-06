@@ -34,6 +34,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog of a build with many machines responds faster to each choice
 
 ### Removed
+- ui: developer logs no longer offer step-by-step simulation details
 - ui: the site no longer reads exports of the Clock Generator Sidecar mod
 - generation: a configuration that states backed_up_belts or non_moving_belts is refused: state the end of each lane instead
 

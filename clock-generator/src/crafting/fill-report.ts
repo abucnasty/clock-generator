@@ -1,6 +1,3 @@
-/** Upper bound for the native backpressure fill. */
-export const BACKPRESSURE_FILL_MAX_TICKS = 100_000;
-
 export type BackpressureFillEnd = "repeat" | "cap";
 
 export interface BackpressureFill {
@@ -40,17 +37,6 @@ export function fillsAreObserved(): boolean {
     return observers.size > 0;
 }
 
-/** The run backend's tap of the fill reports (plan/run-backend.ts): no observer, so `fillsAreObserved` does not count it */
-let fill_tap: FillObserver | undefined;
-
-/** Sets the tap; returns the one it replaces, for the caller to set back */
-export function tapFills(next: FillObserver | undefined): FillObserver | undefined {
-    const before = fill_tap;
-    fill_tap = next;
-    return before;
-}
-
 export function reportFill(report: FillReport): void {
     for (const observer of observers) observer(report);
-    fill_tap?.(report);
 }

@@ -16,8 +16,7 @@ import type { OutputBeltRun } from "../output-belt-run";
 export interface CoreCall {
     run(request: string): string;
     /**
-     * Where the installer turns the batch call on (CORE_ADAPTER_BATCH): several requests in one call, made on the add-on's
-     * threads; each answer text byte for byte the one `run` gives for it, in request order, and each run's ms
+     * The Node binding can evaluate independent requests together and returns each answer in request order.
      */
     batch?(requests: string[]): { answers: string[]; memberMs: number[] };
 }
@@ -44,13 +43,6 @@ export interface AloneSeamInput {
     options: RunOptions;
     ids: readonly string[];
     taker_ids: readonly string[];
-}
-
-/** What callers read of a run of one copy alone (shared-lane-verdict.ts `AloneRun`): each recorder's public members, the last tick, the hands */
-export interface AloneRead {
-    recorders: Map<string, { readonly hands: readonly unknown[]; readonly pickups: readonly unknown[]; readonly hand_ends: readonly number[]; last_tick: number }>;
-    last_tick: number;
-    handOf: (inserter_id: string, item: string) => number;
 }
 
 /**

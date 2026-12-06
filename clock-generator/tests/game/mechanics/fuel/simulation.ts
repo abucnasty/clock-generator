@@ -1,4 +1,3 @@
-import { Machine, RecipeMetadata } from "../../../../src/entities";
 import type { FuelCase } from "./cases";
 import type { ScenarioInfo } from "./recording";
 import { askCorePart, type PartDrill, type PartMachine, type PartStep } from "../../../core/core-part";
@@ -195,13 +194,5 @@ export function simulateDrill(spec: FuelCase, ticks: number): SimRow[] {
         if (!wrote) break;
     }
     return rows;
-}
-
-/** The simulator's machine for a scenario: its prototype, recipe, crafting speed and fuel */
-export function machineOf(info: ScenarioInfo, spec: FuelCase): Machine {
-    return Machine.createMachine(1, {
-        crafting_speed: info.crafting_speed!, productivity: 0, recipe: RecipeMetadata.fromRecipeName(RECIPE_OF[spec.entity]),
-        prototype: spec.entity, fuel: spec.fuel,
-    });
 }
 

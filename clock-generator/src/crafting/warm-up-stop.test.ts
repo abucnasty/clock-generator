@@ -125,6 +125,11 @@ describe("the warm-up's stop on a repeated state", () => {
         expect(stopped.plan).toEqual(full.plan);
     });
 
+    it("runs all 1440 warm-up ticks when the planning controls' count grows at every keyed boundary", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        expect(runObservation(config, {}, "growing_control_key", true)).toBe(1440);
+    });
+
     it("keys the planning controls' own counts: an inserter's items picked up move the controls' key", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         expect(runObservation(config, {}, "planning_key_counts", true)).toEqual({ armed: true, changed: true, restored: true });

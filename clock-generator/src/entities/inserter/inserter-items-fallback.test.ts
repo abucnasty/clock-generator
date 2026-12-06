@@ -16,6 +16,49 @@ FactorioDataService.findRecipeOrThrow("copper-cable");
  * lanes' items, a machine its products, a chest its filters; a machine takes its ingredients and fuel, a chest what it
  * accepts, a belt anything.
  */
+function pickups(chestItems: string[], recipe: string, carried: string[], count: number) {
+    const config = ConfigSchema.parse({
+        setpoint: {item: recipe, items_per_second: 1, copies: 1},
+        machines: [{id: 2, recipe, crafting_speed: 1.25, productivity: 0}],
+        chests: [{type: "infinity-chest", id: 1, item_filter: chestItems.map(item_name => ({item_name, request_count: 100}))}],
+        belts: [], inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "machine", id: 2},
+            stack_size: 16, filters: carried}],
+    });
+    const inserter = "inserter:1", steps: PartStep[] = [];
+    for (let i = 0; i < count; i++) {
+        steps.push({pickup: {inserter, tick: 0}});
+        if (i < count - 1) steps.push({drop: {inserter, tick: 0}});
+    }
+    const {answers} = askCorePart(config, steps);
+    return answers.filter((_, index) => index % 2 === 0).map(row => row as PartHand)
+        .filter(hand => hand.item !== null).map(hand => [hand.item, hand.quantity]);
+}
+
+it("keeps a partly filled mixed hand on copper while ten iron plates remain in the source car", () => {
+    const items = ["iron-plate", "copper-plate"];
+    const config = ConfigSchema.parse({setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+        machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}], belts: [],
+        chests: [{id: 3, type: "car", contents: items.map((item, i) => ({slot: i + 1, item, count: 10}))},
+            {id: 4, type: "car"}],
+        inserters: [{id: 1, source: {type: "chest", id: 3}, sink: {type: "chest", id: 4}, filters: items, stack_size: 16}]});
+    const pickup = {pickup: {inserter: "inserter:1", tick: 0}};
+    expect(askCorePart(config, [pickup, pickup, {container: {container: "chest:3", item: "iron-plate"}}]).answers)
+        .toEqual([{item: "copper-plate", quantity: 10}, {item: "copper-plate", quantity: 10}, 10]);
+});
+
+it("takes circuits, cable, then plastic from either infinity chest filter order before the machine crafts", () => {
+    const stock = ["electronic-circuit", "copper-cable", "plastic-bar", "processing-unit"];
+    const carried = ["electronic-circuit", "plastic-bar", "copper-cable"];
+    const expected = [["electronic-circuit",16], ["copper-cable",16], ["plastic-bar",16]];
+    expect(pickups(stock, "advanced-circuit", carried, 4)).toEqual(expected);
+    expect(pickups(stock.reverse(), "advanced-circuit", carried.reverse(), 4)).toEqual(expected);
+});
+
+it("takes advanced circuits before electronic circuits for the processing-unit machine", () => {
+    const stock = ["electronic-circuit", "advanced-circuit"];
+    expect(pickups(stock, "processing-unit", stock, 1)).toEqual([["advanced-circuit",16]]);
+});
+
 const chain = () => ConfigSchema.parse({
     setpoint: { item: "transport-belt", items_per_second: 1, copies: 1 },
     machines: [

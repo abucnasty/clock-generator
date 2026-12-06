@@ -614,12 +614,8 @@ export interface RunOptions {
      */
     detect_repeat?: boolean;
     /**
-     * Ask `goOn` at the end of each of these counts of window cycles of the recorded run, all fewer than
-     * `simulate_window_cycles` and in rising order: once each, after the last tick that a run made for that many window
-     * cycles runs, the window cycles of its stability check's repeat (`checkOutput`) included. Up to there the run has
-     * run what that shorter run runs. Where it answers false the recorded run ends there; the stability check then runs
-     * its repeat on, so a reader reads the run in `goOn`, not after it. For a run something is put into (`on_context`),
-     * whose reader reads it at each end: no memo shares such a run.
+     * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
+     * recorded span at that boundary. The stability check then observes the remaining repeat.
      */
     go_on_at?: { window_cycles: readonly number[]; stop_at: number | null };
     /** Detailed UI recording, requested separately from clock generation. */

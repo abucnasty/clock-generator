@@ -54,7 +54,12 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         else requests.push(record);
     }
     const frozen = linesOf(unpacked('answers.txt.zst'));
-    expect(frozen.length).toBe(requests.length);
+    const requestKeys = requests.map(row => `${row.job}\t${row.seq}`);
+    const frozenKeys = frozen.map(line => line.split('\t', 2).join('\t'));
+    expect(requestKeys).toHaveLength(597);
+    expect(frozenKeys).toHaveLength(597);
+    expect(new Set(requestKeys).size).toBe(597);
+    expect(new Set(frozenKeys)).toEqual(new Set(requestKeys));
     const core = openCoreJob(loadCore(coreAddonFile()), RADIUS);
     const lines_dir = process.env.CLOCK_FROZEN_LINES;
     if (lines_dir !== undefined) fs.mkdirSync(lines_dir);

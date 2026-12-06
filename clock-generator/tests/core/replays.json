@@ -1,5 +1,5 @@
 {
- "about": "The replays of the kept game recordings (unit test files that read data the game made). on_core: run on the Rust core by the core-replay project of vitest.config.ts; each test the core answered, its tests named in skip go to TypeScript and are skipped with the reason. not_yet: the rest, and why. Made from an observed run of the unit tests on the core (CLOCK_CORE_WATCH=observe).",
+ "about": "on_core selects additional suites for native accounting in the core-replay project. The counts and not_yet notes below describe their pre-removal inventory. Current core part and whole-run replays are in replays/.",
  "on_core": {
   "src/crafting/belt-pickup-phases.test.ts": {
    "core": 3,

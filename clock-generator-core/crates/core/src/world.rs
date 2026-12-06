@@ -3549,7 +3549,7 @@ impl World {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Cases after `src/simulation/controls/enable-control.test.ts`: whole-tick windows, both ends inclusive, merged,
@@ -3568,6 +3568,235 @@ mod tests {
             looks_ahead: true,
             decider_build_order: None,
             kind: ControlKind::Clock { window_cycle_ticks, scale: 1, starts, ends, offset, dark_until: 0, memo: ClockMemo::default() },
+        }
+    }
+
+    fn fixture_world(config: serde_json::Value) -> World {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        let config = config_of_value(config).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let radius = RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+        world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap().0
+    }
+
+    pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
+        fixture_world(serde_json::json!({
+            "setpoint":{"item":recipe,"items_per_second":1,"copies":1},
+            "machines":[{"id":1,"recipe":recipe,"crafting_speed":1,"productivity":0}],
+            "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
+                      "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]},
+                     {"id":2,"type":"turbo-transport-belt","flow_direction":4,
+                      "lanes":[{"ingredient":recipe,"stack_size":4}]}],
+            "inserters":[{"id":1,"source":{"type":"belt","id":1,"pickup_length":1},"sink":{"type":"machine","id":1},
+                          "stack_size":stack_size,"filters":["iron-plate"]},
+                         {"id":2,"source":{"type":"machine","id":1},"sink":{"type":"belt","id":2},
+                          "stack_size":16,"filters":[recipe]}]
+        }))
+    }
+
+    #[test]
+    fn the_recorded_span_budget_resumes_after_skipped_ticks_and_sleep() {
+        fn answers(warmup: i64, skipped: i64) -> Vec<bool> {
+            let mut w = belt_machine("iron-gear-wheel", 16);
+            w.inserters[0].control.kind = ControlKind::Planned(vec![Node::SpanBudget {
+                items: 4.0, span_ticks: 10.0, slack: 0.0, span: None, allowed: 0.0, start: 0
+            }]);
+            let ask = |w: &mut World, tick: i64| {
+                let hand = &mut w.inserters[0];
+                let ControlKind::Planned(nodes) = &mut hand.control.kind else { unreachable!() };
+                let on = node_ask(nodes, 0, &w.machines, &w.containers, tick, hand.items_picked_up, None);
+                if on { hand.items_picked_up += 1.0; }
+                on
+            };
+            for t in 0..warmup { ask(&mut w, t); }
+            crate::planning::skip_repeated_ticks(&mut w, skipped).unwrap();
+            (30..80).map(|t| ask(&mut w, t)).collect()
+        }
+        let full = answers(100, 0);
+        assert_eq!(answers(40, 60), full);
+        assert_ne!(answers(40, 0), full);
+        assert_eq!(&full[..4], &[true; 4]);
+    }
+
+    #[test]
+    fn the_controls_key_keeps_the_latch_then_the_count_and_advances_it_after_a_stop() {
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let tree = vec![Node::All(vec![1,4]), Node::Latched {latched: false, base:2, release:3},
+            Node::Fixed(true), Node::Fixed(false),
+            Node::SpanBudget {items: 1.0, span_ticks: 1.0, slack: 0.0, span: Some(4.0), allowed: 0.0, start: 0}];
+        w.inserters[0].control.kind = ControlKind::Planned(tree);
+        let key = |w: &World| {
+            let mut words = Vec::new();
+            let ControlKind::Planned(nodes) = &w.inserters[0].control.kind else { unreachable!() };
+            crate::planning::key_words(nodes, 0, 0, 0.0, &f64::to_bits, &mut words);
+            words
+        };
+        let set = |w: &mut World, on: bool| {
+            let ControlKind::Planned(nodes) = &mut w.inserters[0].control.kind else { unreachable!() };
+            nodes[2] = Node::Fixed(on);
+            nodes[3] = Node::Fixed(!on);
+            assert_eq!(node_ask(nodes, 1, &w.machines, &w.containers, 0, 0.0, None), on);
+        };
+        // The native key stores current span minus remembered span. At tick zero the old counts
+        // 4 and 244 appear as -4 and -244. Latch, presence bit, relative span, allowance are ordered.
+        let words = |latched, count: f64| vec![latched, 1, (-count).to_bits(), 0.0f64.to_bits()];
+        assert_eq!(key(&w), words(0, 4.0));
+        set(&mut w, true);
+        assert_eq!(key(&w), words(1, 4.0));
+        set(&mut w, false);
+        assert_eq!(key(&w), words(0, 4.0));
+        crate::planning::skip_repeated_ticks(&mut w, 240).unwrap();
+        assert_eq!(key(&w), words(0, 244.0));
+        crate::planning::skip_repeated_ticks(&mut w, 0).unwrap();
+        assert_eq!(key(&w), words(0, 244.0));
+    }
+
+    #[test]
+    fn swapping_control_mid_pickup_retains_the_hand_arm_and_lane_stock() {
+        let raw = include_str!("../../../../clock-generator/tests/game/mechanics/belt-pickup/fixtures/different-items/config.json");
+        let mut config: serde_json::Value = serde_json::from_str(raw).unwrap();
+        config.as_object_mut().unwrap().remove("format"); // the file loader strips the envelope field
+        let mut w = fixture_world(config);
+        let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
+        while w.tick < 600 && (w.inserters[k].status != PICKUP || w.inserters[k].held.is_none()) { w.run_tick(); }
+        let ins = &mut w.inserters[k];
+        assert_eq!(ins.status, PICKUP);
+        let held = ins.held.expect("a hand in pickup");
+        let arm = ins.arm.as_ref().expect("the pickup arm");
+        let position = (arm.extension, arm.radius, arm.last_move_tick);
+        let Pickup::Belt {stocks, ..} = &ins.pickup else { unreachable!() };
+        let lanes = stocks.clone();
+        let before: Vec<_> = lanes.iter().map(|&s| w.belts.stocks[s].moving_snapshot(w.tick)).collect();
+        ins.pickup_ticks = 3;
+        ins.window_opened = true;
+        ins.ticks_in_pickup = 4;
+        ins.belt_grab_decided = false;
+        ins.drop_ticks = 5;
+        ins.saw_sink_blocked = true;
+        ins.window_opens = true;
+        ins.swing_entered_tick = Some(7);
+        ins.swing_from = Some(PICKUP);
+        crate::run::use_control(ins, Control::always(), false);
+        assert_eq!((ins.phase, ins.status, ins.held), (IDLE, PICKUP, Some(held)));
+        assert!(ins.after_swap && ins.belt_grab_decided);
+        assert_eq!((ins.pickup_ticks, ins.ticks_in_pickup, ins.drop_ticks), (0,0,0));
+        assert!(!ins.window_opened && !ins.saw_sink_blocked && !ins.window_opens);
+        assert_eq!((ins.swing_entered_tick, ins.swing_from), (None,None));
+        let arm = ins.arm.as_ref().unwrap();
+        assert_eq!((arm.extension, arm.radius, arm.last_move_tick), position);
+        let Pickup::Belt {stocks, ..} = &ins.pickup else { unreachable!() };
+        assert_eq!(stocks, &lanes);
+        assert_eq!(stocks.iter().map(|&s| w.belts.stocks[s].moving_snapshot(w.tick)).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn a_machine_takes_nothing_only_at_every_input_limit_or_at_its_output_block() {
+        for recipe in ["iron-gear-wheel", "electronic-circuit"] {
+            let mut w = belt_machine(recipe, 16);
+            let machine = &mut w.machines[0];
+            assert!(!machine.takes_nothing());
+            let iron = machine.inputs.iter().find(|v| w.items[v.item] == "iron-plate").unwrap();
+            machine.inventory.set(iron.item, iron.limit);
+            if recipe == "electronic-circuit" {
+                assert!(!machine.takes_nothing());
+                let cable = machine.inputs.iter().find(|v| w.items[v.item] == "copper-cable").unwrap();
+                machine.inventory.set(cable.item, cable.limit);
+            }
+            assert!(machine.takes_nothing());
+            for input in &machine.inputs { machine.inventory.set(input.item, 0.0); }
+            machine.inventory.set(machine.output_item, machine.ingredients_blocked_at);
+            assert!(machine.takes_nothing());
+        }
+    }
+
+    #[test]
+    fn the_game_state_distinguishes_the_sink_limits_hand_and_swing() {
+        use crate::states::{GAME_DISABLED, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
+        let mut w = belt_machine("electronic-circuit", 16);
+        let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
+        let iron = w.inserters[k].items[0];
+        let input = |w: &mut World, item: &str, fill: bool| {
+            let m = &mut w.machines[0];
+            let v = m.inputs.iter().find(|v| w.items[v.item] == item).unwrap();
+            m.inventory.set(v.item, if fill { v.limit } else { 0.0 });
+        };
+        let shown = |w: &World| shown_state(&w.inserters[k], &w.machines, &w.containers, None);
+        w.inserters[k].enabled = false;
+        w.inserters[k].status = SWING;
+        w.inserters[k].held = Some((iron, 16.0));
+        assert_eq!(shown(&w), GAME_DISABLED);
+        w.inserters[k].enabled = true;
+        w.inserters[k].held = None;
+        w.inserters[k].status = IDLE;
+        input(&mut w, "iron-plate", true);
+        assert_eq!(shown(&w), GAME_WAITING_FOR_SOURCE_ITEMS);
+        input(&mut w, "copper-cable", true);
+        assert_eq!(shown(&w), GAME_WAITING_FOR_SPACE);
+        for (held, phase, free, full) in [(None, SWING, GAME_WORKING, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 4.0)), IDLE, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 16.0)), SWING, GAME_WORKING, GAME_WORKING)] {
+            w.inserters[k].held = held;
+            w.inserters[k].status = phase;
+            input(&mut w, "iron-plate", false);
+            input(&mut w, "copper-cable", false);
+            assert_eq!(shown(&w), free);
+            input(&mut w, "iron-plate", true);
+            input(&mut w, "copper-cable", true);
+            assert_eq!(shown(&w), full);
+        }
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let hand = w.inserters.iter_mut().find(|ins| !ins.from_belt).unwrap();
+        hand.status = DROP;
+        for (amount, expected) in [(16.0, GAME_WORKING), (8.0, GAME_WAITING_FOR_SPACE), (0.0, GAME_WORKING)] {
+            hand.held = (amount > 0.0).then_some((hand.items[0], amount));
+            assert_eq!(shown_state(hand, &w.machines, &w.containers, None), expected);
+        }
+    }
+
+    #[test]
+    fn a_partly_loaded_hand_waits_at_the_output_block_and_keeps_its_previous_craft_wake() {
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let hand = w.inserters.iter_mut().find(|ins| ins.from_belt).unwrap();
+        // The original direct hand port had no notification scheduler or pickup arm.
+        hand.notification_scheduling = false;
+        hand.arm = None;
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        let limit = env.machines[0].ingredients_blocked_at;
+        let output = env.machines[0].output_item;
+        for (amount, resumed, finished, expected) in [(0.0,false,false,4.0), (limit,false,false,4.0),
+            (limit,false,false,4.0), (limit-1.0,true,false,4.0), (limit-1.0,false,false,8.0),
+            (limit,false,false,8.0), (limit-1.0,true,true,12.0)] {
+            env.machines[0].inventory.set(output, amount);
+            env.machines[0].output_blocked_after_last_tick = finished;
+            env.machines[0].finished_craft_in_last_tick = finished;
+            if resumed { pickup_enter(hand, &env, WAITING_FOR_SINK); }
+            env.tick += 1;
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected, "belt hand at tick {}", env.tick);
+        }
+        let mut w = clearing_a_machine(false);
+        let hand = &mut w.inserters[0];
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        let source = env.machines[0].output_item;
+        let output = env.machines[1].output_item;
+        let limit = env.machines[1].ingredients_blocked_at;
+        for (source_stock, sink_stock, expected) in [(5.0,0.0,5.0), (5.0,limit,5.0), (5.0,0.0,10.0)] {
+            env.machines[0].inventory.set(source, source_stock);
+            env.machines[1].inventory.set(output, sink_stock);
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected);
+        }
+        let mut w = belt_machine("iron-gear-wheel", 12);
+        let hand = w.inserters.iter_mut().find(|ins| ins.from_belt).unwrap();
+        hand.arm = None;
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        for expected in [4.0, 8.0, 12.0, 12.0] {
+            env.tick += 1;
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected);
         }
     }
 

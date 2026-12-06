@@ -428,6 +428,7 @@ impl Serialize for Answer<'_> {
             m.serialize_entry("plan_marks", &p.as_value())?;
         }
         if let Some(drops) = outcome.final_hand_drops { m.serialize_entry("final_hand_drops", &drops)?; }
+        if let Some(ticks) = outcome.growing_control_key { m.serialize_entry("growing_control_key", &ticks)?; }
         if let Some(key) = &outcome.planning_key_counts { m.serialize_entry("planning_key_counts", key)?; }
         if let Some(records) = &outcome.timetable { m.serialize_entry("timetable", records)?; }
         if let Some((count, last)) = outcome.reader_ticks {

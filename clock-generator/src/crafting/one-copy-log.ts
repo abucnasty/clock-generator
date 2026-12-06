@@ -47,9 +47,7 @@ function made<T>(make: () => T, errors: string[]): T | null {
 }
 
 /**
- * The record of a run of one copy for the log: `on_context` puts the recorder of the timetable into the run (the last run it
- * is given, where a check runs it again), and `keep` reads it with the run's stock once the wakeups are counted, and keeps it
- * by the wakeups (`noteRunOfOneCopy`)
+ * Keep the timetable from the last one-copy check and its recorded stock alongside the wake-up count.
  */
 export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, readonly OpenRange[]>, window_cycle_ticks: number): {
     keepTimetable?: (records: InserterTimetableRecord[]) => void;
