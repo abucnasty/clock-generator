@@ -217,8 +217,32 @@ pub fn transfers_as_value(t: &TransferHistory) -> Value {
     json!({"ticks_before_run": t.ticks_before_run, "entities": entities})
 }
 
-/// A stock recording as TypeScript's `StockRecording` of a lean detail, its members in their order (machine-stock.ts
-/// 145-156 and 179-189, 267): the series a detail does not record empty, the optional ones absent
+/// The name of a machine's crafting status as the stock records it (`MachineStatus`)
+pub fn machine_status_name(status: u8) -> &'static str {
+    crate::states::STATUS_NAMES[crate::states::machine_status_code(status) as usize]
+}
+
+/// The name of an inserter's phase as the stock records it (`InserterStatus`)
+pub fn inserter_status_name(phase: u8) -> &'static str {
+    crate::states::STATUS_NAMES[crate::states::inserter_status_code(phase) as usize]
+}
+
+/// Per ingredient, its name and series: one member a name, of two of the same name the later one's series (as
+/// `Object.fromEntries` keeps it)
+pub(crate) fn named_series<'a, T>(series: impl Iterator<Item = (crate::world::Item, &'a T)>, items: &'a [String]) -> Vec<(&'a String, &'a T)> {
+    let mut kept: Vec<(&String, &T)> = Vec::new();
+    for (item, v) in series {
+        let name = &items[item];
+        match kept.iter_mut().find(|(n, _)| *n == name) {
+            Some(e) => e.1 = v,
+            None => kept.push((name, v)),
+        }
+    }
+    kept
+}
+
+/// A stock recording as TypeScript's `StockRecording`, its members in their order (machine-stock.ts 145-189, 267): the
+/// series a detail does not record empty, the optional ones absent; `detail` absent in "full"
 pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
     use crate::states::FACTORIO_STATE_NAMES;
     use serde_json::Map;
@@ -232,9 +256,20 @@ pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
             let mut o = Map::new();
             o.insert("machine_id".into(), json!(id));
             o.insert("recipe".into(), json!(recipe));
-            o.insert("inputs".into(), json!({}));
+            let inputs = named_series(m.inputs.iter().map(|(item, _, v)| (*item, v)), items);
+            o.insert("inputs".into(), Value::Object(inputs.into_iter().map(|(name, v)| (name.clone(), numbers(v))).collect()));
             o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
-            o.insert("status".into(), json!([]));
+            match &m.fuel_items {
+                Some((_, v)) => {
+                    o.insert("fuel".into(), numbers(v));
+                }
+                // "full": TypeScript's member is there and undefined for a machine with no fuel slot, written null
+                None if s.full() => {
+                    o.insert("fuel".into(), Value::Null);
+                }
+                None => {}
+            }
+            o.insert("status".into(), Value::Array(m.status.iter().map(|&x| json!(machine_status_name(x))).collect()));
             o.insert("products_finished".into(), numbers(&m.products_finished));
             o.insert("crafts_started".into(), numbers(&m.crafts_started));
             if let Some(v) = &m.results_placed {
@@ -244,8 +279,8 @@ pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
                 o.insert("fuel_taken".into(), numbers(taken));
                 o.insert("fuel_put_in".into(), numbers(put_in));
             }
-            o.insert("crafting_progress".into(), json!([]));
-            o.insert("bonus_progress".into(), json!([]));
+            o.insert("crafting_progress".into(), numbers(&m.crafting_progress));
+            o.insert("bonus_progress".into(), numbers(&m.bonus_progress));
             Value::Object(o)
         })
         .collect();
@@ -258,7 +293,7 @@ pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
             o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
             o.insert("held".into(), numbers(&a.held));
             o.insert("held_item".into(), Value::Array(a.held_item.iter().map(|i| json!(i.map_or("", |i| items[i].as_str()))).collect()));
-            o.insert("status".into(), json!([]));
+            o.insert("status".into(), Value::Array(a.status.iter().map(|&x| json!(inserter_status_name(x))).collect()));
             o.insert("factorio_state".into(), Value::Array(a.factorio_state.iter().map(|&x| json!(FACTORIO_STATE_NAMES[x as usize])).collect()));
             o.insert("at_pickup".into(), json!(a.at_pickup));
             if let Some(v) = &a.drop_room {
@@ -267,6 +302,9 @@ pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
             Value::Object(o)
         })
         .collect();
+    if s.full() {
+        return json!({"ticks": s.ticks, "machines": machines, "inserters": inserters});
+    }
     json!({"ticks": s.ticks, "detail": s.detail, "machines": machines, "inserters": inserters})
 }
 
@@ -474,49 +512,56 @@ impl Names {
 }
 
 /// The stock recording in its periodic form (asked as the member `stock_periods`):
-/// the object `stock_as_value` gives with `"form": "periods"` and `"names"` after `detail`, every series as
-/// `periodic_series` makes it, the item and the game state's name as codes into `names`
+/// the object `stock_as_value` gives with `"form": "periods"` and `"names"` after `detail` (after `ticks` in "full"),
+/// every series as `periodic_series` makes it, the item, the game state's name and the status's name as codes into `names`
 pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
     use crate::states::FACTORIO_STATE_NAMES;
     use serde_json::Map;
     let items = &s.items;
     let mut names = Names::default();
     let numbers = |v: &[f64]| periodic_series(&pairs_of(v.iter().map(|&x| Val::Num(x))));
-    let empty = || json!([]);
-    let machines: Vec<Value> = s
-        .machines
-        .iter()
-        .zip(&s.machine_names)
-        .map(|(m, (id, recipe))| {
-            let mut o = Map::new();
-            o.insert("machine_id".into(), json!(id));
-            o.insert("recipe".into(), json!(recipe));
-            o.insert("inputs".into(), json!({}));
-            o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
-            o.insert("status".into(), empty());
-            o.insert("products_finished".into(), numbers(&m.products_finished));
-            o.insert("crafts_started".into(), numbers(&m.crafts_started));
-            if let Some(v) = &m.results_placed {
-                o.insert("results_placed".into(), numbers(v));
+    let mut machines: Vec<Value> = Vec::with_capacity(s.machines.len());
+    for (m, (id, recipe)) in s.machines.iter().zip(&s.machine_names) {
+        let mut o = Map::new();
+        o.insert("machine_id".into(), json!(id));
+        o.insert("recipe".into(), json!(recipe));
+        let inputs = named_series(m.inputs.iter().map(|(item, _, v)| (*item, v)), items);
+        o.insert("inputs".into(), Value::Object(inputs.into_iter().map(|(name, v)| (name.clone(), numbers(v))).collect()));
+        o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
+        match &m.fuel_items {
+            Some((_, v)) => {
+                o.insert("fuel".into(), numbers(v));
             }
-            if let Some((taken, put_in)) = &m.fuel {
-                o.insert("fuel_taken".into(), numbers(taken));
-                o.insert("fuel_put_in".into(), numbers(put_in));
+            None if s.full() => {
+                o.insert("fuel".into(), Value::Null);
             }
-            o.insert("crafting_progress".into(), empty());
-            o.insert("bonus_progress".into(), empty());
-            Value::Object(o)
-        })
-        .collect();
+            None => {}
+        }
+        // runs of the recorded values first, then a name's code a run (not a tick)
+        let status: Vec<(Val, u64)> = runs_by(&m.status).into_iter().map(|(x, n)| (names.code(machine_status_name(x)), n)).collect();
+        o.insert("status".into(), periodic_series(&status));
+        o.insert("products_finished".into(), numbers(&m.products_finished));
+        o.insert("crafts_started".into(), numbers(&m.crafts_started));
+        if let Some(v) = &m.results_placed {
+            o.insert("results_placed".into(), numbers(v));
+        }
+        if let Some((taken, put_in)) = &m.fuel {
+            o.insert("fuel_taken".into(), numbers(taken));
+            o.insert("fuel_put_in".into(), numbers(put_in));
+        }
+        o.insert("crafting_progress".into(), numbers(&m.crafting_progress));
+        o.insert("bonus_progress".into(), numbers(&m.bonus_progress));
+        machines.push(Value::Object(o));
+    }
     let mut inserters: Vec<Value> = Vec::with_capacity(s.inserters.len());
     for (k, a) in s.inserters.iter().enumerate() {
         let mut o = Map::new();
         o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
         o.insert("held".into(), numbers(&a.held));
-        // runs of the recorded values first, then a name's code a run (not a tick)
         let held_item: Vec<(Val, u64)> = runs_by(&a.held_item).into_iter().map(|(i, n)| (names.code(i.map_or("", |i| items[i].as_str())), n)).collect();
         o.insert("held_item".into(), periodic_series(&held_item));
-        o.insert("status".into(), empty());
+        let status: Vec<(Val, u64)> = runs_by(&a.status).into_iter().map(|(x, n)| (names.code(inserter_status_name(x)), n)).collect();
+        o.insert("status".into(), periodic_series(&status));
         let state: Vec<(Val, u64)> = runs_by(&a.factorio_state).into_iter().map(|(x, n)| (names.code(FACTORIO_STATE_NAMES[x as usize]), n)).collect();
         o.insert("factorio_state".into(), periodic_series(&state));
         o.insert("at_pickup".into(), periodic_series(&pairs_of(a.at_pickup.iter().map(|&b| Val::Bool(b)))));
@@ -524,6 +569,9 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
             o.insert("drop_room".into(), periodic_series(&pairs_of(v.iter().map(|&b| Val::Bool(b)))));
         }
         inserters.push(Value::Object(o));
+    }
+    if s.full() {
+        return json!({"ticks": s.ticks, "form": "periods", "names": names.0, "machines": machines, "inserters": inserters});
     }
     json!({"ticks": s.ticks, "detail": s.detail, "form": "periods", "names": names.0, "machines": machines, "inserters": inserters})
 }
@@ -586,7 +634,7 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
     for list in ["machines", "inserters"] {
         for entity in out.get_mut(list).and_then(Value::as_array_mut).ok_or(format!("stock periods: no {list}"))? {
             for (key, member) in entity.as_object_mut().ok_or("stock periods: an entity that is not an object")? {
-                let coded = (list == "inserters" && (key == "held_item" || key == "factorio_state")).then_some(names.as_slice());
+                let coded = (key == "status" || (list == "inserters" && (key == "held_item" || key == "factorio_state"))).then_some(names.as_slice());
                 match member {
                     Value::Array(_) => *member = expand(member, coded)?,
                     Value::Object(items) => {
@@ -686,7 +734,8 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
 }
 
 /// The members a request asks for: `{"transfers", "final_history", "transitions", "stock", "stock_runs",
-/// "stock_periods", "fuel_levels", "timeline_recording", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops"}`, each a boolean, absent as false; an unknown member is refused
+/// "stock_periods", "fuel_levels", "timeline_recording", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops",
+/// "wake_activations"}`, each a boolean, absent as false; an unknown member is refused
 /// by name, as are `stock_runs` and `stock_periods` together
 pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     let mut m = Members::default();
@@ -709,6 +758,7 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
             "output_cycle_plan" => m.output_cycle_plan = on,
             "plan_marks" => m.plan_marks = on,
             "drops" => m.drops = on,
+            "wake_activations" => m.wake_activations = on,
             other => return Err(format!("members.{other}: not a member the core returns")),
         }
     }
@@ -718,16 +768,17 @@ pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
     Ok(m)
 }
 
-/// What a request asks for: a run (no `kind`: `Session::run`), or the prepare step alone (`"kind": "prepare_only"`:
-/// `Session::prepare_only`)
+/// What a request asks for: a run (no `kind`: `Session::run`), the prepare step alone (`"kind": "prepare_only"`:
+/// `Session::prepare_only`), or steps of one part of the build (`"kind": "part"`: `Session::part`, part.rs)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestKind {
     Run,
     PrepareOnly,
+    Part,
 }
 
 /// The kind of a parsed request (`{"kind": ..., "config", "options", ...}`); an unknown kind is refused by name, as is a
-/// prepare-only request with `members` or `copies` (it has neither)
+/// prepare-only or part request with `members` or `copies` (it has neither) and a part request with no list of `steps`
 pub fn request_kind(request: &Value) -> Result<RequestKind, String> {
     match request.get("kind") {
         None => Ok(RequestKind::Run),
@@ -736,6 +787,15 @@ pub fn request_kind(request: &Value) -> Result<RequestKind, String> {
                 return Err("request: a prepare_only request with members or copies".into());
             }
             Ok(RequestKind::PrepareOnly)
+        }
+        Some(Value::String(kind)) if kind == "part" => {
+            if request.get("members").is_some() || request.get("copies").is_some() {
+                return Err("request: a part request with members or copies".into());
+            }
+            if !request.get("steps").is_some_and(Value::is_array) {
+                return Err("request: a part request with no list of steps".into());
+            }
+            Ok(RequestKind::Part)
         }
         Some(other) => Err(format!("request: kind {other}: not a kind the core answers")),
     }
@@ -1001,6 +1061,24 @@ impl Session {
         Ok(json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts_as_value(&crafts)}).to_string())
     }
 
+    /// A request of the kind "part" (`{"kind": "part", "config", "options": "{}", "steps": [...]}`): the steps applied to
+    /// the parts of the world its config makes (a config of `null`: no world, lone parts only), with no tick of the
+    /// world (part.rs); its answer `{"ok": true, "kind": "part", "build", "answers"}`. The config is parsed once and kept
+    /// as a run's is; neither reads nor keeps a text of `run`, nor a prepared world.
+    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &Value) -> Result<String, String> {
+        let Session { data, radius, configs, .. } = self;
+        let config_value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+        if config_value.is_null() {
+            return crate::part::answer(None, options_text, steps, data, radius);
+        }
+        let parsed = configs.entry(config_text.to_string()).or_insert_with(|| {
+            let cfg = config::parse_config(config_text)?;
+            Ok((cfg, world_key(&config_value)))
+        });
+        let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
+        crate::part::answer(Some(cfg), options_text, steps, data, radius)
+    }
+
     /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
     pub fn forget_prepared(&mut self) {
         self.prepared.clear();
@@ -1080,15 +1158,21 @@ mod tests {
             detail: "hands",
             machines: vec![MachineSeries {
                 machine: 0,
+                inputs: vec![],
                 outputs: vec![(1, vec![0.0, 0.0, -0.0, 3.0, 3.0, 3.0])],
+                fuel_items: None,
+                status: vec![],
                 products_finished: vec![],
                 crafts_started: vec![1.5; 6],
                 results_placed: None,
                 fuel: None,
+                crafting_progress: vec![],
+                bonus_progress: vec![],
             }],
             inserters: vec![InserterSeries {
                 held: vec![0.0; 6],
                 held_item: vec![None, None, Some(0), Some(0), None, None],
+                status: vec![],
                 factorio_state: vec![0; 6],
                 at_pickup: vec![false, false, false, false, true, true],
                 drop_room: None,
@@ -1140,14 +1224,20 @@ mod tests {
             detail: "wake-ups",
             machines: vec![MachineSeries {
                 machine: 0,
+                inputs: vec![],
                 outputs: vec![(1, (0..40).map(|t| (t % 4) as f64).collect())],
+                fuel_items: None,
+                status: vec![],
                 products_finished: (0..40).map(|t| (t / 4) as f64).collect(),
                 crafts_started: vec![-0.0; 40],
                 results_placed: None,
                 fuel: Some(((0..40).map(|t| 0.5 * t as f64).collect(), vec![f64::NAN; 40])),
+                crafting_progress: vec![],
+                bonus_progress: vec![],
             }],
             inserters: vec![InserterSeries {
                 held_item: held.iter().map(|&h| (h > 0.0).then_some(0)).collect(),
+                status: vec![],
                 factorio_state: (0..40).map(|t| (t % 3) as u8).collect(),
                 at_pickup: (0..40).map(|t| t % 5 == 0).collect(),
                 drop_room: Some(vec![true; 40]),
@@ -1167,5 +1257,67 @@ mod tests {
         cut["inserters"][0]["held"][2] = json!(cut["inserters"][0]["held"][2].as_u64().unwrap() - 1);
         assert!(!same(&stock_periods_expanded(&cut).unwrap(), &stock_as_value(&s)));
         assert!(members_of(Some(&json!({"stock": true, "stock_runs": true, "stock_periods": true}))).is_err());
+    }
+
+    #[test]
+    fn the_full_stock_in_its_three_forms() {
+        use crate::stock::{bar_of, InserterSeries, MachineSeries, Stock};
+        // a burner of two ingredients (the second kept apart from its output), its status and bars; an inserter's phases
+        let s = Stock {
+            ticks: 4,
+            detail: "full",
+            machines: vec![MachineSeries {
+                machine: 0,
+                inputs: vec![(0, false, vec![2.0, 2.0, 1.0, 1.0]), (2, true, vec![0.0, -0.0, 0.0, 0.0])],
+                outputs: vec![(1, vec![0.0, 0.0, 1.0, 1.0])],
+                fuel_items: Some((3, vec![5.0, 5.0, 4.0, 4.0])),
+                status: vec![1, 0, 0, 2],
+                products_finished: vec![0.0, 0.0, 1.0, 1.0],
+                crafts_started: vec![1.0; 4],
+                results_placed: None,
+                fuel: Some((vec![0.0; 4], vec![0.0; 4])),
+                crafting_progress: vec![0.0, 0.5, 0.0, 0.0],
+                bonus_progress: vec![0.0, 0.0, 0.1, 0.1],
+            }],
+            inserters: vec![InserterSeries {
+                held: vec![0.0, 1.0, 1.0, 0.0],
+                held_item: vec![None, Some(0), Some(0), None],
+                status: vec![0, 1, 2, 6],
+                factorio_state: vec![1, 0, 0, 4],
+                at_pickup: vec![false, true, false, false],
+                drop_room: None,
+            }],
+            machine_names: vec![("machine:1".into(), "gear".into())],
+            inserter_ids: vec!["inserter:1".into()],
+            items: vec!["iron-plate".into(), "gear".into(), "copper-plate".into(), "coal".into()],
+        };
+        let value = stock_as_value(&s);
+        // TypeScript's full recording: no `detail`; the fuel slot after the outputs; the statuses by name
+        assert!(value.get("detail").is_none());
+        let keys: Vec<&String> = value["machines"][0].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["machine_id", "recipe", "inputs", "outputs", "fuel", "status", "products_finished", "crafts_started", "fuel_taken", "fuel_put_in", "crafting_progress", "bonus_progress"]);
+        assert_eq!(value["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", "WORKING", "WORKING", "OUTPUT_FULL"]));
+        assert_eq!(value["inserters"][0]["status"], json!(["IDLE", "PICKUP", "SWING", "DISABLED"]));
+        assert_eq!(value["machines"][0]["inputs"]["copper-plate"][1], json!({"~": "-0"}));
+        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&s)).unwrap();
+        assert!(runs.get("detail").is_none());
+        assert_eq!(runs["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", 1, "WORKING", 2, "OUTPUT_FULL", 1]));
+        assert!(same(&stock_runs_expanded(&runs).unwrap(), &value));
+        let periods = stock_as_periods(&s);
+        assert!(periods.get("detail").is_none());
+        let back = stock_periods_expanded(&serde_json::from_str(&periods.to_string()).unwrap()).unwrap();
+        assert!(same(&back, &value));
+        // a machine with no fuel slot: its `fuel` member null in every form (TypeScript's is there, undefined)
+        let mut electric = s.clone();
+        electric.machines[0].fuel_items = None;
+        assert_eq!(stock_as_value(&electric)["machines"][0]["fuel"], Value::Null);
+        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&electric)).unwrap();
+        assert_eq!(runs["machines"][0]["fuel"], Value::Null);
+        assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_as_value(&electric)));
+        assert_eq!(stock_as_periods(&electric)["machines"][0]["fuel"], Value::Null);
+        // `barOf`: four decimals, half up, within 0 to 1
+        assert_eq!(bar_of(0.12346), 0.1235);
+        assert_eq!(bar_of(1.00004), 1.0);
+        assert_eq!(bar_of(-0.2), 0.0);
     }
 }

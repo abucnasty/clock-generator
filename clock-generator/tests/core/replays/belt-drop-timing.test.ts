@@ -1,0 +1,266 @@
+import fs from "fs";
+import path from "path";
+import { describe, expect, test } from "vitest";
+import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
+import { ALL_RUNS, type DropCase, type DropRun } from "../../game/mechanics/belt-drop-timing/cases";
+import { loadRecording, type TrimmedRecording } from "../../game/mechanics/belt-drop-timing/recording";
+import { askCorePart, handOf, type PartStep } from "../core-part";
+
+/**
+ * The belt drop timing recordings of tests/game/mechanics/belt-drop-timing (a turbo line's inserter: when each hand is picked
+ * up, the tick each stack lands and where) set against the core's rules: the cadence of an empty lane, the swing of each
+ * inserter kind, and the core's lane traffic with the hand the core gives and the game's own stream. The checks of the
+ * recordings alone stay in recordings.test.ts; this file reads no part of the TypeScript simulator.
+ */
+const DIR = path.resolve(__dirname, "../../game/mechanics/belt-drop-timing");
+const cache = new Map<string, TrimmedRecording>();
+const recording = (run: string): TrimmedRecording => {
+    let loaded = cache.get(run);
+    if (!loaded) { loaded = loadRecording(run); cache.set(run, loaded); }
+    return loaded;
+};
+const run = (name: string): DropRun => ALL_RUNS.find(it => it.name === name)!;
+const hands = (runName: string, scenario: string): Hand[] => summarise(recording(runName), scenario).hands;
+const first = (runName: string, scenario: string): Hand => hands(runName, scenario)[0];
+const offsetsOf = (hand: Hand): number[] => hand.drops.map(drop => drop.tick - hand.drops[0].tick);
+const delayOf = (hand: Hand): number => hand.drops[0].tick - hand.pickup;
+const LEGENDARY = "legendary-stack";
+const name = (approach: string, state: string, kind = LEGENDARY, direction = "east") => `${approach}-${direction}-${kind}-${state}`;
+
+const INSERTER = "inserter:1";
+const UNITS = 256;
+/** A turbo belt's speed in 1/256 tile a tick */
+const TURBO = 32;
+/** The last tick the stream of a case is modelled to: past the window of a run (the chest is filled at tick 40, a run logs 150 ticks after it) */
+const STREAM_UNTIL = 200;
+
+/** An inserter of the kind dropping onto a turbo belt whose lanes hold `belt_stack` items a stack */
+function beltConfig(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number) {
+    return {
+        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: belt_stack }, { ingredient: "iron-gear-wheel", stack_size: belt_stack }] }],
+        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype, quality, stack_size: hand, filters: ["iron-gear-wheel"] }],
+    };
+}
+
+/** The hand and swing the core gives the inserter of a case on a belt of that stack */
+function coreInserter(prototype: string, quality: string | undefined, hand: number | undefined, belt_stack: number): { hand: number; swing_ticks: number } {
+    const { build } = askCorePart(beltConfig(prototype, quality, hand, belt_stack), []);
+    return { hand: handOf(build, INSERTER, "iron-gear-wheel"), swing_ticks: build.inserters.find(it => it.id === INSERTER)!.swing_ticks };
+}
+
+/** Tiles of the line where a hand drops, from the start of its first slot (probe.lua APPROACHES, and the drop positions the log holds) */
+function nominalSpot(approach: string): number | null {
+    switch (approach) {
+        case "left": case "right": return 3.5;
+        case "back": return 0.7;
+        case "front": return 7.3;
+        default: return null;
+    }
+}
+
+/** What the stream of a case puts on the line: a stack at the start of the line at each of its ticks, one movement step in */
+function streamPositions(spec: DropCase, speed: number, tick0: number): number[] {
+    const traffic = spec.traffic;
+    if (!traffic) return [];
+    const positions: number[] = [];
+    for (let t = 1; t <= traffic.stop; t++) {
+        if (!traffic.ticks.includes(((t - traffic.phase) % traffic.period + traffic.period) % traffic.period)) continue;
+        if (t > STREAM_UNTIL) break;
+        // the log's first sample of such a stack is 0.871 tiles from the end of the first slot, one step after the 1/256 tile it was asked for
+        positions.push(Math.round(UNITS - 0.871 * UNITS) + (tick0 - t) * speed);
+    }
+    return positions;
+}
+
+/** The ticks a lone empty turbo lane of the core takes a stack at, from tick 0, for a drop spot of `spot_ticks` */
+function emptyLaneTicks(spot_ticks: number, until: number): number[] {
+    const steps: PartStep[] = [{ traffic: { speed: TURBO, tick: 0, positions: [] } }];
+    for (let tick = 0; tick < until; tick++) steps.push({ try_place: { traffic: 0, tick, spot_ticks } });
+    return askCorePart(null, steps).answers.slice(1).flatMap((landing, tick) => landing === null ? [] : [tick]);
+}
+
+interface Replay { drops: { tick: number; count: number; path: number }[] }
+
+interface Comparison {
+    ticks: boolean;
+    landings: boolean;
+    game: { delay: number; offsets: number[]; counts: number[]; path: number[] };
+    sim: { delay: number; offsets: number[]; counts: number[]; path: number[] } | null;
+}
+
+function compareHand(hand: Hand, replay: Replay): Comparison {
+    const drops: Drop[] = hand.drops;
+    const game = {
+        delay: drops.length ? drops[0].tick - hand.pickup : -1,
+        offsets: drops.map(drop => drop.tick - drops[0].tick), counts: drops.map(drop => drop.count), path: drops.map(drop => drop.path),
+    };
+    const sim = {
+        delay: replay.drops.length ? replay.drops[0].tick - hand.pickup : -1,
+        offsets: replay.drops.map(drop => drop.tick - replay.drops[0].tick), counts: replay.drops.map(drop => drop.count),
+        path: replay.drops.map(drop => drop.path),
+    };
+    const sameTicks = sim.delay === game.delay && sim.offsets.join() === game.offsets.join() && sim.counts.join() === game.counts.join();
+    const sameLandings = sim.path.length === game.path.length && sim.path.every((at, index) => Math.abs(at - game.path[index]) < 1 / 128);
+    return { ticks: sameTicks, landings: sameLandings, game, sim };
+}
+
+/** How long a hand is given to land: as long as the TypeScript replay gave it */
+const REPLAY_TICKS = 400;
+
+/**
+ * Every case of a run on a straight belt set against the core's lane traffic, for the first hand: one lone traffic a case,
+ * holding the case's own stream, a stack of the belt's size each tick it has room from the tick the hand first tries to
+ * drop (the pickup and the wait of the same inserter on an empty lane), with the hand the core gives that inserter.
+ */
+function compareRun(drop_run: DropRun, recorded: TrimmedRecording): (Comparison & { name: string; sim_hand: number })[] {
+    const stack_size = (drop_run.force?.belt_stack_size_bonus ?? 3) + 1;
+    const cases: { spec: DropCase; hand: Hand; arrival: number; sim_hand: number }[] = [];
+    const steps: PartStep[] = [];
+    const hands_by_kind = new Map<string, number>();
+    for (const spec of drop_run.scenarios) {
+        const spot = nominalSpot(spec.approach);
+        if (spot === null) continue;
+        const hand = summarise(recorded, spec.name).hands[0];
+        if (!hand) continue;
+        const emptyName = spec.name.replace(/-(d\d+-p\d|full|queue\d)$/, "-empty");
+        const empty = summarise(recorded, emptyName).hands[0];
+        const arrival = hand.pickup + (empty.drops[0].tick - empty.pickup);
+        const kind = `${spec.inserter}/${spec.quality}/${spec.hand}`;
+        if (!hands_by_kind.has(kind)) hands_by_kind.set(kind, coreInserter(spec.inserter, spec.quality, spec.hand, stack_size).hand);
+        const traffic = cases.length;
+        cases.push({ spec, hand, arrival, sim_hand: hands_by_kind.get(kind)! });
+        steps.push({ traffic: { speed: TURBO, tick: 0, positions: streamPositions(spec, TURBO, 0) } });
+        for (let tick = arrival; tick < arrival + REPLAY_TICKS; tick++) steps.push({ try_place: { traffic, tick, spot_ticks: spot * 8 } });
+    }
+    const answers = askCorePart(null, steps).answers;
+    return cases.map(({ spec, hand, arrival, sim_hand }, k) => {
+        const landings = answers.slice(k * (REPLAY_TICKS + 1) + 1, (k + 1) * (REPLAY_TICKS + 1)) as (number | null)[];
+        const drops: Replay["drops"] = [];
+        let remaining = sim_hand;
+        landings.forEach((landing, at) => {
+            if (remaining <= 0 || landing === null) return;
+            const count = Math.min(stack_size, remaining);
+            remaining -= count;
+            drops.push({ tick: arrival + at, count, path: landing / UNITS });
+        });
+        return { name: spec.name, sim_hand, ...compareHand(hand, { drops }) };
+    });
+}
+
+describe("the probe reproduces the calibrated case (turbo, a side drop, an empty lane, belt stack sizes 1 to 4)", () => {
+    const expectations = JSON.parse(fs.readFileSync(path.join(DIR, "../belt-drop/fixtures/turbo-stacks/speed-expectations.json"), "utf8")) as
+        Record<string, { start: number; offsets: number[]; amounts: number[] }[]>;
+    const SCENARIO = name("left", "empty");
+
+    test.each([1, 2, 3, 4])("belt stack %i: the ticks are those an empty lane of the core takes a stack at and the earlier calibration's, the stacks land at 3/8, 1/2, then 5/8 of a tile from the end", size => {
+        // the hand the core gives a legendary stack inserter on this belt, cut to whole belt stacks
+        const effective = coreInserter("stack-inserter", "legendary", 16, size).hand;
+        // from the first drop, a stack at each tick the lane has room until the hand is empty
+        const expected = emptyLaneTicks(nominalSpot("left")! * 8, 64).slice(0, Math.ceil(effective / size));
+        for (const runName of [`validation-${size}`, `stack-${size}`]) {
+            const list = hands(runName, SCENARIO);
+            expect(list.length, runName).toBeGreaterThanOrEqual(2);
+            const calibrated = expectations[`turbo/${size}`];
+            for (const [index, hand] of list.slice(0, 2).entries()) {
+                expect(hand.held, `${runName} hand ${index}`).toBe(effective);
+                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(expected);
+                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(calibrated[index].offsets);
+                expect(hand.drops.map(drop => drop.count), `${runName} hand ${index}`).toEqual(calibrated[index].amounts);
+                expect(delayOf(hand), `${runName} hand ${index}`).toBe(4);
+                expect(new Set(hand.drops.map(drop => drop.lane)), `${runName} hand ${index}`).toEqual(new Set([2]));
+                expect(hand.drops.map(drop => drop.position), `${runName} hand ${index}`)
+                    .toEqual(hand.drops.map((_, at) => Math.min(5 / 8, 3 / 8 + at / 8)));
+            }
+            // a hand is picked up as the earlier calibration's next hand starts to drop, less the four ticks to the drop
+            expect(list[1].pickup - list[0].pickup, runName).toBe(calibrated[1].start - calibrated[0].start);
+        }
+    });
+});
+
+describe("the other inserter kinds", () => {
+    // [hand, delay from pickup to the first drop at normal and at legendary quality, items in each drop at belt stack 1 / 3 / 4]
+    const KINDS: Record<string, [number, number, number, [number, number, number]]> = {
+        inserter: [4, 35, 14, [1, 1, 1]],
+        "long-handed-inserter": [4, 24, 9, [1, 1, 1]],
+        "fast-inserter": [4, 12, 4, [1, 1, 1]],
+        "bulk-inserter": [12, 12, 4, [1, 1, 1]],
+        "stack-inserter": [16, 12, 4, [1, 3, 4]],
+    };
+    test.each(Object.keys(KINDS))("%s", prototype => {
+        const [hand, normal, legendary, items] = KINDS[prototype];
+        for (const [index, size] of [1, 3, 4].entries()) for (const [quality, delay] of [["normal", normal], ["legendary", legendary]] as const) {
+            const label = `${prototype}-${quality}`;
+            const h = first(`kinds-${size}`, name("left", "empty", label));
+            const effective = prototype === "stack-inserter" && size === 3 ? 15 : hand;
+            // the hand is what the research gives the kind; only the stack inserter's is cut to whole belt stacks
+            expect(h.held, `${label} ${size}`).toBe(effective);
+            expect(delayOf(h), `${label} ${size}`).toBe(delay);
+            // the engine's swing from a chest to a belt (the core's swing of the kind and quality, one tick to pick up) is the wait to the first drop
+            expect(delay, `${label} swing`).toBe(coreInserter(prototype, quality, undefined, size).swing_ticks + 1);
+            expect([...new Set(h.drops.map(drop => drop.count))], `${label} ${size}`).toEqual([items[index]]);
+            expect(h.drops.length, `${label} ${size}`).toBe(effective / items[index]);
+            // the cadence of the drops is the belt's, whatever the kind
+            const cadence = [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28].slice(0, h.drops.length);
+            expect(offsetsOf(h), `${label} ${size}`).toEqual(cadence);
+        }
+    });
+});
+
+describe("the core's lane rule against the game (the core's lane traffic, with the hand the core gives and the game's own stream)", () => {
+    // [cases on a straight line, those the core reproduces: the ticks and the landings of the first hand]
+    const COUNTS: Record<string, [number, number]> = {
+        "stack-1": [82, 68], "stack-2": [82, 68], "stack-3": [82, 68], "stack-4": [82, 72],
+        "kinds-1": [160, 124], "kinds-3": [160, 23], "kinds-4": [160, 25],
+    };
+    test.each(Object.keys(COUNTS))("%s", runName => {
+        const results = compareRun(run(runName), recording(runName));
+        expect([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[runName]);
+    });
+
+    test("an empty lane beside the line or behind its first tile: the core agrees at every stack size and from every direction", () => {
+        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
+            const results = compareRun(run(runName), recording(runName));
+            for (const result of results.filter(it => /^(left|right|back)-\w+-legendary-stack-empty$/.test(it.name))) {
+                expect(result.ticks && result.landings, `${runName} ${result.name}`).toBe(true);
+            }
+        }
+    });
+
+    test("a full lane and a lane with a stack in two: the core agrees (50%: 16 of 16 and 75%: 31 of 32 first hands on each side, per stack size)", () => {
+        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
+            const results = compareRun(run(runName), recording(runName));
+            const of = (pattern: RegExp) => results.filter(it => pattern.test(it.name));
+            expect(of(/^(left|right|back)-east-legendary-stack-(d50|full)/).every(it => it.ticks && it.landings), runName).toBe(true);
+            expect(of(/^(left|right)-east-legendary-stack-d75/).every(it => it.ticks && it.landings), runName).toBe(true);
+        }
+    });
+
+    test("a lane with a stack in four: the core disagrees in the phases where a stack of the stream is within a tile of the drop position when the second stack lands", () => {
+        const results = compareRun(run("stack-1"), recording("stack-1"));
+        const wrong = results.filter(it => /-d25-/.test(it.name) && !(it.ticks && it.landings)).map(it => it.name.replace("-east-legendary-stack", ""));
+        expect(wrong).toEqual(["left-d25-p4", "left-d25-p6", "right-d25-p4", "right-d25-p6", "back-d25-p2", "back-d25-p4"]);
+        const left = results.find(it => it.name === name("left", "d25-p4"))!;
+        expect(left.game.offsets.slice(0, 4)).toEqual([0, 1, 4, 6]);
+        expect(left.sim!.offsets.slice(0, 4)).toEqual([0, 2, 4, 6]);
+    });
+
+    test("a line that ends at the inserter: the core lets the whole hand land, the game stops after the last tile is full", () => {
+        const results = compareRun(run("stack-1"), recording("stack-1"));
+        const front = results.find(it => it.name === name("front", "empty"))!;
+        expect(front.game.counts.length).toBe(4);
+        expect(front.sim!.counts.length).toBe(16);
+    });
+
+    test("a kind that is not the stack inserter, on belt stacks of 3 and 4: the core drops whole belt stacks, the game one item at a time", () => {
+        for (const [runName, simDrops] of [["kinds-4", [4]], ["kinds-3", [3]]] as const) {
+            const result = compareRun(run(runName), recording(runName)).find(it => it.name === name("left", "empty", "inserter-legendary"))!;
+            expect(result.game.counts).toEqual([1, 1, 1, 1]);
+            expect(result.sim!.counts).toEqual(simDrops);
+        }
+        const bulk = compareRun(run("kinds-4"), recording("kinds-4")).find(it => it.name === name("left", "empty", "bulk-inserter-legendary"))!;
+        expect(bulk.game.counts.length).toBe(12);
+        expect(bulk.sim!.counts).toEqual([4, 4, 4]);
+    });
+});

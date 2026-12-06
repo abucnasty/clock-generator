@@ -1,36 +1,55 @@
 //! What the machines and inserters held after each tick of the span (crafting/machine-stock.ts `StockRecorder`), kept
-//! where the run asks for it (`run::Members::stock`), by the run's `stock_detail`: "loop-windows", "wake-ups" and
-//! "hands". "full" (the default where the options leave it out) is refused by name: no run of the generator asks for it.
+//! where the run asks for it (`run::Members::stock`), by the run's `stock_detail`: "full" (the default where the options
+//! leave it out), "loop-windows", "wake-ups" and "hands".
 #![forbid(unsafe_code)]
 
 use crate::world::{shown_state, Drop, Item, World, PICKUP};
 
-/// A machine's series (`MachineStockSeries` of a lean recording)
+/// A machine's series (`MachineStockSeries`)
 #[derive(Debug, Clone)]
 pub struct MachineSeries {
     /// The World's machine
     pub machine: usize,
+    /// "full" only: per ingredient (the machine's inputs in their order), where the machine keeps it (apart from its
+    /// output where the recipe also makes the item) and its quantity per tick (`ingress.ingredientQuantity`)
+    pub inputs: Vec<(Item, bool, Vec<f64>)>,
     /// Per output item (the recipe's results, the main product first): its quantity per tick; empty where not recorded
     pub outputs: Vec<(Item, Vec<f64>)>,
+    /// "full" only, a machine with a fuel slot: the fuel item and the items in the slot per tick (the series `fuel`)
+    pub fuel_items: Option<(Item, Vec<f64>)>,
+    /// "full" only: the crafting status per tick (the World's code, named by `states::machine_status_code`)
+    pub status: Vec<u8>,
     pub products_finished: Vec<f64>,
     pub crafts_started: Vec<f64>,
     /// A machine that places its results itself
     pub results_placed: Option<Vec<f64>>,
     /// A burner's (not in "hands"): fuel taken, fuel put in
     pub fuel: Option<(Vec<f64>, Vec<f64>)>,
+    /// "full" only: the crafting bar and the bonus bar per tick, as `barOf` writes them
+    pub crafting_progress: Vec<f64>,
+    pub bonus_progress: Vec<f64>,
 }
 
-/// An inserter's series (`InserterHandSeries` of a lean recording)
+/// An inserter's series (`InserterHandSeries`)
 #[derive(Debug, Clone)]
 pub struct InserterSeries {
     pub held: Vec<f64>,
-    /// The item in the hand (None while empty); recorded in "loop-windows" and "wake-ups"
+    /// The item in the hand (None while empty); recorded in "full", "loop-windows" and "wake-ups"
     pub held_item: Vec<Option<Item>>,
+    /// "full" only: the phase per tick (the World's code, named by `states::inserter_status_code`)
+    pub status: Vec<u8>,
     /// The state the game shows, with the inserter's listing; not in "hands"
     pub factorio_state: Vec<u8>,
     pub at_pickup: Vec<bool>,
     /// An inserter that drops on a belt, not in "hands": whether the lane had room where the hand rose
     pub drop_room: Option<Vec<bool>>,
+}
+
+/// A bar as the recorder writes it (machine-stock.ts `barOf`): rounded to four decimals, within 0 to 1
+pub fn bar_of(progress: f64) -> f64 {
+    // Math.floor(progress * 10000 + 0.5) / 10000, then Math.max(0, _) and Math.min(1, _)
+    let rounded = (progress * 10000.0 + 0.5).floor() / 10000.0;
+    crate::numbers::js_min(1.0, crate::numbers::js_max(0.0, rounded))
 }
 
 /// A stock recording (`StockRecording`)
@@ -55,16 +74,17 @@ impl Stock {
         self
     }
 
-    /// The recorder of a World for a detail; None for a detail that is not ported (named)
+    /// The recorder of a World for a detail (none is "full"); an unknown detail is refused by name
     pub fn of(world: &World, detail: Option<&str>) -> Result<Stock, String> {
         let detail: &'static str = match detail {
+            None | Some("full") => "full",
             Some("loop-windows") => "loop-windows",
             Some("wake-ups") => "wake-ups",
             Some("hands") => "hands",
-            None | Some("full") => return Err("the stock detail full (no run records it)".into()),
             Some(d) => return Err(format!("the stock detail {d}")),
         };
         let hands = detail == "hands";
+        let full = detail == "full";
         let machines = world
             .machines
             .iter()
@@ -72,12 +92,18 @@ impl Stock {
             .filter(|(_, m)| !hands || m.places_results)
             .map(|(k, m)| MachineSeries {
                 machine: k,
-                // `places_results || items_seen`: every machine but in "hands", where only placers are kept
+                inputs: if full { m.inputs.iter().map(|input| (input.item, input.self_kept, Vec::new())).collect() } else { Vec::new() },
+                // `places_results || items_seen`, or "full": every machine but in "hands", where only placers are kept
                 outputs: m.results.iter().map(|&(item, _)| (item, Vec::new())).collect(),
+                // `state.machine.fuel_slot`: a burner's
+                fuel_items: m.burner.as_ref().filter(|_| full).map(|b| (b.fuel_item, Vec::new())),
+                status: Vec::new(),
                 products_finished: Vec::new(),
                 crafts_started: Vec::new(),
                 results_placed: m.places_results.then(Vec::new),
                 fuel: (!hands && m.burner.is_some()).then(|| (Vec::new(), Vec::new())),
+                crafting_progress: Vec::new(),
+                bonus_progress: Vec::new(),
             })
             .collect();
         let inserters = world
@@ -86,6 +112,7 @@ impl Stock {
             .map(|a| InserterSeries {
                 held: Vec::new(),
                 held_item: Vec::new(),
+                status: Vec::new(),
                 factorio_state: Vec::new(),
                 at_pickup: Vec::new(),
                 drop_room: (!hands && matches!(a.drop, Drop::Belt { .. })).then(Vec::new),
@@ -94,13 +121,30 @@ impl Stock {
         Ok(Stock { ticks: 0, detail, machines, inserters, machine_names: Vec::new(), inserter_ids: Vec::new(), items: Vec::new() })
     }
 
-    /// `recordLean` after a tick of the span; inserter k's lane is asked for room (`roomForStack`) only where its hand
-    /// rose after the first recorded tick (`roomIfRose`), which brings the lane's traffic up to the tick
+    /// Whether this is the full detail: every series, and no `detail` member in the recording
+    pub fn full(&self) -> bool {
+        self.detail == "full"
+    }
+
+    /// `record` (full) or `recordLean` after a tick of the span; inserter k's lane is asked for room (`roomForStack`)
+    /// only where its hand rose after the first recorded tick (`roomIfRose`), which brings the lane's traffic up to the tick
     pub fn record(&mut self, world: &mut World) {
         let first = self.ticks == 0;
         self.ticks += 1;
+        let full = self.full();
         for s in &mut self.machines {
             let m = &world.machines[s.machine];
+            if full {
+                for (item, self_kept, series) in &mut s.inputs {
+                    series.push(if *self_kept { m.self_inventory.get(*item) } else { m.inventory.get(*item) });
+                }
+                if let Some((item, series)) = &mut s.fuel_items {
+                    series.push(m.fuel_inventory.get(*item));
+                }
+                s.status.push(m.status);
+                s.crafting_progress.push(bar_of(m.seconds / m.recipe_seconds));
+                s.bonus_progress.push(bar_of(m.bonus_progress));
+            }
             for (item, series) in &mut s.outputs {
                 series.push(m.inventory.get(*item));
             }
@@ -121,6 +165,9 @@ impl Stock {
             s.held.push(held);
             if let Some(series) = &mut s.drop_room {
                 series.push(!rose || world.drop_room_for_stack(k).expect("a belt drop's room"));
+            }
+            if full {
+                s.status.push(world.inserters[k].status);
             }
             if !hands {
                 let a = &world.inserters[k];

@@ -245,6 +245,26 @@ impl Stock {
         *at = tick;
     }
 
+    /// BeltPickupLane.snapshot (belt-pickup-lane.ts 39-47) of a moving stock: the stacks that have passed forgotten, then
+    /// each stack from the first to the last the reach holds at the tick that holds items, (position, count), first to last
+    pub fn moving_snapshot(&mut self, tick: i64) -> Vec<(f64, f64)> {
+        let Stock::Moving { remaining, speed, length, stack_size, phase, .. } = self else { panic!("a snapshot of a moving stock asked of another") };
+        let travelled = tick as f64 * *speed;
+        let first = ((travelled - *phase) / 64.0).ceil();
+        remaining.retain(|e| e.0 >= first); // forgetPassed
+        let last = ((travelled - *phase + *length) / 64.0).ceil() - 1.0;
+        let mut stacks = Vec::new();
+        let mut id = first;
+        while id <= last {
+            let count = remaining.iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or(*stack_size);
+            if count > 0.0 {
+                stacks.push((*phase + id * 64.0 - travelled, count));
+            }
+            id += 1.0;
+        }
+        stacks
+    }
+
     /// BeltPickupLane.candidate: (id, position, count) of the stack nearest the end of the reach that holds items
     fn candidate(&mut self, tick: i64) -> Option<(f64, f64, f64)> {
         let Stock::Moving { remaining, speed, length, stack_size, phase, .. } = self else { unreachable!() };
@@ -369,6 +389,9 @@ pub struct Belts {
     pub shared_caps: Vec<SharedCaps>,
     /// The output belt run the OutputBeltDrops put on (output_belt.rs), if the build has one
     pub output_belt: Option<OutputBelt>,
+    /// The pickup arms' waits for their travel (the trace's `arm_travel` waits of BeltHandPickup.takeFromBelt), (inserter,
+    /// tick) in the order made: kept only where a part request asks for them (part.rs `watch_arm`), never in a run
+    pub arm_waits: Option<Vec<(usize, i64)>>,
 }
 
 impl Belts {

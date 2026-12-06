@@ -11,11 +11,21 @@ data Factorio made) run with the core behind the run seam: core mode, every prov
   Every other test of those files must run on the core: a test where TypeScript made a tick or a run went to
   TypeScript fails (`CLOCK_CORE_WATCH=strict`, the default). `not_yet` holds the other replay files and why they cannot
   run on the core yet.
+- `replays/` holds replays rewritten to read only what the core gives, where the unit test reads TypeScript's internals
+  (a spy on its scheduling, a game state the core refuses for that run). They run in the `core-replay` project alone.
+- Where a recording is of one part of a build (a machine's insertion limit, an inserter's drop onto a belt, a lane's
+  room for a stack), the rewrite asks the core's part entry (`core-part.ts`, a request of the kind `part`: the world of
+  a config, or lone parts, and steps on one part). The steps may also tick one machine, one drill or the whole world,
+  with the writes the recording's probe made between ticks. A part answer counts as the core's.
+- What only a recorder shows (a moving lane's stacks, an arm's waits for its travel, the update list's events) the core
+  keeps only where a request asks for it by name: a part step (`watch_arm`, `observe`), or a member of a run's answer
+  (`wake_activations`, asked through `askingMembers` of `core-backend.ts`). A request that asks none is answered as
+  before.
 - The game tests (`npm run test:game`, which need Factorio and run on a Factorio version change) take the core with
   `CLOCK_GAME_ON_CORE=1`, through `scripts/game/run-suite.py` too. There a test the core cannot answer goes to
   TypeScript and the test goes on (`observe`); `CLOCK_CORE_TESTS_OUT=<file>` writes a line a test that says which.
-- A test is on the core where the core answered its runs (the seam and the hooks above it) and TypeScript's tick loops
-  (`SimulationTick`, `TickByHand`) made no tick (`core-backend.ts`).
+- A test is on the core where the core answered its runs (the seam and the hooks above it) or its part requests, and
+  TypeScript's tick loops (`SimulationTick`, `TickByHand`) made no tick (`core-backend.ts`).
 
 **Against itself.** `frozen/` holds requests and the core's answers to them, taken while TypeScript could still confirm
 each one (equal by value). `frozen-answers.test.ts` asks the core again and compares by value. It says whether a change

@@ -2,11 +2,36 @@
  "about": "The replays of the kept game recordings (unit test files that read data the game made). on_core: run on the Rust core by the core-replay project of vitest.config.ts; each test the core answered, its tests named in skip go to TypeScript and are skipped with the reason. not_yet: the rest, and why. Made from an observed run of the unit tests on the core (CLOCK_CORE_WATCH=observe).",
  "on_core": {
   "src/crafting/belt-pickup-phases.test.ts": {
-   "core": 1,
+   "core": 3,
    "none": 0,
+   "skip": {}
+  },
+  "src/crafting/judged-start.test.ts": {
+   "core": 6,
+   "none": 1,
    "skip": {
-    "aligned moving lanes reproduce the native over-the-hood clock baseline": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "independent moving lanes reproduce the native recovery shortfall": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
+    "a clock-only run from the backpressure start > fills a run with an `on_context` reader too, and ends at a whole number of window cycles, the tick the reader sees": "to TypeScript: reader (on_context: a live context)",
+    "the fill step > ends at the lane phase the cold start has at its tick 0, whatever the belt's speed": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
+    "the fill step > ends where the lane stands as it did at tick 0 and not after a fixed pad: a basic belt takes more ticks than a turbo belt": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
+    "the fill step > ends a build whose unclocked part keeps flowing at its steady state, and not at the first still tick": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
+    "the fill step > compares the state exactly: a build that never repeats is stopped at the cap and named, not rounded into a repeat": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam",
+    "the fill step > starts a machine that no inserter feeds full: a casting foundry on fluid has made all it holds": "TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+   }
+  },
+  "src/crafting/output-belt-run.test.ts": {
+   "core": 1,
+   "none": 7,
+   "skip": {
+    "the output belt in the state of a run of the copies > is held once in the state that a repeat compares, on the automation science 240 build": "to TypeScript: reader (on_context: a live context)",
+    "the output belt of two lines, with three output inserters on each, on the lithium plate build > is stated by the sample as loaded, with no problem, and the sample's run is the same as the test config's": "to TypeScript: reader (on_context: a live context)",
+    "the output belt of two lines, with three output inserters on each, on the lithium plate build > as built: the clock short in the game falls short, the clock that holds in the game makes its plates in every window cycle": "to TypeScript: reader (on_context: a live context)",
+    "the output belt of two lines, with three output inserters on each, on the lithium plate build > the clock short in the game holds with one furnace a row on the lines, and falls short with two": "to TypeScript: reader (on_context: a live context)",
+    "the output belt of two lines, with three output inserters on each, on the lithium plate build > without the output belt, each hand on a tile of its own, the clock short in the game holds": "to TypeScript: reader (on_context: a live context)",
+    "the output belt in the run of one copy, on the lithium plate build's pick 660fda31 > lays the seeded run on the game's audit minute: every hand, and furnace 7's plates, at every sample": "to TypeScript: the core refuses the game states of a run from a named start with no warm-up tick (its trackers would remember the prepare); on the core with factorio_states false in tests/core/replays/seeded-lithium-replay.test.ts",
+    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-1: holds furnace 1's hand at the game's tick, never furnace 2's, and both furnaces' plates are the game's in every window cycle": "to TypeScript: reader (on_context: a live context)",
+    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-1: lays on the game's plates in every tick from the seed, through the block and past the release": "to TypeScript: reader (on_context: a live context)",
+    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-3: holds furnace 1's hand at the game's tick, never furnace 2's, and both furnaces' plates are the game's in every window cycle": "to TypeScript: reader (on_context: a live context)",
+    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-3: lays on the game's plates in every tick from the seed, through the block and past the release": "to TypeScript: reader (on_context: a live context)"
    }
   },
   "tests/game/builds/blocked-output-clock-mechanics.test.ts": {
@@ -15,24 +40,9 @@
    "skip": {}
   },
   "tests/game/builds/pickup-clock-cold-start-mechanics.test.ts": {
-   "core": 15,
+   "core": 30,
    "none": 29,
-   "skip": {
-    "clocked cold starts from placement > 'turbo-underground-entrance-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'over-hood-turbo-unmirrored-backed-dif…'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-straight-belt-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-straight-belt-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l1-…'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-entrance-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-exit-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-straight-belt-backed-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-straight-belt-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-entrance-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-exit-backed-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-exit-moving-l1'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)",
-    "clocked cold starts from placement > 'turbo-underground-exit-moving-l2'": "to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
-   }
+   "skip": {}
   }
  },
  "not_yet": {
@@ -56,14 +66,6 @@
    "tests": 1,
    "why": "1 tests to TypeScript: reader (on_context: a live context)"
   },
-  "src/crafting/judged-start.test.ts": {
-   "tests": 13,
-   "why": "6 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it); 5 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam; 1 tests to TypeScript: reader (on_context: a live context)"
-  },
-  "src/crafting/output-belt-run.test.ts": {
-   "tests": 18,
-   "why": "9 tests to TypeScript: reader (on_context: a live context); 1 tests to TypeScript: planning run with the option output_belt (outside the planning contract); 1 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)"
-  },
   "src/crafting/plan-reads-traits.test.ts": {
    "tests": 2,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
@@ -82,67 +84,67 @@
   },
   "src/simulation/active-scheduler-native.test.ts": {
    "tests": 4,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its replays of the observed update order (3 tests) run on the core's update list in tests/core/replays/active-scheduler.test.ts; the rejection of a false wake claim checks TypeScript's own harness"
   },
   "src/simulation/active-scheduler-notifications.test.ts": {
    "tests": 2,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Both its tests run on the core's update list in tests/core/replays/active-scheduler.test.ts"
   },
   "src/simulation/components/belt-hand-drop.test.ts": {
    "tests": 44,
-   "why": "44 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+   "why": "44 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam. All 44 run on the core's whole ticks with the writes between them in tests/core/replays/belt-hand-drop.test.ts"
   },
   "src/simulation/components/belt-hand-pickup-over-hood.test.ts": {
    "tests": 48,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). All 48 clips run on the core's pickup in tests/core/replays/over-hood-pickup.test.ts: the 24 backed-up clips under backpressure, the 24 clips of a moving belt on its moving stock seeded at the recording's phase"
   },
   "src/simulation/components/belt-hand-pickup.test.ts": {
    "tests": 27,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its lane fallback against the game's lanes (24 tests) runs on the core's pickup in tests/core/replays/belt-hand-pickup.test.ts; lanes of two stack sizes, the first-lane convention and the default geometry are configs the game data does not have"
   },
   "src/simulation/components/container-hand-pickup.native.test.ts": {
    "tests": 6,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). All 6 cells run on the core's pickup in tests/core/replays/container-hand-pickup.test.ts, the recorded stock as the trunk's contents"
   },
   "src/simulation/components/hand-native-carry.test.ts": {
    "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). It runs on the core's whole ticks with the control written between them in tests/core/replays/hand-native-carry.test.ts"
   },
   "src/simulation/independent-takers.test.ts": {
    "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). It runs on the core's pickup in each taker order in tests/core/replays/independent-takers.test.ts"
   },
   "src/simulation/inserter-scheduling-native.test.ts": {
    "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). It runs on the core's whole ticks with its update list observed in tests/core/replays/inserter-scheduling-native.test.ts"
   },
   "src/simulation/wake-capture.test.ts": {
    "tests": 4,
-   "why": "3 tests to TypeScript: stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it); 1 tests to TypeScript: planning run with the option output_belt (outside the planning contract)"
+   "why": "spies on TypeScript's scheduling (InserterScheduling.beginUpdates, StockRecorder.record). All 4 run on the core in tests/core/replays/wake-capture.test.ts: the rule's wake-ups, the switch-ons and the fuel taken from the run's stock, and the metallurgic science test from the core's own update lists (the member wake_activations)"
   },
   "src/state/backpressure-pickup-lane.test.ts": {
    "tests": 25,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its native clips, the refill after a pause, partial stacks and first hands at rest (24 tests) run on the core in tests/core/replays/belt-pickup-clips.test.ts and backpressure-pickup-lane.test.ts; the guard of TypeScript's own helper (1 test) is for deletion with that helper"
   },
   "src/state/belt-line-motion.test.ts": {
    "tests": 5,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). The turbo line and the two lines against the game (3 tests) run on the core's belt line in tests/core/replays/belt-line-motion.test.ts; the gap's speed on other tiers (not checked in the game) and the line's key stay"
   },
   "src/state/belt-pickup-arm.test.ts": {
    "tests": 7,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its 5 clips run on the core's pickup with the arm's travel waits watched in tests/core/replays/belt-pickup-arm.test.ts; the other tests read TypeScript's own state keys"
   },
   "src/state/bend-pickup.test.ts": {
    "tests": 4,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). The lengths and radius and the native hands from full and moving stock (3 tests) run on the core in tests/core/replays/bend-pickup.test.ts; the restart of moving phases is TypeScript's own context method"
   },
   "src/state/front-pickup-belt-end.test.ts": {
    "tests": 7,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). All 7 run on the core's pickup in tests/core/replays/belt-pickup-clips.test.ts"
   },
   "tests/game/builds/belt-pickup-clock-mechanics.test.ts": {
    "tests": 34,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its first hands (19 tests) run on the core's pickup in tests/core/replays/first-hands.test.ts; the recorded clock controls read the recordings alone"
   },
   "tests/game/builds/clock-controls.test.ts": {
    "tests": 121,
@@ -150,11 +152,11 @@
   },
   "tests/game/builds/container-clock-mechanics.test.ts": {
    "tests": 22,
-   "why": "6 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam"
+   "why": "6 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam. The 6 fills of the containers run on the core's whole ticks in tests/core/replays/container-fill.test.ts"
   },
   "tests/game/builds/front-clock-mechanics.test.ts": {
    "tests": 29,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its first hands (12 tests) run on the core's pickup in tests/core/replays/first-hands.test.ts; the documented ranges and the recorded clock controls read the recordings alone"
   },
   "tests/game/builds/game-runs-hold.test.ts": {
    "tests": 18,
@@ -162,7 +164,7 @@
   },
   "tests/game/builds/over-hood-clock-mechanics.test.ts": {
    "tests": 24,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its first hands (10 tests) run on the core's pickup in tests/core/replays/first-hands.test.ts; the documented hands and the recorded clock controls read the recordings alone"
   },
   "tests/game/helpers/run-judgement.test.ts": {
    "tests": 29,
@@ -170,11 +172,11 @@
   },
   "tests/game/mechanics/belt-drop-lane/recordings.test.ts": {
    "tests": 139,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its simulator group (the two lane choices and the hand cut to whole belt stacks: 3 tests) runs on the core's part entry in tests/core/replays/belt-drop-lane.test.ts; the other groups read the recordings alone"
   },
   "tests/game/mechanics/belt-drop-timing/recordings.test.ts": {
    "tests": 92,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its simulator groups (the calibrated cadence, the kinds' swing, the lane rule against the game: 21 tests) run on the core's part entry in tests/core/replays/belt-drop-timing.test.ts; the other groups read the recordings alone"
   },
   "tests/game/mechanics/belt-join/recordings.test.ts": {
    "tests": 68,
@@ -186,7 +188,7 @@
   },
   "tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts": {
    "tests": 11,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its 10 clips run on the core's pickup in tests/core/replays/belt-pickup-clips.test.ts; the depletion across later hands reads the recording alone"
   },
   "tests/game/mechanics/belt-pickup/over-the-hood-exit-fixtures.test.ts": {
    "tests": 45,
@@ -198,7 +200,7 @@
   },
   "tests/game/mechanics/drill-status/recordings.test.ts": {
    "tests": 32,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). The burner, electric and big drill's states and the big drill into a furnace (13 tests) run on the core's drill tick in tests/core/replays/drill-status.test.ts; the other groups read the recordings alone"
   },
   "tests/game/mechanics/fuel/recordings.test.ts": {
    "tests": 108,
@@ -206,11 +208,11 @@
   },
   "tests/game/mechanics/fuel/simulation.test.ts": {
    "tests": 40,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its fuel slot group (13 tests) runs on the core's part entry in tests/core/replays/fuel-slot.test.ts, and its burner machines (23 tests) and burner mining drill (4 tests) each tick under the probe's writes on the core's machine and drill tick in tests/core/replays/fuel-machine.test.ts"
   },
   "tests/game/mechanics/insertion-limit/recordings.test.ts": {
    "tests": 466,
-   "why": "drives the simulator's parts directly (no whole run): the core has no entry for one part"
+   "why": "drives the simulator's parts directly (no whole run). Its two simulator groups (the limit, and the pickup gate with the whole-hand drop: 180 tests) run on the core's part entry in tests/core/replays/insertion-limit.test.ts; the other groups read the recordings alone"
   }
  }
 }

@@ -8,6 +8,11 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## A clock's cached run ends at the window's last whole tick (#953)
+3 jobs moved, no selected clock. A planner clock whose window ends between ticks was open one tick past the window when the window had been asked before, where its decider is closed; the planning runs of euclidean_swings now see that tick closed. No selected clock got worse.
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: euclidean_swings (unstable before and after, not selected) moves to a new clock, 8e3f95549493 -> fd0e1b4061fa: rate 169.41 -> 103.53, the windows of every inserter move, window cycle 1,224 does not; the selected coordinated_sources does not move
+- config-AGRICULTURAL_SCIENCE_250: `results_sha256` of euclidean_swings (unstable, not selected; its description and the two histories of its run); its clock, rate and wake-ups do not move
+
 ## No other output swing count more than 3 above the main clock's (#942)
 25 jobs moved, no selected clock. Where the plan backs off to a lower count, the other output swing counts above the main clock's were offered up to 3 above the planned count; now none more than 3 above the main clock's count is offered. 133 clocks are no longer listed, 132 unstable and 1 stable. In each moved job only those clocks leave `alternatives` and `job_results_sha256` moves (the ids and the selected index); every other clock, and the selected clock's verdict, `holds`, rate, window cycle, wake-ups, windows and hash, do not move. No selected clock got worse.
 - config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT (main clock at 3 output swings, planned at 38): takt_batches_observed_swings_7_subtick to takt_batches_observed_swings_40_subtick, 34 unstable clocks, are no longer listed

@@ -553,7 +553,7 @@ impl Machine {
         }
     }
 
-    fn notify_outputs(&self, sched: &mut Scheduling) {
+    pub(crate) fn notify_outputs(&self, sched: &mut Scheduling) {
         for &channel in &self.output_subscribers {
             sched.notify(channel);
         }
@@ -611,7 +611,7 @@ impl Machine {
         self.output_views.iter().any(|&(item, blocked_at)| self.inventory.get(item) >= blocked_at)
     }
 
-    fn ingredient_inventory(&self, item: Item) -> InvKind {
+    pub(crate) fn ingredient_inventory(&self, item: Item) -> InvKind {
         if self.self_ingredients.contains(&item) {
             InvKind::SelfIngredients
         } else {
@@ -1509,8 +1509,8 @@ fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64],
 }
 
 /// ClockWindows.ask for a whole tick from 0 on: the window the tick's place in the window cycle falls in. A whole-tick
-/// cycle (scale 1) takes its whole-tick path, whose run cache answers as working it out does where every bound is whole
-/// (the exporter refuses any other); a p/q-tick cycle takes `SubtickPositions.ask`, which keeps no cache. In both the
+/// cycle (scale 1) takes its whole-tick path, whose run cache answers at the whole ticks inside each window (`clock_windows`
+/// rounds a bound between ticks inward); a p/q-tick cycle takes `SubtickPositions.ask`, which keeps no cache. In both the
 /// position is a whole number below 2^53, so the double `%` of the TypeScript and this integer one agree.
 pub fn clock_ask(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], tick: i64) -> bool {
     assert!(tick >= 0, "a negative clock tick is outside the subset");
@@ -1751,7 +1751,7 @@ fn drop_room_for_stack(ins: &Inserter, env: &mut Env) -> Option<bool> {
     Some(env.belts.traffic_has_room(traffics[index], env.tick, *spot_ticks))
 }
 
-fn drop_drop(ins: &mut Inserter, env: &mut Env) {
+pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) {
     // the drop is read in place (no clone): what the hand's steps below change is not the drop
     match &ins.drop {
         &Drop::Belt { belt, ref lanes, ref traffics, spot_ticks, at_spot } => {
@@ -1884,7 +1884,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
     }
     let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
-    let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
+    let Belts { belts, lanes, stocks: all_stocks, shared_lanes, arm_waits, .. } = &mut *env.belts;
     if stocks.iter().any(|&s| all_stocks[s].has_taken_at(tick)) {
         return 0.0;
     }
@@ -1901,6 +1901,10 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
             let table = &radius[index];
             assert!(position >= 0.0 && position.fract() == 0.0 && (position as usize) < table.len(), "a stack at {position}, outside the radius table");
             if !arm.try_collect(tick, table[position as usize], ins.held.is_none()) {
+                // the trace's `arm_travel` wait, where a part request watches the arms
+                if let Some(waits) = arm_waits.as_mut() {
+                    waits.push((ins.index, tick));
+                }
                 return 0.0;
             }
         }
@@ -1964,7 +1968,7 @@ fn pickup_waits_for_items(ins: &Inserter, env: &Env) -> Option<bool> {
     }
 }
 
-fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
+pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
     if let Pickup::Belt { belt, sink_is_chest, .. } = ins.pickup {
         // BeltHandPickup.pickup
         assert!(sink_machine(ins).is_some() || sink_is_chest, "Inserter sink is not a machine");
@@ -2718,8 +2722,10 @@ pub const DRILL_DISABLED_BY_CONTROL_BEHAVIOR: u8 = 1;
 /// whole mining time makes the item
 const BONUS_REMAINDER_DROPPED: f64 = 0.001;
 const BONUS_WRAP_TOLERANCE: f64 = 0.0001;
+/// fuel-slot.ts ENERGY_BUFFER_TICKS: a burner's buffer holds 16/15 of a tick's work
+const ENERGY_BUFFER_TICKS: f64 = 16.0 / 15.0;
 
-/// An electric mining drill (archetypes/mining-drill.ts, state/drill-state.ts, components/mining.ts) placing into a
+/// An electric or burner mining drill (archetypes/mining-drill.ts, state/drill-state.ts, components/mining.ts) placing into a
 /// container or a machine (components/placement.ts, `placeDrillInto`): what it holds, both bars, its status and Control
 #[derive(Debug, Clone)]
 pub struct Drill {
@@ -2737,6 +2743,18 @@ pub struct Drill {
     /// Where it places: a container's storage, or a machine through its placement port (one input: its item)
     pub target: Target,
     pub control: Control,
+    /// A burner drill's energy (SuppliedBurnerEnergy); none for an electric drill (ElectricEnergy)
+    pub energy: Option<SuppliedBurner>,
+}
+
+/// The energy of a burner drill (components/supplied-burner-energy.ts): its fuel supplied without limit, a buffer of 16/15
+/// of a tick's work, drawn by each tick of mining and topped up after it; its first tick of mining fills the empty buffer
+#[derive(Debug, Clone, Copy)]
+pub struct SuppliedBurner {
+    /// The energy a tick of work draws, in MJ
+    pub per_tick: f64,
+    /// The energy it holds to work with, in MJ
+    pub buffer: f64,
 }
 
 /// `target.accepts(item, waiting, PLACER)` of a placer's target: a machine's port up to the input's stop (none for an item
@@ -2790,7 +2808,8 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
 impl Drill {
     /// MiningDrillArchetype.controlRule (nobody observes), then miningStep: while working, drop what it holds
     /// (Placement.place into its container, as far as the container takes it from a placer), and only when nothing is
-    /// left mine (Mining.mine with the whole tick an electric drill's energy pays; spending it does nothing)
+    /// left mine (Mining.mine with the share of the tick its energy pays: an electric drill's whole tick, a burner drill's
+    /// buffer over a tick's energy; then the energy spent, which tops a burner drill's buffer up: Mining.keepsWorking)
     /// Returns the change of status of the control rule, where there was one (from, to)
     fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], now: i64) -> Option<(u8, u8)> {
         // asked once a tick (controlRule): a planner's tree (`forDrill`) reads the machines; a clock, always and never the tick
@@ -2820,7 +2839,11 @@ impl Drill {
         if self.held.get(item) > 0.0 {
             return changed;
         }
-        let share = 1.0;
+        // poweredShare: ElectricEnergy's 1, SuppliedBurnerEnergy's min(1, buffer / a tick's energy)
+        let share = match &self.energy {
+            None => 1.0,
+            Some(e) => js_min(1.0, e.buffer / e.per_tick),
+        };
         let mut mined = 0.0;
         self.progress += self.step * share;
         if self.progress >= self.mining_time {
@@ -2828,6 +2851,11 @@ impl Drill {
             mined += 1.0;
         }
         mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
+        // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
+        if let Some(e) = self.energy.as_mut() {
+            e.buffer -= js_min(e.buffer, e.per_tick);
+            e.buffer = ENERGY_BUFFER_TICKS * e.per_tick;
+        }
         if mined > 0.0 {
             self.held.add(item, mined);
         }
@@ -3044,7 +3072,7 @@ impl World {
         assert_eq!(full, opening, "tick {}: the wake list's opening edges differ from the full walk's", self.tick);
         if let Some(opening) = opening {
             for member in opening {
-                self.sched.alarm(member);
+                self.sched.alarm_by(member, crate::scheduling::CAUSE_CONTROL_EDGE);
             }
         }
         #[cfg(feature = "wakecount")]
@@ -3073,7 +3101,8 @@ impl World {
                 visits += 1;
             }
             let control = &mut inserters[m.inserter].control;
-            let stirred = !sched.nodes[member].active || m.waits_on_anything() || m.leaving;
+            // observed, every member is stirred (`this.observing`): its Alarm changes nothing but is told
+            let stirred = sched.events.is_some() || !sched.nodes[member].active || m.waits_on_anything() || m.leaving;
             let unordered = control.decider_build_order.is_none();
             if !stirred && (!ordered || !unordered) {
                 continue;
@@ -3124,11 +3153,7 @@ impl World {
         self.tick += 1;
         {
             for d in 0..self.drills.len() {
-                let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick);
-                if let Some((from, to)) = changed {
-                    self.drill_changed(d, from, to);
-                }
-                self.drill_observed(d);
+                self.run_drill(d);
             }
         }
         {
@@ -3436,6 +3461,15 @@ impl World {
         if let Some(states) = self.states.as_mut().filter(|s| s.game_states) {
             states.machine_state(m, self.tick, crate::states::machine_game_state(self.machines[m].status));
         }
+    }
+
+    /// runDrills for one drill at the tick that stands: control rule, then mining, then its tick observers
+    pub(crate) fn run_drill(&mut self, d: usize) {
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick);
+        if let Some((from, to)) = changed {
+            self.drill_changed(d, from, to);
+        }
+        self.drill_observed(d);
     }
 
     /// A drill's change of status in its control rule, before it drops or mines (same-tick rule 17): what watches it is

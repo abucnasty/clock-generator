@@ -578,9 +578,11 @@ enum NamedFilter {
     Blocked,
 }
 
-/// A slot chest without contents: one filter a slot and the items the build puts into it (`itemsPutInto`)
+/// A slot chest: one filter a slot, what it holds at the start and the items the build puts into it (`itemsPutInto`)
 struct SlotChest {
     filters: Vec<NamedFilter>,
+    /// The config's contents in its order: (slot from 1, item, count)
+    contents: Vec<(usize, String, f64)>,
     put_in: Vec<String>,
     /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (silo.rs)
     silo: Option<SiloParts>,
@@ -618,18 +620,19 @@ fn silo_chest_of(data: &Data, id: &str, c: &ChestConfig) -> Res<SlotChest> {
     } else {
         vec![]
     };
-    Ok(SlotChest { filters: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
+    Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
 }
 
 impl SlotChest {
-    /// SlotContainer.getItemFilters: contents (none: refused), the slots' items, then the items put in, each once
+    /// SlotContainer.getItemFilters: the contents' items, the slots' items, then the items put in, each once
     fn item_filters(&self) -> Vec<&str> {
         let mut items: Vec<&str> = Vec::new();
         let slot_items = self.filters.iter().filter_map(|f| match f {
             NamedFilter::Only(item) => Some(item.as_str()),
             _ => None,
         });
-        for item in slot_items.chain(self.put_in.iter().map(String::as_str)) {
+        let content_items = self.contents.iter().map(|(_, item, _)| item.as_str());
+        for item in content_items.chain(slot_items).chain(self.put_in.iter().map(String::as_str)) {
             if !items.contains(&item) {
                 items.push(item);
             }
@@ -661,12 +664,10 @@ impl Chest {
 }
 
 /// SlotContainer.fromConfig with `containerSlots(type, quality)`: free slots, then the config's slot filters (an item or
-/// blocked); contents are refused by name
+/// blocked), then what its slots hold at the start (`contents`)
 fn slot_chest_of(data: &Data, id: &str, c: &ChestConfig) -> Res<SlotChest> {
-    for (name, member) in [("contents", &c.contents), ("item_filter", &c.item_filter)] {
-        if member.is_some() {
-            return Err(format!("{id}: a slot chest's {name} (not ported)"));
-        }
+    if c.item_filter.is_some() {
+        return Err(format!("{id}: a slot chest's item_filter (not ported)"));
     }
     if c.remove_unfiltered_items.is_some() || c.storage_size.is_some() {
         return Err(format!("{id}: a slot chest with remove_unfiltered_items or storage_size"));
@@ -707,7 +708,34 @@ fn slot_chest_of(data: &Data, id: &str, c: &ChestConfig) -> Res<SlotChest> {
         data.stack_size(item)?;
         filters[slot - 1] = NamedFilter::Only(item.to_string());
     }
-    Ok(SlotChest { filters, put_in: vec![], silo: None })
+    // the contents, each checked in the TypeScript's order: its slot, given once, its item, a stack at most, a slot
+    // that may hold it
+    let mut contents = Vec::new();
+    for content in c.contents.as_ref().map(|v| v.as_array().cloned().ok_or(format!("{id}: contents that is no list"))).transpose()?.unwrap_or_default() {
+        let whole = |name: &str| content[name].as_f64().filter(|n| n.fract() == 0.0 && *n >= 1.0);
+        let slot = whole("slot").ok_or(format!("{id}: contents {content} with no slot"))? as usize;
+        let item = content["item"].as_str().filter(|i| !i.is_empty()).ok_or(format!("{id}: contents {content} with no item"))?;
+        let count = whole("count").ok_or(format!("{id}: contents {content} with no count"))?;
+        if slot > slots {
+            return Err(format!("{where_}: contents in slot {slot}, past its {slots} slots"));
+        }
+        if contents.iter().any(|&(s, _, _)| s == slot) {
+            return Err(format!("{where_}: slot {slot} is given contents twice"));
+        }
+        let stack = data.stack_size(item)?;
+        if count > stack {
+            return Err(format!("{where_}: {count} {item} in slot {slot}, more than a stack of {stack}"));
+        }
+        match &filters[slot - 1] {
+            NamedFilter::Blocked => return Err(format!("{where_}: slot {slot} is blocked and cannot hold {item}")),
+            NamedFilter::Only(filter) if filter != item => {
+                return Err(format!("{where_}: slot {slot} is filtered to {filter} and cannot hold {item}"));
+            }
+            _ => {}
+        }
+        contents.push((slot, item.to_string(), count));
+    }
+    Ok(SlotChest { filters, contents, put_in: vec![], silo: None })
 }
 
 fn chest_of(data: &Data, c: &ChestConfig) -> Res<Chest> {
@@ -1079,9 +1107,21 @@ struct Drill {
     control: Option<EnableControl>,
     /// `production_rate.amount_per_tick.toDecimal()` (`ProductionRate.fromCraftingRate`)
     out_per_tick: f64,
+    /// A burner drill's energy a tick of work, in MJ (`burnerEnergyPerTick(drillEnergy(spec))`); none for an electric drill
+    burner_per_tick: Option<f64>,
 }
 
-/// MiningDrill.fromConfig and Mining's steps; an electric drill only (`Energy.ofDrill`: a burner drill is refused)
+/// `burnerEnergyPerTick(drillEnergy(spec))` (entities/traits/energy.ts 161-176) of a burner drill: the usage with no
+/// energy consumption bonus (0, clamped at -80%) over the effectivity, a tick's share, in the TypeScript's order
+fn drill_burner_per_tick(id: &str, spec: &Value) -> Res<f64> {
+    let usage_kw = energy_value(spec["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')? / 1000.0;
+    let effectivity = spec["energy_source"].get("effectivity").and_then(Value::as_f64).unwrap_or(1.0);
+    let bonus = crate::numbers::js_max(0.0, -80.0);
+    Ok(usage_kw * (100.0 + bonus) / 100.0 / effectivity / 1000.0 / 60.0)
+}
+
+/// MiningDrill.fromConfig and Mining's steps; an electric drill, or a burner drill whose fuel is supplied
+/// (`Energy.ofDrill`: SuppliedBurnerEnergy)
 fn drill_of(data: &Data, d: &DrillConfig) -> Res<Drill> {
     let id = format!("drill:{}", d.id);
     let resource = data.entry("resource", &d.mined_item_name).ok_or(format!("Resource {} was not found", d.mined_item_name))?;
@@ -1090,9 +1130,11 @@ fn drill_of(data: &Data, d: &DrillConfig) -> Res<Drill> {
     let item = minable["result"].as_str().ok_or(format!("{id}: a resource without one result (minable.results)"))?.to_string();
     data.stack_size(&item)?;
     let spec = data.entry("mining-drill", &d.kind).ok_or(format!("Mining drill spec for type {} was not found", d.kind))?;
-    if spec["energy_source"]["type"] != "electric" {
-        return Err(format!("{id}: a {} drill (SuppliedBurnerEnergy, not ported)", d.kind));
-    }
+    let burner_per_tick = match spec["energy_source"]["type"].as_str() {
+        Some("electric") => None,
+        Some("burner") => Some(drill_burner_per_tick(&id, spec)?),
+        _ => return Err(format!("{id}: a {} drill of an energy source that is neither electric nor burner (not ported)", d.kind)),
+    };
     let mining_speed = spec["mining_speed"].as_f64().ok_or(format!("{id}: a drill without a mining speed"))?;
     // drillCraftingRate: CraftingRate.fromCraftingSpeed(fraction(1), speed + speed x bonus, mining time)
     let speed = mining_speed + mining_speed * d.speed_bonus;
@@ -1120,6 +1162,7 @@ fn drill_of(data: &Data, d: &DrillConfig) -> Res<Drill> {
         target: (d.target.kind.clone(), d.target.id),
         control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
         out_per_tick,
+        burner_per_tick,
     })
 }
 
@@ -1136,7 +1179,7 @@ fn mined_item(data: &Data, resource: &str) -> Option<String> {
 
 /// itemsPutInto a slot chest (items-put-into.ts 16-49), each item once in this order: per inserter whose sink it is, its
 /// filters, else what its source gives (a machine's outputs, `outputs_of`, a belt's lanes' items, a buffer chest's item,
-/// an infinity chest's filter items, a slot chest's contents: none, they are refused); then each machine whose result
+/// an infinity chest's filter items, a slot chest's contents' items); then each machine whose result
 /// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
 fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<String>, mined_of: &dyn Fn(&DrillConfig) -> Option<String>) -> Vec<String> {
     let mut items: Vec<String> = Vec::new();
@@ -1168,8 +1211,14 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
                             }
                         }
                     }
-                    // a slot chest's contents: refused by name (`slot_chest_of`)
-                    _ => {}
+                    // a slot chest's contents (a rocket silo's are refused by name: `silo_chest_of`)
+                    _ => {
+                        for content in source.contents.as_ref().and_then(Value::as_array).into_iter().flatten() {
+                            if let Some(item) = content["item"].as_str() {
+                                add(item);
+                            }
+                        }
+                    }
                 }
             }
             _ => {}
@@ -1589,11 +1638,10 @@ impl Build {
 /// A clock's windows as `ClockWindows` keeps them (enable-control.ts 171-186): sorted by start (stable), merged where a
 /// start is not past the last end, an end past the window cycle kept (a configured clock's ranges come clamped by its
 /// factory, a planner's do not; no position reaches past the cycle, so both answer alike); then (window cycle, scale,
-/// starts, ends) as `clock_ask` reads them: whole bounds on a whole-tick window cycle (scale 1), else the whole 1/q ticks
-/// of each window on p/q ticks (`SubtickPositions`). A window that is not whole on a whole-tick cycle is refused by name
-/// (the run cache answers there).
+/// starts, ends) as `clock_ask` reads them: on a whole-tick window cycle (scale 1) each window as the whole ticks inside it
+/// (`wholeBounds`, as the exported deciders are open for and the run cache answers), one with none dropped; else the whole
+/// 1/q ticks of each window on p/q ticks (`SubtickPositions`).
 pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, Vec<i64>)> {
-    let whole = |x: f64| x.fract() == 0.0 && x.abs() < 2f64.powi(53);
     if !(w.is_finite() && w > 0.0) {
         return Err(format!("a clock on a window cycle of {w} ticks"));
     }
@@ -1609,27 +1657,25 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
             }
         }
     }
-    let int = |x: &f64| *x as i64;
-    if whole(w) {
-        if !starts.iter().chain(&ends).all(|&x| whole(x)) {
-            return Err("a clock window that is not whole on a whole-tick window cycle".into());
+    let (w, scale) = if w.fract() == 0.0 && w < 2f64.powi(53) {
+        (w as i64, 1)
+    } else {
+        // a p/q-tick window cycle (`SubtickPositions`): each merged window as the whole 1/q ticks inside it
+        let (p, q) = subtick_clock_for_window_cycle(w).ok_or("a part-tick clock with no small p/q (the float path)")?;
+        if p == 0 {
+            // a window cycle under 1e-6 ticks: TypeScript's positions are then NaN (a modulus of 0); the core's would divide by 0
+            return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
         }
-        return Ok((w as i64, 1, starts.iter().map(int).collect(), ends.iter().map(int).collect()));
-    }
-    // a p/q-tick window cycle (`SubtickPositions`): each merged window as the whole 1/q ticks inside it
-    let (p, q) = subtick_clock_for_window_cycle(w).ok_or("a part-tick clock with no small p/q (the float path)")?;
-    if p == 0 {
-        // a window cycle under 1e-6 ticks: TypeScript's positions are then NaN (a modulus of 0); the core's would divide by 0
-        return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
-    }
+        (p, q)
+    };
     let (mut whole_starts, mut whole_ends) = (Vec::new(), Vec::new());
     for (s, e) in starts.iter().zip(&ends) {
-        if let Some((a, b)) = whole_bounds(s * q as f64, e * q as f64) {
+        if let Some((a, b)) = whole_bounds(s * scale as f64, e * scale as f64) {
             whole_starts.push(a);
             whole_ends.push(b);
         }
     }
-    Ok((p, q, whole_starts, whole_ends))
+    Ok((w, scale, whole_starts, whole_ends))
 }
 
 /// `subtickClockForWindowCycle` (common/subtick-window-cycle.ts 19-36) from the float alone (no run gives the exact
@@ -1863,7 +1909,8 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
     let mut names: BTreeSet<&str> = BTreeSet::new();
     for (_, c) in chests {
         names.extend(c.filters.iter().map(|(i, _)| i.as_str()));
-        // a slot chest's items (getItemFilters: its slots' filters and what is put in), as the exporter lists them
+        // a slot chest's items (getItemFilters: its contents, its slots' filters and what is put in), as the exporter
+        // lists them
         names.extend(c.gives());
     }
     for (_, m) in machines {
@@ -2083,17 +2130,29 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
                     refused: vec![],
                 })
             }
-            (_, Some(s)) => Ok(Container {
-                kind: ContainerKind::Slots {
-                    slots: s.filters.iter().map(|f| SlotCell { filter: slot_filter(f), item: None, count: 0.0 }).collect(),
-                    stack_sizes: stack_sizes.clone()?,
-                    put_in: s.put_in.iter().map(|i| item(i)).collect(),
-                    gives: s.item_filters().into_iter().map(item).collect(),
-                },
-                inventory: Inventory { records: s.item_filters().into_iter().map(|i| (item(i), 0.0)).collect(), constant: false, writes: 0 },
-                withheld: vec![],
-                refused: vec![],
-            }),
+            // placeInSlot for each of the contents: its slot holds it, the item's total counts it (the contents' items
+            // lead getItemFilters, so the records keep its order)
+            (_, Some(s)) => {
+                let mut slots: Vec<SlotCell> = s.filters.iter().map(|f| SlotCell { filter: slot_filter(f), item: None, count: 0.0 }).collect();
+                let mut records: Vec<(usize, f64)> = s.item_filters().into_iter().map(|i| (item(i), 0.0)).collect();
+                for (slot, name, count) in &s.contents {
+                    let i = item(name);
+                    slots[slot - 1].item = Some(i);
+                    slots[slot - 1].count = *count;
+                    records.iter_mut().find(|r| r.0 == i).expect("a content's item among the items it gives").1 += count;
+                }
+                Ok(Container {
+                    kind: ContainerKind::Slots {
+                        slots,
+                        stack_sizes: stack_sizes.clone()?,
+                        put_in: s.put_in.iter().map(|i| item(i)).collect(),
+                        gives: s.item_filters().into_iter().map(item).collect(),
+                    },
+                    inventory: Inventory { records, constant: false, writes: 0 },
+                    withheld: vec![],
+                    refused: vec![],
+                })
+            }
             _ => Ok(Container {
                 kind: ContainerKind::Constant,
                 inventory: Inventory { records: c.filters.iter().map(|(i, n)| (item(i), *n)).collect(), constant: true, writes: 0 },
@@ -2390,6 +2449,8 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             results_placed: 0.0,
             target,
             control: if controlled { control_of(&d.id, &d.control)? } else { always() },
+            // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
+            energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
         });
     }
     let n = inserters.len();
@@ -2412,6 +2473,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             stock_caps,
             shared_caps: vec![],
             output_belt: None,
+            arm_waits: None,
         },
         disturb: vec![],
         leads: None,
