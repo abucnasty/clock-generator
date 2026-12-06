@@ -58,6 +58,12 @@ impl Input {
     pub(crate) fn get(&self, name: &str) -> Option<&Input> {
         match self { Self::Object(o) => o.0.iter().find(|(k,_)| k == name).map(|(_,v)| v), _ => None }
     }
+    pub(crate) fn field(&self, key: &str) -> &Input {
+        self.get(key).unwrap_or(&Self::Scalar(Value::Null))
+    }
+    pub(crate) fn is_null(&self) -> bool {
+        matches!(self, Self::Scalar(Value::Null))
+    }
     pub(crate) fn scalar(&self) -> &Value {
         match self { Self::Scalar(v) => v, _ => &Value::Null }
     }

@@ -854,8 +854,8 @@ impl Session {
         let copies = match copies_text {
             None => None,
             Some(layout) => {
-                let layout: Value = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
-                Some(crate::copies::Copies::of(&config::config_value(config_text)?, &layout)?)
+                let layout: crate::input::Input = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
+                Some(crate::copies::Copies::of(&config::config_input(config_text)?, &layout)?)
             }
         };
         let Session { data, radius, configs, prepared, .. } = self;

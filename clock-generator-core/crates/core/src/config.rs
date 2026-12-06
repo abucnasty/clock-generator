@@ -219,23 +219,23 @@ pub struct DrillOverrides {
 /// The config text as the corpus holds it: the codec's undefined (`{"~":"u"}`) is an absent member; any other marker
 /// is refused by name
 pub fn parse_config(text: &str) -> Res<Config> {
+    config_of_input(&config_input(text)?)
+}
+
+pub(crate) fn config_input(text: &str) -> Res<Input> {
     let mut input: Input = serde_json::from_str(text).map_err(|e| format!("config text: {e}"))?;
     input.strip_undefined()?;
+    Ok(input)
+}
+
+pub(crate) fn config_of_input(input: &Input) -> Res<Config> {
     check_conditions(&input.clone().value())?;
-    input.decode().map_err(|why| format!("config member: {why}"))
+    input.decode().map_err(|e| format!("config member: {e}"))
 }
 
-/// The config text as a JSON value, the codec's undefined left out (`parse_config` before its members are read)
-pub fn config_value(text: &str) -> Res<Value> {
-    let mut value: Input = serde_json::from_str(text).map_err(|e| format!("config text: {e}"))?;
-    value.strip_undefined()?;
-    Ok(value.value())
-}
-
-/// The config of a value `config_value` gave (or the copies made of one, copies.rs)
+#[cfg(test)]
 pub fn config_of_value(value: Value) -> Res<Config> {
-    check_conditions(&value)?;
-    serde_json::from_value(value).map_err(|e| format!("config member: {e}"))
+    config_of_input(&serde_json::from_value(value).expect("a JSON value"))
 }
 
 fn check_conditions(value: &Value) -> Res<()> {
@@ -250,24 +250,6 @@ fn check_conditions(value: &Value) -> Res<()> {
         }
     }
     Ok(())
-}
-
-pub(crate) fn strip_undefined(value: &mut Value) -> Res<()> {
-    match value {
-        Value::Array(list) => list.iter_mut().try_for_each(strip_undefined),
-        Value::Object(members) => {
-            if members.len() == 1 {
-                if let Some((key, entry)) = members.iter().next() {
-                    if key.starts_with('~') {
-                        return Err(format!("codec marker {key} {entry}"));
-                    }
-                }
-            }
-            members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&json!("u")))));
-            members.values_mut().try_for_each(strip_undefined)
-        }
-        _ => Ok(()),
-    }
 }
 
 /// The pickup arm's target radius (`pickupTargetRadius`, trigonometry in V8) by layout, preferred lane, lane and whole
@@ -2898,7 +2880,7 @@ mod tests {
             ],
         });
         let part = crate::copies::Holds::Part(["machine:1", "chest:1", "chest:2", "inserter:1", "inserter:2"].map(String::from).to_vec());
-        let with_copies = config_of_value(crate::copies::config_with_copies(&config, &[part]).expect("the copies")).expect("the config");
+        let with_copies = config_of_input(&crate::copies::config_with_copies(&serde_json::from_value(config.clone()).unwrap(), &[part]).expect("the copies")).expect("the config");
         let original = config_of_value(config).expect("the original config");
         let build = build_of_copies(&with_copies, &original, &game_data()).expect("the build");
         let burned: Vec<(u64, &str)> = build.machines.iter().map(|(id, m)| (*id, m.burner.as_ref().expect("a burner").item.as_str())).collect();
