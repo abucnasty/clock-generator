@@ -45,27 +45,29 @@ pub mod world;
 
 /// One tick, then the entry closes and opens the build description schedules for the tick it reached (the disturbed
 /// variant of a copies world; a comparison applies the same schedule to the TypeScript after `runTick`)
-pub fn step(world: &mut world::World) {
-    world.run_tick();
+pub fn step(world: &mut world::World) -> Result<(), String> {
+    world.run_tick()?;
     world.apply_disturbances();
+    Ok(())
 }
 
 /// Runs `ticks` ticks of a world, appending its record before the first tick and after each one when `recording`
-pub fn run(world: &mut world::World, ticks: u64, recording: Option<&mut Vec<f64>>) {
+pub fn run(world: &mut world::World, ticks: u64, recording: Option<&mut Vec<f64>>) -> Result<(), String> {
     match recording {
         Some(out) => {
             record::record(world, out);
             for _ in 0..ticks {
-                step(world);
+                step(world)?;
                 record::record(world, out);
             }
         }
         None => {
             for _ in 0..ticks {
-                step(world);
+                step(world)?;
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

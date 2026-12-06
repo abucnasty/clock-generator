@@ -131,7 +131,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
         if let ContainerKind::Slots { slots, .. } = &c.kind {
             for s in slots {
                 out.push(s.item.map(|i| i as f64).unwrap_or(-1.0));
-                out.push(s.count);
+                out.push(f64::from(s.count));
             }
         }
         // a rocket silo's rocket inventory: its slot count, the weight held, then its slots up to the bound
@@ -141,7 +141,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
             for k in 0..w.slot_cap {
                 let s = w.slots.get(k);
                 out.push(s.and_then(|s| s.item).map(|i| i as f64).unwrap_or(-1.0));
-                out.push(s.map_or(-1.0, |s| s.count));
+                out.push(s.map_or(-1.0, |s| f64::from(s.count)));
             }
         }
     }
@@ -175,7 +175,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
         inventory(out, &m.inventory, items);
         inventory(out, &m.fuel_inventory, items);
         inventory(out, &m.self_inventory, items);
-        out.push(m.status as f64);
+        out.push(f64::from(m.status as u8));
         out.push(m.seconds);
         out.push(m.pending_output);
         out.push(m.bonus_progress);
@@ -196,13 +196,13 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
     }
     for ins in &world.inserters {
         inventory(out, &ins.inventory, items);
-        out.push(ins.phase as f64);
-        out.push(ins.status as f64);
+        out.push(f64::from(ins.phase as u8));
+        out.push(f64::from(ins.status as u8));
         out.push(b(ins.saw_sink_blocked));
         out.push(b(ins.window_opens));
         out.push(b(ins.swing_entered_tick.is_some()));
         out.push(ins.swing_entered_tick.map(|e| (e - tick) as f64).unwrap_or(0.0));
-        out.push(ins.swing_from.map(|f| f as f64).unwrap_or(-1.0));
+        out.push(ins.swing_from.map(|phase| f64::from(phase as u8)).unwrap_or(-1.0));
         out.push(ins.drop_ticks as f64);
         out.push(ins.pickup_ticks as f64);
         out.push(ins.ticks_in_pickup as f64);
@@ -266,4 +266,31 @@ pub fn header(slots: usize, records: usize) -> Vec<u8> {
     h.extend_from_slice(&(records as u64).to_le_bytes());
     h.extend_from_slice(&0u64.to_le_bytes());
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_record_keeps_machine_status_hand_phase_status_and_nullable_swing_origin() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let mut before = Vec::new();
+        record(&world, &mut before);
+        world.machines[0].status = MachineStatus::NoFuel;
+        let hand = &mut world.inserters[0];
+        hand.phase = InserterPhase::Swing;
+        hand.status = InserterPhase::Pickup;
+        hand.swing_from = Some(InserterPhase::Idle);
+        let mut after = Vec::new();
+        record(&world, &mut after);
+        assert_eq!(before.len(), after.len());
+        let changed: Vec<_> = before.iter().zip(after).enumerate()
+            .filter_map(|(i, (&old, new))| (old.to_bits() != new.to_bits()).then_some((i, old, new)))
+            .collect();
+        let values: Vec<_> = changed.iter().map(|&(_, old, new)| (old, new)).collect();
+        assert_eq!(values, [(1.0, 3.0), (0.0, 2.0), (0.0, 1.0), (-1.0, 0.0)]);
+        assert_eq!(changed[2].0, changed[1].0 + 1);
+        assert_eq!(changed[3].0, changed[1].0 + 6);
+    }
 }

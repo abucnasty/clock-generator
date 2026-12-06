@@ -2,7 +2,7 @@
 //! observers state-transition-tracker.ts, factorio-state-tracker.ts), kept as data where the run asks for them
 //! (`run::Members::transitions`): per inserter and machine the columns TypeScript records, and the reasons as codes with
 //! their item and numbers (no text: the caller makes it from the codes). The World fills it at the
-//! points TypeScript tells its observers (world.rs `run_tick`, `run_machine`); a World without it does nothing more.
+//! points TypeScript tells its observers (world/mod.rs `run_tick`, `run_machine`); a World without it does nothing more.
 #![forbid(unsafe_code)]
 
 use crate::config::Labels;
@@ -416,6 +416,46 @@ impl States {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_codes_keep_their_history_and_game_projections() {
+        use crate::world::{InserterPhase, MachineStatus};
+        use crate::world::{IDLE, PICKUP, SWING, DROP, TARGET_FULL, WAITING_FOR_SINK, DISABLED};
+        use crate::world::{WORKING, ITEM_INGREDIENT_SHORTAGE, FULL_OUTPUT, NO_FUEL};
+
+        assert_eq!(std::mem::size_of::<InserterPhase>(), 1);
+        for (code, (phase, byte, history)) in [
+            (InserterPhase::Idle, IDLE, 0),
+            (InserterPhase::Pickup, PICKUP, 1),
+            (InserterPhase::Swing, SWING, 3),
+            (InserterPhase::Drop, DROP, 2),
+            (InserterPhase::TargetFull, TARGET_FULL, 5),
+            (InserterPhase::WaitingForSink, WAITING_FOR_SINK, 6),
+            (InserterPhase::Disabled, DISABLED, 4),
+        ].into_iter().enumerate() {
+            assert_eq!(InserterPhase::from_code(code as i64), Some(phase));
+            assert_eq!(phase as u8, code as u8);
+            assert_eq!(byte, phase as u8);
+            assert_eq!(inserter_status_code(byte), history);
+        }
+        assert_eq!(std::mem::size_of::<MachineStatus>(), 1);
+        for (code, (status, byte, history, game)) in [
+            (MachineStatus::Working, WORKING, 8, 0),
+            (MachineStatus::ItemIngredientShortage, ITEM_INGREDIENT_SHORTAGE, 7, 5),
+            (MachineStatus::FullOutput, FULL_OUTPUT, 9, 6),
+            (MachineStatus::NoFuel, NO_FUEL, 10, 7),
+        ].into_iter().enumerate() {
+            assert_eq!(MachineStatus::from_code(code as i64), Some(status));
+            assert_eq!(status as u8, code as u8);
+            assert_eq!(byte, status as u8);
+            assert_eq!((machine_status_code(byte), machine_game_state(byte)), (history, game));
+        }
+        for invalid in [-1, 7, 255, 256] {
+            assert_eq!(InserterPhase::from_code(invalid), None);
+            assert_eq!(MachineStatus::from_code(invalid), None);
+        }
+        assert_eq!(MachineStatus::from_code(4), None);
+    }
 
     #[test]
     fn a_change_with_no_reason_refuses_the_history_by_name() {

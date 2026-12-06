@@ -579,12 +579,13 @@ struct PlanOf {
 pub type TickSums = [f64; 3];
 
 /// A tick of the trials (`SimulationTick.executeForTick`), its sums kept where the caller asked for them
-fn step(world: &mut World, series: &mut Option<Vec<TickSums>>) {
-    crate::step(world);
+fn step(world: &mut World, series: &mut Option<Vec<TickSums>>) -> Result<(), String> {
+    crate::step(world)?;
     if let Some(s) = series {
         let (dropped, picked) = world.inserters.iter().fold((0.0, 0.0), |(d, p), a| (d + a.items_dropped, p + a.items_picked_up));
         s.push([dropped, picked, world.machines.iter().fold(0.0, |f, m| f + m.products_finished as f64)]);
     }
+    Ok(())
 }
 
 /// `runLossTrials` (disturbance-trial.ts 808-1127), from where the run stands. `tell` is told the
@@ -710,11 +711,12 @@ pub fn loss_trials(
     let start_tick = world.tick;
     let mut series = record.then(Vec::new);
     tell("loss_start", world);
-    let run_until_phase = |world: &mut World, series: &mut Option<Vec<TickSums>>, phase: i64| {
+    let run_until_phase = |world: &mut World, series: &mut Option<Vec<TickSums>>, phase: i64| -> Res<()> {
         let wanted = ((phase % bin) + bin) % bin;
         while (world.tick - start_tick) % bin != wanted {
-            step(world, series);
+            step(world, series)?;
         }
+        Ok(())
     };
     // didSomething (disturbance-trial.ts 902-936): what every inserter moved, every machine finished and progressed, against
     // the last tick asked; the two buffers are swapped
@@ -756,7 +758,7 @@ pub fn loss_trials(
                     c.marks.push(branch_dropped(world, g));
                 }
             }
-            step(world, series);
+            step(world, series)?;
         }
         let items: Vec<f64> = group_dropped(world).iter().zip(&before).map(|(after, before)| after - before).collect();
         r.output_per_bin.push(items.iter().fold(0.0, |sum, it| sum + it));
@@ -823,14 +825,14 @@ pub fn loss_trials(
         let plan = plans[index];
         let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
         if let Loss::Excess { .. } = opts.loss {
-            run_until_phase(world, &mut series, plan.cut_at as i64);
+            run_until_phase(world, &mut series, plan.cut_at as i64)?;
             // placeExcess (disturbance-trial.ts 771-789)
             for &(m, item, count) in excess.iter().filter(|e| !(e.2 <= 0.0)) {
                 match world.machines[m].target {
                     Some(Target::Container { container }) => {
                         let room = world.containers[container].accepts_item(item, count);
                         if room > 0.0 {
-                            world.containers[container].insert(item, room);
+                            world.containers[container].insert(item, room)?;
                         }
                     }
                     _ => {
@@ -840,7 +842,7 @@ pub fn loss_trials(
                 }
             }
         } else if let Some(item) = item {
-            run_until_phase(world, &mut series, plan.cut_at as i64);
+            run_until_phase(world, &mut series, plan.cut_at as i64)?;
             set_gates(world, &gates, item, true);
             tell("cut", world);
             let cut_tick = world.tick;
@@ -849,7 +851,7 @@ pub fn loss_trials(
             let mut last_done_tick = cut_tick;
             did_something(world);
             while ((world.tick - cut_tick) as f64) < lasts_ticks {
-                step(world, &mut series);
+                step(world, &mut series)?;
                 if did_something(world) {
                     last_done_tick = world.tick;
                 } else if (world.tick - last_done_tick) as f64 >= args.quiet_ticks {
@@ -866,7 +868,7 @@ pub fn loss_trials(
                 // back at the cut's place in the window cycle: whole window cycles after the cut, or at the limit first
                 let restore_tick = cut_tick as f64 + whole_window_cycles_after((world.tick - cut_tick) as f64, bin_f, wc);
                 while (world.tick as f64) < restore_tick && ((world.tick - cut_tick) as f64) < limit_ticks {
-                    step(world, &mut series);
+                    step(world, &mut series)?;
                 }
                 ended_at_limit = stopped_after_ticks.is_none() && ((world.tick - cut_tick) as f64) >= limit_ticks;
             }

@@ -11,5 +11,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- world: gave inserter phases and machine statuses distinct one-byte types with their existing engine codes [#961](https://github.com/abucnasty/clock-generator/pull/961)
+- storage: made vehicle and silo slot counts and limits unsigned; refused fractional transfers [#961](https://github.com/abucnasty/clock-generator/pull/961)
 - core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
 - simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)

@@ -10,7 +10,7 @@ import { askCorePart, type PartHand, type PartStep, type PartStock } from "../co
 
 /**
  * The clips of the over-the-hood pickup at an underground exit asked of the core: the pickup of inserter 2 (`pickup`,
- * world.rs `pickup_pickup`) and the stocks of its lanes (`pickup_stock`), each tick of a hand, as
+ * world/inserter.rs `pickup_pickup`) and the stocks of its lanes (`pickup_stock`), each tick of a hand, as
  * tests/game/mechanics/belt-pickup/ordinary-pickup-comparison.ts compares them: the native hand starts and drops are
  * inputs. A backed-up clip's lanes stand under backpressure; a moving clip's lanes are seeded (`seed_moving`) as a full
  * stream of stacks of 4 at the phase of the seed frame's first stack, and its stacks are the moving stock's

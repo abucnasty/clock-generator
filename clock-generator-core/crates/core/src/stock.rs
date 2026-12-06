@@ -3,7 +3,7 @@
 //! leave it out), "loop-windows", "wake-ups" and "hands".
 #![forbid(unsafe_code)]
 
-use crate::world::{shown_state, Drop, Item, World, PICKUP};
+use crate::world::{shown_state, Drop, Item, World, InserterPhase};
 
 /// A machine's series (`MachineStockSeries`)
 #[derive(Debug, Clone)]
@@ -141,7 +141,7 @@ impl Stock {
                 if let Some((item, series)) = &mut s.fuel_items {
                     series.push(m.fuel_inventory.get(*item));
                 }
-                s.status.push(m.status);
+                s.status.push(m.status as u8);
                 s.crafting_progress.push(bar_of(m.seconds / m.recipe_seconds));
                 s.bonus_progress.push(bar_of(m.bonus_progress));
             }
@@ -167,12 +167,12 @@ impl Stock {
                 series.push(!rose || world.drop_room_for_stack(k).expect("a belt drop's room"));
             }
             if full {
-                s.status.push(world.inserters[k].status);
+                s.status.push(world.inserters[k].status as u8);
             }
             if !hands {
                 let a = &world.inserters[k];
                 s.factorio_state.push(shown_state(a, &world.machines, &world.containers, Some(world.sched.listing_of(k))));
-                s.at_pickup.push(a.status == PICKUP);
+                s.at_pickup.push(a.status == InserterPhase::Pickup);
                 s.held_item.push(a.held.map(|(item, _)| item));
             }
         }

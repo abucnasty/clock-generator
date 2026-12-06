@@ -10,7 +10,7 @@ import { askCorePart, handOf, type PartHand, type PartStep, type PartStock } fro
 
 /**
  * The pickup of a hand from a backed-up belt, clip by clip against the game, asked of the core: the hand of inserter 2
- * of the different-items config (`pickup`, world.rs `pickup_pickup` through `take_from_belt`) and the stock of each lane
+ * of the different-items config (`pickup`, world/inserter.rs `pickup_pickup` through `take_from_belt`) and the stock of each lane
  * it reaches (`pickup_stock`, a backpressure stock). From src/state/backpressure-pickup-lane.test.ts (native clips),
  * tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts (backed-up queue clips) and
  * src/state/front-pickup-belt-end.test.ts. The native hand starts and drops are inputs, as in those files: a drop
