@@ -51,7 +51,7 @@ export type PartStep =
     | { energy: { machine: string; remaining: number } }
     | { progress: { machine: string; progress: number; bonus: number } }
     | { output_insert: { machine: string; item: string; quantity: number } }
-    | { drill_tick: { drill: string; tick: number; enabled: boolean } }
+    | { drill_tick: { drill: string; tick: number; enabled: boolean; bonus_progress?: true } }
     | { drill: { drill: string } }
     | { drill_states: { drill: string } }
     | { container_add: { container: string; item: string; quantity: number } }

@@ -606,7 +606,11 @@ impl Parts {
         let (world, labels) = self.built()?;
         // a drill's bar, the ore it holds, its DrillStatusCode, and a burner drill's buffer in MJ (null for an electric one)
         let drill_of = |drill: &crate::world::Drill| {
-            json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)})
+            let mut result = json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)});
+            if args.get("bonus_progress") == Some(&Value::Bool(true)) {
+                result["bonus"] = json!(drill.bonus);
+            }
+            result
         };
         match kind {
             "drill_tick" | "drill_states" | "drill" => {
