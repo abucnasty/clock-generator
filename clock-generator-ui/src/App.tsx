@@ -782,10 +782,10 @@ function App() {
     }, [cancelRestore, engineConfig, validate, captureBuildMutation, goToCheckError]);
 
     const handleGenerate = useCallback(() => runChecked((config) => {
-        runSimulation(config, runrunStreamLogs);
+        runSimulation(config, runStreamLogs);
         // progress and the clocks arrive there
         setView('results');
-    }), [runChecked, runSimulation, runrunStreamLogs, setView]);
+    }), [runChecked, runSimulation, runStreamLogs, setView]);
 
 
     // the actions that throw part of the build away offer Undo, just before they are applied
@@ -1136,12 +1136,12 @@ function App() {
             // the form's key once the switch is on, so the results are not taken for out of date
             const kept = withDeeperSearch(config);
             updateOverrides('search_for_fewer_wake_ups', true);
-            runSimulation(kept, runrunStreamLogs);
+            runSimulation(kept, runStreamLogs);
         } else {
-            runSimulation(config, runrunStreamLogs, true);
+            runSimulation(config, runStreamLogs, true);
         }
         setView('results');
-    }), [runChecked, updateOverrides, runSimulation, runrunStreamLogs, setView]);
+    }), [runChecked, updateOverrides, runSimulation, runStreamLogs, setView]);
 
     return (
         <BuildSectionsContext value={sectionContext}>
