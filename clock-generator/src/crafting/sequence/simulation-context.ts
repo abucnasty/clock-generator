@@ -1,4 +1,5 @@
 import { Config } from "../../config";
+import { withBurnedFuels } from "../../config/supplied-fuel";
 import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
 import { AlwaysEnabledControl, EnableControl } from "../../simulation/controls/enable-control";
 import { MutableTickProvider } from "../../simulation/current-tick-provider";
@@ -143,7 +144,9 @@ export class SimulationContext {
  * The entities of a config: belts, machines, chests, inserters and drills, without any state; with `copies`, each later
  * copy's entities after the config's own (build-copies.ts)
  */
-export function createEntityRegistryFromConfig(config: Config, copies?: BuildCopies): EntityRegistry {
+export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopies): EntityRegistry {
+    // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts); a later copy's entry keeps it
+    const config = withBurnedFuels(given);
     const entity_registry = new EntityRegistry();
 
     const facts = laneFactsOfConfig(config);

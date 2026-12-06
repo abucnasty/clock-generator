@@ -15,7 +15,10 @@ export interface MachineMetadata {
     type: MachineType;
     /** Total energy consumption effect in percent, e.g. 50 for +50%. Defaults to 0. Only used by a machine whose fuel is modelled. */
     energy_consumption_bonus?: number;
-    /** Fuel item to burn. Only used by a machine whose fuel is modelled; defaults to its burner's first fuel. */
+    /**
+     * Fuel item to burn. Only used by a machine whose fuel is modelled; without it, its burner's first fuel. A machine of a
+     * config that names none is given the first the build supplies to it (config/supplied-fuel.ts).
+     */
     fuel?: string;
     /**
      * The machine's prototype name in the game data (the config's `prototype`): its traits are read from the prototype's

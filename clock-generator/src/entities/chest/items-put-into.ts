@@ -5,6 +5,8 @@ import { FactorioDataService } from "../../data";
 export interface PutIntoView {
     machineOutputs(id: number): readonly string[];
     beltItems(id: number): readonly string[];
+    /** An editor can encounter an unknown resource before the drill is built. */
+    minedItem?(resource: string): string | undefined;
 }
 
 /**
@@ -13,7 +15,7 @@ export interface PutIntoView {
  * products and the belts' lanes are read through `view`: the registry's entities (simulation-context.ts), or the
  * traits (entities/traits).
  */
-export function itemsPutInto(config: Config, chest_id: number, view: PutIntoView): string[] {
+export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills">, chest_id: number, view: PutIntoView): string[] {
     const items = new Set<string>();
     for (const inserter of config.inserters) {
         if (inserter.sink.type !== "chest" || inserter.sink.id !== chest_id) continue;
@@ -42,7 +44,8 @@ export function itemsPutInto(config: Config, chest_id: number, view: PutIntoView
     // a drill that drops into the chest puts in what it mines
     for (const drill of config.drills?.configs ?? []) {
         if (drill.target.type === "chest" && drill.target.id === chest_id) {
-            items.add(FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result);
+            const item = view.minedItem ? view.minedItem(drill.mined_item_name) : FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result;
+            if (item !== undefined) items.add(item);
         }
     }
     return Array.from(items);

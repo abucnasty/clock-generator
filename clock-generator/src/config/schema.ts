@@ -72,7 +72,7 @@ export const MachineConfigurationSchema = z.object({
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),
     crafting_speed: z.number().positive().describe("The crafting speed of the machine, with its modules and beacons."),
     energy_consumption_bonus: z.number().min(-80).optional().describe("The change in energy consumption of the machine from modules and beacons, in percent."),
-    fuel: z.string().optional().describe("The name of the fuel item that the machine burns."),
+    fuel: z.string().optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
     /**
      * The machine's prototype name in the game data ("electric-furnace", "assembling-machine-3"): its game data gives the
      * rule it is simulated under and the recipes it can make (a recipe it cannot make is warned about), and the clock's

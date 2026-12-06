@@ -15,7 +15,10 @@ export interface BurnerEnergySource {
     readonly energy_usage_kw: number;
     /** Share of the fuel's energy the burner turns into work: 1 on every burner of 2.1.21. */
     readonly effectivity: number;
-    /** Fuels the machine accepts. The first one is the default. */
+    /**
+     * Fuels the machine accepts, in the game data's order. A machine that names no fuel burns the first the build supplies
+     * to it (config/supplied-fuel.ts), and the first of all where the build supplies none.
+     */
     readonly fuels: readonly Fuel[];
 }
 

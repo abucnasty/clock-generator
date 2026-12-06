@@ -291,7 +291,7 @@ pub fn prepare_only(config: &Config, data: &Value, radius: &RadiusTable, every_l
 
 /// The planned build's preparation of a run's config, to be kept for every run of the same world
 pub fn prepared(input: &RunInput) -> Res<Prepared> {
-    prepared_with(&config::build_of(input.config, input.data)?, input, &mut |_, _| {})
+    prepared_with(&config::build_for_run(input.config, input.data)?, input, &mut |_, _| {})
 }
 
 /// What a run that asked for the fill did (`FillReport`, backpressure-fill-step.ts 159-168)
@@ -1248,7 +1248,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             r(at, w);
         }
     };
-    let build = config::build_of(input.config, input.data)?;
+    let build = config::build_for_run(input.config, input.data)?;
     // what the config and the options refuse (a copies run's options among them): before the prepare's first tick
     refused_before_the_run(input, Some(&build))?;
     // a run of the copies (`runOnSharedLanes`): its cold build is the config with its later copies, on the rows' lanes
@@ -1268,7 +1268,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let expanded;
     let cold_build = match copies {
         Some(c) => {
-            expanded = config::build_of(&c.all, input.data)?;
+            expanded = config::build_of_copies(&c.all, input.config, input.data)?;
             &expanded
         }
         None => &build,

@@ -1,5 +1,6 @@
 import { machinePlacesResults } from "../../config/machine-prototype";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { withBurnedFuels } from "../../config/supplied-fuel";
 import { BeltConfig, ChestConfig, Config, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../../config/schema";
 import { FactorioDataService } from "../../data";
 import { BeltSpeed, Lane, lanesOf } from "../belt/belt";
@@ -202,7 +203,8 @@ function endsOf(config: Config) {
     config.belts.forEach((belt: BeltConfig) => belt_lanes.set(belt.id, lanesOf(belt)));
 
     const machines = new Map<number, MachineTraits>();
-    config.machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine)));
+    // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts)
+    withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine)));
 
     const outputsOf = (id: number) => machines.get(id)?.yield.results.map(result => result.item) ?? [];
     const put_into: PutIntoView = {
