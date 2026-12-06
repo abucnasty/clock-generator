@@ -64,6 +64,9 @@ describe('the environment in the blast cache key', () => {
             'CLOCK_GAME_ON_CORE', 'CLOCK_CORE_ADDON', 'CLOCK_CORE_WATCH', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']) {
             expect(engineOf({ [name]: 'x' }).engine, name).toBe(unset);
         }
+        for (const value of ['0', '1']) {
+            expect(engineOf({ CLOCK_CORE_REQUIRED: value }).engine, `CLOCK_CORE_REQUIRED=${value}`).toBe(unset);
+        }
     });
 
     it('keys the search from every start by name and value, so a run with it on never shares an entry with one with it off', () => {
