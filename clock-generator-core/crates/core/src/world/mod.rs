@@ -17,11 +17,11 @@ pub use control::{
 pub use drill::{Drill, SuppliedBurner, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WORKING};
 pub use inserter::{
     hand_reason, inserter_end_of_tick, phase_rule, phase_step, shown_state, sleep_reason, Drop, Env,
-    Inserter, Pickup, SleepReason, Transition, DISABLED, DROP, IDLE, PICKUP, SWING, TARGET_FULL,
+    Inserter, InserterPhase, Pickup, SleepReason, Transition, DISABLED, DROP, IDLE, PICKUP, SWING, TARGET_FULL,
     WAITING_FOR_SINK,
 };
 pub use machine::{
-    Burner, ByProduct, CraftNeed, InputView, InvKind, Machine, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
+    Burner, ByProduct, CraftNeed, InputView, InvKind, Machine, MachineStatus, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
     NO_FUEL, WORKING,
 };
 
@@ -704,7 +704,7 @@ impl World {
             #[cfg(feature = "wakecount")]
             let snapshot = (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone());
             #[cfg(feature = "wakecount")]
-            let mid_swing = self.inserters[i].phase == SWING
+            let mid_swing = self.inserters[i].phase == InserterPhase::Swing
                 && self.inserters[i].swing_entered_tick.is_some_and(|e| self.tick - e < self.inserters[i].swing_ticks);
             #[cfg(feature = "wakecount")]
             crate::wakecount::site(crate::wakecount::SITE_RULE);
@@ -715,7 +715,7 @@ impl World {
             // and completeUpdate gives no reason to sleep in a swing; it ends with nothing updating
             let passes = {
                 let a = &self.inserters[i];
-                a.phase == SWING
+                a.phase == InserterPhase::Swing
                     && !a.after_swap
                     && !self.sched.members[member].leaving
                     && a.swing_entered_tick.is_some_and(|e| self.tick - e < a.swing_ticks)
@@ -777,7 +777,7 @@ impl World {
                 crate::wakecount::site(crate::wakecount::SITE_OTHER);
                 let a = &self.inserters[i];
                 let idle = a.phase == counted.0 && a.items_picked_up == counted.1 && a.items_dropped == counted.2;
-                crate::wakecount::update(self, idle, counted.0);
+                crate::wakecount::update(self, idle, counted.0 as u8);
                 let control = match &snapshot.0.control.kind {
                     ControlKind::Clock { .. } | ControlKind::FloatClock(_) if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
                     ControlKind::Clock { .. } | ControlKind::FloatClock(_) => 1,
@@ -796,14 +796,14 @@ impl World {
                 } else {
                     0
                 };
-                crate::wakecount::update_class(counted.0, control, wrote);
+                crate::wakecount::update_class(counted.0 as u8, control, wrote);
             }
             // a change of status can change what its Wakes write only where it enters or leaves
             // DISABLED under a control that is no look-ahead clock of the game (`shown_enabled` reads the status only so;
             // the opening edge never): due now there, and the due tick it has stays good elsewhere
             if self.inserters[i].status != status_before && self.wakes.due.len() == self.inserters.len() {
                 let (a, c) = (&self.inserters[i], &self.inserters[i].control);
-                let shown = (a.status == DISABLED) != (status_before == DISABLED) && !(c.looks_ahead && c.is_game_clock);
+                let shown = (a.status == InserterPhase::Disabled) != (status_before == InserterPhase::Disabled) && !(c.looks_ahead && c.is_game_clock);
                 #[cfg(feature = "wakecount")]
                 crate::wakecount::status_mark(self, self.wakes.due[i] > self.tick, shown);
                 if shown {
@@ -870,7 +870,7 @@ impl World {
             self.wakes.crafting.resize(self.machines.len(), None);
         }
         for m in 0..self.machines.len() {
-            if self.machines[m].status == WORKING {
+            if self.machines[m].status == MachineStatus::Working {
                 // a working machine whose inventories and target's were not written since its last visit, which ended
                 // working: a craft going on through the tick takes the lean step
                 if self.wakes.crafting[m] == Some(self.seal_of(m)) && self.machines[m].window_opening_take_decider.is_none() {
@@ -898,7 +898,7 @@ impl World {
                 #[cfg(not(feature = "wakecount"))]
                 {
                     self.run_machine(m);
-                    self.wakes.crafting[m] = (self.machines[m].status == WORKING).then(|| self.seal_of(m));
+                    self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
                     continue;
                 }
             }
@@ -927,7 +927,7 @@ impl World {
             #[cfg(feature = "wakecount")]
             {
                 let a = &self.machines[m];
-                let idle = a.status == before.0 && a.status != WORKING && a.results_placed == before.1 && a.craft_count == before.2;
+                let idle = a.status == before.0 && a.status != MachineStatus::Working && a.results_placed == before.1 && a.craft_count == before.2;
                 crate::wakecount::machine_visit(self, idle);
                 if self.machine_and_target(m) == still_before {
                     crate::wakecount::machine_still(self);
@@ -935,16 +935,16 @@ impl World {
             }
             // it sleeps where this visit wrote nothing: not working, no inventory of its own or of its target written,
             // nothing else a visit of a machine not working can write changed
-            let still = self.machines[m].status != WORKING && self.seal_of(m) == seal && self.visit_marks(m) == marks;
+            let still = self.machines[m].status != MachineStatus::Working && self.seal_of(m) == seal && self.visit_marks(m) == marks;
             self.wakes.machines[m] = still.then_some(seal);
-            self.wakes.crafting[m] = (self.machines[m].status == WORKING).then(|| self.seal_of(m));
+            self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
         }
         self.finish_controls();
     }
 
     /// What a visit of a machine not working can write other than an inventory (the status; held products, finished
     /// products, the bonus bar, crafted and placed totals; its Wakes), f64 by their bits
-    fn visit_marks(&self, m: usize) -> ([u64; 5], i64, i64, i64, u8, [bool; 4]) {
+    fn visit_marks(&self, m: usize) -> ([u64; 5], i64, i64, i64, MachineStatus, [bool; 4]) {
         let a = &self.machines[m];
         (
             [a.pending_output.to_bits(), a.bonus_progress.to_bits(), a.total_crafted.to_bits(), a.results_placed.to_bits(), a.carry.first().map_or(0, |c| c.to_bits())],
@@ -981,7 +981,7 @@ impl World {
                     Some(Target::Container { container }) => Some((false, *container)),
                     None => None,
                 };
-                states.machine_changed(m, self.tick, from, to, self.machines[m].reason_of(from, to, target));
+                states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
             }
         }
         self.machines[m].status_step(&mut self.sched);
@@ -997,7 +997,7 @@ impl World {
             leads.end_of_tick(m, self.machines[m].output_blocked_after_last_tick, self.tick);
         }
         if let Some(states) = self.states.as_mut().filter(|s| s.game_states) {
-            states.machine_state(m, self.tick, crate::states::machine_game_state(self.machines[m].status));
+            states.machine_state(m, self.tick, crate::states::machine_game_state(self.machines[m].status as u8));
         }
     }
 
@@ -1099,9 +1099,9 @@ pub(crate) mod tests {
         config.as_object_mut().unwrap().remove("format"); // the file loader strips the envelope field
         let mut w = fixture_world(config);
         let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
-        while w.tick < 600 && (w.inserters[k].status != PICKUP || w.inserters[k].held.is_none()) { w.run_tick(); }
+        while w.tick < 600 && (w.inserters[k].status != InserterPhase::Pickup || w.inserters[k].held.is_none()) { w.run_tick(); }
         let ins = &mut w.inserters[k];
-        assert_eq!(ins.status, PICKUP);
+        assert_eq!(ins.status, InserterPhase::Pickup);
         let held = ins.held.expect("a hand in pickup");
         let arm = ins.arm.as_ref().expect("the pickup arm");
         let position = (arm.extension, arm.radius, arm.last_move_tick);
@@ -1116,9 +1116,9 @@ pub(crate) mod tests {
         ins.saw_sink_blocked = true;
         ins.window_opens = true;
         ins.swing_entered_tick = Some(7);
-        ins.swing_from = Some(PICKUP);
+        ins.swing_from = Some(InserterPhase::Pickup);
         crate::run::use_control(ins, Control::always(), false);
-        assert_eq!((ins.phase, ins.status, ins.held), (IDLE, PICKUP, Some(held)));
+        assert_eq!((ins.phase, ins.status, ins.held), (InserterPhase::Idle, InserterPhase::Pickup, Some(held)));
         assert!(ins.after_swap && ins.belt_grab_decided);
         assert_eq!((ins.pickup_ticks, ins.ticks_in_pickup, ins.drop_ticks), (0,0,0));
         assert!(!ins.window_opened && !ins.saw_sink_blocked && !ins.window_opens);
@@ -1183,12 +1183,12 @@ pub(crate) mod tests {
         world.run_tick();
         world.run_tick();
         assert!(world.wakes.machines[0].is_some(), "a machine short of its ingredients sleeps");
-        assert_eq!(world.machines[0].status, ITEM_INGREDIENT_SHORTAGE);
+        assert_eq!(world.machines[0].status, MachineStatus::ItemIngredientShortage);
         world.run_tick();
-        assert_eq!(world.machines[0].status, ITEM_INGREDIENT_SHORTAGE);
+        assert_eq!(world.machines[0].status, MachineStatus::ItemIngredientShortage);
         world.machines[0].inventory.add(0, 1.0);
         world.run_tick();
-        assert_eq!(world.machines[0].status, WORKING);
+        assert_eq!(world.machines[0].status, MachineStatus::Working);
         assert!(world.wakes.machines[0].is_none());
     }
 
@@ -1218,7 +1218,7 @@ pub(crate) mod tests {
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
             fuel_inventory: Inventory { records: vec![], constant: false, writes: 0 },
             self_inventory: Inventory { records: vec![], constant: false, writes: 0 },
-            seconds: 0.0, craft_count: 0, crafts_started: 0, total_crafted: 0.0, status: ITEM_INGREDIENT_SHORTAGE,
+            seconds: 0.0, craft_count: 0, crafts_started: 0, total_crafted: 0.0, status: MachineStatus::ItemIngredientShortage,
             recipe_seconds: 10.0, crafting_speed: 90.372, powered_share: 1.0, burner: None,
             craft_needs: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
@@ -1488,6 +1488,6 @@ pub(crate) mod tests {
         assert!(m.blocked_at(0) && m.blocked_at(1) && m.takes_nothing());
         m.inventory.add(1, 40.0);
         m.inventory.add(0, 4.0);
-        assert_eq!(m.status_rule(), WORKING);
+        assert_eq!(m.status_rule(), MachineStatus::Working);
     }
 }

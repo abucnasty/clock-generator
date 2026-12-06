@@ -8,7 +8,7 @@ use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::fraction::Fraction;
 use crate::numbers::js_min;
 use crate::scheduling::{Member, Scheduling};
-use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, ControlKind, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, Inventory, Machine as MachineState, Pickup, Slot, SlotCell, SlotFilter, Target, World};
+use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, ControlKind, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::input::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
@@ -2329,7 +2329,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 craft_count: 0,
                 crafts_started: 0,
                 total_crafted: 0.0,
-                status: 1,
+                status: MachineStatus::ItemIngredientShortage,
                 recipe_seconds: r.energy_required,
                 crafting_speed: m.crafting_speed,
                 powered_share: 1.0,
@@ -2465,11 +2465,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             held: None,
             items_picked_up: 0.0,
             items_dropped: 0.0,
-            status: 0,
+            status: InserterPhase::Idle,
             waits_for_sink: false,
             enabled: true,
             inventory: Inventory { records: vec![], constant: false, writes: 0 },
-            phase: 0,
+            phase: InserterPhase::Idle,
             swings_part_hands: !a.waits_for_full_hand,
             swing_ticks: a.swing_ticks as i64,
             notification_scheduling: true,

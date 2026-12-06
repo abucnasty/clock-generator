@@ -3,10 +3,31 @@ use crate::numbers::{js_max, js_min};
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
-pub const WORKING: u8 = 0;
-pub const ITEM_INGREDIENT_SHORTAGE: u8 = 1;
-pub const FULL_OUTPUT: u8 = 2;
-pub const NO_FUEL: u8 = 3;
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineStatus {
+    Working = 0,
+    ItemIngredientShortage = 1,
+    FullOutput = 2,
+    NoFuel = 3,
+}
+
+impl MachineStatus {
+    pub(crate) fn from_code(code: i64) -> Option<Self> {
+        Some(match code {
+            0 => Self::Working,
+            1 => Self::ItemIngredientShortage,
+            2 => Self::FullOutput,
+            3 => Self::NoFuel,
+            _ => return None,
+        })
+    }
+}
+
+pub const WORKING: u8 = MachineStatus::Working as u8;
+pub const ITEM_INGREDIENT_SHORTAGE: u8 = MachineStatus::ItemIngredientShortage as u8;
+pub const FULL_OUTPUT: u8 = MachineStatus::FullOutput as u8;
+pub const NO_FUEL: u8 = MachineStatus::NoFuel as u8;
 
 /// yield.ts PROGRESS_EPSILON
 const PROGRESS_EPSILON: f64 = 1e-9;
@@ -87,7 +108,7 @@ pub struct Machine {
     pub craft_count: i64,
     pub crafts_started: i64,
     pub total_crafted: f64,
-    pub status: u8,
+    pub status: MachineStatus,
     pub recipe_seconds: f64,
     pub crafting_speed: f64,
     /// ElectricEnergy.poweredShare (a burner's is worked out from its buffer)
@@ -527,17 +548,17 @@ impl Machine {
     }
 
     /// Crafting.statusRule: out of fuel first, then working while a craft can go on
-    pub fn status_rule(&self) -> u8 {
+    pub fn status_rule(&self) -> MachineStatus {
         if self.out_of_fuel() {
-            return NO_FUEL;
+            return MachineStatus::NoFuel;
         }
         if self.keeps_working() && !self.bar_waits() && self.has_fuel() {
-            return WORKING;
+            return MachineStatus::Working;
         }
         if !self.output_full_code_is_none() {
-            FULL_OUTPUT
+            MachineStatus::FullOutput
         } else {
-            ITEM_INGREDIENT_SHORTAGE
+            MachineStatus::ItemIngredientShortage
         }
     }
 
@@ -658,7 +679,7 @@ impl Machine {
     }
 
     /// Held products to the output, then the status rule, the status written: the status it gives
-    pub fn status_change(&mut self, sched: &mut Scheduling) -> u8 {
+    pub fn status_change(&mut self, sched: &mut Scheduling) -> MachineStatus {
         self.release(sched); // putHeldProductsInOutput -> Yield.putHeldInOutput -> release
         let to = self.status_rule();
         if to != self.status {
@@ -669,22 +690,22 @@ impl Machine {
 
     /// The status's step: a working machine's crafting tick
     pub fn status_step(&mut self, sched: &mut Scheduling) {
-        if self.status == WORKING {
+        if self.status == MachineStatus::Working {
             self.crafting_tick(sched);
         }
     }
 
     /// `Crafting.reasonOf` (crafting.ts 142-158) of a change from `from` to `to`, read off the machine as the status
     /// rule left it; `target` its result target (is a machine, World index)
-    pub fn reason_of(&self, from: u8, to: u8, target: Option<(bool, usize)>) -> Reason {
+    pub fn reason_of(&self, from: MachineStatus, to: MachineStatus, target: Option<(bool, usize)>) -> Reason {
         let quantity = self.inventory.get(self.output_item);
         match to {
-            NO_FUEL => Reason::NoFuelToBurn,
-            WORKING if from == FULL_OUTPUT => Reason::HasInputsAndRoom,
-            WORKING if from == NO_FUEL => Reason::FuelArrivedWithInputs,
-            WORKING => Reason::HasInputs,
+            MachineStatus::NoFuel => Reason::NoFuelToBurn,
+            MachineStatus::Working if from == MachineStatus::FullOutput => Reason::HasInputsAndRoom,
+            MachineStatus::Working if from == MachineStatus::NoFuel => Reason::FuelArrivedWithInputs,
+            MachineStatus::Working => Reason::HasInputs,
             // Yield.outputFullText(outputFullCode()): its asks in its order
-            FULL_OUTPUT => {
+            MachineStatus::FullOutput => {
                 if self.places_results && self.result_stack_waits() {
                     let item = self.results.iter().find(|&&(item, stack)| self.inventory.get(item) >= stack).expect("a waiting result").0;
                     Reason::ResultStackWaits { item, target }
@@ -698,9 +719,9 @@ impl Machine {
                     Reason::AtOutputBlock { item: self.output_item, quantity, blocked_at: self.ingredients_blocked_at }
                 }
             }
-            _ if from == FULL_OUTPUT => Reason::OutputUnderBlock { item: self.output_item, quantity, blocked_at: self.ingredients_blocked_at },
-            _ if from == NO_FUEL => Reason::FuelArrivedWithoutInputs,
-            _ => Reason::NotEnoughInputs,
+            MachineStatus::ItemIngredientShortage if from == MachineStatus::FullOutput => Reason::OutputUnderBlock { item: self.output_item, quantity, blocked_at: self.ingredients_blocked_at },
+            MachineStatus::ItemIngredientShortage if from == MachineStatus::NoFuel => Reason::FuelArrivedWithoutInputs,
+            MachineStatus::ItemIngredientShortage => Reason::NotEnoughInputs,
         }
     }
 
@@ -757,7 +778,7 @@ mod tests {
 
     #[test]
     fn machine_without_fuel_shows_no_fuel_in_recordings() {
-        assert_eq!(crate::states::FACTORIO_STATE_NAMES[crate::states::machine_game_state(NO_FUEL) as usize], "no_fuel");
+        assert_eq!(crate::states::FACTORIO_STATE_NAMES[crate::states::machine_game_state(MachineStatus::NoFuel as u8) as usize], "no_fuel");
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -851,9 +872,9 @@ mod tests {
         m.burner.as_mut().unwrap().energy_buffer_mj = 0.0;
         m.fuel_inventory.add(3, 1.0);
         assert!(!m.out_of_fuel());
-        assert_eq!(m.status_rule(), ITEM_INGREDIENT_SHORTAGE);
+        assert_eq!(m.status_rule(), MachineStatus::ItemIngredientShortage);
         m.fuel_inventory.remove(3, 1.0);
-        assert_eq!(m.status_rule(), NO_FUEL);
+        assert_eq!(m.status_rule(), MachineStatus::NoFuel);
     }
 
     /// The rule of `ingress.test.ts` 120-137, with values of its own: a whole hand of an item that is both fuel and
@@ -891,7 +912,7 @@ mod tests {
         m.inventory.add(1, 40.0);
         m.inventory.add(0, 4.0);
         m.status = m.status_rule();
-        assert_eq!(m.status, WORKING);
+        assert_eq!(m.status, MachineStatus::Working);
         let step = 90.372 / 60.0;
         let mut seconds = 0.0;
         let mut ticks = 0;

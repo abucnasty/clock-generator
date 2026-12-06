@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use crate::numbers::js_round;
-use crate::world::{ContainerKind, ControlKind, Drop, Inventory, Item, Pickup, World, TARGET_FULL};
+use crate::world::{ContainerKind, ControlKind, Drop, Inventory, Item, Pickup, World, InserterPhase};
 
 /// JavaScript numeric text coalesces both signed zeros and every NaN payload.
 pub fn word(x: f64) -> u64 {
@@ -170,7 +170,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             inventory: inventory_key(&m.inventory, true),
             self_inventory: inventory_key(&m.self_inventory, false),
             fuel: inventory_key(&m.fuel_inventory, true),
-            status: m.status,
+            status: m.status as u8,
             crafting: m.seconds > 0.0,
             progress: progress_word(m.seconds / m.recipe_seconds),
             pending_output: word(m.pending_output),
@@ -191,13 +191,13 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
     key.hands.clear();
     key.hands.extend(world.inserters.iter().map(|ins| HandKey {
         inventory: inventory_key(&ins.inventory, true),
-        phase: ins.phase,
+        phase: ins.phase as u8,
         saw_sink_blocked: ins.saw_sink_blocked,
         window_opens: ins.window_opens,
         entered: ins.swing_entered_tick.map(|t| word((t - tick) as f64)),
-        from: ins.swing_from,
+        from: ins.swing_from.map(|phase| phase as u8),
         drop: match ins.drop {
-            _ if fill && ins.phase == TARGET_FULL => DropKey::Waiting,
+            _ if fill && ins.phase == InserterPhase::TargetFull => DropKey::Waiting,
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
         },
@@ -208,7 +208,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             },
             _ => PickupKey::Timed(word(ins.pickup_ticks as f64)),
         },
-        status: ins.status,
+        status: ins.status as u8,
         waits_for_sink: ins.waits_for_sink,
         held: ins.held.map(|(i, n)| (i, json_word(n))),
         arm: match (ins.held, &ins.arm) {

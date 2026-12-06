@@ -10,7 +10,7 @@ use crate::input::{OrderedJsonValue,Object};
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
 use crate::planning;
-use crate::world::{Base, ContainerKind, Control, ControlKind, Drop, Inserter, Item, Leads, Pickup, Target, Transfers, World, FULL_OUTPUT, IDLE};
+use crate::world::{Base, ContainerKind, Control, ControlKind, Drop, Inserter, Item, Leads, Pickup, Target, Transfers, World, MachineStatus, InserterPhase};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -2053,7 +2053,7 @@ pub fn fill_start_of(cold_start: bool, judged_start_backpressure: bool, windows_
 /// `Hand.useNotificationScheduling`; `first_world` is a swap before the context's first World)
 pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
     ins.control = control;
-    ins.phase = IDLE;
+    ins.phase = InserterPhase::Idle;
     ins.pickup_ticks = 0;
     ins.window_opened = false;
     ins.ticks_in_pickup = 0;
@@ -2212,7 +2212,7 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
         if world.tick > PREPARE_TICK_LIMIT {
             return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());
         }
-        if world.machines.iter().any(|m| m.status != FULL_OUTPUT) {
+        if world.machines.iter().any(|m| m.status != MachineStatus::FullOutput) {
             continue;
         }
         if buffers.iter().any(|&c| !world.containers[c].is_full()) {

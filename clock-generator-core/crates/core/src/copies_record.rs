@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::config::{Config, Labels};
 use crate::copies::{LaneRow, COPY_NUMBER_STRIDE};
-use crate::world::{Drop, Inserter, Item, Pickup, World, PICKUP, WAITING_FOR_SINK};
+use crate::world::{Drop, Inserter, Item, Pickup, World, InserterPhase};
 
 /// A hand put down or picked up: (tick, item, items); the item None where the hand held none before (`""`)
 pub(crate) type Hand = (i64, Option<Item>, f64);
@@ -235,7 +235,7 @@ impl CopiesRecord {
                     None => s.pickups.push((item, vec![tick])),
                 }
             }
-            if let Some(item) = item.filter(|_| held > 0.0 && held == s.held && (a.status == PICKUP || a.status == WAITING_FOR_SINK)) {
+            if let Some(item) = item.filter(|_| held > 0.0 && held == s.held && (a.status == InserterPhase::Pickup || a.status == InserterPhase::WaitingForSink)) {
                 let reach = s.reaches.iter().find(|r| r.0 == item).map(|r| r.1);
                 let stop = if reach.is_some_and(|r| world.belts.stock_shows_nothing(r, tick)) {
                     "lane_empty"

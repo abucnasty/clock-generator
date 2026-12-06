@@ -1,4 +1,4 @@
-use super::{Container, InvKind, Item, Machine, FULL_OUTPUT};
+use super::{Container, InvKind, Item, Machine, MachineStatus};
 use crate::numbers::js_min;
 
 /// A window clock whose position and inclusive bounds stay in floating-point ticks.
@@ -314,7 +314,7 @@ impl Control {
         }
         if let ControlKind::Latch { latched, base } = &mut self.kind {
             let holds = match base {
-                Base::OutputFull(m) => machines[*m].status == FULL_OUTPUT,
+                Base::OutputFull(m) => machines[*m].status == MachineStatus::FullOutput,
                 Base::Full(c) => containers[*c].is_full(),
                 Base::FullOf { container, items } if items.is_empty() => containers[*container].is_full(),
                 Base::FullOf { container, items } => items.iter().all(|&item| containers[*container].is_full_for(item)),

@@ -344,7 +344,7 @@ impl Parts {
                 let k = Self::inserter(labels, text(args, "inserter")?)?;
                 let mut hand = hand_of(world, k);
                 if args.member("phase").as_bool() == Some(true) {
-                    hand["phase"] = json!(world.inserters[k].status);
+                    hand["phase"] = json!(world.inserters[k].status as u8);
                 }
                 hand["picked"] = json!(world.inserters[k].items_picked_up);
                 hand["dropped"] = json!(world.inserters[k].items_dropped);
@@ -571,7 +571,7 @@ impl Parts {
                     Some(b) => (json!(b.energy_buffer_mj), json!(b.energy_remaining_mj), json!(a.fuel_inventory.get(b.fuel_item))),
                     None => (Value::Null, Value::Null, Value::Null),
                 };
-                let mut read = json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
+                let mut read = json!({"status": a.status as u8, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
                     "finished": a.products_finished, "output": a.inventory.get(a.output_item)});
                 if let Some(items) = args.get("stock") {
                     let mut inventory = serde_json::Map::new();

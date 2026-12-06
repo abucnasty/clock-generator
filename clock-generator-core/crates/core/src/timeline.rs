@@ -147,7 +147,7 @@ fn read(world: &World, r: Read) -> Val {
             InvKind::SelfIngredients => world.machines[m].self_inventory.get(item),
         }),
         Read::Output(m, item) => Val::Num(world.machines[m].inventory.get(item)),
-        Read::MachineState(m) => Val::State(crate::states::machine_game_state(world.machines[m].status)),
+        Read::MachineState(m) => Val::State(crate::states::machine_game_state(world.machines[m].status as u8)),
         Read::Craft(m) => {
             let machine = &world.machines[m];
             Val::Num(machine.seconds / machine.recipe_seconds * 100.0)

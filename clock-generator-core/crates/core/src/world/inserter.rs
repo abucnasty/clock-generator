@@ -5,16 +5,40 @@ use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
 // ---- status-codes.ts ----
-pub const IDLE: u8 = 0;
-pub const PICKUP: u8 = 1;
-pub const SWING: u8 = 2;
-pub const DROP: u8 = 3;
-pub const TARGET_FULL: u8 = 4;
-pub const WAITING_FOR_SINK: u8 = 5;
-pub const DISABLED: u8 = 6;
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InserterPhase {
+    Idle = 0,
+    Pickup = 1,
+    Swing = 2,
+    Drop = 3,
+    TargetFull = 4,
+    WaitingForSink = 5,
+    Disabled = 6,
+}
 
-/// What a hand's rule returns when the hand stays in its phase (hand.ts STAY)
-const STAY: i32 = -1;
+impl InserterPhase {
+    pub(crate) fn from_code(code: i64) -> Option<Self> {
+        Some(match code {
+            0 => Self::Idle,
+            1 => Self::Pickup,
+            2 => Self::Swing,
+            3 => Self::Drop,
+            4 => Self::TargetFull,
+            5 => Self::WaitingForSink,
+            6 => Self::Disabled,
+            _ => return None,
+        })
+    }
+}
+
+pub const IDLE: u8 = InserterPhase::Idle as u8;
+pub const PICKUP: u8 = InserterPhase::Pickup as u8;
+pub const SWING: u8 = InserterPhase::Swing as u8;
+pub const DROP: u8 = InserterPhase::Drop as u8;
+pub const TARGET_FULL: u8 = InserterPhase::TargetFull as u8;
+pub const WAITING_FOR_SINK: u8 = InserterPhase::WaitingForSink as u8;
+pub const DISABLED: u8 = InserterPhase::Disabled as u8;
 
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
@@ -45,12 +69,12 @@ pub struct Inserter {
     pub held: Option<(Item, f64)>,
     pub items_picked_up: f64,
     pub items_dropped: f64,
-    pub status: u8,
+    pub status: InserterPhase,
     pub waits_for_sink: bool,
     pub enabled: bool,
     pub inventory: Inventory,
     // Hand
-    pub phase: u8,
+    pub phase: InserterPhase,
     pub swings_part_hands: bool,
     pub swing_ticks: i64,
     pub notification_scheduling: bool,
@@ -65,7 +89,7 @@ pub struct Inserter {
     pub saw_sink_blocked: bool,
     pub window_opens: bool,
     pub swing_entered_tick: Option<i64>,
-    pub swing_from: Option<u8>,
+    pub swing_from: Option<InserterPhase>,
     pub belt_grab_decided: bool,
     pub after_swap: bool,
     /// HandBinding.from_belt
@@ -254,12 +278,12 @@ fn sink_machine(ins: &Inserter) -> Option<usize> {
 
 // ---- the pickup ports: container-hand-pickup.ts, machine-hand-pickup.ts ----
 
-fn pickup_enter(ins: &mut Inserter, env: &Env, from: u8) {
+fn pickup_enter(ins: &mut Inserter, env: &Env, from: InserterPhase) {
     match ins.pickup {
         Pickup::Container { .. } => ins.pickup_ticks = 0,
         Pickup::Machine { .. } => {
             ins.pickup_ticks = 0;
-            ins.window_opened = from == DISABLED;
+            ins.window_opened = from == InserterPhase::Disabled;
             ins.ticks_in_pickup = 0;
         }
         Pickup::Belt { .. } => {
@@ -268,11 +292,11 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: u8) {
                 ins.belt_grab_decided = true;
                 return;
             }
-            let waited_in_idle = from == IDLE && ins.waits_for_sink;
-            ins.belt_grab_decided = !(waited_in_idle || from == WAITING_FOR_SINK);
+            let waited_in_idle = from == InserterPhase::Idle && ins.waits_for_sink;
+            ins.belt_grab_decided = !(waited_in_idle || from == InserterPhase::WaitingForSink);
             if let Some(m) = sink_machine(ins).map(|m| &env.machines[m]) {
                 // actsInTheTickTheBlockIsLifted, wokenByItsMachinesCraftStart (machine-wakes.ts 106, 123)
-                if from == WAITING_FOR_SINK && m.acts_when_block_lifts() {
+                if from == InserterPhase::WaitingForSink && m.acts_when_block_lifts() {
                     ins.belt_grab_decided = true;
                 }
                 if waited_in_idle && m.started_craft_in_last_tick && !m.output_blocked_after_last_tick {
@@ -418,7 +442,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
         Pickup::Belt { .. } => unreachable!(),
         &Pickup::Container { container, ref offered, ref pick_order, mixed } => {
             if !offered.iter().any(|&item| env.containers[container].has(item)) {
-                ins.status = IDLE;
+                ins.status = InserterPhase::Idle;
                 return;
             }
             ins.pickup_ticks += 1;
@@ -458,7 +482,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) {
         &Pickup::Machine { machine, ref offered } => {
             ins.ticks_in_pickup += 1;
             if !machine_offers_anything(ins, &env.machines[machine], offered) {
-                ins.status = IDLE;
+                ins.status = InserterPhase::Idle;
                 return;
             }
             ins.pickup_ticks += 1;
@@ -535,14 +559,14 @@ fn asked(ins: &mut Inserter, env: &Env) -> bool {
     answer
 }
 
-fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn idle_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     if !asked(ins, env) {
         ins.waits_for_sink = false;
         ins.saw_sink_blocked = false;
         ins.window_opens = opens_window_next_tick(ins, env.tick);
         #[cfg(feature = "wakecount")]
         crate::wakecount::idle_end(0);
-        return DISABLED as i32;
+        return Some(InserterPhase::Disabled);
     }
     let window_opens = ins.window_opens;
     ins.window_opens = false;
@@ -551,138 +575,133 @@ fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
         ins.saw_sink_blocked = true;
         #[cfg(feature = "wakecount")]
         crate::wakecount::idle_end(1);
-        return STAY;
+        return None;
     }
     let woken = woken_this_tick(ins, env, window_opens);
     ins.saw_sink_blocked = false;
     if woken {
         #[cfg(feature = "wakecount")]
         crate::wakecount::idle_end(2);
-        return STAY;
+        return None;
     }
     if pickup_starts(ins, env) {
         #[cfg(feature = "wakecount")]
         crate::wakecount::idle_end(4);
-        PICKUP as i32
+        Some(InserterPhase::Pickup)
     } else {
         #[cfg(feature = "wakecount")]
         crate::wakecount::idle_end(3);
-        STAY
+        None
     }
 }
 
-fn pickup_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn pickup_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     if let Some((item, quantity)) = ins.held {
         if quantity == ins.hand_size_of[item] {
-            return SWING as i32;
+            return Some(InserterPhase::Swing);
         }
         if ins.swings_part_hands {
-            return SWING as i32;
+            return Some(InserterPhase::Swing);
         }
     }
     if !asked(ins, env) {
-        return DISABLED as i32;
+        return Some(InserterPhase::Disabled);
     }
     // a part hand from a belt waits while the machine takes no more of its item
     if let Some((item, _)) = ins.held {
         if ins.from_belt && !drop_takes(ins, env, item) {
-            return WAITING_FOR_SINK as i32;
+            return Some(InserterPhase::WaitingForSink);
         }
     }
-    STAY
+    None
 }
 
-fn swing_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn swing_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     let entered = ins.swing_entered_tick.expect("A hand swings without having started a swing");
     if env.tick - entered < ins.swing_ticks {
-        return STAY;
+        return None;
     }
     match ins.swing_from {
-        Some(PICKUP) => DROP as i32,
-        Some(DROP) | Some(TARGET_FULL) => {
-            let to = idle_rule(ins, env);
-            if to != STAY && to != DISABLED as i32 {
-                return to;
+        Some(InserterPhase::Pickup) => Some(InserterPhase::Drop),
+        Some(InserterPhase::Drop) | Some(InserterPhase::TargetFull) => {
+            match idle_rule(ins, env) {
+                None | Some(InserterPhase::Disabled) => Some(InserterPhase::Idle),
+                next => next,
             }
-            IDLE as i32
         }
-        other => panic!("A swing from {other:?} has nowhere to go"),
+        other => panic!("A swing from {:?} has nowhere to go", other.map(|phase| phase as u8)),
     }
 }
 
-fn drop_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn drop_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     if ins.held.is_none() {
-        return SWING as i32;
+        return Some(InserterPhase::Swing);
     }
     if drop_full_for(ins, env) {
-        return TARGET_FULL as i32;
+        return Some(InserterPhase::TargetFull);
     }
-    STAY
+    None
 }
 
-fn target_full_rule(ins: &mut Inserter) -> i32 {
+fn target_full_rule(ins: &mut Inserter) -> Option<InserterPhase> {
     if ins.held.is_none() {
-        SWING as i32
+        Some(InserterPhase::Swing)
     } else {
-        STAY
+        None
     }
 }
 
-fn wait_for_sink_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn wait_for_sink_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     if !asked(ins, env) {
-        return DISABLED as i32;
+        return Some(InserterPhase::Disabled);
     }
     match ins.held {
-        None => PICKUP as i32,
+        None => Some(InserterPhase::Pickup),
         Some((item, _)) => {
             if drop_takes(ins, env, item) {
-                PICKUP as i32
+                Some(InserterPhase::Pickup)
             } else {
-                STAY
+                None
             }
         }
     }
 }
 
-fn disabled_rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn disabled_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     if !ins.control.is_game_clock {
-        return if asked(ins, env) { IDLE as i32 } else { STAY };
+        return if asked(ins, env) { Some(InserterPhase::Idle) } else { None };
     }
-    let to = idle_rule(ins, env);
-    if to == STAY {
-        return IDLE as i32;
+    match idle_rule(ins, env) {
+        None => Some(InserterPhase::Idle),
+        Some(InserterPhase::Disabled) => None,
+        next => next,
     }
-    if to == DISABLED as i32 {
-        return STAY;
-    }
-    to
 }
 
-fn rule(ins: &mut Inserter, env: &Env) -> i32 {
+fn rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
     match ins.phase {
-        IDLE => idle_rule(ins, env),
-        PICKUP => pickup_rule(ins, env),
-        SWING => swing_rule(ins, env),
-        DROP => drop_rule(ins, env),
-        TARGET_FULL => target_full_rule(ins),
-        WAITING_FOR_SINK => wait_for_sink_rule(ins, env),
-        DISABLED => disabled_rule(ins, env),
-        other => panic!("no phase {other}"),
+        InserterPhase::Idle => idle_rule(ins, env),
+        InserterPhase::Pickup => pickup_rule(ins, env),
+        InserterPhase::Swing => swing_rule(ins, env),
+        InserterPhase::Drop => drop_rule(ins, env),
+        InserterPhase::TargetFull => target_full_rule(ins),
+        InserterPhase::WaitingForSink => wait_for_sink_rule(ins, env),
+        InserterPhase::Disabled => disabled_rule(ins, env),
     }
 }
 
-fn exit_and_enter(ins: &mut Inserter, env: &Env, from: u8, to: u8) {
-    if from == SWING {
+fn exit_and_enter(ins: &mut Inserter, env: &Env, from: InserterPhase, to: InserterPhase) {
+    if from == InserterPhase::Swing {
         ins.swing_entered_tick = None;
         ins.swing_from = None;
     }
     match to {
-        PICKUP => {
+        InserterPhase::Pickup => {
             pickup_enter(ins, env, from);
             ins.waits_for_sink = false;
         }
-        DROP => drop_enter(ins),
-        SWING => {
+        InserterPhase::Drop => drop_enter(ins),
+        InserterPhase::Swing => {
             ins.swing_entered_tick = Some(env.tick);
             ins.swing_from = Some(from);
         }
@@ -706,13 +725,12 @@ pub struct Transition {
 /// counts it), then the exit and enter steps
 pub fn phase_rule(ins: &mut Inserter, env: &mut Env) -> Option<Transition> {
     let from = ins.phase;
-    let to = rule(ins, env);
-    if to == STAY || to == from as i32 {
+    let to = rule(ins, env)?;
+    if to == from {
         return None;
     }
-    let to = to as u8;
     ins.status = to;
-    let told = Transition { from, to, waits_for_sink: ins.waits_for_sink, held: ins.held };
+    let told = Transition { from: from as u8, to: to as u8, waits_for_sink: ins.waits_for_sink, held: ins.held };
     exit_and_enter(ins, env, from, to);
     Some(told)
 }
@@ -724,12 +742,14 @@ pub fn phase_rule(ins: &mut Inserter, env: &mut Env) -> Option<Transition> {
 /// or else its first carried item's quantity. None where the change has no reason the rules write (a change no arm names,
 /// or a rule's premise that does not hold): the state transitions are then refused by name (`States::unexplained`).
 pub fn hand_reason(ins: &Inserter, env: &Env, t: Transition) -> Option<Reason> {
-    Some(match (t.from, t.to) {
-        (WAITING_FOR_SINK, PICKUP) => match t.held {
+    let from = InserterPhase::from_code(i64::from(t.from));
+    let to = InserterPhase::from_code(i64::from(t.to))?;
+    Some(match (from, to) {
+        (Some(InserterPhase::WaitingForSink), InserterPhase::Pickup) => match t.held {
             None => Reason::NothingToWaitWith,
             Some((item, _)) => Reason::SinkTakesAgain { item },
         },
-        (_, PICKUP) => match &ins.pickup {
+        (_, InserterPhase::Pickup) => match &ins.pickup {
             Pickup::Belt { .. } => Reason::PickupFromBelt,
             Pickup::Container { container, .. } => {
                 let c = &env.containers[*container];
@@ -745,7 +765,7 @@ pub fn hand_reason(ins: &Inserter, env: &Env, t: Transition) -> Option<Reason> {
                 Reason::MachineHas { item, quantity: m.inventory.get(item) }
             }
         },
-        (PICKUP, SWING) => {
+        (Some(InserterPhase::Pickup), InserterPhase::Swing) => {
             let (item, quantity) = t.held?;
             if quantity == ins.hand_size_of[item] {
                 Reason::FullHand { item }
@@ -753,19 +773,19 @@ pub fn hand_reason(ins: &Inserter, env: &Env, t: Transition) -> Option<Reason> {
                 Reason::PartHand { item, quantity }
             }
         }
-        (PICKUP, DISABLED) => Reason::DisabledWhilePickingUp { item: t.held.map(|h| h.0), quantity: t.held.map_or(0.0, |h| h.1) },
-        (PICKUP, WAITING_FOR_SINK) => {
+        (Some(InserterPhase::Pickup), InserterPhase::Disabled) => Reason::DisabledWhilePickingUp { item: t.held.map(|h| h.0), quantity: t.held.map_or(0.0, |h| h.1) },
+        (Some(InserterPhase::Pickup), InserterPhase::WaitingForSink) => {
             let (item, quantity) = t.held?;
             Reason::SinkTakesNoMore { item, quantity }
         }
-        (SWING, DROP) => Reason::SwingToSink,
-        (SWING, IDLE) => Reason::SwingToSource,
-        (DROP, SWING) => Reason::AllDropped,
-        (DROP, TARGET_FULL) => Reason::ChestFull,
-        (TARGET_FULL, SWING) => Reason::AllDroppedToChest,
-        (WAITING_FOR_SINK, DISABLED) => Reason::DisabledWhileWaiting,
-        (IDLE, DISABLED) => Reason::InserterDisabled,
-        (DISABLED, IDLE) => Reason::InserterEnabled,
+        (Some(InserterPhase::Swing), InserterPhase::Drop) => Reason::SwingToSink,
+        (Some(InserterPhase::Swing), InserterPhase::Idle) => Reason::SwingToSource,
+        (Some(InserterPhase::Drop), InserterPhase::Swing) => Reason::AllDropped,
+        (Some(InserterPhase::Drop), InserterPhase::TargetFull) => Reason::ChestFull,
+        (Some(InserterPhase::TargetFull), InserterPhase::Swing) => Reason::AllDroppedToChest,
+        (Some(InserterPhase::WaitingForSink), InserterPhase::Disabled) => Reason::DisabledWhileWaiting,
+        (Some(InserterPhase::Idle), InserterPhase::Disabled) => Reason::InserterDisabled,
+        (Some(InserterPhase::Disabled), InserterPhase::Idle) => Reason::InserterEnabled,
         _ => return None,
     })
 }
@@ -779,7 +799,7 @@ pub fn shown_state(ins: &Inserter, machines: &[Machine], containers: &[Container
     if !ins.enabled {
         return GAME_DISABLED;
     }
-    if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && (ins.status == IDLE || ins.status == DISABLED) {
+    if listing == Some(LISTED_UPDATE_LIST) && ins.held.is_some() && (ins.status == InserterPhase::Idle || ins.status == InserterPhase::Disabled) {
         return GAME_WORKING;
     }
     let shown = shown_while_enabled(ins, machines, containers);
@@ -797,7 +817,7 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
         Drop::Container { container } => containers[*container].is_full(),
         Drop::Belt { .. } => false,
     };
-    let waits = ins.status == IDLE || ins.status == WAITING_FOR_SINK || ins.status == DISABLED;
+    let waits = ins.status == InserterPhase::Idle || ins.status == InserterPhase::WaitingForSink || ins.status == InserterPhase::Disabled;
     match ins.held {
         None if sink_takes_nothing() => GAME_WAITING_FOR_SPACE,
         None if waits => GAME_WAITING_FOR_SOURCE_ITEMS,
@@ -810,8 +830,8 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
             }
         }
         Some((item, quantity)) => {
-            let dropped_part = ins.status == DROP && quantity < ins.hand_size_of[item];
-            if dropped_part || ins.status == TARGET_FULL {
+            let dropped_part = ins.status == InserterPhase::Drop && quantity < ins.hand_size_of[item];
+            if dropped_part || ins.status == InserterPhase::TargetFull {
                 GAME_WAITING_FOR_SPACE
             } else {
                 GAME_WORKING
@@ -824,21 +844,21 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
 pub fn phase_step(ins: &mut Inserter, env: &mut Env) {
     ins.after_swap = false;
     match ins.phase {
-        PICKUP => pickup_pickup(ins, env),
-        DROP | TARGET_FULL => drop_drop(ins, env),
+        InserterPhase::Pickup => pickup_pickup(ins, env),
+        InserterPhase::Drop | InserterPhase::TargetFull => drop_drop(ins, env),
         _ => {}
     }
 }
 
 /// Hand.sleepReason
 pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
-    if ins.phase == SWING || ins.phase == DROP {
+    if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
         return None;
     }
-    if ins.phase == TARGET_FULL {
+    if ins.phase == InserterPhase::TargetFull {
         return Some(SleepReason::DestinationFull);
     }
-    if ins.phase == DISABLED || (ins.phase == IDLE && !asked(ins, env)) {
+    if ins.phase == InserterPhase::Disabled || (ins.phase == InserterPhase::Idle && !asked(ins, env)) {
         return Some(SleepReason::ControlDisabled);
     }
     if let Some((item, quantity)) = ins.held {
@@ -863,7 +883,7 @@ pub fn inserter_end_of_tick(ins: &mut Inserter, now: i64) {
 
 /// InserterWakes.shownEnabled: from the control, the status and the tick alone; a clock answers from its kept stretches
 fn shown_enabled(ins: &mut Inserter, now: i64) -> bool {
-    let (looks_ahead, game_clock, disabled) = (ins.control.looks_ahead, ins.control.is_game_clock, ins.status == DISABLED);
+    let (looks_ahead, game_clock, disabled) = (ins.control.looks_ahead, ins.control.is_game_clock, ins.status == InserterPhase::Disabled);
     let c = &mut ins.control;
     shown_by(looks_ahead, game_clock, disabled, |ticks| c.enabled_kept(now, ticks))
 }
@@ -872,7 +892,7 @@ fn shown_enabled(ins: &mut Inserter, now: i64) -> bool {
 #[cfg(feature = "wakecheck")]
 pub(super) fn shown_enabled_unkept(ins: &Inserter, now: i64) -> bool {
     let c = &ins.control;
-    shown_by(c.looks_ahead, c.is_game_clock, ins.status == DISABLED, |ticks| c.enabled_in(now, ticks))
+    shown_by(c.looks_ahead, c.is_game_clock, ins.status == InserterPhase::Disabled, |ticks| c.enabled_in(now, ticks))
 }
 
 /// shownEnabled's rule, the control asked `ticks` after the tick by `ask`
@@ -896,6 +916,32 @@ mod tests {
     use super::super::tests::{belt_machine, clearing_a_machine, game_clock};
 
     #[test]
+    fn staying_idle_keeps_the_control_read_and_sink_flags_without_a_transition() {
+        let mut w = clearing_a_machine(false);
+        let sink = &mut w.machines[1];
+        sink.inventory.set(sink.output_item, sink.ingredients_blocked_at);
+        let read = std::cell::Cell::new(0);
+        let hand = &mut w.inserters[0];
+        let mut env = Env {
+            rule_read: Some(&read), machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 1,
+        };
+        assert!(phase_rule(hand, &mut env).is_none());
+        assert_eq!(read.get(), 2);
+        assert!(hand.waits_for_sink && hand.saw_sink_blocked);
+        assert_eq!((hand.phase, hand.status), (InserterPhase::Idle, InserterPhase::Idle));
+
+        hand.control.kind = crate::world::ControlKind::Never;
+        env.tick = 2;
+        let transition = phase_rule(hand, &mut env).unwrap();
+        assert_eq!((transition.from, transition.to), (0, 6));
+        assert_eq!(read.get(), 1);
+        assert!(!transition.waits_for_sink);
+        assert_eq!(hand_reason(hand, &env, transition), Some(Reason::InserterDisabled));
+        assert_eq!((hand.phase, hand.status), (InserterPhase::Disabled, InserterPhase::Disabled));
+    }
+
+    #[test]
     fn the_game_state_distinguishes_the_sink_limits_hand_and_swing() {
         use crate::states::{GAME_DISABLED, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
         let mut w = belt_machine("electronic-circuit", 16);
@@ -908,19 +954,19 @@ mod tests {
         };
         let shown = |w: &World| shown_state(&w.inserters[k], &w.machines, &w.containers, None);
         w.inserters[k].enabled = false;
-        w.inserters[k].status = SWING;
+        w.inserters[k].status = InserterPhase::Swing;
         w.inserters[k].held = Some((iron, 16.0));
         assert_eq!(shown(&w), GAME_DISABLED);
         w.inserters[k].enabled = true;
         w.inserters[k].held = None;
-        w.inserters[k].status = IDLE;
+        w.inserters[k].status = InserterPhase::Idle;
         input(&mut w, "iron-plate", true);
         assert_eq!(shown(&w), GAME_WAITING_FOR_SOURCE_ITEMS);
         input(&mut w, "copper-cable", true);
         assert_eq!(shown(&w), GAME_WAITING_FOR_SPACE);
-        for (held, phase, free, full) in [(None, SWING, GAME_WORKING, GAME_WAITING_FOR_SPACE),
-            (Some((iron, 4.0)), IDLE, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SPACE),
-            (Some((iron, 16.0)), SWING, GAME_WORKING, GAME_WORKING)] {
+        for (held, phase, free, full) in [(None, InserterPhase::Swing, GAME_WORKING, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 4.0)), InserterPhase::Idle, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 16.0)), InserterPhase::Swing, GAME_WORKING, GAME_WORKING)] {
             w.inserters[k].held = held;
             w.inserters[k].status = phase;
             input(&mut w, "iron-plate", false);
@@ -932,7 +978,7 @@ mod tests {
         }
         let mut w = belt_machine("iron-gear-wheel", 16);
         let hand = w.inserters.iter_mut().find(|ins| !ins.from_belt).unwrap();
-        hand.status = DROP;
+        hand.status = InserterPhase::Drop;
         for (amount, expected) in [(16.0, GAME_WORKING), (8.0, GAME_WAITING_FOR_SPACE), (0.0, GAME_WORKING)] {
             hand.held = (amount > 0.0).then_some((hand.items[0], amount));
             assert_eq!(shown_state(hand, &w.machines, &w.containers, None), expected);
@@ -956,7 +1002,7 @@ mod tests {
             env.machines[0].inventory.set(output, amount);
             env.machines[0].output_blocked_after_last_tick = finished;
             env.machines[0].finished_craft_in_last_tick = finished;
-            if resumed { pickup_enter(hand, &env, WAITING_FOR_SINK); }
+            if resumed { pickup_enter(hand, &env, InserterPhase::WaitingForSink); }
             env.tick += 1;
             pickup_pickup(hand, &mut env);
             assert_eq!(hand.held.unwrap().1, expected, "belt hand at tick {}", env.tick);
@@ -988,11 +1034,11 @@ mod tests {
 
     #[test]
     fn an_idle_hand_uses_the_previous_craft_and_the_relative_decider_order_when_the_block_lifts() {
-        const D: i32 = DISABLED as i32;
-        const P: i32 = PICKUP as i32;
+        const D: Option<InserterPhase> = Some(InserterPhase::Disabled);
+        const P: Option<InserterPhase> = Some(InserterPhase::Pickup);
         // Each row gives the window's opening tick, own and taker deciders, whether a craft finished
         // the previous tick, and each successive idle rule answer. The products are taken before look 2.
-        let check = |base: &World, opens: Option<i64>, own: Option<f64>, taker: Option<f64>, finished: bool, expected: &[i32]| {
+        let check = |base: &World, opens: Option<i64>, own: Option<f64>, taker: Option<f64>, finished: bool, expected: &[Option<InserterPhase>]| {
             let mut w = base.clone();
             let hand = &mut w.inserters[0];
             if let Some(at) = opens {
@@ -1012,20 +1058,20 @@ mod tests {
             }
         };
         let machine = clearing_a_machine(false);
-        check(&machine, None, None, None, false, &[STAY, STAY, P]);
-        check(&machine, None, None, None, true, &[STAY, P]);
-        check(&machine, Some(2), None, None, false, &[D, STAY, P]);
-        check(&machine, Some(2), None, None, true, &[D, STAY]);
+        check(&machine, None, None, None, false, &[None, None, P]);
+        check(&machine, None, None, None, true, &[None, P]);
+        check(&machine, Some(2), None, None, false, &[D, None, P]);
+        check(&machine, Some(2), None, None, true, &[D, None]);
         check(&machine, Some(2), Some(1.0), Some(2.0), false, &[D, P]);
-        check(&machine, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
-        check(&machine, Some(2), None, Some(2.0), false, &[D, STAY]);
-        check(&machine, Some(2), Some(1.0), Some(-1.0), false, &[D, STAY]);
+        check(&machine, Some(2), Some(1.0), Some(0.0), false, &[D, None, P]);
+        check(&machine, Some(2), None, Some(2.0), false, &[D, None]);
+        check(&machine, Some(2), Some(1.0), Some(-1.0), false, &[D, None]);
         check(&machine, Some(3), None, None, false, &[D, D, P]);
         let belt = clearing_a_machine(true);
-        check(&belt, None, None, None, false, &[STAY, P, P, P]);
-        check(&belt, Some(2), None, None, false, &[D, STAY, P, P]);
+        check(&belt, None, None, None, false, &[None, P, P, P]);
+        check(&belt, Some(2), None, None, false, &[D, None, P, P]);
         check(&belt, Some(2), Some(0.0), Some(1.0), false, &[D, P]);
-        check(&belt, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
+        check(&belt, Some(2), Some(1.0), Some(0.0), false, &[D, None, P]);
         // A hand first looking at the lifted block was never waiting. A hand that already waited one
         // extra look is free on the next take, even if the machine reached the block again in between.
         for already_waiting in [false, true] {
@@ -1037,11 +1083,11 @@ mod tests {
             if already_waiting {
                 let m = &mut env.machines[1];
                 m.inventory.set(m.output_item, m.ingredients_blocked_at);
-                assert_eq!(idle_rule(hand, &env), STAY);
+                assert_eq!(idle_rule(hand, &env), None);
                 let m = &mut env.machines[1];
                 m.inventory.set(m.output_item, 0.0);
                 env.tick += 1;
-                assert_eq!(idle_rule(hand, &env), STAY);
+                assert_eq!(idle_rule(hand, &env), None);
                 env.tick += 1;
             }
             assert_eq!(idle_rule(hand, &env), P);
