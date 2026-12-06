@@ -1,0 +1,353 @@
+//! The run answer sent to both hosts. Large tick series borrow their recording.
+#![forbid(unsafe_code)]
+
+pub(crate) mod plan;
+pub(crate) mod stock;
+
+use self::stock::{stock_as_periods, Stock};
+use self::plan::transfer_plan_as_value;
+use crate::{history, run, states};
+use crate::run::{Fields, FillReport, TransferHistory};
+use crate::serialization::json_numbers::{codec_number, number, Number};
+use crate::serialization::undefined;
+use serde::{Serialize, Serializer};
+use serde_json::{json, Value};
+
+// A missing before-run member shortens the tuple. An explicit missing tick occupies the fifth slot.
+impl Serialize for history::Window {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (start, end, amount) = (Number::from(self.start), Number::from(self.end), Number::from(self.amount));
+        match self.before_run {
+            None => (&self.item, start, end, amount).serialize(serializer),
+            Some(tick) => (&self.item, start, end, amount, tick.map(Number::from)).serialize(serializer),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Entity<'a> {
+    entity_id: &'a str,
+    entity_type: &'a str,
+    initial_status: &'static str,
+    initial_factorio_state: &'static str,
+    #[serde(flatten)]
+    columns: &'a states::Columns,
+}
+
+#[derive(Serialize)]
+struct Transitions<'a> {
+    total_duration_ticks: Number,
+    reasons: &'a [states::Named],
+    entities: Vec<Entity<'a>>,
+}
+
+impl<'a> From<&'a states::Sealed> for Transitions<'a> {
+    fn from(sealed: &'a states::Sealed) -> Self {
+        let entities = sealed
+            .entities
+            .iter()
+            .map(|(id, kind, columns)| Entity {
+                entity_id: id,
+                entity_type: kind,
+                columns,
+                initial_status: columns.from.first().map_or("UNKNOWN", |&x| states::STATUS_NAMES[x as usize]),
+                initial_factorio_state: columns
+                    .state
+                    .first()
+                    .map_or("unknown", |&x| states::FACTORIO_STATE_NAMES[x as usize]),
+            })
+            .collect();
+        Self {
+            total_duration_ticks: Number::from(sealed.total_duration_ticks),
+            reasons: &sealed.reasons,
+            entities,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum StockEncoding<'a> {
+    Plain(Stock<'a, false>),
+    Runs(Stock<'a, true>),
+    Periods(Value),
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Member<'a, T> {
+    Value(T),
+    Refused { refused: &'a str },
+}
+
+fn selected<'a, T, V>(result: &'a Option<Result<T, String>>, project: impl FnOnce(&'a T) -> V) -> Option<Member<'a, V>> {
+    result.as_ref().map(|r| match r {
+        Ok(value) => Member::Value(project(value)),
+        Err(refused) => Member::Refused { refused },
+    })
+}
+
+#[derive(Serialize)]
+struct ReaderTicks {
+    count: u64,
+    last: i64,
+}
+
+#[derive(Serialize)]
+struct Answer<'a> {
+    ok: bool,
+    fields: Value,
+    loops: &'a run::Loops,
+    ticks: u64,
+    loop_count: u64,
+    fills: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transfers: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_history: Option<Member<'a, &'a history::FinalHistory>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transitions: Option<Member<'a, Transitions<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stock: Option<Member<'a, StockEncoding<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel_levels: Option<&'a [crate::fuel::Series]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeline_recording: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_activations: Option<&'a [Value]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shadow: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transfer_plan: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_cycle_plan: Option<Member<'a, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plan_marks: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_hand_drops: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    growing_control_key: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    planning_key_counts: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timetable: Option<&'a [crate::timetable::Record]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reader_ticks: Option<ReaderTicks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_block_rows: Option<&'a [Vec<[f64; 2]>]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drops: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies_at_ends: Option<&'a [Value]>,
+}
+
+/// One complete run answer. Optional members are written only when the recording produced them.
+pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
+    let answer = Answer {
+        ok: true,
+        fields: fields_as_codec(&o.fields),
+        loops: &o.loops,
+        ticks: o.loops.ticks(),
+        loop_count: o.loops.count(),
+        fills: o.fill.iter().map(fill_as_report).collect(),
+        transfers: o.transfers.as_ref().map(transfers_as_value),
+        final_history: selected(&o.final_history, |h| h),
+        transitions: selected(&o.transitions, Transitions::from),
+        stock: selected(&o.stock, |s| {
+            if members.stock_periods {
+                StockEncoding::Periods(stock_as_periods(s))
+            } else if members.stock_runs {
+                StockEncoding::Runs(Stock::from(s))
+            } else {
+                StockEncoding::Plain(Stock::from(s))
+            }
+        }),
+        fuel_levels: o.fuel_levels.as_deref(),
+        timeline_recording: o.timeline_recording.as_ref(),
+        wake_activations: o.wake_activations.as_deref(),
+        shadow: o.shadow.as_ref().map(shadow_as_value),
+        transfer_plan: o.transfer_plan.as_ref().map(transfer_plan_as_value),
+        copies: o.copies.as_ref(),
+        output_cycle_plan: selected(&o.output_cycle_plan, |p| p.as_value()),
+        plan_marks: o.plan_marks.as_ref().map(|p| p.as_value()),
+        final_hand_drops: o.final_hand_drops,
+        growing_control_key: o.growing_control_key,
+        planning_key_counts: o.planning_key_counts.as_ref(),
+        timetable: o.timetable.as_deref(),
+        reader_ticks: o.reader_ticks.map(|(count, last)| ReaderTicks { count, last }),
+        output_block_rows: o.output_block_rows.as_deref(),
+        drops: o.drops.as_ref(),
+        copies_at_ends: o.copies_at_ends.as_deref(),
+    };
+    serde_json::to_string(&answer).expect("an answer serializes")
+}
+
+/// The core's fill report as `observeFills` gives it (backpressure-fill-step.ts 159-168)
+pub(crate) fn fill_value(fill: &crate::run::BackpressureFill) -> Value {
+    use crate::run::BackpressureFill::*;
+    match fill {
+        Repeat { ticks, period, phase_ticks } => json!({"ticks": ticks, "end":"repeat", "period":period, "phase_ticks":phase_ticks}),
+        Cap { ticks, changing } => json!({"ticks":ticks, "end":"cap", "period":Value::Null, "phase_ticks":0, "changing":changing}),
+    }
+}
+
+pub fn fill_as_report(f: &FillReport) -> Value {
+    let mut report = json!({"window_cycle_ticks": number(f.window_cycle_ticks), "held_off": f.held_off});
+    match &f.fill {
+        Some(fill) => report["fill"] = fill_value(fill),
+        None => report["kept_cold"] = json!(f.kept_cold),
+    }
+    report
+}
+
+/// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
+pub fn fields_as_codec(f: &Fields) -> Value {
+    let s = &f.stability_check;
+    let opt = |x: Option<f64>| x.map(number).unwrap_or_else(undefined);
+    let mut clocks = serde_json::Map::new();
+    for c in &f.inserter_clocks {
+        clocks.insert(
+            c.inserter.clone(),
+            json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": {"start": number(c.start), "end": number(c.end)}}),
+        );
+    }
+    let mut stability = json!({"holds": s.holds, "actual_output_items": number(s.actual_output_items), "expected_output_items": number(s.expected_output_items),
+        "used_lcm": number(s.used_lcm), "repeat_window_cycles": opt(s.repeat_window_cycles), "repeat_output_items": opt(s.repeat_output_items)});
+    if !s.full_output_stocks.is_empty() {
+        stability["full_output_chests"] = s.full_output_stocks.iter().map(|row| json!({
+            "chest": row.chest, "item": row.item, "held": number(row.held), "inserters": row.inserters,
+        })).collect();
+    }
+    // `...(export_shortfalls.length > 0 && { export_shortfalls })`: its last member
+    if !s.export_shortfalls.is_empty() {
+        stability["export_shortfalls"] = json!(s.export_shortfalls);
+    }
+    json!({
+        "stability_check": stability,
+        "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, |r| {
+            json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
+                "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})
+        }),
+        "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, |loss| json!(loss)),
+        "ticks_simulated": number(f.ticks_simulated),
+        "recorded_duration.ticks": number(f.recorded_ticks),
+        "clock_tick_at_start": number(f.clock_tick_at_start),
+        "every_clock_runs_through": f.every_clock_runs_through,
+        "total_expected_output": number(f.total_expected_output),
+        "used_terminal_swing_count": number(f.used_terminal_swing_count),
+        "pickups_from_the_take": number(f.pickups_from_the_take),
+        "inserter_clocks": if clocks.is_empty() { undefined() } else { Value::Object(clocks) },
+        "output_dropped_at_first_tick": f.output_dropped_at_first_tick.map_or_else(undefined, number),
+    })
+}
+
+/// Two decoded values equal: numbers by the bit pattern of their double, arrays by position, objects by key in any order
+/// (the codec's markers as the objects they are: two answers of the core write -0, NaN and the infinities only as markers)
+pub fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| same(p, q))),
+        _ => a == b,
+    }
+}
+
+/// Two answer texts of the core are the same value (`same`); a text that is not JSON is the same as nothing
+pub fn same_answer(a: &str, b: &str) -> bool {
+    match (serde_json::from_str::<Value>(a), serde_json::from_str::<Value>(b)) {
+        (Ok(x), Ok(y)) => same(&x, &y),
+        _ => false,
+    }
+}
+
+/// The transfer history as the trackers recorded it, in the form the comparison reads (the trackers' `raw` without
+/// `recording`): `{ticks_before_run, entities: [[id, [[item, start, end, amount, pickup_tick_before_run or null], ...]], ...]}`;
+/// a record with no `pickup_tick_before_run` key (a drill's) is `[item, start, end, amount]`
+pub fn transfers_as_value(t: &TransferHistory) -> Value {
+    let entities: Vec<Value> = t
+        .entities
+        .iter()
+        .map(|(id, records)| {
+            let list: Vec<Value> = records
+                .iter()
+                .map(|r| match r.before_run {
+                    None => json!([t.items[r.item], r.start, r.end, codec_number(r.amount)]),
+                    Some(before) => json!([t.items[r.item], r.start, r.end, codec_number(r.amount), before]),
+                })
+                .collect();
+            json!([id, list])
+        })
+        .collect();
+    json!({"ticks_before_run": t.ticks_before_run, "entities": entities})
+}
+
+/// The name of a machine's crafting status as the stock records it (`MachineStatus`)
+pub fn machine_status_name(status: u8) -> &'static str {
+    crate::states::STATUS_NAMES[crate::states::machine_status_code(status) as usize]
+}
+
+/// The name of an inserter's phase as the stock records it (`InserterStatus`)
+pub fn inserter_status_name(phase: u8) -> &'static str {
+    crate::states::STATUS_NAMES[crate::states::inserter_status_code(phase) as usize]
+}
+
+/// The warm-up's shadow: `{window_cycle_ticks, asked, warm_up: [totals at the start, after each whole window cycle],
+/// judged: the judged cycle's outputs or null, row: {outcome, cycle, stays, ran, asked}}`, numbers in the codec's form
+pub fn shadow_as_value(s: &crate::shadow::Shadow) -> Value {
+    let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
+    let row = s.row();
+    json!({
+        "window_cycle_ticks": codec_number(s.window_cycle_ticks),
+        "asked": codec_number(s.asked),
+        "warm_up": s.warm_up.iter().map(|t| numbers(t)).collect::<Vec<Value>>(),
+        "judged": s.judged.as_ref().map(|j| numbers(j)),
+        "row": {"outcome": row.outcome, "cycle": row.cycle, "stays": row.stays, "ran": row.ran, "asked": codec_number(row.asked)},
+    })
+}
+
+/// Additional answer kinds carried by the same single, batch and WASM contract.
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum KindAnswer {
+    PrepareOnly {
+        ticks: Option<u64>,
+        crafts: Option<Vec<(String, i64)>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan: Option<Value>,
+    },
+    Part { build: Value, answers: Vec<Value> },
+}
+
+impl KindAnswer {
+    pub(crate) fn text(self) -> String {
+        #[derive(serde::Serialize)]
+        struct Success {
+            ok: bool,
+            #[serde(flatten)]
+            body: KindAnswer,
+        }
+        serde_json::to_string(&Success { ok: true, body: self }).expect("a response serializes")
+    }
+}
+
+#[derive(Serialize)]
+struct Refusal {
+    ok: bool,
+    refused: String,
+    panic: bool,
+}
+
+pub fn refused(reason: impl Into<String>, panic: bool) -> String {
+    serde_json::to_string(&Refusal {
+        ok: false,
+        refused: reason.into(),
+        panic,
+    })
+    .expect("a refusal serializes")
+}
+
+pub(crate) fn phase_crossings_text(rows: Value) -> String {
+    serde_json::json!({"ok": true, "phase_crossings": rows}).to_string()
+}

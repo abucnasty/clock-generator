@@ -3,7 +3,7 @@
 //! (`run::Members::fuel_levels`). A burner's fuel is the items in its fuel slot plus what is left of the burning one.
 #![forbid(unsafe_code)]
 
-use crate::answer_text::{serialize_number, serialize_numbers, serialize_optional_number};
+use crate::serialization::json_numbers::{serialize_number, serialize_numbers, serialize_optional_number};
 use crate::numbers::{js_max, js_min, js_round};
 use crate::world::{Machine, World};
 

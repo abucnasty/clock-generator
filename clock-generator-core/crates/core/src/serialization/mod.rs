@@ -1,9 +1,12 @@
 //! JSON values preserve object entry order for iteration and diagnostics. Arrays and scalars retain their JSON values.
 //! A repeated name replaces its value at the original position, as in the host's JSON objects.
+
+pub(crate) mod json_numbers;
+
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fmt;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -211,4 +214,9 @@ impl OrderedJsonValue {
         }
         Ok(input)
     }
+}
+
+/// The codec's undefined
+pub fn undefined() -> Value {
+    json!({"~": "u"})
 }

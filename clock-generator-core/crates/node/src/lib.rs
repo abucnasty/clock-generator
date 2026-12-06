@@ -6,7 +6,7 @@
 //!   `SharedLaneLayout` `runOnSharedLanes` is given, `{rows, copies: {later}}`), with `"members":
 //!   {"transfers", "final_history", "transitions", "stock", "stock_runs", "stock_periods", "shadow", "transfer_plan",
 //!   "copies"}` (each a boolean) where the caller reads those
-//!   (`codec::members_of`; `stock_runs` gives the stock as run lists, `stock_periods` in its periodic form,
+//!   (`contracts::request::members_of`; `stock_runs` gives the stock as run lists, `stock_periods` in its periodic form,
 //!   `codec::stock_as_periods`, not both); the result is the answer text (`answer_text::outcome_text`), or
 //!   `{"ok":false,"refused":<reason>,"panic":<bool>}`. Nothing throws across the boundary: a refusal of the core, a bad
 //!   request and a panic of the core (caught: the profile `addon` unwinds) all come back as a refusal.

@@ -89,7 +89,7 @@ use serde_json::{json, Map, Value};
 
 use crate::belts::{Motion, Stock, Traffic};
 use crate::config::{self, Labels, RadiusTable};
-use crate::input::OrderedJsonValue;
+use crate::serialization::OrderedJsonValue;
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{self, Control, ContainerKind, Drop, Env, Pickup, World};
 
@@ -222,7 +222,7 @@ impl Parts {
                     held[index] = true;
                 }
                 let made = crate::run::fill(world, labels, &held, 1)?;
-                let mut result = json!({"report": crate::codec::fill_value(&made), "tick": world.tick});
+                let mut result = json!({"report": crate::contracts::response::fill_value(&made), "tick": world.tick});
                 if let Some(orbit) = args.get("orbit") {
                     if !orbit.scalar().is_boolean() { return Err("part: fill orbit must be boolean".into()); }
                     if orbit.scalar() == true {
@@ -961,7 +961,7 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
 
 /// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
 fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
-    let value: crate::input::OrderedJsonValue = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
+    let value: crate::serialization::OrderedJsonValue = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
     let options = value.object().ok_or("part: expected an options object")?;
     if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls") {
         return Err(format!("part: unsupported option {key}"));
@@ -987,7 +987,7 @@ pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[Orde
     let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
     let answers = steps.iter().map(|step| parts.step(step)).collect::<Result<Vec<_>, _>>()?;
     let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
-    Ok(crate::codec::KindAnswer::Part { build, answers }.text())
+    Ok(crate::contracts::response::KindAnswer::Part { build, answers }.text())
 }
 
 #[cfg(test)]
@@ -999,7 +999,7 @@ mod tests {
     }
 
     fn lone(steps: Value) -> Result<Value, String> {
-        answer(None, "{}", &serde_json::from_value::<Vec<crate::input::OrderedJsonValue>>(steps).unwrap(), &config::FactorioGameData::default(), &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
+        answer(None, "{}", &serde_json::from_value::<Vec<crate::serialization::OrderedJsonValue>>(steps).unwrap(), &config::FactorioGameData::default(), &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
     }
 
     #[test]

@@ -119,7 +119,7 @@ impl Reason {
 #[serde(untagged)]
 pub enum Arg {
     Text(String),
-    Number(#[serde(serialize_with = "crate::answer_text::serialize_number")] f64),
+    Number(#[serde(serialize_with = "crate::serialization::json_numbers::serialize_number")] f64),
 }
 
 /// A reason as the caller makes its text: its code, its template (each `{}` one argument, in order) and the arguments

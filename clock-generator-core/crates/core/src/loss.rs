@@ -4,7 +4,7 @@
 //! excess. The verdict reads the engine's counters. What is not ported is refused by name.
 #![forbid(unsafe_code)]
 
-use crate::answer_text::{serialize_number, serialize_numbers, serialize_optional_number, serialize_optional_numbers};
+use crate::serialization::json_numbers::{serialize_number, serialize_numbers, serialize_optional_number, serialize_optional_numbers};
 use crate::config::{Config, Labels};
 #[cfg(test)]
 use crate::config;
@@ -95,16 +95,16 @@ pub struct SharedEntry {
 }
 
 impl TrialOptions {
-    pub fn parse(value: &crate::input::OrderedJsonValue) -> Res<TrialOptions> {
+    pub fn parse(value: &crate::serialization::OrderedJsonValue) -> Res<TrialOptions> {
         let mut v = value.clone();
         v.strip_undefined()?;
         // a null limit is a number to the TypeScript (Math.ceil(null)): refused, not read as absent
-        if matches!(v.get("loss_limit_ticks"),Some(crate::input::OrderedJsonValue::Scalar(Value::Null))) {
+        if matches!(v.get("loss_limit_ticks"),Some(crate::serialization::OrderedJsonValue::Scalar(Value::Null))) {
             return Err("disturbance_trial loss_limit_ticks: not a number".into());
         }
         let mut options: TrialOptions =
             v.decode().map_err(|e| format!("disturbance_trial: {}", e.to_string().split(", expected").next().unwrap_or_default()))?;
-        options.loss_value = value.get("loss").cloned().map(crate::input::OrderedJsonValue::value).ok_or("disturbance_trial: no loss")?;
+        options.loss_value = value.get("loss").cloned().map(crate::serialization::OrderedJsonValue::value).ok_or("disturbance_trial: no loss")?;
         if let Some(c) = &options.copies {
             if !c.lanes.is_empty() {
                 return Err("disturbance_trial copies: lanes given by the caller (the core takes the run's shared lanes)".into());
