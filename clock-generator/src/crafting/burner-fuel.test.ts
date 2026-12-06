@@ -55,6 +55,17 @@ describe("a build with a burner furnace", () => {
         expect(supplied.blueprint).toEqual(named.blueprint);
     });
 
+    it("refuses direct coal placement into an iron-plate furnace even with inserted solid fuel", () => {
+        const config = furnaceBuild("steel-furnace", undefined);
+        config.belts[2].lanes[0].ingredient = "solid-fuel";
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+        const run = () => generateClockForConfig(config, { logger: quiet });
+        const noCoalIngredient = "Machine(machine:1, recipe=iron-plate) has no input for coal";
+        expect(run).toThrow(noCoalIngredient);
+        config.machines[0].fuel = "solid-fuel";
+        expect(run).toThrow(noCoalIngredient);
+    });
+
     it("that names no fuel burns the coal its chest supplies: the clock is the one made with coal named", () => {
         const supplied = generateClockForConfig(chestFedFurnace(), { logger: quiet, verify_as_built: true });
         const named = generateClockForConfig(chestFedFurnace("coal"), { logger: quiet, verify_as_built: true });

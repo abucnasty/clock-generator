@@ -11,7 +11,7 @@ import { coreAddonFile } from "./core-backend";
 
 /**
  * A burner machine with no `fuel` burns the first of its burner's fuels, in the game data's order, that the build
- * supplies to it (config/supplied-fuel.ts in TypeScript, `supplied_to` in the core). With no fuel supplied it takes its
+ * supplies to it (config/supplied-fuel.ts in TypeScript, `fuel_reaches_machine` in the core). With no fuel supplied it takes its
  * burner's first, wood, which no inserter brings: TypeScript's run refuses the config (its coverage error), in core mode
  * before the core is asked, and the core asked directly refuses it with the issue's line.
  *
@@ -117,6 +117,16 @@ test("a chest-fed burner that names no fuel: the core builds it on the coal of i
     const LATCH = "inserter:1: a chest-fed latch of the fuel of machine:1, a burner (its fuel slot as the input, not ported)";
     expect(coreAnswer(chestFed(["iron-ore", "coal"]))).toEqual({ ok: false, refused: LATCH, panic: false });
     expect(coreAnswer(chestFed(["iron-ore", "coal"], "coal"))).toEqual({ ok: false, refused: LATCH, panic: false });
+});
+
+test("a direct coal drill on a burner keeps the specific native placement refusal", () => {
+    const config = beltFed();
+    config.belts[2].lanes[0].ingredient = "solid-fuel";
+    config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+    const refused = "drill:1: a drill into a machine with a self ingredient or a fuel slot (its placement port is not ported for them)";
+    expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
+    config.machines[0].fuel = "solid-fuel";
+    expect(coreAnswer(config)).toEqual({ ok: false, refused, panic: false });
 });
 
 test("a generation run requires the inserted fuel even when a chest stocks it", () => {
