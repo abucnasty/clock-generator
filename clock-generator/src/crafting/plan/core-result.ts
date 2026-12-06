@@ -1171,7 +1171,7 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
         state_repeat: fields.state_repeat,
         final_history: new InventoryTransferHistory(history),
         state_transition_history: transitionsOf(world, answer.transitions),
-        fuel_levels: undefined,
+        fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
         machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),

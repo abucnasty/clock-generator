@@ -270,7 +270,7 @@ const RUNS = {
             stockSignals(signals, run.machine_stock, run.fuel_levels);
             historySignals(signals, engine, run);
             signals.whole('figures', figuresOf(run));
-            const windows = engine.windowsFromHistory(run.final_history, run.simulation_context.entity_registry, run.always_enabled_by_config);
+            const windows = engine.windowsFromHistory(run.final_history, run.entity_registry, run.always_enabled_by_config);
             signals.whole('windows', [...windows.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([id, ranges]) => [id, ranges.map(r => [r.start, r.end])]));
             return { signals, period: run.duration.ticks, ticks: run.recorded_duration.ticks, ticks_simulated: run.ticks_simulated };
         };
