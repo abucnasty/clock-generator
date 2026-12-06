@@ -439,6 +439,11 @@ describe("source and target placement on a metered route", () => {
         expect(() => meteredTakersClock(configuration, quiet)).toThrow(shared_route);
     });
 
+    it("refuses a recycler result aimed at a buffer for another item", () => {
+        const configuration = placementConfiguration(recycler, sticks, 2, undefined, "copper-plate");
+        expect(() => meteredTakersClock(configuration, quiet)).toThrow("a result target chest:3 that is no slot chest of the build");
+    });
+
     it("keeps the brick takers when the drills supply iron ore to the same concrete machines", () => {
         const configuration = placementConfiguration({ recipe: "stone-brick", prototype: "electric-furnace", crafting_speed: 96,
             ingredients: ["stone"], result: "stone-brick" }, { recipe: "concrete", prototype: "assembling-machine-3", crafting_speed: 20 }, 10, { item: "iron-ore", targets: [2, 3] });

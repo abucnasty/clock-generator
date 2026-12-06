@@ -57,8 +57,10 @@ export function mirroredBudgetErrorOf(refused: unknown, config: Config, options:
 const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
 
 /** Restore the fractional swing error, including its earliest infeasible subcycle. */
-export function mirroredErrorOf(refused: unknown): FractionalSwingsRefusedError | undefined {
+export function mirroredErrorOf(refused: unknown): Error | undefined {
     if (typeof refused !== "string") return undefined;
+    const noRepeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
+    if (noRepeat) return new Error(`A clock of ${Number(Number(noRepeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
     const match = FRACTIONAL_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);

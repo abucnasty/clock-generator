@@ -410,7 +410,7 @@ struct Machine {
     places_results: bool,
     /// The machine it places its results into (a `result_target` of type machine)
     target: Option<u64>,
-    /// The chest it places its results into (a `result_target` of type chest: a slot chest only)
+    /// The chest it places its results into (a `result_target` of type chest: a slot chest or matching single-item buffer)
     chest_target: Option<u64>,
     /// Each by-product's amount a craft (`amountPerCraftOf`)
     by_product_amounts: Vec<f64>,
@@ -1392,7 +1392,11 @@ fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool, ori
     }
     for (_, m) in &machines {
         if let Some(t) = m.chest_target {
-            if !chests.iter().any(|(n, c)| *n == t && c.slots.is_some()) {
+            let accepts_results = chests.iter().any(|(n, chest)| {
+                *n == t && (chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
+                    matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item))))
+            });
+            if !accepts_results {
                 return Err(format!("{}: a result target chest:{t} that is no slot chest of the build", m.id));
             }
         }
@@ -1670,13 +1674,20 @@ impl Build {
 
 /// Construct the clock of this duration. The decimal search applies only when the duration has no exact pair.
 pub(crate) fn clock_kind(w: f64, ranges: &[(f64, f64)], exact: Option<crate::fraction::Fraction>, dark_until: i64) -> Res<ControlKind> {
-    let (window_cycle_ticks, scale, starts, ends) = if let Some(period) = exact.filter(|_| w.fract() != 0.0) {
-        let Some((p, q)) = exact_subtick_clock(period) else {
+    let (window_cycle_ticks, scale, starts, ends) = if w.fract() == 0.0 {
+        clock_windows(w, ranges)?
+    } else {
+        let pair = match exact {
+            Some(period) => exact_subtick_clock(period),
+            None => subtick_clock_for_window_cycle(w),
+        };
+        let Some((p, q)) = pair else {
             return Ok(ControlKind::FloatClock(crate::world::FloatClock { period: w, ranges: merged_clock_windows(ranges), offset: 0, dark_until }));
         };
+        if p == 0 {
+            return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
+        }
         scaled_clock_windows(p, q, ranges)
-    } else {
-        clock_windows(w, ranges)?
     };
     Ok(ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until, memo: Default::default() })
 }
@@ -2242,7 +2253,7 @@ pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable,
         // CraftingMachineArchetype.create: into a machine through its placement port, each result up to the target
         // ingredient's stop (directMachineStop: the larger of its stack and its insertion limit, + 64)
         let target = match m.target {
-            // into a container's storage, as far as it has room (a slot chest: checked in the build)
+            // into a container's storage, as far as it has room (its item support was checked in the build)
             None => m.chest_target.map(|t| Target::Container { container: chest_index(t) }),
             Some(t) => {
                 let ti = machines.iter().position(|(k, _)| *k == t).ok_or(format!("{}: a result target machine:{t} not in the build", m.id))?;
@@ -2574,6 +2585,20 @@ mod tests {
         assert_eq!(clock.dark_until, 2);
         let different = control_of("inserter:2", &configured(640.0 / 3.0), Some(period), None).unwrap();
         assert!(matches!(different.kind, ControlKind::Clock { window_cycle_ticks: 640, scale: 3, .. }));
+    }
+
+    #[test]
+    fn unscaled_car_clock_keeps_its_fractional_position_and_next_tick_wake() {
+        let period = 356.52389205248824;
+        let ranges = [(3.0, 48.0), (122.0, 179.0), (241.0, 286.0)];
+        let mut control = Control { kind: clock_kind(period, &ranges, None, 2).unwrap(), ..always() };
+        assert!(matches!(control.kind, ControlKind::FloatClock(_)));
+        // Consecutive-tick decisions of the original car clock, including where flooring its period opens a tick early.
+        for (tick, enabled, next) in [(0, false, false), (1, false, false), (2, false, true), (3, true, true),
+            (359, false, true), (478, false, true), (597, false, true), (715, false, false), (716, false, true), (761, true, false)] {
+            assert_eq!((control.enabled(tick), control.enabled_in(tick, 1)), (enabled, next), "tick {tick}");
+            assert_eq!(crate::world::next_due(&mut control, tick), tick + 1);
+        }
     }
 
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";

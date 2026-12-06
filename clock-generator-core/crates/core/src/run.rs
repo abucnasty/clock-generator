@@ -1534,17 +1534,19 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             .map(|c| c.inserter)
             .collect();
         let (held, held_count) = held_off(input.config, cold_config, &labels, &own);
-        let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
+        // The fill uses the stated window or the planned cycle. The exact trial period controls the run after the fill.
+        let fill_window = o.window_cycle_ticks.unwrap_or(plan.window_cycle_ticks()?);
+        let mut report = FillReport { window_cycle_ticks: fill_window, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
         let read = o.align_fill == Some(true) || o.build_copies.is_some() || o.record_timetable == Some(true);
-        if held_count > 0 && read && w.fract() != 0.0 {
+        if held_count > 0 && read && fill_window.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
             // the clocks `withEnableControls` puts on after the fill
             let kept: Vec<Control> = world.inserters.iter().map(|a| a.control.clone()).collect();
             let kept_drills: Vec<Control> = world.drills.iter().map(|d| d.control.clone()).collect();
-            let aligned_to = if read { w as i64 } else { 1 };
+            let aligned_to = if read { fill_window as i64 } else { 1 };
             let made = fill(&mut world, &labels, &held, aligned_to)?;
             // the fill's end is recorded as BackpressureFillStep ends, before the kick start that follows it
             tell("fill_end", &world);

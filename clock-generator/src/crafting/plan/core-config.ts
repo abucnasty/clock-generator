@@ -5,8 +5,12 @@ type Lane = Config["belts"][number]["lanes"][number];
 const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
     !("consumption_per_second" in lane && lane.consumption_per_second !== undefined);
 
-/** Materialize the generator's inferred lane ends for the simulator, which consumes explicit pickup geometry. */
+/** The run consumes pickup geometry. The research profile describes how the build values were obtained. */
 export function configForSimulator(config: Config): Config {
+    if ("research" in config) {
+        const { research: _research, ...build } = config;
+        config = build;
+    }
     if (!config.belts.some(belt => belt.lanes.some(needsEnd))) return config;
     const facts = laneFactsOfConfig(config);
     return {
