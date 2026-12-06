@@ -1748,7 +1748,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     const generate = () => generateAlternativesWithOptions(configuration, options, true);
     // The command owns its options. A supplied or inherited observer, or a generation already open, keeps its own path.
     if (currentRunMemo() !== undefined || makerLogOn() || fillsAreObserved()
-        || ["on_progress", "on_progress_detail", "on_not_made", "maker_log", "debug", "debug_steps"].some(key => key in options)
+        || ["on_progress", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
     return withQuietSampledStarts(generate);
 }

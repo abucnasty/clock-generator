@@ -11,7 +11,6 @@ import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { pickupGeometryOf } from '../utils/pickupGeometry';
 import type {
     LogMessage,
-    DebugSteps,
     SerializableClockWindows,
     PortableStateTransitionHistory,
     SerializableTransferHistory,
@@ -97,8 +96,6 @@ interface ResultsWorkspaceProps {
     /** ⋮ > Developer tools, or `?debug`: logging controls at the end of the page. */
     developerTools: boolean;
     logs: LogMessage[];
-    debugSteps: DebugSteps;
-    onDebugStepsChange: (steps: DebugSteps) => void;
     streamLogs: boolean;
     onStreamLogsChange: (stream: boolean) => void;
     onClearLogs: () => void;
@@ -335,8 +332,6 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
             {props.developerTools && (
                 <DeveloperToolsPanel
                     logs={props.logs}
-                    debugSteps={props.debugSteps}
-                    onDebugStepsChange={props.onDebugStepsChange}
                     streamLogs={props.streamLogs}
                     onStreamLogsChange={props.onStreamLogsChange}
                     onClearLogs={props.onClearLogs}

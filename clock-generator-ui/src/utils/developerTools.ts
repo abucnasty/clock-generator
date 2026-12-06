@@ -1,10 +1,5 @@
-import type { DebugSteps } from 'clock-generator/browser';
-
 /** Where the ⋮ > Developer tools setting is kept between visits */
 const DEVELOPER_TOOLS_KEY = 'clock-generator-developer-tools';
-
-/** What a generation runs with while the tools, and so their switches, are off */
-export const NO_DEBUG_STEPS: DebugSteps = { prepare: false, warm_up: false, simulate: false };
 
 /**
  * Whether the page opens with Developer tools on: a `debug` parameter in the address (`?debug`, `?foo=1&debug`) turns

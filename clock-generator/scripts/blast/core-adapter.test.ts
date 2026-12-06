@@ -34,7 +34,6 @@ function seamInputOf(job: ReturnType<typeof readCorpusJob>, run: any): { config:
     const options = decodeCorpus(run.options) as Record<string, unknown>;
     const given: Record<string, unknown> = { logger: quiet, ...options };
     if (run.dropped.includes('debug')) given.debug = undefined;
-    if (run.dropped.includes('debug_steps')) given.debug_steps = undefined;
     return { config, options: given };
 }
 

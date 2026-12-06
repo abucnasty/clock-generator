@@ -23,7 +23,7 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
             return executeForTick.call(this);
         };
         RunMemo.prototype.run = function (configuration, options, simulate) {
-            const { logger, debug, debug_steps, fractional_swings, ...read } = options;
+            const { logger, fractional_swings, ...read } = options;
             if (read.window_cycle_ticks !== 216 || read.factorio_states !== false) return run.call(this, configuration, options, simulate);
             const key = canonicalKey([configuration, read, fractional_swings === true]);
             if (key === null || createHash("sha256").update(key).digest("hex") !== shared_start_key) {

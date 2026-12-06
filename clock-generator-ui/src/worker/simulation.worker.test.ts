@@ -9,7 +9,7 @@ import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/
 import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
-    type Config, type DebugSteps, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+    type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile, readSavedBuild, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
@@ -101,11 +101,10 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
     machinePrototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
 });
 
-const noDebug: DebugSteps = { prepare: false, warm_up: false, simulate: false };
 
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */
 async function primaryOf(config: Config, streamLogs = false) {
-    const completed = await send({ type: 'plan', runId: 1, config, debugSteps: noDebug, streamLogs });
+    const completed = await send({ type: 'plan', runId: 1, config, streamLogs });
     expect(completed).toMatchObject({ type: 'primary-completed', runId: 1 });
     return completed as PrimaryCompletedResponse;
 }
@@ -409,7 +408,7 @@ describe('inserters that take from a belt into chests (#650)', () => {
 
     it('still sends the refused plan as one run error with its class in the stack', async () => {
         const offset = posted.length;
-        const error = await send({ type: 'plan', runId: 56, config, debugSteps: noDebug, streamLogs: true });
+        const error = await send({ type: 'plan', runId: 56, config, streamLogs: true });
         expect(posted.slice(offset).map(response => response.type)).toEqual(['core-counts', 'error']);
         expect(error).toStrictEqual({ type: 'error', runId: 56, message: says, stack: expect.any(String) });
         if (error.type !== 'error') throw new Error('Expected the run failure');
@@ -495,7 +494,7 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
         const checked = await send({ type: 'validate', requestId: 67, config: build }) as ValidationFailedResponse;
         const preview = await send({ type: 'query', requestId: 69, query: { kind: 'machine-target-rates', config: build } });
         const offset = posted.length;
-        const plan = await send({ type: 'plan', runId: 68, config: build, debugSteps: noDebug, streamLogs: true });
+        const plan = await send({ type: 'plan', runId: 68, config: build, streamLogs: true });
 
         expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: problem, internal: undefined, diagnostics: undefined });
         expect.soft(preview).toStrictEqual({ type: 'query-failed', requestId: 69, message: problem });
@@ -836,7 +835,7 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
     });
 
     it('a run of a refused build answers an error with the technical string', async () => {
-        const response = await send({ type: 'plan', runId: 7, config: jellynut('jellynut-seed'), debugSteps: noDebug, streamLogs: false });
+        const response = await send({ type: 'plan', runId: 7, config: jellynut('jellynut-seed'), streamLogs: false });
         expect(response).toMatchObject({ type: 'error', runId: 7, message: expect.stringContaining(technical) });
         expect(response).not.toHaveProperty('diagnostics');
     });
@@ -873,7 +872,7 @@ it('keeps a pair on saved and file reads, then refuses both strict actions until
         expect(opened.setpoint.copies).toBe(2);
     }
     expect(await send({ type: 'validate', requestId: 320, config })).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(/precision/i) });
-    expect(await send({ type: 'plan', runId: 321, config, streamLogs: false, debugSteps: noDebug }))
+    expect(await send({ type: 'plan', runId: 321, config, streamLogs: false }))
         .toMatchObject({ type: 'error', message: expect.stringMatching(/precision/i) });
 });
 

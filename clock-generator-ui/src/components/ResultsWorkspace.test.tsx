@@ -42,7 +42,7 @@ function Results({ alternatives, recommendedIndex, initialIndex, initialDetail, 
         pickRule: null, pending: [], skippedSearches: [], notMade: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
         searchDeeperBlockedBy: null, onSearchDeeper: () => {}, blueprintString: null, simulationDurationTicks: null,
         transferHistory: null, stateTransitionHistory: null, fuelView: null, clockWindows: null, shiftOptions: null, swingBackoffReport,
-        developerTools: false, logs: [], debugSteps: {} as Props['debugSteps'], onDebugStepsChange: () => {}, streamLogs: false,
+        developerTools: false, logs: [], streamLogs: false,
         onStreamLogsChange: () => {}, onClearLogs: () => {}, staleFor: null, changes: [], onGenerate: () => {}, canGenerate: true,
         stoppedEarly: false, pickGone: null, copied: false, onCopy: () => {},
     };

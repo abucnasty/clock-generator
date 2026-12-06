@@ -1,11 +1,9 @@
-import type { DebugSteps, LogMessage } from 'clock-generator/browser';
+import type { LogMessage } from 'clock-generator/browser';
 import { DebugPanel } from './DebugPanel';
 import { Panel } from './Panel';
 
 interface DeveloperToolsPanelProps {
     logs: LogMessage[];
-    debugSteps: DebugSteps;
-    onDebugStepsChange: (steps: DebugSteps) => void;
     streamLogs: boolean;
     onStreamLogsChange: (stream: boolean) => void;
     onClearLogs: () => void;

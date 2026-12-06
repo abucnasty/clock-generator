@@ -389,7 +389,6 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
     const first_span_ticks = (DEFAULT_WARMUP_WINDOW_CYCLES + 1) * ticks;
     if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0 || check.taker_orders_checked !== undefined
         || !Number.isInteger(ticks) || first_span_ticks >= (currentRunMemo()?.min_ticks ?? Infinity)
-        || options.debug !== undefined || options.debug_steps !== undefined
         || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
         || all.chest_drills !== undefined || Object.keys(all.unplanned_inserter_clocks ?? {}).length > 0) return undefined;
     // Integer windows within the cycle rotate without a range clamp. Keep map and range order for the installed deciders.

@@ -374,7 +374,7 @@ export function runBackendCounts(): ShadowCounts | undefined {
  * of any live member in them
  */
 export function requestOf(config: Config, options: RunOptions, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; live: string[] } {
-    const { logger: _logger, debug: _debug, debug_steps: _debug_steps, ...entered } = options;
+    const { logger: _logger, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
     const options_made = encodeCorpus(entered);
     return {

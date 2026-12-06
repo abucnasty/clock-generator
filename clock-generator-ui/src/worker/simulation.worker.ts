@@ -10,7 +10,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, Config, DebugSteps, FactorioData, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
+import type { ClockAlternativeRun, Config, FactorioData, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
 import { parseFormConfig } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
@@ -213,7 +213,6 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
 function runStreaming(
     runId: number,
-    debugSteps: DebugSteps,
     streamLogs: boolean,
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
 ): void {
@@ -237,8 +236,6 @@ function runStreaming(
             })
             : { log() { }, warn() { }, debug() { }, error: (message) => console.error(message) };
         const response = work({
-            debug: clockGenerator.DebugSettingsProvider.mutable(),
-            debug_steps: debugSteps,
             logger,
             on_progress_detail: (detail) => {
                 flushLogs();
@@ -661,8 +658,8 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan(runId: number, asked: Config, debugSteps: DebugSteps, streamLogs: boolean): void {
-    runStreaming(runId, debugSteps, streamLogs, (options) => withCore(runId, () => {
+function handlePlan(runId: number, asked: Config, streamLogs: boolean): void {
+    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = engineBuildOf(asked);
         requireValidConfig(given);
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -681,7 +678,6 @@ function handlePlan(runId: number, asked: Config, debugSteps: DebugSteps, stream
 function handleTask(
     runId: number,
     asked: Config,
-    debugSteps: DebugSteps,
     streamLogs: boolean,
     context: import('clock-generator/browser').ClockAlternativeContext,
     taskId: string,
@@ -689,7 +685,7 @@ function handleTask(
     coordinatedSources?: import('clock-generator/browser').CoordinatedSourcesInput,
     regionLayer?: import('clock-generator/browser').RegionLayerInput,
 ): void {
-    runStreaming(runId, debugSteps, streamLogs, (options) => withCore(runId, () => {
+    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = engineBuildOf(asked);
         requireValidConfig(given);
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -741,10 +737,10 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handleValidate(request.requestId, request.config);
             break;
         case 'plan':
-            handlePlan(request.runId, request.config, request.debugSteps, request.streamLogs);
+            handlePlan(request.runId, request.config, request.streamLogs);
             break;
         case 'task':
-            handleTask(request.runId, request.config, request.debugSteps, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer);
+            handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer);
             break;
         case 'query':
             if (request.core) coreAssets = request.core;

@@ -19,7 +19,6 @@ import { assertFeasible } from "../feasibility/assert-feasible";
 import { ignoredLcmItemsOf } from "../planner/composition";
 import { buildPlanOfConfig } from "../planner/plan-build";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
-import { MutableDebugSettingsProvider } from "../sequence/debug/debug-settings-provider";
 import { InserterClock, byProductOnlyInserters, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { fillsAreObserved } from "../runner/steps/backpressure-fill-step";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
@@ -44,7 +43,6 @@ import { DeciderOrder } from "../decider-order";
 import { FullOutputChest } from "../full-output-chests";
 import { ExportShortfall } from "../export-delivery";
 import type { SharedLane } from "../../state/shared-lane";
-import { RunnerStepType } from "../runner/steps/runner-step";
 import { Logger, defaultLogger } from "../../common/logger";
 import { FuelLevelSeries, FuelPlan, fuelPlan } from "../fuel-view";
 import { StockDetail, StockRecording } from "../machine-stock";
@@ -348,21 +346,9 @@ export interface BlueprintGenerationResult {
 }
 
 /**
- * Configuration for which steps should have debugging enabled.
- * By default, all steps have debugging disabled.
- */
-export type DebugSteps = {
-    [K in RunnerStepType]?: boolean;
-};
-
-/**
  * Options for blueprint generation.
  */
 export interface GenerateClockOptions {
-    /** Debug settings provider (defaults to disabled) */
-    debug?: MutableDebugSettingsProvider;
-    /** Configuration for which steps should have debugging enabled */
-    debug_steps?: DebugSteps;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /** Re-simulate with only the exported clock windows and require that to be stable too (default false) */
@@ -515,10 +501,6 @@ export interface RunOptions {
      * (`BuildRun.late_output_hands_check`).
      */
     fill_late_output_hands?: true;
-    /** Debug settings provider (defaults to disabled) */
-    debug?: MutableDebugSettingsProvider;
-    /** Configuration for which steps should have debugging enabled */
-    debug_steps?: DebugSteps;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /**
@@ -907,7 +889,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
 }
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
-type UnclockedRunOptions = Pick<GenerateClockOptions, "debug" | "debug_steps" | "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart; final_hand_drops?: string };
+type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart; final_hand_drops?: string };
 
 /** The planning run of a build, with what a clock and its export read off it */
 export interface UnclockedRun {
@@ -932,7 +914,7 @@ export interface UnclockedRun {
  */
 export function unclockedRun(config: Config, options: UnclockedRunOptions = {}): UnclockedRun {
     const logger = options.logger ?? defaultLogger;
-    const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, debug: options.debug, debug_steps: options.debug_steps, factorio_states: options.factorio_states,
+    const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, runBuild(config, asked), logger));

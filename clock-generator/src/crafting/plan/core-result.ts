@@ -110,7 +110,7 @@ export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF
  * and `simulateClockOnly`'s run from a start a recording of the game names (`start_stock`, `start_hands`, `start_containers`:
  * run.rs `set_up_the_named_start`), its stock recorded over the window cycles asked
  */
-const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
+const PLANNING_OPTIONS = new Set(["cold_start", "logger", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
     "output_belt", "keep_output_buffers", "window_cycle_ticks", "warmup_window_cycles", "timeline_recording",
     "start_stock", "start_hands", "start_containers", "simulate_window_cycles", "machine_stock"]);
 /** Options that give a run a window cycle of its own, which the contract leaves out (a stated `window_cycle_ticks` or a timeline's it takes) */

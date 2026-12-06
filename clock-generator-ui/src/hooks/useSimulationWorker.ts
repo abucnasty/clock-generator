@@ -1,7 +1,7 @@
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Config, ConfigValidation, DebugSteps, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -98,7 +98,7 @@ interface UseSimulationWorkerResult {
     /** How far the start has come, for naming the step that failed or did not answer */
     startup: SimulatorStartup;
     /** Generates clocks for `config`; `searchDeeper` runs the slower searches this once, without changing what is recorded */
-    runSimulation: (config: Config, debugSteps: DebugSteps, streamLogs: boolean, searchDeeper?: boolean) => void;
+    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean) => void;
     /** What the last Generate was for; null when nothing is generated */
     generatedFor: GeneratedFor | null;
     /**
@@ -176,7 +176,6 @@ interface Generation {
     assumptions: GenerationAssumptions | null;
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     streamLogs: boolean;
     context: ClockAlternativeContext | null;
     tasks: ClockAlternativeTask[];
@@ -543,7 +542,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 type: 'task',
                 runId: generation.runId,
                 config: generation.config,
-                debugSteps: generation.debugSteps,
                 streamLogs: generation.streamLogs,
                 context: generation.context!,
                 taskId: task.id,
@@ -786,7 +784,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
     }, [startWorker, terminateWorkers]);
 
-    const runSimulation = useCallback((config: Config, debugSteps: DebugSteps, streamLogs: boolean, searchDeeper = false) => {
+    const runSimulation = useCallback((config: Config, streamLogs: boolean, searchDeeper = false) => {
         replace(workersRef.current.filter(worker => unusableWorkersRef.current.has(worker)));
         const worker = workersRef.current[0];
         if (!worker) {
@@ -812,12 +810,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setLogs([]);
         const runId = ++runIdRef.current;
         generationRef.current = {
-            runId, config: engineConfig, debugSteps, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
+            runId, config: engineConfig, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),
         };
-        worker.postMessage({ type: 'plan', runId, config: engineConfig, debugSteps, streamLogs } satisfies WorkerRequest);
+        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {

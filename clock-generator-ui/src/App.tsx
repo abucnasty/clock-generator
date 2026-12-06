@@ -15,7 +15,7 @@ import {
     Alert,
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
-import type { ChestType, Config, DebugSteps, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
+import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -86,7 +86,7 @@ import { draftLaneFactsOf, inputLaneEnds } from './utils/laneFacts';
 import { asksCopyOffset } from './utils/copyOffset';
 import { PROGRESS_NAMES } from './utils/a11yLabels';
 import { chestLabel, entityLabel } from './utils/entityLabel';
-import { NO_DEBUG_STEPS, developerToolsInitial, readDeveloperTools, writeDeveloperTools } from './utils/developerTools';
+import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from './utils/developerTools';
 import { createAppTheme } from './theme/theme';
 import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
 import { nextStepOf } from './utils/nextStep';
@@ -272,16 +272,10 @@ function App() {
     // until the workers are ready, an error is one that stopped them starting
     const startupError = (!workersReady && error) || configLoadError || startupTimedOut;
 
-    const [debugSteps, setDebugSteps] = useState<DebugSteps>({
-        prepare: false,
-        warm_up: false,
-        simulate: false,
-    });
     const [streamLogs, setStreamLogs] = useState(false);
     // ⋮ > Developer tools, or `?debug`: logging controls. While they are off their switches are out of sight,
     // so a generation runs without them
     const [developerTools, setDeveloperTools] = useState(() => developerToolsInitial(window.location.search, readDeveloperTools()));
-    const runDebugSteps = developerTools ? debugSteps : NO_DEBUG_STEPS;
     const runStreamLogs = developerTools && streamLogs;
     // ⋮ > Terms: the popover hangs from the ⋮ button
     const [termsAnchor, setTermsAnchor] = useState<HTMLElement | null>(null);
@@ -788,10 +782,10 @@ function App() {
     }, [cancelRestore, engineConfig, validate, captureBuildMutation, goToCheckError]);
 
     const handleGenerate = useCallback(() => runChecked((config) => {
-        runSimulation(config, runDebugSteps, runStreamLogs);
+        runSimulation(config, runrunStreamLogs);
         // progress and the clocks arrive there
         setView('results');
-    }), [runChecked, runSimulation, runDebugSteps, runStreamLogs, setView]);
+    }), [runChecked, runSimulation, runrunStreamLogs, setView]);
 
 
     // the actions that throw part of the build away offer Undo, just before they are applied
@@ -1142,12 +1136,12 @@ function App() {
             // the form's key once the switch is on, so the results are not taken for out of date
             const kept = withDeeperSearch(config);
             updateOverrides('search_for_fewer_wake_ups', true);
-            runSimulation(kept, runDebugSteps, runStreamLogs);
+            runSimulation(kept, runrunStreamLogs);
         } else {
-            runSimulation(config, runDebugSteps, runStreamLogs, true);
+            runSimulation(config, runrunStreamLogs, true);
         }
         setView('results');
-    }), [runChecked, updateOverrides, runSimulation, runDebugSteps, runStreamLogs, setView]);
+    }), [runChecked, updateOverrides, runSimulation, runrunStreamLogs, setView]);
 
     return (
         <BuildSectionsContext value={sectionContext}>
@@ -1495,8 +1489,6 @@ function App() {
                                 swingBackoffReport={swingBackoffReport}
                                 developerTools={developerTools}
                                 logs={logs}
-                                debugSteps={debugSteps}
-                                onDebugStepsChange={setDebugSteps}
                                 streamLogs={streamLogs}
                                 onStreamLogsChange={setStreamLogs}
                                 onClearLogs={clearLogs}

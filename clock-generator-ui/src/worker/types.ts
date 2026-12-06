@@ -33,7 +33,6 @@ import type {
     NotMadeClock,
     ComputeMachineFactsParams,
     Config,
-    DebugSteps,
     LogMessage,
     SerializableClockWindows,
     SerializableMachineFacts,
@@ -309,7 +308,6 @@ export interface PlanRequest {
     type: 'plan';
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     /** Post generator log messages back; off unless the user turns on the log */
     streamLogs: boolean;
 }
@@ -318,7 +316,6 @@ export interface TaskRequest {
     type: 'task';
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     streamLogs: boolean;
     context: ClockAlternativeContext;
     taskId: string;

@@ -4,7 +4,6 @@ import { ConfigPaths } from "../../config/config-paths";
 import { TestConfigPaths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
-import { DebugSettingsProvider } from "../sequence/debug/debug-settings-provider";
 import { generateClockAlternatives } from "../alternatives";
 import { generateClockForConfig } from "../generate-clock";
 import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial";
@@ -133,12 +132,10 @@ describe("the memo of the runs of a generation", () => {
         }, 0);
     });
 
-    it("leaves out the runs that are debugged or record a series of every tick", () => {
+    it("leaves out the runs that record a series of every tick", () => {
         withRunMemo(() => {
             const memo = currentRunMemo()!;
             for (let times = 0; times < 2; times++) {
-                runBuild(config, { ...options, debug: DebugSettingsProvider.mutable() });
-                runBuild(config, { ...options, debug_steps: {} });
                 runBuild(config, { ...options, machine_stock: true });
                 runBuild(config, { ...options, fuel_levels: true });
             }

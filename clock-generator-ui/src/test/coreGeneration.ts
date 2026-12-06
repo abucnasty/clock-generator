@@ -1,12 +1,11 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
-import type { Config, DebugSteps } from 'clock-generator/browser';
+import type { Config } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 
-const noDebug: DebugSteps = { prepare: false, warm_up: false, simulate: false };
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
 
 /**
@@ -78,7 +77,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 }
             }
         };
-        const planning = await send({ type: 'plan', runId, config, debugSteps: noDebug, streamLogs: false });
+        const planning = await send({ type: 'plan', runId, config, streamLogs: false });
         take(planning);
         const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
         const primary = planning.find(it => it.type === 'primary-completed');
@@ -90,7 +89,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
             const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
             const so_far = ranked.alternatives[ranked.selected_index];
-            const answer = await send({ type: 'task', runId, config, debugSteps: noDebug, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
+            const answer = await send({ type: 'task', runId, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
                     parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }), ranked.order.map(at => ranked.alternatives[at].id)) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
