@@ -79,6 +79,62 @@ describe("the fuel a burner machine burns", () => {
         }))).toBe("coal");
     });
 
+    it("uses inserted solid fuel while a drill places coal into ingredients only", () => {
+        const config = furnaceBuild(["iron-ore", "solid-fuel"]);
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
+        expect(fuelOf(config)).toBe("solid-fuel");
+        expect(validateInserterCoverage(config)).toEqual([]);
+        config.machines[0].fuel = "coal";
+        expect(validateInserterCoverage(config)).toMatchObject([{ item_name: "coal", is_fuel: true }]);
+        config.drills.configs[0].mined_item_name = "iron-ore";
+        config.machines[0].fuel = "solid-fuel";
+        config.inserters[0].filters = ["solid-fuel"];
+        expect(validateInserterCoverage(config)).toEqual([]);
+    });
+
+    it.each(["slot", "inserter"])("requires stock behind the %s filter before selecting wood ahead of coal", filter => {
+        const base = furnaceBuild(["iron-ore"]);
+        const config = ConfigSchema.parse({
+            ...base,
+            belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1 }] }],
+            chests: [...base.chests!, { id: 3, type: "car", contents: [{ slot: 2, item: "coal", count: 10 }],
+                slot_filters: filter === "slot" ? [{ slot: 1, item: "wood" }] : [] }],
+            inserters: [
+                { ...base.inserters[0], source: { type: "belt", id: 1 } }, base.inserters[1],
+                { id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } },
+                { id: 4, source: { type: "chest", id: 1 }, sink: { type: "chest", id: 3 }, filters: filter === "inserter" ? ["wood"] : [] },
+            ],
+        });
+        expect(fuelOf(config)).toBe("coal");
+    });
+
+    it("keeps direct recipe ingredients separate from the fuel slot when the same item can fill both", () => {
+        const config = furnaceBuild(["coal"]);
+        config.machines[0].recipe = "wooden-chest";
+        config.machines.push({ id: 2, prototype: "recycler", recipe: "wooden-chest-recycling", crafting_speed: 1, productivity: 0,
+            result_target: { type: "machine", id: 1 } });
+        const missing = () => validateInserterCoverage(config).filter(issue => issue.machine_id === 1 && issue.kind === "missing_input_inserter");
+        expect(fuelOf(config)).toBe("coal");
+        expect(missing()).toEqual([]);
+        config.machines[0].fuel = "wood";
+        expect(missing()).toMatchObject([{ item_name: "wood", is_fuel: true }]);
+    });
+
+    it("can burn coal that a drill places in an upstream buffer, even with a return route to the buffer", () => {
+        const base = furnaceBuild(["solid-fuel", "iron-ore"]);
+        const buffer = { type: "buffer-chest", id: 3, storage_size: 1, item_filter: "coal" };
+        const config = ConfigSchema.parse({
+            ...base, chests: [...base.chests!, buffer, { ...buffer, id: 4 }],
+            inserters: [...base.inserters,
+                { source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } },
+                { source: { type: "chest", id: 4 }, sink: { type: "chest", id: 3 } },
+                { source: { type: "chest", id: 3 }, sink: { type: "chest", id: 4 } }],
+        });
+        expect(fuelOf(config)).toBe("solid-fuel");
+        config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: "coal", speed_bonus: 0, productivity: 0, target: { type: "chest", id: 4 } }] };
+        expect(fuelOf(config)).toBe("coal");
+    });
+
     it("is written into the config only where it is not the burner's first", () => {
         const supplied = furnaceBuild(["iron-ore", "coal"]);
         expect(withBurnedFuels(supplied).machines[0].fuel).toBe("coal");

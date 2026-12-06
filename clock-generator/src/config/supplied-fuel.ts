@@ -1,9 +1,10 @@
 import { FactorioDataService } from "../data/factorio-data-service";
+import { Chest } from "../entities/chest/chest";
 import { itemsPutInto } from "../entities/chest/items-put-into";
 import { BurnerEnergySource } from "../entities/machine/fuel/energy-source";
 import { modelledBurnerOf } from "../entities/traits/energy";
 import { filtersExclude } from "./inserter-filters";
-import type { ChestConfig, Config, MachineConfiguration } from "./schema";
+import type { Config, InserterConfig, MachineConfiguration } from "./schema";
 
 /** What the rule reads of a config: the entities that can bring a machine an item */
 type SupplyConfig = Pick<Config, "machines" | "belts" | "chests" | "inserters" | "drills">;
@@ -19,66 +20,59 @@ function recipeResults(recipe: string): string[] {
 }
 
 /** What a drill mines; nothing for a resource the data does not hold */
-function minedItem(resource: string): string[] {
+function minedItem(resource: string): string | undefined {
     try {
-        return [FactorioDataService.getResourceOrThrow(resource).minable.result];
+        return FactorioDataService.getResourceOrThrow(resource).minable.result;
     } catch {
-        return [];
+        return undefined;
     }
 }
 
-/**
- * What a chest gives an inserter that takes from it, as the chest of the run gives it (`getItemFilters`): a buffer chest
- * its item, an infinity chest each item it holds a stock of, and a chest of mixed items (a car, a tank, a cargo wagon, a
- * rocket silo) its contents, its slots' items and the items the build puts into it (`itemsPutInto`)
+/** Can an inserter bring this item to the burner? Trace finite chests back to stock or an input.
+ * A filter can constrain a transfer, but only a source can provide the item. Direct placement
+ * into a machine feeds its ingredients. Direct placement into a chest can stock it for a hand.
  */
-function chestGives(config: SupplyConfig, chest: ChestConfig): string[] {
-    if (chest.type === "buffer-chest") return [chest.item_filter];
-    if (chest.type === "infinity-chest") return chest.item_filter.filter(filter => filter.request_count > 0).map(filter => filter.item_name);
-    const slot_items = "slot_filters" in chest ? (chest.slot_filters ?? []).flatMap(filter => filter.item === undefined ? [] : [filter.item]) : [];
-    let put_in: string[];
-    try {
-        put_in = itemsPutInto(config, chest.id, {
-            machineOutputs: id => recipeResults(config.machines.find(machine => machine.id === id)?.recipe ?? ""),
-            beltItems: id => config.belts.find(belt => belt.id === id)?.lanes.map(lane => lane.ingredient) ?? [],
-        });
-    } catch {
-        // a drill into the chest whose resource the data does not hold: the build is refused where it is built
-        put_in = [];
-    }
-    return [...(chest.contents ?? []).map(content => content.item), ...slot_items, ...put_in];
-}
+export function fuelReachesMachine(config: SupplyConfig, machine: number, item: string): boolean {
+    const visited = new Set<number>();
+    const machineOutputs = (id: number) => recipeResults(config.machines.find(m => m.id === id)?.recipe ?? "");
+    const beltItems = (id: number) => config.belts.find(b => b.id === id)?.lanes.map(lane => lane.ingredient) ?? [];
 
-/**
- * The items the build supplies to a machine: for each inserter into it, what its source gives (a belt's lanes, a chest's
- * items by `chestGives`, a machine's recipe results) that its filters let through; what each drill into it mines; and the
- * results of each machine that places its results into it. Read from the config alone, before any entity is built: which
- * items an inserter carries into a burner follows from the fuel this picks.
- */
-function itemsSuppliedTo(config: SupplyConfig, machine_id: number): Set<string> {
-    const items = new Set<string>();
-    for (const inserter of config.inserters) {
-        if (inserter.sink.type !== "machine" || inserter.sink.id !== machine_id) continue;
-        const source = inserter.source;
-        const chest = source.type === "chest" ? config.chests?.find(it => it.id === source.id) : undefined;
-        const gives = source.type === "belt" ? config.belts.find(belt => belt.id === source.id)?.lanes.map(lane => lane.ingredient) ?? []
-            : chest !== undefined ? chestGives(config, chest)
-                : source.type === "machine" ? recipeResults(config.machines.find(machine => machine.id === source.id)?.recipe ?? "")
-                    : [];
-        gives.filter(item => !filtersExclude(inserter, item)).forEach(item => items.add(item));
+    function carries(inserter: InserterConfig): boolean {
+        if (filtersExclude(inserter, item)) return false;
+        const { source } = inserter;
+        if (source.type === "belt") return beltItems(source.id).includes(item);
+        if (source.type === "machine") return machineOutputs(source.id).includes(item);
+
+        const chest = config.chests?.find(c => c.id === source.id);
+        if (!chest || visited.has(chest.id)) return false;
+        if (chest.type === "infinity-chest") return chest.item_filter.some(f => f.item_name === item && f.request_count > 0);
+        if (chest.type === "buffer-chest") {
+            if (chest.item_filter !== item) return false;
+        } else {
+            let container: Chest;
+            try {
+                const allowed = itemsPutInto(config, chest.id, { machineOutputs, beltItems, minedItem });
+                container = Chest.fromConfig(chest, allowed);
+            } catch {
+                // A partially edited chest can lack valid slots or data. Its builder diagnoses it.
+                return false;
+            }
+            if (!container.acceptsItem(item) || (Chest.isRocketSilo(container) && container.toInput(item))) return false;
+            if (!inserter.filters?.length && !container.getItemFilters().includes(item)) return false;
+            if (chest.contents?.some(content => content.item === item && content.count > 0)) return true;
+        }
+        visited.add(chest.id);
+        return config.drills?.configs.some(d => d.target.type === "chest" && d.target.id === chest.id && minedItem(d.mined_item_name) === item) === true
+            || config.machines.some(m => m.result_target?.type === "chest" && m.result_target.id === chest.id && machineOutputs(m.id).includes(item))
+            || config.inserters.some(i => i.sink.type === "chest" && i.sink.id === chest.id && carries(i));
     }
-    for (const drill of config.drills?.configs ?? []) {
-        if (drill.target.type === "machine" && drill.target.id === machine_id) minedItem(drill.mined_item_name).forEach(item => items.add(item));
-    }
-    for (const machine of config.machines) {
-        if (machine.result_target?.type === "machine" && machine.result_target.id === machine_id) recipeResults(machine.recipe).forEach(item => items.add(item));
-    }
-    return items;
+
+    return config.inserters.some(i => i.sink.type === "machine" && i.sink.id === machine && carries(i));
 }
 
 /**
  * The fuel a burner machine of the config burns: the one it names; else the first of its burner's fuels, in the game
- * data's order, that the build supplies to it (`itemsSuppliedTo`); else its burner's first (wood for a stone furnace),
+ * data's order, that the build supplies to it (`fuelReachesMachine`); else its burner's first (wood for a stone furnace),
  * which nothing brings it, so the coverage check reports it as missing. The data's order decides between two supplied
  * fuels: it is the order the default was taken from before (a build supplied with its burner's first fuel keeps it), and
  * it does not change with the order the config lists its inserters, chests or lanes in. Undefined for a machine whose
@@ -88,8 +82,7 @@ export function machineFuelOf(machine: Pick<MachineConfiguration, "id" | "protot
     const source = burnerOf(machine);
     if (source === undefined) return undefined;
     if (machine.fuel !== undefined || source.fuels.length < 2) return BurnerEnergySource.selectFuel(source, machine.fuel).item_name;
-    const supplied = itemsSuppliedTo(config, machine.id);
-    return (source.fuels.find(fuel => supplied.has(fuel.item_name)) ?? BurnerEnergySource.selectFuel(source)).item_name;
+    return (source.fuels.find(fuel => fuelReachesMachine(config, machine.id, fuel.item_name)) ?? BurnerEnergySource.selectFuel(source)).item_name;
 }
 
 /**

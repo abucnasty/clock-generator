@@ -32,13 +32,13 @@ const chestFed = (stock: readonly string[], fuel?: string): Config => ConfigSche
     ],
 });
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third (src/crafting/burner-fuel.test.ts) */
-const beltFed = (fuel?: string): Config => ConfigSchema.parse({
+const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
     setpoint: { item: "iron-plate", items_per_second: 0.3, copies: 1 },
-    machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel }) }],
+    machines: [{ id: machine, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype: "steel-furnace", ...(fuel && { fuel }) }],
     inserters: [
-        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
-        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 1 },
-        { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
+        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: machine }, stack_size: 1 },
+        { id: 2, source: { type: "machine", id: machine }, sink: { type: "belt", id: 2 }, stack_size: 1 },
+        { id: 3, source: { type: "belt", id: 3 }, sink: { type: "machine", id: machine }, stack_size: 1 },
     ],
     belts: [
         { id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-ore", stack_size: 1, lane_end: { kind: "infinite" } }] },
@@ -79,9 +79,10 @@ const countsRead = () => {
 };
 
 /** TypeScript's runs alone: no backend is installed before the setup's first test */
-let alone: { supplied: ReturnType<typeof fieldsOf>; named: ReturnType<typeof fieldsOf>; refused: ReturnType<typeof thrownBy> };
+let alone: { high: ReturnType<typeof fieldsOf>; supplied: ReturnType<typeof fieldsOf>; named: ReturnType<typeof fieldsOf>; refused: ReturnType<typeof thrownBy> };
 beforeAll(() => {
     alone = {
+        high: fieldsOf(runBuild(beltFed("coal", 100001), options())),
         supplied: fieldsOf(runBuild(beltFed(), options())),
         named: fieldsOf(runBuild(beltFed("coal"), options())),
         refused: thrownBy(() => runBuild(chestFed(["iron-ore"]), options())),
@@ -98,6 +99,15 @@ test("a belt-fed burner that names no fuel burns the coal its belt brings: the c
     expect(countsRead()).toEqual([1, 1, 0, {}]);
     expect(alone.supplied).toEqual(alone.named);
     expect(cored).toEqual(alone.supplied);
+});
+
+test("an ordinary machine numbered 100001 burns the coal its own inserter brings", () => {
+    const config = beltFed(undefined, 100001);
+    const answer = coreAnswer(config);
+    expect(answer.ok).toBe(true);
+    expect(answer).toEqual(coreAnswer(beltFed("coal", 100001)));
+    expect(fieldsOf(runBuild(config, options()))).toEqual(alone.high);
+    expect(countsRead()).toEqual([1, 1, 0, {}]);
 });
 
 test("a chest-fed burner that names no fuel: the core builds it on the coal of its ore chest", () => {

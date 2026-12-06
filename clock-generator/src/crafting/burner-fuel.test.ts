@@ -4,7 +4,7 @@ import { generateClockForConfig } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** A steel furnace on iron plates: ore from one belt, coal from another, the plates out on a third; `fuel` its fuel member */
-const furnaceBuild = (prototype: string, fuel: string | undefined = "coal", copies = 1) => ConfigSchema.parse({
+const furnaceBuild = (prototype: string, fuel: string | undefined, copies = 1) => ConfigSchema.parse({
     setpoint: { item: "iron-plate", items_per_second: 0.3 * copies, copies },
     machines: [{ id: 1, recipe: "iron-plate", productivity: 0, crafting_speed: 2, prototype, ...(fuel && { fuel }) }],
     inserters: [
@@ -37,25 +37,22 @@ const chestFedFurnace = (fuel?: string) => ConfigSchema.parse({
 // Every burner is fuelled from its energy source, so a build with a furnace on coal needs the fuel inserter its clock times
 describe("a build with a burner furnace", () => {
     it("is clocked with the fuel inserter timed as a biochamber's is: the furnace burns the coal it is brought", () => {
-        const result = generateClockForConfig(furnaceBuild("steel-furnace"), { logger: quiet, verify_as_built: true });
+        const result = generateClockForConfig(furnaceBuild("steel-furnace", "coal"), { logger: quiet, verify_as_built: true });
         expect(result.schedule).toBeDefined();
         expect(Object.keys(result.unplanned_inserter_clocks ?? {})).toEqual(["inserter:3"]);
     });
 
-    it("that names no fuel burns the coal its belt brings, as one build and as whole and part copies: the clock is the one made with coal named", () => {
-        /** The clock's parts, or the error the generation throws */
-        const outcomeOf = (fuel: string | undefined, copies: number) => {
-            try {
-                const result = generateClockForConfig(furnaceBuild("steel-furnace", fuel, copies), { logger: quiet });
-                return { schedule: result.schedule, clock_windows: result.clock_windows, blueprint: result.blueprint };
-            } catch (error) {
-                return { error: (error as Error).message };
-            }
-        };
-        for (const copies of [1, 2, 2.5]) {
-            expect(outcomeOf(undefined, copies), `${copies} copies`).toEqual(outcomeOf("coal", copies));
-        }
-        expect(outcomeOf(undefined, 1)).toHaveProperty("schedule");
+    it.each([1, 2, 2.5])("makes the same clock with coal omitted or named for %s copies", copies => {
+        const omitted = furnaceBuild("steel-furnace", undefined, copies);
+        const explicit = furnaceBuild("steel-furnace", "coal", copies);
+        expect(omitted.machines[0]).not.toHaveProperty("fuel");
+        expect(explicit.machines[0].fuel).toBe("coal");
+        const supplied = generateClockForConfig(omitted, { logger: quiet });
+        const named = generateClockForConfig(explicit, { logger: quiet });
+        expect(supplied.schedule).toBeDefined();
+        expect(supplied.schedule).toEqual(named.schedule);
+        expect(supplied.clock_windows).toEqual(named.clock_windows);
+        expect(supplied.blueprint).toEqual(named.blueprint);
     });
 
     it("that names no fuel burns the coal its chest supplies: the clock is the one made with coal named", () => {

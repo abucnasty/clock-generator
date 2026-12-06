@@ -1268,7 +1268,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let expanded;
     let cold_build = match copies {
         Some(c) => {
-            expanded = config::build_of(&c.all, input.data)?;
+            expanded = config::build_of_copies(&c.all, input.config, input.data)?;
             &expanded
         }
         None => &build,

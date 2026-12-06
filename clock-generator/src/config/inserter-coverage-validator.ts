@@ -5,7 +5,7 @@ import { InserterCoverageError, InserterCoverageIssue, InserterFixOption } from 
 import { filtersExclude } from './inserter-filters';
 import { assertInsertersInScope } from './inserter-scope';
 import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem } from './output-transfer';
-import { machineFuelOf, withBurnedFuels } from './supplied-fuel';
+import { fuelReachesMachine, machineFuelOf } from './supplied-fuel';
 export { chestAcceptsItem } from './output-transfer';
 export { filtersExclude } from './inserter-filters';
 
@@ -151,7 +151,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
         const fuelItem = machineFuelOf(machine, config);
         if (fuelItem) inputItemNames.push(fuelItem);
         for (const itemName of new Set(inputItemNames)) {
-            const covered =
+            const covered = itemName === fuelItem ? fuelReachesMachine(config, machine.id, itemName) :
                 config.inserters.some((ins) =>
                     inserterCoversInputItem(ins, machine.id, itemName, belts, chests, machines),
                 ) ||
@@ -291,7 +291,10 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
         if (!FactorioDataService.isAvailable()) return [];
         // a machine's fuel follows from what the build supplies to it (supplied-fuel.ts), so the catalog holds the fuel it burns
         const nextCatalog = JSON.stringify({
-            machines: withBurnedFuels(config).machines.map(({ id, recipe, prototype, fuel, result_target }) => [id, recipe, prototype, fuel, result_target]),
+            machines: config.machines.map(machine => {
+                const fuel = machineFuelOf(machine, config);
+                return [machine.id, machine.recipe, machine.prototype, fuel, machine.result_target, fuel && fuelReachesMachine(config, machine.id, fuel)];
+            }),
             belts: config.belts.map(({ id, lanes }) => [id, lanes.map(lane => [lane.ingredient, lane.stack_size])]),
             chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality : undefined, chest.type === 'buffer-chest' ? chest.item_filter
                 : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0])]

@@ -413,6 +413,7 @@ struct Machine {
 /// What a burner machine burns (traits/energy.ts burnerFuelOf, fuel-consumption.ts, fuel-slot.ts)
 struct BurnerOf {
     item: String,
+    supplied: bool,
     fuel_value_mj: f64,
     /// Fuel items a craft burns (FuelConsumption.amount_per_craft)
     per_craft: f64,
@@ -446,7 +447,7 @@ fn energy_value(text: &str, unit: char) -> Res<f64> {
 /// machineEnergy for a burner prototype: the fuel it burns (`machineFuelOf` of supplied-fuel.ts: the one the config names,
 /// else the burner's first that the build supplies, `supplied`, else the burner's first), its burn a craft and the fuel
 /// slot's limit, in the TypeScript's double arithmetic
-fn burner_of(data: &Data, id: &str, prototype: &Value, m: &MachineConfig, supplied: &[String], energy_required: f64) -> Res<BurnerOf> {
+fn burner_of(data: &Data, id: &str, prototype: &Value, m: &MachineConfig, supplied: impl Fn(&str) -> bool, energy_required: f64) -> Res<BurnerOf> {
     let source = &prototype["energy_source"];
     let categories: Vec<&str> = match source.get("fuel_categories").and_then(Value::as_array) {
         Some(list) => list.iter().filter_map(Value::as_str).collect(),
@@ -464,7 +465,7 @@ fn burner_of(data: &Data, id: &str, prototype: &Value, m: &MachineConfig, suppli
     // machineFuelOf, BurnerEnergySource.selectFuel: with no fuel named, the first of the data's order the build supplies,
     // else the first
     let (item, fuel_value_mj) = match &m.fuel {
-        None => fuels.iter().find(|(i, _)| supplied.contains(i)).or(fuels.first()).cloned().ok_or(format!("{id}: a burner with no fuel in the game data"))?,
+        None => fuels.iter().find(|(i, _)| supplied(i)).or(fuels.first()).cloned().ok_or(format!("{id}: a burner with no fuel in the game data"))?,
         Some(name) => fuels.iter().find(|(i, _)| i == name).cloned().ok_or_else(|| {
             format!("Unsupported fuel {name}; accepted fuels: {}", fuels.iter().map(|(i, _)| i.as_str()).collect::<Vec<_>>().join(", "))
         })?,
@@ -478,12 +479,11 @@ fn burner_of(data: &Data, id: &str, prototype: &Value, m: &MachineConfig, suppli
     let per_tick = items_per_second / 60.0;
     // FuelSlot.create
     let slot_limit = crate::numbers::js_max(5.0, (per_tick * (16.0 / 15.0) * 180.0 - 1e-9).ceil());
-    Ok(BurnerOf { item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
+    Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
 }
 
-/// A machine of the config; `supplied` the items the build supplies to it (`supplied_to`), which a burner's fuel is
-/// picked from
-fn machine_of(data: &Data, m: &MachineConfig, supplied: &[String]) -> Res<Machine> {
+/// A machine of the config, with its burner reading the fuels its input hands can supply.
+fn machine_of(data: &Data, m: &MachineConfig, supplied: impl Fn(&str) -> bool) -> Res<Machine> {
     let id = format!("machine:{}", m.id);
     let prototype = m.prototype.as_deref().and_then(|p| data.entry("crafting_machine", p));
     let is_burner = prototype.is_some_and(|p| p["energy_source"]["type"] == "burner");
@@ -1237,58 +1237,58 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
     items
 }
 
-/// What a chest of the config gives an inserter that takes from it (supplied-fuel.ts `chestGives`, the chest's
-/// `getItemFilters`): a buffer chest its item, an infinity chest each item it holds a stock of, and a chest of mixed items
-/// (a car, a tank, a cargo wagon, a rocket silo) its contents, its slots' items and the items the build puts into it
-fn chest_gives_of(config: &Config, data: &Data, c: &ChestConfig) -> Vec<String> {
-    let names = |list: Option<&Value>| -> Vec<String> {
-        list.and_then(Value::as_array).into_iter().flatten().filter_map(|e| e["item"].as_str().map(str::to_string)).collect()
-    };
-    match c.kind.as_str() {
-        "buffer-chest" => c.item_filter.as_ref().and_then(Value::as_str).map(str::to_string).into_iter().collect(),
-        "infinity-chest" => {
-            let stocked = |f: &&Value| f["request_count"].as_f64().is_some_and(|n| n > 0.0);
-            let filters = c.item_filter.as_ref().and_then(Value::as_array).into_iter().flatten();
-            filters.filter(stocked).filter_map(|f| f["item_name"].as_str().map(str::to_string)).collect()
+/// Trace one fuel back from the machine's input hands. Finite chests need stock or an
+/// incoming transfer; the items a slot or hand allows only constrain that transfer.
+fn fuel_reaches_machine(config: &Config, data: &Data, machine: u64, item: &str) -> bool {
+    fn carries(config: &Config, data: &Data, arm: &InserterConfig, item: &str, visited: &mut BTreeSet<u64>) -> bool {
+        let filters = arm.filters.as_deref().unwrap_or_default();
+        if !filters.is_empty() && !filters.iter().any(|f| f == item) {
+            return false;
         }
-        "car" | "tank" | "cargo-wagon" | "rocket-silo" => {
-            let outputs_of = |id: u64| config.machines.iter().find(|m| m.id == id).map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
-            let mined_of = |d: &DrillConfig| mined_item(data, &d.mined_item_name);
-            let mut items = names(c.contents.as_ref());
-            items.extend(names(c.slot_filters.as_ref()));
-            items.extend(items_put_into(config, c.id, &outputs_of, &mined_of));
-            items
+        let source = arm.source.id;
+        let outputs = |id| config.machines.iter().find(|m| m.id == id).map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
+        let mined = |d: &DrillConfig| mined_item(data, &d.mined_item_name);
+        match arm.source.kind.as_str() {
+            "belt" => return config.belts.iter().any(|b| b.id == source && b.lanes.iter().any(|lane| lane.ingredient == item)),
+            "machine" => return outputs(source).iter().any(|result| result == item),
+            "chest" => {}
+            _ => return false,
         }
-        _ => vec![],
+        let Some(c) = config.chests.iter().flatten().find(|c| c.id == source) else { return false };
+        if visited.contains(&source) {
+            return false;
+        }
+        if c.kind == "infinity-chest" {
+            return c.item_filter.as_ref().and_then(Value::as_array).into_iter().flatten()
+                .any(|f| f["item_name"] == item && f["request_count"].as_f64().is_some_and(|n| n > 0.0));
+        }
+        // Invalid or unsupported chest configurations are refused by the build's chest reader.
+        let Ok(mut chest) = chest_of(data, c) else { return false };
+        if !chest.accepts(item) {
+            return false;
+        }
+        if let Some(slots) = &mut chest.slots {
+            if slots.silo.as_ref().is_some_and(|s| s.input_items.iter().any(|input| input == item)) {
+                return false;
+            }
+            if slots.contents.iter().any(|(_, name, count)| name == item && *count > 0.0) {
+                return true;
+            }
+            if filters.is_empty() {
+                slots.put_in = items_put_into(config, source, &outputs, &mined);
+                if !slots.item_filters().contains(&item) {
+                    return false;
+                }
+            }
+        }
+        visited.insert(source);
+        config.drills.iter().flat_map(|d| &d.configs).any(|d| d.target.kind == "chest" && d.target.id == source && mined(d).as_deref() == Some(item))
+            || config.machines.iter().any(|m| m.result_target.as_ref().is_some_and(|t| t["type"] == "chest" && t["id"].as_u64() == Some(source))
+                && outputs(m.id).iter().any(|result| result == item))
+            || config.inserters.iter().any(|a| a.sink.kind == "chest" && a.sink.id == source && carries(config, data, a, item, visited))
     }
-}
-
-/// The items the build supplies to a machine (supplied-fuel.ts `itemsSuppliedTo`): for each inserter into it, what its
-/// source gives (a belt's lanes, a chest's items by `chest_gives_of`, a machine's recipe results) that its filters let
-/// through; what each drill into it mines; and the results of each machine that places its results into it. Read from
-/// the config before any entity is built: which items an inserter carries into a burner follows from the fuel this picks
-fn supplied_to(config: &Config, data: &Data, machine: u64) -> Vec<String> {
-    let results_of = |id: u64| config.machines.iter().find(|m| m.id == id).map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
-    let mut items: Vec<String> = Vec::new();
-    for a in config.inserters.iter().filter(|a| a.sink.kind == "machine" && a.sink.id == machine) {
-        let gives: Vec<String> = match a.source.kind.as_str() {
-            "belt" => config.belts.iter().find(|b| b.id == a.source.id).map(|b| b.lanes.iter().map(|l| l.ingredient.clone()).collect()).unwrap_or_default(),
-            "chest" => config.chests.iter().flatten().find(|c| c.id == a.source.id).map(|c| chest_gives_of(config, data, c)).unwrap_or_default(),
-            "machine" => results_of(a.source.id),
-            _ => vec![],
-        };
-        // a whitelist (the core reads no other filter mode)
-        let filters = a.filters.as_deref().unwrap_or_default();
-        items.extend(gives.into_iter().filter(|i| filters.is_empty() || filters.contains(i)));
-    }
-    for d in config.drills.iter().flat_map(|d| &d.configs).filter(|d| d.target.kind == "machine" && d.target.id == machine) {
-        items.extend(mined_item(data, &d.mined_item_name));
-    }
-    let places_into = |m: &&MachineConfig| m.result_target.as_ref().is_some_and(|t| t["type"] == "machine" && t["id"].as_u64() == Some(machine));
-    for m in config.machines.iter().filter(places_into) {
-        items.extend(recipe_items(data, &m.recipe));
-    }
-    items
+    let mut visited = BTreeSet::new();
+    config.inserters.iter().any(|a| a.sink.kind == "machine" && a.sink.id == machine && carries(config, data, a, item, &mut visited))
 }
 
 /// The entities of a config and the game data, built as fromConfig builds them
@@ -1303,16 +1303,21 @@ pub struct Build {
 }
 
 pub fn build_of(config: &Config, data: &Value) -> Res<Build> {
-    build_with_lane_ends(config, data, false)
+    build_with_lane_ends(config, data, false, None)
+}
+
+/// Fuel belongs to the original machine even when a partial copy omits its fuel inserter.
+pub fn build_of_copies(expanded: &Config, original: &Config, data: &Value) -> Res<Build> {
+    build_with_lane_ends(expanded, data, false, Some(original))
 }
 
 /// The build of the config with every lane's end a dead end (`withEveryLaneEnd(config, "dead_end")`; a lane with a
 /// consumption it leaves as it is)
 pub fn build_of_with_every_lane_dead_end(config: &Config, data: &Value) -> Res<Build> {
-    build_with_lane_ends(config, data, true)
+    build_with_lane_ends(config, data, true, None)
 }
 
-fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool) -> Res<Build> {
+fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool, original: Option<&Config>) -> Res<Build> {
     let data = Data(data);
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
@@ -1320,11 +1325,13 @@ fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool) -> 
     if every_dead_end {
         belts.iter_mut().flat_map(|(_, b)| b.lanes.iter_mut()).filter(|l| l.consumption.is_none()).for_each(|l| l.dead_end = Some(true));
     }
-    // a burner that names no fuel burns the first of its fuels the build supplies to it (`supplied_to`); a later copy's
-    // machine the one its twin in the config burns, as TypeScript gives the copy's entry its twin's (`withBurnedFuels`
-    // before `copyEntriesOf`, simulation-context.ts)
-    let twin = |id: u64| id % crate::copies::COPY_NUMBER_STRIDE;
-    let machines = config.machines.iter().map(|m| Ok((m.id, machine_of(&data, m, &supplied_to(config, &data, twin(m.id)))?))).collect::<Res<Vec<_>>>()?;
+    let machines = config.machines.iter().map(|m| {
+        let (supply, id) = match original {
+            Some(source) => (source, m.id % crate::copies::COPY_NUMBER_STRIDE),
+            None => (config, m.id),
+        };
+        Ok((m.id, machine_of(&data, m, |item| fuel_reaches_machine(supply, &data, id, item))?))
+    }).collect::<Res<Vec<_>>>()?;
     let mut chests = config.chests.iter().flatten().map(|c| Ok((c.id, chest_of(&data, c)?))).collect::<Res<Vec<_>>>()?;
     let outputs_of = |id: u64| -> Vec<String> {
         machines.iter().find(|(k, _)| *k == id).map(|(_, m)| m.recipe.outputs.iter().map(|o| o.name.clone()).collect()).unwrap_or_default()
@@ -1927,12 +1934,9 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
     if !names.iter().all(|n| n.is_ascii()) {
         return Err("an item name that is not ASCII (the exporter sorts by UTF-16 units)".into());
     }
-    // a burner's fuel (the one the config names, else the first the build supplies, else its burner's first: then nothing
-    // supplies it) that no entity of the build names reaches the
-    // machine by none: TypeScript's run refuses such a config before the world (assertInserterCoverage, a missing input
-    // inserter for the fuel), so it is refused here with that issue's line and TypeScript's run throws its own error
+    // Match the coverage issue for a fuel that no input hand can bring to the original machine.
     for (id, m) in machines {
-        if let Some(b) = m.burner.as_ref().filter(|b| !names.contains(b.item.as_str())) {
+        if let Some(b) = m.burner.as_ref().filter(|b| !b.supplied || !names.contains(b.item.as_str())) {
             return Err(format!("Machine {id} ({}): missing input inserter for '{}'", m.recipe_name, b.item));
         }
     }
@@ -2558,7 +2562,36 @@ mod tests {
         assert_eq!(fuel(&["iron-ore", "carbon", "coal"]), Ok("coal".to_string()));
         // the inserter's filters: what they leave out is not supplied
         assert_eq!(furnace_fuel(None, &["iron-ore", "wood", "coal"], Some(&["iron-ore", "coal"])), Ok("coal".to_string()));
-        assert_eq!(supplied_to(&furnace_config(None, &["iron-ore", "wood", "coal"], Some(&["iron-ore", "coal"])), &Data(&game_data()), 1), ["iron-ore", "coal"]);
+    }
+
+    #[test]
+    fn a_direct_coal_drop_does_not_compete_with_inserted_solid_fuel() {
+        let mut config = furnace_config(None, &["iron-ore", "solid-fuel"], None);
+        config.drills = Some(serde_json::from_value(json!({"configs": [{
+            "id": 1, "type": "electric-mining-drill", "mined_item_name": "coal", "speed_bonus": 0, "productivity": 0, "target": {"type": "machine", "id": 1}
+        }]})).unwrap());
+        let raw = game_data();
+        let data = Data(&raw);
+        let machine = machine_of(&data, &config.machines[0], |item| fuel_reaches_machine(&config, &data, 1, item)).unwrap();
+        assert_eq!(machine.burner.unwrap().item, "solid-fuel");
+    }
+
+    #[test]
+    fn a_chest_needs_stock_behind_a_slot_or_inserter_filter() {
+        let raw = game_data();
+        let data = Data(&raw);
+        for (slots, filters) in [(json!([{"slot": 1, "item": "wood"}]), json!([])), (json!([]), json!(["wood"]))] {
+            let mut config = furnace_config(None, &["iron-ore"], None);
+            config.chests.as_mut().unwrap().push(serde_json::from_value(json!({
+                "id": 3, "type": "car", "contents": [{"slot": 2, "item": "coal", "count": 10}], "slot_filters": slots
+            })).unwrap());
+            config.inserters.extend(serde_json::from_value::<Vec<InserterConfig>>(json!([
+                {"id": 3, "source": {"type": "chest", "id": 3}, "sink": {"type": "machine", "id": 1}},
+                {"id": 4, "source": {"type": "chest", "id": 1}, "sink": {"type": "chest", "id": 3}, "filters": filters}
+            ])).unwrap());
+            let machine = machine_of(&data, &config.machines[0], |item| fuel_reaches_machine(&config, &data, 1, item)).unwrap();
+            assert_eq!(machine.burner.unwrap().item, "coal");
+        }
     }
 
     /// A later copy's furnace burns what its twin in the config burns, as TypeScript gives a copy's entry its twin's fuel:
@@ -2582,7 +2615,8 @@ mod tests {
         });
         let part = crate::copies::Holds::Part(["machine:1", "chest:1", "chest:2", "inserter:1", "inserter:2"].map(String::from).to_vec());
         let with_copies = config_of_value(crate::copies::config_with_copies(&config, &[part]).expect("the copies")).expect("the config");
-        let build = build_of(&with_copies, &game_data()).expect("the build");
+        let original = config_of_value(config).expect("the original config");
+        let build = build_of_copies(&with_copies, &original, &game_data()).expect("the build");
         let burned: Vec<(u64, &str)> = build.machines.iter().map(|(id, m)| (*id, m.burner.as_ref().expect("a burner").item.as_str())).collect();
         assert_eq!(burned, [(1, "coal"), (100_001, "coal")]);
     }

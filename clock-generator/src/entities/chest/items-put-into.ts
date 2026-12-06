@@ -5,6 +5,8 @@ import { FactorioDataService } from "../../data";
 export interface PutIntoView {
     machineOutputs(id: number): readonly string[];
     beltItems(id: number): readonly string[];
+    /** An editor can encounter an unknown resource before the drill is built. */
+    minedItem?(resource: string): string | undefined;
 }
 
 /**
@@ -42,7 +44,8 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
     // a drill that drops into the chest puts in what it mines
     for (const drill of config.drills?.configs ?? []) {
         if (drill.target.type === "chest" && drill.target.id === chest_id) {
-            items.add(FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result);
+            const item = view.minedItem ? view.minedItem(drill.mined_item_name) : FactorioDataService.getResourceOrThrow(drill.mined_item_name).minable.result;
+            if (item !== undefined) items.add(item);
         }
     }
     return Array.from(items);
