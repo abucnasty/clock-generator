@@ -510,14 +510,6 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
         const fills = with_log.for_log!.readings.flatMap(reading => reading.fill);
         expect(fills.length).toBeGreaterThan(0);
         expect(fills.every(fill => fill.fills_in_time)).toBe(without.fast_check_passes);
-        // one missed swings record for each loss, from a run the check judged by
-        expect(with_log.for_log!.missed_swings).toHaveLength(without.losses.length);
-        for (const [index, missed] of with_log.for_log!.missed_swings.entries()) {
-            const loss = without.losses[index];
-            expect(missed).not.toBeNull();
-            expect([missed!.copy, missed!.inserter_id, missed!.belt_id, missed!.item]).toEqual([loss.copy, loss.inserter_id, loss.belt_id, loss.item]);
-            expect(with_log.for_log!.runs[missed!.run].losses).toBeGreaterThan(0);
-        }
     });
 
     it("puts a loss down to the join where the copy's side belt is full at its join, else to the lane", async () => {
@@ -526,19 +518,18 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
             "inserter:1": [{ start: 13, end: 38 }, { start: 42, end: 65 }, { start: 133, end: 154 }, { start: 181, end: 193 }] };
         const judged = judgeSharedLanes(automation, takt, 216, quiet, { for_log: true });
         expect(judged.losses.length).toBeGreaterThan(0);
-        expect(judged.for_log!.missed_swings.map(it => it!.cause)).toEqual(judged.losses.map(() => "join_full"));
+        expect(judged.losses.map(it => it.join_full ? "join_full" : "lane")).toEqual(judged.losses.map(() => "join_full"));
         const lane = judgeSharedLanes(inserters, inserter_clocks.takt_batches_swings_6.windows, inserter_clocks.takt_batches_swings_6.window_cycle_ticks, quiet, { for_log: true });
-        expect(new Set(lane.for_log!.missed_swings.map(it => it!.cause))).toEqual(new Set(["lane"]));
+        expect(new Set(lane.losses.map(it => it.join_full ? "join_full" : "lane"))).toEqual(new Set(["lane"]));
     });
 
     it("gives the lanes of each pickup of a taker that takes one item from both lanes of its belt", () => {
         const clock = inserter_clocks.takt_batches_swings_6;
-        const { for_log } = judgeSharedLanes(inserters, clock.windows, clock.window_cycle_ticks, quiet, { for_log: true });
-        const ore = for_log!.missed_swings.filter(it => it !== null && it.inserter_id === 1 && it.item === "iron-ore");
+        const { losses } = judgeSharedLanes(inserters, clock.windows, clock.window_cycle_ticks, quiet, { for_log: true });
+        const ore = losses.filter(it => it.inserter_id === 1 && it.item === "iron-ore");
         expect(ore.length).toBeGreaterThan(0);
         for (const missed of ore) {
-            expect(missed!.lanes).toEqual([1, 2]);
-            expect(new Set(missed!.pickups.map(([, , lane]) => lane))).toEqual(new Set([1, 2]));
+            expect([missed.lane, ...(missed.other_lanes ?? []).map(it => it.lane)]).toEqual([1, 2]);
         }
     });
 });
@@ -546,7 +537,7 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
 // measured (simulator, the engine of a59adb73): copy 2's inserter 1 misses 16 swings over the span; the rows class 8 of them as
 // neither. In each window cycle that misses one, its hand waits for room at the machine longer than in its window cycles with
 // none: it holds items the machine takes no more of
-const MISSED_SWINGS_SWINGS_2 = ["copper-plate", "iron-gear-wheel"].map(item => ({ item, missed: 16, neither: 8, left_over: 0, by_condition: { room_at_sink: 16 } }));
+const MISSED_SWINGS_SWINGS_2 = ["copper-plate", "iron-gear-wheel"].map(item => ({ item, missed: 16, neither: 8 }));
 
 // AUTOMATION_SCIENCE_240's clock takt_batches_observed_swings_2 (windows from the record's job at a59adb73): copy 2 misses swings
 // of inserter 1 on both lanes of belt 1. The result's rows class many of them as `neither` (no empty reach, no full
@@ -558,20 +549,8 @@ describe("the missed swings of a clock whose second copy loses swings on both la
         const judged = judgeSharedLanes({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } }, windows, 72, quiet, { for_log: true });
         expect(new Set(judged.losses.map(loss => loss.copy))).toEqual(new Set([2]));
         const counts = judged.losses.map((loss, index) => {
-            const missed = judged.for_log!.missed_swings[index]!;
             const stops = judged.loss_facts![index].stops!;
-            expect([missed.copy, missed.inserter_id, missed.lanes]).toEqual([2, 1, [loss.lane]]);
-            // every pickup in the judged span, each on a tick of its window cycle, from the lane it came from
-            expect(missed.pickups.every(([cycle, tick, lane]) => cycle >= 1 && cycle <= loss.window_cycles && tick >= 0 && tick < 72 && (lane === 1 || lane === 2))).toBe(true);
-            // the same window cycles and missed swings as the result's rows
-            expect(missed.window_cycles.reduce((sum, it) => sum + it.missed, 0)).toBe(stops.missed);
-            expect(Object.values(missed.by_condition).reduce((sum, it) => sum + it, 0)).toBe(stops.missed);
-            // the condition is what the hand waited for longer than in its own window cycles with no missed swing
-            expect(missed.baseline.of).toBe("own");
-            for (const cycle of missed.window_cycles.filter(it => it.condition !== "left_over" && it.condition !== "window_open")) {
-                expect(cycle.waits[cycle.condition] ?? 0).toBeGreaterThan(missed.baseline.waits[cycle.condition] ?? 0);
-            }
-            return { item: loss.item, missed: stops.missed, neither: stops.neither, left_over: missed.by_condition.left_over ?? 0, by_condition: missed.by_condition };
+            return { item: loss.item, missed: stops.missed, neither: stops.neither };
         });
         // measured at a59adb73's engine (simulator): the swings the rows class as neither, against those the log gives no condition
         expect(counts).toEqual(MISSED_SWINGS_SWINGS_2);

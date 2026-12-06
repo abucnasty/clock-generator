@@ -77,18 +77,17 @@ describe("the stacks the copies claim on a lane they share", () => {
     const row = (copies: number, step: number): LaneRow => ({ belt_id: 1, lane: 1, length_tiles: 2 + step * (copies - 1), copies, flow: { x: 1, y: 0 },
         step_tiles: step, step_stated: true,
         takers: Array.from({ length: copies }, (_, copy) => ({ copy, inserter_id: "inserter:1", edge_tiles: 2 + copy * step, length_tiles: 1 })) });
-    const moved = () => ({ open_ticks: 10, moved_ticks: 4 });
     // a belt that moves an eighth of a tile a tick: a stack (a quarter of a tile) passes a point in 2 ticks
     const claimed = (copies: number, step: number, phases: number[], window_cycle_ticks = 100) => claimedStacksOf({ row: row(copies, step), item: "advanced-circuit",
-        spacing: "copy_offset", tiles_per_tick: 0.125, window_cycle_ticks, phases: new Map([["inserter:1", phases]]), takers_without_windows: [], moved });
+        spacing: "copy_offset", tiles_per_tick: 0.125, window_cycle_ticks, phases: new Map([["inserter:1", phases]]), takers_without_windows: [] });
 
     it("finds no claim where the travel to the next copy moves the pickups away from each other on the window cycle", () => {
         // 6 tiles at 0.125 a tile a tick: 48 ticks of travel; pickups at 10: copy 2 meets stacks copy 1 saw at 10 - 48 = -38, that is 62
         const stacks = claimed(2, 6, [10]);
         expect(stacks.stack_ticks).toBe(2);
         expect(stacks.copies).toEqual([
-            { copy: 1, travel_ticks: 0, pickups: 1, claimed: 0, open_ticks: 10, moved_ticks: 4 },
-            { copy: 2, travel_ticks: 48, pickups: 1, claimed: 0, open_ticks: 10, moved_ticks: 4 },
+            { copy: 1, travel_ticks: 0, pickups: 1, claimed: 0 },
+            { copy: 2, travel_ticks: 48, pickups: 1, claimed: 0 },
         ]);
     });
 

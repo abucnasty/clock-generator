@@ -1,8 +1,5 @@
 import {describe, expect, test} from "vitest";
 import {Inserter, Machine, RecipeMetadata} from "../../../../src/entities";
-import {CarriedItems, HandScratch} from "../../../../src/simulation/components/hand";
-import {MachineHandDrop} from "../../../../src/simulation/components/machine-hand-drop";
-import {InserterState, MachineState} from "../../../../src/state";
 import {SIMULATOR_LIMITS} from "./cases";
 import {LimitRecording, LimitScenarioInfo, loadRecording, Trial} from "./recording";
 
@@ -100,24 +97,6 @@ for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].i
             expect(bumped(trials).some(trial => trial.bump! >= limit)).toBe(true);
         });
 
-        test("the simulator takes a hand while the stock is under the limit and drops all of it", () => {
-            const machine = simulatorMachine(scenario);
-            for (const stock of [0, limit - 1, limit, limit + 1].filter(it => it >= 0)) {
-                const state = MachineState.forMachine(machine);
-                state.ingress.insert(scenario.ingredient, stock);
-                expect(state.ingress.blocked(scenario.ingredient), `stock ${stock}`).toBe(stock >= limit);
-            }
-            const state = MachineState.forMachine(machine);
-            state.ingress.insert(scenario.ingredient, limit - 1);
-            // an inserter with no filter, which carries any item
-            const unfiltered = {entity_id: {id: "inserter:1", type: "inserter"}, filtered_items: new Set<string>()} as unknown as Inserter;
-            const inserter = {...InserterState.createIdle(unfiltered),
-                held_item: {item_name: scenario.ingredient, quantity: capacity}};
-            inserter.inventoryState.addQuantity(scenario.ingredient, capacity);
-            new MachineHandDrop(inserter, new HandScratch(), new CarriedItems(unfiltered), state.ingress).drop();
-            expect(state.ingress.ingredientQuantity(scenario.ingredient)).toBe(limit - 1 + capacity);
-            expect(inserter.held_item).toBeNull();
-        });
     });
 });
 

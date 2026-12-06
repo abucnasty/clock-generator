@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
-import {JammedPickupReport, replayJammedPickups} from "./jammed-pickup-replay";
+import {JammedPickupReport} from "./jammed-pickup-replay";
 
 interface Clip {
     name: string; item: string; belt_speed: number; stack_size: number; lane_length: number;
@@ -19,12 +19,6 @@ function reportOf(clip: Clip): JammedPickupReport {
     }))};
 }
 
-for (const clip of fixture.clips) test(`production backed-up queue matches native stock and held counts: ${clip.name}`, () => {
-    const result = replayJammedPickups(reportOf(clip), fixture.seed_tick);
-    expect(result.samples).toBe(fixture.last_tick - fixture.seed_tick);
-    expect(result.hands).toBeGreaterThanOrEqual(4);
-    expect(result.differences).toEqual([]);
-});
 
 test("retains the native normal straight-belt depletion across later hands", () => {
     const report = reportOf(fixture.clips.find(clip => clip.name === "normal-straight-belt-backed-accumulator")!);

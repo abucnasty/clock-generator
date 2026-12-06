@@ -559,6 +559,7 @@ export interface RunOptions {
      * share, `installSharedLanes`, or a recorder of what the inserters did)
      */
     on_context?: (context: SimulationContext) => void;
+    align_fill?: boolean;
     /**
      * The copies of the build a run from a cold start (`cold_start`) holds besides the config's own (build-copies.ts): the
      * plan is made on the config, and each copy's inserters and drills run on the controls of the config's own

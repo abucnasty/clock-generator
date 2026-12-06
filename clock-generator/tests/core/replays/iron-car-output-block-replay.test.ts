@@ -58,7 +58,7 @@ function replayCarBlock(sample: Config, run: CarBlockCase): CarBlockCase["game"]
         clock_place: ((run.seed.clock - CAR_CLOCK_SHIFT) % P + P) % P, rows: run.game.stock_1.length,
         cut_after_row: run.block_tick - run.seed.tick, restore_after_row: run.release_tick - run.seed.tick };
     const req = requestOf(built, options, {});
-    const encoded = JSON.stringify({ ...JSON.parse(req.options_text), on_context: true, output_block_trace: trace });
+    const encoded = JSON.stringify({ ...JSON.parse(req.options_text), align_fill: true, output_block_trace: trace });
     const samples: [number, number][][] = recordedCoreRun(JSON.stringify({ config: req.config_text, options: encoded, members: {} })).output_block_rows;
     const rows: CarBlockCase["game"] = { stock_1: [], stock_2: [], out_hand_1: [], out_hand_2: [] };
     for (const [[stock1, hand1], [stock2, hand2]] of samples) {

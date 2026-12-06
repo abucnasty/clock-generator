@@ -47,6 +47,10 @@ pub struct RunOptions {
     /// A reader of the cold build (`on_context`): present, the fill ends on a whole number of window cycles. The function
     /// itself is not called (the run codec revives it as one that does nothing)
     pub on_context: Option<Value>,
+    /// End the fill on a complete window cycle for a run observed from its cold start.
+    pub align_fill: Option<bool>,
+    /// Return the tick count and last tick from the drop recorder.
+    pub read_tick_span: Option<bool>,
     /// The span is this many window cycles (default 1)
     pub simulate_window_cycles: Option<f64>,
     /// The span is this many ticks, where it is set
@@ -1199,7 +1203,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     }
     // `go_on_at` (goOnStopOf, unclocked-run.ts 1478-1486, which asserts the first three; the others the core's own)
     if let Some(g) = &o.go_on_at {
-        if o.on_context.is_none() {
+        if o.on_context.is_none() && o.align_fill != Some(true) {
             return Err("go_on_at: A run told where to stop is one something is put into (on_context)".into());
         }
         if o.observation_ticks.is_some() {
@@ -1500,7 +1504,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
-        let read = o.on_context.is_some() || o.build_copies.is_some() || o.record_timetable == Some(true);
+        let read = o.align_fill == Some(true) || o.on_context.is_some() || o.build_copies.is_some() || o.record_timetable == Some(true);
         if held_count > 0 && read && w.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
@@ -1930,7 +1934,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
     }
     let reader_ticks = world.drops_record.as_ref()
-        .filter(|_| o.on_context.as_ref().and_then(|reader| reader.get("read_tick_span")).and_then(Value::as_bool) == Some(true))
+        .filter(|_| o.read_tick_span == Some(true) || o.on_context.as_ref().and_then(|reader| reader.get("read_tick_span")).and_then(Value::as_bool) == Some(true))
         .map(|r| (r.tick_count, r.last_tick));
     let drops = world.drops_record.take().map(|r| r.value(&world));
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.

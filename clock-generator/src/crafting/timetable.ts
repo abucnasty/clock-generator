@@ -1,6 +1,5 @@
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import type { OpenRange } from "../data-types";
-import { handStartsOf, type HandCondition, type TakerConditions } from "./hand-conditions";
 
 /**
  * The timetable of a run for the maker log (scripts/blast/MAKER-LOG.md): for each inserter and each of its windows, the
@@ -199,8 +198,6 @@ export interface TimetableWindow {
     /** The cut hands by their open ticks to the swing (`ticks_to_swing` ticks: hands), and those that did not swing in the record */
     ticks_to_swing: Record<string, number>;
     not_swung: number;
-    /** Hand starts in the window by their last condition, for a taker of a belt with a record of the four conditions */
-    starts_by_last?: Partial<Record<HandCondition, number>>;
     /** The first and the last needed tick over the record from `needed_from` on (`timetableOf`) */
     needed_from_start?: [number, number] | null;
 }
@@ -249,7 +246,6 @@ export function timetableOf(input: {
     window_cycle_ticks: number;
     from: number;
     to: number;
-    conditions?: readonly TakerConditions[];
     needed_from?: number;
 }): TimetableLine {
     const { records, window_cycle_ticks: T, from, to } = input;
@@ -326,16 +322,6 @@ export function timetableOf(input: {
                     const offset = offsetIn(record, tick, index);
                     row.needed_from_start = row.needed_from_start == null ? [offset, offset]
                         : [Math.min(row.needed_from_start[0], offset), Math.max(row.needed_from_start[1], offset)];
-                }
-            }
-            const conditions = input.conditions?.find(it => it.copy === record.copy && it.inserter_id === inserter_id);
-            if (conditions !== undefined) {
-                for (const row of rows_of) row.starts_by_last ??= {};
-                for (const start of handStartsOf(conditions, from, to)) {
-                    const index = windowAt(record, start.tick);
-                    if (index < 0) continue;
-                    const counts = rows_of[index].starts_by_last!;
-                    counts[start.last] = (counts[start.last] ?? 0) + 1;
                 }
             }
         }

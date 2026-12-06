@@ -33,7 +33,7 @@ it("runs the reader through the full backpressure fill and ends on a whole windo
     const [built, options] = clockSeamInputs(config, windows, native.period, quiet,
         { warmup_window_cycles: 0, simulate_window_cycles: 1, machine_stock: true, factorio_states: false });
     const request = requestOf(built, options);
-    const encoded = JSON.stringify({ ...JSON.parse(request.options_text), on_context: { read_tick_span: true } });
+    const encoded = JSON.stringify({ ...JSON.parse(request.options_text), align_fill: true, read_tick_span: true });
     const answer = recordedCoreRun(JSON.stringify({ config: request.config_text, options: encoded, members: { drops: true } }));
     expect(answer.fills).toHaveLength(1);
     expect(answer.fills[0].fill.ticks % native.period).toBe(0);

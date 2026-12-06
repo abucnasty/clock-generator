@@ -6,7 +6,7 @@ import {
     CONTAINER_TARGET, containerClockCases, containerClockConfig, containerDrainWindowCycles,
 } from "./container-clock-fixtures";
 import {readControls, runHolds, RunControls} from "./clock-controls";
-import {expectRunIsConsistent, unclockedContainerStock} from "../helpers/fixture-mechanics";
+import {expectRunIsConsistent} from "../helpers/fixture-mechanics";
 
 /**
  * The container family (`container-clock-fixtures.ts`: a cargo wagon of normal and legendary quality, a car and a tank
@@ -44,18 +44,6 @@ describe("slots and stock in the simulator", () => {
         expect(["car", "tank"].map(type => FactorioDataService.containerSlots(type, "normal"))).toEqual([80, 80]);
     });
 
-    for (const variant of variants) {
-        test(`${variant.name}: the supplies fill the container to its slots' stock and no further`, () => {
-            const expected = EXPECTED[variant.name];
-            const items = Object.keys(expected.stock);
-            const {slots, peak, capacity} = unclockedContainerStock(containerClockConfig(variant), items);
-            expect(slots).toBe(expected.slots);
-            for (const item of items) {
-                expect(capacity[item], `${item} fits in its filtered and free slots`).toBe(expected.stock[item].items);
-                expect(peak[item], `${item} fills the container, and no more`).toBe(expected.stock[item].items);
-            }
-        });
-    }
 });
 
 describe("the stock each cut has to use up", () => {

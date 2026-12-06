@@ -9,14 +9,12 @@
   "src/crafting/judged-start.test.ts": {
    "core": 6,
    "none": 1,
-   "skip": {
-   }
+   "skip": {}
   },
   "src/crafting/output-belt-run.test.ts": {
    "core": 1,
    "none": 7,
-   "skip": {
-   }
+   "skip": {}
   },
   "tests/game/builds/blocked-output-clock-mechanics.test.ts": {
    "core": 4,
@@ -53,62 +51,6 @@
   "src/harness/probe-observations.test.ts": {
    "tests": 3,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
-  },
-  "src/simulation/active-scheduler-native.test.ts": {
-   "tests": 4,
-   "why": "drives the simulator's parts directly (no whole run). Its replays of the observed update order (3 tests) run on the core's update list in tests/core/replays/active-scheduler.test.ts; the rejection of a false wake claim checks TypeScript's own harness"
-  },
-  "src/simulation/active-scheduler-notifications.test.ts": {
-   "tests": 2,
-   "why": "drives the simulator's parts directly (no whole run). Both its tests run on the core's update list in tests/core/replays/active-scheduler.test.ts"
-  },
-  "src/simulation/components/belt-hand-drop.test.ts": {
-   "tests": 44,
-   "why": "44 tests TypeScript's own tick loop in the test (TickByHand or SimulationTick), no run at the seam. All 44 run on the core's whole ticks with the writes between them in tests/core/replays/belt-hand-drop.test.ts"
-  },
-  "src/simulation/components/belt-hand-pickup-over-hood.test.ts": {
-   "tests": 48,
-   "why": "drives the simulator's parts directly (no whole run). All 48 clips run on the core's pickup in tests/core/replays/over-hood-pickup.test.ts: the 24 backed-up clips under backpressure, the 24 clips of a moving belt on its moving stock seeded at the recording's phase"
-  },
-  "src/simulation/components/belt-hand-pickup.test.ts": {
-   "tests": 27,
-   "why": "drives the simulator's parts directly (no whole run). Its lane fallback against the game's lanes (24 tests) runs on the core's pickup in tests/core/replays/belt-hand-pickup.test.ts; lanes of two stack sizes, the first-lane convention and the default geometry are configs the game data does not have"
-  },
-  "src/simulation/components/container-hand-pickup.native.test.ts": {
-   "tests": 6,
-   "why": "drives the simulator's parts directly (no whole run). All 6 cells run on the core's pickup in tests/core/replays/container-hand-pickup.test.ts, the recorded stock as the trunk's contents"
-  },
-  "src/simulation/components/hand-native-carry.test.ts": {
-   "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run). It runs on the core's whole ticks with the control written between them in tests/core/replays/hand-native-carry.test.ts"
-  },
-  "src/simulation/independent-takers.test.ts": {
-   "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run). It runs on the core's pickup in each taker order in tests/core/replays/independent-takers.test.ts"
-  },
-  "src/simulation/inserter-scheduling-native.test.ts": {
-   "tests": 1,
-   "why": "drives the simulator's parts directly (no whole run). It runs on the core's whole ticks with its update list observed in tests/core/replays/inserter-scheduling-native.test.ts"
-  },
-  "src/state/backpressure-pickup-lane.test.ts": {
-   "tests": 25,
-   "why": "drives the simulator's parts directly (no whole run). Its native clips, the refill after a pause, partial stacks and first hands at rest (24 tests) run on the core in tests/core/replays/belt-pickup-clips.test.ts and backpressure-pickup-lane.test.ts; the guard of TypeScript's own helper (1 test) is for deletion with that helper"
-  },
-  "src/state/belt-line-motion.test.ts": {
-   "tests": 5,
-   "why": "drives the simulator's parts directly (no whole run). The turbo line and the two lines against the game (3 tests) run on the core's belt line in tests/core/replays/belt-line-motion.test.ts; the gap's speed on other tiers (not checked in the game) and the line's key stay"
-  },
-  "src/state/belt-pickup-arm.test.ts": {
-   "tests": 7,
-   "why": "drives the simulator's parts directly (no whole run). Its 5 clips run on the core's pickup with the arm's travel waits watched in tests/core/replays/belt-pickup-arm.test.ts; the other tests read TypeScript's own state keys"
-  },
-  "src/state/bend-pickup.test.ts": {
-   "tests": 4,
-   "why": "drives the simulator's parts directly (no whole run). The lengths and radius and the native hands from full and moving stock (3 tests) run on the core in tests/core/replays/bend-pickup.test.ts; the restart of moving phases is TypeScript's own context method"
-  },
-  "src/state/front-pickup-belt-end.test.ts": {
-   "tests": 7,
-   "why": "drives the simulator's parts directly (no whole run). All 7 run on the core's pickup in tests/core/replays/belt-pickup-clips.test.ts"
   },
   "tests/game/builds/belt-pickup-clock-mechanics.test.ts": {
    "tests": 34,
@@ -173,10 +115,6 @@
   "tests/game/mechanics/fuel/recordings.test.ts": {
    "tests": 108,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
-  },
-  "tests/game/mechanics/fuel/simulation.test.ts": {
-   "tests": 40,
-   "why": "drives the simulator's parts directly (no whole run). Its fuel slot group (13 tests) runs on the core's part entry in tests/core/replays/fuel-slot.test.ts, and its burner machines (23 tests) and burner mining drill (4 tests) each tick under the probe's writes on the core's machine and drill tick in tests/core/replays/fuel-machine.test.ts"
   },
   "tests/game/mechanics/insertion-limit/recordings.test.ts": {
    "tests": 466,

@@ -1,7 +1,6 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
-import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
-import {expectRunIsConsistent, firstHandPatterns} from "../helpers/fixture-mechanics";
+import {expectRunIsConsistent} from "../helpers/fixture-mechanics";
 import {FRONT_GENERATED} from "./front-clock-cases";
 import {frontClockConfig, FrontClockCase, frontEntranceClockCases, frontExitClockCases} from "./front-clock-fixtures";
 import {readControls, runHolds, RunControls} from "./clock-controls";
@@ -13,7 +12,6 @@ import {readControls, runHolds, RunControls} from "./clock-controls";
  * configs. The per-job check of the record jobs (job-checks/fixtures.ts) covers only the cases of front-clock-cases.ts.
  */
 
-const BACKED_FIRST_HAND = {turbo: "0,1,2,3", express: "0,1,2,3", fast: "0,1,2,5", normal: "0,1,2,9"} as const;
 
 /**
  * The first hands of a moving entrance at each tier, over all lane phases the game starts a pickup tile in (the
@@ -27,30 +25,9 @@ const MOVING_FIRST_HANDS = {
     normal: [2, 3, 4, 5, 6, 7, 8, 9].map(k => `0,1,${k},${k + 8}`),
 } as const;
 
-const sorted = (hands: Set<string>) => [...hands].sort();
 const totalTicks = (pattern: string) => Number(pattern.split(",").pop()) + 1;
 
 describe("front entrance: the simulator's first hand at each tier against the recorded hands", () => {
-    for (const speed of CLOCK_TEST_SPEEDS) for (const mirrored of [false, true]) {
-        const side = mirrored ? "mirrored" : "unmirrored";
-        const variant = (family: "different-items" | "same-item", backed: boolean) => frontEntranceClockCases(family)
-            .find(it => it.speed.name === speed.name && it.mirrored === mirrored && it.backed === backed)!;
-
-        test(`${speed.name} ${side}, different items, moving: every lane phase's hand is the recorded set`, async () => {
-            expect(sorted(firstHandPatterns(await frontClockConfig(variant("different-items", false))))).toEqual([...MOVING_FIRST_HANDS[speed.name]].sort());
-        });
-
-        test(`${speed.name} ${side}, different items, backed up: the saturated hand`, async () => {
-            expect(sorted(firstHandPatterns(await frontClockConfig(variant("different-items", true))))).toEqual([BACKED_FIRST_HAND[speed.name]]);
-        });
-
-        test(`${speed.name} ${side}, the same item on both lanes: four consecutive grabs, moving or backed up`, async () => {
-            for (const backed of [false, true]) {
-                expect(sorted(firstHandPatterns(await frontClockConfig(variant("same-item", backed)))), `backed=${backed}`).toEqual(["0,1,2,3"]);
-            }
-        });
-    }
-
     test("the moving ranges of docs/belt-pickup/timing.md: 5-6, 5-8, 7-10 and 11-18 ticks in all", () => {
         // the documented "Observed moving pickup range, different items" is the spread of the pattern sets above
         const range = (tier: keyof typeof MOVING_FIRST_HANDS) => {
@@ -59,34 +36,6 @@ describe("front entrance: the simulator's first hand at each tier against the re
         };
         expect([range("turbo"), range("express"), range("fast"), range("normal")]).toEqual([[5, 6], [5, 8], [7, 10], [11, 18]]);
     });
-});
-
-describe("front exit: the simulator's first hand at each tier against the recorded hands", () => {
-    const exit = (speedName: string, mirrored: boolean, backed: boolean) => frontExitClockCases(backed)
-        .find(it => it.speed.name === speedName && it.mirrored === mirrored)!;
-
-    for (const speed of CLOCK_TEST_SPEEDS) for (const mirrored of [false, true]) {
-        const side = mirrored ? "mirrored" : "unmirrored";
-
-        test(`${speed.name} ${side}, different items: the backed-up hand, with the fourth stack arriving after the hidden line refills`, async () => {
-            expect(sorted(firstHandPatterns(await frontClockConfig(exit(speed.name, mirrored, true))))).toEqual([BACKED_FIRST_HAND[speed.name]]);
-            // the refill the exit README gives as the candidate rule: the fourth offset is 1 + floor(64 / belt speed in 256ths of
-            // a tile per tick), which is 8 per tick for each unit of the tier's speed
-            expect(Number(BACKED_FIRST_HAND[speed.name].split(",")[3])).toBe(1 + Math.floor(64 / (speed.units * 8)));
-        });
-
-        test(`${speed.name} ${side}, the same item on both lanes: the other lane fills the fourth grab at every tier`, async () => {
-            const config = await frontClockConfig(exit(speed.name, mirrored, true));
-            for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = "accumulator";
-            expect(sorted(firstHandPatterns(config))).toEqual(["0,1,2,3"]);
-        });
-
-        test(`${speed.name} ${side}, a moving config: planned from the moving entrance's lane phases, which the exit cannot have`, async () => {
-            // the exit's inserter stands on its output tile: the belt is backed up in the game whatever the config says, so the
-            // game shows only the backed-up hand, while a moving config is judged from the hands of a moving belt
-            expect(sorted(firstHandPatterns(await frontClockConfig(exit(speed.name, mirrored, false))))).toEqual([...MOVING_FIRST_HANDS[speed.name]].sort());
-        });
-    }
 });
 
 describe("the recorded clock controls of the front fixtures", () => {

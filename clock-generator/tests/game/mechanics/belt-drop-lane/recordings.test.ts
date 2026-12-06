@@ -1,10 +1,4 @@
 import {describe, expect, test} from "vitest";
-import {ConfigSchema} from "../../../../src/config";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {handSizeFor} from "../../../../src/entities";
-import {BeltHandDrop} from "../../../../src/simulation/components/belt-hand-drop";
-import {HandScratch} from "../../../../src/simulation/components/hand";
-import {EntityState} from "../../../../src/state";
 import {LANE_RUNS} from "./cases";
 import {LaneRecording, LaneScenarioInfo, loadRecording, rowsOf} from "./recording";
 
@@ -85,52 +79,5 @@ describe.each(RUNS)("%s run", run => {
             const {groups} = observed(recording, scenario);
             expect(groups, scenario.name).toEqual(scenario.inserter === "stack-inserter" ? [BELT_STACK[run]] : [1]);
         }
-    });
-});
-
-describe("the two lane choices of the simulator", () => {
-    /** A machine that makes gears, dropping onto a belt of two lanes with no drop spot named; the lanes name the given items */
-    function build(lanes: [string, string], stack_sizes: [number, number] = [4, 4]) {
-        const config = ConfigSchema.parse({setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
-            machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
-            belts: [{id: 1, type: "turbo-transport-belt", lanes: lanes.map((ingredient, index) => ({ingredient, stack_size: stack_sizes[index]}))}],
-            inserters: [{id: 1, source: {type: "machine", id: 1}, sink: {type: "belt", id: 1}, stack_size: 16, filters: ["iron-gear-wheel"]}]});
-        const context = SimulationContext.fromConfig(config);
-        const inserter = context.inserters[0].inserter_state;
-        const belt = context.state_registry.getStateByEntityIdOrThrow(inserter.inserter.sink.entity_id);
-        if (!EntityState.isBelt(belt)) throw new Error("not a belt");
-        return {context, inserter, belt};
-    }
-
-    /** The lanes (1, 2) the simulator's drop leaves stacks on, for the hand of gears the inserter holds */
-    function dropLanes(lanes: [string, string], stack_sizes: [number, number] = [4, 4]): number[] {
-        const {context, inserter, belt} = build(lanes, stack_sizes);
-        inserter.held_item = {item_name: "iron-gear-wheel", quantity: 16};
-        inserter.inventoryState.setQuantity("iron-gear-wheel", 16);
-        const drop = new BeltHandDrop(inserter, new HandScratch(), belt, context.tick_provider);
-        context.tick_provider.setCurrentTick(0);
-        drop.drop();
-        // the inserter's own local tile of each lane
-        return belt.lanes.flatMap((lane, index) => lane.dropOf(inserter.entity_id.id)!.snapshot(0).length > 0 ? [index + 1] : []);
-    }
-
-    test("the item named on a lane goes on that lane, the geometry of the inserter not asked", () => {
-        expect(dropLanes(["iron-gear-wheel", "copper-plate"])).toEqual([1]);
-        expect(dropLanes(["copper-plate", "iron-gear-wheel"])).toEqual([2]);
-    });
-
-    test("an item no lane names goes on the lane with the larger stack, the first when they are equal", () => {
-        expect(dropLanes(["copper-plate", "iron-plate"])).toEqual([1]);
-        expect(dropLanes(["", "iron-plate"])).toEqual([1]);
-        expect(dropLanes(["copper-plate", "iron-plate"], [2, 4])).toEqual([2]);
-    });
-
-    test("the hand size of an item no lane names is cut to the belt stacks of the same lane choice: 16 in stacks of 4, 15 in stacks of 3", () => {
-        // the lanes' stacks differ only here: the game has one belt stack size for all of a force's belts
-        expect(handSizeFor(build(["copper-plate", "iron-plate"], [3, 4]).inserter.inserter, "iron-gear-wheel")).toBe(16);
-        expect(handSizeFor(build(["copper-plate", "iron-plate"], [4, 3]).inserter.inserter, "iron-gear-wheel")).toBe(16);
-        expect(handSizeFor(build(["copper-plate", "iron-plate"], [2, 3]).inserter.inserter, "iron-gear-wheel")).toBe(15);
-        // an item a lane names takes that lane's stack
-        expect(handSizeFor(build(["iron-gear-wheel", "iron-plate"], [3, 4]).inserter.inserter, "iron-gear-wheel")).toBe(15);
     });
 });

@@ -22,7 +22,10 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-6`
+## Format `maker-log-7`
+
+
+`maker-log-7` keeps the one-copy timetable, lane loads, fills and claimed stacks. The detailed hand-condition observations were retired.
 
 A field's name and meaning do not change. A new field, a field less or a changed meaning is a new format number.
 `maker-log-6` added the event `region_stagger` and one key of `seconds.makers`, `region-layer`. The events of `maker-log-5` are as they were.
@@ -42,7 +45,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-6","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-7","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -98,43 +101,16 @@ The facts of the lanes, read from the runs the check of the shared lanes made fo
 | `readings[].fill` | for each window of the takers (`opens`, `gap_ticks` to the next window opening): its `openings` with a take, the `longest_fill_ticks` the supply takes to bring back what every copy took in one, and the `openings_not_filled` before the next. `fills_in_time` is the check's refill arithmetic |
 | `errors` | the errors of the parts of the facts that could not be read, which are left out; empty where none. The check's verdict never depends on them |
 | `runs` | each run of the copies the check judged by: its `reading`, the `flow` of its first row, its `window_cycles`, its judged span from `first_cycle` up to `end_cycle`, and its `losses` |
-| `runs[].claimed_stacks` | for each lane more than one copy takes from: how the copies stand (`spacing`: `copy_offset`, `copy_length` from the positions, or `copy_width`), the `stack_ticks` a stack takes to pass a point, the takers with no window, and for each copy: `travel_ticks` from copy 1, its `pickups` (ticks of the window cycle on which one copy alone takes the item), the `claimed` ones (within `stack_ticks` of an earlier copy's pickup moved on by the travel between them), and the `open_ticks` of its windows and the `moved_ticks` among them in which the lane moved at its reach |
+| `runs[].claimed_stacks` | Shares of the lane by copy, their spacing, stack-passing time, pickups, earlier claims and travel from copy 1 |
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","event":"lane_facts","id":"takt_batches_observed","window_cycle_ticks":288,"windows_hash":"7a202363","reason":null,"readings":[{"reading":0,"lane_load":[{"belt_id":5,"item":"electronic-circuit","lanes":[1],"copies":12,"items_per_window_cycle":48,"supply_per_window_cycle":576,"load":1,"window_cycles":61,"against_one":"exactly"}],"fill":[{"belt_id":5,"item":"electronic-circuit","lanes":[1],"fills_in_time":false,"windows":[{"opens":13,"gap_ticks":144,"openings":61,"longest_fill_ticks":192,"openings_not_filled":61}]}]}],"errors":[],"runs":[{"reading":0,"flow":[1,0],"window_cycles":120,"first_cycle":62,"end_cycle":123,"losses":12,"claimed_stacks":[{"belt_id":5,"lane":1,"item":"electronic-circuit","spacing":"copy_offset","stack_ticks":2,"takers_without_windows":[],"copies":[{"copy":7,"travel_ticks":288,"pickups":12,"claimed":12,"open_ticks":3233,"moved_ticks":2684}]}]}]}
+{"job":"config-FLYING_ROBOT_FRAME_80","event":"lane_facts","id":"takt_batches_observed","window_cycle_ticks":288,"windows_hash":"7a202363","reason":null,"readings":[{"reading":0,"lane_load":[{"belt_id":5,"item":"electronic-circuit","lanes":[1],"copies":12,"items_per_window_cycle":48,"supply_per_window_cycle":576,"load":1,"window_cycles":61,"against_one":"exactly"}],"fill":[{"belt_id":5,"item":"electronic-circuit","lanes":[1],"fills_in_time":false,"windows":[{"opens":13,"gap_ticks":144,"openings":61,"longest_fill_ticks":192,"openings_not_filled":61}]}]}],"errors":[],"runs":[{"reading":0,"flow":[1,0],"window_cycles":120,"first_cycle":62,"end_cycle":123,"losses":12,"claimed_stacks":[{"belt_id":5,"lane":1,"item":"electronic-circuit","spacing":"copy_offset","stack_ticks":2,"takers_without_windows":[],"copies":[{"copy":7,"travel_ticks":288,"pickups":12,"claimed":12}]}]}]}
 ```
 
 The example is shortened: one item, one window, one copy.
 
-### `missed_swings`: one for each taker of a copy that loses swings on a lane the copies share
-
-`id` is the clock's, `loss` the place of the loss in the clock's losses, `run` the place of its run in the `runs` of the clock's `lane_facts`.
-`copy` (1 is the config's own), `inserter_id`, `belt_id`, `lanes` and `item` are the loss's. `cause` is `lane`, or `join_full` where the loss is put down to the copy's side belt full at its join onto the output belt.
-
-| Field | Meaning |
-| --- | --- |
-| `pickups` | each tick the taker's hand took items in the judged span: `[window cycle of the span from 1, tick of the window cycle, lane]`; the lane is 0 where the run does not say it |
-| `baseline` | what a window cycle with a missed swing is held against: `waits`, the open ticks of a window cycle by what the hand waited for, on average over the taker's own window cycles of the span with no missed swing (`of`: `own`), else over the same taker of the first copy (`first_copy`), else none |
-| `window_cycles` | each window cycle with fewer swings than one copy alone: `missed`; `waits`, its open ticks by what the hand waited for; `condition`, the condition with the most open ticks over the baseline, else `window_open` where an opening of it closed on a hand that was taking, else `left_over`; `at_close`, what the hand waited for at the last open tick of each opening that opens in it; and `stop_class`, the class the result's rows give it |
-| `by_condition` | missed swings by `condition` |
-| `starts_by_last` | the taker's hand starts in the span by their last condition |
-
-The four conditions are read in each tick after the inserters' update (`src/crafting/hand-conditions.ts`): `window_open`, `hand_at_source`, `room_at_sink` (the sink takes what the hand brings, read from the sink), `item_there` (a reach holds a stack the hand can take).
-A hand start is the first take of an empty hand. Its last condition is the one that came last before it, ties in that order.
-In each open tick the hand waits for one thing: `on_its_way` (it holds a hand it swings), else the first condition that does not hold, in the order `hand_at_source`, `room_at_sink`, `item_there`; `window_open` where it took items, and `left_over` where all four held and it took nothing.
-
-```json
-{"job":"config-FLYING_ROBOT_FRAME_80","event":"missed_swings","id":"takt_batches_observed","loss":0,"run":0,"copy":4,"inserter_id":3,"belt_id":5,"lanes":[1],"item":"electronic-circuit","pickups":[[1,15,2],[1,16,2]],"baseline":{"of":"first_copy","window_cycles":61,"waits":{"left_over":2,"window_open":15,"on_its_way":20,"hand_at_source":16}},"window_cycles":[{"window_cycle":1,"missed":2,"condition":"room_at_sink","waits":{"window_open":9,"on_its_way":12,"hand_at_source":11,"room_at_sink":21},"at_close":["room_at_sink","hand_at_source"],"stop_class":"neither"}],"by_condition":{"room_at_sink":82,"item_there":20},"starts_by_last":{"window_open":122,"hand_at_source":81},"cause":"lane"}
-```
-
-The example is shortened: two pickups, one window cycle.
-
 ### `timetable`: one for each listed clock
-
-What each inserter's windows were needed for. `one_copy` is read from the long run of the clock-only check: the record's wakeups are
-from that run. It is read over the ticks the wakeups are counted on. `copies` has one line for each run of the copies that the check
-of the shared lanes judged by, over its judged span. `run` is the place of that run in the `runs` of `lane_facts`. A line is made only
-on a window cycle of whole ticks.
+One timetable per listed clock. The one-copy long run records each inserter over the ticks used to count its wake-ups. A timetable requires a whole-tick window cycle.
 
 `reason` is null, or `no_run_of_one_copy` with its `cause`: `no_long_run` (the clock-only check made no long run: the clock does not
 hold), `not_noted` or `not_read` (`errors` says why). Then `one_copy` is null. `windows_hash` joins it to the `windows` event.
@@ -153,11 +129,10 @@ Each row is an inserter: the `copies` read (1 is the config's own), its `windows
 | `open_without_pickup` | open ticks that were not needed. An inserter in sleep on a list makes no read, so its ticks in sleep count here |
 | `cut_hands`, `cut_empty` | hands the close of the window cut at their pickup, and of them the empty hands |
 | `ticks_to_swing`, `not_swung` | the cut hands by their open ticks to the swing: from the next opening to the tick the hand leaves for the sink. `not_swung`: the cut hands that do not leave in the record |
-| `starts_by_last` | `copies` only, for a taker of a belt: its hand starts by their last condition (as `missed_swings`) |
 | `needed_from_start` | `one_copy` only: `needed` over the whole run from its first tick, the warm-up included. The repeat check narrows to it |
 
 ```json
-{"job":"config-AUTOMATION_SCIENCE_240","event":"timetable","id":"pitch_pickups","window_cycle_ticks":72,"windows_hash":"4f29c18f","reason":null,"one_copy":{"from_tick":433,"to_tick":721,"rows":[{"inserter_id":"inserter:1","copies":[1],"windows":[{"start":1,"ticks":24,"openings":4,"open_ticks":96,"needed":[0,23],"needed_ticks":33,"needed_by":{"start":9,"fill":23,"wait":1},"open_without_pickup":63,"cut_hands":0,"cut_empty":0,"ticks_to_swing":{},"not_swung":0,"needed_from_start":[0,23]}],"unmapped_open_ticks":0}],"no_window":[],"errors":[],"ticks_before_stock":433},"copies":[{"run":0,"reading":0,"from_tick":4680,"to_tick":9360,"rows":[{"inserter_id":"inserter:1","copies":[1,2,3,4,5,6,7,8,9],"windows":[{"start":1,"ticks":24,"openings":585,"open_ticks":14040,"needed":[0,23],"needed_ticks":4921,"needed_by":{"start":1314,"fill":3463,"wait":144},"open_without_pickup":9119,"cut_hands":0,"cut_empty":0,"ticks_to_swing":{},"not_swung":0,"starts_by_last":{"window_open":441,"hand_at_source":729}}],"unmapped_open_ticks":0}],"no_window":[],"errors":[]}],"errors":[]}
+{"job":"config-AUTOMATION_SCIENCE_240","event":"timetable","id":"pitch_pickups","window_cycle_ticks":72,"windows_hash":"4f29c18f","reason":null,"one_copy":{"from_tick":433,"to_tick":721,"rows":[{"inserter_id":"inserter:1","copies":[1],"windows":[{"start":1,"ticks":24,"openings":4,"open_ticks":96,"needed":[0,23],"needed_ticks":33,"needed_by":{"start":9,"fill":23,"wait":1},"open_without_pickup":63,"cut_hands":0,"cut_empty":0,"ticks_to_swing":{},"not_swung":0,"needed_from_start":[0,23]}],"unmapped_open_ticks":0}],"no_window":[],"errors":[],"ticks_before_stock":433},"errors":[]}
 ```
 
 The example is shortened: one inserter, one window, one run of the copies.

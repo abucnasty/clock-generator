@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "./loader";
 import { ConfigSchema, InserterConfigSchema } from "./schema";
 import { Config } from "./index";
-import { SimulationContext } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
@@ -48,13 +48,13 @@ describe("a pickup from a side-loaded belt tile", () => {
         const config = ConfigSchema.parse(base());
         const source = config.inserters[0].source as unknown as Record<string, unknown>;
         source[field] = field === "pickup_supply" ? ["side-inner"] : merge;
-        expect(() => SimulationContext.fromConfig(config as Config)).toThrow(`Inserter 1: \`${field}\` is refused: picking up from a belt tile`);
+        expect(() => createEntityRegistryFromConfig(config as Config)).toThrow(`Inserter 1: \`${field}\` is refused: picking up from a belt tile`);
     });
 
     it("leaves a belt running straight onto the pickup tile as it was", () => {
         const config = ConfigSchema.parse(base());
         expect(config.inserters[0].source).toEqual({ type: "belt", id: 1, pickup_length: 1 });
-        expect(() => SimulationContext.fromConfig(config)).not.toThrow();
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
     });
 });
 
@@ -96,13 +96,13 @@ describe("a Sidecar capture of an out-of-scope pickup", () => {
         for (let reload = 0; reload < 3; reload++) {
             config = ConfigSchema.parse(JSON.parse(JSON.stringify(config)));
             expect(config.inserters[0].source).toMatchObject({ pickup_capture: { status: "unsupported", reason } });
-            expect(() => SimulationContext.fromConfig(config)).toThrow(says);
+            expect(() => createEntityRegistryFromConfig(config)).toThrow(says);
         }
     });
 
     it("does not promise support after an update of the mod for what is out of scope", () => {
         const config = ConfigSchema.parse(captured(base(), "side-loaded"));
-        expect(() => SimulationContext.fromConfig(config)).not.toThrow(/new Sidecar capture/);
-        expect(() => SimulationContext.fromConfig(config)).toThrow(/out of scope/);
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow(/new Sidecar capture/);
+        expect(() => createEntityRegistryFromConfig(config)).toThrow(/out of scope/);
     });
 });

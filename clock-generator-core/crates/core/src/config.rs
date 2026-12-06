@@ -164,6 +164,7 @@ pub struct InserterConfig {
     pub source: End,
     pub sink: End,
     pub filters: Option<Vec<String>>,
+    pub filter_mode: Option<String>,
     pub stack_size: Option<f64>,
     pub prototype: Option<String>,
     pub quality: Option<String>,
@@ -913,6 +914,11 @@ struct Inserter {
 fn inserter_of(data: &Data, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
     let number = c.id.unwrap_or(index as u64 + 1);
     let id = format!("inserter:{number}");
+    match c.filter_mode.as_deref() {
+        None | Some("whitelist") => {}
+        Some("blacklist") if c.filters.as_ref().is_none_or(Vec::is_empty) => {}
+        Some(mode) => return Err(format!("Inserter {number}: `filter_mode` \"{mode}\" is refused")),
+    }
     if c.source.kind == "belt" && c.sink.kind == "belt" {
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }

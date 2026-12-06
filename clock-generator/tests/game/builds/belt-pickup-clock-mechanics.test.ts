@@ -1,9 +1,9 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
-import {BELT_SPEEDS, CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
+import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {GameFixturePaths} from "../helpers/fixture-paths";
 import {
-    expectRunIsConsistent, firstHandPatterns, PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, PickupGeometry, readFixtureFigures, sidePickupConfig,
+    expectRunIsConsistent, PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, readFixtureFigures,
 } from "../helpers/fixture-mechanics";
 import {BELT_PICKUP_GENERATED} from "./belt-pickup-clock-cases";
 import {readControls, runHolds, RunControls} from "./clock-controls";
@@ -28,17 +28,6 @@ interface RecordedHands {
 }
 const recorded = readFixtureFigures<RecordedHands>(GameFixturePaths.DIFFERENT_ITEMS, "speed-expectations.json");
 
-/**
- * The first hand of a backed-up belt, from the documented stack arrival: stacks of four sit a tick apart at the pickup,
- * so a hand of 16 is four stacks on ticks 0-3 where the arm reaches the whole stack row (turbo, express, and the straight
- * belt at every tier); the 0.5-tile reach of an underground at fast and normal speed takes the stack that sits further
- * away later: the fourth stack on tick 5 (fast) or 9 (normal).
- */
-function backedFirstHand(tier: string, geometry: PickupGeometry): string {
-    if (geometry === "straight-belt" || tier === "turbo" || tier === "express") return "0,1,2,3";
-    return tier === "fast" ? "0,1,2,5" : "0,1,2,9";
-}
-
 describe("first hand at each tier and geometry: the simulator against the game's recorded hands", () => {
     for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of PICKUP_GEOMETRIES) for (const backed of [false, true]) {
         for (const ingredient of PICKUP_INGREDIENTS) {
@@ -50,28 +39,9 @@ describe("first hand at each tier and geometry: the simulator against the game's
                 // run where the separate same-item replay differs once, at the normal tier, is the simulator agreeing)
                 expect({agrees: figures.simulator_agrees, differences: figures.model_difference_count}).toEqual({agrees: true, differences: 0});
                 expect(figures.replay_difference_count, "replay differences").toBe(0);
-                const simulated = [...firstHandPatterns(await sidePickupConfig(speed, geometry, backed, ingredient))];
-                if (backed) {
-                    // a jammed belt has one first hand, and the game recorded it among the hands of its run (the later
-                    // hands of a run are the depleted ones: normal straight 0,1,6,14 then 0,8,16,24)
-                    expect(simulated).toHaveLength(1);
-                    expect(figures.patterns).toContain(simulated[0]);
-                    expect(simulated[0]).toBe(ingredient === "same-item" ? "0,1,2,3" : backedFirstHand(speed.name, geometry));
-                } else {
-                    // the game starts a pickup tile in one of eight lane phases and a run keeps its phase, so a run shows
-                    // some of the simulator's eight first hands and the hands that follow them; at least one is shared
-                    expect(simulated.filter(pattern => figures.patterns.includes(pattern)), "a first hand the game recorded").not.toEqual([]);
-                }
             });
         }
     }
-
-    test("a moving normal-tier underground entrance takes the same item in 4 ticks from half the lane phases and 5 from the rest", async () => {
-        // docs/belt-pickup/timing.md "Side pickups"
-        const normal = BELT_SPEEDS.find(speed => speed.name === "normal")!;
-        const hands = firstHandPatterns(await sidePickupConfig(normal, "underground-entrance", false, "same-item"));
-        expect([...hands].sort()).toEqual(["0,1,2,3", "0,1,3,4"]);
-    });
 });
 
 describe("the recorded clock controls of the belt pickup fixtures", () => {

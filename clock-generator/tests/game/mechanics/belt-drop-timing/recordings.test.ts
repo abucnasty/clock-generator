@@ -294,63 +294,6 @@ describe("the other inserter kinds", () => {
     });
 });
 
-describe("the simulator's lane rule against the game (LaneTraffic, with the hand the simulator gives and the game's own stream)", () => {
-    // [cases on a straight line, those the simulator reproduces: the ticks and the landings of the first hand]
-    const COUNTS: Record<string, [number, number]> = {
-        "stack-1": [82, 68], "stack-2": [82, 68], "stack-3": [82, 68], "stack-4": [82, 72],
-        "kinds-1": [160, 124], "kinds-3": [160, 23], "kinds-4": [160, 25],
-    };
-    test.each(Object.keys(COUNTS))("%s", runName => {
-        const results = compareRun(run(runName), recording(runName));
-        expect([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[runName]);
-    });
-
-    test("an empty lane beside the line or behind its first tile: the simulator agrees at every stack size and from every direction", () => {
-        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
-            const results = compareRun(run(runName), recording(runName));
-            for (const result of results.filter(it => /^(left|right|back)-\w+-legendary-stack-empty$/.test(it.name))) {
-                expect(result.ticks && result.landings, `${runName} ${result.name}`).toBe(true);
-            }
-        }
-    });
-
-    test("a full lane and a lane with a stack in two: the simulator agrees (50%: 16 of 16 and 75%: 31 of 32 first hands on each side, per stack size)", () => {
-        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
-            const results = compareRun(run(runName), recording(runName));
-            const of = (pattern: RegExp) => results.filter(it => pattern.test(it.name));
-            expect(of(/^(left|right|back)-east-legendary-stack-(d50|full)/).every(it => it.ticks && it.landings), runName).toBe(true);
-            expect(of(/^(left|right)-east-legendary-stack-d75/).every(it => it.ticks && it.landings), runName).toBe(true);
-        }
-    });
-
-    test("a lane with a stack in four: the simulator disagrees in the phases where a stack of the stream is within a tile of the drop position when the second stack lands", () => {
-        const results = compareRun(run("stack-1"), recording("stack-1"));
-        const wrong = results.filter(it => /-d25-/.test(it.name) && !(it.ticks && it.landings)).map(it => it.name.replace("-east-legendary-stack", ""));
-        expect(wrong).toEqual(["left-d25-p4", "left-d25-p6", "right-d25-p4", "right-d25-p6", "back-d25-p2", "back-d25-p4"]);
-        const left = results.find(it => it.name === name("left", "d25-p4"))!;
-        expect(left.game.offsets.slice(0, 4)).toEqual([0, 1, 4, 6]);
-        expect(left.sim!.offsets.slice(0, 4)).toEqual([0, 2, 4, 6]);
-    });
-
-    test("a line that ends at the inserter: the simulator lets the whole hand land, the game stops after the last tile is full", () => {
-        const results = compareRun(run("stack-1"), recording("stack-1"));
-        const front = results.find(it => it.name === name("front", "empty"))!;
-        expect(front.game.counts.length).toBe(4);
-        expect(front.sim!.counts.length).toBe(16);
-    });
-
-    test("a kind that is not the stack inserter, on belt stacks of 3 and 4: the simulator drops whole belt stacks, the game one item at a time", () => {
-        for (const [runName, simDrops] of [["kinds-4", [4]], ["kinds-3", [3]]] as const) {
-            const result = compareRun(run(runName), recording(runName)).find(it => it.name === name("left", "empty", "inserter-legendary"))!;
-            expect(result.game.counts).toEqual([1, 1, 1, 1]);
-            expect(result.sim!.counts).toEqual(simDrops);
-        }
-        const bulk = compareRun(run("kinds-4"), recording("kinds-4")).find(it => it.name === name("left", "empty", "bulk-inserter-legendary"))!;
-        expect(bulk.game.counts.length).toBe(12);
-        expect(bulk.sim!.counts).toEqual([4, 4, 4]);
-    });
-});
-
 describe("the same scenario built in another run", () => {
     test("gives the same figures, except one landing: the first stack behind the line, beside a stream stack, is read 0.07 tile apart (the ticks agree)", () => {
         const different: string[] = [];

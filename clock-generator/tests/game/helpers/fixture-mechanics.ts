@@ -4,14 +4,8 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../src/entities/traits/lane-ends";
-import {SimulationContext} from "../../../src/crafting/sequence/simulation-context";
-import {bindHandPorts} from "../../../src/simulation/components/hand-ports";
-import {BeltPickupLane} from "../../../src/state/belt-pickup-lane";
-import {EntityState} from "../../../src/state";
 import {GameFixturePaths} from "./fixture-paths";
 import {configAtSpeed, FixtureBeltSpeed} from "./belt-speed-fixtures";
-import {ContainerStorage} from "../../../src/simulation/components/container-storage";
-import { TickByHand } from "../../../src/crafting/runner/tick-by-hand.fixture";
 import {KnownDifferences, NativeRunSummary, runHolds} from "../builds/clock-controls";
 
 /**
@@ -54,40 +48,13 @@ export async function sidePickupConfig(speed: FixtureBeltSpeed, geometry: Pickup
  * for a backed-up belt. The simulator's answer to the "patterns" the game records per case.
  */
 /** Whether every lane of the belt the input inserter takes from states a dead end: the belt is backed up */
+const RUN_BOUNDS = {window: 3600, baseline: 3600, maxBaseline: 36_000, cap: 54_000};
+
 export function inputLanesAreDeadEnds(config: Config): boolean {
     const input = config.inserters.find(inserter => inserter.source.type === "belt");
     const belt = input && config.belts.find(it => it.id === input.source.id);
     return belt !== undefined && belt.lanes.every(lane => (lane as {lane_end?: {kind: string}}).lane_end?.kind === "dead_end");
 }
-
-export function firstHandPatterns(config: Config, handSize = 16): Set<string> {
-    const patterns = new Set<string>();
-    const backed = inputLanesAreDeadEnds(config);
-    for (let phase = 0; phase < (backed ? 1 : 8); phase++) {
-        const context = SimulationContext.fromConfig(config);
-        const input = context.inserters.find(inserter => inserter.inserter_state.inserter.source.entity_id.type === "belt")!.inserter_state;
-        const source = context.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id);
-        if (!EntityState.isBelt(source)) throw new Error("expected a belt input");
-        if (!backed) source.seedPickups(input.entity_id.id, source.belt.lanes.map(lane =>
-            new BeltPickupLane(source.belt.belt_speed, input.inserter.pickup_length!, lane.stack_size, phase)));
-        const pickup = bindHandPorts({inserterState: input, sourceState: source, tick_provider: context.tick_provider,
-            sinkState: context.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id)}).pickup;
-        const grabs: number[] = [];
-        for (let tick = 0; tick < 100 && (input.held_item?.quantity ?? 0) < handSize; tick++) {
-            context.tick_provider.setCurrentTick(tick);
-            const before = input.held_item?.quantity ?? 0;
-            pickup.pickup();
-            if ((input.held_item?.quantity ?? 0) > before) grabs.push(tick);
-        }
-        expect(input.held_item?.quantity, "the hand fills").toBe(handSize);
-        patterns.add(grabs.map(tick => tick - grabs[0]).join(","));
-    }
-    return patterns;
-}
-
-/** The protocol's bounds (pickup-clock-capture.ts RUN_PROTOCOL): a minute's window, a baseline of 1 to 10 minutes, a run of at most 15 */
-const RUN_BOUNDS = {window: 3600, baseline: 3600, maxBaseline: 36_000, cap: 54_000};
-
 /**
  * What a run under the protocol timed in game ticks states about itself, checked without the game: it ran the pinned clock
  * at the target's share, over the protocol's window, and its steps follow each other within the bounds: steady state, the
@@ -134,25 +101,4 @@ export function expectRunAgreesWithSelection(name: string, native: NativeRunSumm
     if (recordedUnderOwnSupply && native.baseline?.meets !== true) {
         expect(selected.holds, `${name}: the run misses the target over its baseline: the generator has to see that itself`).toBe(false);
     }
-}
-
-/**
- * A car, tank or cargo wagon between its supplies and a machine, run in the simulator with no clock: the supplies fill
- * the container as far as its slots allow. Returns the container's slot count and, for each item, the most of it the
- * container held in the run and the most its slots may hold (`getCapacity`). A run long enough has the two equal: the
- * stock a cut of that item has to use up (the cut length of the container clock family is sized by it).
- */
-export function unclockedContainerStock(config: Config, items: string[], ticks = 15_000): {
-    slots: number; peak: Record<string, number>; capacity: Record<string, number>;
-} {
-    const context = SimulationContext.fromConfig(config);
-    const container = context.state_registry.getAllStates().find(ContainerStorage.isSlots);
-    if (!container) throw new Error("expected a slot container");
-    const tick = new TickByHand(context);
-    const peak = Object.fromEntries(items.map(item => [item, 0]));
-    for (let i = 0; i < ticks; i++) {
-        tick.executeForTick();
-        for (const item of items) peak[item] = Math.max(peak[item], container.getCurrentQuantity(item));
-    }
-    return {slots: container.chest.slot_count, peak, capacity: Object.fromEntries(items.map(item => [item, container.chest.getCapacity(item)]))};
 }
