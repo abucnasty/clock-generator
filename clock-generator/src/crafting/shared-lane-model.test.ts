@@ -5,7 +5,7 @@ import { OpenRange } from "../data-types";
 import { FlowDirection } from "../entities/traits/lane-facts";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf, runOnSharedLanes } from "./shared-lane-model";
+import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf, inspectSharedLaneWorld } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { runClockOnBuild } from "./trial";
 
@@ -135,7 +135,7 @@ const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} 
 /** The hands inserter 1 of the simulated copy put down in a run of the gear build, with the model's rows or without */
 function handsOfTaker(config: Config, layout: SharedLaneLayout | null): string {
     if (layout !== null) {
-        const model = runOnSharedLanes(config, gearWindows, 120, layout, 30, quiet);
+        const model = inspectSharedLaneWorld(config, gearWindows, 120, layout, 30, quiet);
         return JSON.stringify(model.takers.find(taker => taker.copy === 0 && taker.inserter_id === "inserter:1")!.hands
             .map(({ tick, items }) => ({ tick, items })));
     }
@@ -182,7 +182,7 @@ describe("the line ends of a row's lane, from its underground entrances", () => 
         // four gear copies 4 tiles apart: the lane runs 1.5 tiles to copy 1's pickup tile's middle and ends at 14
         const lanesOf = (lane: Record<string, unknown>) => {
             const config = gearConfig({ lane_end: { kind: "dead_end" }, ...lane }, 4);
-            return runOnSharedLanes(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 2, quiet).lanes[0].key();
+            return inspectSharedLaneWorld(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 2, quiet).lanes[0].key();
         };
         expect(lanesOf({})).not.toContain("lines");
         expect(lanesOf({ underground_entrances: [1, 5, 9] })).toContain("lines");
@@ -218,7 +218,7 @@ describe("the model run with one copy and one taker on the lane", () => {
 describe("the model run with copies in a row", () => {
     it("runs every copy with its own machine on the lane, and a dead end fed below what the copies take leaves the last copy short", () => {
         const config = gearConfig({ lane_end: { kind: "dead_end" }, supply_rate: 6 }, 4);
-        const model = runOnSharedLanes(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 30, quiet);
+        const model = inspectSharedLaneWorld(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 30, quiet);
         const items = (copy: number) => model.takers.find(taker => taker.copy === copy)!.hands.reduce((sum, hand) => sum + hand.items, 0);
         expect(model.takers.map(taker => taker.copy)).toEqual([0, 1, 2, 3]);
         expect(items(3)).toBeLessThan(items(0));

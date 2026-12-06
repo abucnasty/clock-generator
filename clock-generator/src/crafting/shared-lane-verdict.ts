@@ -33,7 +33,7 @@ import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillO
     SharedLanesForLog } from "./shared-lane-log";
 import { TargetProductionRate } from "./target-production-rate";
 import { clockSeamInputs, longRunWindowCyclesOf, runClockOnBuild } from "./trial";
-import { aloneLaneRun, copiesSpanRun, copiesTakesRun, ladderLaneRun } from "./plan/run-backend";
+import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from "./plan/run-backend";
 import { lossLimitOf } from "./disturbance-trial";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 
@@ -250,7 +250,7 @@ function recordStops(context: SimulationContext, config: Config, layout: SharedL
  */
 export function copyLaneTakes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, ends: OutputEnds | null = null, for_log = false, log_errors: string[] = []): CopyLaneTakes {
-    return copiesTakesRun(copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger)) as unknown as CopyLaneTakes;
+    return runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger) as unknown as CopyLaneTakes;
 }
 
 /** What `copyLaneTakes` gives of a run of the copies */

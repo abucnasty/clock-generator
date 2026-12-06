@@ -20,7 +20,7 @@ import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import { SimulationContext } from "./sequence/simulation-context";
 import { clockSeamInputs, runClockOnBuild, type ClockTrialOptions } from "./trial";
-import { copiesLossRun } from "./plan/run-backend";
+import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow } from "./shared-lane-lanes";
 import type { CopiesOnSharedLanes, DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
@@ -434,7 +434,7 @@ export function installSharedLanes(context: SimulationContext, config: Config, r
  * With `disturbance_trial`, the trials of its loss follow the run (disturbance-trial.ts), on the copies: a supply stop
  * closes the entry of each lane of the rows that carries the item, and each copy's output is judged on its own.
  */
-export function runOnSharedLanes(
+export function inspectSharedLaneWorld(
     config: Config,
     windows: Map<string, OpenRange[]>,
     window_cycle: WindowCycle,
@@ -459,6 +459,12 @@ export function runOnSharedLanes(
         }));
     assert(model !== undefined, "The run made no context");
     return run.disturbance_trial === undefined ? model : { ...model, disturbance_trial: run.disturbance_trial };
+}
+
+/** The per-copy takes, stops, hand movements and output belt from one run on all the shared lanes. */
+export function runOnSharedLanes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
+    layout: SharedLaneLayout, window_cycles: number, logger: Logger): ReturnType<typeof copiesTakesRun> {
+    return copiesTakesRun(copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger));
 }
 
 /** The config a run of the copies is made on (`runOnSharedLanes`), from the config without its outside supply: its clock windows not derived */

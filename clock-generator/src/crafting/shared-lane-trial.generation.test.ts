@@ -8,7 +8,7 @@ import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import { judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { disturbanceTrialOf } from "./trial";
 import { currentRunMemo, withRunMemo } from "./plan/run-memo";
-import { runOnSharedLanes } from "./shared-lane-model";
+import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { OpenRange } from "../data-types";
 
 const dead_end = { kind: "dead_end" } as const;
@@ -58,8 +58,8 @@ describe("the disturbance trials on the copies that share a dead-ended lane", ()
 
         // the accumulators stopped as in the game: copy 3 ends at 25 packs a second, 272 to 304 a window cycle, and the others at 352
         const { readings } = sharedLaneRunsOf(config);
-        const accumulator = runOnSharedLanes(readings[0].under, windowsByRange(windows), em_clock.window_cycle_ticks, readings[0].layouts[0], 1, quiet, undefined,
-            { loss: { kind: "supply", item: "accumulator" }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352 }).disturbance_trial!;
+        const accumulator = lossOutcomeOnSharedLanes(readings[0].under, windowsByRange(windows), em_clock.window_cycle_ticks, readings[0].layouts[0], 1, quiet,
+            { loss: { kind: "supply", item: "accumulator" }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352 });
         const last = accumulator.trials[accumulator.trials.length - 1];
         expect(accumulator.recovers).toBe(false);
         expect(last.copies!.filter(it => !it.recovers)).toEqual([{ copy: 3, recovers: false, ends_in: [304, 272, 304] }]);

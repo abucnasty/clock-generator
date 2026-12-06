@@ -15,8 +15,9 @@ import { recordSimulationTimeline } from '../../../../src/crafting/record-timeli
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/turn-groups';
 import { SEARCH_LABELS, reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
-import { copyLaneTakes, isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
+import { isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
 import type { SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict';
+import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
@@ -693,7 +694,7 @@ const flyingRobotFrame: JobCheck[] = [
             const ticks = selected.result.simulation_duration.ticks;
             const windows = new Map(Object.entries(selected.result.clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
             const { readings } = sharedLaneRunsOf(config);
-            const run = copyLaneTakes(readings[0].under, windows, ticks, readings[0].layouts[0], 12, quiet);
+            const run = runOnSharedLanes(readings[0].under, windows, ticks, readings[0].layouts[0], 12, quiet);
             expect(run.output_belt).toBeDefined();
             expect([...run.output_belt!.hands.keys()].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
             for (const hands of run.output_belt!.hands.values()) expect(hands.length).toBeGreaterThan(0);

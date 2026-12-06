@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { runOnSharedLanes, sharedLaneLayoutOf } from "./shared-lane-model";
+import { inspectSharedLaneWorld, sharedLaneLayoutOf } from "./shared-lane-model";
 import * as state from "./runner/steady-state";
 import { WarmupStep } from "./runner/steps/warmup-step";
 
@@ -44,7 +44,7 @@ function run(config: Config, unstopped = false) {
     const keys = unstopped ? vi.spyOn(state, "simulationStateKey").mockImplementation(context => `tick ${context.tick_provider.getCurrentTick()}`) : undefined;
     try {
         const layout = sharedLaneLayoutOf(config, [{ belt_id: 1, lane: 1, flow: { x: 1, y: 0 }, shared: true }]);
-        const model = runOnSharedLanes(config, windows, WINDOW_CYCLE, layout, RECORDED_WINDOW_CYCLES, quiet);
+        const model = inspectSharedLaneWorld(config, windows, WINDOW_CYCLE, layout, RECORDED_WINDOW_CYCLES, quiet);
         const last_tick = Math.max(...model.takers.map(taker => taker.last_tick));
         const first_tick = last_tick - RECORDED_WINDOW_CYCLES * WINDOW_CYCLE;
         model.lanes.forEach(lane => lane.advanceTo(last_tick));

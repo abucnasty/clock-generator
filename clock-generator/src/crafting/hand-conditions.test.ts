@@ -5,7 +5,7 @@ import { OpenRange } from "../data-types";
 import { FlowDirection } from "../entities/traits/lane-facts";
 import { InserterPhase } from "../simulation/status-codes";
 import { handStartsOf, openingsOf, recordHandConditions, TakerConditions, waitedFor } from "./hand-conditions";
-import { runOnSharedLanes, sharedLaneLayoutOf } from "./shared-lane-model";
+import { inspectSharedLaneWorld, sharedLaneLayoutOf } from "./shared-lane-model";
 
 /**
  * Each condition is read in each tick after the inserters' update and before the machines' update (simulation/tick-phases.ts):
@@ -37,7 +37,7 @@ function recorded(config: Config, windows: Record<string, [number, number]>, cyc
     const layout = sharedLaneLayoutOf(config, [{ belt_id: 1, lane: 1, flow: east, shared: true }]);
     const ranges = new Map(Object.entries(windows).map(([id, [start, end]]): [string, OpenRange[]] => [id, [OpenRange.from(start, end)]]));
     let records: () => TakerConditions[] = () => [];
-    runOnSharedLanes(config, ranges, T, layout, cycles, quiet, context => {
+    inspectSharedLaneWorld(config, ranges, T, layout, cycles, quiet, context => {
         records = recordHandConditions(context, config, new Set(["0|inserter:1"]));
     });
     return records()[0];
@@ -104,7 +104,7 @@ describe("the conditions a hand of a belt taker waits for", () => {
         let records: () => TakerConditions[] = () => [];
         let flagged = 0;
         const tick_of: number[] = [];
-        runOnSharedLanes(config, new Map([["inserter:1", [OpenRange.from(0, 60)]], ["inserter:2", [OpenRange.from(0, 119)]]]), T, layout, 30, quiet, context => {
+        inspectSharedLaneWorld(config, new Map([["inserter:1", [OpenRange.from(0, 60)]], ["inserter:2", [OpenRange.from(0, 119)]]]), T, layout, 30, quiet, context => {
             records = recordHandConditions(context, config, new Set(["0|inserter:1"]));
             const taker = context.inserters.find(it => it.entity_id.id === "inserter:1")!;
             context.after_inserters.unshift({ tick() {
