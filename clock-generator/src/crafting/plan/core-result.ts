@@ -105,10 +105,13 @@ export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF
  * The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the
  * contract's runs; and those of a planning run from a start of its own (the output belt put into the planned build, the output
  * kept, a window cycle and its warm-up stated: run.rs, from #946; `pitchPickupsTransferWindows`' runs); and
- * `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before
+ * `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before;
+ * and `simulateClockOnly`'s run from a start a recording of the game names (`start_stock`, `start_hands`, `start_containers`:
+ * run.rs `set_up_the_named_start`), its stock recorded over the window cycles asked
  */
 const PLANNING_OPTIONS = new Set(["cold_start", "logger", "debug", "debug_steps", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
-    "output_belt", "keep_output_buffers", "window_cycle_ticks", "warmup_window_cycles", "timeline_recording"]);
+    "output_belt", "keep_output_buffers", "window_cycle_ticks", "warmup_window_cycles", "timeline_recording",
+    "start_stock", "start_hands", "start_containers", "simulate_window_cycles", "machine_stock"]);
 /** Options that give a run a window cycle of its own, which the contract leaves out (a stated `window_cycle_ticks` or a timeline's it takes) */
 const OWN_WINDOW_CYCLE = new Set(["exact_window_cycle"]);
 
@@ -297,9 +300,6 @@ export function configFallbackOf(config: Config, run: RuleRun = {}): string | un
         }
     }
     if (export_lane && run.copies === true) return "a run of the copies with an export lane (refused by the core: clock-generator-core/crates/core/src/run.rs)";
-    // the stock asked (`membersAsked`: machine_stock) in the detail no core run records (the detail full, or none given)
-    const detail = run.options?.stock_detail;
-    if (run.options?.machine_stock === true && (detail === undefined || detail === "full")) return "stock: the stock detail full (refused by the core: clock-generator-core/crates/core/src/run.rs, no run records it)";
     return undefined;
 }
 
@@ -615,6 +615,9 @@ function stockEntityOf(entity: any, at: string): Record<string, unknown> {
             const items: Record<string, unknown> = {};
             for (const [item, series] of Object.entries(member)) items[item] = seriesOfRuns(series, `${at}.${key}.${item}`);
             out[key] = items;
+        } else if (member === null) {
+            // a member TypeScript holds undefined (the full detail's `fuel` of a machine with no fuel slot)
+            out[key] = undefined;
         } else {
             out[key] = stockValueOf(member);
         }
@@ -709,20 +712,26 @@ function madeAtFirstRead(target: Record<string, unknown>, key: string, make: () 
     Object.defineProperty(target, key, { enumerable: true, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
 }
 
-/** The inserters' members whose values are codes of `names` in the periodic form */
-const CODED_MEMBERS = new Set(["held_item", "factorio_state"]);
+/** The members whose values are codes of `names` in the periodic form: an inserter's, and the status of both */
+const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
+    machines: new Set(["status"]),
+    inserters: new Set(["held_item", "factorio_state", "status"]),
+};
 
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: any, at: string, names: readonly unknown[] | null): Record<string, unknown> {
+function periodicEntityOf(entity: any, at: string, names: readonly unknown[], coded: Set<string>): Record<string, unknown> {
     if (entity === null || typeof entity !== "object" || Array.isArray(entity)) throw new Error(`the core's stock: ${at} is not an object`);
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(entity)) {
         if (Array.isArray(member)) {
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, names !== null && CODED_MEMBERS.has(key) ? names : null));
+            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, coded.has(key) ? names : null));
         } else if (member !== null && typeof member === "object") {
             const items: Record<string, unknown> = {};
             for (const [item, series] of Object.entries(member)) madeAtFirstRead(items, item, seriesOfPeriods(series, `${at}.${key}.${item}`, null));
             out[key] = items;
+        } else if (member === null) {
+            // as `stockEntityOf`: a member TypeScript holds undefined
+            out[key] = undefined;
         } else {
             out[key] = stockValueOf(member);
         }
@@ -739,7 +748,7 @@ function stockOfPeriods(stock: any): unknown {
         if (key === "form" || key === "names") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, key === "inserters" ? names : null));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, CODED_MEMBERS[key]));
         } else {
             out[key] = decoded(member);
         }
@@ -1166,9 +1175,11 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
         final_history: new InventoryTransferHistory(history),
         state_transition_history: transitionsOf(world, answer.transitions),
         fuel_levels: undefined,
-        machine_stock: undefined,
+        // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
+        machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
+        ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         timeline_recording: options.timeline_recording === undefined ? undefined
-            : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
+            : timelineOf(registry,options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check,
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,

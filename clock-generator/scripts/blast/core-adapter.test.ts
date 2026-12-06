@@ -303,11 +303,13 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
         delete options.on_context;
         return { config, options };
     };
-    const madeWithout = (run: any, mode: 'shadow' | 'core' | undefined, extra: Partial<RunBackend> = {}) => {
+    // `detail`: the run asked with that stock detail in place of its own (both sides)
+    const madeWithout = (run: any, mode: 'shadow' | 'core' | undefined, extra: Partial<RunBackend> = {}, detail?: string) => {
         let ledger: TickLedgerCount | undefined;
         if (mode !== undefined) installRunBackend({ mode, core: core.call, log: () => { }, ...extra });
         try {
             const { config, options } = noReader(run);
+            if (detail !== undefined) options.stock_detail = detail;
             const made = withTickLedger(count => { ledger = count; }, () => withTickPurpose(run.purpose, () => runBuild(config, options)));
             return { made, ledger: ledger!, counts: runBackendCounts() };
         } finally {
@@ -316,8 +318,20 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
     };
     const stock: unknown[] = [];
     let stock_shadow_equal = 0, stock_core_equal = 0, stock_forms_equal = 0, old_bytes = 0, runs_bytes = 0, periods_bytes = 0, stock_periods_equal = 0;
-    let periodic_shadow_equal = 0, periodic_core_equal = 0, periodic_check_equal = 0;
+    let periodic_shadow_equal = 0, periodic_core_equal = 0, periodic_check_equal = 0, full_shadow_equal = 0, full_core_equal = 0;
+    const full_report: unknown[] = [];
     for (const run of stockRuns) {
+        // the same run with the full detail (every series: inputs, fuel, statuses, bars, the item in each hand): the second
+        // shadow, and core mode against TypeScript's run
+        const full_shadow = madeWithout(run, 'shadow', {}, 'full').counts!.full;
+        if (full_shadow.compared === 1 && full_shadow.equal === 1) full_shadow_equal++;
+        const full_base = madeWithout(run, undefined, {}, 'full');
+        const full_cored = madeWithout(run, 'core', {}, 'full');
+        const full_differences = runDifferences(full_base.made, full_cored.made, { trialRunOf, alwaysEnabledByConfig });
+        if (full_cored.counts!.core_mode.answered === 1 && full_differences.length === 0
+            && JSON.stringify(full_base.ledger) === JSON.stringify(full_cored.ledger)) full_core_equal++;
+        full_report.push({ seq: run.seq, shadow: full_shadow, core: { answered: full_cored.counts!.core_mode.answered, fallback: full_cored.counts!.core_mode.fallback,
+            differences: full_differences.slice(0, 3) } });
         const { config, options } = noReader(run);
         expect(fallbackReasonOf(options)).toBeUndefined();
         const shadow = madeWithout(run, 'shadow').counts!.full;
@@ -409,12 +423,12 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
             if (list !== undefined) { list[0] = typeof list[0] === 'number' ? list[0] + 1 : typeof list[0] === 'boolean' ? !list[0] : `${list[0]}x`; value_moved = true; }
         } }).counts!.full,
         odd: madeWithout(stockRuns[0], 'core', { alterAnswer: answer => { firstList(answer)?.push(1); } }).counts!.core_mode,
-        // a stock the core refuses before the run (the detail "full"): the whole run is refused, TypeScript makes it
+        // a stock the core refuses before the run (a detail it does not know): the whole run is refused, TypeScript makes it
         refused_before: (() => {
             const base = madeWithout(stockRuns[0], undefined);
             const cored = madeWithout(stockRuns[0], 'core', { alter: request => {
                 const parsed = JSON.parse(request);
-                return JSON.stringify({ ...parsed, options: JSON.stringify({ ...JSON.parse(parsed.options), stock_detail: 'full' }) });
+                return JSON.stringify({ ...parsed, options: JSON.stringify({ ...JSON.parse(parsed.options), stock_detail: 'no-such-detail' }) });
             } });
             return { core_mode: cored.counts!.core_mode, refused: cored.counts!.refused,
                 differences: runDifferences(base.made, cored.made, { trialRunOf, alwaysEnabledByConfig }).slice(0, 3),
@@ -423,9 +437,11 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
     };
     report.stock = { count: stockRuns.length, seqs: stockRuns.map(run => run.seq), shadow_equal: stock_shadow_equal, core_equal: stock_core_equal,
         forms_equal: stock_forms_equal, periods_equal: stock_periods_equal, periodic_shadow_equal, periodic_check_equal, periodic_core_equal,
-        old_bytes, runs_bytes, periods_bytes, runs: stock, controls: stock_controls, periodic_controls, count_moved, value_moved };
+        old_bytes, runs_bytes, periods_bytes, runs: stock, controls: stock_controls, periodic_controls, count_moved, value_moved,
+        full: { shadow_equal: full_shadow_equal, core_equal: full_core_equal, runs: full_report } };
     write();
     expect(stockRuns.length).toBeGreaterThan(0);
+    expect([full_shadow_equal, full_core_equal]).toEqual([stockRuns.length, stockRuns.length]);
     expect(stock_forms_equal).toBe(stockRuns.length);
     expect(stock_periods_equal).toBe(stockRuns.length);
     expect([periodic_shadow_equal, periodic_check_equal, periodic_core_equal]).toEqual([stockRuns.length, stockRuns.length, stockRuns.length]);
@@ -441,7 +457,7 @@ test.skipIf(!ready)('the run backend on one job: unset loads nothing; request, o
     expect(stock_controls!.odd.answered).toBe(0);
     expect(Object.keys(stock_controls!.odd.fallback)[0]).toMatch(/^adapter: the core's stock: /);
     expect(stock_controls!.refused_before.core_mode.answered).toBe(0);
-    expect(stock_controls!.refused_before.core_mode.fallback).toEqual({ 'core refused: stock: the stock detail full (no run records it)': 1 });
+    expect(stock_controls!.refused_before.core_mode.fallback).toEqual({ 'core refused: the stock detail no-such-detail': 1 });
     expect(stock_controls!.refused_before.differences).toEqual([]);
     expect(stock_controls!.refused_before.same_ledger).toBe(true);
     core.close();

@@ -34,24 +34,6 @@ impl Serialize for Num {
     }
 }
 
-/// An empty array (`json!([])`)
-struct Empty;
-
-impl Serialize for Empty {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_seq(Some(0))?.end()
-    }
-}
-
-/// An empty object (`json!({})`)
-struct EmptyObject;
-
-impl Serialize for EmptyObject {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_map(Some(0))?.end()
-    }
-}
-
 /// `final_history` in the comparison's form (`final`): `[[id, [[item, start, end, amount, before_run or null], ...]], ...]`;
 /// a window with no `pickup_tick_before_run` key (the trim's and the run-free windows) is `[item, start, end, amount]`
 struct FinalView<'a>(&'a FinalHistory);
@@ -241,6 +223,25 @@ struct MachineRuns<'a> {
     id: &'a String,
     recipe: &'a String,
     items: &'a [String],
+    /// The full detail: a machine with no fuel slot has its `fuel` member, null
+    full: bool,
+}
+
+/// A machine's ingredients (full detail): one member a name, as `Outputs`
+struct Inputs<'a> {
+    inputs: &'a [(crate::world::Item, bool, Vec<f64>)],
+    items: &'a [String],
+}
+
+impl Serialize for Inputs<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let kept = codec::named_series(self.inputs.iter().map(|(item, _, v)| (*item, v)), self.items);
+        let mut m = s.serialize_map(Some(kept.len()))?;
+        for (name, v) in kept {
+            m.serialize_entry(name, &numbers(v))?;
+        }
+        m.end()
+    }
 }
 
 impl Serialize for MachineRuns<'_> {
@@ -249,9 +250,15 @@ impl Serialize for MachineRuns<'_> {
         let mut o = s.serialize_map(None)?;
         o.serialize_entry("machine_id", self.id)?;
         o.serialize_entry("recipe", self.recipe)?;
-        o.serialize_entry("inputs", &EmptyObject)?;
+        o.serialize_entry("inputs", &Inputs { inputs: &m.inputs, items: self.items })?;
         o.serialize_entry("outputs", &Outputs { outputs: &m.outputs, items: self.items })?;
-        o.serialize_entry("status", &Empty)?;
+        match &m.fuel_items {
+            Some((_, v)) => o.serialize_entry("fuel", &numbers(v))?,
+            // "full": TypeScript's member is there and undefined for a machine with no fuel slot, written null
+            None if self.full => o.serialize_entry("fuel", &Value::Null)?,
+            None => {}
+        }
+        o.serialize_entry("status", &RunsOf { v: &m.status, same: |x: u8, y: u8| x == y, value: codec::machine_status_name })?;
         o.serialize_entry("products_finished", &numbers(&m.products_finished))?;
         o.serialize_entry("crafts_started", &numbers(&m.crafts_started))?;
         if let Some(v) = &m.results_placed {
@@ -261,8 +268,8 @@ impl Serialize for MachineRuns<'_> {
             o.serialize_entry("fuel_taken", &numbers(taken))?;
             o.serialize_entry("fuel_put_in", &numbers(put_in))?;
         }
-        o.serialize_entry("crafting_progress", &Empty)?;
-        o.serialize_entry("bonus_progress", &Empty)?;
+        o.serialize_entry("crafting_progress", &numbers(&m.crafting_progress))?;
+        o.serialize_entry("bonus_progress", &numbers(&m.bonus_progress))?;
         o.end()
     }
 }
@@ -282,7 +289,7 @@ impl Serialize for InserterRuns<'_> {
         o.serialize_entry("inserter_id", self.id)?;
         o.serialize_entry("held", &numbers(&a.held))?;
         o.serialize_entry("held_item", &RunsOf { v: &a.held_item, same: |x: Option<usize>, y: Option<usize>| x == y, value: |i: Option<usize>| i.map_or("", |i| items[i].as_str()) })?;
-        o.serialize_entry("status", &Empty)?;
+        o.serialize_entry("status", &RunsOf { v: &a.status, same: |x: u8, y: u8| x == y, value: codec::inserter_status_name })?;
         o.serialize_entry("factorio_state", &RunsOf { v: &a.factorio_state, same: |x: u8, y: u8| x == y, value: |x: u8| FACTORIO_STATE_NAMES[x as usize] })?;
         o.serialize_entry("at_pickup", &RunsOf { v: &a.at_pickup, same: |x: bool, y: bool| x == y, value: |x: bool| x })?;
         if let Some(v) = &a.drop_room {
@@ -302,7 +309,7 @@ impl Serialize for MachinesRuns<'_> {
         let n = st.machines.len().min(st.machine_names.len());
         let mut seq = s.serialize_seq(Some(n))?;
         for (m, (id, recipe)) in st.machines.iter().zip(&st.machine_names) {
-            seq.serialize_element(&MachineRuns { m, id, recipe, items: &st.items })?;
+            seq.serialize_element(&MachineRuns { m, id, recipe, items: &st.items, full: st.full() })?;
         }
         seq.end()
     }
@@ -322,9 +329,12 @@ impl Serialize for InsertersRuns<'_> {
 impl Serialize for StockRunsView<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let st = self.0;
-        let mut m = s.serialize_map(Some(5))?;
+        let mut m = s.serialize_map(None)?;
         m.serialize_entry("ticks", &st.ticks)?;
-        m.serialize_entry("detail", st.detail)?;
+        // "full" records no `detail` (machine-stock.ts `recording`)
+        if !st.full() {
+            m.serialize_entry("detail", st.detail)?;
+        }
         m.serialize_entry("form", "runs")?;
         m.serialize_entry("machines", &MachinesRuns(st))?;
         m.serialize_entry("inserters", &InsertersRuns(st))?;
@@ -336,7 +346,8 @@ impl Serialize for StockRunsView<'_> {
 /// reports; then the members asked for, each where the outcome holds it (one the core refuses as `{"refused": <reason>}`):
 /// the stock in the form the members ask (the periodic form where `stock_periods`, run lists where `stock_runs`);
 /// `fuel_levels` each burner machine's fuel over the span (`codec::fuel_levels_as_value`); `timeline_recording` each
-/// entity's signals and events over the span (timeline.rs `Timeline::value`); `copies`
+/// entity's signals and events over the span (timeline.rs `Timeline::value`); `wake_activations` the span's Activations of
+/// the update list with their causes (run.rs `RunOutcome::wake_activations`); `copies`
 /// what the lanes verdict reads of a run of the copies (copies_record.rs); `output_cycle_plan` and `plan_marks` the plan
 /// as a caller reads it (plan_member.rs); `drops` what the lane check's run of one copy alone reads (drops_record.rs);
 /// `copies_at_ends` what the copies made at each end of a run asked at ends (`go_on_at`)
@@ -395,6 +406,9 @@ impl Serialize for Answer<'_> {
         }
         if let Some(t) = &outcome.timeline_recording {
             m.serialize_entry("timeline_recording", t)?;
+        }
+        if let Some(w) = &outcome.wake_activations {
+            m.serialize_entry("wake_activations", w)?;
         }
         if let Some(sh) = &outcome.shadow {
             m.serialize_entry("shadow", &codec::shadow_as_value(sh))?;

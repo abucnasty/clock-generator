@@ -2,8 +2,36 @@
 //! `simulation/wake-subscriptions.ts` (WakeSubscriptions) and the member side of `simulation/inserter-scheduling.ts`
 //! (alarm, notify). Members, channels and links are indices; the linked lists are kept exactly as the TypeScript keeps
 //! them, so that every order (the list from its front, each channel's waiters, the walk) is the same.
-//! Without observers: the TypeScript's `observing` is false in every run this engine serves (the exporter checks it).
+//! Observed only where asked: the TypeScript's `observing` is false in every run this engine serves (the exporter checks
+//! it). A part request (part.rs `observe`) or a run's member `wake_events` keeps the events an observer would be told
+//! (`events`); observing changes no state, as in the TypeScript (inserter-scheduling.ts 146-154, 260-279).
 #![forbid(unsafe_code)]
+
+/// The events of an observed update list (`SchedulingEvent.event`)
+pub const EVENT_ALARM: u8 = 0;
+pub const EVENT_ACTIVATION: u8 = 1;
+pub const EVENT_DEACTIVATION: u8 = 2;
+pub const EVENT_UPDATE: u8 = 3;
+pub const EVENT_NAMES: [&str; 4] = ["Alarm", "Activation", "Deactivation", "Update"];
+
+/// Why an Alarm was given, as far as the events tell it (`SchedulingEvent.cause`): a control's opening edge
+/// (finishControls), a hand that moved items (HandNotifications.transferred), a control swap (`controlSwapped`), a
+/// machine's notification (the TypeScript names which: `MachineNotificationCause`), none (a step of a part request)
+pub const CAUSE_OTHER: u8 = 0;
+pub const CAUSE_CONTROL_EDGE: u8 = 1;
+pub const CAUSE_HAND_TRANSFER: u8 = 2;
+pub const CAUSE_MACHINE: u8 = 3;
+pub const CAUSE_CONTROL_SWAP: u8 = 4;
+pub const CAUSE_NAMES: [&str; 5] = ["other", "control-finish-enable-edge", "hand-transfer", "machine-notification", "simulator-control-swap"];
+
+/// One event an observer of the update list is told: its kind, the member, the Alarm's cause (an Activation's is the
+/// Alarm's that made it; an Update's and a Deactivation's are `CAUSE_OTHER`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Event {
+    pub kind: u8,
+    pub member: usize,
+    pub cause: u8,
+}
 
 /// A member's place in the update list (`ScheduledNode`)
 #[derive(Debug, Clone)]
@@ -93,6 +121,8 @@ pub struct Scheduling {
     pub leaves_next_update: bool,
     /// The members a notice wakes, collected here and used again by the next notice (no list made a notice)
     notified: Vec<usize>,
+    /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
+    pub events: Option<Vec<Event>>,
 }
 
 /// One of a member's three channel lists
@@ -137,7 +167,7 @@ impl Scheduling {
         let mut scheduling = Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
-            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(),
+            updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), events: None,
         };
         for &member in active_order.iter().rev() {
             assert!(!scheduling.nodes[member].active, "Duplicate active member");
@@ -160,7 +190,18 @@ impl Scheduling {
         self.front = Some(node);
     }
 
+    /// An event for the observer, where somebody observes
+    fn tell(&mut self, kind: u8, member: usize, cause: u8) {
+        if let Some(events) = self.events.as_mut() {
+            events.push(Event { kind, member, cause });
+        }
+    }
+
     pub fn activate_node(&mut self, node: usize) {
+        self.activate_by(node, CAUSE_OTHER);
+    }
+
+    fn activate_by(&mut self, node: usize, cause: u8) {
         if self.nodes[node].active {
             return;
         }
@@ -172,12 +213,14 @@ impl Scheduling {
                 self.nodes[node].pending_phase = self.phase;
             }
         }
+        self.tell(EVENT_ACTIVATION, node, cause);
     }
 
     pub fn deactivate_node(&mut self, node: usize) {
         if !self.nodes[node].active {
             return;
         }
+        self.tell(EVENT_DEACTIVATION, node, CAUSE_OTHER);
         let (previous, next) = (self.nodes[node].previous, self.nodes[node].next);
         self.nodes[node].active = false;
         match previous {
@@ -217,6 +260,7 @@ impl Scheduling {
             if self.same_tick {
                 self.nodes[node].updated_phase = self.phase;
             }
+            self.tell(EVENT_UPDATE, node, CAUSE_OTHER);
             return Some(node);
         }
         None
@@ -339,16 +383,25 @@ impl Scheduling {
         out
     }
 
-    // ---- InserterScheduling: alarm and notify (nobody observes) ----
+    // ---- InserterScheduling: alarm and notify ----
 
+    /// A control swap's Alarm (`useControl`, then `controlSwapped`)
     pub fn alarm(&mut self, member: usize) {
+        self.alarm_by(member, CAUSE_CONTROL_SWAP);
+    }
+
+    /// InserterScheduling.alarm: an observer is told of every Alarm, also of one that changes nothing
+    /// (`deliverAlarm`), and of the Activation it makes
+    pub fn alarm_by(&mut self, member: usize, cause: u8) {
         // in the list, waiting on nothing and not leaving: the Alarm changes nothing
         if self.nodes[member].active && !self.members[member].waits_on_anything() && !self.members[member].leaving {
+            self.tell(EVENT_ALARM, member, cause);
             return;
         }
         self.clear_entry(member);
         self.members[member].leaving = false;
-        self.activate_node(member);
+        self.tell(EVENT_ALARM, member, cause);
+        self.activate_by(member, cause);
     }
 
     pub fn notify(&mut self, channel: usize) {
@@ -370,7 +423,7 @@ impl Scheduling {
             self.clear_entry(member);
         }
         for &member in &taken {
-            self.alarm(member);
+            self.alarm_by(member, CAUSE_MACHINE);
         }
         self.notified = taken;
     }
@@ -378,7 +431,7 @@ impl Scheduling {
     /// An inserter's Hand moved items (`HandNotifications.transferred`)
     pub fn hand_transferred(&mut self, inserter: usize) {
         let member = self.member_of[inserter];
-        self.alarm(member);
+        self.alarm_by(member, CAUSE_HAND_TRANSFER);
     }
 }
 

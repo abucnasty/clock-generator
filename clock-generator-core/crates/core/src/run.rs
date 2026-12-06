@@ -87,9 +87,19 @@ pub struct RunOptions {
     /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
     /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
     pub keep_output_buffers: Option<bool>,
-    /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1339-1341; default
-    /// 10): a whole number at least 1, any other refused by name
+    /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1377-1379; default
+    /// 10): a whole number, 0 (no warm-up: the span starts where the controls start) or more; any other refused by name
     pub warmup_window_cycles: Option<f64>,
+    /// In what order the clock's window deciders were built ("built" or "reversed", `DeciderOrder`): the run's config
+    /// already holds it (`buildAsBuiltConfig` writes each decider's `decider_build_order`); the run reads it no further
+    pub decider_order: Option<String>,
+    /// What machines hold when the clock starts (`RunOptions.start_stock`, `setUpTheStart`): by machine id, its `items`, and
+    /// its `crafting_progress` and `bonus_progress` where given; every hand is then emptied. Read in a planning run only
+    pub start_stock: Option<Value>,
+    /// What hands hold when the run starts (`RunOptions.start_hands`): by inserter id, `item_name` and `quantity`
+    pub start_hands: Option<Value>,
+    /// What containers hold when the run starts (`RunOptions.start_containers`): by container id and item
+    pub start_containers: Option<Value>,
     /// A timeline of the span (`TimelineRecordingOptions`, timeline.rs `Options`): its window cycle where the run states
     /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
     /// `timeline_recording` is asked too
@@ -409,6 +419,9 @@ pub struct RunOutcome {
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
+    /// The span's Activations, where `Members::wake_activations` asked for them: `[tick, inserter id, cause]` each in the
+    /// order made, `tick` the span's tick it was made in from 0 (the index the stock records that tick at)
+    pub wake_activations: Option<Vec<Value>>,
 }
 
 /// The members of a run's result a caller asks for beyond the fields (the generator's callers read them; each is filled
@@ -447,6 +460,9 @@ pub struct Members {
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; drops_record.rs)
     pub drops: bool,
+    /// `wake_activations`: the span's update list observed, each Activation it made with its cause (scheduling.rs
+    /// `Event`); observing changes no state, so the run is the same without it
+    pub wake_activations: bool,
 }
 
 /// What the run's plan holds of its transfers (`SerializableTransferPlan`, with the lcm the run used)
@@ -913,6 +929,96 @@ fn purely_clocked(config: &Config, window_cycle_ticks: f64) -> bool {
 /// `build` is the run's config's, where the caller has it.
 /// Called by `clock_run` before its prepare, and by a caller that prepares first (`codec::Session::run`)
 /// before that.
+/// The start a run names (`setUpTheStart` after the output machines are emptied, unclocked-run.ts 1160-1198), on the planned
+/// build: each named machine's items (where it keeps each ingredient), its bars where given and nothing pending, then every
+/// hand emptied; each named container's items taken or put in to the count; each named hand filled. A machine or inserter
+/// the build does not have is passed over, as TypeScript does; a container it does not have, or an item it has no index for,
+/// is refused.
+fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOptions) -> Res<()> {
+    fn object<'a>(v: &'a Value, at: &str) -> Res<&'a serde_json::Map<String, Value>> {
+        v.as_object().ok_or(format!("{at}: not an object"))
+    }
+    fn number(v: &Value, at: &str) -> Res<f64> {
+        let n = v.as_f64().ok_or(format!("{at}: not a number"))?;
+        if n < 0.0 {
+            return Err(format!("{at}: {n}, a negative amount (TypeScript throws)"));
+        }
+        Ok(n)
+    }
+    let item_of = |world: &World, name: &str, at: &str| world.items.iter().position(|i| i == name).ok_or(format!("{at}: {name}, an item the World has no index for"));
+    if let Some(stock) = &o.start_stock {
+        for (id, start) in object(stock, "start_stock")? {
+            let Some(m) = labels.machines.iter().position(|l| l == id) else { continue };
+            let at = format!("start_stock.{id}");
+            let start = object(start, &at)?;
+            for key in start.keys() {
+                if !matches!(key.as_str(), "items" | "crafting_progress" | "bonus_progress") {
+                    return Err(format!("{at}.{key}: not a member of a machine's start"));
+                }
+            }
+            let items = object(start.get("items").ok_or(format!("{at}: no items"))?, &at)?;
+            for (name, quantity) in items {
+                let item = item_of(world, name, &at)?;
+                let quantity = number(quantity, &format!("{at}.items.{name}"))?;
+                let machine = &mut world.machines[m];
+                match machine.ingredient_inventory(item) {
+                    crate::world::InvKind::SelfIngredients => machine.self_inventory.set(item, quantity),
+                    crate::world::InvKind::Inventory => machine.inventory.set(item, quantity),
+                }
+            }
+            let machine = &mut world.machines[m];
+            if let Some(v) = start.get("crafting_progress") {
+                // `craftingProgress.progress`'s setter: the recipe seconds times the fraction
+                machine.seconds = v.as_f64().ok_or(format!("{at}.crafting_progress: not a number"))? * machine.recipe_seconds;
+            }
+            if let Some(v) = start.get("bonus_progress") {
+                machine.bonus_progress = v.as_f64().ok_or(format!("{at}.bonus_progress: not a number"))?;
+            }
+            machine.pending_output = 0.0;
+        }
+        for inserter in world.inserters.iter_mut() {
+            if let Some((item, quantity)) = inserter.held.take() {
+                inserter.inventory.remove(item, quantity);
+            }
+        }
+    }
+    if let Some(containers) = &o.start_containers {
+        for (id, items) in object(containers, "start_containers")? {
+            let at = format!("start_containers.{id}");
+            let c = labels.containers.iter().position(|(c, _)| c == id).ok_or(format!("{id} is not a container of the build (TypeScript asserts)"))?;
+            for (name, quantity) in object(items, &at)? {
+                let item = item_of(world, name, &at)?;
+                let quantity = number(quantity, &format!("{at}.{name}"))?;
+                let container = &mut world.containers[c];
+                let held = container.current_quantity(item);
+                if held > quantity {
+                    container.take(item, held - quantity);
+                } else if held < quantity {
+                    container.insert(item, quantity - held);
+                }
+            }
+        }
+    }
+    if let Some(hands) = &o.start_hands {
+        for (id, hand) in object(hands, "start_hands")? {
+            let Some(k) = labels.inserters.iter().position(|(l, _)| l == id) else { continue };
+            let at = format!("start_hands.{id}");
+            let hand = object(hand, &at)?;
+            // a hand of no items (or fewer) is passed over, as TypeScript does
+            let quantity = hand.get("quantity").and_then(Value::as_f64).ok_or(format!("{at}: no quantity"))?;
+            if quantity <= 0.0 {
+                continue;
+            }
+            let name = hand.get("item_name").and_then(Value::as_str).ok_or(format!("{at}: no item_name"))?;
+            let item = item_of(world, name, &at)?;
+            let inserter = &mut world.inserters[k];
+            inserter.held = Some((item, quantity));
+            inserter.inventory.add(item, quantity);
+        }
+    }
+    Ok(())
+}
+
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
     let o = input.options;
     let planning = o.cold_start != Some(true);
@@ -922,9 +1028,13 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         return Err("run option keep_output_buffers in a cold run (no run asks it; not ported)".into());
     }
     if let Some(n) = o.warmup_window_cycles {
-        if !(n.fract() == 0.0 && (1.0..=9007199254740991.0).contains(&n)) {
-            return Err(format!("run option warmup_window_cycles {n}: not a whole number of at least 1 (not ported)"));
+        if !(n.fract() == 0.0 && (0.0..=9007199254740991.0).contains(&n)) {
+            return Err(format!("run option warmup_window_cycles {n}: not a whole number of at least 0 (not ported)"));
         }
+    }
+    match o.decider_order.as_deref() {
+        None | Some("built" | "reversed") => {}
+        Some(d) => return Err(format!("run option decider_order {d}: neither built nor reversed")),
     }
     // the timeline (timeline.rs): a run of one copy; its settle options as `recordSimulationTimeline` gives them
     if let Some(t) = o.timeline()? {
@@ -1070,9 +1180,6 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     match o.stock_detail.as_deref() {
         None | Some("full" | "loop-windows" | "wake-ups" | "hands") => {}
         Some(d) => return Err(format!("the stock detail {d}")),
-    }
-    if o.machine_stock == Some(true) && input.members.stock && matches!(o.stock_detail.as_deref(), None | Some("full")) {
-        return Err("stock: the stock detail full (no run records it)".into());
     }
     // `runAlone`'s recorders: a run of the cold build without loss trials (no reader asks a planning run or a trial)
     if input.members.drops && planning {
@@ -1305,6 +1412,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
                 world.machines[m].inventory.set(item, 0.0);
             }
         }
+        // the start the run names (what a recording of the game held), in `setUpTheStart`'s order
+        set_up_the_named_start(&mut world, &labels, o)?;
         // `withTheOutputBelt` on the planned build (unclocked-run.ts): the one-copy install at the tick the prepared build
         // stands at, before its controls; the swap's `controls_changed` below makes every inserter due, wakes every machine
         // and drops every kept lean-step seal, so no wake mark or seal kept from the prepare outlives the install
@@ -1537,9 +1646,20 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if let Some(s) = shadow.as_mut() {
         s.judged_starts(&world);
     }
+    // the update list observed over the span, where asked: its Activations kept by the span's tick they were made in
+    let mut wake_activations: Option<Vec<Value>> = input.members.wake_activations.then(Vec::new);
+    if wake_activations.is_some() {
+        world.sched.events = Some(Vec::new());
+    }
     while (world.tick as f64) < span_end {
         crate::step(&mut world);
         let ticks = world.tick - span_start;
+        if let (Some(kept), Some(events)) = (wake_activations.as_mut(), world.sched.events.as_mut()) {
+            for e in events.drain(..).filter(|e| e.kind == crate::scheduling::EVENT_ACTIVATION) {
+                let inserter = world.sched.members[e.member].inserter;
+                kept.push(serde_json::json!([ticks - 1, labels.inserters[inserter].0, crate::scheduling::CAUSE_NAMES[e.cause as usize]]));
+            }
+        }
         // the after-tick recorders in their order: the fuel levels, the stock, the judged recorder (simulate-step.ts 48-53)
         if let Some(f) = fuel_levels.as_mut() {
             f.record(&world);
@@ -1597,6 +1717,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             }
         }
     }
+    // nobody observes after the span
+    world.sched.events = None;
     let span_ran = (world.tick - span_start) as u64;
     let recorded = recorded.min(span_ran as f64);
     // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
@@ -1754,7 +1876,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let drops = world.drops_record.take().map(|r| r.value(&world));
     Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
-        fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow,
+        fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
             late_output_hands_check,

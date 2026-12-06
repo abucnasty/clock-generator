@@ -141,10 +141,13 @@ pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(),
         out.push(ins.enabled as u64);
     }
     for d in &world.drills {
-        // MiningDrillArchetype.stateKey (the fill's too): what it holds, its status, both bars as their text (an electric
-        // drill's energy keys nothing; a burner drill is refused by the config reader)
+        // MiningDrillArchetype.stateKey (the fill's too): what it holds, its status, both bars as their text, and a burner
+        // drill's buffer (Mining.key: an electric drill's energy keys nothing)
         inventory_words(&d.held, out);
         out.extend([d.status as u64, word(d.progress), word(d.bonus)]);
+        if let Some(e) = &d.energy {
+            out.push(word(e.buffer));
+        }
     }
     // InserterScheduling.key: the list from its front with who of it is pending, the open walk's rest, each channel's
     // waiters, the leaving members, the open update
