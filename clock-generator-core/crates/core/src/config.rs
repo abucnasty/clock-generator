@@ -2545,6 +2545,59 @@ mod tests {
         .expect("the config")
     }
 
+    /// Build the original isolated machine as a seeded component, using its real recipe and game data.
+    fn machine_for_acceptance(recipe: &str, fields: Value) -> World {
+        let mut machine = fields;
+        machine["id"] = json!(1);
+        machine["recipe"] = json!(recipe);
+        let config = config_of_value(json!({
+            "setpoint": { "item": recipe, "items_per_second": 1, "copies": 1 },
+            "machines": [machine], "inserters": [], "belts": []
+        })).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let build = build_of(&config, &data).unwrap();
+        world_of(&build, &data, &radius, false).unwrap().0
+    }
+
+    #[test]
+    fn a_full_stack_of_plastic_still_allows_the_coal_hand_at_69_but_blocks_at_73() {
+        let mut world = machine_for_acceptance("plastic-bar", json!({"crafting_speed": 61.5, "productivity": 300}));
+        let machine = &mut world.machines[0];
+        assert_eq!(world.items[machine.output_item], "plastic-bar");
+        assert_eq!((machine.output_stack_size, machine.ingredients_blocked_at), (100.0, 146.0));
+        let coal = world.items.iter().position(|item| item == "coal").unwrap();
+        let slot = machine.slot_of(coal);
+        machine.inventory.set(machine.output_item, 100.0);
+        machine.inventory.set(coal, 69.0);
+        assert!(!machine.output_blocked());
+        assert!(!machine.blocked_at(slot));
+        assert!(!machine.takes_nothing());
+        machine.inventory.set(coal, 73.0);
+        assert!(machine.blocked_at(slot));
+        assert!(machine.takes_nothing());
+    }
+
+    #[test]
+    fn fourteen_eggs_stop_a_nutrient_hand_unless_the_fuel_slot_has_room() {
+        let mut world = machine_for_acceptance("pentapod-egg", json!({
+            "prototype": "biochamber", "crafting_speed": 64.5, "productivity": 150, "energy_consumption_bonus": 1020
+        }));
+        let machine = &mut world.machines[0];
+        let burner = machine.burner.as_ref().unwrap();
+        let (nutrients, limit) = (burner.fuel_item, burner.fuel_limit);
+        assert_eq!(world.items[nutrients], "nutrients");
+        assert_eq!(machine.ingredients_blocked_at, 14.0);
+        let slot = machine.slot_of(nutrients);
+        machine.fuel_inventory.set(nutrients, limit);
+        machine.inventory.set(machine.output_item, 13.0);
+        assert!(!machine.blocked_at(slot));
+        machine.inventory.set(machine.output_item, 14.0);
+        assert!(machine.blocked_at(slot));
+        machine.fuel_inventory.set(nutrients, limit - 1.0);
+        assert!(!machine.blocked_at(slot));
+    }
+
     fn game_data() -> Value {
         serde_json::from_str(&std::fs::read_to_string(DATA).expect("the game data")).expect("the game data's JSON")
     }
