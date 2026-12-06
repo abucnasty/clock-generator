@@ -8,7 +8,7 @@ import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEv
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
-import { SimulationTick } from '../../../src/crafting/runner/simulation-tick';
+import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
 import { tickLedgerOn } from '../../../src/crafting/tick-ledger';
 import { judgeSharedLanes } from '../../../src/crafting/shared-lane-verdict';
@@ -50,12 +50,12 @@ describe('the maker log of a blast job', () => {
     let simulated_ticks = 0;
     beforeAll(async () => {
         fs.rmSync(SCRATCH, { recursive: true, force: true });
-        const executeForTick = SimulationTick.prototype.executeForTick;
-        SimulationTick.prototype.executeForTick = function (this: SimulationTick) { simulated_ticks++; executeForTick.call(this); };
+        const watch = watchNativeTicks();
         try {
             result = await generated('ACCUMULATOR_320', { BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' }, out);
         } finally {
-            SimulationTick.prototype.executeForTick = executeForTick;
+            simulated_ticks = watch.ticks();
+            watch.close();
         }
         events = readLog(out, 'config-ACCUMULATOR_320');
         // the same job again

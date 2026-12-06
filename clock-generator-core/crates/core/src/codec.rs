@@ -1031,9 +1031,11 @@ impl Session {
         };
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
-        let outcome = run::clock_run(&input, None)?;
-        // the text written straight from the outcome
-        Ok(crate::answer_text::outcome_text(&outcome, admitted.members))
+        Ok(match run::clock_run(&input, None)? {
+            run::ClockResult::Run(outcome) => crate::answer_text::outcome_text(&outcome, admitted.members),
+            run::ClockResult::PhaseCrossings(rows) => serde_json::json!({"ok": true, "phase_crossings": rows}).to_string(),
+        })
+
     }
 
     /// A request of the kind "prepare only" (`{"kind": "prepare_only", "config", "options"}`): the prepare step alone, no

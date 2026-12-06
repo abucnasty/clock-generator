@@ -441,7 +441,6 @@ pub struct RunOutcome {
     pub drops: Option<serde_json::Value>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub reader_ticks: Option<(u64, i64)>,
-    pub phase_crossings: Option<Value>,
     pub final_hand_drops: Option<f64>,
     pub planning_key_counts: Option<Value>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
@@ -1251,7 +1250,12 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     Ok(())
 }
 
-pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> {
+pub enum ClockResult {
+    Run(RunOutcome),
+    PhaseCrossings(Value),
+}
+
+pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning.rs)
     let planning = o.cold_start != Some(true);
@@ -1522,7 +1526,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // the warm-up (warmUp, WarmupStep.execute): the clocks start; at each armed boundary, until a repeat is found, the
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
-    let phase_crossings = o.phase_crossings.as_ref().map(|request| crate::phase_crossings::record(world.clone(), &labels, request)).transpose()?;
+    if let Some(request) = &o.phase_crossings {
+        return crate::phase_crossings::record(world, &labels, request).map(ClockResult::PhaseCrossings);
+    }
     let full_warmup = copies.and_then(|c| c.lane_observation.as_ref()).is_some_and(|read| read.full_warmup);
     let bin = if full_warmup { None } else { warm_up_bin(&world, w, warm_up_ticks)? };
     tell("warmup_start", &world);
@@ -1952,7 +1958,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     });
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(RunOutcome { final_hand_drops, planning_key_counts, timetable: world.timetable.take(), phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, timetable: world.timetable.take(), reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
@@ -1965,7 +1971,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }),
         plan_marks: input.members.plan_marks.then(|| crate::plan_member::PlanMarks::of(plan, input.options.fractional_swings == Some(true))),
         drops,
-        copies_at_ends })
+        copies_at_ends }))
 }
 
 /// Where the relative ticks count from moves (`relative_tick.start`): the transfer tracker reads its ticks from there
@@ -2162,6 +2168,14 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_continues_a_whole_tick_clock_and_resets_a_fractional_one_unless_requested() {
+        // 128 whole ticks versus 12672/23 ticks: ten cycles of the second run 5510 ticks.
+        assert!(runs_through(1, false));
+        assert!(!runs_through(23, false));
+        assert!(runs_through(23, true));
+    }
 
     #[test]
     fn a_window_cycle_with_p_0_is_refused_not_divided_by() {

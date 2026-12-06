@@ -77,6 +77,29 @@ export function callCorePart(request: string): string {
     return text;
 }
 
+/** Counts work from the native answers at the job boundary, independently of the generation ledger. */
+export function watchNativeTicks() {
+    const backend = currentRunBackend();
+    if (!backend) throw new Error("native tick observation needs an open simulator job");
+    const original = backend.core;
+    let total = 0;
+    function read(text: string): string {
+        const answer = JSON.parse(text);
+        if (answer.ok && typeof answer.ticks === "number") total += answer.ticks;
+        if (answer.phase_crossings?.length) total += answer.phase_crossings.at(-1).tick;
+        return text;
+    }
+    backend.core = {
+        run: request => read(original.run(request)),
+        ...(original.batch && {batch(requests: string[]) {
+            const batch = original.batch!(requests);
+            batch.answers.forEach(read);
+            return batch;
+        }}),
+    };
+    return {ticks: () => total, close: () => { backend.core = original; }};
+}
+
 /** Each test gets fresh counters on the same native job. */
 export function openCoreForTests(): { watch(): void; read(): TestOnCore; close(): void } {
     const job = openCoreJob(loadCore(coreAddonFile()), RADIUS_FILE);
