@@ -6,7 +6,7 @@ import { askCorePart, type PartHand, type PartStep } from "../core-part";
 
 /**
  * src/simulation/components/container-hand-pickup.native.test.ts asked of the core: a stack inserter's pickup from the
- * slots of a trunk into an engine assembler (`pickup`, world.rs `pickup_pickup`: what the assembler accepts of the gears
+ * slots of a trunk into an engine assembler (`pickup`, world/inserter.rs `pickup_pickup`: what the assembler accepts of the gears
  * and the slots the hand empties), its drop into the assembler (`drop`) and a second pickup, with the trunk's slots and
  * the assembler's inventory written from the recording. The trunk is a car with its slots past 48 blocked and the
  * recorded stock as its contents, the 48 slots of the TypeScript test's container. The recording's own event counts are
