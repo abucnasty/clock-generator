@@ -17,7 +17,7 @@ describe('simulator preparation in Check', () => {
         '%s retains the complete Check result from before the simulator cutover', async sample => {
             const job = openCoreJob(loadCore(ADDON_FILE), RADIUS_FILE);
             const answers: unknown[] = [];
-            installRunBackend({ mode: 'core', log() {}, core: { run(request) {
+            installRunBackend({ core: { run(request) {
                 const answer = job.call.run(request);
                 answers.push(JSON.parse(answer));
                 return answer;
@@ -41,7 +41,7 @@ describe('simulator preparation in Check', () => {
         ['call exception', () => { throw new Error('job closed'); }, SimulatorExecutionError, 'job closed'],
     ] as const)('propagates %s', async (_case, run, error, message) => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        installRunBackend({ mode: 'core', log() {}, core: { run } });
+        installRunBackend({ core: { run } });
         let caught: unknown;
         try { validateConfig(config); } catch (failure) { caught = failure; }
         expect(caught).toBeInstanceOf(error);

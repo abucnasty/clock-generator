@@ -46,6 +46,17 @@ function switchOns(fixture: Fixture, id: string): number[] {
 
 const positions = (map: Map<string, number[]>, id: string) => [...new Set(map.get(id) ?? [])].sort((a, b) => a - b);
 
+function observingUpdates<T>(observe: (tick: number, id: string, cause: string) => void, run: () => T): T {
+    let recordings = 0;
+    const result = askingMembers({ wake_activations: true }, answer => {
+        if (answer.stock === undefined) return;
+        recordings++;
+        for (const [tick, id, cause] of answer.wake_activations) observe(tick, id, cause);
+    }, run);
+    expect(recordings).toBe(1);
+    return result;
+}
+
 test.each([
     ["front exit onto a belt", "wake-ups-capture-2.1.24.json"],
     ["two takers into chests", "wake-ups-capture-electromagnetic-science-2.1.24.json"],
@@ -60,13 +71,20 @@ test.each([
         if (tick < from) return;
         (map.get(id) ?? map.set(id, []).get(id)!).push(position(tick));
     };
-    const stock = simulateClockOnly(config, windows, period, window_cycles, quiet);
+    const own = new Map<string, number[]>(), enabled = new Map<string, number[]>();
+    const stock = observingUpdates((tick, id, cause) => {
+        if (cause === "control-finish-enable-edge") add(enabled)(id, tick);
+        else if (cause !== "hand-transfer") add(own)(id, tick);
+    }, () => simulateClockOnly(config, windows, period, window_cycles, quiet));
     const ruled = new Map<string, number[]>(), switched_on = new Map<string, number[]>();
     wakeUpsOfStock(stock, inserterEnds(config), from, add(ruled));
     switchOnsOfStock(stock, from, add(switched_on));
     for (const id of Object.keys(fixture.inserters)) {
         expect(positions(switched_on, id), `${id} switched on`).toEqual(switchOns(fixture, id));
+        expect(positions(enabled, id), `${id} activation at switch-on`).toEqual(switchOns(fixture, id));
         const game = [...fixture.inserters[id].woken_by_machine].map(tick => tick % period).sort((a, b) => a - b);
+        expect(positions(own, id), `${id} by its own lists`).toEqual(game);
+        expect(own.get(id) ?? []).toHaveLength(2 * game.length);
         expect(positions(ruled, id), `${id} by the rule on its states`).toEqual(game);
         // the same in each of the two window cycles
         expect(ruled.get(id) ?? []).toHaveLength(2 * game.length);
@@ -87,17 +105,29 @@ test("the rule on the run's states wakes the inserters of agricultural science w
     // the simulator's tick t is the fixture's tick t + sample_offset - first_sample
     const fixtureTick = (tick: number) => tick + sample_offset - first_sample;
     const counted = (tick: number) => tick >= fixture.count_from && tick < fixture.ticks;
-    const stock = simulateClockOnly(config, windows, period, Math.ceil((fixture.ticks + first_sample) / period) + 1, quiet, { warmup_window_cycles: 0 });
+    const own = new Map<string, number[]>();
+    const stock = observingUpdates((tick, id, cause) => {
+        const at = fixtureTick(tick);
+        if (cause !== "control-finish-enable-edge" && cause !== "hand-transfer" && counted(at))
+            (own.get(id) ?? own.set(id, []).get(id)!).push(at);
+    }, () => simulateClockOnly(config, windows, period, Math.ceil((fixture.ticks + first_sample) / period) + 1, quiet, { warmup_window_cycles: 0 }));
     const ruled = new Map<string, number[]>();
     wakeUpsOfStock(stock, inserterEnds(config), 1, (inserter_id, at) => {
         if (counted(fixtureTick(at))) (ruled.get(inserter_id) ?? ruled.set(inserter_id, []).get(inserter_id)!).push(fixtureTick(at));
     });
+    let game_all = 0, same_all = 0;
     for (const [id, { woken_by_machine }] of Object.entries(fixture.inserters)) {
         const game = woken_by_machine.map(([at]) => at).filter(counted);
+        const mine = own.get(id) ?? [];
+        expect(Math.abs(mine.length - game.length), `${id} own ${mine.length} game ${game.length}`).toBeLessThanOrEqual(Math.max(1, 0.03 * game.length));
+        game_all += game.length;
+        same_all += mine.filter(at => game.includes(at)).length;
         const rule = ruled.get(id) ?? [];
         // per inserter within 3% of the game's count (2,792 in all)
         expect(Math.abs(rule.length - game.length), `${id} rule ${rule.length} game ${game.length}`).toBeLessThanOrEqual(Math.max(1, 0.03 * game.length));
     }
+    for (const id of ["inserter:3", "inserter:4", "inserter:6", "inserter:7"]) expect(own.get(id)?.length ?? 0, id).toBeGreaterThan(100);
+    expect(game_all - same_all).toBeLessThanOrEqual(1);
     // every biochamber takes each fuel item at the game's tick (208 for each egg machine, 27 for each nutrient machine)
     for (const machine of stock.machines) {
         const taken = machine.fuel_taken ?? [];

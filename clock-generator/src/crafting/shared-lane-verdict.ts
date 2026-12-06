@@ -1060,7 +1060,6 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
     return ladderLaneRun<CopiesSpan, CopiesSpan & { alone: AloneRun }>({
         input: () => ladderSeamInput(under, windows, window_cycle, layout, 4 * window_cycles, logger, { window_cycles: end_counts, goOn: () => true }),
         window_cycles: end_counts,
-        ...(for_log !== null && { unasked: "the maker log's recorders (for_log)" }),
         // a config's output belt: its hands done by the end's tick, from the core's `copies` member (run-backend.ts `ladderCoreCalls`)
         spanOf: (made, last_tick, output_belt) => ({ run: copiesViewOf(layout, made, last_tick, window_cycle_ticks, output_belt), last_tick }),
         fourOf: taken => {

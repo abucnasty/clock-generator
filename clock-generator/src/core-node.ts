@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { installRunBackend, registerRunBackend, type CoreCall } from './crafting/plan/run-backend';
-import { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns } from './crafting/plan/core-result';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
 export interface CoreBinding {
@@ -44,10 +43,7 @@ export function openCoreJob(binding: CoreBinding, radius: string, data: string =
 export function openNativeSession(): () => void {
     const binding = loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
     const job = openCoreJob(binding, RADIUS_FILE, DATA_FILE, true);
-    setExactRuns(PROVEN_CORE_PARTS.exact);
-    setMergedParts(PROVEN_CORE_PARTS.merged);
-    setPlanningRuns(PROVEN_CORE_PARTS.planning);
-    installRunBackend({ mode: 'core', core: job.call, unread: true, refuseAhead: true, ...PROVEN_CORE_PARTS.hooks, log() {} });
+    installRunBackend({ core: job.call });
     return () => {
         installRunBackend(undefined);
         job.close();

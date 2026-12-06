@@ -90,10 +90,6 @@
    "tests": 1,
    "why": "drives the simulator's parts directly (no whole run). It runs on the core's whole ticks with its update list observed in tests/core/replays/inserter-scheduling-native.test.ts"
   },
-  "src/simulation/wake-capture.test.ts": {
-   "tests": 4,
-   "why": "spies on TypeScript's scheduling (InserterScheduling.beginUpdates, StockRecorder.record). All 4 run on the core in tests/core/replays/wake-capture.test.ts: the rule's wake-ups, the switch-ons and the fuel taken from the run's stock, and the metallurgic science test from the core's own update lists (the member wake_activations)"
-  },
   "src/state/backpressure-pickup-lane.test.ts": {
    "tests": 25,
    "why": "drives the simulator's parts directly (no whole run). Its native clips, the refill after a pause, partial stacks and first hands at rest (24 tests) run on the core in tests/core/replays/belt-pickup-clips.test.ts and backpressure-pickup-lane.test.ts; the guard of TypeScript's own helper (1 test) is for deletion with that helper"

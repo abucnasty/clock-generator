@@ -2,7 +2,7 @@ import path from "path";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { loadCore, openCoreJob } from "../../src/core-node";
-import { quiet } from "../../scripts/blast/corpus-dump";
+import { CollectingLogger } from "../../src/common/logger";
 import { InserterCoverageError } from "../../src/config/errors";
 import { type Config, ConfigSchema } from "../../src/config/schema";
 import { requestOf, runBackendCounts } from "../../src/crafting/plan/run-backend";
@@ -46,7 +46,7 @@ const beltFed = (fuel?: string, machine = 1): Config => ConfigSchema.parse({
         { id: 3, type: "transport-belt", lanes: [{ ingredient: "coal", stack_size: 1, lane_end: { kind: "infinite" } }] },
     ],
 });
-const options = (): RunOptions => ({ logger: quiet });
+const options = (): RunOptions => ({ logger: new CollectingLogger() });
 const REFUSAL = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 
 /** The core asked directly, outside the seam */
@@ -77,12 +77,6 @@ const chestCases = [
     { name: "explicit", config: chestFed(["iron-ore", "coal"], "coal") },
 ] as const;
 
-/** What a test reads of the seam's counts: runs, answered by the core, panics, runs given to TypeScript by reason */
-const countsRead = () => {
-    const counts = runBackendCounts()!;
-    return [counts.runs, counts.core_mode.answered, counts.core_mode.panics, counts.core_mode.fallback];
-};
-
 type FuelReference = Record<"inferred" | "explicit" | "high" | "supplied" | "named", ReturnType<typeof fieldsOf>> & {
     refused: ReturnType<typeof thrownBy>["value"];
     planningFuel: BuildRun["fuel_levels"];
@@ -96,7 +90,7 @@ test("a belt-fed burner that names no fuel burns the coal its belt brings: the c
 
     // core mode: the setup's backend
     const cored = fieldsOf(runBuild(beltFed(), options()));
-    expect(countsRead()).toEqual([1, 1, 0, {}]);
+    expect(runBackendCounts()?.answered.seam).toBe(1);
     expect(reference.supplied).toEqual(reference.named);
     expect(cored).toEqual(reference.supplied);
 });
@@ -107,13 +101,13 @@ test("an ordinary machine numbered 100001 burns the coal its own inserter brings
     expect(answer.ok).toBe(true);
     expect(answer).toEqual(coreAnswer(beltFed("coal", 100001)));
     expect(fieldsOf(runBuild(config, options()))).toEqual(reference.high);
-    expect(countsRead()).toEqual([1, 1, 0, {}]);
+    expect(runBackendCounts()?.answered.seam).toBe(1);
 });
 
 test("the planning run records the steel furnace fuel levels for verification", () => {
     const run = runBuild(beltFed(), { ...options(), machine_stock: true, fuel_levels: true });
     expect(run.fuel_levels).toEqual(reference.planningFuel);
-    expect(countsRead()).toEqual([1, 1, 0, {}]);
+    expect(runBackendCounts()?.answered.seam).toBe(1);
 });
 
 test("the chest-fed burner's direct answers agree for inferred and explicit coal", () => {
@@ -124,7 +118,7 @@ test("the chest-fed burner's direct answers agree for inferred and explicit coal
 
 test.each(chestCases)("a chest-fed burner with $name coal matches the TypeScript run on the core", ({ config, name }) => {
     const result = fieldsOf(runBuild(config, options()));
-    expect(countsRead()).toEqual([1, 1, 0, {}]);
+    expect(runBackendCounts()?.answered.seam).toBe(1);
     expect(result).toEqual(reference[name]);
 });
 
@@ -150,7 +144,7 @@ test("a burner supplied no fuel: the core refuses it by name and TypeScript's ow
 
     // core mode: TypeScript's checks of the run refuse the config before the core is asked (unclocked-run.ts)
     const cored = thrownBy(() => runBuild(config, options()));
-    expect(countsRead()).toEqual([0, 0, 0, {}]);
+    expect(runBackendCounts()?.answered.seam).toBe(0);
 
     expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: "wood", is_fuel: true }]);
     expect(reference.refused.message).toBe(`Missing inserter coverage (1 issue):\n  - ${REFUSAL}`);

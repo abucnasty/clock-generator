@@ -187,7 +187,7 @@ if e.get('env'):
     print("   env    " + ' '.join(f"{n}={v!r}" for n, v in e['env'].items()))
 if e.get('core'):
     c = e['core']
-    print(f"   core   {c['tree'][:12]} over {c['tree_files']} files without *.md, blast.core.ts {(c['glue'] or 'none')[:12]},"
+    print(f"   core   {c['tree'][:12]} over {c['tree_files']} files without *.md,"
           f" add-on {(c['addon_sha256'] or 'missing')[:12]}" + (f", radius {(c['radius_sha256'] or 'missing')[:12]}" if 'radius_sha256' in c else ''))
 print(f"   jobs   {j['jobs_sha256'][:12]} ({j['format']}: {j['count']} jobs, groups {','.join(j['groups'])}, skip {','.join(j['skip']) or 'none'})")
 EOF

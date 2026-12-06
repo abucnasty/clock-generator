@@ -1,7 +1,7 @@
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
-import { coreModeBackend, type RunBackend } from "./run-backend";
+import { currentRunBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
 
 export class SimulatorExecutionError extends Error {}
@@ -27,7 +27,7 @@ const now = (): number => (typeof performance === "undefined" ? Date.now() : per
 
 /** The counts of the backend installed now (undefined where none is installed in core mode) */
 export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
-    const to = coreModeBackend();
+    const to = currentRunBackend();
     const counts = to === undefined ? undefined : counted.get(to);
     return counts === undefined ? undefined : JSON.parse(JSON.stringify(counts)) as PrepareOnlyCounts;
 }
@@ -44,7 +44,7 @@ export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolea
 
 /** Prepare the build and read each machine's craft count in registry order. */
 export function corePrepare(config: Config, every_lane_dead_end: boolean): CorePrepared {
-    const to = coreModeBackend();
+    const to = currentRunBackend();
     if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
     const request = prepareOnlyRequestOf(config, every_lane_dead_end);
     if (request.live.length > 0) throw new SimulatorExecutionError(`Cannot send live values to the simulator: ${request.live.join(", ")}`);
@@ -70,7 +70,6 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
         !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
-    to.log({ kind: "prepare_only", core: true, ticks: answer.ticks, every_lane_dead_end });
     return { crafts: answer.crafts, ticks: answer.ticks };
 }
 

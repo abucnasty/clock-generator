@@ -407,6 +407,4 @@ export type { SetpointRate } from "./config/setpoint-rate";
 
 export { SimulatorExecutionError } from "./crafting/plan/core-check";
 export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend";
-export type { CoreCall, RunBackend, ShadowCounts } from "./crafting/plan/run-backend";
-export { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from "./crafting/plan/core-result";
-export type { MergedParts, StockForm } from "./crafting/plan/core-result";
+export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";

@@ -750,7 +750,6 @@ function assertTheRunChecks(config: Config): void {
 
 /** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
 const RUN_DERIVATIONS = {
-    trialRunOf: (run: BuildRun) => trialRunOf(run),
     alwaysEnabledByConfig: (config: Config) => alwaysEnabledByConfig(config),
     setFractionalStart: (output_cycle_plan: OutputCyclePlan, start: Fraction) => setFractionalStart(output_cycle_plan, start),
 };

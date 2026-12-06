@@ -46,7 +46,7 @@ describe('generation through the WebAssembly simulator', () => {
         expect(withCore.results[1]).toEqual(expected);
         for (const counts of withCore.counts) {
             expect(counts.every(it => it.session && it.error === undefined && it.panics === 0)).toBe(true);
-            expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.fallback))).toBeGreaterThan(0);
+            expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.answered_by))).toBeGreaterThan(0);
             // the job is opened by the generation's first plan or task on this worker, and by none after it
             expect(counts[0].open_ms).toBeGreaterThan(0);
             expect(counts.slice(1).every(it => it.open_ms === 0)).toBe(true);
@@ -66,8 +66,8 @@ describe('generation through the WebAssembly simulator', () => {
         const counts = withCore.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
-        const told = JSON.stringify({ answered_by, forms: formsOf(requests), hooks: counts.map(it => it.hook_fallback) });
-        expect(counts.every(it => it.session && it.error === undefined && it.panics === 0 && Object.keys(it.live_reads).length === 0), told).toBe(true);
+        const told = JSON.stringify({ answered_by, forms: formsOf(requests) });
+        expect(counts.every(it => it.session && it.error === undefined && it.panics === 0), told).toBe(true);
         expect(answered_by.seam, told).toBeGreaterThan(0);
         expect(answered_by.ladder + answered_by.copies + answered_by.alone + answered_by.span, told).toBeGreaterThan(0);
         expect(formsOf(requests).go_on_at, told).toBeGreaterThan(0);

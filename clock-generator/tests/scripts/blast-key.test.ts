@@ -30,7 +30,6 @@ describe('the environment in the blast cache key', () => {
             '.gitignore': 'clock-generator-core/target/\n',
             'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
             'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
-            'clock-generator/scripts/blast/blast.core.ts': 'export {}',
             'clock-generator-core/Cargo.toml': '[workspace]\n', 'clock-generator-core/crates/core/src/lib.rs': 'pub fn a() {}\n',
             'clock-generator-core/README.md': '# core\n', 'clock-generator-core/data/pickup-radius.json': '{}',
         })) {
@@ -55,7 +54,7 @@ describe('the environment in the blast cache key', () => {
     it('does not count the variables the runner clears or the ones that do not reach generation', () => {
         const unset = engineOf().engine;
         for (const name of ['CLOCK_PROOF_PHASES', 'CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
-            'CLOCK_GAME_ON_CORE', 'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_WATCH', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']) {
+            'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']) {
             expect(engineOf({ [name]: 'x' }).engine, name).toBe(unset);
         }
     });

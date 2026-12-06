@@ -588,11 +588,6 @@ function handleQuery(requestId: number, query: EngineQuery): void {
 
 const now = () => performance.now();
 
-const CORE_HOOKS = {
-    stock_form: 'periods',
-    backend: { unread: true, refuseAhead: true },
-} as const;
-
 /** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
 function dropCoreJob(): void {
     const open = coreJob;
@@ -631,23 +626,12 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
         open_ms = now() - started;
     }
     const { job } = coreJob;
-    const proven = clockGenerator.PROVEN_CORE_PARTS;
-    const was = {
-        exact: clockGenerator.setExactRuns(proven.exact),
-        planning: clockGenerator.setPlanningRuns(proven.planning),
-        merged: clockGenerator.setMergedParts(proven.merged),
-        stock: clockGenerator.setStockForm(CORE_HOOKS.stock_form),
-    };
-    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {}, ...CORE_HOOKS.backend, ...proven.hooks });
+    clockGenerator.installRunBackend({ core: job, periodicStock: true });
     try {
         return work();
     } finally {
         const counts = clockGenerator.runBackendCounts();
         clockGenerator.installRunBackend(undefined);
-        clockGenerator.setExactRuns(was.exact);
-        clockGenerator.setPlanningRuns(was.planning);
-        clockGenerator.setMergedParts(was.merged);
-        clockGenerator.setStockForm(was.stock);
         let memory_bytes = 0;
         try {
             memory_bytes = job.stats().memoryBytes;

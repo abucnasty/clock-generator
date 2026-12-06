@@ -52,7 +52,7 @@ describe('Check through the WebAssembly simulator', () => {
         const config = example(sample);
         const job = openCoreJob(module, factorioData, radius);
         const answers: { kind?: string; ok: boolean }[] = [];
-        engine.installRunBackend({ mode: 'core', log: () => {}, core: { run: request => {
+        engine.installRunBackend({ core: { run: request => {
             const answer = job.run(request);
             if (kindOf(request) === 'prepare_only') answers.push(JSON.parse(answer));
             return answer;

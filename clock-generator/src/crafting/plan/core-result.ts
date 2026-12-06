@@ -9,7 +9,7 @@ import { timetableRecordsOf } from "../timetable";
  * (`CoreModeLiveReadError`), so a caller that reads one shows at once instead of reading a wrong value.
  */
 import type { Config } from "../../config";
-import type { BuildRun, RunOptions, TrialRun } from "./unclocked-run";
+import type { BuildRun, RunOptions } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
@@ -29,7 +29,7 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import type { LossOutcome } from "../disturbance-trial";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
-import { reasonId, reasonText } from "../../state/reason-table";
+import { reasonId } from "../../state/reason-table";
 import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
 import { reportFill, type FillReport } from "../runner/steps/backpressure-fill-step";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
@@ -38,283 +38,17 @@ import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
-    trialRunOf(run: BuildRun): TrialRun;
     alwaysEnabledByConfig(config: Config): Set<string>;
     /** unclocked-run.ts `setFractionalStart`: the mark `fractionalStartOf` reads of a plan rebuilt from a planning run's answer */
     setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
 }
 
-/**
- * The members of `BuildRun` the core does not give: live objects of the TypeScript run (its context, the plan's objects) and
- * two sets the core does not keep. No caller of a run kind the core answers reads them; the second shadow
- * compares what callers read off the context through `trialRunOf` instead.
- */
-export const SKIPPED_MEMBERS = ["simulation_context", "target_production_rate", "output_machine_state_machines", "output_inserters",
-    "all_output_inserters", "output_inserter_ids", "output_cycle_plan", "swing_counts", "crafting_shares", "late_output_hands"] as const;
-
-/**
- * Whether the core is asked for runs under a rate-pair setpoint or the run option `exact_window_cycle` (the
- * installer's CORE_ADAPTER_EXACT); off, such runs go to TypeScript by name
- */
-let exact_runs = false;
-
-/** Sets whether the core is asked for exact runs (`exact_runs`); returns what it was */
-export function setExactRuns(next: boolean): boolean {
-    const was = exact_runs;
-    exact_runs = next;
-    return was;
-}
-
-/**
- * Why a run under a rate-pair setpoint or `exact_window_cycle` goes to TypeScript before the core is asked: every such run
- * where `exact_runs` is off; where it is on, a run whose result needs the composed window cycle (a pair, no
- * `exact_window_cycle` and no `window_cycle_ticks`: its `duration.exact_ticks` is the plan's, which the adapter does not make).
- * `needs_duration`: whether the caller builds the run's `duration` (the seam's runs; not the hooks' loss outcome or recorders).
- */
-export function exactFallbackOf(config: Config, options: RunOptions, needs_duration = true): string | undefined {
-    const rate = (config as { setpoint?: { items_per_second?: unknown } }).setpoint?.items_per_second;
-    const pair = rate !== null && typeof rate === "object";
-    if (!pair && options.exact_window_cycle === undefined) return undefined;
-    if (!exact_runs) return "a rate pair or exact_window_cycle (CORE_ADAPTER_EXACT off)";
-    if (needs_duration && pair && options.exact_window_cycle === undefined && options.window_cycle_ticks === undefined) {
-        return "a rate pair with no exact_window_cycle and no window_cycle_ticks (the composed window cycle: not made by the adapter)";
-    }
-    return undefined;
-}
-
-/**
- * Whether a planning run (a run with no cold start, `unclockedRun`'s) is asked of the core and its plan rebuilt from the
- * answer (`planningRunOf`; the installer's CORE_ADAPTER_PLANNING)
- */
-let planning_runs = false;
-const PLANNING_OFF = "planning run (no cold start: the plan's live objects are read)";
-/** The reason a planning run goes to TypeScript where `planning_runs` is off */
-let planning_off = PLANNING_OFF;
-
-/**
- * Sets whether planning runs are asked of the core (`planning_runs`), and where off the reason they go to TypeScript by (a
- * job left out by name: the installer's CORE_ADAPTER_PLANNING_SKIP); returns whether they were
- */
-export function setPlanningRuns(next: boolean, off_reason: string = PLANNING_OFF): boolean {
-    const was = planning_runs;
-    planning_runs = next;
-    planning_off = off_reason;
-    return was;
-}
-
-/**
- * The options `unclockedRun` makes its planning runs with (unclocked-run.ts `unclockedRun`, `withLateOutputHandsFilled`): the
- * contract's runs; and those of a planning run from a start of its own (the output belt put into the planned build, the output
- * kept, a window cycle and its warm-up stated: run.rs, from #946; `pitchPickupsTransferWindows`' runs); and
- * `recordSimulationTimeline`'s mode "plan" (record-timeline.ts 57): its window cycle the timeline's, the plan's controls as before;
- * and `simulateClockOnly`'s run from a start a recording of the game names (`start_stock`, `start_hands`, `start_containers`:
- * run.rs `set_up_the_named_start`), its stock recorded over the window cycles asked
- */
-const PLANNING_OPTIONS = new Set(["cold_start", "logger", "factorio_states", "fractional_swings", "pickup_start", "fill_late_output_hands",
-    "output_belt", "keep_output_buffers", "window_cycle_ticks", "warmup_window_cycles", "timeline_recording",
-    "start_stock", "start_hands", "start_containers", "simulate_window_cycles", "machine_stock"]);
-/** Options that give a run a window cycle of its own, which the contract leaves out (a stated `window_cycle_ticks` or a timeline's it takes) */
-const OWN_WINDOW_CYCLE = new Set(["exact_window_cycle"]);
-
-/** Why a run with no cold start goes to TypeScript, by name; undefined where it is a planning run of the contract */
-function planningFallbackOf(options: RunOptions): string | undefined {
-    if (!planning_runs) return planning_off;
-    for (const [key, value] of Object.entries(options)) {
-        if (value === undefined) continue;
-        if (OWN_WINDOW_CYCLE.has(key)) return "planning run with a window cycle of its own (outside the planning contract)";
-        if (!PLANNING_OPTIONS.has(key)) return `planning run with the option ${key} (outside the planning contract)`;
-    }
-    return undefined;
-}
-
-/**
- * Why a run goes to TypeScript before the core is asked, from its options (and, where given, its config: `exactFallbackOf`);
- * undefined where the core can answer it
- */
-export function fallbackReasonOf(options: RunOptions, config?: Config): string | undefined {
-    if (options.cold_start !== true) {
-        const planning = planningFallbackOf(options);
-        if (planning !== undefined) return planning;
-        // a planning run under a rate pair makes its composed window cycle from the plan (`planningRunOf`), as `runWindowCyclesOf` does
-        return config === undefined ? undefined : unprovenFallbackOf(config, { options }) ?? exactFallbackOf(config, options, false);
-    }
-    // the reader's own stops (#906, the ladder of the copies on shared lanes): a function the run calls at its ends; the core has none
-    if (options.go_on_at !== undefined) return "go_on_at (the reader's stops: a function of the run)";
-    if (options.on_context !== undefined) return "reader (on_context: a live context)";
-    // `pickup_start` and `fill_late_output_hands` are passed as given: both are asked by planning runs only, which the first
-    // rule decides
-    return config === undefined ? undefined : unprovenFallbackOf(config, { options }) ?? exactFallbackOf(config, options);
-}
-
-/** The belt members the core refuses when it reads a config, as a config states them */
-interface StatedBelt {
-    id?: unknown;
-    strategy?: unknown;
-    lanes?: readonly { consumption_per_second?: unknown; supply_rate?: unknown; sharing?: unknown; supply_tiles?: unknown }[];
-}
-
-/**
- * What of the core's later parts (a belt strategy, a lane's sharing, the output belt on runs of one copy)
- * is asked, each behind the installer's flag; all off, the rule is the one before the merge (every strategy, consumption and
- * sharing to TypeScript; every output belt to TypeScript, as the core refused the member)
- */
-export interface MergedParts {
-    /** CORE_ADAPTER_EXPORT: a belt strategy "normal" or "export" and a lane's numeric `consumption_per_second` */
-    exports: boolean;
-    /** CORE_ADAPTER_SHARING: a lane's sharing "shared" or "per_copy" */
-    sharing: boolean;
-    /** CORE_ADAPTER_OUTPUT_BELT: a config's output belt on a run of one copy, of the proven parts only */
-    output_belt: boolean;
-    /**
-     * The parts after those, each by its own flag, so that a part with a difference is turned off by name.
-     * CORE_ADAPTER_SUPPLY_TILES: a lane's `supply_tiles` (proven on every run kind)
-     */
-    supply_tiles?: boolean;
-    /** CORE_ADAPTER_COPIES_BELT: the output belt on a run of the copies (the loss hook; the ladder with the member's belt hands) */
-    copies_belt?: boolean;
-    /**
-     * CORE_ADAPTER_BELT_LOSS: a loss trial with the output belt installed on a run of one copy: a plain belt, or with
-     * CORE_ADAPTER_ONE_COPY_SHAPES the shapes it lets through
-     */
-    belt_loss?: boolean;
-    /** CORE_ADAPTER_COPIES_SHAPES: stretch groups, side belts, splitters and side loads on a run of the copies */
-    copies_shapes?: boolean;
-    /**
-     * CORE_ADAPTER_STATED_SHAPES: those shapes stated by a run of one copy that does not install the belt (no `output_belt`
-     * option: the belt takes no part in the run). Installed on a run of one copy they always go to TypeScript (unproven
-     * there)
-     */
-    stated_shapes?: boolean;
-    /**
-     * CORE_ADAPTER_ONE_COPY_SHAPES: on a run of one copy, installed or stated, side belts (one or several), stretch groups,
-     * side loads and a splitter of input priority right and output priority right or left. No sample config states the
-     * right/left pair, so a blast does not reach it. A splitter of any other pair of priorities (or of none stated) still goes
-     * to TypeScript by name.
-     */
-    one_copy_shapes?: boolean;
-    /** CORE_ADAPTER_SILO: a rocket silo taken as a chest (its type and its `recipe_quality`); what the core does not run it refuses by name */
-    silo?: boolean;
-    /**
-     * CORE_ADAPTER_COLD_AUTO: an inserter with no mode (or AUTO) in a run that is no planning run: the core gives it the
-     * planner's control where TypeScript's `EnableControlFactory.createForEntityId` does (a fuel-only inserter, an inserter with
-     * an unplanned clock) and refuses any other by name
-     */
-    cold_auto?: boolean;
-    /**
-     * CORE_ADAPTER_MIRRORED_ERRORS: where the core refuses a planning run's swings for the insertion limits, or a made target's
-     * window cycle at the simulation budget, the error TypeScript's run throws there (`mirroredErrorOf`,
-     * `mirroredBudgetErrorOf`) is thrown without running TypeScript
-     */
-    mirrored_errors?: boolean;
-}
-
-let merged_parts: MergedParts = { exports: false, sharing: false, output_belt: false };
-
-/** Sets what of the merged engine is asked (`merged_parts`); returns what it was */
-export function setMergedParts(next: MergedParts): MergedParts {
-    const was = merged_parts;
-    merged_parts = { ...next };
-    return was;
-}
-
-/**
- * The parts of the core whose answers equalled TypeScript's on every job of a full blast, planning runs included: what the
- * blast's CORE_ADAPTER_PROVEN and the site's switch turn on. Left out: the shapes a run of one copy only states with
- * CORE_ADAPTER_ONE_COPY_SHAPES off (CORE_ADAPTER_STATED_SHAPES), and the batch call (the add-on's threads: the blast's alone).
- */
-export const PROVEN_CORE_PARTS = {
-    /** `setExactRuns` */
-    exact: true,
-    /** `setPlanningRuns` */
-    planning: true,
-    /** `setMergedParts` */
-    merged: { exports: true, sharing: true, output_belt: true, supply_tiles: true, copies_belt: true, copies_shapes: true,
-        one_copy_shapes: true, belt_loss: true, silo: true, cold_auto: true, mirrored_errors: true } satisfies MergedParts,
-    /** The hooks above the run seam (run-backend.ts `RunBackend`) */
-    hooks: { alone: true, ladder: true, span: true, takes: true },
-} as const;
-
-const isNumber = (value: unknown): boolean => typeof value === "number";
-
-/** Where the config is a run of the copies (`copies` true): the hooks' runs, which the core refuses with an output belt or an export lane */
-interface RuleRun {
-    options?: RunOptions;
-    copies?: boolean;
-}
-
-/**
- * Why the core refuses a run's config before any tick, where the adapter can tell it from the config and the options alone,
- * without the request (the core's checks of a config's belts, chests and controls and of unknown members, and of a run
- * before its first tick); undefined where it cannot tell. A member the core reads as absent where it is null is absent
- * here too. With every flag of `merged_parts` off, the rule before the merge for the belts.
- */
-export function configFallbackOf(config: Config, run: RuleRun = {}): string | undefined {
-    const belts = (config as { belts?: readonly StatedBelt[] }).belts;
-    const parts = merged_parts;
-    const cold = run.options?.cold_start === true;
-    let export_lane = false;
-    if (Array.isArray(belts)) {
-        for (const belt of belts) {
-            const id = `belt:${String(belt.id)}`;
-            if (belt.strategy != null && !(parts.exports && (belt.strategy === "normal" || belt.strategy === "export"))) {
-                return `${id}: a belt strategy (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
-            }
-            for (const lane of belt.lanes ?? []) {
-                if (lane.supply_rate != null) return `${id}: a lane's supply_rate (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
-                if (lane.sharing != null && !(parts.sharing && (lane.sharing === "shared" || lane.sharing === "per_copy"))) {
-                    return `${id}: a lane's sharing (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
-                }
-                if (lane.consumption_per_second != null) {
-                    if (!(parts.exports && isNumber(lane.consumption_per_second))) return `${id}: a lane's consumption_per_second (refused by the core: clock-generator-core/crates/core/src/config.rs belt_of)`;
-                    export_lane = true;
-                }
-                if (lane.supply_tiles !== undefined && parts.supply_tiles !== true) return `${id}: a lane's supply_tiles (CORE_ADAPTER_SUPPLY_TILES off)`;
-            }
-        }
-    }
-    const chests = (config as { chests?: readonly { id?: unknown; type?: unknown; recipe_quality?: unknown }[] }).chests;
-    for (const chest of Array.isArray(chests) ? chests : []) {
-        // a rocket silo taken as a chest (entities/chest/rocket-silo-chest.ts), with its recipe quality, where CORE_ADAPTER_SILO is on
-        const silo = parts.silo === true && chest.type === "rocket-silo";
-        if (!silo && !["car", "tank", "cargo-wagon", "buffer-chest", "infinity-chest"].includes(String(chest.type))) {
-            return `chest:${String(chest.id)}: a chest of type ${String(chest.type)} (refused by the core: clock-generator-core/crates/core/src/config.rs chest_of)`;
-        }
-        // a rocket silo's recipe quality (LITHIUM_PLATE_80_SILO_CHEST): a member the core reads on a rocket silo only
-        if (!silo && chest.recipe_quality !== undefined) return `chest:${String(chest.id)}: a chest's recipe_quality (refused by the core: no such member)`;
-    }
-    // an inserter with no mode (or AUTO) in a run that is no planning run: the core refuses it at its controls (a
-    // planning control) unless CORE_ADAPTER_COLD_AUTO is on, where the core routes it and refuses by name what it does not
-    // port; a planning run goes to TypeScript before this
-    if (cold && parts.cold_auto !== true) {
-        const inserters = (config as { inserters?: readonly { id?: unknown; overrides?: { enable_control?: { mode?: unknown } } }[] }).inserters;
-        for (const [index, inserter] of (Array.isArray(inserters) ? inserters : []).entries()) {
-            const mode = inserter.overrides?.enable_control?.mode;
-            if (mode === undefined || mode === null || mode === "AUTO") return `inserter:${String(inserter.id ?? index + 1)}: a planning control in a run (refused by the core: clock-generator-core/crates/core/src/config.rs control_of)`;
-        }
-    }
-    const output_belt = (config as { output_belt?: unknown }).output_belt;
-    if (output_belt != null) {
-        if (!parts.output_belt) return "an output belt (CORE_ADAPTER_OUTPUT_BELT off)";
-        if (run.copies === true && parts.copies_belt !== true) return "a run of the copies with an output belt (CORE_ADAPTER_COPIES_BELT off)";
-        if (run.copies !== true && run.options?.output_belt === true && run.options.disturbance_trial !== undefined && parts.belt_loss !== true) {
-            return "a loss trial with the output belt (CORE_ADAPTER_BELT_LOSS off)";
-        }
-    }
-    if (export_lane && run.copies === true) return "a run of the copies with an export lane (refused by the core: clock-generator-core/crates/core/src/run.rs)";
-    return undefined;
-}
-
 /** The core's refusal of a made target's run whose window cycle reaches the simulation budget (run.rs `clock_run`): what the rejection holds */
 const BUDGET_REFUSAL = /^a window cycle over the simulation budget \(threw\): window cycle (\S+) ticks, limit (\S+) ticks, terminal swing count (\S+), base cycle (\S+) ticks, lcm (\S+) computed, (\S+) used$/;
 
-/**
- * The error TypeScript's run throws where the core refuses a made target's window cycle at the simulation budget
- * (CORE_ADAPTER_MIRRORED_ERRORS): `runWindowCyclesOf`'s `ClockWindowCycleLimitError` as `simulateBuild` makes it
- * (unclocked-run.ts 852-865), its rejection the refusal's numbers and its arithmetic the config where the run plans whole swings
- * of its own window cycle. Undefined for any other refusal or with the part off.
- */
+/** Restore the typed window budget rejection from the simulator response. */
 export function mirroredBudgetErrorOf(refused: unknown, config: Config, options: RunOptions): ClockWindowCycleLimitError | undefined {
-    if (merged_parts.mirrored_errors !== true || typeof refused !== "string") return undefined;
+    if (typeof refused !== "string") return undefined;
     const match = BUDGET_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm] = match.slice(1).map(Number);
@@ -328,15 +62,9 @@ export function mirroredBudgetErrorOf(refused: unknown, config: Config, options:
 /** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */
 const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
 
-/**
- * The error TypeScript's planning run throws where the core refuses its swings for the insertion limits
- * (CORE_ADAPTER_MIRRORED_ERRORS): the cycle plan's `FractionalSwingsRefusedError` (swing-distribution.ts
- * `createAlternatingDistribution`, rethrown by output-cycle.ts `distributionsAt` with the output swings a cycle), its message
- * and reason made as `createAlternatingDistribution` makes them for the first sub-cycle over the limit. Undefined for any other
- * refusal, with the part off, or where the refusal's numbers do not give that error.
- */
+/** Restore the fractional swing error, including its earliest infeasible subcycle. */
 export function mirroredErrorOf(refused: unknown): FractionalSwingsRefusedError | undefined {
-    if (merged_parts.mirrored_errors !== true || typeof refused !== "string") return undefined;
+    if (typeof refused !== "string") return undefined;
     const match = FRACTIONAL_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
@@ -362,92 +90,13 @@ export function mirroredErrorOf(refused: unknown): FractionalSwingsRefusedError 
     return undefined;
 }
 
-/** The first part of an output belt that is more than a plain belt (side belts, a splitter, stretch groups, a side load), by name */
-function beltShapeOf(belt: Record<string, unknown>): string | undefined {
-    for (const key of ["side_belt", "side_belts", "splitter", "stretch_groups"]) {
-        if (belt[key] != null) return key;
-    }
-    const stretches = Array.isArray(belt.stretches) ? belt.stretches as { points?: Record<string, unknown>[] }[] : [];
-    for (const stretch of stretches) {
-        for (const point of stretch.points ?? []) {
-            if (point.side_load != null) return "side load";
-            if (point.splitter_input != null || point.splitter_output != null) return "splitter";
-        }
-    }
-    return undefined;
-}
-
-/**
- * On a run of one copy (CORE_ADAPTER_ONE_COPY_SHAPES): the splitter the core is not asked about, by name. A splitter (the belt's
- * `splitter`, or a stretch's `splitter_input` or `splitter_output`) is asked with input and output priority each left or right
- * (the sample configs' splitters are right and right; the other three pairs proven on a layout with those priorities put in,
- * and left/left and left/right run equal in shadow mode on the sample configs with them put in); undefined where the belt has
- * no splitter or one of those pairs
- */
-function oneCopySplitterFallbackOf(belt: Record<string, unknown>): string | undefined {
-    const stated = belt.splitter as { input_priority?: unknown; output_priority?: unknown } | null | undefined;
-    const stretches = Array.isArray(belt.stretches) ? belt.stretches as { points?: Record<string, unknown>[] }[] : [];
-    const at_points = stretches.some(stretch => (stretch.points ?? []).some(point => point.splitter_input != null || point.splitter_output != null));
-    if (stated == null && !at_points) return undefined;
-    const input = stated?.input_priority, output = stated?.output_priority;
-    const side = (priority: unknown) => priority === "left" || priority === "right";
-    if (side(input) && side(output)) return undefined;
-    return `splitter of priorities ${String(input ?? "none")}/${String(output ?? "none")}`;
-}
-
-/**
- * The parts of an output belt the core reads but no run has proven against TypeScript for the run's kind: side belts,
- * splitters, side loads and stretch groups are proven on runs of the copies only (`run.copies`,
- * the hooks' runs: lifted by CORE_ADAPTER_COPIES_SHAPES). On a run of one copy, CORE_ADAPTER_ONE_COPY_SHAPES asks the core for
- * every shape but a splitter with a priority other than left or right (`oneCopySplitterFallbackOf`), installed or stated; with it
- * off, a run of one copy that installs the belt (`output_belt` option) goes to TypeScript, and one that only states the belt is
- * lifted by CORE_ADAPTER_STATED_SHAPES. Undefined for a plain belt or none.
- */
-export function unprovenFallbackOf(config: Config, run: RuleRun = {}): string | undefined {
-    const belt = (config as { output_belt?: Record<string, unknown> | null }).output_belt;
-    if (belt == null || typeof belt !== "object") return undefined;
-    const shape = beltShapeOf(belt);
-    if (shape === undefined) return undefined;
-    const parts = merged_parts;
-    if (run.copies === true) return parts.copies_shapes === true ? undefined : `output belt ${shape} on a run of the copies (CORE_ADAPTER_COPIES_SHAPES off)`;
-    if (parts.one_copy_shapes === true) {
-        const splitter = oneCopySplitterFallbackOf(belt);
-        return splitter === undefined ? undefined : `output belt ${splitter} on a run of one copy (not proven on the core: no run of one copy compared it with TypeScript)`;
-    }
-    if (run.options?.output_belt === true) return `output belt ${shape} installed on a run of one copy (not proven on the core: no run compared it with TypeScript)`;
-    return parts.stated_shapes === true ? undefined : `output belt ${shape} stated on a run of one copy (CORE_ADAPTER_STATED_SHAPES off)`;
-}
-
-/**
- * The form the stock is asked in: the run lists (`stock_runs`) or the periodic form (`stock_periods`).
- * Both are read by `stockOf` into the same object.
- */
-export type StockForm = "runs" | "periods";
-let stock_form: StockForm = "runs";
-
-/** Sets the form the stock is asked in (the installer's CORE_ADAPTER_STOCK); returns the one it was */
-export function setStockForm(next: StockForm): StockForm {
-    const was = stock_form;
-    stock_form = next;
-    return was;
-}
-
-/** The form the stock is asked in now */
-export function stockFormNow(): StockForm {
-    return stock_form;
-}
-
-/**
- * The members a request asks the core for, for a run it answers (the stock in its compact form: `stockOf` reads it). `unread`:
- * a run whose callers read neither its final history nor its state transitions (run-backend.ts `withMembersUnread`), which asks
- * for neither (`UNREAD_MEMBERS`).
- */
-export function membersAsked(options: RunOptions, unread = false): Record<string, boolean> {
+/** Select recorder members required by this run. */
+export function membersAsked(options: RunOptions, unread = false, periodicStock = false): Record<string, boolean> {
     // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
         ...(planning && { output_cycle_plan: true, plan_marks: true }),
-        ...(options.machine_stock === true && { stock: true, ...(stock_form === "periods" ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }) };
 }
@@ -1224,138 +873,3 @@ export function feedTheFills(fills: unknown[] | undefined): void {
 }
 
 // ---- the second shadow's compare ----
-
-/** One difference: where (a path from the member), and both values as short texts */
-export interface Difference {
-    member: string;
-    at: string;
-    ts: string;
-    core: string;
-}
-
-const MAX_DEPTH = 48;
-
-function reasonTextOrNone(id: number): string {
-    try {
-        return reasonText(id);
-    } catch {
-        return "<no reason>";
-    }
-}
-
-function shortText(value: unknown): string {
-    if (typeof value === "number") return Object.is(value, -0) ? "-0" : String(value);
-    if (typeof value === "string") return JSON.stringify(value.length > 80 ? `${value.slice(0, 80)}...` : value);
-    if (value === undefined || value === null || typeof value === "boolean") return String(value);
-    if (typeof value === "function") return "<function>";
-    if (ArrayBuffer.isView(value)) return `${value.constructor.name}(${(value as unknown as ArrayLike<number>).length})`;
-    if (Array.isArray(value)) return `Array(${value.length})`;
-    if (value instanceof Map) return `Map(${value.size})`;
-    if (value instanceof Set) return `Set(${value.size})`;
-    const name = Object.getPrototypeOf(value)?.constructor?.name ?? "null-prototype";
-    return `${name} {${Object.keys(value as object).slice(0, 8).join(",")}}`;
-}
-
-/**
- * The differences of two values, exact: numbers by Object.is (the double's bits, -0 apart from 0), strings and booleans by
- * ===, arrays and typed arrays by kind, length and item, Maps and Sets in their order (keys compared as values), any other
- * object by its prototype and its own keys in their order (a member present as undefined differs from one absent).
- */
-function deep(ts: unknown, core: unknown, member: string, at: string, out: Difference[], depth: number, seen: WeakMap<object, unknown>, limit: number): void {
-    if (out.length >= limit || Object.is(ts, core)) return;
-    const differ = (where: string, a: unknown = ts, b: unknown = core) => { out.push({ member, at: where, ts: shortText(a), core: shortText(b) }); };
-    if (typeof ts !== typeof core || ts === null || core === null || typeof ts !== "object") {
-        if (typeof ts === "function" && typeof core === "function") return;
-        differ(at);
-        return;
-    }
-    if (depth > MAX_DEPTH) return differ(`${at} (deeper than ${MAX_DEPTH})`);
-    const a = ts as object, b = core as object;
-    if (seen.get(a) === b) return;
-    seen.set(a, b);
-    if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return differ(`${at} (class)`);
-    if (ArrayBuffer.isView(a)) {
-        const x = a as unknown as ArrayLike<number>, y = b as unknown as ArrayLike<number>;
-        if (x.length !== y.length) return differ(`${at}.length`, x.length, y.length);
-        // a reason column holds numbers of the process's reason table: its texts are shown
-        const shown = (id: number) => a instanceof Uint32Array && at.endsWith(".reason") ? `${id} ${JSON.stringify(reasonTextOrNone(id))}` : id;
-        for (let index = 0; index < x.length; index++) {
-            if (!Object.is(x[index], y[index])) return differ(`${at}[${index}]`, shown(x[index]), shown(y[index]));
-        }
-        return;
-    }
-    if (Array.isArray(a)) {
-        const y = b as unknown[];
-        if (a.length !== y.length) differ(`${at}.length`, a.length, y.length);
-        for (let index = 0; index < Math.min(a.length, y.length); index++) deep(a[index], y[index], member, `${at}[${index}]`, out, depth + 1, seen, limit);
-        return;
-    }
-    if (a instanceof Map) {
-        const y = b as Map<unknown, unknown>;
-        if (a.size !== y.size) differ(`${at}.size`, a.size, y.size);
-        const xs = [...a.entries()], ys = [...y.entries()];
-        for (let index = 0; index < Math.min(xs.length, ys.length); index++) {
-            deep(xs[index][0], ys[index][0], member, `${at}<key ${index}>`, out, depth + 1, seen, limit);
-            deep(xs[index][1], ys[index][1], member, `${at}<${index}>`, out, depth + 1, seen, limit);
-        }
-        // and, below, its own members (a Map's subclass keeps some: InventoryTransferHistory's ticks_before_run)
-    } else if (a instanceof Set) {
-        const y = b as Set<unknown>;
-        if (a.size !== y.size) differ(`${at}.size`, a.size, y.size);
-        const xs = [...a.values()], ys = [...y.values()];
-        for (let index = 0; index < Math.min(xs.length, ys.length); index++) deep(xs[index], ys[index], member, `${at}{${index}}`, out, depth + 1, seen, limit);
-    }
-    const xs = Object.keys(a), ys = Object.keys(b);
-    if (xs.join(",") !== ys.join(",")) differ(`${at} (keys)`, xs.join(","), ys.join(","));
-    for (const key of xs) {
-        if (!ys.includes(key)) continue;
-        deep((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], member, `${at}.${key}`, out, depth + 1, seen, limit);
-    }
-}
-
-/** The differences of two values by the second shadow's exact compare (`deep`), at most `limit` */
-export function valueDifferences(ts: unknown, core: unknown, member: string, limit = 3): Difference[] {
-    const out: Difference[] = [];
-    deep(ts, core, member, member, out, 0, new WeakMap(), limit);
-    return out;
-}
-
-/**
- * The second shadow: TypeScript's run against the one built from the core's answer, member by member (the members of
- * `SKIPPED_MEMBERS` left out by name), and what callers read off the context through `trialRunOf`, whole. At most `limit`
- * differences a member.
- */
-export function runDifferences(ts: BuildRun, built: BuildRun, derive: Pick<RunDerivations, "trialRunOf">, limit = 3): Difference[] {
-    const out: Difference[] = [];
-    // a run asked without its final history and transitions (`builtRunOf`'s `unread`): those members, and what `trialRunOf`
-    // makes of them, are left out by name; every other member is compared as always
-    const unread = isUnreadValue((built as unknown as Record<string, unknown>).final_history);
-    const skipped = new Set<string>([...SKIPPED_MEMBERS, ...(unread ? UNREAD_RUN_MEMBERS : [])]);
-    const skipped_trial = new Set<string>(unread ? UNREAD_TRIAL_MEMBERS : []);
-    const xs = Object.keys(ts), ys = Object.keys(built);
-    if (xs.join(",") !== ys.join(",")) out.push({ member: "(keys)", at: "", ts: xs.join(","), core: ys.join(",") });
-    for (const key of xs) {
-        if (skipped.has(key)) continue;
-        const of_member: Difference[] = [];
-        deep((ts as unknown as Record<string, unknown>)[key], (built as unknown as Record<string, unknown>)[key], key, key, of_member, 0, new WeakMap(), limit);
-        out.push(...of_member);
-    }
-    let trial_ts: TrialRun | undefined, trial_core: TrialRun | undefined;
-    try {
-        trial_ts = derive.trialRunOf(ts);
-        trial_core = derive.trialRunOf(built);
-    } catch (error) {
-        out.push({ member: "trialRunOf", at: "threw", ts: trial_ts === undefined ? "threw" : "made", core: String(error instanceof Error ? error.message : error) });
-    }
-    if (trial_ts !== undefined && trial_core !== undefined) {
-        for (const key of Object.keys(trial_ts)) {
-            if (skipped_trial.has(key)) continue;
-            const of_member: Difference[] = [];
-            deep((trial_ts as unknown as Record<string, unknown>)[key], (trial_core as unknown as Record<string, unknown>)[key], `trialRunOf.${key}`, `trialRunOf.${key}`, of_member, 0, new WeakMap(), limit);
-            out.push(...of_member);
-        }
-        const xt = Object.keys(trial_ts), yt = Object.keys(trial_core);
-        if (xt.join(",") !== yt.join(",")) out.push({ member: "trialRunOf (keys)", at: "", ts: xt.join(","), core: yt.join(",") });
-    }
-    return out;
-}
