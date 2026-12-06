@@ -11,7 +11,7 @@ use crate::scheduling::{Member, Scheduling};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, ControlKind, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, Inventory, Machine as MachineState, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::input::Input;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 type Res<T> = Result<T, String>;
@@ -2574,6 +2574,7 @@ pub(crate) fn world_on_period(build: &Build, data: &Data, radius: &RadiusTable, 
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use super::*;
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");

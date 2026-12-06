@@ -688,9 +688,29 @@ impl PrepareOptions {
     }
 }
 
-/// Crafts by machine id as the answer writes them: `[[id, crafts], ...]`
-fn crafts_as_value(crafts: &[(String, i64)]) -> Value {
-    Value::Array(crafts.iter().map(|(id, n)| json!([id, n])).collect())
+/// Additional answer kinds carried by the same single, batch and WASM contract.
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum KindAnswer {
+    PrepareOnly {
+        ticks: Option<u64>,
+        crafts: Option<Vec<(String, i64)>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan: Option<Value>,
+    },
+    Part { build: Value, answers: Vec<Value> },
+}
+
+impl KindAnswer {
+    pub(crate) fn text(self) -> String {
+        #[derive(serde::Serialize)]
+        struct Success {
+            ok: bool,
+            #[serde(flatten)]
+            body: KindAnswer,
+        }
+        serde_json::to_string(&Success { ok: true, body: self }).expect("a response serializes")
+    }
 }
 
 /// What `validateConfig` (validate-config.ts) returns of a plan, from the core's own: the prepare's ticks and crafts (none
@@ -913,20 +933,17 @@ impl Session {
         let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = PrepareOptions::parse(options_text)?;
         let dead_end = opts.every_lane_dead_end == Some(true);
-        if opts.plan == Some(true) {
+        let (prepared, plan) = if opts.plan == Some(true) {
             if dead_end {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
-            return plan_facts(cfg, data, radius, opts.fractional_swings == Some(true)).map(|(prepared, plan)| {
-                let (ticks, crafts) = match prepared {
-                    Some((ticks, crafts)) => (json!(ticks), crafts_as_value(&crafts)),
-                    None => (Value::Null, Value::Null),
-                };
-                json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts, "plan": plan}).to_string()
-            });
-        }
-        let (ticks, crafts) = run::prepare_only(cfg, data, radius, dead_end)?;
-        Ok(json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts_as_value(&crafts)}).to_string())
+            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
+            (prepared, Some(plan))
+        } else {
+            (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
+        };
+        let (ticks, crafts) = prepared.unzip();
+        Ok(KindAnswer::PrepareOnly { ticks, crafts, plan }.text())
     }
 
     /// A request of the kind "part" (`{"kind": "part", "config", "options": "{}", "steps": [...]}`): the steps applied to

@@ -986,7 +986,7 @@ pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[Inpu
     let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
     let answers = steps.iter().map(|step| parts.step(step)).collect::<Result<Vec<_>, _>>()?;
     let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
-    Ok(json!({"ok": true, "kind": "part", "build": build, "answers": answers}).to_string())
+    Ok(crate::codec::KindAnswer::Part { build, answers }.text())
 }
 
 #[cfg(test)]
