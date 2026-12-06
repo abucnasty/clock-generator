@@ -3,8 +3,9 @@
 //! (`checkOutput`), over bins from the fillers' drops (the loss trials).
 #![forbid(unsafe_code)]
 
+use crate::answer_text::{serialize_number, serialize_numbers};
 use crate::plan::PlanBuild;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// `LCM_STABILITY_TOLERANCE` and `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts 111): an item
 const TOLERANCE: f64 = 1.0;
@@ -24,13 +25,17 @@ pub struct Exported {
 }
 
 /// `ExportShortfall`
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Shortfall {
+    #[serde(serialize_with = "serialize_number")]
     pub belt_id: f64,
     pub item: String,
     pub item_label: String,
+    #[serde(serialize_with = "serialize_number")]
     pub expected_per_second: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub delivered_per_second: f64,
+    #[serde(serialize_with = "serialize_numbers")]
     pub inserter_ids: Vec<f64>,
 }
 
@@ -142,17 +147,4 @@ pub fn shortfall_of_bins(w: &Watched, delivered: &[f64], bin_ticks: f64, proven:
     let bin_short = delivered.iter().any(|items| expected_per_bin - items > e.hand);
     let total_short = expected_per_bin * delivered.len() as f64 - total > if proven { TOLERANCE } else { e.hand };
     (bin_short || total_short).then(|| shortfall_labelled(w.label.clone(), e, total * 60.0 / (bin_ticks * delivered.len() as f64)))
-}
-
-/// A shortfall as the codec writes it, members in `shortfallOf`'s order
-pub fn shortfall_as_codec(s: &Shortfall) -> Value {
-    let n = crate::codec::codec_number;
-    json!({
-        "belt_id": n(s.belt_id),
-        "item": s.item,
-        "item_label": s.item_label,
-        "expected_per_second": n(s.expected_per_second),
-        "delivered_per_second": n(s.delivered_per_second),
-        "inserter_ids": s.inserter_ids.iter().map(|&x| n(x)).collect::<Vec<_>>(),
-    })
 }

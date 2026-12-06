@@ -38,6 +38,21 @@ pub(crate) fn serialize_number<S: Serializer>(x: &f64, serializer: S) -> Result<
     Number::from(*x).serialize(serializer)
 }
 
+pub(crate) fn serialize_optional_number<S: Serializer>(x: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    x.map(Number::from).serialize(serializer)
+}
+
+pub(crate) fn serialize_numbers<S: Serializer>(xs: &[f64], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(xs.iter().copied().map(Number::from))
+}
+
+pub(crate) fn serialize_optional_numbers<S: Serializer>(xs: &Option<Vec<f64>>, serializer: S) -> Result<S::Ok, S::Error> {
+    match xs {
+        Some(xs) => serialize_numbers(xs, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
 // A missing before-run member shortens the tuple. An explicit missing tick occupies the fifth slot.
 impl Serialize for history::Window {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -270,7 +285,7 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     stock: Option<Member<'a, StockEncoding<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    fuel_levels: Option<Value>,
+    fuel_levels: Option<&'a [crate::fuel::Series]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeline_recording: Option<&'a Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -324,7 +339,7 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
                 StockEncoding::Plain(Stock::from(s))
             }
         }),
-        fuel_levels: o.fuel_levels.as_deref().map(codec::fuel_levels_as_value),
+        fuel_levels: o.fuel_levels.as_deref(),
         timeline_recording: o.timeline_recording.as_ref(),
         wake_activations: o.wake_activations.as_deref(),
         shadow: o.shadow.as_ref().map(codec::shadow_as_value),

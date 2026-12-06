@@ -1,7 +1,7 @@
 //! A run's input and result in the run corpus's codec (run-corpus.ts), and the job session a caller holds: shared by
 //! the Node add-on and the WebAssembly session, so that both make the same text from the same code.
 //! - `world_key`, `prepared_key`: what one prepared planned build is kept for (a session prepares it once)
-//! - `fields_as_codec`, `fill_as_report`, `loss_as_codec`: the core's outcome in the codec, as the corpus records TypeScript's
+//! - `fields_as_codec`, `fill_as_report`: the core's outcome in the codec, as the corpus records TypeScript's
 //! - `Session`: one job's game data, radius table, parsed configs and prepared worlds; a run from the config's and the
 //!   options' codec texts, its answer as one JSON text (answer_text.rs)
 #![forbid(unsafe_code)]
@@ -45,66 +45,6 @@ pub fn fill_as_report(f: &FillReport) -> Value {
     report
 }
 
-/// The loss trials' outcome (`LossOutcome`) in the members' order of the TypeScript objects: a member spread in only where
-/// it holds (`ended_at_limit`, `ends_in_on_the_clock`, `ran_on_bins`) is absent otherwise
-pub fn loss_as_codec(o: &crate::loss::Outcome) -> Value {
-    let n = codec_number;
-    let null_or = |x: Option<f64>| x.map_or(Value::Null, n);
-    let list = |xs: &[f64]| Value::Array(xs.iter().map(|&x| n(x)).collect());
-    let trials: Vec<Value> = o
-        .trials
-        .iter()
-        .map(|t| {
-            let mut m = serde_json::Map::new();
-            m.insert("plan_index".into(), n(t.plan_index));
-            m.insert("cut_at".into(), n(t.cut_at));
-            m.insert("restore_at".into(), n(t.restore_at));
-            m.insert("until_stopped".into(), Value::Bool(t.until_stopped));
-            m.insert("loss_ticks".into(), n(t.loss_ticks));
-            if t.ended_at_limit {
-                m.insert("ended_at_limit".into(), Value::Bool(true));
-            }
-            m.insert("output_during_loss".into(), n(t.output_during_loss));
-            m.insert("stopped_after_ticks".into(), null_or(t.stopped_after_ticks));
-            m.insert("output_per_bin".into(), list(&t.output_per_bin));
-            m.insert("recovers".into(), Value::Bool(t.judged.recovers));
-            m.insert("recovered_after_bins".into(), null_or(t.judged.recovered_after_bins));
-            m.insert("proven".into(), Value::Bool(t.judged.proven));
-            m.insert("ends_in".into(), list(&t.judged.ends_in));
-            if let Some(on) = &t.judged.ends_in_on_the_clock {
-                m.insert("ends_in_on_the_clock".into(), list(on));
-            }
-            // judgedWithExports spreads them after the judged recovery
-            if !t.export_shortfalls.is_empty() {
-                m.insert("export_shortfalls".into(), t.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect());
-            }
-            if let Some(r) = t.ran_on_bins {
-                m.insert("ran_on_bins".into(), n(r));
-            }
-            // a trial of the copies: each judged copy (`CopyAfterLoss`), then the part copies not judged
-            if let Some(copies) = &t.copies {
-                m.insert("copies".into(), copies.iter().map(|(copy, recovers, ends_in)| json!({"copy": n(*copy), "recovers": recovers, "ends_in": list(ends_in)})).collect());
-            }
-            if !t.copies_not_judged.is_empty() {
-                m.insert("copies_not_judged".into(), list(&t.copies_not_judged));
-            }
-            Value::Object(m)
-        })
-        .collect();
-    json!({
-        "loss": o.loss,
-        "bin_ticks": n(o.bin_ticks),
-        "window_cycles_per_bin": n(o.window_cycles_per_bin),
-        "expected_per_bin": n(o.expected_per_bin),
-        "trials": trials,
-        "planned_trials": n(o.planned_trials),
-        "recovers": o.recovers,
-        "recovered_after_bins": null_or(o.recovered_after_bins),
-        "stopped_after_ticks": null_or(o.stopped_after_ticks),
-        "ticks": n(o.ticks),
-    })
-}
-
 /// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
 pub fn fields_as_codec(f: &Fields) -> Value {
     let s = &f.stability_check;
@@ -125,7 +65,7 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     }
     // `...(export_shortfalls.length > 0 && { export_shortfalls })`: its last member
     if !s.export_shortfalls.is_empty() {
-        stability["export_shortfalls"] = s.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect();
+        stability["export_shortfalls"] = json!(s.export_shortfalls);
     }
     json!({
         "stability_check": stability,
@@ -133,7 +73,7 @@ pub fn fields_as_codec(f: &Fields) -> Value {
             json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
                 "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})
         }),
-        "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, loss_as_codec),
+        "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, |loss| json!(loss)),
         "ticks_simulated": number(f.ticks_simulated),
         "recorded_duration.ticks": number(f.recorded_ticks),
         "clock_tick_at_start": number(f.clock_tick_at_start),
@@ -585,34 +525,6 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// The fuel levels as TypeScript's `FuelLevelSeries[]` (fuel-view.ts 162-188), each object's members in their order,
-/// numbers in the codec's form, `first_empty_tick` and `limit_lasts_ticks` null where they hold none
-pub fn fuel_levels_as_value(series: &[crate::fuel::Series]) -> Value {
-    let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
-    let null_or = |x: Option<f64>| x.map_or(Value::Null, codec_number);
-    series
-        .iter()
-        .map(|s| {
-            json!({
-                "machine_id": s.machine_id,
-                "machine_number": codec_number(s.machine_number),
-                "ticks_per_sample": codec_number(s.ticks_per_sample),
-                "min": numbers(&s.min),
-                "max": numbers(&s.max),
-                "start_level": codec_number(s.start_level),
-                "end_level": codec_number(s.end_level),
-                "min_level": codec_number(s.min_level),
-                "max_level": codec_number(s.max_level),
-                "inserted": codec_number(s.inserted),
-                "burned": codec_number(s.burned),
-                "empty_ticks": codec_number(s.empty_ticks),
-                "first_empty_tick": null_or(s.first_empty_tick),
-                "limit_lasts_ticks": null_or(s.limit_lasts_ticks),
-            })
-        })
-        .collect()
-}
-
 /// The warm-up's shadow: `{window_cycle_ticks, asked, warm_up: [totals at the start, after each whole window cycle],
 /// judged: the judged cycle's outputs or null, row: {outcome, cycle, stays, ran, asked}}`, numbers in the codec's form
 pub fn shadow_as_value(s: &crate::shadow::Shadow) -> Value {
@@ -983,6 +895,22 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_value_contract_checks_numbers_in_unknown_envelope_fields() {
+        use crate::request::Request;
+        let request = |extra: &str| format!(r#"{{"config":"null","options":"{{}}","kind":"part","steps":[],"extra":{extra}}}"#);
+        assert!(Request::read(&request("1e300")).is_ok());
+        for (extra, column) in [("1e400", 70), (r#"{"nested":1e400}"#, 80)] {
+            assert_eq!(Request::read(&request(extra)).err(), Some(format!("request: number out of range at line 1 column {column}")));
+        }
+    }
+
+    #[test]
+    fn input_value_contract_checks_extra_positional_fields() {
+        assert!(PrepareOptions::parse("[false,false,false]").is_ok());
+        assert_eq!(PrepareOptions::parse("[false,false,false,false]").err(), Some("prepare_only option: invalid length 4".into()));
+    }
 
     #[test]
     fn world_key_drops_enable_control_and_sorts_members() {

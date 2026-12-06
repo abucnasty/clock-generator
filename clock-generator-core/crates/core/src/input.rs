@@ -1,6 +1,7 @@
 //! Ordered JSON for input fields whose iteration or diagnostic text is observable.
 //! A repeated name replaces its value at the original position, as in the host's JSON objects.
-use serde::de::{DeserializeOwned, MapAccess, Visitor};
+use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
+use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use std::fmt;
@@ -82,12 +83,78 @@ impl Input {
         matches!(self, Self::Object(o) if o.0.len() == 1 && self.get("~").is_some_and(|v| v.scalar() == "u"))
     }
     pub(crate) fn decode<T: DeserializeOwned>(&self) -> Result<T, String> {
-        // The former Value deserializer reported semantic errors without source coordinates.
-        serde_json::from_str(&self.to_string()).map_err(|e| {
-            let suffix = format!(" at line {} column {}", e.line(), e.column());
-            let text = e.to_string();
-            text.strip_suffix(&suffix).unwrap_or(&text).to_owned()
-        })
+        T::deserialize(self).map_err(|e| e.to_string())
+    }
+}
+
+// An ordered value deserializer keeps JSON's length errors for positional structs and tuples.
+impl<'de> IntoDeserializer<'de, serde_json::Error> for &'de Input {
+    type Deserializer = Self;
+    fn into_deserializer(self) -> Self {
+        self
+    }
+}
+
+impl<'de> Deserializer<'de> for &'de Input {
+    type Error = serde_json::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        match self {
+            Input::Scalar(value) => value.deserialize_any(visitor),
+            Input::Array(items) => {
+                let mut seq = SeqDeserializer::new(items.iter());
+                let value = visitor.visit_seq(&mut seq)?;
+                if seq.size_hint() != Some(0) {
+                    return Err(de::Error::invalid_length(items.len(), &"fewer elements in array"));
+                }
+                Ok(value)
+            }
+            Input::Object(object) => {
+                let mut map = MapDeserializer::new(object.0.iter().map(|(key, value)| (key.as_str(), value)));
+                let value = visitor.visit_map(&mut map)?;
+                if MapAccess::size_hint(&map) != Some(0) {
+                    return Err(de::Error::invalid_length(object.0.len(), &"fewer elements in map"));
+                }
+                Ok(value)
+            }
+        }
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        if self.is_null() {
+            visitor.visit_none()
+        } else {
+            visitor.visit_some(self)
+        }
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _: &'static str, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_newtype_struct(self)
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        variants: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        match self {
+            Input::Object(object) if object.0.len() == 1 => {
+                let map = MapDeserializer::new(object.0.iter().map(|(key, value)| (key.as_str(), value)));
+                MapAccessDeserializer::new(map).deserialize_enum(name, variants, visitor)
+            }
+            // serde_json supplies the exact error for invalid enum shapes and parses ordinary string variants.
+            other => other.clone().value().deserialize_enum(name, variants, visitor),
+        }
+    }
+
+    fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_unit()
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct
+        seq tuple tuple_struct map struct identifier
     }
 }
 

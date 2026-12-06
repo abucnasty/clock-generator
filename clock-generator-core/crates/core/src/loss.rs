@@ -4,6 +4,7 @@
 //! excess. The verdict reads the engine's counters. What is not ported is refused by name.
 #![forbid(unsafe_code)]
 
+use crate::answer_text::{serialize_number, serialize_numbers, serialize_optional_number, serialize_optional_numbers};
 use crate::config::{Config, Labels};
 #[cfg(test)]
 use crate::config;
@@ -144,50 +145,82 @@ pub struct Args {
 }
 
 /// What a trial's output is judged to have done (`JudgedRecovery`)
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Judged {
     pub recovers: bool,
+    #[serde(serialize_with = "serialize_optional_number")]
     pub recovered_after_bins: Option<f64>,
     pub proven: bool,
+    #[serde(serialize_with = "serialize_numbers")]
     pub ends_in: Vec<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_numbers")]
     pub ends_in_on_the_clock: Option<Vec<f64>>,
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct CopyAfterLoss {
+    #[serde(serialize_with = "serialize_number")]
+    pub copy: f64,
+    pub recovers: bool,
+    #[serde(serialize_with = "serialize_numbers")]
+    pub ends_in: Vec<f64>,
+}
+
 /// `LossTrial` (one copy)
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Trial {
+    #[serde(serialize_with = "serialize_number")]
     pub plan_index: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub cut_at: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub restore_at: f64,
     pub until_stopped: bool,
+    #[serde(serialize_with = "serialize_number")]
     pub loss_ticks: f64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ended_at_limit: bool,
+    #[serde(serialize_with = "serialize_number")]
     pub output_during_loss: f64,
+    #[serde(serialize_with = "serialize_optional_number")]
     pub stopped_after_ticks: Option<f64>,
+    #[serde(serialize_with = "serialize_numbers")]
     pub output_per_bin: Vec<f64>,
+    #[serde(flatten)]
     pub judged: Judged,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_number")]
     pub ran_on_bins: Option<f64>,
     /// In a trial of the copies, each copy judged (`CopyAfterLoss`: copy from 1, recovers, ends_in)
-    pub copies: Option<Vec<(f64, bool, Vec<f64>)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Vec<CopyAfterLoss>>,
     /// In a trial of the copies, the part copies whose output is not judged (from 1); empty: absent
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "serialize_numbers")]
     pub copies_not_judged: Vec<f64>,
     /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub export_shortfalls: Vec<crate::export::Shortfall>,
 }
 
 /// `LossOutcome`
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Outcome {
     pub loss: Value,
+    #[serde(serialize_with = "serialize_number")]
     pub bin_ticks: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub window_cycles_per_bin: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub expected_per_bin: f64,
     pub trials: Vec<Trial>,
+    #[serde(serialize_with = "serialize_number")]
     pub planned_trials: f64,
     pub recovers: bool,
     /// None is null; -Infinity where no trial ran and every one recovers (Math.max of none)
+    #[serde(serialize_with = "serialize_optional_number")]
     pub recovered_after_bins: Option<f64>,
+    #[serde(serialize_with = "serialize_optional_number")]
     pub stopped_after_ticks: Option<f64>,
+    #[serde(serialize_with = "serialize_number")]
     pub ticks: f64,
 }
 
@@ -921,7 +954,7 @@ pub fn loss_trials(
             output_per_bin: r.output_per_bin,
             judged,
             ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
-            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| (g.0 as f64 + 1.0, j.recovers, j.ends_in)).collect()),
+            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| CopyAfterLoss { copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in }).collect()),
             copies_not_judged: copies_not_judged.clone(),
             export_shortfalls,
         });

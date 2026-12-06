@@ -36,21 +36,12 @@ pub enum Operation {
 
 impl Request {
     pub fn read(text: &str) -> Result<Self, String> {
-        if !text.trim_start().starts_with('{') {
-            serde_json::from_str::<serde_json::Value>(text).map_err(|e| format!("request: {e}"))?;
+        // Parse every JSON value before selecting any fields, including values in unknown members.
+        let input: Input = serde_json::from_str(text).map_err(|e| format!("request: {e}"))?;
+        if !matches!(input, Input::Object(_)) {
             return Err("request: no config or options text".into());
         }
-        let envelope: Envelope = match serde_json::from_str(text) {
-            Ok(envelope) => envelope,
-            Err(_) => {
-                // Preserve syntax diagnostics even after an invalid field; repeated envelope names take the last value.
-                let input: Input = serde_json::from_str(text).map_err(|e| format!("request: {e}"))?;
-                if !matches!(input, Input::Object(_)) {
-                    return Err("request: no config or options text".into());
-                }
-                input.decode().map_err(|_| "request: no config or options text".to_owned())?
-            }
-        };
+        let envelope: Envelope = input.decode().map_err(|_| "request: no config or options text".to_owned())?;
         let Envelope {
             config,
             options,
