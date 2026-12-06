@@ -1366,21 +1366,21 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // the timeline's window cycle where the run states none (`options.window_cycle_ticks ?? timeline_recording.window_cycle_ticks`)
     let timeline = o.timeline()?;
     let stated = o.window_cycle_ticks.or(timeline.as_ref().map(|t| t.window_cycle_ticks));
-    let w = match (stated, o.exact_window_cycle) {
-        (Some(w), _) => w,
-        (None, Some(r)) => r.numerator / r.denominator,
-        (None, None) => {
-            let period = plan.ticks_of_cycles(plan.recipe_lcm)?;
-            if plan.exact.is_some() && period.denominator() != 1.0 {
-                return Err(format!("a window cycle of {} ticks from a rate pair that is not whole (its p/q from the ratio, not ported)", period.to_decimal()));
-            }
-            period.to_decimal()
-        }
+    let period = match (stated, o.exact_window_cycle) {
+        (_, Some(r)) => Some(crate::fraction::Fraction::of(r.numerator, r.denominator)?),
+        (None, None) => Some(plan.ticks_of_cycles(plan.recipe_lcm)?),
+        (Some(_), None) => None,
     };
+    let w = stated.or_else(|| period.map(|p| p.to_decimal())).expect("a stated or computed cycle");
     if !(w.is_finite() && w > 0.0) {
         return Err("a window cycle that is not a positive number".into());
     }
-    if w >= SIMULATION_BUDGET_TICKS {
+    // Exact rate pairs carry a reduced fraction of safe whole numbers. Compare it to the budget before narrowing.
+    let over_budget = match period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some()) {
+        Some(p) => p.numerator() as i128 >= p.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128,
+        None => w >= SIMULATION_BUDGET_TICKS,
+    };
+    if over_budget {
         // `runWindowCyclesOf` throws the caller's `ClockWindowCycleLimitError` (unclocked-run.ts 852-865): for a made target
         // the refusal names what its rejection holds, so that the error can be made from it (core-result.ts `mirroredErrorOf`);
         // a destroyed target's terminal count (`plannedOutputSwingCount` of its output inserters) is not named
