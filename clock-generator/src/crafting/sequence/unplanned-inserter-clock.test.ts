@@ -1,3 +1,4 @@
+import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { TestConfigPaths } from "../../../tests/configs/paths";
@@ -5,7 +6,6 @@ import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
 import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks } from "./unplanned-inserter-clock";
 import { Entity, Machine } from "../../entities";
-import { SimulationContext } from "./simulation-context";
 
 beforeAll(() => {
     FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
@@ -29,7 +29,7 @@ describe("fuel clocks", () => {
     const registryOf = async (bonus?: number) => {
         const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
         const machines = config.machines.map(machine => ({ ...machine, energy_consumption_bonus: bonus ?? machine.energy_consumption_bonus }));
-        return SimulationContext.fromConfig({ ...config, machines }).entity_registry;
+        return createEntityRegistryFromConfig({ ...config, machines });
     };
 
     it("finds the inserters that only fill a fuel slot", async () => {
@@ -90,7 +90,7 @@ describe("by-product clocks", () => {
     // the rocket fuel build: jellynut-processing makes jelly for two machines and jellynut-seed at 2% on the side
     const registryOf = async () => {
         const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
-        return SimulationContext.fromConfig(config).entity_registry;
+        return createEntityRegistryFromConfig(config);
     };
 
     it("finds the inserter that only takes a by-product no machine uses", async () => {
@@ -190,18 +190,18 @@ describe("sharedFuelClockTicks", () => {
 
 describe("inserters of a loop of machines", () => {
     it("are the ones between machines that feed each other", async () => {
-        const registry = SimulationContext.fromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250)).entity_registry;
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
         expect(loopInserters(registry).map(inserter => inserter.entity_id.id).sort()).toEqual(["inserter:5", "inserter:8"]);
     });
 
     it("are left always enabled, as are the inserters taking eggs from the loop to the science machine", async () => {
-        const registry = SimulationContext.fromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250)).entity_registry;
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
         expect(alwaysEnabledInserters(registry).map(inserter => inserter.entity_id.number).sort((a, b) => a - b))
             .toEqual([5, 8, 9, 10]);
     });
 
     it("leave the clock of an inserter that takes from a machine outside the loop: nutrients for the egg machines", async () => {
-        const registry = SimulationContext.fromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250)).entity_registry;
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
         const always_enabled = alwaysEnabledInserters(registry).map(inserter => inserter.entity_id.id);
         for (const id of ["inserter:3", "inserter:4", "inserter:6", "inserter:7"]) {
             expect(always_enabled).not.toContain(id);
@@ -209,7 +209,7 @@ describe("inserters of a loop of machines", () => {
     });
 
     it("are none in a build without a loop", async () => {
-        const registry = SimulationContext.fromConfig(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60)).entity_registry;
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60));
         expect(alwaysEnabledInserters(registry)).toEqual([]);
         expect(loopInserters(registry)).toEqual([]);
     });

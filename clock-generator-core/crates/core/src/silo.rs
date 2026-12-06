@@ -187,6 +187,7 @@ mod tests {
             c.insert(0, 16.0);
         }
         assert_eq!(c.accepts_item(0, 16.0), 8.0);
+        assert_eq!(c.accepts(16.0), 8.0);
         assert_eq!(c.space_for(0), 8.0);
         assert!(c.accepts_hand(Some(0), &[0]));
         c.insert(0, 8.0);
@@ -234,6 +235,30 @@ mod tests {
             c.take(2, 1.0)
         });
         assert!(taken.is_err(), "a take of what it does not hold throws (removeQuantity)");
+    }
+
+    #[test]
+    fn recorded_weight_slots_keep_their_totals_and_clone_independently() {
+        let make = || container(&[(100.0, 1000.0), (100.0, 3333.3333282470703), (50.0, 5000.0), (20.0, 10000.0)]);
+        let mut c = make();
+        assert_eq!((0..4).map(|i| c.space_for(i)).collect::<Vec<_>>(), [1000.0, 300.0, 200.0, 100.0]);
+        c.insert(0, 480.0);
+        let crate::world::ContainerKind::Weight(w) = &c.kind else { unreachable!() };
+        assert_eq!(w.slots.len(), 5);
+        let mut mixed = make();
+        for (item, amount) in [(0, 50.0), (1, 48.0), (2, 48.0), (3, 55.0)] {
+            mixed.insert(item, amount);
+        }
+        assert!((0..4).all(|i| mixed.space_for(i) == 0.0));
+        mixed.take(3, 1.0);
+        assert_eq!(mixed.space_for(0), 10.0);
+        let mut original = make();
+        original.insert(0, 900.0);
+        let mut copy = original.clone();
+        copy.insert(0, 100.0);
+        assert_eq!(original.current_quantity(0), 900.0);
+        assert_eq!(copy.space_for(0), 0.0);
+        assert_eq!(original.space_for(0), 100.0);
     }
 
     /// weight-storage.ts 48-61 with more than one item put in: room is the most room of any item put in, so a silo too

@@ -1,7 +1,7 @@
+import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
-import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 
@@ -19,7 +19,7 @@ const inserterWithFilters = (filters: string[], sink: { type: "belt" } | { type:
         belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "iron-gear-wheel", stack_size: 4 }] }] : [],
         chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "iron-gear-wheel" }] : [],
     } as unknown as Config;
-    const inserter = SimulationContext.fromConfig(config).entity_registry.getEntityByIdOrThrow(EntityId.forInserter(1));
+    const inserter = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
     if (!Entity.isInserter(inserter)) {
         throw new Error("not an inserter");
     }

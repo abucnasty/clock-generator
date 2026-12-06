@@ -1,3 +1,4 @@
+import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fraction } from "../../data-types/fraction";
 import { ConfigPaths } from "../../config/config-paths";
@@ -8,7 +9,6 @@ import { Entity, EntityId } from "../../entities";
 import { EntityTransferCountMap } from "./cycle/swing-counts";
 import { InventoryTransfer } from "./inventory-transfer";
 import { InventoryTransferHistory } from "./inventory-transfer-history";
-import { SimulationContext } from "./simulation-context";
 
 beforeAll(() => {
     FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
@@ -18,7 +18,7 @@ describe("trimEndsToAvoidBackSwingWakeLists", () => {
     // a jelly inserter of the rocket fuel build, between two machines: a window ends when its hand is dropped
     const jellyInserter = async () => {
         const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
-        const registry = SimulationContext.fromConfig(config).entity_registry;
+        const registry = createEntityRegistryFromConfig(config);
         const inserter = registry.getAll().filter(Entity.isInserter)
             .find(it => EntityId.isMachine(it.source.entity_id) && EntityId.isMachine(it.sink.entity_id))!;
         const plan = EntityTransferCountMap.fromEntries([[inserter.entity_id, {

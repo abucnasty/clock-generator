@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import "../../data/factorio-data-file";
+import { RocketSiloChest } from "./rocket-silo-chest";
+import { askCorePart } from "../../../tests/core/core-part";
+
+const silo = (config: Partial<Parameters<typeof RocketSiloChest.fromConfig>[0]> = {}, put_in: string[] = []) =>
+    RocketSiloChest.fromConfig({ type: "rocket-silo", id: 1, ...config }, put_in);
+
+describe("a rocket silo with no rocket built or craft run", () => {
+    it("limits input ingredients at its crafting speed", () => {
+        expect(silo().input_limits.get("processing-unit")?.quantity).toBe(2);
+        expect(silo({crafting_speed: 10}).input_limits.get("rocket-fuel")?.quantity).toBe(5);
+        expect(silo({recipe_quality: "rare"}).toInput("processing-unit")).toBe(false);
+    });
+
+    it("lists only the items its rocket inventory gives", () => {
+        expect(silo({}, ["iron-plate"]).getItemFilters()).toEqual(["iron-plate"]);
+        const contents = [
+            {item: "iron-plate", count: 100}, {item: "copper-plate", count: 40}, {item: "iron-gear-wheel", count: 20},
+            {item: "processing-unit", count: 10}, {item: "low-density-structure", count: 10}, {item: "rocket-fuel", count: 10},
+        ];
+        expect(silo({contents}).getItemFilters()).toEqual(["iron-plate", "copper-plate", "iron-gear-wheel"]);
+        const config = {setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
+            machines: [{id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0}],
+            belts: [], inserters: [], chests: [{type: "rocket-silo", id: 1, contents}]};
+        expect(() => askCorePart(config, [])).toThrow("a rocket silo's contents");
+    });
+});

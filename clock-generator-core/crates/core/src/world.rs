@@ -3461,7 +3461,7 @@ impl World {
 
     /// tick-phases.ts runMachines for one machine: place, held products to the output, status rule, status step, place
     /// again (so a tick's crafts reach the target in that tick), the Wakes
-    fn run_machine(&mut self, m: usize) {
+    pub(crate) fn run_machine(&mut self, m: usize) {
         self.place(m);
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
@@ -3676,6 +3676,13 @@ mod tests {
         assert!(!from_100.enabled(100 + 1280 + 6));
         let from_1380 = game_clock(192, vec![126], vec![133], -1380);
         assert!(!from_1380.enabled(100 + 1280));
+    }
+
+    #[test]
+    fn wrapped_two_tick_window_is_dark_for_the_first_cycle_only() {
+        let mut c = game_clock(40, vec![0], vec![1], 0);
+        if let ControlKind::Clock { dark_until, .. } = &mut c.kind { *dark_until = 2; }
+        assert_eq!([0, 1, 40, 41].map(|tick| c.enabled(tick)), [false, false, true, true]);
     }
 
     #[test]
@@ -4640,6 +4647,64 @@ mod tests {
         assert!(chest.is_full());
         chest.take(0, 100.0);
         assert!(!chest.has(0));
+    }
+
+    // The recorded car's item order, with copper-only slots 1 and 4 of a six-slot trunk.
+    #[test]
+    fn recorded_car_trunk_room_and_order() {
+        const COPPER: Item = 0;
+        const IRON: Item = 1;
+        const WOOD: Item = 2;
+        const COAL: Item = 3;
+        let trunk = |contents: Vec<(Option<Item>, f64)>| {
+            let mut chest = slot_chest(contents);
+            if let ContainerKind::Slots { slots, stack_sizes, .. } = &mut chest.kind {
+                *stack_sizes = vec![100.0, 100.0, 100.0, 50.0];
+                for i in [0, 3] { slots[i].filter = SlotFilter::Only(COPPER); }
+            }
+            chest
+        };
+        let read = |chest: &Container| {
+            let ContainerKind::Slots { slots, .. } = &chest.kind else { unreachable!() };
+            slots.iter().map(|s| (s.item, s.count)).collect::<Vec<_>>()
+        };
+        let empty = (None, 0.0);
+        let copper = |n| (Some(COPPER), n);
+        let wood = (Some(WOOD), 100.0);
+        let mut chest = trunk(vec![empty, empty, copper(50.0), copper(30.0), wood, empty]);
+        chest.insert(COPPER, 100.0);
+        assert_eq!(read(&chest), [copper(100.0), empty, copper(50.0), copper(30.0), wood, empty]);
+        chest.insert(COPPER, 120.0);
+        assert_eq!(read(&chest), [copper(100.0), empty, copper(100.0), copper(100.0), wood, empty]);
+        chest.insert(COPPER, 150.0);
+        assert_eq!(read(&chest), [copper(100.0), copper(100.0), copper(100.0), copper(100.0), wood, copper(50.0)]);
+        assert_eq!(chest.current_quantity(COPPER), 450.0);
+
+        let mut chest = trunk(vec![empty; 6]);
+        assert_eq!(chest.space_for(IRON), 400.0);
+        assert_eq!(chest.space_for(COPPER), 600.0);
+        assert_eq!(chest.accepts_item(IRON, 401.0), 400.0);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| chest.insert(IRON, 401.0))).is_err());
+        chest.insert(IRON, 250.0);
+        chest.insert(COAL, 50.0);
+        assert_eq!(read(&chest), [empty, (Some(IRON), 100.0), (Some(IRON), 100.0), empty, (Some(IRON), 50.0), (Some(COAL), 50.0)]);
+        assert_eq!((chest.space_for(COPPER), chest.space_for(IRON), chest.space_for(COAL)), (200.0, 50.0, 0.0));
+
+        let gear = 2;
+        let mut contents = vec![empty; 10];
+        for (i, item, n) in [(0, IRON, 40.0), (1, COPPER, 100.0), (4, gear, 30.0), (8, IRON, 100.0)] {
+            contents[i] = (Some(item), n);
+        }
+        let mut chest = slot_chest(contents);
+        assert_eq!(chest.slot_items_last_first()[0], IRON);
+        for _ in 0..6 { chest.take(IRON, 16.0); }
+        assert_eq!(read(&chest)[8], (Some(IRON), 4.0));
+        chest.take(IRON, 16.0);
+        assert_eq!(read(&chest)[0], (Some(IRON), 28.0));
+        assert_eq!(read(&chest)[8], empty);
+        assert_eq!(chest.slot_items_last_first()[0], gear);
+        assert!(chest.slot_items_last_first().contains(&IRON));
+        assert!(!chest.slot_items_last_first().contains(&3));
     }
 
     fn slot_chest(slots: Vec<(Option<Item>, f64)>) -> Container {

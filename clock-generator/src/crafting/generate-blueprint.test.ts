@@ -8,7 +8,6 @@ import { TestConfigPaths } from "../../tests/configs/paths";
 import { EntityId } from "../entities";
 import { FeasibilityError } from "../config/errors";
 import { plannedOutputCycleOf } from "./plan/unclocked-run";
-import { SimulationContext } from "./sequence/simulation-context";
 import { entityRouteProblems, entityRouteProblemsOf, withSearches } from "./generate-blueprint-test-helpers";
 import { thrownInCoreMode } from "./plan/core-mode-test-helpers";
 

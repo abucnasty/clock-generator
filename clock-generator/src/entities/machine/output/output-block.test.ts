@@ -1,6 +1,6 @@
+import { askCorePart, inputLimitOf, type PartStep } from "../../../../tests/core/core-part";
 import { describe, expect, it } from "vitest";
 import { Machine } from "../machine";
-import { MachineState } from "../../../state/machine-state";
 
 /**
  * The cryogenic plant that makes plastic (1 s, 2 bars a craft, a stack of 100), at the two crafting speeds either side
@@ -8,33 +8,19 @@ import { MachineState } from "../../../state/machine-state";
  * plant takes no coal; at 51 the block is 102 and is never reached: the status says full output, and coal is taken up
  * to its insertion limit.
  */
-function plasticPlant(crafting_speed: number): MachineState {
-    const machine = Machine.fromConfig({ id: 1, recipe: "plastic-bar", crafting_speed, productivity: 0 });
-    const state = MachineState.forMachine(machine);
-    state.inventoryState.setQuantity("plastic-bar", 100);
-    return state;
+for (const [speed, block, blocked] of [[42, 100, true], [42.5, 102, false]] as const) {
+    it(`blocks at ${block} plastic bars at speed ${speed}`, () => {
+        const machine = {id: 1, recipe: "plastic-bar", crafting_speed: speed, productivity: 0};
+        const config = {setpoint: {item: "plastic-bar", items_per_second: 1, copies: 1}, machines: [machine], belts: [], inserters: []};
+        expect(Machine.fromConfig(machine).output.outputBlock.ingredients_blocked_at).toBe(block);
+        const steps: PartStep[] = [{set: {machine: "machine:1", item: "plastic-bar", quantity: 100}}, {blocked: {machine: "machine:1", item: "coal"}}];
+        const {build, answers} = askCorePart(config, steps);
+        expect(answers.at(-1)).toBe(blocked);
+        const limit = inputLimitOf(build, "machine:1", "coal");
+        expect(askCorePart(config, [...steps, {set: {machine: "machine:1", item: "coal", quantity: limit}},
+            {blocked: {machine: "machine:1", item: "coal"}}]).answers.at(-1)).toBe(true);
+    });
 }
-
-describe("the cryogenic plant that makes plastic with a full stack of 100 plastic bars", () => {
-    // ceil(1.166 / (1 / 42)) + 1 = 50
-    it("takes no coal at overload multiplier 50, where the block of 100 is the stack", () => {
-        const state = plasticPlant(42);
-        expect(state.machine.output.outputBlock.ingredients_blocked_at).toBe(100);
-        expect(state.ingress.outputBlocked()).toBe(true);
-        expect(state.ingress.blocked("coal")).toBe(true);
-    });
-
-    // ceil(1.166 / (1 / 42.5)) + 1 = 51
-    it("takes coal up to its insertion limit at overload multiplier 51, where the block of 102 is never reached", () => {
-        const state = plasticPlant(42.5);
-        expect(state.machine.output.outputBlock.ingredients_blocked_at).toBe(102);
-        expect(state.ingress.outputBlocked()).toBe(false);
-        expect(state.ingress.blocked("coal")).toBe(false);
-        const limit = state.machine.inputs.getOrThrow("coal").automated_insertion_limit.quantity;
-        state.inventoryState.setQuantity("coal", limit);
-        expect(state.ingress.blocked("coal")).toBe(true);
-    });
-});
 
 // The rule follows the prototype's class (the RecipeSelection trait): a furnace prototype picks its recipe by what it is
 // brought and blocks at the stack; a machine set to its recipe, or one without a prototype, at the overload multiplier

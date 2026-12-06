@@ -67,6 +67,8 @@
 //!   those flags (a stream of enables the recording gave); null
 //! - `update {inserter}`: one inserter's own tick at the tick that stands, outside the update list (`phase_rule`,
 //!   `phase_step`, `inserter_end_of_tick`); its hand `{item, quantity, picked, dropped}`
+//! - `probe_tick {tick, machines?, drills?}`: one consecutive tick in the recorded probes’ machines/inserters/drills order.
+//!   `drill_hold {drill, quantity}`: the observed ore in the drill hand before that probe.
 //! - `drop_traffic {inserter, tick}`: the positions of the traffic its belt drop lands on (the first), brought up to the
 //!   tick; a list. `seed_drop {inserter, tick, positions, spot_ticks}`: that traffic set to hold those positions; null
 //!
@@ -134,6 +136,18 @@ fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
         }
         Stock::Reach { .. } => unreachable!(),
     })
+}
+
+/// The isolated inserter update in a probe, without the production dispatch list.
+fn update_part_inserter(world: &mut World, k: usize) {
+    let World { inserters, machines, containers, belts, sched, tick, .. } = world;
+    let now = *tick;
+    let ins = &mut inserters[k];
+    let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: now };
+    world::phase_rule(ins, &mut env);
+    world::phase_step(ins, &mut env);
+    world::inserter_end_of_tick(ins, now);
+    world.machines_changed();
 }
 
 fn hand_of(world: &World, k: usize) -> Value {
@@ -323,14 +337,17 @@ impl Parts {
                 let (world, labels) = self.built()?;
                 let k = Self::inserter(labels, text(args, "inserter")?)?;
                 let mut hand = hand_of(world, k);
+                if args.get("phase") == Some(&Value::Bool(true)) {
+                    hand["phase"] = json!(world.inserters[k].status);
+                }
                 hand["picked"] = json!(world.inserters[k].items_picked_up);
                 hand["dropped"] = json!(world.inserters[k].items_dropped);
                 Ok(hand)
             }
             "pickup" | "pickup_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
             "machine_tick" | "machine" | "set" | "add" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
-            "drill_tick" | "drill" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_capacity" | "slots" => self.drill_step(kind, args),
-            "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
+            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_capacity" | "slots" => self.drill_step(kind, args),
+            "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
         }
@@ -620,9 +637,16 @@ impl Parts {
             result
         };
         match kind {
-            "drill_tick" | "drill_states" | "drill" => {
+            "drill_tick" | "drill_hold" | "drill_states" | "drill" => {
                 let id = text(args, "drill")?;
                 let d = labels.drills.iter().position(|x| x == id).ok_or_else(|| format!("part: no {id} in the build"))?;
+                if kind == "drill_hold" {
+                    let quantity = number(args, "quantity")?;
+                    if quantity < 0.0 { return Err(format!("part: a drill holding {quantity}")); }
+                    let drill = &mut world.drills[d];
+                    drill.held.set(drill.item, quantity);
+                    return Ok(Value::Null);
+                }
                 if kind == "drill" {
                     return Ok(drill_of(&world.drills[d]));
                 }
@@ -706,6 +730,24 @@ impl Parts {
 
     fn world_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
         let (world, labels) = self.built()?;
+        if kind == "probe_tick" {
+            // The unclocked container and drill probes visit machines, then their configured inserters, then drills.
+            let at = tick(args, "tick")?;
+            if at != world.tick + 1 {
+                return Err(format!("part: probe tick {at} must follow tick {}", world.tick));
+            }
+            world.tick = at;
+            if args.get("machines") != Some(&Value::Bool(false)) {
+                for m in 0..world.machines.len() { world.run_machine(m); }
+            }
+            for i in 0..world.world_inserter_order.len() {
+                update_part_inserter(world, world.world_inserter_order[i]);
+            }
+            if args.get("drills") == Some(&Value::Bool(true)) {
+                for d in 0..world.drills.len() { world.run_drill(d); }
+            }
+            return Ok(json!(at));
+        }
         if kind == "tick" {
             if world.states.is_some() {
                 return Err("part: a whole tick after a drill's own".into());
@@ -728,14 +770,7 @@ impl Parts {
                 Ok(Value::Null)
             }
             "update" => {
-                let World { inserters, machines, containers, belts, sched, tick, .. } = world;
-                let now = *tick;
-                let ins = &mut inserters[k];
-                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: now };
-                world::phase_rule(ins, &mut env);
-                world::phase_step(ins, &mut env);
-                world::inserter_end_of_tick(ins, now);
-                world.machines_changed();
+                update_part_inserter(world, k);
                 let ins = &world.inserters[k];
                 let mut hand = hand_of(world, k);
                 hand["picked"] = json!(ins.items_picked_up);
@@ -838,7 +873,7 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                 }
                 _ => Value::Null,
             };
-            json!({"id": id, "swing_ticks": ins.swing_ticks, "hands": hands, "belt_pickup": belt_pickup})
+            json!({"id": id, "swing_ticks": ins.swing_ticks, "hands": hands, "belt_pickup": belt_pickup, "swings_part_hands": ins.swings_part_hands})
         })
         .collect();
     // the World's inserter order (`World.of`), which the request's taker order sets

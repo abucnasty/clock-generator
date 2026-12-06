@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Config, ConfigSchema } from '../config/schema';
-import { SimulationContext } from './sequence/simulation-context';
+import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
+import { RocketSiloChest } from '../entities';
 import { generateClockAlternatives } from './alternatives';
-import { ContainerStorage } from '../simulation/components/container-storage';
-import { TickByHand } from './runner/tick-by-hand.fixture';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
@@ -25,59 +24,56 @@ function build(chests: object[], inserters: object[] = []): Config {
 }
 
 function run(config: Config, ticks: number) {
-    const context = SimulationContext.fromConfig(config);
-    const tick = new TickByHand(context, { drills: true });
-    for (let i = 0; i < ticks; i++) tick.executeForTick();
-    return context;
+    const steps: PartStep[] = Array.from({length: ticks}, (_, i) => ({probe_tick: {tick: i + 1, drills: true}}));
+    const stock = steps.push({container: {container: 'chest:1', item: 'iron-ore'}}) - 1;
+    const drill = steps.push({drill: {drill: 'drill:1'}}) - 1;
+    const slots = config.chests?.[0]?.type === 'car' ? steps.push({slots: {container: 'chest:1'}}) - 1 : undefined;
+    const taker = config.inserters.length ? steps.push({hand: {inserter: 'inserter:1'}}) - 1 : undefined;
+    const {answers} = askCorePart(config, steps);
+    return {stock: answers[stock] as number, drill: answers[drill] as PartDrill,
+        slots: slots === undefined ? [] : answers[slots] as [string | null, number][],
+        taker: taker === undefined ? undefined : answers[taker] as PartHand};
 }
 
 describe('a drill that drops into a chest', () => {
     it('fills a car slot by slot to its 80 stacks of ore, then holds what it mined and stops', () => {
-        const context = run(build([{ id: 1, type: 'car' }]), 20);
-        const car = context.state_registry.getAllStates().find(ContainerStorage.isSlots)!;
-        expect(car.getCurrentQuantity('iron-ore')).toBe(4000);
-        expect(car.inventoryState.slots.every(slot => slot.item === 'iron-ore' && slot.count === 50)).toBe(true);
-        // what did not fit stays in the drill, and the drill mines no more: it holds less than a tick's ore
-        const held = context.drills[0].drill_state.held.getCurrentQuantity('iron-ore');
-        expect(held).toBeGreaterThan(0);
-        expect(held).toBeLessThan(618);
+        const car = run(build([{ id: 1, type: 'car' }]), 20);
+        expect(car.stock).toBe(4000);
+        expect(car.slots.every(([item, count]) => item === 'iron-ore' && count === 50)).toBe(true);
+        expect(car.drill.held).toBeGreaterThan(0);
+        expect(car.drill.held).toBeLessThan(618);
     });
 
     it('fills the car in slot order, the first slots first, a tick after it mines', () => {
-        // the first tick mines 616 (the bonus bar's whole units; the mining bar has not wrapped) into the drill, the
-        // second drops them
-        const first = run(build([{ id: 1, type: 'car' }]), 1);
-        expect(first.state_registry.getAllStates().find(ContainerStorage.isSlots)!.getCurrentQuantity('iron-ore')).toBe(0);
-        expect(first.drills[0].drill_state.held.getCurrentQuantity('iron-ore')).toBe(616);
-        const context = run(build([{ id: 1, type: 'car' }]), 2);
-        const car = context.state_registry.getAllStates().find(ContainerStorage.isSlots)!;
-        const filled = car.inventoryState.slots.map(slot => slot.count);
-        expect(car.getCurrentQuantity('iron-ore')).toBe(616);
+        const config = build([{ id: 1, type: 'car' }]);
+        const first = run(config, 1);
+        expect(first.stock).toBe(0);
+        expect(first.drill.held).toBe(616);
+        const second = run(config, 2);
+        const filled = second.slots.map(slot => slot[1]);
+        expect(second.stock).toBe(616);
         expect(filled.slice(0, 12)).toEqual(new Array(12).fill(50));
         expect(filled[12]).toBe(16);
         expect(filled.slice(13).every(count => count === 0)).toBe(true);
     });
 
     it('drops again when an inserter takes from the full car', () => {
-        const context = run(build([{ id: 1, type: 'car' }], [stack({ type: 'chest', id: 1 }, { type: 'machine', id: 1 })]), 2000);
-        const car = context.state_registry.getAllStates().find(ContainerStorage.isSlots)!;
-        const taker = context.inserters[0].inserter_state;
-        expect(taker.items_dropped).toBeGreaterThan(0);
-        // the drill keeps the car full whatever the furnace takes
-        expect(car.getCurrentQuantity('iron-ore') + taker.items_dropped - (taker.held_item?.quantity ?? 0)).toBeGreaterThan(4000);
-        expect(car.getCurrentQuantity('iron-ore')).toBeGreaterThanOrEqual(4000 - 16);
+        const car = run(build([{ id: 1, type: 'car' }], [stack({ type: 'chest', id: 1 }, { type: 'machine', id: 1 })]), 2000);
+        const taker = car.taker!;
+        expect(taker.dropped).toBeGreaterThan(0);
+        expect(car.stock + taker.dropped! - taker.quantity).toBeGreaterThan(4000);
+        expect(car.stock).toBeGreaterThanOrEqual(4000 - 16);
     });
 
-    it('fills a rocket silo by weight: 500 ore of 2,000 a piece in a rocket of 1,000,000', () => {
-        const context = run(build([{ id: 1, type: 'rocket-silo' }]), 10);
-        const silo = context.state_registry.getAllStates().find(ContainerStorage.isWeight)!;
-        expect(silo.getCurrentQuantity('iron-ore')).toBe(500);
+    it('computes the rocket capacity and refuses the original ten-tick drill build', () => {
+        const silo = { id: 1, type: 'rocket-silo' } as const;
+        expect(RocketSiloChest.fromConfig(silo, ['iron-ore']).getCapacity('iron-ore')).toBe(500);
+        // In the pre-removal simulation, this drill with no taker held 500 ore in the silo at tick 10.
+        expect(() => run(build([silo]), 10)).toThrow('a machine or a drill placing into a rocket silo');
     });
 
     it('fills a buffer chest of its item to its slots', () => {
-        const context = run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: 'iron-ore' }]), 5);
-        const chest = context.state_registry.getAllStates().find(ContainerStorage.isSingleItem)!;
-        expect(chest.getCurrentQuantity()).toBe(200);
+        expect(run(build([{ id: 1, type: 'buffer-chest', storage_size: 4, item_filter: 'iron-ore' }]), 5).stock).toBe(200);
     });
 
     it('is refused into a buffer chest of another item', () => {

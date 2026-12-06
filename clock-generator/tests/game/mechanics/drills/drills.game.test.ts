@@ -163,7 +163,7 @@ export function simulateDrillBuild(config: Config, ticks: number): Tick[] {
     const sink = `${target.type}:${target.id}`, item = drill.mined_item_name;
     const count: PartStep = target.type === "machine" ? {input: {machine: sink, item}} : {container: {container: sink, item}};
     const steps: PartStep[] = [count];
-    for (let k = 1; k <= ticks; k++) steps.push({tick: {}}, count);
+    for (let k = 1; k <= ticks; k++) steps.push({probe_tick: {tick: k, drills: true}}, count);
     const {answers} = askCorePart(config, steps);
     return answers.flatMap((quantity, i) => i % 2 === 0 ? [{t: i / 2, n: quantity as number}] : []);
 }

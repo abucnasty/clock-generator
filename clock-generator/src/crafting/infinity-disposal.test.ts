@@ -1,3 +1,4 @@
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { Config, ConfigSchema } from '../config/schema';
@@ -72,7 +73,7 @@ it('does not treat a removal-only chest as an ingredient source or suggest one t
     expect(issues.filter(issue => issue.kind === 'missing_input_inserter').length).toBeGreaterThan(0);
     expect(issues.filter(issue => issue.kind === 'missing_input_inserter').flatMap(issue => issue.fix_options)
         .some(fix => fix.type === 'existing_connection' && fix.endpoint_type === 'chest' && fix.endpoint_id === 1)).toBe(false);
-    const entity = SimulationContext.fromConfig(config).entity_registry.getEntityByIdOrThrow(EntityId.forInserter(1));
+    const entity = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
     expect(Entity.isInserter(entity) && entity.filtered_items.size).toBe(0);
     const output = issues.find(issue => issue.kind === 'missing_output_inserter')!;
     expect(output.fix_options).toContainEqual({ type: 'existing_connection', endpoint_type: 'chest', endpoint_id: 1, item_name: item });

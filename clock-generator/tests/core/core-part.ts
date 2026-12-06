@@ -38,7 +38,7 @@ export type PartStep =
     | { active: { member: string } }
     // an inserter's pickup in the build
     | { pickup: { inserter: string; tick: number } }
-    | { hand: { inserter: string } }
+    | { hand: { inserter: string; phase?: true } }
     | { pickup_stock: { inserter: string; lane: number; tick: number; taken_at?: true } }
     | { seed_stock: { inserter: string; lane: number; head_offset: number } }
     | { seed_phase: { inserter: string; lane: number; phase: number } }
@@ -52,6 +52,7 @@ export type PartStep =
     | { progress: { machine: string; progress: number; bonus: number } }
     | { output_insert: { machine: string; item: string; quantity: number } }
     | { drill_tick: { drill: string; tick: number; enabled: boolean; bonus_progress?: true } }
+    | { drill_hold: { drill: string; quantity: number } }
     | { drill: { drill: string } }
     | { drill_states: { drill: string } }
     | { container_add: { container: string; item: string; quantity: number } }
@@ -60,6 +61,7 @@ export type PartStep =
     | { container: { container: string; item: string } }
     | { slots: { container: string } }
     // whole ticks of the build
+    | { probe_tick: { tick: number; machines?: boolean; drills?: boolean } }
     | { tick: Record<string, never> }
     | { inserter_state: { inserter: string } }
     | { container_capacity: { container: string } }
@@ -77,7 +79,7 @@ export type PartStep =
 export type PartEvent = ['Alarm' | 'Activation' | 'Deactivation' | 'Update', string, string];
 
 /** An inserter's hand as `pickup` and `update` answer it */
-export interface PartHand { item: string | null; quantity: number; picked?: number; dropped?: number }
+export interface PartHand { item: string | null; quantity: number; phase?: number; picked?: number; dropped?: number }
 
 /** A pickup stock as `pickup_stock` answers it: its stacks (BeltPickupLane.snapshot's of a moving one), and the taken counts of a moving one */
 export interface PartStock { kind: 'backpressure' | 'moving'; length: number; peek: [number, number] | null; stacks: [number, number][]; taken?: [number, number][]; taken_at?: boolean }
@@ -92,7 +94,7 @@ export interface PartMachine { status: number; progress: number; buffer: number 
 export interface PartBuild {
     machines: { id: string; inputs: { item: string; limit: number }[]; fuel_limit: number | null }[];
     /** `belt_pickup`: a belt pickup's lanes as built, each stock's length (1/256 tile) and the arm's target radius by whole position (empty without an arm) */
-    inserters: { id: string; swing_ticks: number; hands: { item: string; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
+    inserters: { id: string; swing_ticks: number; swings_part_hands: boolean; hands: { item: string; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
     /** The inserters' ids in the World's order (`World.of`), which the request's taker order sets */
     world_order: string[];
 }
@@ -109,9 +111,14 @@ export interface PartAnswer {
  * makes it.
  */
 export function askCorePart(config: unknown, steps: PartStep[], options: { competing_takers_order?: unknown; configured_controls?: boolean } = {}): PartAnswer {
+    return askPartsOfConfig(config === null ? null : ConfigSchema.parse(config) as Config, steps, options);
+}
+
+/** A part of an already-built input; callers that construct an entity directly do not run setpoint validation. */
+export function askPartsOfConfig(config: Config | null, steps: PartStep[], options: {competing_takers_order?: unknown; configured_controls?: boolean} = {}): PartAnswer {
     let config_text = 'null';
     if (config !== null) {
-        const made = encodeCorpus(ConfigSchema.parse(config) as Config);
+        const made = encodeCorpus(config);
         if (made.live.length > 0) throw new Error(`a config with live members: ${made.live.join(', ')}`);
         config_text = made.text;
     }

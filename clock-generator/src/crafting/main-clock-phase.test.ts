@@ -4,9 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
-import { Duration, OpenRange } from "../data-types";
-import { TickProvider } from "../simulation/current-tick-provider";
-import { EnableControl } from "../common/clock-position";
+import { OpenRange } from "../data-types";
 import * as planning from "./plan/unclocked-run";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
 import { rotateRanges } from "./clock";
@@ -102,13 +100,7 @@ describe("shared main-clock phase composition", () => {
         const wrap = new Map(windows).set("inserter:10", [OpenRange.from(38, 39)]);
         const control = clocked(buildAsBuiltConfig(auto, wrap, 40), 10);
         expect(control.ranges).toEqual([{ start: 0, end: 1 }]);
-        const tick = TickProvider.mutable(0);
-        const clock = EnableControl.clocked({ windowCycleDuration: Duration.ofTicks(40),
-            enabledRanges: control.ranges.map(range => OpenRange.from(range.start, range.end)), tickProvider: tick,
-            is_game_clock: true, start_latency_ticks: control.latency_ticks });
-        clock.reset(true);
-        const seen = [0, 1, 40, 41].map(time => { tick.setCurrentTick(time); return clock.isEnabled(); });
-        expect(seen).toEqual([false, false, true, true]);
+        expect(control.latency_ticks).toBe(2);
         // Identical physical keys/periodic positions still have different future control before startup is complete.
         expect(exhaustiveCrossingKey("same physical state", 0)).not.toBe(exhaustiveCrossingKey("same physical state", 40));
         expect(exhaustiveCrossingKey("same physical state", 1)).not.toBe(exhaustiveCrossingKey("same physical state", 41));

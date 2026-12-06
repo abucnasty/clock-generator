@@ -1,13 +1,9 @@
+import { askCorePart, type PartStep } from "../../tests/core/core-part";
 import { describe, expect, it } from 'vitest';
 import { Config, ConfigSchema } from '../config/schema';
 import { OpenRange } from '../data-types';
-import { EntityId, MiningDrill } from '../entities';
-import { DrillState, EntityStateFactory } from '../state';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { chestDrillBecause, chestDrillFallbackConfig, chestDrillWindows, chestDrillWindowsKeepUp, hasPlannedChestDrill } from './chest-drill-windows';
-import { ContainerStorage } from '../simulation/components/container-storage';
-import { placeDrillInto } from '../simulation/archetypes/mining-drill';
-import { Mining } from '../simulation/components/mining';
 
 const stack = (source: object, sink: object) => ({ source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 });
 
@@ -155,19 +151,13 @@ describe('the drill into a chest that the windows are replayed with (the recordi
     /** A legendary steel chest's 6,000 ore, as a buffer chest of 120 stacks, full, after a take; the drill holding `hold` */
     function refill(productivity: number, take: number, hold: number): number {
         const config = build({ speed_bonus: 5, productivity, chest: { id: 1, type: 'buffer-chest', storage_size: 120, item_filter: 'iron-ore' } });
-        const registry = createEntityRegistryFromConfig(config);
-        const chest = new EntityStateFactory(registry).createStateForEntity(EntityId.forChest(1)) as ContainerStorage;
-        chest.inventoryState.addQuantity('iron-ore', 6000 - take);
-        const drill = DrillState.fromEntity(registry.getEntityByIdOrThrow(EntityId.forDrill(1)) as MiningDrill);
-        drill.held.insert('iron-ore', hold);
-        placeDrillInto(drill, chest);
-        const mining = Mining.forDrill(drill);
-        let ticks = 0;
-        while (chest.getCurrentQuantity('iron-ore') < 6000) {
-            mining.tick();
-            ticks++;
-        }
-        return ticks;
+        const container = 'chest:1', drill = 'drill:1', item = 'iron-ore';
+        const steps: PartStep[] = [{container_set: {container, item, quantity: 6000 - take}}, {drill_hold: {drill, quantity: hold}}];
+        for (let tick = 1; tick <= 10; tick++) steps.push({drill_tick: {drill, tick, enabled: true}}, {container: {container, item}});
+        const counts = askCorePart(config, steps).answers.slice(2).filter((_, i) => i % 2 === 1);
+        const filled = counts.indexOf(6000);
+        if (filled < 0) throw new Error('drill did not refill the measured take');
+        return filled + 1;
     }
 
     it('fills the chest in the one tick it drops when its hold covers the room', () => {
