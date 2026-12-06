@@ -33,6 +33,6 @@ moved an answer, not whether the answer is right. `CLOCK_FROZEN_LINES=<folder>` 
 `python3 -I clock-generator-core/scripts/answers_equal.py --lines <folder>/frozen.txt <folder>/now.txt`. The committed
 job record (`record/`) is the other regression check.
 
-Build the add-on first: `npm run build:core-addon` (Rust, see `clock-generator-core/README.md`). With no add-on every
-test of the `core-replay` project is skipped and says so (the CI unit job builds no Rust). `CLOCK_CORE_ADDON=<file>`
-takes another add-on.
+Build the add-on with `npm run build:core-addon` (Rust, see `clock-generator-core/README.md`). Local tests in the
+`core-replay` project skip when the add-on is missing. CI builds the add-on for its unit shards and sets
+`CLOCK_CORE_REQUIRED=1` to fail if it is missing. `CLOCK_CORE_ADDON=<file>` takes another add-on.

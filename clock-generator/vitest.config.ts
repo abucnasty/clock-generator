@@ -78,7 +78,7 @@ function engineFromBuild(): Plugin {
  * most of it one test); `npm run test:all` runs both. The generation tests are the files named `*.generation.test.ts`.
  * Pull requests run the unit tests; pull requests to master (unless they change documentation only) and releases run
  * the generation tests too, in shards (.github/workflows/test.yml). A third, `core-replay`, runs in `npm test` beside the unit
- * tests: the replays that run on the Rust core's add-on (tests/core/README.md), skipped where it is not built.
+ * tests: the replays that run on the Rust core's add-on (tests/core/README.md). CI requires the add-on for them.
  */
 export default defineConfig({
     plugins: [],
@@ -115,7 +115,7 @@ export default defineConfig({
             },
             {
                 // `npm test` runs it too: the replays of the kept game recordings that run on the Rust core, and the frozen answers
-                // (tests/core/README.md); every test is skipped, with the reason, where the core's add-on is not built
+                // (tests/core/README.md); local tests skip with a reason if the add-on is missing in optional mode
                 test: {
                     name: 'core-replay',
                     include: [...coreReplays, 'tests/core/**/*.test.ts'],
