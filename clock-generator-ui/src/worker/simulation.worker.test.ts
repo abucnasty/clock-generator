@@ -1,3 +1,4 @@
+import { coreAssets } from '../test/coreWasm';
 import { applyRepeatedUnitConversion } from '../utils/configForm/repeatedUnitConversion';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
@@ -34,7 +35,7 @@ beforeEach(async () => {
     vi.stubGlobal('self', port);
     await import('./simulation.worker');
     send = async data => { await port.onmessage!({ data }); return posted.at(-1)!; };
-    expect(await send({ type: 'initialize', factorioData })).toEqual({ type: 'initialized' });
+    expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -409,7 +410,7 @@ describe('inserters that take from a belt into chests (#650)', () => {
     it('still sends the refused plan as one run error with its class in the stack', async () => {
         const offset = posted.length;
         const error = await send({ type: 'plan', runId: 56, config, debugSteps: noDebug, streamLogs: true });
-        expect(posted.slice(offset).map(response => response.type)).toEqual(['error']);
+        expect(posted.slice(offset).map(response => response.type)).toEqual(['core-counts', 'error']);
         expect(error).toStrictEqual({ type: 'error', runId: 56, message: says, stack: expect.any(String) });
         if (error.type !== 'error') throw new Error('Expected the run failure');
         expect(error.stack?.split('\n')[0]).toBe(`BeltPickupSinkError: ${says}`);
@@ -500,7 +501,7 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
         expect.soft(preview).toStrictEqual({ type: 'query-failed', requestId: 69, message: problem });
         const stream = posted.slice(offset);
         expect.soft(stream.some(response => response.type === 'log' && response.runId === 68)).toBe(true);
-        expect.soft(stream.filter(response => response.type !== 'log').map(response => response.type)).toEqual(['error']);
+        expect.soft(stream.filter(response => response.type !== 'log').map(response => response.type)).toEqual(['core-counts', 'error']);
         expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: problem, stack: expect.any(String) });
         if (plan.type !== 'error') throw new Error('Expected the plain planner refusal');
         expect.soft(plan.stack?.split('\n')[0]).toBe(`Error: ${problem}`);
@@ -750,7 +751,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     it('says the data does not match when the loaded game data lacks a section the engine reads', async () => {
         const older = JSON.parse(factorioData);
         delete older.quality_inventory;
-        expect(await send({ type: 'initialize', factorioData: JSON.stringify(older) })).toEqual({ type: 'initialized' });
+        expect(await send({ type: 'initialize', factorioData: JSON.stringify(older), core: coreAssets })).toEqual({ type: 'initialized' });
         const engine = await import('clock-generator/browser');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('x'); });
         try {

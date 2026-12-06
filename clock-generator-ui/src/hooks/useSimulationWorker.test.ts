@@ -11,6 +11,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { useSimulationWorker } from './useSimulationWorker';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
+vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ radius: 'test' }) }));
 vi.mock('../worker/engineClient', () => ({
     createSimulationWorker: createWorker, loadFactorioData: loadData,
     askEngine: async () => ({ recipeNames: [], hiddenRecipes: [], itemNames: [], resourceNames: [], names: {}, recipes: new Map() }),

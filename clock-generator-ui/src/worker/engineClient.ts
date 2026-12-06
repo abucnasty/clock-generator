@@ -3,6 +3,7 @@
  * only its types (and the constants of 'clock-generator/light'), and asks a worker of its own for everything else.
  */
 
+import { generationCore } from './coreClient';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 
 const FACTORIO_DATA_URL = '/data-filtered.json';
@@ -32,6 +33,7 @@ export function createSimulationWorker(): Worker {
 interface QueryWorker {
     worker: Worker;
     ready: Promise<void>;
+    sentCore: boolean;
 }
 
 let queryWorker: QueryWorker | null = null;
@@ -79,19 +81,30 @@ function startQueryWorker(): QueryWorker {
     ready.catch(() => {
         // the next query starts a new worker
         worker.terminate();
-        queryWorker = null;
+        if (queryWorker?.worker === worker) queryWorker = null;
     });
-    return { worker, ready };
+    return { worker, ready, sentCore: false };
 }
 
 /** Asks the engine, once its worker has the game data; rejects with the message of what the engine threw */
 export async function askEngine<Q extends EngineQuery>(query: Q): Promise<EngineAnswers[Q['kind']]> {
     queryWorker ??= startQueryWorker();
-    const { worker, ready } = queryWorker;
-    await ready;
+    const current = queryWorker;
+    const { worker } = current;
+    await current.ready;
+    const simulates = query.kind === 'repeated-unit-conversion' || query.kind === 'timeline-recording';
+    const assets = simulates && !current.sentCore ? await generationCore() : undefined;
+    if (current !== queryWorker) throw new Error('Engine worker stopped.');
+    const core = current.sentCore ? undefined : assets;
     const requestId = ++nextRequestId;
     return new Promise((resolve, reject) => {
         pending.set(requestId, { resolve: resolve as (answer: unknown) => void, reject });
-        worker.postMessage({ type: 'query', requestId, query } satisfies WorkerRequest);
+        try {
+            worker.postMessage({ type: 'query', requestId, query, ...(core && { core }) } satisfies WorkerRequest);
+            if (core) current.sentCore = true;
+        } catch (error) {
+            pending.delete(requestId);
+            reject(error);
+        }
     });
 }

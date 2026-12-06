@@ -20,7 +20,7 @@ import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, type CoreJob } from './coreSession';
-import { taskCountsOf, type CoreTaskCounts } from './coreTally';
+import { taskCountsOf } from './coreTally';
 
 type ClockGenerator = typeof import('clock-generator/browser');
 
@@ -35,11 +35,9 @@ let hiddenRecipes: string[] = [];
 let missingSections: string[] = [];
 /** The loaded game data, which the blueprint import and research read as an argument */
 let gameData: FactorioData;
-/**
- * The Rust core and the text of the game data it opens its job on: given only to the generation pool's workers, and only
- * where `?core=on` (coreTally.ts). Without it, nothing below about the core runs.
- */
-let core: { assets: CoreAssets; factorioData: string } | undefined;
+let coreAssets: CoreAssets | undefined;
+let gameDataText: string;
+class SimulatorExecutionError extends Error {}
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
 let coreJob: { runId: number; job: CoreJob } | undefined;
 
@@ -54,11 +52,13 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
-async function handleInitialize(factorioData: string, coreAssets: CoreAssets | undefined): Promise<void> {
+async function handleInitialize(factorioData: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
         clockGenerator = await import('clock-generator/browser');
-        if (coreAssets !== undefined) core = { assets: coreAssets, factorioData };
+        dropCoreJob();
+        coreAssets = assets;
+        gameDataText = factorioData;
 
         const parsed = JSON.parse(factorioData);
         clockGenerator.FactorioDataService.initialize(parsed);
@@ -301,7 +301,7 @@ function handleValidate(requestId: number, given: Config): void {
  * another version. A typed base class for every engine refusal would make this exact instead of by exclusion.
  */
 function isEngineRefusal(error: unknown): boolean {
-    if (!(error instanceof Error)) return false;
+    if (!(error instanceof Error) || error instanceof SimulatorExecutionError) return false;
     if (error instanceof clockGenerator.ConfigValidationError
         || error instanceof clockGenerator.InserterCoverageError
         || error instanceof clockGenerator.FeasibilityError
@@ -509,7 +509,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
         ? { ...asked, config: engineBuildOf(asked.config as Config) } : asked;
     switch (query.kind) {
         case 'timeline-recording':
-            return clockGenerator.recordSimulationTimeline(query.request);
+            return withCoreCheck(() => clockGenerator.recordSimulationTimeline(query.request));
         case 'lookups':
             return lookups();
         case 'machine-facts':
@@ -592,20 +592,6 @@ function handleQuery(requestId: number, query: EngineQuery): void {
 
 const now = () => performance.now();
 
-/**
- * What the core is asked where `?core=on`: the set the blast's core mode turns on with CORE_ADAPTER_PROVEN=1, proven on the
- * full blast (identical clocks; scripts/blast/blast.core.ts), from the same constant (`PROVEN_CORE_PARTS`, read in
- * `withCore`). Set for a plan or task only, and put back after it.
- * - the proven parts: runs under a rate-pair setpoint or `exact_window_cycle`; planning runs; a belt strategy and a lane's
- *   numeric consumption, a lane's sharing and supply tiles, an output belt on a run of one copy and on a run of the copies
- *   with its shapes; the hooks above the run seam for the run of one copy alone, the rate judge's ladder run of the copies and
- *   the lane verdict's span run of the copies
- * - `stock_form`: the stock asked in its periodic form (CORE_ADAPTER_STOCK, default periods)
- * - `backend`: members its callers do not read left out (CORE_ADAPTER_UNREAD, default on); a config the core refuses at its
- *   belts left to TypeScript before the request (CORE_ADAPTER_AHEAD, default on)
- * The batch call is the blast's alone (the add-on's threads): a worker asks each run by itself. A part turned off here sends
- * its runs to TypeScript, by name, in the console line's reasons.
- */
 const CORE_HOOKS = {
     stock_form: 'periods',
     backend: { unread: true, refuseAhead: true },
@@ -625,59 +611,30 @@ function dropCoreJob(): void {
 /** The run id a job opened for checks is kept under: no generation has it, so the next generation drops the job */
 const CHECK_JOB = -1;
 
-/**
- * A check with the core where this worker was given it: the run backend in core mode for the check only, so that the
- * prepare step is the core's (the request "prepare only") and TypeScript runs no tick. It asks the job open on this worker
- * (a generation's), else opens one for checks. Where no job can be opened, the check runs on TypeScript.
- */
+/** Lookups share a generation's session when it is open. A standalone Check or recording releases its job. */
 function withCoreCheck<T>(work: () => T): T {
-    if (core === undefined) return work();
-    if (coreJob === undefined) {
-        try {
-            coreJob = { runId: CHECK_JOB, job: openCoreJob(core.assets.module, core.factorioData, core.assets.radius) };
-        } catch {
-            return work();
-        }
-    }
-    const job = coreJob.job;
-    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {} });
+    const runId = coreJob?.runId ?? CHECK_JOB;
     try {
-        return work();
+        return withCore(runId, work, false);
     } finally {
-        clockGenerator.installRunBackend(undefined);
+        if (runId === CHECK_JOB) dropCoreJob();
     }
 }
 
-/**
- * Runs a plan or a task with the core where this worker was given it: its job is opened at the generation's first plan or
- * task here (a job of an earlier generation is dropped first), the run backend is installed in core mode for this work
- * only (a check on this worker installs its own: `withCoreCheck`) and its counts go to the main thread before the result. Where the job
- * cannot be opened, the work runs on TypeScript and the counts say why. Any run the core refuses, or whose call throws,
- * TypeScript makes (run-backend.ts).
- */
-function withCore(runId: number, work: () => WorkerResponse): WorkerResponse {
-    if (core === undefined) return work();
+function withCore<T>(runId: number, work: () => T, report = true): T {
+    if (!coreAssets) throw new SimulatorExecutionError('The simulator module was not supplied to this worker.');
     const started = now();
     let open_ms = 0;
-    let error: string | undefined;
     if (coreJob?.runId !== runId) {
         dropCoreJob();
         try {
-            coreJob = { runId, job: openCoreJob(core.assets.module, core.factorioData, core.assets.radius) };
-        } catch (opening) {
-            error = `the core's job did not open: ${opening instanceof Error ? opening.message : String(opening)}`;
+            coreJob = { runId, job: openCoreJob(coreAssets.module, gameDataText, coreAssets.radius) };
+        } catch (error) {
+            throw new SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
         }
         open_ms = now() - started;
     }
-    const job = coreJob?.runId === runId ? coreJob.job : undefined;
-    if (job === undefined) {
-        try {
-            return work();
-        } finally {
-            const counts: CoreTaskCounts = { ...taskCountsOf(undefined, { task_ms: now() - started, open_ms, memory_bytes: 0 }), session: false, ...(error !== undefined && { error }) };
-            postResponse({ type: 'core-counts', runId, counts });
-        }
-    }
+    const { job } = coreJob;
     const proven = clockGenerator.PROVEN_CORE_PARTS;
     const was = {
         exact: clockGenerator.setExactRuns(proven.exact),
@@ -701,7 +658,7 @@ function withCore(runId: number, work: () => WorkerResponse): WorkerResponse {
         } catch {
             // the counts go without it
         }
-        postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }) });
+        if (report) postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }) });
     }
 }
 
@@ -791,6 +748,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handleTask(request.runId, request.config, request.debugSteps, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer);
             break;
         case 'query':
+            if (request.core) coreAssets = request.core;
             handleQuery(request.requestId, request.query);
             break;
     }

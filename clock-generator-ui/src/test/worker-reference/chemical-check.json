@@ -1,0 +1,312 @@
+{
+  "transfer_plan": {
+    "entities": [
+      {
+        "entity_id": "inserter:1",
+        "entity_type": "inserter",
+        "entity_number": 1,
+        "item_transfers": [
+          {
+            "item_name": "chemical-science-pack",
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:2",
+        "entity_type": "inserter",
+        "entity_number": 2,
+        "item_transfers": [
+          {
+            "item_name": "chemical-science-pack",
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:3",
+        "entity_type": "inserter",
+        "entity_number": 3,
+        "item_transfers": [
+          {
+            "item_name": "chemical-science-pack",
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:4",
+        "entity_type": "inserter",
+        "entity_number": 4,
+        "item_transfers": [
+          {
+            "item_name": "chemical-science-pack",
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:5",
+        "entity_type": "inserter",
+        "entity_number": 5,
+        "item_transfers": [
+          {
+            "item_name": "advanced-circuit",
+            "numerator": 3,
+            "denominator": 2
+          },
+          {
+            "item_name": "sulfur",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:9",
+        "entity_type": "inserter",
+        "entity_number": 9,
+        "item_transfers": [
+          {
+            "item_name": "engine-unit",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:13",
+        "entity_type": "inserter",
+        "entity_number": 13,
+        "item_transfers": [
+          {
+            "item_name": "steel-plate",
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": "iron-gear-wheel",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:17",
+        "entity_type": "inserter",
+        "entity_number": 17,
+        "item_transfers": [
+          {
+            "item_name": "pipe",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:6",
+        "entity_type": "inserter",
+        "entity_number": 6,
+        "item_transfers": [
+          {
+            "item_name": "advanced-circuit",
+            "numerator": 3,
+            "denominator": 2
+          },
+          {
+            "item_name": "sulfur",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:10",
+        "entity_type": "inserter",
+        "entity_number": 10,
+        "item_transfers": [
+          {
+            "item_name": "engine-unit",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:14",
+        "entity_type": "inserter",
+        "entity_number": 14,
+        "item_transfers": [
+          {
+            "item_name": "steel-plate",
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": "iron-gear-wheel",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:18",
+        "entity_type": "inserter",
+        "entity_number": 18,
+        "item_transfers": [
+          {
+            "item_name": "pipe",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:7",
+        "entity_type": "inserter",
+        "entity_number": 7,
+        "item_transfers": [
+          {
+            "item_name": "advanced-circuit",
+            "numerator": 3,
+            "denominator": 2
+          },
+          {
+            "item_name": "sulfur",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:11",
+        "entity_type": "inserter",
+        "entity_number": 11,
+        "item_transfers": [
+          {
+            "item_name": "engine-unit",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:15",
+        "entity_type": "inserter",
+        "entity_number": 15,
+        "item_transfers": [
+          {
+            "item_name": "steel-plate",
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": "iron-gear-wheel",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:19",
+        "entity_type": "inserter",
+        "entity_number": 19,
+        "item_transfers": [
+          {
+            "item_name": "pipe",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:8",
+        "entity_type": "inserter",
+        "entity_number": 8,
+        "item_transfers": [
+          {
+            "item_name": "advanced-circuit",
+            "numerator": 3,
+            "denominator": 2
+          },
+          {
+            "item_name": "sulfur",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:12",
+        "entity_type": "inserter",
+        "entity_number": 12,
+        "item_transfers": [
+          {
+            "item_name": "engine-unit",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:16",
+        "entity_type": "inserter",
+        "entity_number": 16,
+        "item_transfers": [
+          {
+            "item_name": "steel-plate",
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": "iron-gear-wheel",
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:20",
+        "entity_type": "inserter",
+        "entity_number": 20,
+        "item_transfers": [
+          {
+            "item_name": "pipe",
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "stack_size": 16
+      }
+    ],
+    "computed_lcm": 2
+  },
+  "used_lcm": 2,
+  "output_swings_per_cycle": 2,
+  "counts": "made",
+  "cycle_ticks": 176,
+  "window_cycle_ticks": 352
+}

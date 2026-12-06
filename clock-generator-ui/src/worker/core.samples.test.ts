@@ -4,13 +4,14 @@ import utilitySample from '../../../clock-generator/resources/config-samples/sci
 import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
+import { generationReference } from '../test/generationReference';
 import { generate } from '../test/coreGeneration';
-import { coreMissing, coreModule } from '../test/coreWasm';
+import { coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import type { CoreTaskCounts } from './coreTally';
 import type { CoreAssets } from './types';
 
-const module = coreModule as WebAssembly.Module;
+const module = coreModule;
 const core: CoreAssets = { module, radius };
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -35,15 +36,14 @@ function formsOf(requests: string[]): Record<string, number> {
 // the examples as the page sends them: read into the form, and the build made from the form
 const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));
 
-describe.skipIf(coreMissing !== undefined)(`the Rust core in a generation worker (?core=on)${coreMissing ? ` (skipped: ${coreMissing})` : ''}`, () => {
+describe('generation through the WebAssembly simulator', () => {
     const utility = example(utilitySample);
 
-    it('utility science 120: the same results as TypeScript alone, with runs the core answered, and its job opened again after the generation ends', async () => {
-        const typescript = await generate(utility);
-        expect(typescript.counts).toEqual([[]]);
+    it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
+        const expected = generationReference('utility');
         const withCore = await generate(utility, core, 2);
-        expect(withCore.results[0]).toEqual(typescript.results[0]);
-        expect(withCore.results[1]).toEqual(typescript.results[0]);
+        expect(withCore.results[0]).toEqual(expected);
+        expect(withCore.results[1]).toEqual(expected);
         for (const counts of withCore.counts) {
             expect(counts.every(it => it.session && it.error === undefined && it.panics === 0)).toBe(true);
             expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.fallback))).toBeGreaterThan(0);
@@ -56,14 +56,13 @@ describe.skipIf(coreMissing !== undefined)(`the Rust core in a generation worker
     // the chemical example's rate is a pair (480/11 a second): its runs ask for an exact window cycle; electromagnetic 330 has the
     // lane check's run of one copy alone and ladder runs read to their end
     it.each([
-        ['chemical science 240', chemicalSample],
-        ['electromagnetic science 330', electromagneticSample],
-    ])('%s: the same results as TypeScript alone, with runs the core answered at the seam and at the hooks', async (_name, sample) => {
+        ['chemical', chemicalSample],
+        ['electromagnetic', electromagneticSample],
+    ] as const)('%s: the preserved worker results, with runs the core answered at the seam and at the hooks', async (name, sample) => {
         const config = example(sample);
-        const typescript = await generate(config);
         const requests: string[] = [];
         const withCore = await generate(config, core, 1, request => requests.push(request));
-        expect(withCore.results).toEqual(typescript.results);
+        expect(withCore.results[0]).toEqual(generationReference(name));
         const counts = withCore.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
@@ -75,11 +74,7 @@ describe.skipIf(coreMissing !== undefined)(`the Rust core in a generation worker
         expect(formsOf(requests).planning, told).toBeGreaterThan(0);
     }, 900_000);
 
-    it('a job the core cannot open leaves every run to TypeScript, and the results are the same', async () => {
-        const typescript = await generate(utility);
-        const refused = await generate(utility, { module, radius: 'not a table' });
-        expect(refused.results).toEqual(typescript.results);
-        expect(refused.counts[0].length).toBeGreaterThan(0);
-        expect(refused.counts[0].every(it => !it.session && it.answered === 0 && it.error?.startsWith("the core's job did not open"))).toBe(true);
+    it('reports a refused job without generating a clock', async () => {
+        await expect(generate(utility, { module, radius: 'not a table' })).rejects.toThrow('The simulator job did not open');
     }, 600_000);
 });

@@ -1,26 +1,4 @@
-/**
- * The switch of the Rust core in the generation workers, and what a tester reads of it: a line in the browser's console
- * after each generation. Nothing of it is on the page.
- *
- * - No `core` parameter in the address: TypeScript makes every run, and nothing here is read, loaded or logged.
- * - `?core=on`: the pool's workers are given the core (core/engine_wasm_session.wasm, compiled once on the main thread),
- *   which makes the runs it can answer; TypeScript makes the rest. Each generation ends with a console line.
- * - `?core=off`: TypeScript makes every run, and each generation ends with the same console line: the seconds to set
- *   against `?core=on` on the same page and build.
- */
 import type { ShadowCounts } from 'clock-generator/browser';
-
-export type CoreSwitch = 'on' | 'off';
-
-/** The switch the address sets; null where it names none (or a value it does not know) */
-export function coreSwitchOf(search: string): CoreSwitch | null {
-    try {
-        const value = new URLSearchParams(search).get('core');
-        return value === 'on' || value === 'off' ? value : null;
-    } catch {
-        return null;
-    }
-}
 
 /** What a worker with the core tells the main thread after each plan or task, before its result */
 export interface CoreTaskCounts {
@@ -86,7 +64,6 @@ export function taskCountsOf(counts: ShadowCounts | undefined, times: { task_ms:
 
 /** A generation's counts on the main thread, summed over its plan and tasks */
 export interface CoreTally {
-    core: CoreSwitch;
     started_ms: number;
     tasks: number;
     /** Tasks run without the core's job (it could not be opened), and why */
@@ -105,8 +82,8 @@ export interface CoreTally {
     peak_memory_bytes: number;
 }
 
-export function newCoreTally(core: CoreSwitch, started_ms: number): CoreTally {
-    return { core, started_ms, tasks: 0, without_session: 0, errors: [], answered: 0, answered_by: {}, fallback: {}, hook_fallback: {}, panics: 0,
+export function newCoreTally(started_ms: number): CoreTally {
+    return { started_ms, tasks: 0, without_session: 0, errors: [], answered: 0, answered_by: {}, fallback: {}, hook_fallback: {}, panics: 0,
         live_reads: {}, core_ms: 0, build_ms: 0, typescript_ms: 0, open_ms: 0, peak_memory_bytes: 0 };
 }
 
@@ -137,24 +114,21 @@ const seconds = (ms: number) => Math.round(ms) / 1000;
 export function coreSummaryOf(tally: CoreTally, now_ms: number, outcome: 'done' | 'stopped' | 'failed') {
     const typescript_runs = Object.values(tally.fallback).reduce((sum, n) => sum + n, 0);
     return {
-        core: tally.core,
         outcome,
         seconds: seconds(now_ms - tally.started_ms),
-        ...(tally.core === 'on' && {
-            tasks: tally.tasks,
-            answered: tally.answered,
-            answered_by: tally.answered_by,
-            typescript_runs,
-            core_seconds: seconds(tally.core_ms + tally.build_ms),
-            typescript_seconds: seconds(tally.typescript_ms),
-            open_seconds: seconds(tally.open_ms),
-            peak_memory_mib: Math.round(tally.peak_memory_bytes / 2 ** 20),
-            panics: tally.panics,
-            ...(Object.keys(tally.live_reads).length > 0 && { live_reads: tally.live_reads }),
-            ...(tally.without_session > 0 && { tasks_without_core: tally.without_session, errors: tally.errors }),
-            typescript_reasons: Object.fromEntries(Object.entries(tally.fallback).sort((a, b) => b[1] - a[1])),
-            hook_reasons: Object.fromEntries(Object.entries(tally.hook_fallback).sort((a, b) => b[1] - a[1])),
-        }),
+        tasks: tally.tasks,
+        answered: tally.answered,
+        answered_by: tally.answered_by,
+        typescript_runs,
+        core_seconds: seconds(tally.core_ms + tally.build_ms),
+        typescript_seconds: seconds(tally.typescript_ms),
+        open_seconds: seconds(tally.open_ms),
+        peak_memory_mib: Math.round(tally.peak_memory_bytes / 2 ** 20),
+        panics: tally.panics,
+        ...(Object.keys(tally.live_reads).length > 0 && { live_reads: tally.live_reads }),
+        ...(tally.without_session > 0 && { tasks_without_core: tally.without_session, errors: tally.errors }),
+        typescript_reasons: Object.fromEntries(Object.entries(tally.fallback).sort((a, b) => b[1] - a[1])),
+        hook_reasons: Object.fromEntries(Object.entries(tally.hook_fallback).sort((a, b) => b[1] - a[1])),
     };
 }
 

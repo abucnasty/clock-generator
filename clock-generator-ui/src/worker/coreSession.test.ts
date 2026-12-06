@@ -1,12 +1,12 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { describe, expect, it } from 'vitest';
-import { coreMissing, coreModule } from '../test/coreWasm';
+import { coreModule } from '../test/coreWasm';
 import { coreOf, openCoreJob } from './coreSession';
 
-const module = coreModule as WebAssembly.Module;
+const module = coreModule;
 
-describe.skipIf(coreMissing !== undefined)(`the Rust core as WebAssembly, loaded without Node${coreMissing ? ` (skipped: ${coreMissing})` : ''}`, () => {
+describe('the WebAssembly simulator session', () => {
     it('opens a job on the game data and the pickup radius table, and refuses a request it cannot read, as an answer', () => {
         const session = coreOf(module);
         const opened = JSON.parse(session.openJobText(factorioData, radius));
@@ -25,7 +25,7 @@ describe.skipIf(coreMissing !== undefined)(`the Rust core as WebAssembly, loaded
         expect(session.wasmStats()).toMatchObject({ instances: 2, traps: 1, panics: 1, reopened: 1 });
     });
 
-    it('a job the core refuses to open throws, so that the worker makes its runs in TypeScript', () => {
+    it('a job the core refuses to open throws its reason', () => {
         expect(() => openCoreJob(module, factorioData, 'not a table')).toThrow("the core refused the job");
         const job = openCoreJob(module, factorioData, radius);
         expect(JSON.parse(job.run('{}'))).toMatchObject({ ok: false });

@@ -19,7 +19,7 @@ export default defineConfig({
     __PREVIEW_COMMIT__: JSON.stringify(previewCommit),
   },
   optimizeDeps: {
-    include: ['clock-generator', 'clock-generator/browser', 'clock-generator/light'],
+    include: ['clock-generator/browser', 'clock-generator/light'],
     force: true, // Force re-optimization after clock-generator changes
   },
   build: {

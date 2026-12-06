@@ -1,5 +1,6 @@
 import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/browser';
 import type { WorkerRequest, WorkerResponse } from './types';
+import { generationCore } from './coreClient';
 import { createSimulationWorker, loadFactorioData } from './engineClient';
 
 const MAX_CACHE_BYTES = 20_000_000;
@@ -54,8 +55,8 @@ export function requestTimelineRecording(request: RecordTimelineRequest, signal:
             else if (message.type === 'error' || message.type === 'query-failed') finish(new Error(message.message));
         };
         worker.onerror = event => finish(new Error(event.message || 'Timeline recording worker stopped.'));
-        loadFactorioData().then(data => {
-            if (!ended) worker.postMessage({ type: 'initialize', factorioData: data } satisfies WorkerRequest);
+        Promise.all([loadFactorioData(), generationCore()]).then(([factorioData, core]) => {
+            if (!ended) worker.postMessage({ type: 'initialize', factorioData, core } satisfies WorkerRequest);
         }, error => finish(error instanceof Error ? error : new Error(String(error))));
     });
 }

@@ -5,13 +5,16 @@ import utilitySample from '../../../clock-generator/resources/config-samples/sci
 import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
+import utilityCheck from '../test/worker-reference/utility-check.json';
+import chemicalCheck from '../test/worker-reference/chemical-check.json';
+import electromagneticCheck from '../test/worker-reference/electromagnetic-check.json';
 import { watchRequests } from '../test/coreGeneration';
-import { coreMissing, coreModule } from '../test/coreWasm';
+import { coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { openCoreJob } from './coreSession';
 import type { CoreAssets, WorkerRequest, WorkerResponse } from './types';
 
-const module = coreModule as WebAssembly.Module;
+const module = coreModule;
 
 // the example as the page sends it: read into the form, and the build made from the form
 const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));
@@ -38,16 +41,15 @@ async function workerOf(given: CoreAssets | undefined, requests: string[]) {
 
 const kindOf = (request: string) => (JSON.parse(request) as { kind?: string }).kind;
 
-describe.skipIf(coreMissing !== undefined)(`the Check with the Rust core as WebAssembly (?core=on)${coreMissing ? ` (skipped: ${coreMissing})` : ''}`, () => {
+describe('Check through the WebAssembly simulator', () => {
     it.each([
-        ['utility science 120', utilitySample],
-        ['chemical science 240', chemicalSample],
-        ['electromagnetic science 330', electromagneticSample],
-    ])('%s: the same check as TypeScript alone, its prepares answered by prepare_only requests', async (_name, sample) => {
+        ['utility science 120', utilitySample, utilityCheck],
+        ['chemical science 240', chemicalSample, chemicalCheck],
+        ['electromagnetic science 330', electromagneticSample, electromagneticCheck],
+    ] as const)('%s Check preserves its answer with actual prepare_only requests', async (_name, sample, expected) => {
         const engine = await import('clock-generator/browser');
         engine.FactorioDataService.initialize(JSON.parse(factorioData));
         const config = example(sample);
-        const typescript = engine.validateConfig(config);
         const job = openCoreJob(module, factorioData, radius);
         const answers: { kind?: string; ok: boolean }[] = [];
         engine.installRunBackend({ mode: 'core', log: () => {}, core: { run: request => {
@@ -56,7 +58,7 @@ describe.skipIf(coreMissing !== undefined)(`the Check with the Rust core as WebA
             return answer;
         } } });
         try {
-            expect(engine.validateConfig(config)).toEqual(typescript);
+            expect(engine.validateConfig(config)).toEqual(expected);
         } finally {
             engine.installRunBackend(undefined);
             job.close();
@@ -65,27 +67,28 @@ describe.skipIf(coreMissing !== undefined)(`the Check with the Rust core as WebA
         expect(answers.every(it => it.ok && it.kind === 'prepare_only'), JSON.stringify(answers).slice(0, 400)).toBe(true);
     }, 120_000);
 
-    it("the worker's Check: the same answer as a worker without the core, its prepares asked of the core, and no backend left installed", async () => {
+    it("the worker's Check: the result from before the cutover, its prepares asked of the core, and no backend left installed", async () => {
         const config = example(utilitySample);
-        const none: string[] = [];
-        const typescript = await (await workerOf(undefined, none))({ type: 'validate', requestId: 1, config });
-        expect(none).toEqual([]);
+        const expected = [{ type: 'validated', requestId: 1, validation: utilityCheck }];
         const requests: string[] = [];
         const send = await workerOf({ module, radius }, requests);
-        expect(await send({ type: 'validate', requestId: 1, config })).toEqual(typescript);
+        expect(await send({ type: 'validate', requestId: 1, config })).toEqual(expected);
         expect(requests.length).toBeGreaterThan(0);
         expect(requests.every(request => kindOf(request) === 'prepare_only')).toBe(true);
-        // a second check asks the job the first opened
-        expect(await send({ type: 'validate', requestId: 1, config })).toEqual(typescript);
+        // the next check can open another job
+        expect(await send({ type: 'validate', requestId: 1, config })).toEqual(expected);
         expect((await import('clock-generator/browser')).runBackendCounts()).toBeUndefined();
     }, 120_000);
 
-    it("the worker's Check where the core's job cannot open: on TypeScript, the same answer", async () => {
-        const config = example(utilitySample);
-        const typescript = await (await workerOf(undefined, []))({ type: 'validate', requestId: 2, config });
+    it.each([
+        [undefined, 'The simulator module was not supplied'],
+        [{ module, radius: 'not a table' }, 'The simulator job did not open'],
+    ] as const)('returns an internal error for unavailable assets', async (given, message) => {
         const requests: string[] = [];
-        const send = await workerOf({ module, radius: 'not a table' }, requests);
-        expect(await send({ type: 'validate', requestId: 2, config })).toEqual(typescript);
+        const send = await workerOf(given, requests);
+        expect(await send({ type: 'validate', requestId: 2, config: example(utilitySample) })).toMatchObject([
+            { type: 'validation-failed', requestId: 2, message: expect.stringContaining(message), internal: expect.any(Object) },
+        ]);
         expect(requests).toEqual([]);
     }, 120_000);
 });
