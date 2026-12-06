@@ -20,6 +20,7 @@ import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCir
 import { canonicalKey, currentRunMemo } from "./plan/run-memo";
 import { beginPrefetchedRuns, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
+import { SimulatorExecutionError } from "./plan/core-check";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
@@ -1021,7 +1022,7 @@ export function exhaustiveStartPhases(
         let run_proven = true;
         for (let crossing = 0; run_holds === null; crossing++) {
             current = rows[crossing];
-            if (!current) throw new Error("The simulator stopped before a phase crossing was resolved.");
+            if (!current) throw new SimulatorExecutionError("The simulator stopped before a phase crossing was resolved.");
             const key = current.key;
             const earlier = own_crossing.get(key);
             if (earlier !== undefined) {

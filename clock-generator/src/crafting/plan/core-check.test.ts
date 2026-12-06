@@ -31,6 +31,15 @@ describe('simulator preparation in Check', () => {
         }
     );
 
+    it('reports a lost native job as a simulator failure', async () => {
+        const job = openCoreJob(loadCore(ADDON_FILE), RADIUS_FILE);
+        job.close();
+        installRunBackend({ core: job.call });
+        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        expect(() => validateConfig(config)).toThrow(SimulatorExecutionError);
+        expect(prepareOnlyCounts()).toMatchObject({ asked: 1, answered: 0 });
+    });
+
     it.each([
         ['build refusal', (): string => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'chest:1: unsupported'],
         ['prepare tick limit', (): string => '{"ok":false,"refused":"Simulation exceeded 1,000,000 ticks without reaching ready state"}', Error, '1,000,000 ticks'],
@@ -45,6 +54,7 @@ describe('simulator preparation in Check', () => {
         let caught: unknown;
         try { validateConfig(config); } catch (failure) { caught = failure; }
         expect(caught).toBeInstanceOf(error);
+        expect(caught instanceof SimulatorExecutionError).toBe(error === SimulatorExecutionError);
         expect(caught).toHaveProperty('message', expect.stringContaining(message));
         expect(prepareOnlyCounts()).toMatchObject({ asked: 1, answered: 0 });
     });

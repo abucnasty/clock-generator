@@ -80,6 +80,24 @@ describe('Check through the WebAssembly simulator', () => {
         expect((await import('clock-generator/browser')).runBackendCounts()).toBeUndefined();
     }, 120_000);
 
+    it('routes an actual lost WASM job to an internal Check error', async () => {
+        const requests: string[] = [];
+        const send = await workerOf({ module, radius }, requests);
+        const session = await import('./coreSession');
+        const open = session.openCoreJob;
+        const spy = vi.spyOn(session, 'openCoreJob').mockImplementationOnce((...args) => {
+            const job = open(...args);
+            job.close();
+            return job;
+        });
+        try {
+            expect(await send({ type: 'validate', requestId: 3, config: example(utilitySample) })).toMatchObject([
+                { type: 'validation-failed', requestId: 3, message: expect.stringContaining('no job '), internal: expect.any(Object) },
+            ]);
+            expect(requests.map(kindOf)).toEqual(['prepare_only']);
+        } finally { spy.mockRestore(); }
+    });
+
     it.each([
         [undefined, 'The simulator module was not supplied'],
         [{ module, radius: 'not a table' }, 'The simulator job did not open'],

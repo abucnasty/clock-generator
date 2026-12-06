@@ -2,6 +2,7 @@ import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { FractionalSwings } from "./unclocked-run";
 import { runObservation } from "./run-backend";
+import { SimulatorExecutionError } from "./core-check";
 
 export interface PhaseCrossing {
     key: string;
@@ -19,7 +20,7 @@ export function phaseCrossings(config: Config, swings: FractionalSwings, offset:
         "phase_crossings", observation);
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > cap + 1 || !rows.every((r, index) => r?.tick === offset + index * bin &&
         typeof r.key === "string" && Number.isFinite(r.dropped) && Array.isArray(r.exports) && r.exports.length === outputGroups.length && r.exports.every(Number.isFinite))) {
-        throw new Error("Malformed simulator start-phase proof crossings.");
+        throw new SimulatorExecutionError("Malformed simulator start-phase proof crossings.");
     }
     return rows;
 }

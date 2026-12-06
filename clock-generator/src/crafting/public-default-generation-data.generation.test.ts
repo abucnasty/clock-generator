@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import type { FactorioData } from "../data/factorio-data-types";
-import { FactorioDataService, FeasibilityError, generateClockAlternatives, parseConfigFromJson } from "../index";
+import { FactorioDataService, FeasibilityError, generateClockAlternatives, parseConfigFromJson, recordSimulationTimeline } from "../index";
 import type { ClockAlternativesResult } from "./alternatives";
 import { runBackendCounts } from "./plan/run-backend";
 import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
@@ -23,6 +23,23 @@ function projection(listing: ClockAlternativesResult) {
         })),
     };
 }
+
+it("updates the recorded inventory limits when the same recipe data is initialized again", async () => {
+    const data: FactorioData = JSON.parse(await readFile(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8"));
+    FactorioDataService.initialize(data);
+    const config = parseConfigFromJson(await readFile(ConfigPaths.ELECTRIC_FURNACE_20, "utf8"));
+    const limits = () => {
+        const recording = recordSimulationTimeline({ config, mode: "clock", window_cycle_ticks: 120, terminal_swing_count: 2,
+            windows: {}, settle_ticks: 0 });
+        expect(recording.end_tick).toBe(120);
+        return recording.entities.find(entity => entity.id === "machine:1")!.signals
+            .filter(signal => signal.group === "inventory").map(signal => [signal.id, signal.limit]);
+    };
+    expect(limits()).toEqual([["input:steel-plate", 150], ["input:advanced-circuit", 75], ["input:stone-brick", 150], ["output:electric-furnace", 15]]);
+    data.recipe["electric-furnace"].energy_required = 4;
+    FactorioDataService.initialize(data);
+    expect(limits()).toEqual([["input:steel-plate", 180], ["input:advanced-circuit", 90], ["input:stone-brick", 180], ["output:electric-furnace", 18]]);
+});
 
 // Historical public generation at 35a53566, on this cold config, supplied the ordered values and work below.
 it("runs every public retry on the caller's current recipe data, including after reinitializing the same object", async () => {

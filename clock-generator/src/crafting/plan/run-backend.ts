@@ -185,8 +185,8 @@ function session() {
 function requireAnswer(answer: any, config: Config, options: RunOptions): void {
     if (answer.ok === true) return;
     if (typeof answer.refused !== "string") throw new SimulatorExecutionError("Malformed simulator refusal.");
-    if (answer.panic === true || /^no job /.test(answer.refused)) throw new SimulatorExecutionError(answer.refused);
-    throw mirroredErrorOf(answer.refused) ?? mirroredBudgetErrorOf(answer.refused, config, options) ?? new Error(answer.refused);
+    throw SimulatorExecutionError.fromRefusal(answer.refused, answer.panic) ?? mirroredErrorOf(answer.refused)
+        ?? mirroredBudgetErrorOf(answer.refused, config, options) ?? new Error(answer.refused);
 }
 
 function readAnswer<T>(read: () => T): T {

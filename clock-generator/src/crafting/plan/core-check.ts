@@ -4,7 +4,12 @@ import { encodeCorpus } from "./run-corpus";
 import { currentRunBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
 
-export class SimulatorExecutionError extends Error {}
+export class SimulatorExecutionError extends Error {
+    /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
+    static fromRefusal(reason: string, panic: unknown): SimulatorExecutionError | undefined {
+        return panic === true || /^no job /.test(reason) ? new SimulatorExecutionError(reason) : undefined;
+    }
+}
 
 /** The core's prepare: each machine's crafts by id, in the registry's order, and the ticks it ran */
 export interface CorePrepared {
@@ -62,8 +67,7 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
     }
     if (answer === null || typeof answer !== "object" || !("ok" in answer)) throw malformed();
     if (answer.ok === false && "refused" in answer && typeof answer.refused === "string") {
-        if ("panic" in answer && answer.panic === true) throw new SimulatorExecutionError(answer.refused);
-        throw new Error(answer.refused);
+        throw SimulatorExecutionError.fromRefusal(answer.refused, "panic" in answer && answer.panic) ?? new Error(answer.refused);
     }
     if (answer.ok !== true || !("kind" in answer) || answer.kind !== "prepare_only" ||
         !("ticks" in answer) || !countOf(answer.ticks) || !("crafts" in answer) ||

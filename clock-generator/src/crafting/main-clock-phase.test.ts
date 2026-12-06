@@ -1,4 +1,6 @@
 import * as crossing from "./plan/phase-crossings";
+import * as backend from "./plan/run-backend";
+import { SimulatorExecutionError } from "./plan/core-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -193,6 +195,17 @@ describe("shared main-clock phase composition", () => {
                 }
                 return true;
             })).toBe(true);
+        } finally { spy.mockRestore(); }
+    });
+
+    it.each([
+        ["empty", [], "Malformed simulator start-phase proof crossings."],
+        ["truncated", [{ tick: 0, key: "first", dropped: 0, exports: [] }], "The simulator stopped before a phase crossing was resolved."],
+    ] as const)("reports simulator failure for %s phase-crossing data", (_name, rows, message) => {
+        const spy = vi.spyOn(backend, "runObservation").mockReturnValue(rows);
+        try {
+            expect(() => exhaustiveStartPhases(derived, windows, 40, quiet)).toThrow(expect.objectContaining({ constructor: SimulatorExecutionError, message }));
+            expect(spy).toHaveBeenCalled();
         } finally { spy.mockRestore(); }
     });
 

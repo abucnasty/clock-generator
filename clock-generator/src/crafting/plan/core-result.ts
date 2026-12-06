@@ -3,6 +3,7 @@ import { chestName } from "../../common/entity-types";
 import { textWords } from "../entity-name";
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import type { Config } from "../../config";
+import { FactorioDataService } from "../../data/factorio-data-service";
 import type { BuildRun, RunOptions } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
@@ -124,7 +125,12 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
 
 /** Trial configurations that differ only in control windows share their static entity registry. */
 const registries = new Map<string, EntityRegistry>();
+let registryRevision = -1;
 function registryOf(config: Config): EntityRegistry {
+    if (registryRevision !== FactorioDataService.dataRevision) {
+        registries.clear();
+        registryRevision = FactorioDataService.dataRevision;
+    }
     const key = JSON.stringify(config, (member, value) => member === "enable_control" ? undefined : value);
     const cached = registries.get(key);
     if (cached) return cached;
