@@ -1,0 +1,19 @@
+import type { Config } from 'clock-generator/browser';
+import { ChestType } from 'clock-generator/light';
+
+/** A stone furnace supplied from one infinity chest, with plates taken to another. */
+export function furnaceBuild(stock: string[], fuel?: string): Config {
+    return {
+        setpoint: { item: 'iron-plate', items_per_second: 0.1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-plate', crafting_speed: 1, productivity: 0, prototype: 'stone-furnace', ...(fuel !== undefined && { fuel }) }],
+        chests: [
+            { type: ChestType.INFINITY_CHEST, id: 1, item_filter: stock.map(item_name => ({ item_name, request_count: 50 })) },
+            { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [], remove_unfiltered_items: true },
+        ],
+        belts: [],
+        inserters: [
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'fast-inserter' },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, prototype: 'fast-inserter' },
+        ],
+    };
+}

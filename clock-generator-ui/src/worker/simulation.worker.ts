@@ -518,6 +518,19 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             } catch {
                 return null;
             }
+        case 'machine-row-fuels': {
+            const fuels: EngineAnswers['machine-row-fuels'] = {};
+            for (const machine of query.config.machines) {
+                if (machine.fuel !== undefined || !machine.recipe) continue;
+                try {
+                    const fuel = clockGenerator.machineFuelOf(machine, query.config);
+                    if (fuel !== undefined) fuels[machine.id] = fuel;
+                } catch {
+                    // An invalid draft still goes through the row's usual unavailable-facts handling.
+                }
+            }
+            return fuels;
+        }
         case 'inserter-coverage': {
             // what is out of scope is refused before coverage, as Check does: read as built, a blacklist or a side stream
             // would be explained as a missing inserter

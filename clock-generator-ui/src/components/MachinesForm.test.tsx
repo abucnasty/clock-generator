@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import data from '../../../clock-generator/resources/data-filtered.json?raw';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
+import type { ComponentProps } from 'react';
+import { expect, it, vi } from 'vitest';
+import { serializeConfig } from '../hooks/usePersistedConfigForm';
+import { names, show } from '../test/fixtures';
+import { furnaceBuild } from '../test/furnaceBuild';
+import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import type { ConfigFormData } from '../utils/configForm/formData';
+import { askEngine } from '../worker/engineClient';
+import type { EngineAnswers } from '../worker/types';
+import { MachinesForm } from './MachinesForm';
+
+vi.mock('../worker/engineClient', () => ({ askEngine: vi.fn() }));
+FactorioDataService.initialize(JSON.parse(data));
+
+type PatchMachine = ComponentProps<typeof MachinesForm>['onPatch'];
+
+function rowsOf(form: ConfigFormData, onPatch: PatchMachine) {
+    return <MachinesForm engineConfig={formDataToConfig(form)} machines={form.machines} belts={form.belts}
+        chests={form.chests} inserters={form.inserters} drills={[]} recipeNames={['iron-plate']}
+        onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={onPatch} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />;
+}
+
+function amountPerCraft(row: HTMLElement) {
+    const panel = within(row).getByRole('tabpanel', { name: 'Machine Facts' });
+    return within(panel).getByText('Fuel Per Craft:').nextElementSibling?.textContent;
+}
+
+it('displays the current supplied fuel through stock and filter edits on the same row', async () => {
+    const projected = vi.fn<(config: Config) => Promise<EngineAnswers['machine-row-fuels']>>()
+        .mockResolvedValueOnce({ 1: 'coal' })
+        .mockResolvedValueOnce({ 1: 'wood' })
+        .mockResolvedValueOnce({ 1: 'coal' });
+    vi.mocked(askEngine).mockImplementation(async query => {
+        if (query.kind === 'machine-row-fuels') return projected(query.config);
+        if (query.kind === 'machine-facts') return computeMachineFacts(query.params);
+        throw new Error(`Unexpected query ${query.kind}`);
+    });
+
+    const start = furnaceBuild(['iron-ore', 'coal']);
+    const stock = furnaceBuild(['iron-ore', 'coal', 'wood']);
+    const both = ConfigSchema.parse({
+        ...start,
+        machines: [...start.machines, { ...start.machines[0], id: 2, fuel: 'coal' }],
+        inserters: [
+            ...start.inserters,
+            { ...start.inserters[0], id: 3, sink: { type: 'machine', id: 2 } },
+            { ...start.inserters[1], id: 4, source: { type: 'machine', id: 2 } },
+        ],
+    });
+    const initial = configToFormData(both);
+    const withWood = { ...initial, chests: configToFormData(stock).chests };
+    const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
+        ? { ...inserter, filters: ['iron-ore', 'coal'] } : inserter) };
+    const onPatch = vi.fn<PatchMachine>();
+    const { user, rerender } = show(rowsOf(initial, onPatch), { names: names({ coal: 'Coal', wood: 'Wood' }) });
+
+    const [inferred, explicit] = [1, 2].map(id => screen.getByRole('group', { name: `Machine ${id}` }));
+    const summary = (row: HTMLElement, fuel: string) => within(row).findByRole('img', { name: new RegExp(`^Fuel: ${fuel}, `) });
+    const explicitCoal = await summary(explicit, 'Coal');
+    const coal = await summary(inferred, 'Coal');
+    expect(coal.getAttribute('aria-label')).toBe(explicitCoal.getAttribute('aria-label'));
+    expect(projected).toHaveBeenLastCalledWith(formDataToConfig(initial));
+
+    for (const [row, id] of [[inferred, 1], [explicit, 2]] as const) {
+        await user.click(within(row).getByRole('button', { name: `Entity details for Machine ${id}` }));
+    }
+    expect(within(inferred).queryByText(/Imported fuel/)).toBeNull();
+    expect(within(explicit).getByText('Imported fuel (read-only): Coal.')).toBeDefined();
+    for (const row of [inferred, explicit]) await user.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
+    const coalAmount = amountPerCraft(explicit);
+    expect(coalAmount).toBeTruthy();
+    expect(amountPerCraft(inferred)).toBe(coalAmount);
+
+    rerender(rowsOf(withWood, onPatch));
+    const wood = await summary(inferred, 'Wood');
+    expect(wood.getAttribute('aria-label')).not.toBe(coal.getAttribute('aria-label'));
+    expect(projected).toHaveBeenLastCalledWith(formDataToConfig(withWood));
+    const woodAmount = amountPerCraft(inferred);
+    expect(woodAmount).toBeTruthy();
+    expect(woodAmount).not.toBe(coalAmount);
+    expect(await summary(explicit, 'Coal')).toBe(explicitCoal);
+    expect(amountPerCraft(explicit)).toBe(coalAmount);
+
+    rerender(rowsOf(filtered, onPatch));
+    expect(await summary(inferred, 'Coal')).toBeDefined();
+    expect(projected).toHaveBeenLastCalledWith(formDataToConfig(filtered));
+    expect(amountPerCraft(inferred)).toBe(coalAmount);
+    expect(await summary(explicit, 'Coal')).toBe(explicitCoal);
+    expect(amountPerCraft(explicit)).toBe(coalAmount);
+
+    let deliverOld!: (answer: EngineAnswers['machine-row-fuels']) => void;
+    projected.mockImplementationOnce(() => new Promise(resolve => { deliverOld = resolve; })).mockResolvedValueOnce({ 1: 'coal' });
+    rerender(rowsOf(withWood, onPatch));
+    await waitFor(() => expect(projected).toHaveBeenCalledTimes(4));
+    expect(within(inferred).getAllByText('Updating production…').length).toBeGreaterThan(0);
+    rerender(rowsOf(filtered, onPatch));
+    await waitFor(() => expect(projected).toHaveBeenCalledTimes(5));
+    expect(await summary(inferred, 'Coal')).toBeDefined();
+    await act(async () => deliverOld({ 1: 'wood' }));
+    expect(within(inferred).getByRole('img', { name: /^Fuel: Coal, / })).toBeDefined();
+    expect(amountPerCraft(inferred)).toBe(coalAmount);
+    expect(screen.getByRole('group', { name: 'Machine 1' })).toBe(inferred);
+
+    expect(filtered.machines[0]).not.toHaveProperty('fuel');
+    expect(formDataToConfig(filtered).machines[0]).not.toHaveProperty('fuel');
+    expect(JSON.parse(serializeConfig(filtered)).machines[0]).not.toHaveProperty('fuel');
+    expect(JSON.parse(serializeConfig(filtered)).machines[1]).toHaveProperty('fuel', 'coal');
+    expect(onPatch).not.toHaveBeenCalled();
+});
