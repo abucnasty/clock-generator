@@ -1,0 +1,15 @@
+# Rust engine changelog
+
+This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
+
+## [0.3.0]
+
+### Added
+
+- batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
+- bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
+
+### Changed
+
+- core: shared typed request decoding, borrowed responses and typed repeat keys across both bindings [#960](https://github.com/abucnasty/clock-generator/pull/960)
+- simulation: Node and browser workers generate clocks, check builds and record timelines, refusing unsupported runs [#959](https://github.com/abucnasty/clock-generator/pull/959)
