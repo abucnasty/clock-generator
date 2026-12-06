@@ -1,13 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { ConfigSchema } from "../config/schema";
-import { SimulationContext } from "../crafting/sequence/simulation-context";
-import { EntityId } from "../entities";
-import type { EntityState } from "../state";
-import { factorioInserterState } from "../state/factorio-entity-state";
-import type { SingleItemStorage } from "./components/single-item-storage";
-import type { EnableControl } from "./controls/enable-control";
-import { runTick } from "./tick-phases";
-import { World } from "./world";
+import { ConfigSchema } from "../../../src/config/schema";
+import { askCorePart, type PartHand, type PartStep } from "../core-part";
 
 /**
  * A legendary stack inserter of hand 16 takes iron plates from a full, standing turbo belt into a steel chest of 48
@@ -21,17 +14,6 @@ const IRON = "iron-plate";
 /** The row after whose sample 16 plates are taken out of the chest */
 const RELIEF = 192;
 
-/** A control of the game's clock, answering from the tick alone: acting in tick t when on(t) */
-function clock(context: SimulationContext, on: (tick: number) => boolean): EnableControl {
-    const at = (ticks: number) => on(context.tick_provider.getCurrentTick() + ticks);
-    return { isEnabled: () => at(0), isEnabledIn: at, is_game_clock: true };
-}
-
-/** Open from `from` on */
-function window(from: number): (tick: number) => boolean {
-    return tick => tick >= from;
-}
-
 /** A full, standing lane of iron plates in stacks of 4, ending at a dead end */
 const LANE = { ingredient: IRON, stack_size: 4, lane_end: { kind: "dead_end" } };
 
@@ -41,7 +23,8 @@ function beltToChest() {
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [LANE, LANE] }],
         inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
-            sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: [IRON] }],
+            sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: [IRON],
+            overrides: { enable_control: { mode: "CLOCKED", window_cycle_ticks: 512, ranges: [{ start: 132, end: 511 }] } } }],
         chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: IRON, prototype: "steel-chest" }],
     });
 }
@@ -50,30 +33,25 @@ interface Row { held: number; chest: number; status: string }
 
 /** Runs rows 0 to 255 from a chest that holds `seed`, with 16 plates taken out after RELIEF when `relief` */
 function run(seed: number, relief: boolean): Row[] {
-    const context = SimulationContext.fromConfig(beltToChest());
-    const chest = context.state_registry.getStateByEntityIdOrThrow(EntityId.forChest(1)) as unknown as SingleItemStorage;
-    chest.inventoryState.setQuantity(IRON, seed);
-    context.useControls({ inserter: () => clock(context, window(132)) });
-    const world = World.of(context);
-    const arm = context.inserters.find(it => it.entity_id.number === 1)!;
-    const scheduling = context.inserterScheduling()!;
-    const rows: Row[] = [];
-    const sample = () => {
-        const state = arm.inserter_state;
-        rows.push({
-            held: state.held_item?.quantity ?? 0,
-            chest: chest.getCurrentQuantity(),
-            status: factorioInserterState(state, chest as unknown as EntityState, scheduling.listingOf(arm)),
-        });
-    };
-    sample();
-    for (let row = 1; row < ROWS; row++) {
-        runTick(world, null);
-        sample();
-        if (relief && row === RELIEF) chest.inventoryState.setQuantity(IRON, chest.getCurrentQuantity() - 16);
+    const container = "chest:1", inserter = "inserter:1";
+    const steps: PartStep[] = [
+        { container_set: { container, item: IRON, quantity: seed } },
+        { container_capacity: { container } },
+    ];
+    const samples: number[] = [];
+    for (let row = 0; row < ROWS; row++) {
+        if (row > 0) steps.push({ tick: {} });
+        samples.push(steps.length);
+        steps.push({ hand: { inserter } }, { container: { container, item: IRON } }, { inserter_state: { inserter } });
+        if (relief && row === RELIEF) steps.push({ container_take: { container, item: IRON, quantity: 16 } });
     }
-    expect(chest.getCapacity()).toBe(4800);
-    return rows;
+    const { answers } = askCorePart(beltToChest(), steps, { configured_controls: true });
+    expect(answers[1]).toBe(4800);
+    return samples.map(i => ({
+        held: (answers[i] as PartHand).quantity,
+        chest: answers[i + 1] as number,
+        status: answers[i + 2] as string,
+    }));
 }
 
 /** [first row, last row, held, chest, status]: what the game shows in every row of the span */

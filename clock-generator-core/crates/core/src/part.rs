@@ -60,6 +60,8 @@
 //!   wagon's slots in order, `[item or null, count]` each
 //!
 //! Whole ticks of the build:
+//! - `inserter_state {inserter}`: the game status including the current scheduler listing.
+//! - `container_capacity {container}`: the storage capacity of a single-item buffer.
 //! - `tick`: `World::run_tick`; the tick it stands at
 //! - `control {inserter, enabled, looks_ahead, game_clock}`: the inserter's control written as always or never with
 //!   those flags (a stream of enables the recording gave); null
@@ -79,7 +81,7 @@
 //! "inserters": [{id, swing_ticks, hands: [{item, hand}], belt_pickup: {lengths, radius} or null}], "world_order": [the
 //! inserters' ids in the World's order]}, "answers": [one a step]}`; a step that cannot be applied refuses the request.
 //! The options: none (`{}`), or `{"competing_takers_order": ...}`, the build made with the takers of one machine in that
-//! order as a run makes it (`config::world_of_in`).
+//! order as a run makes it (`config::world_of_in`). With `configured_controls: true` the world starts on its configured clocks.
 
 use serde_json::{json, Map, Value};
 
@@ -286,8 +288,8 @@ impl Parts {
             }
             "pickup" | "pickup_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
             "machine_tick" | "machine" | "set" | "add" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
-            "drill_tick" | "drill" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "slots" => self.drill_step(kind, args),
-            "tick" | "control" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
+            "drill_tick" | "drill" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_capacity" | "slots" => self.drill_step(kind, args),
+            "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
         }
@@ -595,6 +597,14 @@ impl Parts {
                 world.run_drill(d);
                 Ok(drill_of(&world.drills[d]))
             }
+            "container_capacity" => {
+                let id = text(args, "container")?;
+                let c = Self::container(labels, id)?;
+                match &world.containers[c].kind {
+                    ContainerKind::Single { capacity, .. } => Ok(json!(capacity)),
+                    _ => Err(format!("part: {id} is not a single-item buffer")),
+                }
+            }
             "slots" => {
                 // a car's, tank's or cargo wagon's slots in order: each one's item (null where empty) and count
                 let id = text(args, "container")?;
@@ -653,6 +663,10 @@ impl Parts {
         }
         let k = Self::inserter(labels, text(args, "inserter")?)?;
         match kind {
+            "inserter_state" => {
+                let shown = world::shown_state(&world.inserters[k], &world.machines, &world.containers, Some(world.sched.listing_of(k)));
+                Ok(json!(crate::states::FACTORIO_STATE_NAMES[shown as usize]))
+            }
             "control" => {
                 let mut control = if flag(args, "enabled")? { Control::always() } else { Control::never() };
                 control.looks_ahead = flag(args, "looks_ahead")?;
@@ -780,26 +794,28 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
     json!({"machines": machines, "inserters": inserters, "world_order": world_order})
 }
 
-/// The options of a part request: none (`{}`), or the order of the takers of one machine as a run takes it
-/// (`competing_takers_order`, `config::TakerOrder::of`) and nothing else
-fn taker_order_of(options_text: &str) -> Result<config::TakerOrder, String> {
+/// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
+fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
     let value: Value = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
-    match value.as_object() {
-        Some(o) if o.keys().all(|k| k == "competing_takers_order") => config::TakerOrder::of(o.get("competing_takers_order")),
-        _ => Err(format!("part: options {value}: a part request takes the taker order alone")),
+    let options = value.as_object().ok_or("part: expected an options object")?;
+    if let Some(key) = options.keys().find(|k| k.as_str() != "competing_takers_order" && k.as_str() != "configured_controls") {
+        return Err(format!("part: unsupported option {key}"));
     }
+    let controlled = options.get("configured_controls").map(|v| v.as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
+    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
 pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value, data: &Value, radius: &RadiusTable) -> Result<String, String> {
-    let order = taker_order_of(options_text)?;
+    let (order, controlled) = part_options(options_text)?;
     let steps = steps.as_array().ok_or("part: steps is not a list")?;
     let built = match config {
+        None if controlled => return Err("part: configured controls without a config".into()),
         None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
         None => None,
         Some(cfg) => {
             let build = config::build_of(cfg, data)?;
-            Some(config::world_of_in(&build, data, radius, false, order, &[])?)
+            Some(config::world_of_in(&build, data, radius, controlled, order, &[])?)
         }
     };
     let mut parts = Parts { built, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
@@ -836,7 +852,7 @@ mod tests {
         assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
         assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
         assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
-        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("taker order alone")));
+        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
         assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("without a config")));
         assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("does not know")));
     }

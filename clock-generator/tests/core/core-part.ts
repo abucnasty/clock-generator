@@ -58,6 +58,8 @@ export type PartStep =
     | { slots: { container: string } }
     // whole ticks of the build
     | { tick: Record<string, never> }
+    | { inserter_state: { inserter: string } }
+    | { container_capacity: { container: string } }
     | { control: { inserter: string; enabled: boolean; looks_ahead: boolean; game_clock: boolean } }
     | { update: { inserter: string } }
     | { drop_traffic: { inserter: string; tick: number } }
@@ -103,7 +105,7 @@ export interface PartAnswer {
  * on a refusal. `options.competing_takers_order`: the build made with the takers of one machine in that order, as a run
  * makes it.
  */
-export function askCorePart(config: unknown, steps: PartStep[], options: { competing_takers_order?: unknown } = {}): PartAnswer {
+export function askCorePart(config: unknown, steps: PartStep[], options: { competing_takers_order?: unknown; configured_controls?: boolean } = {}): PartAnswer {
     let config_text = 'null';
     if (config !== null) {
         const made = encodeCorpus(ConfigSchema.parse(config) as Config);
