@@ -310,9 +310,9 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
     const planned = clockOfPlan(plan, options);
     const { output_inserters, output_machine_state_machines, swing_counts, output_inserter_ids, recipe_lcm, duration } = plan.run;
     // waiting for a full hand past the output block would refuse input drops every cycle
-    const full_hand_fits = output_inserters.every((os, index) =>
-        handSizeFor(os.inserter, output_machine_state_machines[index].machine_state.machine.output.item_name)
-            < output_machine_state_machines[index].machine_state.machine.output.outputBlock.ingredients_blocked_at);
+    const full_hand_fits = output_inserters.every((inserter, index) =>
+        handSizeFor(inserter, output_machine_state_machines[index].output.item_name)
+            < output_machine_state_machines[index].output.outputBlock.ingredients_blocked_at);
     const output_swings = new Map<string, number>();
     for (const [entity_id, etc] of swing_counts.entries()) {
         if (output_inserter_ids.has(entity_id.id)) {
@@ -322,7 +322,7 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
     const fullHandOn = (base: typeof planned) => !full_hand_fits ? null : pitchPickupsOutputWindows(
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
         base.windows, output_swings,
-        new Set(output_inserters.map(os => os.inserter.source.entity_id.id)),
+        new Set(output_inserters.map(inserter => inserter.source.entity_id.id)),
         duration.exact_ticks ?? duration.ticks, plan.logger, options.on_progress_detail,
     );
     // On a p/q-tick window cycle the room for one more hand is decided on this clock's own windows, not on the planned

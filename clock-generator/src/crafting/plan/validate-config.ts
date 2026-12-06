@@ -6,14 +6,16 @@ import { validateCopies } from "../../config/copies-validator";
 import { assertFlowAlongCopySpacing } from "../shared-lane-lanes";
 import { assertFeasible } from "../feasibility/assert-feasible";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
-import { SimulationContext } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/simulation-context";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { PrepareStep } from "../runner/steps/prepare-step";
 import { Logger } from "../../common/logger";
-import { Inserter } from "../../entities";
-import { planOutputCycle, transferPlanOf } from "../plan/unclocked-run";
+import { Inserter, type ReadableEntityRegistry } from "../../entities";
+import { craftsOfContext, plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../plan/unclocked-run";
 import { withTickPurpose } from "../tick-ledger";
+import { coreModeBackend } from "./run-backend";
+import { corePrepare } from "./core-check";
 
 /** What validating a config finds out before any clock is generated */
 export interface ConfigValidation {
@@ -49,27 +51,23 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
 
-    const simulation_context = SimulationContext.fromConfig(config);
-    // a target that counts an item destroyed is planned by arithmetic: nothing is counted from a run that fills the build
-    if (config.setpoint.counts !== "destroyed") {
-        withTickPurpose("config_check", () => new PrepareStep(simulation_context).execute(), { claim: true });
-    }
+    const { entity_registry, crafts } = preparedBuildOf(config);
 
     const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () =>
-        planOutputCycle(config, simulation_context, logger, options.fractional_swings === true), { claim: true });
+        plannedOutputCycleOf(config, entity_registry, crafts, logger, options.fractional_swings === true), { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
-    const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, simulation_context);
+    const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
     const cycle_ticks = output_cycle_plan.total_duration.ticks;
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
     // item destroyed, the hands brought into one machine that destroys it, over all the inserters that bring them (as the
     // clocks are named)
     const destroyed = output_cycle_plan.production_rate.counts === "destroyed";
-    const machine_of = (it: { inserter: Inserter }) => (destroyed ? it.inserter.sink : it.inserter.source).entity_id.id;
+    const machine_of = (inserter: Inserter) => (destroyed ? inserter.sink : inserter.source).entity_id.id;
     const first_output_machine_id = machine_of(output_inserters[0]);
     const output_ids = new Set(all_output_inserters
         .filter(it => machine_of(it) === first_output_machine_id)
-        .map(it => it.inserter.entity_id.id));
+        .map(it => it.entity_id.id));
     const output_swings_per_cycle = output_cycle_plan.entity_transfer_map.entries_array()
         .filter(([entity_id]) => output_ids.has(entity_id.id))
         .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
@@ -81,4 +79,25 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         cycle_ticks,
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),
     };
+}
+
+/**
+ * The entities of the config and what its prepare step crafted (none for a target that counts an item destroyed, which is
+ * planned by arithmetic: nothing is counted from a run that fills the build). Where a run backend is installed in core mode
+ * the core makes the prepare (core-check.ts `corePrepare`), and TypeScript makes none; else, or where the core leaves it to
+ * TypeScript, TypeScript's prepare step on a context of the config.
+ */
+function preparedBuildOf(config: Config): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts } {
+    const destroyed = config.setpoint.counts === "destroyed";
+    if (coreModeBackend() !== undefined) {
+        if (destroyed) return { entity_registry: createEntityRegistryFromConfig(config), crafts: new Map() };
+        const entity_registry = createEntityRegistryFromConfig(config);
+        const core = withTickPurpose("config_check", () => corePrepare(config, false), { claim: true });
+        if (core !== undefined) return { entity_registry, crafts: new Map(core.crafts) };
+    }
+    const simulation_context = SimulationContext.fromConfig(config);
+    if (!destroyed) {
+        withTickPurpose("config_check", () => new PrepareStep(simulation_context).execute(), { claim: true });
+    }
+    return { entity_registry: simulation_context.entity_registry, crafts: craftsOfContext(simulation_context) };
 }

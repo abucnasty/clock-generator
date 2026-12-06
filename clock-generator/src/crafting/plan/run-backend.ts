@@ -365,6 +365,11 @@ export function runBackendOn(): boolean {
     return backend !== undefined;
 }
 
+/** The backend where one is installed in core mode, for a request outside the seam (core-check.ts: the prepare alone); else undefined */
+export function coreModeBackend(): RunBackend | undefined {
+    return backend?.mode === "core" ? backend : undefined;
+}
+
 /** The counts since the backend was installed (undefined where none is) */
 export function runBackendCounts(): ShadowCounts | undefined {
     return counts === undefined ? undefined : JSON.parse(JSON.stringify(counts)) as ShadowCounts;

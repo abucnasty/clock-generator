@@ -14,7 +14,7 @@ const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature,
  * `WebAssembly.Instance` that reads each request out of the module's memory as `run_job` is called (the text the loader
  * wrote at the address `input_alloc` gave). Undone by `vi.unstubAllGlobals()`.
  */
-function watchRequests(onRequest: (request: string) => void): void {
+export function watchRequests(onRequest: (request: string) => void): void {
     const Real = WebAssembly.Instance;
     const decoder = new TextDecoder();
     const watched = Object.create(WebAssembly) as typeof WebAssembly;

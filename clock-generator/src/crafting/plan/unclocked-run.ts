@@ -7,8 +7,9 @@ import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
 import { makerLogOn, type MakerLogSink } from "../maker-log";
 import { corpusFieldValues } from "./run-corpus";
-import { backendRun } from "./run-backend";
+import { backendRun, coreModeBackend } from "./run-backend";
 import { isUnreadValue } from "./core-result";
+import { corePrepare } from "./core-check";
 import { Config } from "../../config";
 import { EnableControlOverrideConfig, judgedStartOf } from "../../config/schema";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
@@ -681,7 +682,7 @@ export interface RunOptions {
 }
 
 /** Everything one run of a build yields, for the planning run to read its windows off and for a trial to judge */
-export interface BuildRun extends PlannedOutputCycle, TransferPlan {
+export interface BuildRun extends RunOutputCycle, TransferPlan {
     /**
      * The ticks the clocks of the game have run when the recorded run starts, where they run through the warm-up
      * (`withEnableControls`): those of a whole-tick window cycle (`runThroughTicks`); a clock of p/q ticks starts again with the
@@ -759,15 +760,34 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // below the run memo: a run it hands out again is not made, by either simulator (run-backend.ts, off by default)
     const kept = memo !== undefined && RunMemo.accepts(options);
     // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
-    const made = () => backendRun(configuration, options, () => simulateBuild(configuration, options),
-        run => corpusFieldValues(run, serializeInserterClocks), RUN_DERIVATIONS,
-        kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
+    const made = () => {
+        // the core answers a run with no check of the config: a config TypeScript's run refuses is refused before the core is asked
+        if (coreModeBackend() !== undefined) assertTheRunChecks(configuration);
+        return backendRun(configuration, options, () => simulateBuild(configuration, options),
+            run => corpusFieldValues(run, serializeInserterClocks), RUN_DERIVATIONS,
+            kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
+    };
     if (memo === undefined || !kept) return made();
     // a run the memo hands out again simulates no tick: the tick ledger counts it as a run asked and not made
     const hits_before = memo.hits;
     const run = memo.run(configuration, options, made);
     if (memo.hits > hits_before) countRunMemoHit();
     return run;
+}
+
+/**
+ * The checks of the config a TypeScript run makes before it simulates (`recordedBuildOf`'s, in its order) and when it plans
+ * (`outputsOfBuild`: the target, its machines and the setpoint they can reach), from the config and its entities alone.
+ * Throws as the TypeScript run throws, for a run the core makes. On every run, as TypeScript's: a caller may change the
+ * config object between runs.
+ */
+function assertTheRunChecks(config: Config): void {
+    assertOutputTransferGenerationSupported(config);
+    assertInserterCoverage(config);
+    validateCopies(config);
+    assertFlowAlongCopySpacing(config);
+    assertFeasible(config);
+    outputsOfBuild(config, createEntityRegistryFromConfig(config));
 }
 
 /** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
@@ -898,9 +918,10 @@ function simulateBuild(config: Config, options: RunOptions): BuildRun {
         every_clock_runs_through: controlled.resettable_registry.everyOneRunsThroughSteps(),
         simulation_context: build.simulation_context,
         target_production_rate: planned_cycle.target_production_rate,
-        output_machine_state_machines: planned_cycle.output_machine_state_machines,
-        output_inserters: planned_cycle.output_inserters,
-        all_output_inserters,
+        // the planned outputs as their entities (`RunOutputCycle`): the run's states stay inside it
+        output_machine_state_machines: planned_cycle.output_machine_state_machines.map(it => it.machine_state.machine),
+        output_inserters: planned_cycle.output_inserters.map(it => it.inserter),
+        all_output_inserters: all_output_inserters.map(it => it.inserter),
         output_inserter_ids: output.output_inserter_ids,
         output_cycle_plan,
         swing_counts,
@@ -1185,7 +1206,7 @@ function setUpTheStart(
 /** The transfer plan of the crafting cycle (see `transferPlanOf`), with its swing counts and distributions logged */
 function planTransfers(config: Config, output_cycle_plan: OutputCyclePlan, simulation_context: SimulationContext, logger: Logger): TransferPlan {
     EntityTransferCountMap.print(output_cycle_plan.entity_transfer_map, logger);
-    const transfer_plan = transferPlanOf(config, output_cycle_plan, simulation_context);
+    const transfer_plan = transferPlanOf(config, output_cycle_plan, simulation_context.entity_registry);
     logger.log(`Simulation context ingredient LCM: ${transfer_plan.recipe_lcm}`);
 
     logger.log("\n--- Swing Distributions ---");
@@ -2525,17 +2546,80 @@ interface PlannedOutputCycle {
 }
 
 /**
+ * The crafting cycle as a run hands it out (`BuildRun`): the output machines and inserters as the config's entities, which
+ * a planning answer of the core gives with no simulation context (core-result.ts `planningRunOf`)
+ */
+interface RunOutputCycle {
+    target_production_rate: TargetProductionRate;
+    /** The machines that make (or destroy) the target, one for each output inserter */
+    output_machine_state_machines: Machine[];
+    /** One output inserter per output machine, which the swings of a cycle are counted by */
+    output_inserters: Inserter[];
+    /** Every inserter that takes the target item out of the build */
+    all_output_inserters: Inserter[];
+    output_cycle_plan: OutputCyclePlan;
+}
+
+/**
+ * The crafts each machine of a build made in its prepare step, by machine id (`MachineState.craftCount`): all the planner
+ * reads of a prepared build. From TypeScript's prepare (`craftsOfContext`) or from the core's (core-check.ts `corePrepare`).
+ */
+export type PreparedCrafts = ReadonlyMap<string, number>;
+
+/** The crafting cycle of a build as `plannedOutputCycleOf` plans it: the output machines and inserters as the registry's entities */
+export interface PlannedCycleOfEntities {
+    target_production_rate: TargetProductionRate;
+    /** The machines that make (or destroy) the target, in the registry's order */
+    output_machines: Machine[];
+    /** One output inserter per output machine, which the swings of a cycle are counted by */
+    output_inserters: Inserter[];
+    /** Every inserter that takes the target item out of the build, in the registry's order */
+    all_output_inserters: Inserter[];
+    output_cycle_plan: OutputCyclePlan;
+}
+
+/** What each machine of a context's build crafted so far, by machine id (`PreparedCrafts`) */
+export function craftsOfContext(simulation_context: SimulationContext): PreparedCrafts {
+    return new Map(simulation_context.machines.map(({ machine_state }) => [machine_state.entity_id.id, machine_state.craftCount]));
+}
+
+/**
  * The crafting cycle the clock is planned around, for a build whose machines have been run until output blocked
  * (the prepare step): what was crafted by then sets how many hands the output inserters take per cycle.
  * Throws when the build cannot reach the target rate or an output machine has no inserter taking from it.
  */
 export function planOutputCycle(config: Config, simulation_context: SimulationContext, logger: Logger, fractional_swings: boolean = false): PlannedOutputCycle {
-    const outputs = outputsOfPreparedBuild(config, simulation_context);
+    const planned = plannedOutputCycleOf(config, simulation_context.entity_registry, craftsOfContext(simulation_context), logger, fractional_swings);
+    // the context's states of the planned entities, by id (the states are the registry's entities in its order)
+    const inserter_states = simulation_context.state_registry.getAllStates().filter(EntityState.isInserter);
+    const stateOf = (inserter: Inserter): InserterState => {
+        const state = inserter_states.find(it => it.entity_id.id === inserter.entity_id.id);
+        assert(state !== undefined, `No state of ${inserter.entity_id}`);
+        return state;
+    };
+    const machine_ids = new Set(planned.output_machines.map(machine => machine.entity_id.id));
+    return {
+        target_production_rate: planned.target_production_rate,
+        output_machine_state_machines: simulation_context.machines.filter(it => machine_ids.has(it.machine_state.entity_id.id)),
+        output_inserters: planned.output_inserters.map(stateOf),
+        all_output_inserters: planned.all_output_inserters.map(stateOf),
+        output_cycle_plan: planned.output_cycle_plan,
+    };
+}
+
+/**
+ * `planOutputCycle` of the entities of a build and the crafts its prepare step made (none are read for a target that
+ * counts an item destroyed): no simulation context is read
+ */
+export function plannedOutputCycleOf(config: Config, entity_registry: ReadableEntityRegistry, crafts: PreparedCrafts, logger: Logger,
+    fractional_swings: boolean = false): PlannedCycleOfEntities {
+    const outputs = outputsOfBuild(config, entity_registry);
     const output_cycle_plan = computeOutputCyclePlan(
         outputs.target_production_rate,
-        outputs.output_machine_state_machines.map(it => it.machine_state),
-        simulation_context.entity_registry,
-        outputs.output_inserters.map(it => it.inserter),
+        outputs.output_machines,
+        crafts,
+        entity_registry,
+        outputs.output_inserters,
         config,
         logger,
         fractional_swings,
@@ -2549,34 +2633,33 @@ export function planOutputCycle(config: Config, simulation_context: SimulationCo
  */
 export function maxSwingsOfPreparedBuild(config: Config, simulation_context: SimulationContext, logger: Logger, fractional_swings: boolean = false): Fraction {
     assert(config.setpoint.counts !== "destroyed", "a target that counts an item destroyed is planned with no prepare step");
-    const outputs = outputsOfPreparedBuild(config, simulation_context);
-    return maxSwingsPossibleOf(outputs.output_machine_state_machines.map(it => it.machine_state), outputs.output_inserters.map(it => it.inserter),
-        config, logger, fractional_swings);
+    const outputs = outputsOfBuild(config, simulation_context.entity_registry);
+    return maxSwingsPossibleOf(outputs.output_machines, craftsOfContext(simulation_context), outputs.output_inserters, config, logger, fractional_swings);
 }
 
 /** The machines that make (or destroy) the target and the inserters that take it out, once the target is checked */
-function outputsOfPreparedBuild(config: Config, simulation_context: SimulationContext): Omit<PlannedOutputCycle, "output_cycle_plan"> {
+function outputsOfBuild(config: Config, entity_registry: ReadableEntityRegistry): Omit<PlannedCycleOfEntities, "output_cycle_plan"> {
     assertOutputTransferGenerationSupported(config);
     const target_production_rate = TargetProductionRate.fromConfig(config.setpoint);
 
     // Find all output machines: the machines that produce the target output item, or that destroy it
     const target = { item: target_production_rate.machine_production_rate.item, counts: target_production_rate.counts };
     const returned = returnedTargetRefusal(target, target_production_rate.exact_setpoint ?? target_production_rate.total_production_rate.amount_per_second.toDecimal(),
-        simulation_context.entity_registry);
+        entity_registry);
     if (returned !== null) {
         throw new Error(returned);
     }
-    const target_machine_ids = new Set(targetMachinesOf(target, simulation_context.entity_registry).map(it => it.entity_id.id));
-    const output_machine_state_machines = simulation_context.machines.filter(it => target_machine_ids.has(it.machine_state.entity_id.id));
+    const target_machine_ids = new Set(targetMachinesOf(target, entity_registry).map(it => it.entity_id.id));
+    const output_machines = entity_registry.getAll().filter(Entity.isMachine).filter(it => target_machine_ids.has(it.entity_id.id));
     assert(
-        output_machine_state_machines.length > 0,
+        output_machines.length > 0,
         target.counts === "made" ? `No machine with output item ${target.item} found`
             : `No machine takes ${target.item} in from outside the build to destroy it`
     );
 
     // validate setpoint can be met
-    const capacities = output_machine_state_machines
-        .map(it => targetCapacityPerSecond(it.machine_state.machine, target, config, simulation_context.entity_registry));
+    const capacities = output_machines
+        .map(machine => targetCapacityPerSecond(machine, target, config, entity_registry));
     const rate = target_production_rate.exact_setpoint;
     if (rate) {
         const capacity = compareRateToCapacity(rate, capacities.map(ratioOf), config.setpoint.copies);
@@ -2593,23 +2676,23 @@ function outputsOfPreparedBuild(config: Config, simulation_context: SimulationCo
 
     // Every inserter that takes the target item out of the build, or out of the container its machine puts it into; a
     // machine can have several
-    const inserter_states = simulation_context.state_registry.getAllStates().filter(EntityState.isInserter);
-    const output_ids_by_machine = new Map(output_machine_state_machines.map(machine_state_machine => [machine_state_machine.machine_state.entity_id.id,
-        new Set(targetInsertersOf(machine_state_machine.machine_state.machine, target, simulation_context.entity_registry).map(it => it.entity_id.id))] as const));
+    const inserters = entity_registry.getAll().filter(Entity.isInserter);
+    const output_ids_by_machine = new Map(output_machines.map(machine => [machine.entity_id.id,
+        new Set(targetInsertersOf(machine, target, entity_registry).map(it => it.entity_id.id))] as const));
     // machines that put the product into one container share its takers: each is counted once
-    const all_output_inserters = Array.from(new Set(Array.from(output_ids_by_machine.values()).flatMap(ids => inserter_states.filter(it => ids.has(it.entity_id.id)))));
+    const all_output_inserters = Array.from(new Set(Array.from(output_ids_by_machine.values()).flatMap(ids => inserters.filter(it => ids.has(it.entity_id.id)))));
     // One of them per output machine, which the swings of a cycle are counted by
-    const output_inserters = output_machine_state_machines.map(machine_state_machine => {
-        const ids = output_ids_by_machine.get(machine_state_machine.machine_state.entity_id.id)!;
+    const output_inserters = output_machines.map(machine => {
+        const ids = output_ids_by_machine.get(machine.entity_id.id)!;
         const inserter = all_output_inserters.find(it => ids.has(it.entity_id.id));
         assert(
             inserter !== undefined,
-            `No inserter with source machine ${machine_state_machine.machine_state.entity_id} found`
+            `No inserter with source machine ${machine.entity_id} found`
         );
         return inserter;
     });
 
-    return { target_production_rate, output_machine_state_machines, output_inserters, all_output_inserters };
+    return { target_production_rate, output_machines, output_inserters, all_output_inserters };
 }
 
 /** The cycles the clock needs to make every hand whole, and the plan of the hands */
@@ -2622,9 +2705,9 @@ interface TransferPlan {
 }
 
 /** The hands every inserter and drill moves per crafting cycle, and the cycles the clock needs to make them whole */
-export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePlan, simulation_context: SimulationContext): TransferPlan {
+export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePlan, entity_registry: ReadableEntityRegistry): TransferPlan {
     const swing_counts = output_cycle_plan.entity_transfer_map;
-    assertBeltFillersPlanned(simulation_context.entity_registry, swing_counts);
+    assertBeltFillersPlanned(entity_registry, swing_counts);
 
     const ignored = ignoredLcmItemsOf(config, output_cycle_plan);
     const ignored_ingredients = ignored.length > 0 ? ignored : undefined;
@@ -3121,9 +3204,13 @@ function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map
         || fractional_swings || !config.inserters.some(inserter => inserter.source.type === "belt")) {
         return null;
     }
-    const simulation_context = SimulationContext.fromConfig(withEveryLaneEnd(config, "dead_end"));
+    // where the core is installed in core mode, its prepare of the same config (core-check.ts), else TypeScript's
+    const dead_end = withEveryLaneEnd(config, "dead_end");
+    const core = corePrepare(dead_end, true);
+    if (core !== undefined) return new Map(core.crafts);
+    const simulation_context = SimulationContext.fromConfig(dead_end);
     new PrepareStep(simulation_context).execute();
-    return new Map(simulation_context.machines.map(({ machine_state }) => [machine_state.machine.entity_id.id, machine_state.craftCount]));
+    return new Map(craftsOfContext(simulation_context));
 }
 
 /**
@@ -3133,19 +3220,20 @@ function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map
  * (see craftsWithBackpressure). A count the config forces is the count.
  */
 function maxSwingsPossibleOf(
-    output_machine_states: MachineState[],
+    output_machines: Machine[],
+    crafts: PreparedCrafts,
     output_inserters: Inserter[],
     config: Config,
     logger: Logger,
     fractional_swings: boolean,
 ): Fraction {
     assert(
-        output_machine_states.length === output_inserters.length,
-        `Mismatch between output machines (${output_machine_states.length}) and output inserters (${output_inserters.length})`
+        output_machines.length === output_inserters.length,
+        `Mismatch between output machines (${output_machines.length}) and output inserters (${output_inserters.length})`
     );
 
     const crafts_with_backpressure = craftsWithBackpressure(config, fractional_swings);
-    let max_swings_possible: Fraction | null = swingsMadeOf(output_machine_states, output_inserters, crafts_with_backpressure, logger);
+    let max_swings_possible: Fraction | null = swingsMadeOf(output_machines, crafts, output_inserters, crafts_with_backpressure, logger);
 
     if (config.overrides?.terminal_swing_count !== undefined) {
         max_swings_possible = fraction(config.overrides.terminal_swing_count);
@@ -3160,18 +3248,20 @@ function maxSwingsPossibleOf(
  * by what the prepare step crafted. Logged where a logger is given.
  */
 function swingsMadeOf(
-    output_machine_states: MachineState[],
+    output_machines: Machine[],
+    prepared: PreparedCrafts,
     output_inserters: Inserter[],
     crafts_with_backpressure: Map<string, number> | null,
     logger?: Logger,
 ): Fraction {
-    const output_item_name = output_machine_states[0].machine.output.item_name;
+    const output_item_name = output_machines[0].output.item_name;
     let fewest: Fraction | null = null;
-    for (let i = 0; i < output_machine_states.length; i++) {
-        const machine_state = output_machine_states[i];
+    for (let i = 0; i < output_machines.length; i++) {
+        const output_machine = output_machines[i];
         const inserter = output_inserters[i];
-        const output_machine = machine_state.machine;
-        const crafts = crafts_with_backpressure?.get(output_machine.entity_id.id) ?? machine_state.craftCount;
+        const crafted = prepared.get(output_machine.entity_id.id);
+        assert(crafted !== undefined, `No crafts of ${output_machine.entity_id.id} in the prepared build`);
+        const crafts = crafts_with_backpressure?.get(output_machine.entity_id.id) ?? crafted;
         const output_crafted = crafts * output_machine.output.amount_per_craft.toDecimal();
         logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${output_item_name}`
             + (crafts_with_backpressure === null ? "" : " with its belts backed up"));
@@ -3195,7 +3285,8 @@ function swingsMadeOf(
  */
 function computeOutputCyclePlan(
     target_production_rate: TargetProductionRate,
-    output_machine_states: MachineState[],
+    output_machines: Machine[],
+    crafts: PreparedCrafts,
     entity_registry: ReadableEntityRegistry,
     output_inserters: Inserter[],
     config: Config,
@@ -3203,7 +3294,7 @@ function computeOutputCyclePlan(
     fractional_swings: boolean,
 ): OutputCyclePlan {
     assert(
-        output_machine_states.length > 0,
+        output_machines.length > 0,
         "At least one output machine is required"
     );
     if (target_production_rate.counts === "destroyed") {
@@ -3212,9 +3303,9 @@ function computeOutputCyclePlan(
         const exhaust = buildPlanOfConfig(config, entity_registry)?.exhaust ?? undefined;
         return OutputCyclePlan.create(target_production_rate, entity_registry, config, fraction(1), config.overrides ?? {}, exhaust);
     }
-    const max_swings_possible = maxSwingsPossibleOf(output_machine_states, output_inserters, config, logger, fractional_swings);
+    const max_swings_possible = maxSwingsPossibleOf(output_machines, crafts, output_inserters, config, logger, fractional_swings);
     const plan = OutputCyclePlan.create(target_production_rate, entity_registry, config, max_swings_possible, config.overrides ?? {}, undefined, fractional_swings);
-    fractional_starts.set(plan, swingsMadeOf(output_machine_states, output_inserters, null));
+    fractional_starts.set(plan, swingsMadeOf(output_machines, crafts, output_inserters, null));
     return plan;
 }
 

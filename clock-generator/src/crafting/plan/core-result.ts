@@ -12,8 +12,8 @@ import type { BuildRun, RunOptions, TrialRun } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
-import { Entity, EntityId, EntityType, type EntityRegistry, type Machine } from "../../entities";
-import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/simulation-context";
+import { Entity, EntityId, EntityType, type EntityRegistry, type Inserter, type Machine } from "../../entities";
+import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from "../sequence/simulation-context";
 import Fraction from "../../data-types/fraction";
 import { TargetProductionRate } from "../target-production-rate";
 import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
@@ -22,8 +22,6 @@ import { fraction } from "../../data-types/fraction";
 import { reasonOf } from "../maker-log";
 import { markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { composedPeriod } from "../../config/setpoint-rate";
-import { EntityState, type InserterState } from "../../state";
-import type { CraftingMachineArchetype } from "../../simulation/archetypes/crafting-machine";
 import { describedEntity, type StateTransitionEntityType } from "../sequence/state-transition-history";
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from "../sequence/compact-history";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
@@ -544,11 +542,15 @@ function worldOf(config: Config): World {
     const key = JSON.stringify(config, (member, value) => member === "enable_control" ? undefined : value);
     const kept = worlds.get(key);
     if (kept !== undefined) return kept;
-    const registry = createEntityRegistryFromConfig(config);
-    const world: World = { registry, machines: registry.getAll().filter(Entity.isMachine).map(machine => ({ machine_state: { machine } })) };
+    const world = worldOfRegistry(createEntityRegistryFromConfig(config));
     if (worlds.size >= MAX_WORLDS) worlds.clear();
     worlds.set(key, world);
     return world;
+}
+
+/** The world of a registry: the registry and its machines, as `trialRunOf` reads them off a context */
+function worldOfRegistry(registry: EntityRegistry): World {
+    return { registry, machines: registry.getAll().filter(Entity.isMachine).map(machine => ({ machine_state: { machine } })) };
 }
 
 /** The context a built run hands out: what `trialRunOf` reads of it (the registry and the machines), every other member a trap */
@@ -1012,9 +1014,9 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
 /**
- * A planning run's result made from the core's answer alone. Identity (I1 to I9): one fresh context of the config a run,
- * and every EntityId of the run its registry's object (the final history's keys, the transfer map's keys, each swing
- * distribution's and each inserter clock's id), each count's entity and each output the registry's or the context's object, the
+ * A planning run's result made from the core's answer alone, with no simulation context. Identity (I1 to I9): one fresh registry
+ * of the config a run, and every EntityId of the run its object (the final history's keys, the transfer map's keys, each swing
+ * distribution's and each inserter clock's id), each count's entity and each output the registry's entity, the
  * plan's rate the run's target, `swing_counts` the plan's transfer map. The three marks of the plan through their setters.
  * The context handed out answers `entity_registry` and `machines` only. The state transitions as `builtRunOf` makes them.
  */
@@ -1022,10 +1024,10 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     if (options.exact_window_cycle !== undefined) {
         throw new Error("a planning run with a window cycle of its own (outside the planning contract)");
     }
-    // one fresh context of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one
-    const context = SimulationContext.fromConfig(config);
-    const registry = context.entity_registry as EntityRegistry;
-    const world: World = { registry, machines: context.machines };
+    // one fresh registry of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one.
+    // The outputs are its entities, and the context handed out answers its registry and machines: no simulation context
+    const registry = createEntityRegistryFromConfig(config);
+    const world = worldOfRegistry(registry);
     const entityOf = (id: string): Entity => {
         const entity = registry.get(id);
         if (entity === undefined) throw new Error(`planning: ${id} is not in the config's registry`);
@@ -1099,21 +1101,20 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     const stated = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
     const duration = stated === undefined ? planned : durationOf(stated, options);
 
-    // the outputs by id, from the fresh context (static facts only: the callers read `inserter`, `machine_state.machine`)
-    const states = context.state_registry.getAllStates().filter(EntityState.isInserter);
-    const stateOf = (id: string): InserterState => {
-        const state = states.find(s => s.entity_id.id === id);
-        if (state === undefined) throw new Error(`planning: no inserter state ${id}`);
-        return state;
+    // the outputs by id, the fresh registry's entities (static facts only: unclocked-run.ts `RunOutputCycle`)
+    const inserterOf = (id: string): Inserter => {
+        const entity = entityOf(id);
+        if (!Entity.isInserter(entity)) throw new Error(`planning: ${id} is no inserter`);
+        return entity;
     };
-    const machineOf = (id: string): CraftingMachineArchetype => {
-        const machine = context.machines.find(m => m.machine_state.entity_id.id === id);
-        if (machine === undefined) throw new Error(`planning: no machine ${id}`);
-        return machine;
+    const machineOf = (id: string): Machine => {
+        const entity = entityOf(id);
+        if (!Entity.isMachine(entity)) throw new Error(`planning: ${id} is no machine`);
+        return entity;
     };
-    const all_output_inserters = (plan_member.all_output_inserters as string[]).map(stateOf);
-    const output_inserters = (plan_member.output_inserters as string[]).map(stateOf);
-    const output_machine_state_machines = (plan_member.output_machines as string[]).map(machineOf);
+    const all_output_inserters: Inserter[] = (plan_member.all_output_inserters as string[]).map(inserterOf);
+    const output_inserters: Inserter[] = (plan_member.output_inserters as string[]).map(inserterOf);
+    const output_machine_state_machines: Machine[] = (plan_member.output_machines as string[]).map(machineOf);
 
     // the final history keyed by the registry's ids (I1)
     const history = new Map<EntityId, InventoryTransfer[]>();
@@ -1130,8 +1131,10 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
     }]));
-    // the late output hands in the order the controls were made, the context's inserters' (the member sends them sorted as text)
-    const inserter_order = new Map(context.inserters.map((it, at) => [it.inserter_state.entity_id.id, at]));
+    // the late output hands in the order the controls were made, the context's inserters' (`orderInsertersDownstreamFirst` of the
+    // registry's; the member sends them sorted as text)
+    const inserter_order = new Map(orderInsertersDownstreamFirst(registry.getAll().filter(Entity.isInserter), inserter => inserter)
+        .map((it, at) => [it.entity_id.id, at]));
     const late_ids = transfer_plan.late_output_hands as string[];
     for (const id of late_ids) if (!inserter_order.has(id)) throw new Error(`planning: late_output_hands: ${id} is no inserter of the context`);
     // the crafting shares in the registry's machine order, as `plannedCraftingShares` makes them (the member sends them sorted as text)

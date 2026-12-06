@@ -262,7 +262,7 @@ function handleValidate(requestId: number, given: Config): void {
     try {
         const config = engineBuildOf(given);
         requireValidConfig(config);
-        const validation = clockGenerator.validateConfig(config);
+        const validation = withCoreCheck(() => clockGenerator.validateConfig(config));
         // a build of several identical copies is clocked as given; Build check notes it, with one copy where it can be offered
         const repeated = clockGenerator.findRepeatedUnits(config);
         // the offer is of the build as the form holds it, which the page matches it with and writes the conversion into
@@ -337,7 +337,7 @@ function checkRepeatedUnitSplit(config: Config, split?: number): RepeatedUnitSpl
     if (plan.kind === 'unavailable') return { kind: 'unavailable', stage: 'proof', reason: plan.reason };
     try {
         requireValidConfig(plan.candidate);
-        return { kind: 'available', plan, validation: clockGenerator.validateConfig(engineBuildOf(plan.candidate)) };
+        return { kind: 'available', plan, validation: withCoreCheck(() => clockGenerator.validateConfig(engineBuildOf(plan.candidate))) };
     } catch (error) {
         // Planning's existing assertion type includes target-capacity/period refusals, and the feasibility pass refuses
         // a target no clock could carry. Untyped errors and native programmer failures must remain query-failed, never a
@@ -609,10 +609,36 @@ function dropCoreJob(): void {
     }
 }
 
+/** The run id a job opened for checks is kept under: no generation has it, so the next generation drops the job */
+const CHECK_JOB = -1;
+
+/**
+ * A check with the core where this worker was given it: the run backend in core mode for the check only, so that the
+ * prepare step is the core's (the request "prepare only") and TypeScript runs no tick. It asks the job open on this worker
+ * (a generation's), else opens one for checks. Where no job can be opened, the check runs on TypeScript.
+ */
+function withCoreCheck<T>(work: () => T): T {
+    if (core === undefined) return work();
+    if (coreJob === undefined) {
+        try {
+            coreJob = { runId: CHECK_JOB, job: openCoreJob(core.assets.module, core.factorioData, core.assets.radius) };
+        } catch {
+            return work();
+        }
+    }
+    const job = coreJob.job;
+    clockGenerator.installRunBackend({ mode: 'core', core: { run: request => job.run(request) }, log: () => {} });
+    try {
+        return work();
+    } finally {
+        clockGenerator.installRunBackend(undefined);
+    }
+}
+
 /**
  * Runs a plan or a task with the core where this worker was given it: its job is opened at the generation's first plan or
  * task here (a job of an earlier generation is dropped first), the run backend is installed in core mode for this work
- * only (a check on this worker stays on TypeScript) and its counts go to the main thread before the result. Where the job
+ * only (a check on this worker installs its own: `withCoreCheck`) and its counts go to the main thread before the result. Where the job
  * cannot be opened, the work runs on TypeScript and the counts say why. Any run the core refuses, or whose call throws,
  * TypeScript makes (run-backend.ts).
  */
