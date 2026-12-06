@@ -4,7 +4,9 @@
 //! excess. The verdict reads the engine's counters. What is not ported is refused by name.
 #![forbid(unsafe_code)]
 
-use crate::config::{self, Config, Labels};
+use crate::config::{Config, Labels};
+#[cfg(test)]
+use crate::config;
 use crate::keys;
 use crate::numbers::{js_max, js_min};
 use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
@@ -92,16 +94,16 @@ pub struct SharedEntry {
 }
 
 impl TrialOptions {
-    pub fn parse(value: &Value) -> Res<TrialOptions> {
+    pub fn parse(value: &crate::input::Input) -> Res<TrialOptions> {
         let mut v = value.clone();
-        config::strip_undefined(&mut v)?;
+        v.strip_undefined()?;
         // a null limit is a number to the TypeScript (Math.ceil(null)): refused, not read as absent
-        if v.get("loss_limit_ticks") == Some(&Value::Null) {
+        if matches!(v.get("loss_limit_ticks"),Some(crate::input::Input::Scalar(Value::Null))) {
             return Err("disturbance_trial loss_limit_ticks: not a number".into());
         }
         let mut options: TrialOptions =
-            serde_json::from_value(v).map_err(|e| format!("disturbance_trial: {}", e.to_string().split(", expected").next().unwrap_or_default()))?;
-        options.loss_value = value.get("loss").cloned().ok_or("disturbance_trial: no loss")?;
+            v.decode().map_err(|e| format!("disturbance_trial: {}", e.to_string().split(", expected").next().unwrap_or_default()))?;
+        options.loss_value = value.get("loss").cloned().map(crate::input::Input::value).ok_or("disturbance_trial: no loss")?;
         if let Some(c) = &options.copies {
             if !c.lanes.is_empty() {
                 return Err("disturbance_trial copies: lanes given by the caller (the core takes the run's shared lanes)".into());

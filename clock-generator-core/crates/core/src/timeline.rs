@@ -23,12 +23,10 @@ pub struct Options {
 
 impl Options {
     /// The option as the codec gave it: a member that is the undefined marker is absent
-    pub fn parse(value: &Value) -> Result<Options, String> {
-        let mut value = value.clone();
-        if let Value::Object(members) = &mut value {
-            members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&Value::String("u".into())))));
-        }
-        serde_json::from_value(value).map_err(|e| format!("run option timeline_recording: {}", e.to_string().split(", expected").next().unwrap_or_default()))
+    pub fn parse(input: &crate::input::Input) -> Result<Options, String> {
+        let mut v = input.clone();
+        if let crate::input::Input::Object(o) = &mut v { o.0.retain(|(_,v)| !v.is_undefined()); }
+        v.decode().map_err(|e| format!("run option timeline_recording: {}", e.split(", expected").next().unwrap_or_default()))
     }
 
     /// Whether a settled window cycle is asked (unclocked-run.ts 925): the recording then starts after the whole warm-up
@@ -359,10 +357,10 @@ mod tests {
 
     #[test]
     fn options_read_with_undefined_members_absent() {
-        let o = Options::parse(&serde_json::json!({"window_cycle_ticks": 24, "settle_ticks": {"~": "u"}, "settle_window_cycles": 3})).expect("options");
+        let o = Options::parse(&serde_json::from_value(serde_json::json!({"window_cycle_ticks": 24, "settle_ticks": {"~": "u"}, "settle_window_cycles": 3})).unwrap()).expect("options");
         assert_eq!((o.window_cycle_ticks, o.settle_ticks, o.settle_window_cycles), (24.0, None, Some(3.0)));
         assert!(o.settles());
-        assert!(!Options::parse(&serde_json::json!({"window_cycle_ticks": 24})).expect("options").settles());
-        assert!(Options::parse(&serde_json::json!({"window_cycle_ticks": 24, "other": 1})).is_err());
+        assert!(!Options::parse(&serde_json::from_value(serde_json::json!({"window_cycle_ticks": 24})).unwrap()).expect("options").settles());
+        assert!(Options::parse(&serde_json::from_value(serde_json::json!({"window_cycle_ticks": 24, "other": 1})).unwrap()).is_err());
     }
 }

@@ -798,7 +798,7 @@ impl Parts {
             return Ok(Value::Null);
         }
         if kind == "timeline_start" {
-            let options = crate::timeline::Options::parse(args)?;
+            let options = crate::timeline::Options::parse(&serde_json::from_value(args.clone()).expect("a JSON value"))?;
             self.timeline = Some(crate::timeline::Timeline::of(world, labels, &self.listed, &options));
             return Ok(Value::Null);
         }
@@ -960,19 +960,18 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
 
 /// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
 fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
-    let value: Value = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
-    let options = value.as_object().ok_or("part: expected an options object")?;
-    if let Some(key) = options.keys().find(|k| k.as_str() != "competing_takers_order" && k.as_str() != "configured_controls") {
+    let value: crate::input::Input = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
+    let options = value.object().ok_or("part: expected an options object")?;
+    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls") {
         return Err(format!("part: unsupported option {key}"));
     }
-    let controlled = options.get("configured_controls").map(|v| v.as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
+    let controlled = options.get("configured_controls").map(|v| v.scalar().as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
     Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
-pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value, data: &Value, radius: &RadiusTable) -> Result<String, String> {
+pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[crate::input::Input], data: &config::Data, radius: &RadiusTable) -> Result<String, String> {
     let (order, controlled) = part_options(options_text)?;
-    let steps = steps.as_array().ok_or("part: steps is not a list")?;
     let mut listed = Vec::new();
     let built = match config {
         None if controlled => return Err("part: configured controls without a config".into()),
@@ -985,7 +984,10 @@ pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value
         }
     };
     let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
-    let answers = steps.iter().map(|s| parts.step(s)).collect::<Result<Vec<Value>, String>>()?;
+    let answers = steps.iter().map(|step| match step {
+        crate::input::Input::Object(o) if o.0.len() == 1 => parts.step(&step.clone().value()),
+        other => Err(format!("part: a step is an object of one key: {other}")),
+    }).collect::<Result<Vec<Value>, String>>()?;
     let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
     Ok(json!({"ok": true, "kind": "part", "build": build, "answers": answers}).to_string())
 }
@@ -999,7 +1001,7 @@ mod tests {
     }
 
     fn lone(steps: Value) -> Result<Value, String> {
-        answer(None, "{}", &steps, &Value::Null, &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
+        answer(None, "{}", &serde_json::from_value::<Vec<crate::input::Input>>(steps).unwrap(), &config::Data::default(), &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
     }
 
     #[test]
@@ -1018,9 +1020,9 @@ mod tests {
         assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
         assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
         assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
-        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
-        assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("without a config")));
-        assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("does not know")));
+        assert!(answer(None, r#"{"cold_start":true}"#, &[], &config::Data::default(), &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
+        assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &[], &config::Data::default(), &no_radius()).is_err_and(|e| e.contains("without a config")));
+        assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &[], &config::Data::default(), &no_radius()).is_err_and(|e| e.contains("does not know")));
     }
 
     #[test]
@@ -1063,9 +1065,9 @@ mod tests {
 
     #[test]
     fn a_part_request_is_its_own_kind() {
-        use crate::codec::{request_kind, RequestKind};
-        assert_eq!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}", "steps": []})), Ok(RequestKind::Part));
-        assert!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}"})).is_err_and(|e| e.contains("steps")));
-        assert!(request_kind(&json!({"kind": "part", "steps": [], "members": {}})).is_err_and(|e| e.contains("members or copies")));
+        use crate::request::{Request,Operation};
+        assert!(matches!(Request::read(r#"{"kind":"part","config":"null","options":"{}","steps":[]}"#).map(|r|r.operation), Ok(Operation::Part(_))));
+        assert!(Request::read(r#"{"kind":"part","config":"null","options":"{}"}"#).is_err_and(|e|e.contains("steps")));
+        assert!(Request::read(r#"{"kind":"part","config":"null","options":"{}","steps":[],"members":{}}"#).is_err_and(|e|e.contains("members or copies")));
     }
 }

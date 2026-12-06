@@ -20,7 +20,7 @@ pub struct Fraction {
 }
 
 fn is_safe_integer(x: f64) -> bool {
-    x.is_finite() && x.fract() == 0.0 && x.abs() <= MAX_SAFE
+    x.fract() == 0.0 && x.abs() <= MAX_SAFE
 }
 
 fn gcd_number(a: f64, b: f64) -> f64 {
