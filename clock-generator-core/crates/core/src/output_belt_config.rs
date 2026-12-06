@@ -9,7 +9,7 @@
 
 use crate::belts::Traffic;
 use crate::config::{Config, Labels};
-use crate::input::Input;
+use crate::input::OrderedJsonValue;
 use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
 use crate::world::{Drop, World};
 use serde::Deserialize;
@@ -93,7 +93,7 @@ pub struct Point {
     pub drop_tile: Option<DropTile>,
     pub splitter_input: Option<String>,
     pub splitter_output: Option<String>,
-    pub lane_end: Option<Input>,
+    pub lane_end: Option<OrderedJsonValue>,
 }
 
 #[derive(Deserialize)]

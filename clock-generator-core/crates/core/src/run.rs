@@ -6,7 +6,7 @@
 use crate::belts::Stock;
 use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
-use crate::input::{Input,Object};
+use crate::input::{OrderedJsonValue,Object};
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
 use crate::planning;
@@ -46,7 +46,7 @@ pub struct RunOptions {
     /// The plan's swings a cycle are the fraction the machines make (`createMadePlan`'s fractional branch)
     pub fractional_swings: Option<bool>,
     /// In what order the takers of one machine are updated, on both builds of the run (`config::TakerOrder`)
-    pub competing_takers_order: Option<Input>,
+    pub competing_takers_order: Option<OrderedJsonValue>,
     /// End the fill on a complete window cycle for a run observed from its cold start.
     pub align_fill: Option<bool>,
     /// Return the tick count and last tick from the drop recorder.
@@ -70,9 +70,9 @@ pub struct RunOptions {
     pub counter_runs_through: Option<bool>,
     /// The lanes' start phases by inserter id (`MovingPickupPhases`), the codec's `{"~map": [[id, [phase, ...]], ...]}`,
     /// seeded on both builds of the run (`config::seed_moving_phases`)
-    pub moving_pickup_phases: Option<Input>,
+    pub moving_pickup_phases: Option<OrderedJsonValue>,
     /// The loss trials after the run (`disturbanceTrialOf`, loss.rs), as the codec gave them: read by `TrialOptions::parse`
-    pub disturbance_trial: Option<Input>,
+    pub disturbance_trial: Option<OrderedJsonValue>,
     /// The later copies of a run of the copies (`{"later": [...]}`): the run is made only with its copies record
     /// (`RunInput.copies`), whose later copies these are
     pub build_copies: Option<Value>,
@@ -104,15 +104,15 @@ pub struct RunOptions {
     pub decider_order: Option<String>,
     /// What machines hold when the clock starts (`RunOptions.start_stock`, `setUpTheStart`): by machine id, its `items`, and
     /// its `crafting_progress` and `bonus_progress` where given; every hand is then emptied. Read in a planning run only
-    pub start_stock: Option<Input>,
+    pub start_stock: Option<OrderedJsonValue>,
     /// What hands hold when the run starts (`RunOptions.start_hands`): by inserter id, `item_name` and `quantity`
-    pub start_hands: Option<Input>,
+    pub start_hands: Option<OrderedJsonValue>,
     /// What containers hold when the run starts (`RunOptions.start_containers`): by container id and item
-    pub start_containers: Option<Input>,
+    pub start_containers: Option<OrderedJsonValue>,
     /// A timeline of the span (`TimelineRecordingOptions`, timeline.rs `Options`): its window cycle where the run states
     /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
     /// `timeline_recording` is asked too
-    pub timeline_recording: Option<Input>,
+    pub timeline_recording: Option<OrderedJsonValue>,
 }
 
 impl RunOptions {
@@ -140,15 +140,15 @@ impl RunOptions {
 #[serde(deny_unknown_fields)]
 pub struct GoOnAt {
     pub window_cycles: Vec<f64>,
-    pub stop_at: Input,
+    pub stop_at: OrderedJsonValue,
 }
 
 impl GoOnAt {
     /// The index of the end where the run stops, or None where it goes on at every end
     pub fn stop_index(&self) -> Res<Option<usize>> {
         match &self.stop_at {
-            Input::Scalar(Value::Null) => Ok(None),
-            Input::Scalar(Value::Number(n)) => match n.as_u64().map(|k| k as usize) {
+            OrderedJsonValue::Scalar(Value::Null) => Ok(None),
+            OrderedJsonValue::Scalar(Value::Number(n)) => match n.as_u64().map(|k| k as usize) {
                 Some(k) if k < self.window_cycles.len() => Ok(Some(k)),
                 _ => Err(format!("go_on_at.stop_at {n}: not an index of the window cycles asked at")),
             },
@@ -174,13 +174,13 @@ impl RunOptions {
     pub fn pickup_phases(&self) -> Res<Vec<(String, Vec<f64>)>> {
         let Some(v) = &self.moving_pickup_phases else { return Ok(vec![]) };
         let bad = || format!("moving_pickup_phases {v}: not a Map of inserter ids to lists of numbers");
-        let entries = v.get("~map").and_then(Input::array).ok_or_else(bad)?;
+        let entries = v.get("~map").and_then(OrderedJsonValue::array).ok_or_else(bad)?;
         entries
             .iter()
             .map(|e| {
                 let entry = e.array().ok_or_else(bad)?;
                 let id = entry.first().and_then(|v| v.scalar().as_str()).ok_or_else(bad)?;
-                let phases = entry.get(1).and_then(Input::array).ok_or_else(bad)?.iter().map(|p| p.scalar().as_f64().ok_or_else(bad)).collect::<Res<Vec<f64>>>()?;
+                let phases = entry.get(1).and_then(OrderedJsonValue::array).ok_or_else(bad)?.iter().map(|p| p.scalar().as_f64().ok_or_else(bad)).collect::<Res<Vec<f64>>>()?;
                 Ok((id.to_string(), phases))
             })
             .collect()
@@ -188,11 +188,11 @@ impl RunOptions {
 
     /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
     /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
-    pub fn world_of(&self, build: &config::Build, data: &config::Data, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
+    pub fn world_of(&self, build: &config::Build, data: &config::FactorioGameData, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
         self.world_on_plan(build, data, radius, controlled, planner, None)
     }
 
-    fn world_on_plan(&self, build: &config::Build, data: &config::Data, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)], plan: Option<&plan::Plan>) -> Res<(World, config::Labels)> {
+    fn world_on_plan(&self, build: &config::Build, data: &config::FactorioGameData, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)], plan: Option<&plan::Plan>) -> Res<(World, config::Labels)> {
         let exact = self.exact_window_cycle.map(|r| crate::fraction::Fraction::of(r.numerator, r.denominator)).transpose()?;
         let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact, plan)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
@@ -203,12 +203,12 @@ impl RunOptions {
 impl RunOptions {
     /// The options' codec text: the undefined marker is an absent member, any other marker is refused
     pub fn parse(text: &str) -> Res<RunOptions> {
-        let mut value = Input::options(text)?;
-        if let Input::Object(o) = &mut value {
-            if let Some(reader) = o.remove("on_context").filter(|v| !matches!(v,Input::Scalar(Value::Null))) {
-                o.insert("align_fill",Input::Scalar(Value::Bool(true)));
+        let mut value = OrderedJsonValue::options(text)?;
+        if let OrderedJsonValue::Object(o) = &mut value {
+            if let Some(reader) = o.remove("on_context").filter(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
+                o.insert("align_fill",OrderedJsonValue::Scalar(Value::Bool(true)));
                 if reader.get("read_tick_span").and_then(|v| v.scalar().as_bool()) == Some(true) {
-                    o.insert("read_tick_span",Input::Scalar(Value::Bool(true)));
+                    o.insert("read_tick_span",OrderedJsonValue::Scalar(Value::Bool(true)));
                 }
             }
         }
@@ -220,7 +220,7 @@ impl RunOptions {
 pub struct RunInput<'a> {
     pub config: &'a Config,
     pub options: &'a RunOptions,
-    pub data: &'a config::Data,
+    pub data: &'a config::FactorioGameData,
     pub radius: &'a RadiusTable,
     /// The planned build's preparation, where the caller made it once for the run's world (`prepared`); else it is made
     pub prepared: Option<&'a Prepared>,
@@ -291,12 +291,12 @@ fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&
 /// `craftsWithBackpressure` (unclocked-run.ts 3024-3032): the config with every lane a dead end
 /// (`withEveryLaneEnd`), its build from the config alone (`SimulationContext.fromConfig`, no run option) prepared; the
 /// crafts of each machine
-pub fn crafts_with_backpressure(config: &Config, data: &config::Data, radius: &RadiusTable) -> Res<Vec<i64>> {
+pub fn crafts_with_backpressure(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable) -> Res<Vec<i64>> {
     Ok(backpressure_prepare(config, data, radius, &mut |_, _| {})?.1)
 }
 
 /// The second prepare of `craftsWithBackpressure`: its ticks and the crafts, `tell` told where it starts and ends
-fn backpressure_prepare(config: &Config, data: &config::Data, radius: &RadiusTable, tell: &mut dyn FnMut(&str, &World)) -> Res<(u64, Vec<i64>)> {
+fn backpressure_prepare(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, tell: &mut dyn FnMut(&str, &World)) -> Res<(u64, Vec<i64>)> {
     let build = config::build_of_with_every_lane_dead_end(config, data)?;
     let (mut world, _) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
@@ -310,7 +310,7 @@ fn backpressure_prepare(config: &Config, data: &config::Data, radius: &RadiusTab
 /// `PrepareStep.execute`): what `validateConfig` (validate-config.ts) and, with every lane a dead end
 /// (`withEveryLaneEnd(config, "dead_end")`), `craftsWithBackpressure` (unclocked-run.ts) read of it: the ticks it ran and
 /// each machine's crafts, by machine id in the World's order (the registry's)
-pub fn prepare_only(config: &Config, data: &config::Data, radius: &RadiusTable, every_lane_dead_end: bool) -> Res<(u64, Vec<(String, i64)>)> {
+pub fn prepare_only(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, every_lane_dead_end: bool) -> Res<(u64, Vec<(String, i64)>)> {
     let build = if every_lane_dead_end { config::build_of_with_every_lane_dead_end(config, data)? } else { config::build_of(config, data)? };
     let (mut world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
     prepare_controls(&mut world)?;
@@ -1043,10 +1043,10 @@ fn purely_clocked(config: &Config, window_cycle_ticks: f64) -> bool {
 /// the build does not have is passed over, as TypeScript does; a container it does not have, or an item it has no index for,
 /// is refused.
 fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOptions) -> Res<()> {
-    fn object<'a>(v: &'a Input, at: &str) -> Res<&'a Object> {
+    fn object<'a>(v: &'a OrderedJsonValue, at: &str) -> Res<&'a Object> {
         v.object().ok_or(format!("{at}: not an object"))
     }
-    fn number(v: &Input, at: &str) -> Res<f64> {
+    fn number(v: &OrderedJsonValue, at: &str) -> Res<f64> {
         let n = v.scalar().as_f64().ok_or(format!("{at}: not a number"))?;
         if n < 0.0 {
             return Err(format!("{at}: {n}, a negative amount (TypeScript throws)"));

@@ -596,7 +596,7 @@ pub struct PrepareOptions {
 impl PrepareOptions {
     /// The options' codec text: the undefined marker is an absent member
     pub fn parse(text: &str) -> Result<PrepareOptions, String> {
-        crate::input::Input::options(text)?.decode().map_err(|e| format!("prepare_only option: {}", e.split(", expected").next().unwrap_or_default()))
+        crate::input::OrderedJsonValue::options(text)?.decode().map_err(|e| format!("prepare_only option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }
 
@@ -630,7 +630,7 @@ impl KindAnswer {
 /// output_swings_per_cycle, cycle_ticks, window_cycle_ticks}` (its `counts` is the config's), or `{"refused": <text>}`
 /// where the plan refuses. A refusal of the prepare is the request's.
 #[allow(clippy::type_complexity)]
-pub fn plan_facts(cfg: &Config, data: &config::Data, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
+pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
     let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
     let build = config::build_of(cfg, data)?;
     let b = build.plan_build();
@@ -670,7 +670,7 @@ pub struct Admitted {
 }
 
 pub struct Session {
-    data: config::Data,
+    data: config::FactorioGameData,
     radius: RadiusTable,
     configs: HashMap<String, Result<(Config, String), String>>,
     prepared: HashMap<String, Prepared>,
@@ -738,7 +738,7 @@ impl Answers {
 }
 
 impl Session {
-    pub fn new(data: config::Data, radius: RadiusTable) -> Session {
+    pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
         Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
     }
 
@@ -786,7 +786,7 @@ impl Session {
         let copies = match copies_text {
             None => None,
             Some(layout) => {
-                let layout: crate::input::Input = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
+                let layout: crate::input::OrderedJsonValue = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
                 Some(crate::copies::Copies::of(&config::config_input(config_text)?, &layout)?)
             }
         };
@@ -862,7 +862,7 @@ impl Session {
     /// the parts of the world its config makes (a config of `null`: no world, lone parts only), with no tick of the
     /// world (part.rs); its answer `{"ok": true, "kind": "part", "build", "answers"}`. The config is parsed once and kept
     /// as a run's is; neither reads nor keeps a text of `run`, nor a prepared world.
-    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &[crate::input::Input]) -> Result<String, String> {
+    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &[crate::input::OrderedJsonValue]) -> Result<String, String> {
         let Session { data, radius, configs, .. } = self;
         let config_value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
         if config_value.is_null() {

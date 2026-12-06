@@ -1,4 +1,4 @@
-//! Ordered JSON for input fields whose iteration or diagnostic text is observable.
+//! JSON values preserve object entry order for iteration and diagnostics. Arrays and scalars retain their JSON values.
 //! A repeated name replaces its value at the original position, as in the host's JSON objects.
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
@@ -8,14 +8,14 @@ use std::fmt;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(untagged)]
-pub enum Input {
+pub enum OrderedJsonValue {
     Object(Object),
-    Array(Vec<Input>),
+    Array(Vec<OrderedJsonValue>),
     Scalar(Value),
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Object(pub Vec<(String, Input)>);
+pub struct Object(pub Vec<(String, OrderedJsonValue)>);
 
 impl<'de> Deserialize<'de> for Object {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -26,7 +26,7 @@ impl<'de> Deserialize<'de> for Object {
                 f.write_str("an object")
             }
             fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Object, M::Error> {
-                let mut entries: Vec<(String, Input)> = Vec::new();
+                let mut entries: Vec<(String, OrderedJsonValue)> = Vec::new();
                 while let Some((name, value)) = map.next_entry()? {
                     if let Some((_, old)) = entries.iter_mut().find(|(k, _)| k == &name) {
                         *old = value;
@@ -47,13 +47,13 @@ impl Serialize for Object {
     }
 }
 
-impl fmt::Display for Input {
+impl fmt::Display for OrderedJsonValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(&serde_json::to_string(self).expect("an input value serializes"))
     }
 }
 
-impl Input {
+impl OrderedJsonValue {
     pub(crate) fn value(self) -> Value {
         match self {
             Self::Object(o) => Value::Object(o.0.into_iter().map(|(k, v)| (k, v.value())).collect()),
@@ -61,13 +61,13 @@ impl Input {
             Self::Scalar(v) => v,
         }
     }
-    pub(crate) fn get(&self, name: &str) -> Option<&Input> {
+    pub(crate) fn get(&self, name: &str) -> Option<&OrderedJsonValue> {
         match self {
             Self::Object(o) => o.0.iter().find(|(k, _)| k == name).map(|(_, v)| v),
             _ => None,
         }
     }
-    pub(crate) fn field(&self, key: &str) -> &Input {
+    pub(crate) fn field(&self, key: &str) -> &OrderedJsonValue {
         self.get(key).unwrap_or(&Self::Scalar(Value::Null))
     }
     pub(crate) fn is_null(&self) -> bool {
@@ -88,20 +88,20 @@ impl Input {
 }
 
 // An ordered value deserializer keeps JSON's length errors for positional structs and tuples.
-impl<'de> IntoDeserializer<'de, serde_json::Error> for &'de Input {
+impl<'de> IntoDeserializer<'de, serde_json::Error> for &'de OrderedJsonValue {
     type Deserializer = Self;
     fn into_deserializer(self) -> Self {
         self
     }
 }
 
-impl<'de> Deserializer<'de> for &'de Input {
+impl<'de> Deserializer<'de> for &'de OrderedJsonValue {
     type Error = serde_json::Error;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         match self {
-            Input::Scalar(value) => value.deserialize_any(visitor),
-            Input::Array(items) => {
+            OrderedJsonValue::Scalar(value) => value.deserialize_any(visitor),
+            OrderedJsonValue::Array(items) => {
                 let mut seq = SeqDeserializer::new(items.iter());
                 let value = visitor.visit_seq(&mut seq)?;
                 if seq.size_hint() != Some(0) {
@@ -109,7 +109,7 @@ impl<'de> Deserializer<'de> for &'de Input {
                 }
                 Ok(value)
             }
-            Input::Object(object) => {
+            OrderedJsonValue::Object(object) => {
                 let mut map = MapDeserializer::new(object.0.iter().map(|(key, value)| (key.as_str(), value)));
                 let value = visitor.visit_map(&mut map)?;
                 if MapAccess::size_hint(&map) != Some(0) {
@@ -139,7 +139,7 @@ impl<'de> Deserializer<'de> for &'de Input {
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
         match self {
-            Input::Object(object) if object.0.len() == 1 => {
+            OrderedJsonValue::Object(object) if object.0.len() == 1 => {
                 let map = MapDeserializer::new(object.0.iter().map(|(key, value)| (key.as_str(), value)));
                 MapAccessDeserializer::new(map).deserialize_enum(name, variants, visitor)
             }
@@ -159,13 +159,13 @@ impl<'de> Deserializer<'de> for &'de Input {
 }
 
 impl Object {
-    pub(crate) fn get(&self, name: &str) -> Option<&Input> {
+    pub(crate) fn get(&self, name: &str) -> Option<&OrderedJsonValue> {
         self.0.iter().find(|(k, _)| k == name).map(|(_, v)| v)
     }
-    pub(crate) fn remove(&mut self, name: &str) -> Option<Input> {
+    pub(crate) fn remove(&mut self, name: &str) -> Option<OrderedJsonValue> {
         self.0.iter().position(|(k, _)| k == name).map(|i| self.0.swap_remove(i).1)
     }
-    pub(crate) fn insert(&mut self, name: &str, value: Input) {
+    pub(crate) fn insert(&mut self, name: &str, value: OrderedJsonValue) {
         if let Some((_, v)) = self.0.iter_mut().find(|(k, _)| k == name) {
             *v = value;
         } else {
@@ -173,15 +173,15 @@ impl Object {
         }
     }
 }
-impl Input {
-    pub(crate) fn array(&self) -> Option<&Vec<Input>> {
+impl OrderedJsonValue {
+    pub(crate) fn array(&self) -> Option<&Vec<OrderedJsonValue>> {
         match self {
             Self::Array(items) => Some(items),
             _ => None,
         }
     }
     pub(crate) fn member(&self, key: &str) -> &Value {
-        self.get(key).map_or(&Value::Null, Input::scalar)
+        self.get(key).map_or(&Value::Null, OrderedJsonValue::scalar)
     }
     pub(crate) fn object(&self) -> Option<&Object> {
         match self {
@@ -191,7 +191,7 @@ impl Input {
     }
     pub(crate) fn strip_undefined(&mut self) -> Result<(), String> {
         match self {
-            Self::Array(list) => list.iter_mut().try_for_each(Input::strip_undefined),
+            Self::Array(list) => list.iter_mut().try_for_each(OrderedJsonValue::strip_undefined),
             Self::Object(o) => {
                 if let [(key, value)] = o.0.as_slice() {
                     if key.starts_with('~') {

@@ -12,7 +12,7 @@ use crate::shared_lane::{FeederArgs, Ratio, SharedLane, SharedLaneArgs};
 use crate::world::{Pickup, World};
 use serde::Deserialize;
 use serde_json::Value;
-use crate::input::{Input, Object};
+use crate::input::{OrderedJsonValue, Object};
 
 type Res<T> = Result<T, String>;
 
@@ -29,13 +29,13 @@ pub enum Holds {
 impl Holds {
     /// `"whole"`, or the config's entity ids a part copy holds: the `ReadonlySet` as the corpus codec and the adapter's
     /// request write it, `{"~set": [id, ...]}`, or a bare list of them
-    pub fn of(value: &Input) -> Res<Holds> {
-        let ids = |ids: &Vec<Input>| ids.iter().map(|id| id.scalar().as_str().map(String::from).ok_or(format!("a part copy's id {id}"))).collect::<Res<_>>().map(Holds::Part);
+    pub fn of(value: &OrderedJsonValue) -> Res<Holds> {
+        let ids = |ids: &Vec<OrderedJsonValue>| ids.iter().map(|id| id.scalar().as_str().map(String::from).ok_or(format!("a part copy's id {id}"))).collect::<Res<_>>().map(Holds::Part);
         match value {
-            Input::Scalar(Value::String(s)) if s == "whole" => Ok(Holds::Whole),
-            Input::Array(list) => ids(list),
-            Input::Object(o) if o.0.len() == 1 => match o.get("~set") {
-                Some(Input::Array(list)) => ids(list),
+            OrderedJsonValue::Scalar(Value::String(s)) if s == "whole" => Ok(Holds::Whole),
+            OrderedJsonValue::Array(list) => ids(list),
+            OrderedJsonValue::Object(o) if o.0.len() == 1 => match o.get("~set") {
+                Some(OrderedJsonValue::Array(list)) => ids(list),
                 _ => Err(format!("a later copy {value}")),
             },
             other => Err(format!("a later copy {other}")),
@@ -51,23 +51,23 @@ impl Holds {
 }
 
 /// The later copies of `build_copies` (`{"later": [...]}`)
-pub fn later_of(build_copies: &Input) -> Res<Vec<Holds>> {
+pub fn later_of(build_copies: &OrderedJsonValue) -> Res<Vec<Holds>> {
     let o = build_copies.object().filter(|o| o.0.len() == 1).ok_or(format!("build_copies {build_copies}: not {{later}}"))?;
-    o.get("later").and_then(Input::array).ok_or(format!("build_copies {build_copies}: no later list"))?.iter().map(Holds::of).collect()
+    o.get("later").and_then(OrderedJsonValue::array).ok_or(format!("build_copies {build_copies}: no later list"))?.iter().map(Holds::of).collect()
 }
 
-fn number(v: &Input, what: &str) -> Res<u64> {
+fn number(v: &OrderedJsonValue, what: &str) -> Res<u64> {
     v.scalar().as_f64().filter(|x| x.fract() == 0.0 && *x >= 0.0).map(|x| x as u64).ok_or(format!("{what}: an id {v}"))
 }
 
 /// `copyEntriesOf` for every later copy, appended to the config's own lists: the config value (before `parse_config`)
 /// with each copy's belts, machines, chests and inserters after the config's, each id and each id it names moved to the
 /// copy's numbers, every other member as it is
-pub fn config_with_copies(config: &Input, later: &[Holds]) -> Res<Input> {
+pub fn config_with_copies(config: &OrderedJsonValue, later: &[Holds]) -> Res<OrderedJsonValue> {
     let o = config.object().ok_or("a config that is not an object")?;
-    let list = |key: &str| -> Vec<Input> { o.get(key).and_then(Input::array).cloned().unwrap_or_default() };
+    let list = |key: &str| -> Vec<OrderedJsonValue> { o.get(key).and_then(OrderedJsonValue::array).cloned().unwrap_or_default() };
     let (belts, machines, chests, inserters) = (list("belts"), list("machines"), list("chests"), list("inserters"));
-    let drills: Vec<Input> = o.get("drills").and_then(|d| d.get("configs")).and_then(Input::array).cloned().unwrap_or_default();
+    let drills: Vec<OrderedJsonValue> = o.get("drills").and_then(|d| d.get("configs")).and_then(OrderedJsonValue::array).cloned().unwrap_or_default();
     let mut largest = 0;
     for (what, entries) in [("belt", &belts), ("machine", &machines), ("chest", &chests), ("drill", &drills)] {
         for e in entries {
@@ -85,17 +85,17 @@ pub fn config_with_copies(config: &Input, later: &[Holds]) -> Res<Input> {
     let mut all_drills = drills.clone();
     for (index, holds) in later.iter().enumerate() {
         let copy = index as u64 + 1;
-        let moved = |n: u64| Input::Scalar(Value::from(copy * COPY_NUMBER_STRIDE + n));
-        let with_id = |e: &Input, n: u64| -> Object {
+        let moved = |n: u64| OrderedJsonValue::Scalar(Value::from(copy * COPY_NUMBER_STRIDE + n));
+        let with_id = |e: &OrderedJsonValue, n: u64| -> Object {
             let mut m = e.object().cloned().unwrap_or_default();
             m.insert("id", moved(n));
             m
         };
-        let end = |e: &Input, what: &str| -> Res<Input> { Ok(Input::Object(with_id(e, number(e.field("id"), what)?))) };
+        let end = |e: &OrderedJsonValue, what: &str| -> Res<OrderedJsonValue> { Ok(OrderedJsonValue::Object(with_id(e, number(e.field("id"), what)?))) };
         for b in &belts {
             let n = number(b.field("id"), "belt")?;
             if holds.has(&format!("belt:{n}")) {
-                all_belts.push(Input::Object(with_id(b, n)));
+                all_belts.push(OrderedJsonValue::Object(with_id(b, n)));
             }
         }
         for m in &machines {
@@ -105,13 +105,13 @@ pub fn config_with_copies(config: &Input, later: &[Holds]) -> Res<Input> {
                 if let Some(t) = m.get("result_target").filter(|t| !t.is_null()) {
                     e.insert("result_target", end(t, "a result target")?);
                 }
-                all_machines.push(Input::Object(e));
+                all_machines.push(OrderedJsonValue::Object(e));
             }
         }
         for c in &chests {
             let n = number(c.field("id"), "chest")?;
             if holds.has(&format!("chest:{n}")) {
-                all_chests.push(Input::Object(with_id(c, n)));
+                all_chests.push(OrderedJsonValue::Object(with_id(c, n)));
             }
         }
         for (k, a) in inserters.iter().enumerate() {
@@ -120,7 +120,7 @@ pub fn config_with_copies(config: &Input, later: &[Holds]) -> Res<Input> {
                 let mut e = with_id(a, n);
                 e.insert("source", end(a.field("source"), "a source")?);
                 e.insert("sink", end(a.field("sink"), "a sink")?);
-                all_inserters.push(Input::Object(e));
+                all_inserters.push(OrderedJsonValue::Object(e));
             }
         }
         // the copy's drills, each with its target moved to the copy's (build-copies.ts 59)
@@ -129,22 +129,22 @@ pub fn config_with_copies(config: &Input, later: &[Holds]) -> Res<Input> {
             if holds.has(&format!("drill:{n}")) {
                 let mut e = with_id(d, n);
                 e.insert("target", end(d.field("target"), "a drill's target")?);
-                all_drills.push(Input::Object(e));
+                all_drills.push(OrderedJsonValue::Object(e));
             }
         }
     }
-    if let Some(Input::Object(d)) = o.get("drills") {
+    if let Some(OrderedJsonValue::Object(d)) = o.get("drills") {
         let mut d = d.clone();
-        d.insert("configs", Input::Array(all_drills));
-        out.insert("drills", Input::Object(d));
+        d.insert("configs", OrderedJsonValue::Array(all_drills));
+        out.insert("drills", OrderedJsonValue::Object(d));
     }
-    out.insert("belts", Input::Array(all_belts));
-    out.insert("machines", Input::Array(all_machines));
+    out.insert("belts", OrderedJsonValue::Array(all_belts));
+    out.insert("machines", OrderedJsonValue::Array(all_machines));
     if o.get("chests").is_some_and(|c| !c.is_null()) {
-        out.insert("chests", Input::Array(all_chests));
+        out.insert("chests", OrderedJsonValue::Array(all_chests));
     }
-    out.insert("inserters", Input::Array(all_inserters));
-    Ok(Input::Object(out))
+    out.insert("inserters", OrderedJsonValue::Array(all_inserters));
+    Ok(OrderedJsonValue::Object(out))
 }
 
 /// A taker of a row: the config's inserter it is a copy of, the copy, its reach on the lane in tiles from the entry
@@ -186,7 +186,7 @@ pub struct RowFeeder {
 }
 
 /// The rows of a layout (`SharedLaneLayout.rows`)
-pub fn rows_of(layout: &Input) -> Res<Vec<LaneRow>> {
+pub fn rows_of(layout: &OrderedJsonValue) -> Res<Vec<LaneRow>> {
     layout.get("rows").ok_or("a layout with no rows")?.decode().map_err(|e| format!("a layout row: {e}"))
 }
 
@@ -214,7 +214,7 @@ pub struct LaneObservation {
 impl Copies {
     /// From the run's config value and a copies record's layout (`{rows, copies: {later}, config?}`; `config` is the
     /// copies record's config, which `installSharedLanes` reads)
-    pub fn of(config: &Input, layout: &Input) -> Res<Copies> {
+    pub fn of(config: &OrderedJsonValue, layout: &OrderedJsonValue) -> Res<Copies> {
         // `runOnSharedLanes` runs on `withoutOutsideSupply(config)`: not ported, refused where it would drop an inserter
         // (`outside_supply_of` below names the inserters it would drop)
         let run_value = config.clone().value();
@@ -224,15 +224,15 @@ impl Copies {
             return Err(format!("a copies record's config with outside supply (withoutOutsideSupply, not ported): inserters at places {}", numbers.join(", ")));
         }
         let record = match layout.get("config") {
-            None | Some(Input::Scalar(Value::Null)) => None,
+            None | Some(OrderedJsonValue::Scalar(Value::Null)) => None,
             Some(v) => Some(record_config_of(&run_value, v)?),
         };
         let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
         let all = crate::config::config_of_input(&config_with_copies(config, &later)?)?;
-        let trace = layout.get("trace").map(Input::decode).transpose().map_err(|e| format!("copies trace: {e}"))?;
+        let trace = layout.get("trace").map(OrderedJsonValue::decode).transpose().map_err(|e| format!("copies trace: {e}"))?;
         let read_output_key = layout.get("read_output_key").map(|v| v.scalar().as_bool().ok_or("copies: read_output_key must be boolean")).transpose()?.unwrap_or(false);
-        let lane_observation = layout.get("lane_observation").map(Input::decode).transpose().map_err(|e| format!("lane observation: {e}"))?;
-        let record_ends = layout.get("record_ends").map(Input::decode).transpose().map_err(|e| format!("copies record ends: {e}"))?;
+        let lane_observation = layout.get("lane_observation").map(OrderedJsonValue::decode).transpose().map_err(|e| format!("lane observation: {e}"))?;
+        let record_ends = layout.get("record_ends").map(OrderedJsonValue::decode).transpose().map_err(|e| format!("copies record ends: {e}"))?;
         Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, record_ends, lane_observation })
     }
 
@@ -249,7 +249,7 @@ impl Copies {
 /// `installSharedLanes` reads the lanes' belt speed and the output inserters' belt tier from the run's world and the rest
 /// from the record's config; no generator run parts the two there (the seam's config is the record's with its controls
 /// set), so only the members the world does not hold (`output_belt`) may part.
-fn record_config_of(run: &Value, input: &Input) -> Res<Config> {
+fn record_config_of(run: &Value, input: &OrderedJsonValue) -> Res<Config> {
     let mut input = input.clone();
     input.strip_undefined()?;
     let record = input.clone().value();
@@ -529,12 +529,12 @@ fn check_line_ends(cuts_tiles: &[f64], length_tiles: f64) -> Res<()> {
 mod tests {
     use super::*;
 
-    fn input(v: &Value) -> Input { serde_json::from_value(v.clone()).unwrap() }
+    fn input(v: &Value) -> OrderedJsonValue { serde_json::from_value(v.clone()).unwrap() }
 
     fn later_of(v: &Value) -> Res<Vec<Holds>> { super::later_of(&input(v)) }
 
     fn with_copies(v: &Value, later: &[Holds]) -> Res<Value> {
-        super::config_with_copies(&input(v), later).map(Input::value)
+        super::config_with_copies(&input(v), later).map(OrderedJsonValue::value)
     }
 
     fn copies(config: &Value, layout: &Value) -> Res<Copies> {

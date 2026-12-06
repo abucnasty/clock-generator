@@ -11,14 +11,14 @@
 use engine::codec::{same_answer, Session};
 use engine::config::RadiusTable;
 use engine_batch::{run_batch, run_one};
-use engine::config::Data;
+use engine::config::FactorioGameData;
 use serde_json::Value;
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
 const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
 
 fn session() -> Session {
-    let data: Data = serde_json::from_str(&std::fs::read_to_string(DATA).expect("data")).expect("data json");
+    let data: FactorioGameData = serde_json::from_str(&std::fs::read_to_string(DATA).expect("data")).expect("data json");
     let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).expect("radius")).expect("radius table");
     Session::new(data, radius)
 }

@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn a_bad_request_is_refused_in_a_batch_as_alone() {
-        let mut session = Session::new(engine::config::Data::default(), engine::config::RadiusTable::parse(r#"{"layouts":[]}"#).unwrap_or_else(|_| panic!("radius")));
+        let mut session = Session::new(engine::config::FactorioGameData::default(), engine::config::RadiusTable::parse(r#"{"layouts":[]}"#).unwrap_or_else(|_| panic!("radius")));
         let requests: Vec<String> = vec!["not json".into(), r#"{"config":1}"#.into(), r#"{"config":"{}","options":"{}","members":{"x":true}}"#.into(),
             r#"{"config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}"}"#.into(),
             r#"{"kind":"prepare","config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}","members":{}}"#.into()];

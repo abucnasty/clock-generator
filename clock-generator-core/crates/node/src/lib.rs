@@ -33,7 +33,7 @@ fn open(data_path: &str, radius_path: &str, supplied: Option<String>) -> Result<
         Some(text) => text,
         None => std::fs::read_to_string(data_path).map_err(|e| format!("{data_path}: {e}"))?,
     };
-    let data: engine::config::Data = serde_json::from_str(&data_text).map_err(|e| format!("the game data: {e}"))?;
+    let data: engine::config::FactorioGameData = serde_json::from_str(&data_text).map_err(|e| format!("the game data: {e}"))?;
     let radius_text = std::fs::read_to_string(radius_path).map_err(|e| format!("{radius_path}: {e}"))?;
     let radius = RadiusTable::parse(&radius_text)?;
     Ok(Session::new(data, radius))

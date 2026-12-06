@@ -98,7 +98,7 @@ pub extern "C" fn out_free() {
 }
 
 fn open(data_text: &str, radius_text: &str) -> Result<Session, String> {
-    let data: engine::config::Data = serde_json::from_str(data_text).map_err(|e| format!("the game data: {e}"))?;
+    let data: engine::config::FactorioGameData = serde_json::from_str(data_text).map_err(|e| format!("the game data: {e}"))?;
     let radius = RadiusTable::parse(radius_text)?;
     Ok(Session::new(data, radius))
 }

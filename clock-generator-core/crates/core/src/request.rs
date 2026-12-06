@@ -1,11 +1,11 @@
 //! The text contract shared by single, batch and WebAssembly jobs.
 use crate::codec::Session;
-use crate::input::Input;
+use crate::input::OrderedJsonValue;
 use crate::run::Members;
 use serde::{Deserialize, Deserializer, Serialize};
 
-fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Input>, D::Error> {
-    Input::deserialize(d).map(Some)
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<OrderedJsonValue>, D::Error> {
+    OrderedJsonValue::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -13,13 +13,13 @@ struct Envelope {
     config: String,
     options: String,
     #[serde(default, deserialize_with = "present")]
-    kind: Option<Input>,
+    kind: Option<OrderedJsonValue>,
     #[serde(default, deserialize_with = "present")]
-    members: Option<Input>,
+    members: Option<OrderedJsonValue>,
     #[serde(default, deserialize_with = "present")]
-    copies: Option<Input>,
+    copies: Option<OrderedJsonValue>,
     #[serde(default)]
-    steps: Option<Input>,
+    steps: Option<OrderedJsonValue>,
 }
 
 pub struct Request {
@@ -31,14 +31,14 @@ pub struct Request {
 pub enum Operation {
     Run { members: Members, copies: Option<String> },
     Prepare,
-    Part(Vec<Input>),
+    Part(Vec<OrderedJsonValue>),
 }
 
 impl Request {
     pub fn read(text: &str) -> Result<Self, String> {
         // Parse every JSON value before selecting any fields, including values in unknown members.
-        let input: Input = serde_json::from_str(text).map_err(|e| format!("request: {e}"))?;
-        if !matches!(input, Input::Object(_)) {
+        let input: OrderedJsonValue = serde_json::from_str(text).map_err(|e| format!("request: {e}"))?;
+        if !matches!(input, OrderedJsonValue::Object(_)) {
             return Err("request: no config or options text".into());
         }
         let envelope: Envelope = input.decode().map_err(|_| "request: no config or options text".to_owned())?;
@@ -55,7 +55,7 @@ impl Request {
                 let members = members_of(members.as_ref()).map_err(|why| format!("request: {why}"))?;
                 let copies = copies
                     .map(|v| match v {
-                        Input::Scalar(serde_json::Value::String(layout)) => Ok(layout),
+                        OrderedJsonValue::Scalar(serde_json::Value::String(layout)) => Ok(layout),
                         _ => Err("request: copies is not a layout text"),
                     })
                     .transpose()?;
@@ -68,7 +68,7 @@ impl Request {
                     }
                     if name == "prepare_only" {
                         Operation::Prepare
-                    } else if let Some(Input::Array(steps)) = steps {
+                    } else if let Some(OrderedJsonValue::Array(steps)) = steps {
                         Operation::Part(steps)
                     } else {
                         return Err("request: a part request with no list of steps".into());
@@ -93,9 +93,9 @@ impl Request {
     }
 }
 
-pub(crate) fn members_of(asked: Option<&Input>) -> Result<Members, String> {
+pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, String> {
     let Some(asked) = asked else { return Ok(Members::default()) };
-    let Input::Object(object) = asked else {
+    let OrderedJsonValue::Object(object) = asked else {
         return Err(format!("members {asked}: not an object"));
     };
     // Report the first bad member in input order, with the boolean check ahead of the name check.

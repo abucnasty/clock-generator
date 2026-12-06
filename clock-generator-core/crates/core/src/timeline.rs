@@ -23,9 +23,9 @@ pub struct Options {
 
 impl Options {
     /// The option as the codec gave it: a member that is the undefined marker is absent
-    pub fn parse(input: &crate::input::Input) -> Result<Options, String> {
+    pub fn parse(input: &crate::input::OrderedJsonValue) -> Result<Options, String> {
         let mut v = input.clone();
-        if let crate::input::Input::Object(o) = &mut v { o.0.retain(|(_,v)| !v.is_undefined()); }
+        if let crate::input::OrderedJsonValue::Object(o) = &mut v { o.0.retain(|(_,v)| !v.is_undefined()); }
         v.decode().map_err(|e| format!("run option timeline_recording: {}", e.split(", expected").next().unwrap_or_default()))
     }
 

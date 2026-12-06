@@ -95,16 +95,16 @@ pub struct SharedEntry {
 }
 
 impl TrialOptions {
-    pub fn parse(value: &crate::input::Input) -> Res<TrialOptions> {
+    pub fn parse(value: &crate::input::OrderedJsonValue) -> Res<TrialOptions> {
         let mut v = value.clone();
         v.strip_undefined()?;
         // a null limit is a number to the TypeScript (Math.ceil(null)): refused, not read as absent
-        if matches!(v.get("loss_limit_ticks"),Some(crate::input::Input::Scalar(Value::Null))) {
+        if matches!(v.get("loss_limit_ticks"),Some(crate::input::OrderedJsonValue::Scalar(Value::Null))) {
             return Err("disturbance_trial loss_limit_ticks: not a number".into());
         }
         let mut options: TrialOptions =
             v.decode().map_err(|e| format!("disturbance_trial: {}", e.to_string().split(", expected").next().unwrap_or_default()))?;
-        options.loss_value = value.get("loss").cloned().map(crate::input::Input::value).ok_or("disturbance_trial: no loss")?;
+        options.loss_value = value.get("loss").cloned().map(crate::input::OrderedJsonValue::value).ok_or("disturbance_trial: no loss")?;
         if let Some(c) = &options.copies {
             if !c.lanes.is_empty() {
                 return Err("disturbance_trial copies: lanes given by the caller (the core takes the run's shared lanes)".into());
