@@ -3567,6 +3567,93 @@ mod tests {
         }
     }
 
+    /// The 2.1.21 machine-unblock cases from hand.test.ts. Each call asks the idle rule again, keeping its
+    /// scratch as in the original observation: the preceding machine tick and the earlier taker's update
+    /// are supplied explicitly, so neither a subsequent phase nor an extra world tick moves the observation.
+    fn clearing_a_machine(from_belt: bool) -> World {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        use serde_json::json;
+        let config = config_of_value(json!({
+            "setpoint": {"item":"transport-belt","items_per_second":1,"copies":1},
+            "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
+                        {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
+            "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
+                "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]}],
+            "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},
+                "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let radius = RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+        let build = build_of(&config, &data).unwrap();
+        let mut w = world_of(&build, &data, &radius, false).unwrap().0;
+        let gear = w.machines[0].output_item;
+        w.machines[0].inventory.set(gear, 50.0);
+        w.inserters[0].notification_scheduling = false;
+        w
+    }
+
+    #[test]
+    fn an_idle_hand_uses_the_previous_craft_and_the_relative_decider_order_when_the_block_lifts() {
+        const D: i32 = DISABLED as i32;
+        const P: i32 = PICKUP as i32;
+        // Each row gives the window's opening tick, own and taker deciders, whether a craft finished
+        // the previous tick, and each successive idle rule answer. The products are taken before look 2.
+        let check = |base: &World, opens: Option<i64>, own: Option<f64>, taker: Option<f64>, finished: bool, expected: &[i32]| {
+            let mut w = base.clone();
+            let hand = &mut w.inserters[0];
+            if let Some(at) = opens {
+                hand.control = game_clock(20, vec![at], vec![19], 0);
+                hand.control.decider_build_order = own;
+            }
+            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+                belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+            for (index, &answer) in expected.iter().enumerate() {
+                let m = &mut env.machines[1];
+                env.tick = index as i64 + 1;
+                m.output_blocked_after_last_tick = index <= 1;
+                m.finished_craft_in_last_tick = index == 1 && finished;
+                m.window_opening_take_decider = if index == 1 { taker } else { None };
+                m.inventory.set(m.output_item, if index == 0 { m.ingredients_blocked_at } else { 0.0 });
+                assert_eq!(idle_rule(hand, &env), answer, "tick {} opening {opens:?}, deciders {own:?}/{taker:?}, finished {finished}", env.tick);
+            }
+        };
+        let machine = clearing_a_machine(false);
+        check(&machine, None, None, None, false, &[STAY, STAY, P]);
+        check(&machine, None, None, None, true, &[STAY, P]);
+        check(&machine, Some(2), None, None, false, &[D, STAY, P]);
+        check(&machine, Some(2), None, None, true, &[D, STAY]);
+        check(&machine, Some(2), Some(1.0), Some(2.0), false, &[D, P]);
+        check(&machine, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
+        check(&machine, Some(2), None, Some(2.0), false, &[D, STAY]);
+        check(&machine, Some(2), Some(1.0), Some(-1.0), false, &[D, STAY]);
+        check(&machine, Some(3), None, None, false, &[D, D, P]);
+        let belt = clearing_a_machine(true);
+        check(&belt, None, None, None, false, &[STAY, P, P, P]);
+        check(&belt, Some(2), None, None, false, &[D, STAY, P, P]);
+        check(&belt, Some(2), Some(0.0), Some(1.0), false, &[D, P]);
+        check(&belt, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
+        // A hand first looking at the lifted block was never waiting. A hand that already waited one
+        // extra look is free on the next take, even if the machine reached the block again in between.
+        for already_waiting in [false, true] {
+            let mut w = machine.clone();
+            let hand = &mut w.inserters[0];
+            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+                belts: &mut w.belts, sched: &mut w.sched, tick: 1 };
+            env.machines[1].output_blocked_after_last_tick = true;
+            if already_waiting {
+                let m = &mut env.machines[1];
+                m.inventory.set(m.output_item, m.ingredients_blocked_at);
+                assert_eq!(idle_rule(hand, &env), STAY);
+                let m = &mut env.machines[1];
+                m.inventory.set(m.output_item, 0.0);
+                env.tick += 1;
+                assert_eq!(idle_rule(hand, &env), STAY);
+                env.tick += 1;
+            }
+            assert_eq!(idle_rule(hand, &env), P);
+        }
+    }
+
     /// Mirrored from `src/simulation/controls/enable-control.test.ts`, "a clock of the game enables by its windows"
     #[test]
     fn ts_a_clock_of_the_game_enables_by_its_windows() {
