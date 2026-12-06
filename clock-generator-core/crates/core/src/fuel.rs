@@ -3,6 +3,7 @@
 //! (`run::Members::fuel_levels`). A burner's fuel is the items in its fuel slot plus what is left of the burning one.
 #![forbid(unsafe_code)]
 
+use crate::answer_text::{serialize_number, serialize_numbers, serialize_optional_number};
 use crate::numbers::{js_max, js_min, js_round};
 use crate::world::{Machine, World};
 
@@ -56,27 +57,40 @@ impl FuelLevels {
 }
 
 /// `FuelLevelSeries`: the fuel a burner machine held over a run, in items
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Series {
     pub machine_id: String,
+    #[serde(serialize_with = "serialize_number")]
     pub machine_number: f64,
     /// Ticks of the run each entry of `min` and `max` covers
+    #[serde(serialize_with = "serialize_number")]
     pub ticks_per_sample: f64,
+    #[serde(serialize_with = "serialize_numbers")]
     pub min: Vec<f64>,
+    #[serde(serialize_with = "serialize_numbers")]
     pub max: Vec<f64>,
+    #[serde(serialize_with = "serialize_number")]
     pub start_level: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub end_level: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub min_level: f64,
+    #[serde(serialize_with = "serialize_number")]
     pub max_level: f64,
     /// Fuel items put into the slot over the run
+    #[serde(serialize_with = "serialize_number")]
     pub inserted: f64,
     /// Fuel items burned over the run
+    #[serde(serialize_with = "serialize_number")]
     pub burned: f64,
     /// Ticks the machine had no fuel at all
+    #[serde(serialize_with = "serialize_number")]
     pub empty_ticks: f64,
     /// First tick the machine had no fuel at all; None (null) when it always had some
+    #[serde(serialize_with = "serialize_optional_number")]
     pub first_empty_tick: Option<f64>,
     /// The fewest ticks in which the machine burned its insertion limit's items; None (null) when it never did
+    #[serde(serialize_with = "serialize_optional_number")]
     pub limit_lasts_ticks: Option<f64>,
 }
 
@@ -160,6 +174,19 @@ fn series_of(machine_id: &str, levels: &[f64], insertion_limit: f64) -> Series {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuel_series_serializes_number_markers_and_nulls_in_their_fields() {
+        let mut series = series_of("machine:7", &[1.0, 1.0], 5.0);
+        series.end_level = -0.0;
+        series.min = vec![0.0, f64::NEG_INFINITY, f64::NAN];
+        series.limit_lasts_ticks = Some(f64::INFINITY);
+        let value = serde_json::to_value(series).unwrap();
+        assert_eq!(value["end_level"], serde_json::json!({"~": "-0"}));
+        assert_eq!(value["min"], serde_json::json!([0.0, {"~": "-Inf"}, {"~": "NaN"}]));
+        assert_eq!(value["limit_lasts_ticks"], serde_json::json!({"~": "+Inf"}));
+        assert_eq!(value.get("first_empty_tick"), Some(&serde_json::Value::Null));
+    }
 
     // mirrored from src/crafting/fuel-view.test.ts ("fewestTicksToBurn")
     #[test]

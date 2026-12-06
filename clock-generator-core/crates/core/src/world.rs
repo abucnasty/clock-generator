@@ -5012,12 +5012,69 @@ pub(crate) mod tests {
         assert_eq!((world.machines[0].inventory.get(1), world.machines[0].results_placed), (5.0, 70.0));
     }
 
+    #[test]
+    fn repeat_key_relations_keep_numeric_order_and_control_projections() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+
+        let relation = |mut a: World, mut b: World, fill: bool, equal: bool| {
+            let mut left = Default::default();
+            let mut right = Default::default();
+            crate::keys::key_into(&mut a, fill, &mut left).unwrap();
+            crate::keys::key_into(&mut b, fill, &mut right).unwrap();
+            assert_eq!(left == right, equal);
+            if equal {
+                let (mut x, mut y) = (DefaultHasher::new(), DefaultHasher::new());
+                left.hash(&mut x);
+                right.hash(&mut y);
+                assert_eq!(x.finish(), y.finish());
+            }
+        };
+        let sample = |pending, bar, inventory, self_inventory| {
+            let mut m = gear_machine(1.0, 0.0);
+            m.pending_output = pending;
+            m.bonus_progress = bar;
+            m.inventory.records = inventory;
+            m.self_inventory.records = self_inventory;
+            world_of(vec![m], vec![])
+        };
+        let plain = |x| sample(x, 0.0, vec![], vec![]);
+        relation(plain(-0.0), plain(0.0), true, true);
+        relation(plain(f64::NAN), plain(f64::from_bits(0x7ff8_0000_0000_0031)), false, true);
+        relation(plain(f64::NAN), plain(f64::INFINITY), false, false);
+        relation(plain(f64::NEG_INFINITY), plain(f64::INFINITY), false, false);
+        let quantity = |x| sample(0.0, 0.0, vec![(0, x)], vec![]);
+        relation(quantity(f64::NEG_INFINITY), quantity(f64::NAN), false, true);
+        relation(quantity(f64::INFINITY), quantity(f64::NEG_INFINITY), true, true);
+        let bar = |x| sample(0.0, x, vec![], vec![]);
+        relation(bar(0.0), bar(0.49e-9), false, true);
+        relation(bar(0.0), bar(0.51e-9), false, false);
+        let items = vec![(0, 0.0), (1, 9.0)];
+        let reversed = vec![(1, 9.0), (0, 0.0)];
+        let inventory = |v| sample(0.0, 0.0, v, vec![]);
+        relation(inventory(items.clone()), inventory(reversed.clone()), false, true);
+        relation(inventory(items.clone()), inventory(vec![(1, 9.0)]), false, false);
+        let self_inventory = |v| sample(0.0, 0.0, vec![], v);
+        relation(self_inventory(items), self_inventory(reversed), false, false);
+        let controlled = |latched, span| {
+            let mut world = belt_machine("iron-gear-wheel", 16);
+            world.inserters[0].control.kind = ControlKind::Planned(vec![
+                Node::All(vec![1, 4]), Node::Latched { latched, base: 2, release: 3 },
+                Node::Fixed(true), Node::Fixed(false),
+                Node::SpanBudget { items: 1.0, span_ticks: 1.0, slack: 0.0, span: Some(span), allowed: 0.0, start: 0 },
+            ]);
+            world
+        };
+        relation(controlled(false, 4.0), controlled(true, 244.0), true, true);
+        relation(controlled(false, 4.0), controlled(true, 4.0), false, false);
+        relation(controlled(false, 4.0), controlled(false, 244.0), false, false);
+    }
+
     /// The key splits states the totals do not: two slot layouts of the same 60 items (slotKey), two carries of a
     /// machine otherwise alike; the same layout and carry give the same key
     #[test]
     fn the_key_holds_the_slot_layout_and_the_carry() {
         let key = |world: &mut World| {
-            let mut out = Vec::new();
+            let mut out = Default::default();
             crate::keys::key_into(world, false, &mut out).unwrap();
             out
         };
@@ -5041,7 +5098,7 @@ pub(crate) mod tests {
     #[test]
     fn a_silo_keys_no_slot_as_one_empty_slot() {
         let key = |world: &mut World| {
-            let mut out = Vec::new();
+            let mut out = Default::default();
             crate::keys::key_into(world, false, &mut out).unwrap();
             out
         };

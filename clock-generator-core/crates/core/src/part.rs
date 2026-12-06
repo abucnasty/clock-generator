@@ -89,6 +89,7 @@ use serde_json::{json, Map, Value};
 
 use crate::belts::{Motion, Stock, Traffic};
 use crate::config::{self, Labels, RadiusTable};
+use crate::input::OrderedJsonValue;
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{self, Control, ContainerKind, Drop, Env, Pickup, World};
 
@@ -103,11 +104,11 @@ struct Parts {
     scheduler: Option<(Scheduling, Vec<String>)>,
 }
 
-fn flag(args: &Value, name: &str) -> Result<bool, String> {
-    arg(args, name)?.as_bool().ok_or_else(|| format!("part: {name} is not a boolean: {args}"))
+fn flag(args: &OrderedJsonValue, name: &str) -> Result<bool, String> {
+    arg(args, name)?.scalar().as_bool().ok_or_else(|| format!("part: {name} is not a boolean: {args}"))
 }
 
-fn index(args: &Value, name: &str) -> Result<usize, String> {
+fn index(args: &OrderedJsonValue, name: &str) -> Result<usize, String> {
     let k = number(args, name)?;
     if k.fract() != 0.0 || k < 0.0 {
         return Err(format!("part: {name} is not an index: {args}"));
@@ -157,19 +158,19 @@ fn hand_of(world: &World, k: usize) -> Value {
     json!({"item": ins.held.map(|h| world.items[h.0].clone()), "quantity": ins.held.map_or(0.0, |h| h.1)})
 }
 
-fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a Value, String> {
+fn arg<'a>(args: &'a OrderedJsonValue, name: &str) -> Result<&'a OrderedJsonValue, String> {
     args.get(name).ok_or_else(|| format!("part: a step without {name}: {args}"))
 }
 
-fn text<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
-    arg(args, name)?.as_str().ok_or_else(|| format!("part: {name} is not a text: {args}"))
+fn text<'a>(args: &'a OrderedJsonValue, name: &str) -> Result<&'a str, String> {
+    arg(args, name)?.scalar().as_str().ok_or_else(|| format!("part: {name} is not a text: {args}"))
 }
 
-fn number(args: &Value, name: &str) -> Result<f64, String> {
-    arg(args, name)?.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: {name} is not a number: {args}"))
+fn number(args: &OrderedJsonValue, name: &str) -> Result<f64, String> {
+    arg(args, name)?.scalar().as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: {name} is not a number: {args}"))
 }
 
-fn tick(args: &Value, name: &str) -> Result<i64, String> {
+fn tick(args: &OrderedJsonValue, name: &str) -> Result<i64, String> {
     let t = number(args, name)?;
     if t.fract() != 0.0 || t.abs() > 9.0e15 {
         return Err(format!("part: {name} is not a whole tick: {args}"));
@@ -194,16 +195,15 @@ impl Parts {
         labels.inserters.iter().position(|(i, _)| i == id).ok_or_else(|| format!("part: no {id} in the build"))
     }
 
-    fn traffic(&mut self, args: &Value) -> Result<&mut Traffic, String> {
+    fn traffic(&mut self, args: &OrderedJsonValue) -> Result<&mut Traffic, String> {
         let k = number(args, "traffic")?;
         let len = self.traffics.len();
         self.traffics.get_mut(k as usize).filter(|_| k.fract() == 0.0 && k >= 0.0).ok_or_else(|| format!("part: no traffic {k} of {len}"))
     }
 
-    fn step(&mut self, step: &Value) -> Result<Value, String> {
-        let (kind, args) = match step.as_object() {
-            Some(o) if o.len() == 1 => o.iter().next().expect("one key"),
-            _ => return Err(format!("part: a step is an object of one key: {step}")),
+    fn step(&mut self, step: &OrderedJsonValue) -> Result<Value, String> {
+        let Some([(kind, args)]) = step.object().map(|o| o.0.as_slice()) else {
+            return Err(format!("part: a step is an object of one key: {step}"));
         };
         match kind.as_str() {
             "prepare" => {
@@ -212,10 +212,10 @@ impl Parts {
             }
             "fill" => {
                 let (world, labels) = self.built()?;
-                let ids = arg(args, "held")?.as_array().ok_or("part: fill held must be an array")?;
+                let ids = arg(args, "held")?.array().ok_or("part: fill held must be an array")?;
                 let mut held = vec![false; labels.inserters.len() + labels.drills.len()];
                 for id in ids {
-                    let name = id.as_str().ok_or("part: fill held id must be text")?;
+                    let name = id.scalar().as_str().ok_or("part: fill held id must be text")?;
                     let index = labels.inserters.iter().map(|(id, _)| id).chain(&labels.drills).position(|id| id == name)
                         .ok_or_else(|| format!("part: fill has no inserter or drill {name}"))?;
                     held[index] = true;
@@ -223,10 +223,10 @@ impl Parts {
                 let made = crate::run::fill(world, labels, &held, 1)?;
                 let mut result = json!({"report": crate::codec::fill_value(&made), "tick": world.tick});
                 if let Some(orbit) = args.get("orbit") {
-                    if !orbit.is_boolean() { return Err("part: fill orbit must be boolean".into()); }
-                    if orbit == true {
+                    if !orbit.scalar().is_boolean() { return Err("part: fill orbit must be boolean".into()); }
+                    if orbit.scalar() == true {
                         let crate::run::BackpressureFill::Repeat { period, .. } = made else { return Err("part: a capped fill has no orbit".into()) };
-                        let mut initial = vec![];
+                        let mut initial = Default::default();
                         crate::keys::key_into(world, true, &mut initial)?;
                         let mut distinct = std::collections::HashSet::new();
                         let mut key = initial.clone();
@@ -320,10 +320,10 @@ impl Parts {
                     return Err(format!("part: a traffic of speed {speed}"));
                 }
                 let positions = arg(args, "positions")?
-                    .as_array()
+                    .array()
                     .ok_or("part: positions is not a list")?
                     .iter()
-                    .map(|p| p.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
+                    .map(|p| p.scalar().as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
                     .collect::<Result<Vec<f64>, String>>()?;
                 self.traffics.push(Traffic { positions, tick: tick(args, "tick")?, last_spot_units: f64::NEG_INFINITY, speed, output_drop: None });
                 Ok(json!(self.traffics.len() - 1))
@@ -343,7 +343,7 @@ impl Parts {
                 let (world, labels) = self.built()?;
                 let k = Self::inserter(labels, text(args, "inserter")?)?;
                 let mut hand = hand_of(world, k);
-                if args.get("phase") == Some(&Value::Bool(true)) {
+                if args.member("phase").as_bool() == Some(true) {
                     hand["phase"] = json!(world.inserters[k].status);
                 }
                 hand["picked"] = json!(world.inserters[k].items_picked_up);
@@ -359,7 +359,7 @@ impl Parts {
         }
     }
 
-    fn lone_belt_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn lone_belt_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         match kind {
             "stock" => {
                 let (speed, length, stack_size, head_offset) = (number(args, "speed")?, number(args, "length")?, number(args, "stack_size")?, number(args, "head_offset")?);
@@ -411,14 +411,14 @@ impl Parts {
         }
     }
 
-    fn scheduler_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn scheduler_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         if kind == "scheduler" {
             let names = |name: &str| -> Result<Vec<String>, String> {
                 arg(args, name)?
-                    .as_array()
+                    .array()
                     .ok_or_else(|| format!("part: {name} is not a list"))?
                     .iter()
-                    .map(|v| v.as_str().map(str::to_string).ok_or_else(|| format!("part: a member {v}")))
+                    .map(|v| v.scalar().as_str().map(str::to_string).ok_or_else(|| format!("part: a member {v}")))
                     .collect()
             };
             let members = names("members")?;
@@ -437,7 +437,7 @@ impl Parts {
         }
         let (s, members) = self.scheduler.as_mut().ok_or("part: a step of the update list before `scheduler`")?;
         let open = s.remaining_updates().is_some();
-        let member = |args: &Value| -> Result<usize, String> {
+        let member = |args: &OrderedJsonValue| -> Result<usize, String> {
             let name = text(args, "member")?;
             members.iter().position(|n| n == name).ok_or_else(|| format!("part: {name} is no member"))
         };
@@ -470,7 +470,7 @@ impl Parts {
         }
     }
 
-    fn pickup_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn pickup_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         let (world, labels) = self.built()?;
         let k = Self::inserter(labels, text(args, "inserter")?)?;
         if kind == "pickup" {
@@ -509,7 +509,7 @@ impl Parts {
             "pickup_stock" => {
                 let at = tick(args, "tick")?;
                 let mut result = stacks_of(stock, at)?;
-                if args.get("taken_at") == Some(&Value::Bool(true)) {
+                if args.member("taken_at").as_bool() == Some(true) {
                     result["taken_at"] = Value::Bool(stock.has_taken_at(at));
                 }
                 Ok(result)
@@ -554,7 +554,7 @@ impl Parts {
         }
     }
 
-    fn machine_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn machine_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         let (world, labels) = self.built()?;
         let m = Self::machine(labels, text(args, "machine")?)?;
         match kind {
@@ -576,8 +576,8 @@ impl Parts {
                 if let Some(items) = args.get("stock") {
                     let mut inventory = serde_json::Map::new();
                     let mut ingredients = serde_json::Map::new();
-                    for name in items.as_array().ok_or("part: machine stock must be an array")? {
-                        let name = name.as_str().ok_or("part: machine stock item must be text")?;
+                    for name in items.array().ok_or("part: machine stock must be an array")? {
+                        let name = name.scalar().as_str().ok_or("part: machine stock item must be text")?;
                         let item = Self::item(world, name)?;
                         inventory.insert(name.into(), json!(a.inventory.get(item)));
                         ingredients.insert(name.into(), json!(a.self_inventory.get(item)));
@@ -652,12 +652,12 @@ impl Parts {
         labels.containers.iter().position(|(c, _)| c == id).ok_or_else(|| format!("part: no {id} in the build"))
     }
 
-    fn drill_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn drill_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         let (world, labels) = self.built()?;
         // a drill's bar, the ore it holds, its DrillStatusCode, and a burner drill's buffer in MJ (null for an electric one)
         let drill_of = |drill: &crate::world::Drill| {
             let mut result = json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)});
-            if args.get("bonus_progress") == Some(&Value::Bool(true)) {
+            if args.member("bonus_progress").as_bool() == Some(true) {
                 result["bonus"] = json!(drill.bonus);
             }
             result
@@ -715,13 +715,13 @@ impl Parts {
                 // a car's, tank's or cargo wagon's slots in order: each one's item (null where empty) and count
                 let id = text(args, "container")?;
                 let c = Self::container(labels, id)?;
-                let cloned = (args.get("clone") == Some(&Value::Bool(true))).then(|| world.containers[c].clone());
+                let cloned = (args.member("clone").as_bool() == Some(true)).then(|| world.containers[c].clone());
                 let container = cloned.as_ref().unwrap_or(&world.containers[c]);
                 match &container.kind {
                     ContainerKind::Slots { slots, .. } => {
                         let values = slots.iter().map(|s| {
                             let mut row = vec![json!(s.item.map(|i| &world.items[i])), json!(s.count)];
-                            if args.get("filters") == Some(&Value::Bool(true)) {
+                            if args.member("filters").as_bool() == Some(true) {
                                 use world::SlotFilter;
                                 row.push(match s.filter {
                                     SlotFilter::Free => Value::Null,
@@ -787,7 +787,7 @@ impl Parts {
         }
     }
 
-    fn world_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn world_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         let (world, labels) = self.built.as_mut().ok_or("part: a step of the build with no config")?;
         if kind == "swap_to_always" {
             for (k, ins) in world.inserters.iter_mut().enumerate() {
@@ -813,13 +813,13 @@ impl Parts {
                 return Err(format!("part: probe tick {at} must follow tick {}", world.tick));
             }
             world.tick = at;
-            if args.get("machines") != Some(&Value::Bool(false)) {
+            if args.member("machines").as_bool() != Some(false) {
                 for m in 0..world.machines.len() { world.run_machine(m); }
             }
             for i in 0..world.world_inserter_order.len() {
                 update_part_inserter(world, world.world_inserter_order[i]);
             }
-            if args.get("drills") == Some(&Value::Bool(true)) {
+            if args.member("drills").as_bool() == Some(true) {
                 for d in 0..world.drills.len() { world.run_drill(d); }
             }
             if let Some(timeline) = &mut self.timeline { timeline.record(world); }
@@ -872,10 +872,10 @@ impl Parts {
                     return Ok(json!(traffic.positions));
                 }
                 let positions = arg(args, "positions")?
-                    .as_array()
+                    .array()
                     .ok_or("part: positions is not a list")?
                     .iter()
-                    .map(|p| p.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
+                    .map(|p| p.scalar().as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
                     .collect::<Result<Vec<f64>, String>>()?;
                 let mut seeded = Traffic { positions, tick: at, last_spot_units: f64::NEG_INFINITY, speed: traffic.speed, output_drop: None };
                 seeded.register_spot(number(args, "spot_ticks")?);
@@ -886,7 +886,7 @@ impl Parts {
     }
 
     /// The recorders a part request asks for by name; a request that asks none keeps none
-    fn watch_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+    fn watch_step(&mut self, kind: &str, args: &OrderedJsonValue) -> Result<Value, String> {
         let (world, labels) = self.built()?;
         match kind {
             "watch_arm" => {
@@ -960,19 +960,18 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
 
 /// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
 fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
-    let value: Value = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
-    let options = value.as_object().ok_or("part: expected an options object")?;
-    if let Some(key) = options.keys().find(|k| k.as_str() != "competing_takers_order" && k.as_str() != "configured_controls") {
+    let value: crate::input::OrderedJsonValue = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
+    let options = value.object().ok_or("part: expected an options object")?;
+    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls") {
         return Err(format!("part: unsupported option {key}"));
     }
-    let controlled = options.get("configured_controls").map(|v| v.as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
+    let controlled = options.get("configured_controls").map(|v| v.scalar().as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
     Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
-pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value, data: &Value, radius: &RadiusTable) -> Result<String, String> {
+pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[OrderedJsonValue], data: &config::FactorioGameData, radius: &RadiusTable) -> Result<String, String> {
     let (order, controlled) = part_options(options_text)?;
-    let steps = steps.as_array().ok_or("part: steps is not a list")?;
     let mut listed = Vec::new();
     let built = match config {
         None if controlled => return Err("part: configured controls without a config".into()),
@@ -985,9 +984,9 @@ pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value
         }
     };
     let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
-    let answers = steps.iter().map(|s| parts.step(s)).collect::<Result<Vec<Value>, String>>()?;
+    let answers = steps.iter().map(|step| parts.step(step)).collect::<Result<Vec<_>, _>>()?;
     let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
-    Ok(json!({"ok": true, "kind": "part", "build": build, "answers": answers}).to_string())
+    Ok(crate::codec::KindAnswer::Part { build, answers }.text())
 }
 
 #[cfg(test)]
@@ -999,7 +998,7 @@ mod tests {
     }
 
     fn lone(steps: Value) -> Result<Value, String> {
-        answer(None, "{}", &steps, &Value::Null, &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
+        answer(None, "{}", &serde_json::from_value::<Vec<crate::input::OrderedJsonValue>>(steps).unwrap(), &config::FactorioGameData::default(), &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
     }
 
     #[test]
@@ -1018,9 +1017,9 @@ mod tests {
         assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
         assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
         assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
-        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
-        assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("without a config")));
-        assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("does not know")));
+        assert!(answer(None, r#"{"cold_start":true}"#, &[], &config::FactorioGameData::default(), &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
+        assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &[], &config::FactorioGameData::default(), &no_radius()).is_err_and(|e| e.contains("without a config")));
+        assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &[], &config::FactorioGameData::default(), &no_radius()).is_err_and(|e| e.contains("does not know")));
     }
 
     #[test]
@@ -1063,9 +1062,9 @@ mod tests {
 
     #[test]
     fn a_part_request_is_its_own_kind() {
-        use crate::codec::{request_kind, RequestKind};
-        assert_eq!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}", "steps": []})), Ok(RequestKind::Part));
-        assert!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}"})).is_err_and(|e| e.contains("steps")));
-        assert!(request_kind(&json!({"kind": "part", "steps": [], "members": {}})).is_err_and(|e| e.contains("members or copies")));
+        use crate::request::{Request,Operation};
+        assert!(matches!(Request::read(r#"{"kind":"part","config":"null","options":"{}","steps":[]}"#).map(|r|r.operation), Ok(Operation::Part(_))));
+        assert!(Request::read(r#"{"kind":"part","config":"null","options":"{}"}"#).is_err_and(|e|e.contains("steps")));
+        assert!(Request::read(r#"{"kind":"part","config":"null","options":"{}","steps":[],"members":{}}"#).is_err_and(|e|e.contains("members or copies")));
     }
 }

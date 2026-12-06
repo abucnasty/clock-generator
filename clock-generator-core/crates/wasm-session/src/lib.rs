@@ -27,10 +27,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Once;
 
-use engine::codec::{RequestKind, Session};
+use engine::codec::Session;
+use engine::request::{Request, refused};
 use engine::config::RadiusTable;
-use engine::run::Members;
-use serde_json::{json, Value};
+use serde_json::json;
 
 struct Jobs {
     last: u32,
@@ -45,11 +45,6 @@ thread_local! {
 }
 
 static HOOK: Once = Once::new();
-
-/// A refusal's text, as the add-on writes it
-fn refused(reason: impl Into<String>, panic: bool) -> String {
-    json!({"ok": false, "refused": reason.into(), "panic": panic}).to_string()
-}
 
 /// The panic hook, installed on the first call: keeps the refusal the add-on returns for a caught panic
 fn hooked() {
@@ -103,7 +98,7 @@ pub extern "C" fn out_free() {
 }
 
 fn open(data_text: &str, radius_text: &str) -> Result<Session, String> {
-    let data: Value = serde_json::from_str(data_text).map_err(|e| format!("the game data: {e}"))?;
+    let data: engine::config::FactorioGameData = serde_json::from_str(data_text).map_err(|e| format!("the game data: {e}"))?;
     let radius = RadiusTable::parse(radius_text)?;
     Ok(Session::new(data, radius))
 }
@@ -136,35 +131,6 @@ pub extern "C" fn open_job(data_len: usize, handle: u32) -> usize {
     answer(text)
 }
 
-/// A request's parts, as the add-on's `runJob` reads them: the config and options texts, the members, the copies' layout
-struct Request<'a> {
-    config: &'a str,
-    options: &'a str,
-    members: Members,
-    copies: Option<&'a str>,
-    kind: RequestKind,
-    /// A part request's steps
-    steps: Option<&'a Value>,
-}
-
-/// Reads a parsed request as the add-on's `runJob` does, with its refusals in its order
-fn request_of(parsed: &Value) -> Result<Request<'_>, String> {
-    let (Some(config), Some(options)) = (parsed.get("config").and_then(Value::as_str), parsed.get("options").and_then(Value::as_str)) else {
-        return Err(refused("request: no config or options text", false));
-    };
-    let kind = engine::codec::request_kind(parsed).map_err(|why| refused(why, false))?;
-    if kind == RequestKind::PrepareOnly || kind == RequestKind::Part {
-        return Ok(Request { config, options, members: Members::default(), copies: None, kind, steps: parsed.get("steps") });
-    }
-    let members = engine::codec::members_of(parsed.get("members")).map_err(|why| refused(format!("request: {why}"), false))?;
-    let copies = match parsed.get("copies") {
-        None => None,
-        Some(Value::String(layout)) => Some(layout.as_str()),
-        Some(_) => return Err(refused("request: copies is not a layout text", false)),
-    };
-    Ok(Request { config, options, members, copies, kind, steps: None })
-}
-
 /// One run: the input holds the request text; the answer's length (the add-on's `runJob`: a bad request is refused as such
 /// before the job is looked up)
 #[no_mangle]
@@ -172,26 +138,12 @@ pub extern "C" fn run_job(handle: u32) -> usize {
     hooked();
     let text = match String::from_utf8(take_input()) {
         Err(_) => refused("request: not UTF-8", false),
-        Ok(request) => match serde_json::from_str::<Value>(&request) {
-            Err(e) => refused(format!("request: {e}"), false),
-            Ok(parsed) => match request_of(&parsed) {
-                Err(refusal) => refusal,
-                Ok(r) => JOBS.with(|jobs| {
-                    let mut jobs = jobs.borrow_mut();
-                    let answered = |session: &mut Session| match r.kind {
-                        RequestKind::Run => session.run(r.config, r.options, r.copies, r.members),
-                        RequestKind::PrepareOnly => session.prepare_only(r.config, r.options),
-                        RequestKind::Part => session.part(r.config, r.options, r.steps.unwrap_or(&Value::Null)),
-                    };
-                    match jobs.open.get_mut(&handle) {
-                        Some(session) => match answered(session) {
-                            Ok(text) => text,
-                            Err(why) => refused(why, false),
-                        },
-                        None => refused(format!("no job {handle}"), false),
-                    }
-                }),
-            },
+        Ok(text) => match Request::read(&text) {
+            Err(why) => refused(why, false),
+            Ok(request) => JOBS.with(|jobs| match jobs.borrow_mut().open.get_mut(&handle) {
+                Some(session) => request.run(session).unwrap_or_else(|why| refused(why,false)),
+                None => refused(format!("no job {handle}"),false),
+            }),
         },
     };
     answer(text)

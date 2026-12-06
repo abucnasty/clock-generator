@@ -14,12 +14,8 @@ wakecount = []
 wakecheck = []
 
 [dependencies]
-# the build description: JSON read with serde_json's Value; doubles cross as u64 bit patterns in hex text. The config
-# is read with serde derive. preserve_order carries values both ways: the game data's items are read in their order (a
-# burner's default fuel is the first that fits), and the answer's objects that the adapter passes into the run as they
-# are (`fields`: the stability check, the disturbance trial) keep TypeScript's member order, as the run's readers see
-# it (`Object.keys`, `JSON.stringify`; the second shadow compares keys in order)
+# Retain correctly rounded numeric parsing at native and WebAssembly boundaries.
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # data-types/fraction.ts's exact path (BigInt there): a ratio that grows from u64 to BigUint where it must
 fraction = { version = "0.17", default-features = false, features = ["with-bigint", "with-dynaint"] }

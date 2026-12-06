@@ -9,6 +9,7 @@
 
 use crate::belts::Traffic;
 use crate::config::{Config, Labels};
+use crate::input::OrderedJsonValue;
 use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
 use crate::world::{Drop, World};
 use serde::Deserialize;
@@ -92,7 +93,7 @@ pub struct Point {
     pub drop_tile: Option<DropTile>,
     pub splitter_input: Option<String>,
     pub splitter_output: Option<String>,
-    pub lane_end: Option<Value>,
+    pub lane_end: Option<OrderedJsonValue>,
 }
 
 #[derive(Deserialize)]
@@ -269,7 +270,7 @@ fn geometry(belt: &Section, copy_spacing: f64) -> Res<Geometry> {
                     };
                     end = Some((kind, line_end));
                     if let Some(e) = &point.lane_end {
-                        if e.get("kind").and_then(Value::as_str) != Some("infinite") {
+                        if e.member("kind").as_str() != Some("infinite") {
                             return Err(format!("output_belt: a lane end {e}"));
                         }
                         infinite_ends.push(n);
@@ -789,7 +790,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
 pub fn section_of(config: &Config) -> Res<Option<Section>> {
     let section: Option<Section> = match &config.output_belt {
         None => return Ok(None),
-        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("output_belt: {e}"))?,
+        Some(v) => v.decode().map(Some).map_err(|e| format!("output_belt: {e}"))?,
     };
     // `stretch_groups` (output-belt.ts 123): read by the validator and by no run; the schema's shape is kept
     if let Some(groups) = section.as_ref().and_then(|s| s.stretch_groups.as_ref()) {

@@ -1,23 +1,25 @@
-//! A run's answer as text, written straight from the outcome, without a `Value` tree of every series. The members that
-//! hold series (the final history, the state transitions, the stock as run lists) are written by `Serialize` views (a
-//! double as a JSON number, or -0, NaN and the infinities as the codec's markers); every other member is made as a
-//! `Value` (codec.rs) and written as it. The reader is the adapter (JSON.parse, then the codec's markers revived): two
-//! answers are the same where their values are (clock-generator-core/scripts/answers_equal.py).
+//! The run answer sent to both hosts. Large tick series borrow their recording.
 #![forbid(unsafe_code)]
 
-use crate::codec;
-use crate::history::FinalHistory;
-use crate::run::{Loops, Members, RunOutcome};
-use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
-use serde_json::{json, Value};
+use crate::{codec, history, run, states, stock};
+use serde::ser::SerializeSeq;
+use serde::{Serialize, Serializer};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
-/// `codec_number`: -0, NaN and the infinities as the codec's markers, any other double as a JSON number
-struct Num(f64);
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Number {
+    Finite(f64),
+    Marker {
+        #[serde(rename = "~")]
+        value: &'static str,
+    },
+}
 
-impl Serialize for Num {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let x = self.0;
-        let marker = if x.is_nan() {
+impl From<f64> for Number {
+    fn from(x: f64) -> Self {
+        let value = if x.is_nan() {
             "NaN"
         } else if x == f64::INFINITY {
             "+Inf"
@@ -26,428 +28,333 @@ impl Serialize for Num {
         } else if x == 0.0 && x.is_sign_negative() {
             "-0"
         } else {
-            return s.serialize_f64(x);
+            return Self::Finite(x);
         };
-        let mut m = s.serialize_map(Some(1))?;
-        m.serialize_entry("~", marker)?;
-        m.end()
+        Self::Marker { value }
     }
 }
 
-/// `final_history` in the comparison's form (`final`): `[[id, [[item, start, end, amount, before_run or null], ...]], ...]`;
-/// a window with no `pickup_tick_before_run` key (the trim's and the run-free windows) is `[item, start, end, amount]`
-struct FinalView<'a>(&'a FinalHistory);
+pub(crate) fn serialize_number<S: Serializer>(x: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    Number::from(*x).serialize(serializer)
+}
 
-impl Serialize for FinalView<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for (id, windows) in self.0 {
-            seq.serialize_element(&(id, Windows(windows)))?;
+pub(crate) fn serialize_optional_number<S: Serializer>(x: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    x.map(Number::from).serialize(serializer)
+}
+
+pub(crate) fn serialize_numbers<S: Serializer>(xs: &[f64], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(xs.iter().copied().map(Number::from))
+}
+
+pub(crate) fn serialize_optional_numbers<S: Serializer>(xs: &Option<Vec<f64>>, serializer: S) -> Result<S::Ok, S::Error> {
+    match xs {
+        Some(xs) => serialize_numbers(xs, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
+// A missing before-run member shortens the tuple. An explicit missing tick occupies the fifth slot.
+impl Serialize for history::Window {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (start, end, amount) = (Number::from(self.start), Number::from(self.end), Number::from(self.amount));
+        match self.before_run {
+            None => (&self.item, start, end, amount).serialize(serializer),
+            Some(tick) => (&self.item, start, end, amount, tick.map(Number::from)).serialize(serializer),
         }
-        seq.end()
     }
 }
 
-struct Windows<'a>(&'a [crate::history::Window]);
-
-impl Serialize for Windows<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for w in self.0 {
-            match w.before_run {
-                None => seq.serialize_element(&(&w.item, Num(w.start), Num(w.end), Num(w.amount)))?,
-                // `before.map(codec_number)`: null where the key holds no tick
-                Some(before) => seq.serialize_element(&(&w.item, Num(w.start), Num(w.end), Num(w.amount), before.map(Num)))?,
-            }
-        }
-        seq.end()
-    }
-}
-
-/// The sealed state transitions (`state_transition_history` in the portable form, the head's label, source, sink and
-/// items left to the caller, who has the config): `{total_duration_ticks, reasons: [{code, template, args}], entities:
-/// [{entity_id, entity_type, initial_status, initial_factorio_state, tick, from, to, reason, state_tick, state}]}`. A
-/// reason's text is its template with each `{}` replaced by its argument in order; a number argument is a double in the
-/// codec's form, to be printed as JavaScript prints it.
-struct TransitionsView<'a>(&'a crate::states::Sealed);
-
-struct Reasons<'a>(&'a [crate::states::Named]);
-struct Args<'a>(&'a [crate::states::Arg]);
-struct Entities<'a>(&'a [(String, &'static str, crate::states::Columns)]);
-
-impl Serialize for Args<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        use crate::states::Arg;
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for a in self.0 {
-            match a {
-                Arg::Text(t) => seq.serialize_element(t)?,
-                Arg::Number(x) => seq.serialize_element(&Num(*x))?,
-            }
-        }
-        seq.end()
-    }
-}
-
-impl Serialize for Reasons<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for r in self.0 {
-            seq.serialize_element(&Reason(r))?;
-        }
-        seq.end()
-    }
-}
-
-struct Reason<'a>(&'a crate::states::Named);
-
-impl Serialize for Reason<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(3))?;
-        m.serialize_entry("code", self.0.code)?;
-        m.serialize_entry("template", self.0.template)?;
-        m.serialize_entry("args", &Args(&self.0.args))?;
-        m.end()
-    }
-}
-
-impl Serialize for Entities<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        use crate::states::{FACTORIO_STATE_NAMES, STATUS_NAMES};
-        let mut seq = s.serialize_seq(Some(self.0.len()))?;
-        for (id, kind, c) in self.0 {
-            seq.serialize_element(&Entity { id, kind, c, status: c.from.first().map_or("UNKNOWN", |&x| STATUS_NAMES[x as usize]), state: c.state.first().map_or("unknown", |&x| FACTORIO_STATE_NAMES[x as usize]) })?;
-        }
-        seq.end()
-    }
-}
-
+#[derive(Serialize)]
 struct Entity<'a> {
-    id: &'a String,
-    kind: &'a str,
-    c: &'a crate::states::Columns,
-    status: &'a str,
-    state: &'a str,
+    entity_id: &'a str,
+    entity_type: &'a str,
+    initial_status: &'static str,
+    initial_factorio_state: &'static str,
+    #[serde(flatten)]
+    columns: &'a states::Columns,
 }
 
-impl Serialize for Entity<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let c = self.c;
-        let mut m = s.serialize_map(Some(10))?;
-        m.serialize_entry("entity_id", self.id)?;
-        m.serialize_entry("entity_type", self.kind)?;
-        m.serialize_entry("initial_status", self.status)?;
-        m.serialize_entry("initial_factorio_state", self.state)?;
-        m.serialize_entry("tick", &c.tick)?;
-        m.serialize_entry("from", &c.from)?;
-        m.serialize_entry("to", &c.to)?;
-        m.serialize_entry("reason", &c.reason)?;
-        m.serialize_entry("state_tick", &c.state_tick)?;
-        m.serialize_entry("state", &c.state)?;
-        m.end()
+#[derive(Serialize)]
+struct Transitions<'a> {
+    total_duration_ticks: Number,
+    reasons: &'a [states::Named],
+    entities: Vec<Entity<'a>>,
+}
+
+impl<'a> From<&'a states::Sealed> for Transitions<'a> {
+    fn from(sealed: &'a states::Sealed) -> Self {
+        let entities = sealed
+            .entities
+            .iter()
+            .map(|(id, kind, columns)| Entity {
+                entity_id: id,
+                entity_type: kind,
+                columns,
+                initial_status: columns.from.first().map_or("UNKNOWN", |&x| states::STATUS_NAMES[x as usize]),
+                initial_factorio_state: columns
+                    .state
+                    .first()
+                    .map_or("unknown", |&x| states::FACTORIO_STATE_NAMES[x as usize]),
+            })
+            .collect();
+        Self {
+            total_duration_ticks: Number::from(sealed.total_duration_ticks),
+            reasons: &sealed.reasons,
+            entities,
+        }
     }
 }
 
-impl Serialize for TransitionsView<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(3))?;
-        m.serialize_entry("total_duration_ticks", &Num(self.0.total_duration_ticks))?;
-        m.serialize_entry("reasons", &Reasons(&self.0.reasons))?;
-        m.serialize_entry("entities", &Entities(&self.0.entities))?;
-        m.end()
-    }
+enum Samples<'a> {
+    Numbers(&'a [f64]),
+    Names(&'a [u8], fn(u8) -> &'static str),
+    Items(&'a [Option<usize>], &'a [String]),
+    Flags(&'a [bool]),
 }
 
-/// A series as a run list: `[v0, n0, v1, n1, ...]`, each value with the count of ticks it holds in a row (a count >= 1;
-/// numbers equal by bits); an empty series is `[]`
-struct RunsOf<'a, T: Copy, V: Serialize, F: Fn(T, T) -> bool, G: Fn(T) -> V> {
-    v: &'a [T],
-    same: F,
-    value: G,
-}
+struct Series<'a, const RUNS: bool>(Samples<'a>);
 
-impl<T: Copy, V: Serialize, F: Fn(T, T) -> bool, G: Fn(T) -> V> Serialize for RunsOf<'_, T, V, F, G> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let v = self.v;
-        let mut seq = s.serialize_seq(None)?;
-        let mut k = 0;
-        while k < v.len() {
-            let mut n = 1;
-            while k + n < v.len() && (self.same)(v[k], v[k + n]) {
-                n += 1;
+impl<const RUNS: bool> Serialize for Series<'_, RUNS> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        fn write<S: Serializer, T: Copy, V: Serialize>(
+            serializer: S,
+            values: &[T],
+            runs: bool,
+            equal: impl Fn(T, T) -> bool,
+            encode: impl Fn(T) -> V,
+        ) -> Result<S::Ok, S::Error> {
+            if !runs {
+                return serializer.collect_seq(values.iter().copied().map(encode));
             }
-            seq.serialize_element(&(self.value)(v[k]))?;
-            seq.serialize_element(&(n as u64))?;
-            k += n;
-        }
-        seq.end()
-    }
-}
-
-fn numbers(v: &[f64]) -> RunsOf<'_, f64, Num, impl Fn(f64, f64) -> bool, impl Fn(f64) -> Num> {
-    RunsOf { v, same: |a: f64, b: f64| a.to_bits() == b.to_bits(), value: Num }
-}
-
-/// The stock recording as run lists (asked as the member `stock_runs`): the object `codec::stock_as_value` gives, with
-/// `"form": "runs"`, and every series of a machine or an inserter (an array member, or an item's array in `outputs`) as
-/// a run list (`RunsOf`). Values keep the codec's form (numbers by `Num`, the item "" for an empty hand, the game state's
-/// name, booleans). `codec::stock_runs_expanded` turns it back into the old object.
-pub(crate) struct StockRunsView<'a>(pub(crate) &'a crate::stock::Stock);
-
-struct Outputs<'a> {
-    outputs: &'a [(crate::world::Item, Vec<f64>)],
-    items: &'a [String],
-}
-
-impl Serialize for Outputs<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        // one member an item name: of two pairs of the same name, the later one's series (as `codec::stock_as_value` keeps it)
-        let mut kept: Vec<(&String, &Vec<f64>)> = Vec::new();
-        for (item, v) in self.outputs {
-            let name = &self.items[*item];
-            match kept.iter_mut().find(|(n, _)| *n == name) {
-                Some(e) => e.1 = v,
-                None => kept.push((name, v)),
+            let mut list = serializer.serialize_seq(None)?;
+            let mut remaining = values;
+            while let Some((&first, tail)) = remaining.split_first() {
+                let count = 1 + tail.iter().take_while(|&&v| equal(first, v)).count();
+                list.serialize_element(&encode(first))?;
+                list.serialize_element(&count)?;
+                remaining = &remaining[count..];
             }
+            list.end()
         }
-        let mut m = s.serialize_map(Some(kept.len()))?;
-        for (name, v) in kept {
-            m.serialize_entry(name, &numbers(v))?;
+        match self.0 {
+            Samples::Numbers(v) => write(serializer, v, RUNS, |a, b| a.to_bits() == b.to_bits(), Number::from),
+            Samples::Names(v, name) => write(serializer, v, RUNS, |a, b| a == b, name),
+            Samples::Items(v, items) => write(serializer, v, RUNS, |a, b| a == b, |i| i.map_or("", |k| &items[k])),
+            Samples::Flags(v) => write(serializer, v, RUNS, |a, b| a == b, |flag| flag),
         }
-        m.end()
     }
 }
 
-struct MachineRuns<'a> {
-    m: &'a crate::stock::MachineSeries,
-    id: &'a String,
-    recipe: &'a String,
-    items: &'a [String],
-    /// The full detail: a machine with no fuel slot has its `fuel` member, null
-    full: bool,
+#[derive(Serialize)]
+struct Machine<'a, const RUNS: bool> {
+    machine_id: &'a str,
+    recipe: &'a str,
+    inputs: BTreeMap<&'a str, Series<'a, RUNS>>,
+    outputs: BTreeMap<&'a str, Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel: Option<Option<Series<'a, RUNS>>>,
+    status: Series<'a, RUNS>,
+    products_finished: Series<'a, RUNS>,
+    crafts_started: Series<'a, RUNS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    results_placed: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel_taken: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel_put_in: Option<Series<'a, RUNS>>,
+    crafting_progress: Series<'a, RUNS>,
+    bonus_progress: Series<'a, RUNS>,
 }
 
-/// A machine's ingredients (full detail): one member a name, as `Outputs`
-struct Inputs<'a> {
-    inputs: &'a [(crate::world::Item, bool, Vec<f64>)],
-    items: &'a [String],
+#[derive(Serialize)]
+struct Inserter<'a, const RUNS: bool> {
+    inserter_id: &'a str,
+    held: Series<'a, RUNS>,
+    held_item: Series<'a, RUNS>,
+    status: Series<'a, RUNS>,
+    factorio_state: Series<'a, RUNS>,
+    at_pickup: Series<'a, RUNS>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drop_room: Option<Series<'a, RUNS>>,
 }
 
-impl Serialize for Inputs<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let kept = codec::named_series(self.inputs.iter().map(|(item, _, v)| (*item, v)), self.items);
-        let mut m = s.serialize_map(Some(kept.len()))?;
-        for (name, v) in kept {
-            m.serialize_entry(name, &numbers(v))?;
+#[derive(Serialize)]
+pub(crate) struct Stock<'a, const RUNS: bool> {
+    ticks: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    form: Option<&'static str>,
+    machines: Vec<Machine<'a, RUNS>>,
+    inserters: Vec<Inserter<'a, RUNS>>,
+}
+
+impl<'a, const RUNS: bool> From<&'a stock::Stock> for Stock<'a, RUNS> {
+    fn from(st: &'a stock::Stock) -> Self {
+        let numbers = |values: &'a Vec<f64>| Series(Samples::Numbers(values));
+        let machines = st
+            .machines
+            .iter()
+            .zip(&st.machine_names)
+            .map(|(m, (id, recipe))| Machine {
+                machine_id: id,
+                recipe,
+                inputs: m.inputs.iter().map(|(i, _, v)| (st.items[*i].as_str(), numbers(v))).collect(),
+                outputs: m.outputs.iter().map(|(i, v)| (st.items[*i].as_str(), numbers(v))).collect(),
+                fuel: m
+                    .fuel_items
+                    .as_ref()
+                    .map(|(_, v)| Some(numbers(v)))
+                    .or_else(|| st.full().then_some(None)),
+                status: Series(Samples::Names(&m.status, codec::machine_status_name)),
+                products_finished: numbers(&m.products_finished),
+                crafts_started: numbers(&m.crafts_started),
+                results_placed: m.results_placed.as_ref().map(numbers),
+                fuel_taken: m.fuel.as_ref().map(|(taken, _)| numbers(taken)),
+                fuel_put_in: m.fuel.as_ref().map(|(_, put)| numbers(put)),
+                crafting_progress: numbers(&m.crafting_progress),
+                bonus_progress: numbers(&m.bonus_progress),
+            })
+            .collect();
+        let inserters = st
+            .inserters
+            .iter()
+            .enumerate()
+            .map(|(i, a)| Inserter {
+                inserter_id: &st.inserter_ids[i],
+                held: numbers(&a.held),
+                held_item: Series(Samples::Items(&a.held_item, &st.items)),
+                status: Series(Samples::Names(&a.status, codec::inserter_status_name)),
+                factorio_state: Series(Samples::Names(&a.factorio_state, |x| states::FACTORIO_STATE_NAMES[x as usize])),
+                at_pickup: Series(Samples::Flags(&a.at_pickup)),
+                drop_room: a.drop_room.as_ref().map(|v| Series(Samples::Flags(v))),
+            })
+            .collect();
+        Self {
+            ticks: st.ticks,
+            detail: (!st.full()).then_some(st.detail),
+            form: RUNS.then_some("runs"),
+            machines,
+            inserters,
         }
-        m.end()
     }
 }
 
-impl Serialize for MachineRuns<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let m = self.m;
-        let mut o = s.serialize_map(None)?;
-        o.serialize_entry("machine_id", self.id)?;
-        o.serialize_entry("recipe", self.recipe)?;
-        o.serialize_entry("inputs", &Inputs { inputs: &m.inputs, items: self.items })?;
-        o.serialize_entry("outputs", &Outputs { outputs: &m.outputs, items: self.items })?;
-        match &m.fuel_items {
-            Some((_, v)) => o.serialize_entry("fuel", &numbers(v))?,
-            // "full": TypeScript's member is there and undefined for a machine with no fuel slot, written null
-            None if self.full => o.serialize_entry("fuel", &Value::Null)?,
-            None => {}
-        }
-        o.serialize_entry("status", &RunsOf { v: &m.status, same: |x: u8, y: u8| x == y, value: codec::machine_status_name })?;
-        o.serialize_entry("products_finished", &numbers(&m.products_finished))?;
-        o.serialize_entry("crafts_started", &numbers(&m.crafts_started))?;
-        if let Some(v) = &m.results_placed {
-            o.serialize_entry("results_placed", &numbers(v))?;
-        }
-        if let Some((taken, put_in)) = &m.fuel {
-            o.serialize_entry("fuel_taken", &numbers(taken))?;
-            o.serialize_entry("fuel_put_in", &numbers(put_in))?;
-        }
-        o.serialize_entry("crafting_progress", &numbers(&m.crafting_progress))?;
-        o.serialize_entry("bonus_progress", &numbers(&m.bonus_progress))?;
-        o.end()
-    }
+#[derive(Serialize)]
+#[serde(untagged)]
+enum StockEncoding<'a> {
+    Plain(Stock<'a, false>),
+    Runs(Stock<'a, true>),
+    Periods(Value),
 }
 
-struct InserterRuns<'a> {
-    a: &'a crate::stock::InserterSeries,
-    id: &'a String,
-    items: &'a [String],
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Member<'a, T> {
+    Value(T),
+    Refused { refused: &'a str },
 }
 
-impl Serialize for InserterRuns<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        use crate::states::FACTORIO_STATE_NAMES;
-        let a = self.a;
-        let items = self.items;
-        let mut o = s.serialize_map(None)?;
-        o.serialize_entry("inserter_id", self.id)?;
-        o.serialize_entry("held", &numbers(&a.held))?;
-        o.serialize_entry("held_item", &RunsOf { v: &a.held_item, same: |x: Option<usize>, y: Option<usize>| x == y, value: |i: Option<usize>| i.map_or("", |i| items[i].as_str()) })?;
-        o.serialize_entry("status", &RunsOf { v: &a.status, same: |x: u8, y: u8| x == y, value: codec::inserter_status_name })?;
-        o.serialize_entry("factorio_state", &RunsOf { v: &a.factorio_state, same: |x: u8, y: u8| x == y, value: |x: u8| FACTORIO_STATE_NAMES[x as usize] })?;
-        o.serialize_entry("at_pickup", &RunsOf { v: &a.at_pickup, same: |x: bool, y: bool| x == y, value: |x: bool| x })?;
-        if let Some(v) = &a.drop_room {
-            o.serialize_entry("drop_room", &RunsOf { v, same: |x: bool, y: bool| x == y, value: |x: bool| x })?;
-        }
-        o.end()
-    }
+fn selected<'a, T, V>(result: &'a Option<Result<T, String>>, project: impl FnOnce(&'a T) -> V) -> Option<Member<'a, V>> {
+    result.as_ref().map(|r| match r {
+        Ok(value) => Member::Value(project(value)),
+        Err(refused) => Member::Refused { refused },
+    })
 }
 
-struct MachinesRuns<'a>(&'a crate::stock::Stock);
-struct InsertersRuns<'a>(&'a crate::stock::Stock);
-
-impl Serialize for MachinesRuns<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let st = self.0;
-        // `zip` with the names: as many as both have
-        let n = st.machines.len().min(st.machine_names.len());
-        let mut seq = s.serialize_seq(Some(n))?;
-        for (m, (id, recipe)) in st.machines.iter().zip(&st.machine_names) {
-            seq.serialize_element(&MachineRuns { m, id, recipe, items: &st.items, full: st.full() })?;
-        }
-        seq.end()
-    }
+#[derive(Serialize)]
+struct ReaderTicks {
+    count: u64,
+    last: i64,
 }
 
-impl Serialize for InsertersRuns<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let st = self.0;
-        let mut seq = s.serialize_seq(Some(st.inserters.len()))?;
-        for (k, a) in st.inserters.iter().enumerate() {
-            seq.serialize_element(&InserterRuns { a, id: &st.inserter_ids[k], items: &st.items })?;
-        }
-        seq.end()
-    }
-}
-
-impl Serialize for StockRunsView<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let st = self.0;
-        let mut m = s.serialize_map(None)?;
-        m.serialize_entry("ticks", &st.ticks)?;
-        // "full" records no `detail` (machine-stock.ts `recording`)
-        if !st.full() {
-            m.serialize_entry("detail", st.detail)?;
-        }
-        m.serialize_entry("form", "runs")?;
-        m.serialize_entry("machines", &MachinesRuns(st))?;
-        m.serialize_entry("inserters", &InsertersRuns(st))?;
-        m.end()
-    }
-}
-
-/// The answer: `ok`, the twelve fields (`codec::fields_as_codec`), each loop's ticks, the ticks, the loop count and the fill
-/// reports; then the members asked for, each where the outcome holds it (one the core refuses as `{"refused": <reason>}`):
-/// the stock in the form the members ask (the periodic form where `stock_periods`, run lists where `stock_runs`);
-/// `fuel_levels` each burner machine's fuel over the span (`codec::fuel_levels_as_value`); `timeline_recording` each
-/// entity's signals and events over the span (timeline.rs `Timeline::value`); `wake_activations` the span's Activations of
-/// the update list with their causes (run.rs `RunOutcome::wake_activations`); `copies`
-/// what the lanes verdict reads of a run of the copies (copies_record.rs); `output_cycle_plan` and `plan_marks` the plan
-/// as a caller reads it (plan_member.rs); `drops` what the lane check's run of one copy alone reads (drops_record.rs);
-/// `copies_at_ends` what the copies made at each end of a run asked at ends (`go_on_at`)
+#[derive(Serialize)]
 struct Answer<'a> {
-    outcome: &'a RunOutcome,
-    members: Members,
+    ok: bool,
+    fields: Value,
+    loops: &'a run::Loops,
+    ticks: u64,
+    loop_count: u64,
+    fills: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transfers: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_history: Option<Member<'a, &'a history::FinalHistory>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transitions: Option<Member<'a, Transitions<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stock: Option<Member<'a, StockEncoding<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fuel_levels: Option<&'a [crate::fuel::Series]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeline_recording: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_activations: Option<&'a [Value]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shadow: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transfer_plan: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_cycle_plan: Option<Member<'a, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plan_marks: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    final_hand_drops: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    growing_control_key: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    planning_key_counts: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timetable: Option<&'a [crate::timetable::Record]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reader_ticks: Option<ReaderTicks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_block_rows: Option<&'a [Vec<[f64; 2]>]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drops: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies_at_ends: Option<&'a [Value]>,
 }
 
-impl Serialize for Answer<'_> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let outcome = self.outcome;
-        let mut fields = serde_json::Map::new();
-        for (name, value) in codec::fields_as_codec(&outcome.fields) {
-            fields.insert(name.to_string(), value);
-        }
-        let l: &Loops = &outcome.loops;
-        let mut m = s.serialize_map(None)?;
-        m.serialize_entry("ok", &true)?;
-        m.serialize_entry("fields", &Value::Object(fields))?;
-        m.serialize_entry(
-            "loops",
-            &json!({"prepare": l.prepare, "backpressure_prepare": l.backpressure_prepare, "fill": l.fill, "warm_up": l.warm_up,
-                "span": l.span, "extra_span": l.extra_span, "loss": l.loss}),
-        )?;
-        m.serialize_entry("ticks", &json!(l.ticks()))?;
-        m.serialize_entry("loop_count", &json!(l.count()))?;
-        m.serialize_entry("fills", &Value::Array(outcome.fill.iter().map(codec::fill_as_report).collect()))?;
-        if let Some(t) = &outcome.transfers {
-            m.serialize_entry("transfers", &codec::transfers_as_value(t))?;
-        }
-        match &outcome.final_history {
-            Some(Ok(h)) => m.serialize_entry("final_history", &FinalView(h))?,
-            Some(Err(why)) => m.serialize_entry("final_history", &json!({"refused": why}))?,
-            None => {}
-        }
-        match &outcome.transitions {
-            Some(Ok(t)) => m.serialize_entry("transitions", &TransitionsView(t))?,
-            Some(Err(why)) => m.serialize_entry("transitions", &json!({"refused": why}))?,
-            None => {}
-        }
-        match &outcome.stock {
-            Some(Ok(st)) => {
-                if self.members.stock_periods {
-                    m.serialize_entry("stock", &codec::stock_as_periods(st))?
-                } else if self.members.stock_runs {
-                    m.serialize_entry("stock", &StockRunsView(st))?
-                } else {
-                    m.serialize_entry("stock", &codec::stock_as_value(st))?
-                }
+/// One complete run answer. Optional members are written only when the recording produced them.
+pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
+    let answer = Answer {
+        ok: true,
+        fields: codec::fields_as_codec(&o.fields),
+        loops: &o.loops,
+        ticks: o.loops.ticks(),
+        loop_count: o.loops.count(),
+        fills: o.fill.iter().map(codec::fill_as_report).collect(),
+        transfers: o.transfers.as_ref().map(codec::transfers_as_value),
+        final_history: selected(&o.final_history, |h| h),
+        transitions: selected(&o.transitions, Transitions::from),
+        stock: selected(&o.stock, |s| {
+            if members.stock_periods {
+                StockEncoding::Periods(codec::stock_as_periods(s))
+            } else if members.stock_runs {
+                StockEncoding::Runs(Stock::from(s))
+            } else {
+                StockEncoding::Plain(Stock::from(s))
             }
-            Some(Err(why)) => m.serialize_entry("stock", &json!({"refused": why}))?,
-            None => {}
-        }
-        if let Some(f) = &outcome.fuel_levels {
-            m.serialize_entry("fuel_levels", &codec::fuel_levels_as_value(f))?;
-        }
-        if let Some(t) = &outcome.timeline_recording {
-            m.serialize_entry("timeline_recording", t)?;
-        }
-        if let Some(w) = &outcome.wake_activations {
-            m.serialize_entry("wake_activations", w)?;
-        }
-        if let Some(sh) = &outcome.shadow {
-            m.serialize_entry("shadow", &codec::shadow_as_value(sh))?;
-        }
-        if let Some(t) = &outcome.transfer_plan {
-            m.serialize_entry("transfer_plan", &codec::transfer_plan_as_value(t))?;
-        }
-        if let Some(c) = &outcome.copies {
-            m.serialize_entry("copies", c)?;
-        }
-        match &outcome.output_cycle_plan {
-            Some(Ok(p)) => m.serialize_entry("output_cycle_plan", &p.as_value())?,
-            Some(Err(why)) => m.serialize_entry("output_cycle_plan", &json!({"refused": why}))?,
-            None => {}
-        }
-        if let Some(p) = &outcome.plan_marks {
-            m.serialize_entry("plan_marks", &p.as_value())?;
-        }
-        if let Some(drops) = outcome.final_hand_drops { m.serialize_entry("final_hand_drops", &drops)?; }
-        if let Some(ticks) = outcome.growing_control_key { m.serialize_entry("growing_control_key", &ticks)?; }
-        if let Some(key) = &outcome.planning_key_counts { m.serialize_entry("planning_key_counts", key)?; }
-        if let Some(records) = &outcome.timetable { m.serialize_entry("timetable", records)?; }
-        if let Some((count, last)) = outcome.reader_ticks {
-            m.serialize_entry("reader_ticks", &json!({"count":count, "last":last}))?;
-        }
-        if let Some(rows) = &outcome.output_block_rows {
-            m.serialize_entry("output_block_rows", rows)?;
-        }
-        if let Some(d) = &outcome.drops {
-            m.serialize_entry("drops", d)?;
-        }
-        if let Some(ends) = &outcome.copies_at_ends {
-            m.serialize_entry("copies_at_ends", &Value::Array(ends.clone()))?;
-        }
-        m.end()
-    }
-}
-
-/// The answer text of a run (`Answer`)
-pub fn outcome_text(outcome: &RunOutcome, members: Members) -> String {
-    serde_json::to_string(&Answer { outcome, members }).expect("an answer serializes")
+        }),
+        fuel_levels: o.fuel_levels.as_deref(),
+        timeline_recording: o.timeline_recording.as_ref(),
+        wake_activations: o.wake_activations.as_deref(),
+        shadow: o.shadow.as_ref().map(codec::shadow_as_value),
+        transfer_plan: o.transfer_plan.as_ref().map(codec::transfer_plan_as_value),
+        copies: o.copies.as_ref(),
+        output_cycle_plan: selected(&o.output_cycle_plan, |p| p.as_value()),
+        plan_marks: o.plan_marks.as_ref().map(|p| p.as_value()),
+        final_hand_drops: o.final_hand_drops,
+        growing_control_key: o.growing_control_key,
+        planning_key_counts: o.planning_key_counts.as_ref(),
+        timetable: o.timetable.as_deref(),
+        reader_ticks: o.reader_ticks.map(|(count, last)| ReaderTicks { count, last }),
+        output_block_rows: o.output_block_rows.as_deref(),
+        drops: o.drops.as_ref(),
+        copies_at_ends: o.copies_at_ends.as_deref(),
+    };
+    serde_json::to_string(&answer).expect("an answer serializes")
 }

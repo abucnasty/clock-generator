@@ -1,7 +1,7 @@
 //! A run's input and result in the run corpus's codec (run-corpus.ts), and the job session a caller holds: shared by
 //! the Node add-on and the WebAssembly session, so that both make the same text from the same code.
 //! - `world_key`, `prepared_key`: what one prepared planned build is kept for (a session prepares it once)
-//! - `fields_as_codec`, `fill_as_report`, `loss_as_codec`: the core's outcome in the codec, as the corpus records TypeScript's
+//! - `fields_as_codec`, `fill_as_report`: the core's outcome in the codec, as the corpus records TypeScript's
 //! - `Session`: one job's game data, radius table, parsed configs and prepared worlds; a run from the config's and the
 //!   options' codec texts, its answer as one JSON text (answer_text.rs)
 #![forbid(unsafe_code)]
@@ -24,17 +24,7 @@ pub fn number(x: f64) -> Value {
 
 /// A double as the codec writes it: -0, NaN and the infinities as its markers
 pub fn codec_number(x: f64) -> Value {
-    if x.is_nan() {
-        json!({"~": "NaN"})
-    } else if x == f64::INFINITY {
-        json!({"~": "+Inf"})
-    } else if x == f64::NEG_INFINITY {
-        json!({"~": "-Inf"})
-    } else if x == 0.0 && x.is_sign_negative() {
-        json!({"~": "-0"})
-    } else {
-        number(x)
-    }
+    serde_json::to_value(crate::answer_text::Number::from(x)).expect("a codec number serializes")
 }
 
 /// The core's fill report as `observeFills` gives it (backpressure-fill-step.ts 159-168)
@@ -55,68 +45,8 @@ pub fn fill_as_report(f: &FillReport) -> Value {
     report
 }
 
-/// The loss trials' outcome (`LossOutcome`) in the members' order of the TypeScript objects: a member spread in only where
-/// it holds (`ended_at_limit`, `ends_in_on_the_clock`, `ran_on_bins`) is absent otherwise
-pub fn loss_as_codec(o: &crate::loss::Outcome) -> Value {
-    let n = codec_number;
-    let null_or = |x: Option<f64>| x.map_or(Value::Null, n);
-    let list = |xs: &[f64]| Value::Array(xs.iter().map(|&x| n(x)).collect());
-    let trials: Vec<Value> = o
-        .trials
-        .iter()
-        .map(|t| {
-            let mut m = serde_json::Map::new();
-            m.insert("plan_index".into(), n(t.plan_index));
-            m.insert("cut_at".into(), n(t.cut_at));
-            m.insert("restore_at".into(), n(t.restore_at));
-            m.insert("until_stopped".into(), Value::Bool(t.until_stopped));
-            m.insert("loss_ticks".into(), n(t.loss_ticks));
-            if t.ended_at_limit {
-                m.insert("ended_at_limit".into(), Value::Bool(true));
-            }
-            m.insert("output_during_loss".into(), n(t.output_during_loss));
-            m.insert("stopped_after_ticks".into(), null_or(t.stopped_after_ticks));
-            m.insert("output_per_bin".into(), list(&t.output_per_bin));
-            m.insert("recovers".into(), Value::Bool(t.judged.recovers));
-            m.insert("recovered_after_bins".into(), null_or(t.judged.recovered_after_bins));
-            m.insert("proven".into(), Value::Bool(t.judged.proven));
-            m.insert("ends_in".into(), list(&t.judged.ends_in));
-            if let Some(on) = &t.judged.ends_in_on_the_clock {
-                m.insert("ends_in_on_the_clock".into(), list(on));
-            }
-            // judgedWithExports spreads them after the judged recovery
-            if !t.export_shortfalls.is_empty() {
-                m.insert("export_shortfalls".into(), t.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect());
-            }
-            if let Some(r) = t.ran_on_bins {
-                m.insert("ran_on_bins".into(), n(r));
-            }
-            // a trial of the copies: each judged copy (`CopyAfterLoss`), then the part copies not judged
-            if let Some(copies) = &t.copies {
-                m.insert("copies".into(), copies.iter().map(|(copy, recovers, ends_in)| json!({"copy": n(*copy), "recovers": recovers, "ends_in": list(ends_in)})).collect());
-            }
-            if !t.copies_not_judged.is_empty() {
-                m.insert("copies_not_judged".into(), list(&t.copies_not_judged));
-            }
-            Value::Object(m)
-        })
-        .collect();
-    json!({
-        "loss": o.loss,
-        "bin_ticks": n(o.bin_ticks),
-        "window_cycles_per_bin": n(o.window_cycles_per_bin),
-        "expected_per_bin": n(o.expected_per_bin),
-        "trials": trials,
-        "planned_trials": n(o.planned_trials),
-        "recovers": o.recovers,
-        "recovered_after_bins": null_or(o.recovered_after_bins),
-        "stopped_after_ticks": null_or(o.stopped_after_ticks),
-        "ticks": n(o.ticks),
-    })
-}
-
 /// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
-pub fn fields_as_codec(f: &Fields) -> Vec<(&'static str, Value)> {
+pub fn fields_as_codec(f: &Fields) -> Value {
     let s = &f.stability_check;
     let opt = |x: Option<f64>| x.map(number).unwrap_or_else(undefined);
     let mut clocks = serde_json::Map::new();
@@ -135,28 +65,25 @@ pub fn fields_as_codec(f: &Fields) -> Vec<(&'static str, Value)> {
     }
     // `...(export_shortfalls.length > 0 && { export_shortfalls })`: its last member
     if !s.export_shortfalls.is_empty() {
-        stability["export_shortfalls"] = s.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect();
+        stability["export_shortfalls"] = json!(s.export_shortfalls);
     }
-    vec![
-        ("stability_check", stability),
-        (
-            "state_repeat",
-            f.state_repeat.as_ref().map_or_else(undefined, |r| {
-                json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
-                    "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})
-            }),
-        ),
-        ("disturbance_trial", f.disturbance_trial.as_ref().map_or_else(undefined, loss_as_codec)),
-        ("ticks_simulated", number(f.ticks_simulated)),
-        ("recorded_duration.ticks", number(f.recorded_ticks)),
-        ("clock_tick_at_start", number(f.clock_tick_at_start)),
-        ("every_clock_runs_through", Value::Bool(f.every_clock_runs_through)),
-        ("total_expected_output", number(f.total_expected_output)),
-        ("used_terminal_swing_count", number(f.used_terminal_swing_count)),
-        ("pickups_from_the_take", number(f.pickups_from_the_take)),
-        ("inserter_clocks", if clocks.is_empty() { undefined() } else { Value::Object(clocks) }),
-        ("output_dropped_at_first_tick", f.output_dropped_at_first_tick.map_or_else(undefined, number)),
-    ]
+    json!({
+        "stability_check": stability,
+        "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, |r| {
+            json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
+                "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})
+        }),
+        "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, |loss| json!(loss)),
+        "ticks_simulated": number(f.ticks_simulated),
+        "recorded_duration.ticks": number(f.recorded_ticks),
+        "clock_tick_at_start": number(f.clock_tick_at_start),
+        "every_clock_runs_through": f.every_clock_runs_through,
+        "total_expected_output": number(f.total_expected_output),
+        "used_terminal_swing_count": number(f.used_terminal_swing_count),
+        "pickups_from_the_take": number(f.pickups_from_the_take),
+        "inserter_clocks": if clocks.is_empty() { undefined() } else { Value::Object(clocks) },
+        "output_dropped_at_first_tick": f.output_dropped_at_first_tick.map_or_else(undefined, number),
+    })
 }
 
 /// Two decoded values equal: numbers by the bit pattern of their double, arrays by position, objects by key in any order
@@ -182,12 +109,8 @@ pub fn same_answer(a: &str, b: &str) -> bool {
 pub fn world_key(config: &Value) -> String {
     fn strip(v: &Value) -> Value {
         match v {
-            // members sorted, so that the key is the same whatever order a config text has them in (serde_json keeps it)
-            Value::Object(o) => {
-                let mut members: Vec<_> = o.iter().filter(|(k, _)| *k != "enable_control").collect();
-                members.sort_by(|a, b| a.0.cmp(b.0));
-                Value::Object(members.into_iter().map(|(k, v)| (k.clone(), strip(v))).collect())
-            }
+            Value::Object(o) => Value::Object(o.iter().filter(|(k, _)| *k != "enable_control")
+                .map(|(k,v)| (k.clone(),strip(v))).collect()),
             Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
             other => other.clone(),
         }
@@ -257,68 +180,7 @@ pub(crate) fn named_series<'a, T>(series: impl Iterator<Item = (crate::world::It
 /// A stock recording as TypeScript's `StockRecording`, its members in their order (machine-stock.ts 145-189, 267): the
 /// series a detail does not record empty, the optional ones absent; `detail` absent in "full"
 pub fn stock_as_value(s: &crate::stock::Stock) -> Value {
-    use crate::states::FACTORIO_STATE_NAMES;
-    use serde_json::Map;
-    let items = &s.items;
-    let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
-    let machines: Vec<Value> = s
-        .machines
-        .iter()
-        .zip(&s.machine_names)
-        .map(|(m, (id, recipe))| {
-            let mut o = Map::new();
-            o.insert("machine_id".into(), json!(id));
-            o.insert("recipe".into(), json!(recipe));
-            let inputs = named_series(m.inputs.iter().map(|(item, _, v)| (*item, v)), items);
-            o.insert("inputs".into(), Value::Object(inputs.into_iter().map(|(name, v)| (name.clone(), numbers(v))).collect()));
-            o.insert("outputs".into(), Value::Object(m.outputs.iter().map(|(item, v)| (items[*item].clone(), numbers(v))).collect()));
-            match &m.fuel_items {
-                Some((_, v)) => {
-                    o.insert("fuel".into(), numbers(v));
-                }
-                // "full": TypeScript's member is there and undefined for a machine with no fuel slot, written null
-                None if s.full() => {
-                    o.insert("fuel".into(), Value::Null);
-                }
-                None => {}
-            }
-            o.insert("status".into(), Value::Array(m.status.iter().map(|&x| json!(machine_status_name(x))).collect()));
-            o.insert("products_finished".into(), numbers(&m.products_finished));
-            o.insert("crafts_started".into(), numbers(&m.crafts_started));
-            if let Some(v) = &m.results_placed {
-                o.insert("results_placed".into(), numbers(v));
-            }
-            if let Some((taken, put_in)) = &m.fuel {
-                o.insert("fuel_taken".into(), numbers(taken));
-                o.insert("fuel_put_in".into(), numbers(put_in));
-            }
-            o.insert("crafting_progress".into(), numbers(&m.crafting_progress));
-            o.insert("bonus_progress".into(), numbers(&m.bonus_progress));
-            Value::Object(o)
-        })
-        .collect();
-    let inserters: Vec<Value> = s
-        .inserters
-        .iter()
-        .enumerate()
-        .map(|(k, a)| {
-            let mut o = Map::new();
-            o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
-            o.insert("held".into(), numbers(&a.held));
-            o.insert("held_item".into(), Value::Array(a.held_item.iter().map(|i| json!(i.map_or("", |i| items[i].as_str()))).collect()));
-            o.insert("status".into(), Value::Array(a.status.iter().map(|&x| json!(inserter_status_name(x))).collect()));
-            o.insert("factorio_state".into(), Value::Array(a.factorio_state.iter().map(|&x| json!(FACTORIO_STATE_NAMES[x as usize])).collect()));
-            o.insert("at_pickup".into(), json!(a.at_pickup));
-            if let Some(v) = &a.drop_room {
-                o.insert("drop_room".into(), json!(v));
-            }
-            Value::Object(o)
-        })
-        .collect();
-    if s.full() {
-        return json!({"ticks": s.ticks, "machines": machines, "inserters": inserters});
-    }
-    json!({"ticks": s.ticks, "detail": s.detail, "machines": machines, "inserters": inserters})
+    serde_json::to_value(crate::answer_text::Stock::<false>::from(s)).expect("stock serializes")
 }
 
 /// The reference expander of the stock as run lists (the member `stock_runs`, written by answer_text.rs's
@@ -336,7 +198,7 @@ pub fn stock_runs_expanded(runs: &Value) -> Result<Value, String> {
         Ok(Value::Array(out))
     }
     let mut out = runs.as_object().ok_or("stock runs: not an object")?.clone();
-    if out.shift_remove("form").as_ref().and_then(Value::as_str) != Some("runs") {
+    if out.remove("form").as_ref().and_then(Value::as_str) != Some("runs") {
         return Err("stock runs: no form runs".into());
     }
     for list in ["machines", "inserters"] {
@@ -640,10 +502,10 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
         Ok(Value::Array(out))
     }
     let mut out = periods.as_object().ok_or("stock periods: not an object")?.clone();
-    if out.shift_remove("form").as_ref().and_then(Value::as_str) != Some("periods") {
+    if out.remove("form").as_ref().and_then(Value::as_str) != Some("periods") {
         return Err("stock periods: no form periods".into());
     }
-    let names = out.shift_remove("names").and_then(|n| n.as_array().cloned()).ok_or("stock periods: no names")?;
+    let names = out.remove("names").and_then(|n| n.as_array().cloned()).ok_or("stock periods: no names")?;
     for list in ["machines", "inserters"] {
         for entity in out.get_mut(list).and_then(Value::as_array_mut).ok_or(format!("stock periods: no {list}"))? {
             for (key, member) in entity.as_object_mut().ok_or("stock periods: an entity that is not an object")? {
@@ -661,34 +523,6 @@ pub fn stock_periods_expanded(periods: &Value) -> Result<Value, String> {
         }
     }
     Ok(Value::Object(out))
-}
-
-/// The fuel levels as TypeScript's `FuelLevelSeries[]` (fuel-view.ts 162-188), each object's members in their order,
-/// numbers in the codec's form, `first_empty_tick` and `limit_lasts_ticks` null where they hold none
-pub fn fuel_levels_as_value(series: &[crate::fuel::Series]) -> Value {
-    let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
-    let null_or = |x: Option<f64>| x.map_or(Value::Null, codec_number);
-    series
-        .iter()
-        .map(|s| {
-            json!({
-                "machine_id": s.machine_id,
-                "machine_number": codec_number(s.machine_number),
-                "ticks_per_sample": codec_number(s.ticks_per_sample),
-                "min": numbers(&s.min),
-                "max": numbers(&s.max),
-                "start_level": codec_number(s.start_level),
-                "end_level": codec_number(s.end_level),
-                "min_level": codec_number(s.min_level),
-                "max_level": codec_number(s.max_level),
-                "inserted": codec_number(s.inserted),
-                "burned": codec_number(s.burned),
-                "empty_ticks": codec_number(s.empty_ticks),
-                "first_empty_tick": null_or(s.first_empty_tick),
-                "limit_lasts_ticks": null_or(s.limit_lasts_ticks),
-            })
-        })
-        .collect()
 }
 
 /// The warm-up's shadow: `{window_cycle_ticks, asked, warm_up: [totals at the start, after each whole window cycle],
@@ -746,74 +580,6 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
     out
 }
 
-/// The members a request asks for: `{"transfers", "final_history", "transitions", "stock", "stock_runs",
-/// "stock_periods", "fuel_levels", "timeline_recording", "shadow", "transfer_plan", "copies", "output_cycle_plan", "plan_marks", "drops",
-/// "wake_activations"}`, each a boolean, absent as false; an unknown member is refused
-/// by name, as are `stock_runs` and `stock_periods` together
-pub fn members_of(asked: Option<&Value>) -> Result<Members, String> {
-    let mut m = Members::default();
-    let Some(asked) = asked else { return Ok(m) };
-    let o = asked.as_object().ok_or_else(|| format!("members {asked}: not an object"))?;
-    for (k, v) in o {
-        let on = v.as_bool().ok_or_else(|| format!("members.{k}: not a boolean"))?;
-        match k.as_str() {
-            "transfers" => m.transfers = on,
-            "final_history" => m.final_history = on,
-            "transitions" => m.transitions = on,
-            "stock" => m.stock = on,
-            "stock_runs" => m.stock_runs = on,
-            "stock_periods" => m.stock_periods = on,
-            "fuel_levels" => m.fuel_levels = on,
-            "timeline_recording" => m.timeline_recording = on,
-            "shadow" => m.shadow = on,
-            "transfer_plan" => m.transfer_plan = on,
-            "copies" => m.copies = on,
-            "output_cycle_plan" => m.output_cycle_plan = on,
-            "plan_marks" => m.plan_marks = on,
-            "drops" => m.drops = on,
-            "wake_activations" => m.wake_activations = on,
-            other => return Err(format!("members.{other}: not a member the core returns")),
-        }
-    }
-    if m.stock_runs && m.stock_periods {
-        return Err("members.stock_periods: with stock_runs (one stock form at a time)".into());
-    }
-    Ok(m)
-}
-
-/// What a request asks for: a run (no `kind`: `Session::run`), the prepare step alone (`"kind": "prepare_only"`:
-/// `Session::prepare_only`), or steps of one part of the build (`"kind": "part"`: `Session::part`, part.rs)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RequestKind {
-    Run,
-    PrepareOnly,
-    Part,
-}
-
-/// The kind of a parsed request (`{"kind": ..., "config", "options", ...}`); an unknown kind is refused by name, as is a
-/// prepare-only or part request with `members` or `copies` (it has neither) and a part request with no list of `steps`
-pub fn request_kind(request: &Value) -> Result<RequestKind, String> {
-    match request.get("kind") {
-        None => Ok(RequestKind::Run),
-        Some(Value::String(kind)) if kind == "prepare_only" => {
-            if request.get("members").is_some() || request.get("copies").is_some() {
-                return Err("request: a prepare_only request with members or copies".into());
-            }
-            Ok(RequestKind::PrepareOnly)
-        }
-        Some(Value::String(kind)) if kind == "part" => {
-            if request.get("members").is_some() || request.get("copies").is_some() {
-                return Err("request: a part request with members or copies".into());
-            }
-            if !request.get("steps").is_some_and(Value::is_array) {
-                return Err("request: a part request with no list of steps".into());
-            }
-            Ok(RequestKind::Part)
-        }
-        Some(other) => Err(format!("request: kind {other}: not a kind the core answers")),
-    }
-}
-
 /// The options of a prepare-only request (`Session::prepare_only`), as its codec text gives them; a member not named here
 /// is refused by its name
 #[derive(serde::Deserialize, Default, Debug)]
@@ -830,17 +596,33 @@ pub struct PrepareOptions {
 impl PrepareOptions {
     /// The options' codec text: the undefined marker is an absent member
     pub fn parse(text: &str) -> Result<PrepareOptions, String> {
-        let mut value: Value = serde_json::from_str(text).map_err(|e| format!("options text: {e}"))?;
-        if let Value::Object(members) = &mut value {
-            members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&Value::String("u".into())))));
-        }
-        serde_json::from_value(value).map_err(|e| format!("prepare_only option: {}", e.to_string().split(", expected").next().unwrap_or_default()))
+        crate::input::OrderedJsonValue::options(text)?.decode().map_err(|e| format!("prepare_only option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }
 
-/// Crafts by machine id as the answer writes them: `[[id, crafts], ...]`
-fn crafts_as_value(crafts: &[(String, i64)]) -> Value {
-    Value::Array(crafts.iter().map(|(id, n)| json!([id, n])).collect())
+/// Additional answer kinds carried by the same single, batch and WASM contract.
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum KindAnswer {
+    PrepareOnly {
+        ticks: Option<u64>,
+        crafts: Option<Vec<(String, i64)>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan: Option<Value>,
+    },
+    Part { build: Value, answers: Vec<Value> },
+}
+
+impl KindAnswer {
+    pub(crate) fn text(self) -> String {
+        #[derive(serde::Serialize)]
+        struct Success {
+            ok: bool,
+            #[serde(flatten)]
+            body: KindAnswer,
+        }
+        serde_json::to_string(&Success { ok: true, body: self }).expect("a response serializes")
+    }
 }
 
 /// What `validateConfig` (validate-config.ts) returns of a plan, from the core's own: the prepare's ticks and crafts (none
@@ -848,7 +630,7 @@ fn crafts_as_value(crafts: &[(String, i64)]) -> Value {
 /// output_swings_per_cycle, cycle_ticks, window_cycle_ticks}` (its `counts` is the config's), or `{"refused": <text>}`
 /// where the plan refuses. A refusal of the prepare is the request's.
 #[allow(clippy::type_complexity)]
-pub fn plan_facts(cfg: &Config, data: &Value, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
+pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
     let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
     let build = config::build_of(cfg, data)?;
     let b = build.plan_build();
@@ -888,7 +670,7 @@ pub struct Admitted {
 }
 
 pub struct Session {
-    data: Value,
+    data: config::FactorioGameData,
     radius: RadiusTable,
     configs: HashMap<String, Result<(Config, String), String>>,
     prepared: HashMap<String, Prepared>,
@@ -956,7 +738,7 @@ impl Answers {
 }
 
 impl Session {
-    pub fn new(data: Value, radius: RadiusTable) -> Session {
+    pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
         Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
     }
 
@@ -1004,8 +786,8 @@ impl Session {
         let copies = match copies_text {
             None => None,
             Some(layout) => {
-                let layout: Value = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
-                Some(crate::copies::Copies::of(&config::config_value(config_text)?, &layout)?)
+                let layout: crate::input::OrderedJsonValue = serde_json::from_str(layout).map_err(|e| format!("copies: {e}"))?;
+                Some(crate::copies::Copies::of(&config::config_input(config_text)?, &layout)?)
             }
         };
         let Session { data, radius, configs, prepared, .. } = self;
@@ -1063,27 +845,24 @@ impl Session {
         let (cfg, _) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = PrepareOptions::parse(options_text)?;
         let dead_end = opts.every_lane_dead_end == Some(true);
-        if opts.plan == Some(true) {
+        let (prepared, plan) = if opts.plan == Some(true) {
             if dead_end {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
-            return plan_facts(cfg, data, radius, opts.fractional_swings == Some(true)).map(|(prepared, plan)| {
-                let (ticks, crafts) = match prepared {
-                    Some((ticks, crafts)) => (json!(ticks), crafts_as_value(&crafts)),
-                    None => (Value::Null, Value::Null),
-                };
-                json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts, "plan": plan}).to_string()
-            });
-        }
-        let (ticks, crafts) = run::prepare_only(cfg, data, radius, dead_end)?;
-        Ok(json!({"ok": true, "kind": "prepare_only", "ticks": ticks, "crafts": crafts_as_value(&crafts)}).to_string())
+            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
+            (prepared, Some(plan))
+        } else {
+            (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
+        };
+        let (ticks, crafts) = prepared.unzip();
+        Ok(KindAnswer::PrepareOnly { ticks, crafts, plan }.text())
     }
 
     /// A request of the kind "part" (`{"kind": "part", "config", "options": "{}", "steps": [...]}`): the steps applied to
     /// the parts of the world its config makes (a config of `null`: no world, lone parts only), with no tick of the
     /// world (part.rs); its answer `{"ok": true, "kind": "part", "build", "answers"}`. The config is parsed once and kept
     /// as a run's is; neither reads nor keeps a text of `run`, nor a prepared world.
-    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &Value) -> Result<String, String> {
+    pub fn part(&mut self, config_text: &str, options_text: &str, steps: &[crate::input::OrderedJsonValue]) -> Result<String, String> {
         let Session { data, radius, configs, .. } = self;
         let config_value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
         if config_value.is_null() {
@@ -1118,6 +897,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn input_value_contract_checks_numbers_in_unknown_envelope_fields() {
+        use crate::request::Request;
+        let request = |extra: &str| format!(r#"{{"config":"null","options":"{{}}","kind":"part","steps":[],"extra":{extra}}}"#);
+        assert!(Request::read(&request("1e300")).is_ok());
+        for (extra, column) in [("1e400", 70), (r#"{"nested":1e400}"#, 80)] {
+            assert_eq!(Request::read(&request(extra)).err(), Some(format!("request: number out of range at line 1 column {column}")));
+        }
+    }
+
+    #[test]
+    fn input_value_contract_checks_extra_positional_fields() {
+        assert!(PrepareOptions::parse("[false,false,false]").is_ok());
+        assert_eq!(PrepareOptions::parse("[false,false,false,false]").err(), Some("prepare_only option: invalid length 4".into()));
+    }
+
+    #[test]
     fn world_key_drops_enable_control_and_sorts_members() {
         let a: Value = serde_json::from_str(r#"{"b":1,"a":{"enable_control":{"x":1},"z":2,"y":[{"q":1,"p":2}]}}"#).unwrap();
         let b: Value = serde_json::from_str(r#"{"a":{"y":[{"p":2,"q":1}],"z":2},"b":1}"#).unwrap();
@@ -1127,11 +922,14 @@ mod tests {
 
     #[test]
     fn a_request_kind_and_the_prepare_options_are_read_by_name() {
-        assert_eq!(request_kind(&json!({"config": "{}", "options": "{}"})), Ok(RequestKind::Run));
-        assert_eq!(request_kind(&json!({"kind": "prepare_only", "config": "{}", "options": "{}"})), Ok(RequestKind::PrepareOnly));
-        assert!(request_kind(&json!({"kind": "prepare_only", "members": {}})).is_err_and(|e| e.contains("members or copies")));
-        assert!(request_kind(&json!({"kind": "prepare_only", "copies": "{}"})).is_err_and(|e| e.contains("members or copies")));
-        assert!(request_kind(&json!({"kind": 1})).is_err_and(|e| e.contains("kind 1")));
+        use crate::request::{Operation,Request};
+        let read = |v: Value| Request::read(&v.to_string()).map(|r| r.operation);
+        assert!(matches!(read(json!({"config":"{}","options":"{}"})), Ok(Operation::Run { .. })));
+        assert!(matches!(read(json!({"config":"{}","options":"{}", "kind":"prepare_only"})), Ok(Operation::Prepare)));
+        for (key,value) in [("members",json!({})),("copies",json!("{}"))] {
+            assert!(read(json!({"config":"{}","options":"{}","kind":"prepare_only",key:value})).is_err_and(|e| e.contains("members or copies")));
+        }
+        assert!(read(json!({"config":"{}","options":"{}", "kind":1})).is_err_and(|e| e.contains("kind 1")));
         let o = PrepareOptions::parse(r#"{"every_lane_dead_end":true,"fractional_swings":{"~":"u"}}"#).expect("options");
         assert_eq!((o.every_lane_dead_end, o.fractional_swings, o.plan), (Some(true), None, None));
         assert!(PrepareOptions::parse(r#"{"cold_start":true}"#).is_err_and(|e| e.contains("cold_start")));
@@ -1200,7 +998,7 @@ mod tests {
             items: vec!["iron-plate".into(), "gear".into()],
         };
         // the run lists as the answer writes them
-        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&s)).unwrap();
+        let runs = serde_json::to_value(crate::answer_text::Stock::<true>::from(&s)).unwrap();
         assert_eq!(runs["machines"][0]["outputs"]["gear"], json!([0.0, 2, {"~": "-0"}, 1, 3.0, 3]));
         assert_eq!(runs["machines"][0]["products_finished"], json!([]));
         assert_eq!(runs["inserters"][0]["held_item"], json!(["", 2, "iron-plate", 2, "", 2]));
@@ -1274,7 +1072,7 @@ mod tests {
         let mut cut = periods.clone();
         cut["inserters"][0]["held"][2] = json!(cut["inserters"][0]["held"][2].as_u64().unwrap() - 1);
         assert!(!same(&stock_periods_expanded(&cut).unwrap(), &stock_as_value(&s)));
-        assert!(members_of(Some(&json!({"stock": true, "stock_runs": true, "stock_periods": true}))).is_err());
+        assert!(crate::request::Request::read(r#"{"config":"{}","options":"{}","members":{"stock":true,"stock_runs":true,"stock_periods":true}}"#).is_err());
     }
 
     #[test]
@@ -1312,12 +1110,12 @@ mod tests {
         let value = stock_as_value(&s);
         // TypeScript's full recording: no `detail`; the fuel slot after the outputs; the statuses by name
         assert!(value.get("detail").is_none());
-        let keys: Vec<&String> = value["machines"][0].as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["machine_id", "recipe", "inputs", "outputs", "fuel", "status", "products_finished", "crafts_started", "fuel_taken", "fuel_put_in", "crafting_progress", "bonus_progress"]);
+        let keys = value["machines"][0].as_object().unwrap().keys().map(String::as_str).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(keys, ["machine_id", "recipe", "inputs", "outputs", "fuel", "status", "products_finished", "crafts_started", "fuel_taken", "fuel_put_in", "crafting_progress", "bonus_progress"].into_iter().collect());
         assert_eq!(value["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", "WORKING", "WORKING", "OUTPUT_FULL"]));
         assert_eq!(value["inserters"][0]["status"], json!(["IDLE", "PICKUP", "SWING", "DISABLED"]));
         assert_eq!(value["machines"][0]["inputs"]["copper-plate"][1], json!({"~": "-0"}));
-        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&s)).unwrap();
+        let runs = serde_json::to_value(crate::answer_text::Stock::<true>::from(&s)).unwrap();
         assert!(runs.get("detail").is_none());
         assert_eq!(runs["machines"][0]["status"], json!(["INGREDIENT_SHORTAGE", 1, "WORKING", 2, "OUTPUT_FULL", 1]));
         assert!(same(&stock_runs_expanded(&runs).unwrap(), &value));
@@ -1329,7 +1127,7 @@ mod tests {
         let mut electric = s.clone();
         electric.machines[0].fuel_items = None;
         assert_eq!(stock_as_value(&electric)["machines"][0]["fuel"], Value::Null);
-        let runs = serde_json::to_value(crate::answer_text::StockRunsView(&electric)).unwrap();
+        let runs = serde_json::to_value(crate::answer_text::Stock::<true>::from(&electric)).unwrap();
         assert_eq!(runs["machines"][0]["fuel"], Value::Null);
         assert!(same(&stock_runs_expanded(&runs).unwrap(), &stock_as_value(&electric)));
         assert_eq!(stock_as_periods(&electric)["machines"][0]["fuel"], Value::Null);

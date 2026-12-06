@@ -22,7 +22,7 @@ use engine::codec::Session;
 use engine::config::RadiusTable;
 use engine_batch::{caught, refused};
 use napi_derive::napi;
-use serde_json::{json, Value};
+use serde_json::json;
 
 thread_local! {
     static JOBS: RefCell<(u32, HashMap<u32, Session>)> = RefCell::new((0, HashMap::new()));
@@ -33,7 +33,7 @@ fn open(data_path: &str, radius_path: &str, supplied: Option<String>) -> Result<
         Some(text) => text,
         None => std::fs::read_to_string(data_path).map_err(|e| format!("{data_path}: {e}"))?,
     };
-    let data: Value = serde_json::from_str(&data_text).map_err(|e| format!("the game data: {e}"))?;
+    let data: engine::config::FactorioGameData = serde_json::from_str(&data_text).map_err(|e| format!("the game data: {e}"))?;
     let radius_text = std::fs::read_to_string(radius_path).map_err(|e| format!("{radius_path}: {e}"))?;
     let radius = RadiusTable::parse(&radius_text)?;
     Ok(Session::new(data, radius))
