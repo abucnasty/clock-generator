@@ -8,7 +8,7 @@ import Fraction, { fraction } from "../data-types/fraction";
 import { Chest, Entity, EntityId, handSizeFor, MiningDrill, ReadableEntityRegistry } from "../entities";
 import { DrillState, EntityStateFactory } from "../state";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 import { ContainerStorage } from "../simulation/components/container-storage";
 import { placeDrillInto } from "../simulation/archetypes/mining-drill";

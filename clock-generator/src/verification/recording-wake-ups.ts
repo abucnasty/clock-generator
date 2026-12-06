@@ -3,7 +3,7 @@ import { returnTicksOf, WakeListener, WakeUps, wakeUps, WatchedMachine, Watching
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/true-start-standing";
 import { Entity, EntityId, handSizeFor } from "../entities";
 import { beltLinesOf } from "../crafting/belt-lines";
-import { createEntityRegistryFromConfig } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";
 import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueStartsOfRecordedMachine } from "./recording-true-starts";

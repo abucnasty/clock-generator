@@ -13,7 +13,8 @@ import { plannerGraphOf } from "../graph/build-graph";
 import { maxSwingsOfPreparedBuild } from "../plan/unclocked-run";
 import { ConfigValidation, validateConfig } from "../plan/validate-config";
 import { PrepareStep } from "../runner/steps/prepare-step";
-import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { SimulationContext } from "../sequence/simulation-context";
 import { planBuild } from "./plan-build";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };

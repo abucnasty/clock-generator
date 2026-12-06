@@ -2,7 +2,7 @@ import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-
 import { ChestType } from "../../common/entity-types";
 import { Config } from "../../config";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";

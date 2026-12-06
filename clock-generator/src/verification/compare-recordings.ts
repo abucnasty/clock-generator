@@ -1,5 +1,5 @@
 import { Config } from "../config";
-import { createEntityRegistryFromConfig } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { configuredHandSize, Entity, EntityId } from "../entities";
 import { clockWindowCycles, outputPerWindowCycle, WindowCycleRange, recipesMaking } from "../harness/recording-output";
 import { EntityMatch } from "./entity-matching";

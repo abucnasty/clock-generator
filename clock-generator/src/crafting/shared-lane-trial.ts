@@ -28,7 +28,7 @@ import { SerializableClockWindows } from "./clock";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
 import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, type SkippedTrial, trialCountOf, type TrialCount, withEveryTrialCounted } from "./disturbance-trial";
 import { canonicalKey } from "./plan/run-memo";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";

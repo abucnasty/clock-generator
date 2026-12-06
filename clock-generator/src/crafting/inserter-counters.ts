@@ -6,7 +6,7 @@ import { isDeadEnd } from "../entities/traits/lane-facts";
 import { FactorioInserterState } from "../state/factorio-entity-state";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { armAwayOf, InserterEnds, returnTicksOf, WakeUps, WATCHED_END, wakeUpsOfStock } from "./wake-ups";
 
 /**

@@ -1,6 +1,6 @@
 import { Belt, BeltSpeed } from "../entities/belt";
 import { Entity, EntityId, handSizeFor } from "../entities";
-import { createEntityRegistryFromConfig } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { sharedLaneRunsOf } from "../crafting/shared-lane-verdict";
 import { LaneTraffic } from "../state/lane-traffic";
 import { copySpacingOf, outputBeltGeometry, STRAIGHT_TILE } from "./output-belt";

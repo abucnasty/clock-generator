@@ -1,7 +1,8 @@
 import {Config} from "../config";
 import {Entity} from "../entities";
 import {BeltSpeed} from "../entities/belt";
-import {createEntityRegistryFromConfig, MovingPickupPhases} from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { MovingPickupPhases } from "./sequence/simulation-context";
 
 /**
  * Bounded stock starts: vary both lanes of each ordinary moving pickup, one pickup at a time. A pickup is moving where

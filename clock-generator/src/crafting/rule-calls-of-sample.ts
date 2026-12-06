@@ -1,7 +1,7 @@
 import assert from "../common/assert";
 import { Config } from "../config";
 import { Logger } from "../common/logger";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { ClockAlternative, ClockAlternativesResult, generateClockAlternatives } from "./alternatives";
 import { StockRecording } from "./machine-stock";
 import { runBuild } from "./plan/unclocked-run";

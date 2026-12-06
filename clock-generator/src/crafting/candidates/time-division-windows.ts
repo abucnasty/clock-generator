@@ -7,7 +7,7 @@ import { BlueprintGenerationResult, GenerateClockOptions, checkedClock, clockOfP
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { turnOffsets } from "./taker-turns";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 
 function assertNoDrills(registry: ReadableEntityRegistry): void {
     if (!registry.getAll().every(entity => !Entity.isDrill(entity))) {

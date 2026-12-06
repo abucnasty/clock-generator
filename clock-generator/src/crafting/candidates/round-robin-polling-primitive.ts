@@ -10,7 +10,7 @@ import { mainProductRateOf, neverRefuses, traitsOf } from "../../entities/traits
 import { TargetProductionRate } from "../target-production-rate";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../verification-signature";
 import { SIMULATION_BUDGET_TICKS } from "../plan/unclocked-run";

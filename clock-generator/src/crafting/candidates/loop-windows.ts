@@ -1,7 +1,7 @@
 import { Config } from "../../config";
 import { LOOP_WINDOW_MIN_SWINGS, underBlockMap, underBlockStretches, underBlockWindows } from "../sequence/under-block-windows";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
 import { Entity, handSizeFor, Inserter, ReadableEntityRegistry } from "../../entities";
 import { graphOf } from "../feasibility/assert-feasible";

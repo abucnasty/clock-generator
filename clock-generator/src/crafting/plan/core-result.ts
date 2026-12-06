@@ -13,7 +13,7 @@ import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
 import { Entity, EntityId, EntityType, type EntityRegistry, type Inserter, type Machine } from "../../entities";
-import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from "../sequence/config-registry";
 import Fraction from "../../data-types/fraction";
 import { TargetProductionRate } from "../target-production-rate";
 import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
