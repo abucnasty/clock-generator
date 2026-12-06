@@ -232,7 +232,9 @@ class ClockWindows {
                 low = mid + 1;
             } else {
                 answer = true;
-                change = Math.min(ends[mid] + 1, window_cycle_ticks);
+                // the run holds through the last whole tick in the window: an end between ticks (a planner clock's) is
+                // rounded down, as a fresh ask and the exported decider (`wholeBounds`) answer there
+                change = Math.min(Math.floor(ends[mid]) + 1, window_cycle_ticks);
                 break;
             }
         }

@@ -1507,11 +1507,10 @@ impl Build {
 /// A clock's windows as `ClockWindows` keeps them (enable-control.ts 171-186): sorted by start (stable), merged where a
 /// start is not past the last end, an end past the window cycle kept (a configured clock's ranges come clamped by its
 /// factory, a planner's do not; no position reaches past the cycle, so both answer alike); then (window cycle, scale,
-/// starts, ends) as `clock_ask` reads them: whole bounds on a whole-tick window cycle (scale 1), else the whole 1/q ticks
-/// of each window on p/q ticks (`SubtickPositions`). A window that is not whole on a whole-tick cycle is refused by name
-/// (the run cache answers there).
+/// starts, ends) as `clock_ask` reads them: on a whole-tick window cycle (scale 1) each window as the whole ticks inside it
+/// (`wholeBounds`, as the exported deciders are open for and the run cache answers), one with none dropped; else the whole
+/// 1/q ticks of each window on p/q ticks (`SubtickPositions`).
 pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, Vec<i64>)> {
-    let whole = |x: f64| x.fract() == 0.0 && x.abs() < 2f64.powi(53);
     if !(w.is_finite() && w > 0.0) {
         return Err(format!("a clock on a window cycle of {w} ticks"));
     }
@@ -1527,27 +1526,25 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
             }
         }
     }
-    let int = |x: &f64| *x as i64;
-    if whole(w) {
-        if !starts.iter().chain(&ends).all(|&x| whole(x)) {
-            return Err("a clock window that is not whole on a whole-tick window cycle".into());
+    let (w, scale) = if w.fract() == 0.0 && w < 2f64.powi(53) {
+        (w as i64, 1)
+    } else {
+        // a p/q-tick window cycle (`SubtickPositions`): each merged window as the whole 1/q ticks inside it
+        let (p, q) = subtick_clock_for_window_cycle(w).ok_or("a part-tick clock with no small p/q (the float path)")?;
+        if p == 0 {
+            // a window cycle under 1e-6 ticks: TypeScript's positions are then NaN (a modulus of 0); the core's would divide by 0
+            return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
         }
-        return Ok((w as i64, 1, starts.iter().map(int).collect(), ends.iter().map(int).collect()));
-    }
-    // a p/q-tick window cycle (`SubtickPositions`): each merged window as the whole 1/q ticks inside it
-    let (p, q) = subtick_clock_for_window_cycle(w).ok_or("a part-tick clock with no small p/q (the float path)")?;
-    if p == 0 {
-        // a window cycle under 1e-6 ticks: TypeScript's positions are then NaN (a modulus of 0); the core's would divide by 0
-        return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
-    }
+        (p, q)
+    };
     let (mut whole_starts, mut whole_ends) = (Vec::new(), Vec::new());
     for (s, e) in starts.iter().zip(&ends) {
-        if let Some((a, b)) = whole_bounds(s * q as f64, e * q as f64) {
+        if let Some((a, b)) = whole_bounds(s * scale as f64, e * scale as f64) {
             whole_starts.push(a);
             whole_ends.push(b);
         }
     }
-    Ok((p, q, whole_starts, whole_ends))
+    Ok((w, scale, whole_starts, whole_ends))
 }
 
 /// `subtickClockForWindowCycle` (common/subtick-window-cycle.ts 19-36) from the float alone (no run gives the exact
