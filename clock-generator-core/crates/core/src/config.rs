@@ -29,7 +29,7 @@ pub struct Config {
     /// The target rate: fromConfig reads none of it for the world
     pub setpoint: Value,
     /// The output belt (`OutputBeltSchema`): fromConfig does not read it; a run puts it in (output_belt_config.rs)
-    pub output_belt: Option<Value>,
+    pub output_belt: Option<Input>,
 }
 
 #[derive(Deserialize)]
