@@ -256,8 +256,7 @@ function runStreaming(
 
 function handleValidate(requestId: number, given: Config): void {
     try {
-        const config = engineBuildOf(given);
-        requireValidConfig(config);
+        const config = requireValidConfig(engineBuildOf(given));
         const validation = withCoreCheck(() => clockGenerator.validateConfig(config));
         // a build of several identical copies is clocked as given; Build check notes it, with one copy where it can be offered
         const repeated = clockGenerator.findRepeatedUnits(config);
@@ -322,9 +321,10 @@ function engineBuildOf(config: Config): Config {
 }
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
-function requireValidConfig(config: Config): void {
+function requireValidConfig(config: Config): Config {
     const parsed = clockGenerator.ConfigSchema.safeParse(config);
     if (!parsed.success) throw new clockGenerator.ConfigValidationError(parsed.error, config);
+    return parsed.data;
 }
 
 /** One split of the build through the proof and then Check (the whole multiplicity, one unit, without a split) */
@@ -332,8 +332,8 @@ function checkRepeatedUnitSplit(config: Config, split?: number): RepeatedUnitSpl
     const plan = clockGenerator.planRepeatedUnitConversion(config, split === undefined ? {} : { split });
     if (plan.kind === 'unavailable') return { kind: 'unavailable', stage: 'proof', reason: plan.reason };
     try {
-        requireValidConfig(plan.candidate);
-        return { kind: 'available', plan, validation: withCoreCheck(() => clockGenerator.validateConfig(engineBuildOf(plan.candidate))) };
+        const candidate = requireValidConfig(engineBuildOf(plan.candidate));
+        return { kind: 'available', plan, validation: withCoreCheck(() => clockGenerator.validateConfig(candidate)) };
     } catch (error) {
         // Planning's existing assertion type includes target-capacity/period refusals, and the feasibility pass refuses
         // a target no clock could carry. Untyped errors and native programmer failures must remain query-failed, never a
@@ -644,8 +644,7 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
 
 function handlePlan(runId: number, asked: Config, streamLogs: boolean): void {
     runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
-        const given = engineBuildOf(asked);
-        requireValidConfig(given);
+        const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
         const notMade: NotMadeClock[] = [];
@@ -670,8 +669,7 @@ function handleTask(
     regionLayer?: import('clock-generator/browser').RegionLayerInput,
 ): void {
     runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
-        const given = engineBuildOf(asked);
-        requireValidConfig(given);
+        const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
         const notMade: NotMadeClock[] = [];

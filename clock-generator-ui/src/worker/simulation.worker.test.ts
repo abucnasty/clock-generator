@@ -105,7 +105,7 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */
 async function primaryOf(config: Config, streamLogs = false) {
     const completed = await send({ type: 'plan', runId: 1, config, streamLogs });
-    expect(completed).toMatchObject({ type: 'primary-completed', runId: 1 });
+    expect(completed, completed.type === 'error' ? completed.message : undefined).toMatchObject({ type: 'primary-completed', runId: 1 });
     return completed as PrimaryCompletedResponse;
 }
 

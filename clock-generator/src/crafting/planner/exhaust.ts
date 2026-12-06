@@ -7,6 +7,7 @@ import { composedPeriod, exactPeriod } from "../../config/setpoint-rate";
  * longest window cycle the containers hold.
  */
 import assert from "../../common/assert";
+import type { Logger } from "../../common/logger";
 import type { ConfigOverrides } from "../../config";
 import type { Config } from "../../config/schema";
 import type { ExhaustDecision, ExhaustTerms } from "../../data-types/build-plan";
@@ -60,6 +61,17 @@ export function destroyedTargetBasisOf(
     return { item, machines, hand, ticks_per_hand, base_hands, forced: config_overrides.terminal_swing_count };
 }
 
+/** Refuse the same shared result hand in a planned cycle and before sending a destroyed-target run. */
+export function assertSeparateResultHands(machines: readonly Machine[], registry: ReadableEntityRegistry, logger?: Logger): void {
+    for (const machine of machines) {
+        const refusal = sharedHandRefusal(machine, registry);
+        if (refusal !== null) {
+            logger?.error(refusal);
+            throw new Error(refusal);
+        }
+    }
+}
+
 /**
  * The decision of a destroyed target: windows of results or whole hands, with its terms. Throws where an inserter takes
  * several results out of where a machine places them, which can stop the build for good.
@@ -72,12 +84,7 @@ export function exhaustDecisionOf(
     basis: DestroyedTargetBasis = destroyedTargetBasisOf(target_production_rate, entity_registry, config_overrides),
 ): ExhaustDecision {
     const { item, machines, hand, ticks_per_hand, base_hands, forced } = basis;
-    for (const machine of machines) {
-        const shared = sharedHandRefusal(machine, entity_registry);
-        if (shared !== null) {
-            throw new Error(shared);
-        }
-    }
+    assertSeparateResultHands(machines, entity_registry);
     const craftsOf = (machine: Machine, hands: number) => destroyedTargetCrafts(machine, entity_registry, item, fraction(hands * hand)).toDecimal();
     const whole_hands = forced ?? base_hands;
     const whole_transfers = transfersOfBalance(destroyedTargetBalance([...machines], entity_registry, config, item, fraction(whole_hands),

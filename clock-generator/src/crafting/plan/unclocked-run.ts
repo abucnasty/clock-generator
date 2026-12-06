@@ -34,6 +34,7 @@ import { returnedTargetRefusal, TargetItem, targetInsertersOf, targetMachinesOf 
 import { mainProductRateOf, traitsOf } from "../../entities/traits/traits-of";
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from "../random-margins";
 import { EXHAUST_CHECK_WINDOW_CYCLES, ExhaustPlan } from "../exhaust";
+import { assertSeparateResultHands } from "../planner/exhaust";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
 import { OutputCyclePlan, plannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
@@ -701,12 +702,12 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
 
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
-    // below the run memo: a run it hands out again is not made, by either simulator (run-backend.ts, off by default)
+    // A memo hit returns the saved run before dispatching another native request.
     const kept = memo !== undefined && RunMemo.accepts(options);
     // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
-        assertTheRunChecks(configuration);
+        assertTheRunChecks(configuration, options.logger);
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
@@ -719,18 +720,20 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 }
 
 /**
- * The checks of the config a TypeScript run makes before it simulates (`recordedBuildOf`'s, in its order) and when it plans
- * (`outputsOfBuild`: the target, its machines and the setpoint they can reach), from the config and its entities alone.
- * Throws as the TypeScript run throws, for a run the core makes. On every run, as TypeScript's: a caller may change the
- * config object between runs.
+ * Preserve the generator's validation order and user-facing diagnostics before native simulation.
+ * Callers can change a config in place, so the target and its outputs are checked each time.
  */
-function assertTheRunChecks(config: Config): void {
+function assertTheRunChecks(config: Config, logger?: Logger): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
-    outputsOfBuild(config, createEntityRegistryFromConfig(config));
+    const registry = createEntityRegistryFromConfig(config);
+    const outputs = outputsOfBuild(config, registry);
+    if (outputs.target_production_rate.counts === "destroyed") {
+        assertSeparateResultHands(outputs.output_machines, registry, logger);
+    }
 }
 
 /** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
