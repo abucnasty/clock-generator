@@ -52,7 +52,7 @@ import { type ExploredClocks, exploredClocksOf, isExplored } from "./explore";
 import { signalsPerMinuteOf } from "./clock-signals";
 import { StartDependence, startDependenceNote, startDependenceNotChecked } from "./start-dependence";
 import { NotMadeClock, notTriedSentence, WhyNotStable, whyNotStable, whyNotStableClockOf } from "./why-not-stable";
-import { DEFAULT_KICK_START_ITEMS } from "./runner/cold-start";
+import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { ClockSharedLaneLoss, isNotChecked } from "./shared-lane-verdict";
 import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, withBuildFeeders } from "./copies-verdict";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
@@ -64,7 +64,7 @@ import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks 
 import { buildToNameOf, entityNamesInSentence } from "./build-names";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
-import { fillsAreObserved } from "./runner/steps/backpressure-fill-step";
+import { fillsAreObserved } from "./fill-report";
 
 
 export interface ClockAlternative {

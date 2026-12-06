@@ -4,7 +4,7 @@ import { TestConfigPaths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Entity } from "../entities";
 import { judgeRecovery, runsOn } from "./disturbance-trial";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { buildOutputInsertersOf, type EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { targetItemOf } from "./sequence/cycle/target-ends";
 import { atRateFrom, branchesScaledTo, cycleAtRate, firstBinAtRate, neverBlockingBranchesOf, type BranchBins } from "./terminal-rate";

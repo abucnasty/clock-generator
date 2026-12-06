@@ -1,7 +1,7 @@
 import {BeltSpeed} from "../../../../src/entities/belt/belt";
 import {effectiveHandSize} from "../../../../src/entities/inserter/inserter";
 import {fullResearchHandSize} from "../../../../src/entities/inserter/metadata/inserter-spec";
-import {LaneTraffic} from "../../../../src/state/lane-traffic";
+import {LaneTraffic} from "../../../../src/config/lane-traffic";
 import {DropCase, DropRun} from "./cases";
 import {Drop, Hand, summarise} from "./analysis";
 import {TrimmedRecording} from "./recording";

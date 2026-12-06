@@ -6,7 +6,7 @@ import { OpenRange } from "../data-types";
 import { generateClockForConfig } from "./generate-clock";
 import { rotateRanges } from "./clock";
 import { BuildRun, RunOptions, runBuild } from "./plan/unclocked-run";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { runThroughTicks } from "./sequence/interceptors/inserter-enable-control-factory";
 import { TickProvider } from "../simulation/current-tick-provider";

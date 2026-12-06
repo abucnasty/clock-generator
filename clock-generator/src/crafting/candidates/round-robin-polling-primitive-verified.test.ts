@@ -6,7 +6,7 @@ import { Duration } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
 import * as planning from "../plan/unclocked-run";
 import * as trial from "../trial";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { TargetProductionRate } from "../target-production-rate";
 import { CLOCK_STARTS } from "../start-dependence";

@@ -1,9 +1,7 @@
 import { chestName } from "../../common/entity-types";
 import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
 import { DrillStatus, InserterStatus, MachineStatus } from "../../state/entity-status";
-import { FACTORIO_STATE_NAMES, STATUS_NAMES, factorioStateCode, statusCode } from "../../state/status-codes";
-import type { CompactEntityStateTransitions, CompactStateTransitionHistory, HistoryEntityEnd } from "./compact-history";
-import { EntityTransitionColumns } from "./transition-columns";
+import type { CompactEntityStateTransitions, HistoryEntityEnd } from "./compact-history";
 
 /**
  * Union type representing any entity status
@@ -15,125 +13,6 @@ export type EntityStatus = InserterStatus | MachineStatus | DrillStatus;
  */
 export type StateTransitionEntityType = 'inserter' | 'machine' | 'drill';
 
-/**
- * What one entity records into the history: its state transitions and each change of the state the game would show.
- * The entity's observers call it; nothing is kept while the history does not record.
- */
-export class EntityTransitionRecorder {
-    /** Recorded something since the history was last cleared, and so listed in it */
-    listed = false;
-    readonly columns = new EntityTransitionColumns();
-
-    constructor(
-        readonly history: StateTransitionHistory,
-        readonly entity_id: EntityId,
-        readonly entity_type: StateTransitionEntityType,
-    ) { }
-
-    recordTransition(tick: number, from_status: EntityStatus, to_status: EntityStatus, reason_id: number): void {
-        if (!this.history.recording) {
-            return;
-        }
-        if (!this.listed) {
-            this.history.list(this);
-        }
-        this.columns.push(tick, statusCode(from_status), statusCode(to_status), reason_id);
-    }
-
-    /** Record the state the entity would show in Factorio from this tick on */
-    recordFactorioState(tick: number, state: string): void {
-        if (!this.history.recording) {
-            return;
-        }
-        if (!this.listed) {
-            this.history.list(this);
-        }
-        this.columns.pushState(tick, factorioStateCode(state));
-    }
-}
-
-const TYPE_ORDER: Record<StateTransitionEntityType, number> = {
-    machine: 0,
-    inserter: 1,
-    drill: 2,
-};
-
-/**
- * History of the state transitions of every entity of a run, recorded into columns (see transition-columns.ts) and
- * sealed once when the recorded run ends.
- */
-export class StateTransitionHistory {
-    /** Off during prepare and warmup, whose transitions are cleared before the measured run anyway */
-    public recording = true;
-
-    private readonly recorders: EntityTransitionRecorder[] = [];
-    /** The recorders that recorded something since the last clear, in the order they first did */
-    private listed: EntityTransitionRecorder[] = [];
-
-    /** The recorder of an entity, made when its observers are attached; it is listed once it records something */
-    recorderFor(entity_id: EntityId, entity_type: StateTransitionEntityType): EntityTransitionRecorder {
-        const recorder = new EntityTransitionRecorder(this, entity_id, entity_type);
-        this.recorders.push(recorder);
-        return recorder;
-    }
-
-    /** Called by a recorder the first time it records after a clear */
-    list(recorder: EntityTransitionRecorder): void {
-        recorder.listed = true;
-        this.listed.push(recorder);
-    }
-
-    /**
-     * Clear all recorded transitions
-     */
-    public clear(): void {
-        for (const recorder of this.listed) {
-            recorder.columns.clear();
-            recorder.listed = false;
-        }
-        this.listed = [];
-    }
-
-    /**
-     * What the run recorded, sealed: every entity that recorded something and that the registry knows, machines first,
-     * then inserters, then drills, each by entity id, with its labels and its columns copied at their exact length.
-     * The history records nothing after it, and gives back the room it recorded in.
-     */
-    public seal(entity_registry: ReadableEntityRegistry, total_duration_ticks: number): CompactStateTransitionHistory {
-        const entities: CompactEntityStateTransitions[] = [];
-        for (const recorder of this.listed) {
-            const entity = entity_registry.getEntityById(recorder.entity_id);
-            if (!entity) {
-                continue;
-            }
-            const columns = recorder.columns.seal();
-            entities.push({
-                ...describedEntity(entity, recorder.entity_id, entity_registry),
-                entity_type: recorder.entity_type,
-                // the first transition's from_status, or unknown with no transitions
-                initial_status: columns.from.length > 0 ? STATUS_NAMES[columns.from[0]] : 'UNKNOWN',
-                initial_factorio_state: columns.state.length > 0 ? FACTORIO_STATE_NAMES[columns.state[0]] : "unknown",
-                columns,
-            });
-        }
-        entities.sort((a, b) => {
-            const typeComparison = TYPE_ORDER[a.entity_type] - TYPE_ORDER[b.entity_type];
-            if (typeComparison !== 0) {
-                return typeComparison;
-            }
-            return a.entity_id.localeCompare(b.entity_id);
-        });
-        this.recording = false;
-        this.listed = [];
-        for (const recorder of this.recorders) {
-            recorder.listed = false;
-            recorder.columns.release();
-        }
-        return { total_duration_ticks, entities };
-    }
-}
-
-/** The labels of an entity of a history, and the items it is about (exported for the run backend's core mode, which seals none) */
 export function describedEntity(entity: Entity, entity_id: EntityId, entity_registry: ReadableEntityRegistry):
     Pick<CompactEntityStateTransitions, "entity_id" | "label" | "source" | "sink" | "items"> {
     let label: string;

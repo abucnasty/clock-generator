@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from '../../config/schema';
-import { createEntityRegistryFromConfig } from '../../crafting/sequence/simulation-context';
+import { createEntityRegistryFromConfig } from '../../crafting/sequence/config-registry';
 import { InventoryTransferHistory } from '../../crafting/sequence/inventory-transfer-history';
 import { EntityId, Machine, MiningDrill } from '../../entities';
-import { DrillStatusCode } from '../status-codes';
+import { DrillStatusCode } from '../../state/phase-codes';
 import { MutableTickProvider } from '../current-tick-provider';
 import { DrillTransferTracker } from './drill-transfer-tracker';
 

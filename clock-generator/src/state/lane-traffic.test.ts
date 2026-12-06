@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LaneTraffic } from "./lane-traffic";
+import { LaneTraffic } from "../config/lane-traffic";
 import { RECORDED_PACK_HANDS } from "./lane-traffic.fixture";
 
 /** Ticks of belt travel from the first tile edge to the drop spot: 8 ticks a tile on a turbo belt */

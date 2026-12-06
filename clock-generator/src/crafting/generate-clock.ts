@@ -22,7 +22,7 @@ import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequenc
 import { currentRunMemo } from "./plan/run-memo";
 import { graphOf } from "./feasibility/assert-feasible";
 import { machineLoopsOf } from "./candidates/loop-windows";
-import { fillsAreObserved } from "./runner/steps/backpressure-fill-step";
+import { fillsAreObserved } from "./fill-report";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */
 export function terminalCountForAlternativePlanning(result: Pick<BlueprintGenerationResult, 'used_terminal_swing_count' | 'swing_backoff_report' | 'primitive_round_robin_polling' | 'secondary_planning'>): number {

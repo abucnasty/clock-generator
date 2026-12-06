@@ -3,7 +3,7 @@ import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { readControls } from "../../tests/game/builds/clock-controls";
 import { runClockOnBuild } from "./trial";
-import { observeFills, type FillReport } from "./runner/steps/backpressure-fill-step";
+import { observeFills, type FillReport } from "./fill-report";
 import { withTickPurpose } from "./tick-ledger";
 import { startDependenceSummary } from "./alternatives";
 

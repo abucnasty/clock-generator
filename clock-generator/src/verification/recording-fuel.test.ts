@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseRecording } from "./recording";
 import { expandChangeList } from "./recording";
 import { FactorioMachineState, MachineStatus } from "../state";
-import { factorioMachineState } from "../state/factorio-entity-state";
+import { factorioMachineState } from "../state/factorio-state-names";
 
 const recording = (machine_samples: object) => ({
     format: "clock-generator-recording",

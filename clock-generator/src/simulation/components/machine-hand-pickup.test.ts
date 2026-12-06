@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { handSizeFor } from "../../entities";
 import { EntityState, InserterStatus, MachineState } from "../../state";
-import { InserterPhase } from "../status-codes";
+import { InserterPhase } from "../../state/phase-codes";
 import { Control } from "./control";
 import { bindHandPorts } from "./hand-ports";
 import { MachineHandPickup } from "./machine-hand-pickup";

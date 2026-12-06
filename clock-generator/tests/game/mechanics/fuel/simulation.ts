@@ -1,11 +1,11 @@
 import {ConfigSchema} from "../../../../src/config";
 import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
 import {Machine, RecipeMetadata} from "../../../../src/entities";
-import {AlwaysEnabledControl, EnableControl} from "../../../../src/simulation/controls/enable-control";
+import {AlwaysEnabledControl, EnableControl} from "../../../../src/common/clock-position";
 import {ContainerStorage} from "../../../../src/simulation/components/container-storage";
 import {SuppliedBurnerEnergy} from "../../../../src/simulation/components/supplied-burner-energy";
 import {MachineState} from "../../../../src/state/machine-state";
-import {CraftingStatus} from "../../../../src/simulation/status-codes";
+import {CraftingStatus} from "../../../../src/state/phase-codes";
 import {BurnerEnergy} from "../../../../src/simulation/components/burner-energy";
 import {FuelCase} from "./cases";
 import {ScenarioInfo} from "./recording";

@@ -4,7 +4,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { ChestType } from "../../common/entity-types";
 import * as planning from "../plan/unclocked-run";
-import * as contexts from "../sequence/simulation-context";
+import * as contexts from "../sequence/config-registry";
 import { timeDivisionWindowsClock } from "./time-division-windows";
 
 afterEach(() => vi.restoreAllMocks());

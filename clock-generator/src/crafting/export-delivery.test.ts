@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { exportShortfallOfBins, exportShortfallsOfWindowCycle, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
-import { judgedWithExports, judgeRecovery, type WatchedExport } from "./disturbance-trial";
+import { judgedWithExports, judgeRecovery } from "./disturbance-trial";
 import { clockFromWindows, generateClockForConfig, type SerializableClockWindows } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -104,7 +104,7 @@ describe("what a belt with a consumption rate receives", () => {
         const exported = () => exportedItemsOf(createEntityRegistryFromConfig(config), new Set())[0];
         // 160 ticks a bin: the lanes take 16 items a bin; the output is 10 a bin
         const recovered = (export_per_bin: number[], repeats_from: number | null) => judgedWithExports(
-            judgeRecovery(export_per_bin.map(() => 10), 10, repeats_from, 4), [{ exported: exported(), fillers: [] } as WatchedExport], [export_per_bin], 160, repeats_from, 4);
+            judgeRecovery(export_per_bin.map(() => 10), 10, repeats_from, 4), [{ exported: exported() }], [export_per_bin], 160, repeats_from, 4);
 
         it("is recovered when the output is back and the export belt gets its items in the bins it ends in", () => {
             expect(recovered([0, 0, 16, 16, 16, 16], null)).toMatchObject({ recovers: true });

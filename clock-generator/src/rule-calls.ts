@@ -11,7 +11,7 @@ import { RULE_CALL_CAVEATS, RULE_THRESHOLDS, removedBetween, RuleCall, RuleRemov
 import { ruleCallsOfSample } from "./crafting/rule-calls-of-sample";
 import { ruleCount, RuleCountRun } from "./crafting/rule-count";
 import { TRUE_START_KNOWN_MISSES, TrueStartStanding, worseStanding } from "./crafting/true-start-standing";
-import { FactorioInserterState } from "./state/factorio-entity-state";
+import { FactorioInserterState } from "./state/factorio-state-names";
 import { readExtractorDump } from "./verification/extractor-dump";
 import { parseRecording } from "./verification/recording";
 import { ruleCountInputOfRecording } from "./verification/recording-rule-count";

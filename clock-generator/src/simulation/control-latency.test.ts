@@ -3,7 +3,7 @@ import {ConfigSchema} from "../config/schema";
 import {SimulationContext} from "../crafting/sequence/simulation-context";
 import {SimulationTick} from "../crafting/runner/simulation-tick";
 import {ACTIVATION_ORDER, InserterDispatch} from "./dispatch";
-import {EnableControl} from "./controls/enable-control";
+import {EnableControl} from "../common/clock-position";
 
 /**
  * The game's control latency, as recorded in Factorio 2.1.24 (tests/game/mechanics/control-latency/): a decider switches

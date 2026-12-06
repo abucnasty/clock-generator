@@ -4,7 +4,7 @@ import { deriveOutputTransfers } from './output-transfer';
 import { outputTransferGenerationIssues, assertOutputTransferGenerationSupported } from './output-transfer-generation';
 import { createInserterCoverageValidator, validateInserterCoverage } from './inserter-coverage-validator';
 import { FactorioDataService } from '../data';
-import { createEntityRegistryFromConfig } from '../crafting/sequence/simulation-context';
+import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
 import { OutputCyclePlan } from '../crafting/sequence/cycle/output-cycle';
 import { madeTargetBalance } from '../crafting/sequence/cycle/cycle-transfers';
 import { TargetProductionRate } from '../crafting/target-production-rate';

@@ -36,7 +36,7 @@ import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsO
 import { ResultsTaken, resultsTakenOf } from "./results-taken";
 import { ExhaustPlan, resultLossTrialOf } from "./exhaust";
 import { excessLossOf } from "./random-margins";
-import { TakerOrder, takerOrderName, independentTakerOrdersToCheck } from "../simulation/competing-takers";
+import { TakerOrder, takerOrderName, independentTakerOrdersToCheck } from "./taker-order";
 import { verificationPlanningConfigOf, verificationTerminalCountOf } from "./round-robin-polling-primitive-policy";
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from "./wake-ups-from-starts";

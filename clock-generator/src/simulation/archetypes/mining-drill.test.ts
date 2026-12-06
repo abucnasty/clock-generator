@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "../../config";
-import { EnableControl } from "../controls/enable-control";
+import { EnableControl } from "../../common/clock-position";
 import { reasonText } from "../../state/reason-table";
 import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { MiningDrill, miningDrillMaxInsertion } from "../../entities";
 import { DrillState, DrillStatus, factorioDrillState, MachineState } from "../../state";
 import { ContainerStorage } from "../components/container-storage";
 import { Mining } from "../components/mining";
-import { DrillStatusCode } from "../status-codes";
+import { DrillStatusCode } from "../../state/phase-codes";
 import type { DrillObserver } from "../observers/observer";
 import { MiningDrillArchetype } from "./mining-drill";
 

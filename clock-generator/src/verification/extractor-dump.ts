@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as readline from "readline";
 import * as zlib from "zlib";
-import { FactorioInserterState } from "../state/factorio-entity-state";
+import { FactorioInserterState } from "../state/factorio-state-names";
 import { EndKind, RuleCountInserter, RuleCountMachine } from "../crafting/rule-count";
 import { trueStartsOfDump, TrueStartsDiagnostics } from "../crafting/true-starts";
 

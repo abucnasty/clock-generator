@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Duration, OpenRange } from "../data-types";
 import { TickProvider } from "../simulation/current-tick-provider";
-import { EnableControl } from "../simulation/controls/enable-control";
+import { EnableControl } from "../common/clock-position";
 import { subtickClockForWindowCycle, windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
 import { evenlySpacedOutputWindows, paddedWindows } from "./candidates/transforms";
 import { movedOutputSwingCandidates } from "./candidates/moved-output-swing";

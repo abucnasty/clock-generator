@@ -5,7 +5,7 @@ import { GameFixturePaths } from "../../../tests/game/helpers/fixture-paths";
 import { AssertionError } from "../../common/assert";
 import { BeltStrategy } from "../../common/entity-types";
 import { loadConfigFromFile } from "../../config/loader";
-import { AlwaysEnabledControl } from "../controls/enable-control";
+import { AlwaysEnabledControl } from "../../common/clock-position";
 import { MutableTickProvider } from "../current-tick-provider";
 import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { ItemName } from "../../data";
@@ -14,7 +14,7 @@ import { BeltSpeed } from "../../entities/belt";
 import { InserterAnimation } from "../../entities/inserter/inserter-animation";
 import { EntityState, InserterState, InserterStatus, InventoryState, MachineState } from "../../state";
 import { TransportBelt } from "../archetypes/transport-belt";
-import { InserterPhase } from "../status-codes";
+import { InserterPhase } from "../../state/phase-codes";
 import { runTick } from "../tick-phases";
 import { World } from "../world";
 import { BeltHandDrop } from "./belt-hand-drop";
@@ -26,7 +26,7 @@ import { CarriedItems, dropFromHand, HandScratch, takeIntoHand } from "./hand";
 import { bindHandPorts } from "./hand-ports";
 import { MachineHandDrop } from "./machine-hand-drop";
 import { MachineHandPickup } from "./machine-hand-pickup";
-import { BackpressurePickupLane } from "../../state/backpressure-pickup-lane";
+import { BackpressurePickupLane } from "../../crafting/backpressure-hand";
 import { BeltPickupLane } from "../../state/belt-pickup-lane";
 
 const gears = () => MachineState.forMachine(Machine.createMachine(1, {

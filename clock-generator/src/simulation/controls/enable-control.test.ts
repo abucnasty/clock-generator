@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Duration, OpenRange } from "../../data-types";
 import { TickProvider } from "../current-tick-provider";
 import { shiftRangesForCircuitLatency } from "../../crafting/clock";
-import { EnableControl } from "./enable-control";
+import { EnableControl } from "../../common/clock-position";
 
 describe("a clock of the game", () => {
     it("enables by its windows", () => {

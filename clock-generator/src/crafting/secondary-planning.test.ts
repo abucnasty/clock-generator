@@ -7,7 +7,7 @@ import { runClockAlternativeTask } from "./alternatives";
 import * as generation from "./generate-clock";
 import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./round-robin-polling-primitive-policy";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
 import { TargetProductionRate } from "./target-production-rate";
 import * as trial from "./trial";

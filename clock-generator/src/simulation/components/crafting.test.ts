@@ -3,7 +3,7 @@ import { EntityId, Machine, MachineSpec, RecipeMetadata } from "../../entities";
 import { reasonText } from "../../state/reason-table";
 import { MachineStatus } from "../../state/entity-status";
 import { MachineState } from "../../state/machine-state";
-import { CraftingStatus } from "../status-codes";
+import { CraftingStatus } from "../../state/phase-codes";
 import { BurnerEnergy } from "./burner-energy";
 import type { Crafting } from "./crafting";
 

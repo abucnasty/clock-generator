@@ -532,6 +532,10 @@ pub struct Machine {
 }
 
 impl Machine {
+    fn acts_when_block_lifts(&self) -> bool {
+        self.output_blocked_after_last_tick && self.finished_craft_in_last_tick
+    }
+
     fn inv(&self, kind: InvKind) -> &Inventory {
         match kind {
             InvKind::Inventory => &self.inventory,
@@ -1883,7 +1887,7 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: u8) {
             ins.belt_grab_decided = !(waited_in_idle || from == WAITING_FOR_SINK);
             if let Some(m) = sink_machine(ins).map(|m| &env.machines[m]) {
                 // actsInTheTickTheBlockIsLifted, wokenByItsMachinesCraftStart (machine-wakes.ts 106, 123)
-                if from == WAITING_FOR_SINK && m.output_blocked_after_last_tick && m.finished_craft_in_last_tick {
+                if from == WAITING_FOR_SINK && m.acts_when_block_lifts() {
                     ins.belt_grab_decided = true;
                 }
                 if waited_in_idle && m.started_craft_in_last_tick && !m.output_blocked_after_last_tick {
@@ -2134,7 +2138,7 @@ fn woken_this_tick(ins: &Inserter, env: &Env, window_opens: bool) -> bool {
     if ins.from_belt {
         return false;
     }
-    ins.saw_sink_blocked && lifted && !(m.output_blocked_after_last_tick && m.finished_craft_in_last_tick)
+    ins.saw_sink_blocked && lifted && !(m.acts_when_block_lifts())
 }
 
 /// `Control.enabled()` at a hand's rule (a latch sets here)
@@ -3927,6 +3931,21 @@ mod tests {
     fn a_world_can_be_shared_between_threads() {
         fn shared<T: Send + Sync>() {}
         shared::<World>();
+    }
+
+    #[test]
+    fn waiting_hands_act_when_a_previous_craft_lifted_the_output_block() {
+        let mut machine = electric_machine();
+        // Item hands (5,777 waiting and 3,756 already woken) and belt hands (843 and 248),
+        // as recorded on the Factorio 2.1.21 scaffolds.
+        for (blocked, finished, acts, recorded) in [
+            (true, false, false, 5777), (true, true, true, 3756),
+            (true, false, false, 843), (true, true, true, 248), (false, true, false, 0),
+        ] {
+            machine.output_blocked_after_last_tick = blocked;
+            machine.finished_craft_in_last_tick = finished;
+            assert_eq!(machine.acts_when_block_lifts(), acts, "{recorded} recorded cases");
+        }
     }
 
     fn electric_machine() -> Machine {

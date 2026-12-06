@@ -7,7 +7,7 @@ import { TargetType } from "../config/schema";
 import { EntityId } from "../entities";
 import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { SharedLaneFeeder } from "../state/shared-lane";
+import { SharedLaneFeeder } from "./lane-feeder";
 import { FactorioDataService, ItemName } from "../data";
 import type { TileSize } from "../data/factorio-data-types";
 import { BuildCopies } from "./sequence/build-copies";

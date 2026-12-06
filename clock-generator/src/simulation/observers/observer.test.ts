@@ -6,12 +6,12 @@ import { expandStateTransitionHistory } from "../../crafting/sequence/compact-hi
 import { EntityRegistry, Machine, RecipeMetadata } from "../../entities";
 import { MachineState } from "../../state";
 import type { InserterHandContents, InserterState } from "../../state/inserter-state";
-import { CraftingStatus, machineStatusOf } from "../status-codes";
+import { CraftingStatus, machineStatusOf } from "../../state/phase-codes";
 import { CraftEventListener } from "./craft-event-listener";
 import { DrillStateTracker, FactorioStateTracker } from "./factorio-state-tracker";
 import { DrillState } from "../../state/drill-state";
 import { MiningDrill } from "../../entities";
-import { DrillStatusCode } from "../status-codes";
+import { DrillStatusCode } from "../../state/phase-codes";
 import { HandChangeListener } from "./hand-change-listener";
 import { EntityObserver, Observers, StatusChangeReason } from "./observer";
 import { StateTransitionTracker } from "./state-transition-tracker";

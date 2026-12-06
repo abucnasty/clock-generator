@@ -7,7 +7,7 @@ import { EntityTransferCountMap, outputInsertersOf } from "./swing-counts";
 import { madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
 import { loadConfigFromFile } from "../../../config/loader";
 import { ConfigPaths } from "../../../config/config-paths";
-import { createEntityRegistryFromConfig } from "../simulation-context";
+import { createEntityRegistryFromConfig } from "../config-registry";
 
 /** The transfers of a cycle of `swings` output hands of 16 of each machine making `item` */
 function transfersOf(config: Config, item: string, swings: Fraction, cycle_ticks?: number): EntityTransferCountMap {

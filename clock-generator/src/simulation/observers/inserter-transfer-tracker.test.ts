@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { InventoryTransferHistory } from "../../crafting/sequence/inventory-transfer-history";
 import { EntityId } from "../../entities";
 import { InserterState } from "../../state";
-import { InserterPhase } from "../status-codes";
+import { InserterPhase } from "../../state/phase-codes";
 import { MutableTickProvider } from "../current-tick-provider";
 import { InserterTransferTracker } from "./inserter-transfer-tracker";
 

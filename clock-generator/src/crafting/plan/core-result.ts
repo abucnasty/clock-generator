@@ -23,7 +23,7 @@ import type { LossOutcome } from "../disturbance-trial";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { reasonId } from "../../state/reason-table";
 import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
-import { reportFill, type FillReport } from "../runner/steps/backpressure-fill-step";
+import { reportFill, type FillReport } from "../fill-report";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
 import { timelineOf } from "./core-timeline";
 import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";

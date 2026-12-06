@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BeltSpeed } from "../entities/belt";
-import { BackpressurePickupLane } from "./backpressure-pickup-lane";
+import { BackpressurePickupLane } from "../crafting/backpressure-hand";
 import { BeltPickupLane } from "./belt-pickup-lane";
 import { BeltPickupStock } from "./belt-pickup-stock";
-import { dropLanding, SharedLane, SharedLaneFeeder } from "./shared-lane";
+import { dropLanding, SharedLane, SharedLaneFeeder } from "../crafting/lane-feeder";
 
 const ratio = (numerator: number, denominator = 1) => ({ numerator, denominator });
 const TURBO = BeltSpeed.TURBO_TRANSPORT_BELT;

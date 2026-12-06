@@ -9,7 +9,7 @@ import { backpressureHandTicks } from "./clock";
 import { countedInserters } from "./inserter-counters";
 import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";
 import { clockBeltOf } from "./plan/unclocked-run";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 
 type Lane = Config["belts"][number]["lanes"][number];
 

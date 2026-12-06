@@ -5,7 +5,7 @@ import { EntityId, Inserter, InserterMetadata, InserterStackSize, Machine, Recip
 import { InserterAnimation } from "../entities/inserter/inserter-animation";
 import { TransportBelt } from "../simulation/archetypes/transport-belt";
 import { EntityState } from "./entity-state";
-import { factorioInserterState, FactorioInserterState } from "./factorio-entity-state";
+import { factorioInserterState, FactorioInserterState } from "./factorio-state-names";
 import { InserterStatus } from "./entity-status";
 import { InserterState } from "./inserter-state";
 import { MachineState } from "./machine-state";

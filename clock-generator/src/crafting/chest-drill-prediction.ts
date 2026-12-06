@@ -2,7 +2,7 @@ import assert from "../common/assert";
 import { FactorioDataService } from "../data";
 import { Chest, type MiningDrill } from "../entities";
 import { burnerEnergyPerTick, drillEnergy } from "../entities/traits/energy";
-import { weightUnits, weightUnitsOf } from "../state/slot-inventory";
+import { weightUnits, weightUnitsOf } from "../common/item-weight";
 import { moveBonusBar } from "./drill-bonus-bar";
 
 /** Only the mined item changes while the generator evaluates a proposed drill window. */

@@ -6,7 +6,7 @@ import { wholeSwingWindowCyclesBelow } from './whole-swing-window-cycles';
 import { ClockWindowCycleLimitError, type WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
 import { runBuild, type BlueprintGenerationResult, type GenerateClockOptions, type RunOptions } from './plan/unclocked-run';
 import { generateClockWithSwingBackoff, terminalCountForAlternativePlanning } from './generate-clock';
-import { createEntityRegistryFromConfig } from './sequence/simulation-context';
+import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan, plannedTerminalSwingCount } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';

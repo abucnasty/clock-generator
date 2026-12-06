@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Duration, OpenRange } from "../../data-types";
 import type { EnableControlOverrideConfig } from "../../config/schema";
 import { TickProvider } from "../../simulation/current-tick-provider";
-import { AlwaysEnabledControl, EnableControl, READS_KEYED_STATE } from "../../simulation/controls/enable-control";
+import { AlwaysEnabledControl, EnableControl, READS_KEYED_STATE } from "../../common/clock-position";
 import { SimulationContext } from "../sequence/simulation-context";
 import { steelHub } from "../container-output.fixture";
 import { WarmupStep } from "./steps/warmup-step";

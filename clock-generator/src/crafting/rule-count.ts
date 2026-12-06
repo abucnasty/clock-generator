@@ -12,7 +12,7 @@
  * only differences between neighbouring indices are used, so the offset does not matter.
  */
 
-import { FactorioInserterState } from "../state/factorio-entity-state";
+import { FactorioInserterState } from "../state/factorio-state-names";
 import { TrueStartMethodInput, TrueStartStanding, trueStartStandingOf, worseStanding } from "./true-start-standing";
 
 /**

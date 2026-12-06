@@ -4,11 +4,11 @@ import { CraftingMachineArchetype } from "./crafting-machine";
 import { MachineState, MachineStatus } from "../../state";
 import { Machine, MachineSpec, RecipeMetadata } from "../../entities";
 import { Config, ConfigSchema } from "../../config/schema";
-import { AlwaysEnabledControl } from "../controls/enable-control";
+import { AlwaysEnabledControl } from "../../common/clock-position";
 import { reasonText } from "../../state/reason-table";
 import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { BurnerEnergy } from "../components/burner-energy";
-import { CraftingStatus, machineStatusOf } from "../status-codes";
+import { CraftingStatus, machineStatusOf } from "../../state/phase-codes";
 
 /** A machine of the recipe; its prototype (none: an assembling machine) gives what it does by its kind, through its traits */
 const createMachine = (recipeName: string, metadata: Partial<MachineSpec> = {}): Machine => {

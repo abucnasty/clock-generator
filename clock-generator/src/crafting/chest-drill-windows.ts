@@ -2,7 +2,7 @@ import { Config } from "../config";
 import { drillNameInText, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { EnableControlMode } from "../common/enable-control-types";
 import { ChestType, chestName } from "../common/entity-types";
-import { clockPosition } from "../simulation/controls/enable-control";
+import { clockPosition } from "../common/clock-position";
 import { OpenRange } from "../data-types";
 import Fraction, { fraction } from "../data-types/fraction";
 import { Chest, Entity, EntityId, handSizeFor, MiningDrill, ReadableEntityRegistry } from "../entities";

@@ -15,7 +15,7 @@ import { deciderBuildOrder } from '../../../src/crafting/decider-order';
 import type { ClockAlternativesResult } from '../../../src/crafting/generate-blueprint';
 import { entityRouteProblems } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { withoutOutsideSupply } from '../../../src/config/outside-supply';
-import { createEntityRegistryFromConfig } from '../../../src/crafting/sequence/simulation-context';
+import { createEntityRegistryFromConfig } from '../../../src/crafting/sequence/config-registry';
 
 export const PROPERTIES = [
     'entity-routes-total',

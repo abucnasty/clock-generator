@@ -10,7 +10,7 @@ import { Entity } from "../../entities";
 import { plannerGraphOf } from "../graph/build-graph";
 import { madeTargetBalance } from "../sequence/cycle/cycle-transfers";
 import { outputPathOf } from "../sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { validateConfig } from "../plan/validate-config";
 import { TargetProductionRate } from "../target-production-rate";
 import { balanceBuildOf, balanceOf, LOOP_USES_ALL, windowCycleCyclesOf } from "./balance";

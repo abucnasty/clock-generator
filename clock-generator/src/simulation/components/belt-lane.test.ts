@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 import { BeltStrategy } from "../../common/entity-types";
 import { EntityId } from "../../entities";
 import { Belt, BeltSpeed } from "../../entities/belt";
-import { BackpressurePickupLane } from "../../state/backpressure-pickup-lane";
+import { BackpressurePickupLane } from "../../crafting/backpressure-hand";
 import { BeltPickupLane } from "../../state/belt-pickup-lane";
 import { BeltPickupStock } from "../../state/belt-pickup-stock";
-import { LaneTraffic } from "../../state/lane-traffic";
+import { LaneTraffic } from "../../config/lane-traffic";
 import { TransportBelt } from "../archetypes/transport-belt";
 import { BeltLane } from "./belt-lane";
 

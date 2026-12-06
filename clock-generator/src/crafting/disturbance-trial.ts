@@ -26,11 +26,14 @@ import assert from "../common/assert";
 import { atRateFrom, cycleAtRate, firstBinAtRate, type BranchBins } from "./terminal-rate";
 import { FactorioDataService, ItemName } from "../data";
 import { Chest, Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import { InserterState } from "../state";
 import { ExportShortfall, ExportedItem, exportShortfallOfBins } from "./export-delivery";
 import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import type { WindowCycleClock } from "../simulation/controls/enable-control";
+interface WindowCycleClock {
+    readonly windowCycleDuration: { ticks: number };
+    readonly is_game_clock: boolean;
+    clockTick(): number;
+}
 import { textWords } from "./entity-name";
 
 export type DisturbanceTrial =
@@ -459,7 +462,6 @@ export interface LossTrial {
 /** An export belt of the build, with the inserters that fill it as the simulation holds them */
 export interface WatchedExport {
     exported: ExportedItem;
-    fillers: readonly InserterState[];
 }
 
 export interface LossOutcome {

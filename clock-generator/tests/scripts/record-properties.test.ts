@@ -7,7 +7,7 @@ import { loadConfigFromFile } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
 import { withoutOutsideSupply } from '../../src/config/outside-supply';
 import { Entity } from '../../src/entities';
-import { createEntityRegistryFromConfig } from '../../src/crafting/sequence/simulation-context';
+import { createEntityRegistryFromConfig } from '../../src/crafting/sequence/config-registry';
 import { checkProperties, EXCEPTIONS, moduleSha256, PROPERTIES } from '../game/builds/record-properties';
 
 let config: Config;

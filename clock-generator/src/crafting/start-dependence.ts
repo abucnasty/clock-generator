@@ -1,4 +1,4 @@
-import { DEFAULT_TAKER_ORDER, TakerOrder } from "../simulation/competing-takers";
+import { DEFAULT_TAKER_ORDER, TakerOrder } from "./taker-order";
 import { DeciderOrder } from "./decider-order";
 import type { JudgedStart } from "../config/schema";
 

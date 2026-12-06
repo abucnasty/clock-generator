@@ -3,7 +3,7 @@ import { fraction } from "../../../data-types/fraction";
 import { OutputCyclePlan } from "./output-cycle";
 import { gearSetpoint } from "../../../../tests/configs/fractional-setpoint";
 import { TargetProductionRate } from "../../target-production-rate";
-import { createEntityRegistryFromConfig } from "../simulation-context";
+import { createEntityRegistryFromConfig } from "../config-registry";
 import { exactPeriod } from "../../../config/setpoint-rate";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { destroyedTargetBasisOf } from "../../planner/exhaust";

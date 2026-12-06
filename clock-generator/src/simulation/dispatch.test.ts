@@ -6,7 +6,7 @@ import {simulationStateKey} from "../crafting/runner/steady-state";
 import {partialCells} from "./inserter-scheduling.fixture";
 import {ACTIVATION_ORDER} from "./dispatch";
 import {ActiveScheduler} from "./active-scheduler";
-import type {EnableControl} from "./controls/enable-control";
+import type {EnableControl} from "../common/clock-position";
 
 /** The update list's members by inserter number, front first */
 function list(context: SimulationContext): number[] {

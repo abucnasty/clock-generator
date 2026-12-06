@@ -5,7 +5,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { TestConfigPaths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { Entity } from "../entities";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 describe("generateClockForConfig", () => {

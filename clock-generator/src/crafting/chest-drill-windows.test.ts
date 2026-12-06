@@ -3,7 +3,7 @@ import { Config, ConfigSchema } from '../config/schema';
 import { OpenRange } from '../data-types';
 import { EntityId, MiningDrill } from '../entities';
 import { DrillState, EntityStateFactory } from '../state';
-import { createEntityRegistryFromConfig } from './sequence/simulation-context';
+import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { chestDrillBecause, chestDrillFallbackConfig, chestDrillWindows, chestDrillWindowsKeepUp, hasPlannedChestDrill } from './chest-drill-windows';
 import { ContainerStorage } from '../simulation/components/container-storage';
 import { placeDrillInto } from '../simulation/archetypes/mining-drill';

@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { buildPlanOfConfig } from "./plan-build";
 import { planOfSample } from "./plan-test-helpers";

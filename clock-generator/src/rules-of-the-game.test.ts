@@ -4,9 +4,9 @@ import { ConfigPaths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
 import { Lane } from "./entities/belt/belt";
-import { createEntityRegistryFromConfig } from "./crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./crafting/sequence/config-registry";
 import { withUnstatedLaneEnds } from "./entities/traits/lane-ends";
-import { actsInTheTickTheBlockIsLifted, delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, miningDrillMaxInsertion, nearestLaneFirst } from "./rules-of-the-game";
+import { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, miningDrillMaxInsertion, nearestLaneFirst } from "./rules-of-the-game";
 import { TestConfigPaths } from "../tests/configs/paths";
 
 /**
@@ -59,24 +59,6 @@ describe("the rules of the game", () => {
             expect(furnace.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(70);
             expect(drill.item.stack_size).toBe(50);
             expect(miningDrillMaxInsertion(drill, furnace)).toBe(70 + 64);
-        });
-    });
-
-    describe("when a waiting inserter acts", () => {
-        // recorded on the scaffolds, at the tick another inserter took the products of a machine at its output block
-        // down: on inserters that take from a machine or a chest and had waited 6 ticks or more, and on hands from a
-        // belt that had stopped part way at the block, which go by the same rule
-        it.each([
-            ["an inserter takes its first items a tick later when no craft was finished the tick before (5,777 cases of 5,777)", false, false],
-            ["an inserter takes them in the same tick when a craft was finished the tick before, which had woken it already (3,756 of 3,756)", true, true],
-            ["a belt hand stopped at the block goes on a tick later without a craft the tick before (843 hands of 843)", false, false],
-            ["a belt hand stopped at the block goes on in that tick with a craft the tick before (248 of 248)", true, true],
-        ])("%s", (_case, finished_craft_in_last_tick, acts_this_tick) => {
-            expect(actsInTheTickTheBlockIsLifted({ outputBlockedAfterLastTick: true, finishedCraftInLastTick: finished_craft_in_last_tick })).toBe(acts_this_tick);
-        });
-
-        it("does not apply to a machine that was not at its block", () => {
-            expect(actsInTheTickTheBlockIsLifted({ outputBlockedAfterLastTick: false, finishedCraftInLastTick: true })).toBe(false);
         });
     });
 

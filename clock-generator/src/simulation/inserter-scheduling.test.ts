@@ -1,7 +1,7 @@
 import {expect, test} from "vitest";
 import {InserterScheduling} from "./inserter-scheduling";
 import {partialCells} from "./inserter-scheduling.fixture";
-import {EnableControl} from "./controls/enable-control";
+import {EnableControl} from "../common/clock-position";
 
 /** Run the integrated component without installing the rejected default World-dispatch candidate. */
 function driver() {

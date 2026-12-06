@@ -1,7 +1,7 @@
 import { FactorioDataService } from "../data/factorio-data-service";
 import { STATUS_FULL_OUTPUT, STATUS_WORKING, trueStartsOfDump } from "../crafting/true-starts";
 import { TrueStartMethodInput } from "../crafting/true-start-standing";
-import { FactorioMachineState } from "../state/factorio-entity-state";
+import { FactorioMachineState } from "../state/factorio-state-names";
 import { expandChangeList, Recording } from "./recording";
 
 /**

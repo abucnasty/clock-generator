@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { inserterUpdateOrder, TakerOrder, takerOrderName, takerOrdersToCheck } from "./competing-takers";
+import { inserterUpdateOrder, TakerOrder, takerOrderName, takerOrdersToCheck } from "../crafting/taker-order";
 import { World } from "./world";
 import type { InserterArchetype } from "./archetypes/inserter";
 import { SimulationContext } from "../crafting/sequence/simulation-context";

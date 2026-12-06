@@ -3,7 +3,7 @@ import { Config } from "./index";
 import { ConfigPaths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { copyGapNeededNote, describeDropRoom, describeDropSpacing, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, dropSpacingTable, dropTieBreak, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "./drop-spacing";
-import { LaneTraffic } from "../state/lane-traffic";
+import { LaneTraffic } from "./lane-traffic";
 import { partCopiesOf } from "../harness/factorio-harness";
 import { dropRoomNote } from "../crafting/drop-room-note";
 import { dropSpacingInsights } from "../crafting/insights";

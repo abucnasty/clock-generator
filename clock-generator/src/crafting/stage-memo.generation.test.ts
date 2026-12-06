@@ -4,7 +4,7 @@ import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateQuietClockAlternatives } from "./alternatives";
 import { canonicalKey, RunMemo } from "./plan/run-memo";
-import { observeFills } from "./runner/steps/backpressure-fill-step";
+import { observeFills } from "./fill-report";
 import { SimulationTick } from "./runner/simulation-tick";
 
 // A derived clock with a window cycle time of 216 ticks: the quick and strict checks both ask from offset 18.

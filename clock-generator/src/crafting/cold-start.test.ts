@@ -6,7 +6,7 @@ import type { Config } from "../config/schema";
 import { InserterStatus } from "../state";
 import type { StockRecording } from "./machine-stock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { DEFAULT_KICK_START_ITEMS } from "./runner/cold-start";
+import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { Entity } from "../entities";
 import { runClockOnBuild } from "./trial";

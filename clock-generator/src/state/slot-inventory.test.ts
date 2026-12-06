@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "../data/factorio-data-file";
-import { SlotInventoryState, weightUnits } from "./slot-inventory";
+import { SlotInventoryState, weightUnits } from "../common/item-weight";
 
 /** A short trunk: slot 1 filtered to copper, slot 4 to copper, the others free */
 const trunk = () => new SlotInventoryState({ slot_filters: ["copper-plate", null, null, "copper-plate", null, null] });

@@ -3,7 +3,7 @@ import { withBurnedFuels } from "../config/supplied-fuel";
 import { simulateClockOnly, SerializableClockWindows } from "../crafting/generate-blueprint";
 import { StockRecording } from "../crafting/machine-stock";
 import { configuredHandSize, EntityId, Machine } from "../entities";
-import { FACTORIO_MACHINE_STATE } from "../state/factorio-entity-state";
+import { FACTORIO_MACHINE_STATE } from "../state/factorio-state-names";
 import { MachineStatus } from "../state";
 import { EntityMatch } from "./entity-matching";
 import { Recording } from "./recording";

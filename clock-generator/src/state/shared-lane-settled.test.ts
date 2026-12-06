@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BeltSpeed } from "../entities/belt";
 import { BeltPickupStock } from "./belt-pickup-stock";
-import { SharedLane, SharedLaneArgs } from "./shared-lane";
+import { SharedLane, SharedLaneArgs } from "../crafting/lane-feeder";
 
 /** A small seeded generator, so that a failure names its case */
 function random(seed: number): () => number {

@@ -2,7 +2,7 @@ import {Config} from "../config";
 import {Entity} from "../entities";
 import {BeltSpeed} from "../entities/belt";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { MovingPickupPhases } from "./sequence/simulation-context";
+export type MovingPickupPhases = ReadonlyMap<string, readonly [number, number]>;
 
 /**
  * Bounded stock starts: vary both lanes of each ordinary moving pickup, one pickup at a time. A pickup is moving where

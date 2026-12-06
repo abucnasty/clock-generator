@@ -1,23 +1,4 @@
-/**
- * The fill of the backpressure start (ruling 60): the build runs with every inserter and drill that a clock will hold
- * (the Clock lock on) off and every other one on, until the part no clock controls has reached its steady state. Then
- * the clock starts, as it does on a staged scaffold in the game once its belts and unclocked inserters have settled.
- *
- * The stop is exact. Under fixed controls (always or never) the next tick is a function of the build's whole state
- * (belts, containers, machines, inserters, drills and the update list), so a state that comes again proves that the
- * build repeats from there on, whether it stands still (period 1) or goes on flowing (period P). The repeat is found by
- * Brent's cycle detection on the state at every tick: the fill keeps one state, compares it exactly with each later one,
- * and stops within about 2 max(mu, P) + P ticks. Nothing is rounded. One part of the state is left out because it
- * grows for as long as a hand waits at a full container and nothing reads it (`InserterArchetype.fillKey`).
- *
- * The fill then goes on to the tick at which the clock may start: one at which every independent moving lane
- * (`BeltPickupLane`) stands where it stands at tick 0 of the cold start, and, for a run that readers record from tick 0
- * (`aligned_to`), a whole number of window cycles. Under the repeat every later tick is in the orbit, so this takes
- * fewer than that many ticks more.
- *
- * A build whose state does not repeat within `BACKPRESSURE_FILL_MAX_TICKS` starts its clock from where it is
- * (`end: "cap"`), and the fill names the entities whose lines still change.
- */
+/** Upper bound for the native backpressure fill. */
 export const BACKPRESSURE_FILL_MAX_TICKS = 100_000;
 
 export type BackpressureFillEnd = "repeat" | "cap";

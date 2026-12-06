@@ -6,7 +6,7 @@ import { Config } from "../config";
 import { simulateRecording } from "../verification/simulated-recording";
 import { outputPerWindowCycle, recipesMaking } from "../harness/recording-output";
 import { SimulationContext } from "./sequence/simulation-context";
-import { AlwaysEnabledControl } from "../simulation/controls/enable-control";
+import { AlwaysEnabledControl } from "../common/clock-position";
 import { EntityState } from "../state";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 

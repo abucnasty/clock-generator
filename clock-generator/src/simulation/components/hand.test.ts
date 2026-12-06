@@ -9,10 +9,10 @@ import { EntityId, Inserter, InserterMetadata, InserterStackSize, InserterTarget
 import { ItemName } from "../../data/factorio-data-types"
 import { InserterAnimation } from "../../entities/inserter/inserter-animation"
 import { InserterAnimationOverrideConfig } from "../../config/schema"
-import { AlwaysEnabledControl, EnableControl } from "../controls/enable-control";
+import { AlwaysEnabledControl, EnableControl } from "../../common/clock-position";
 import { MutableTickProvider } from "../current-tick-provider";
 import { BeltSpeed, Lane } from "../../entities/belt";
-import { InserterPhase } from "../status-codes";
+import { InserterPhase } from "../../state/phase-codes";
 import { ContainerStorage } from "./container-storage";
 import { Hand, HandReason, HandScratch, STAY } from "./hand";
 import { bindHandPorts } from "./hand-ports";

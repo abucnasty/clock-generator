@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DrillStatus, InserterStatus, MachineStatus } from "../state/entity-status";
-import { FACTORIO_MACHINE_STATE, factorioDrillState } from "../state/factorio-entity-state";
+import { FACTORIO_MACHINE_STATE, factorioDrillState } from "../state/factorio-state-names";
 import { DrillState } from "../state/drill-state";
 import { MiningDrill } from "../entities";
 import {
     CRAFTING_STATUS_DEFINES, CraftingStatus, craftingStatusOf, DRILL_STATUS_DEFINES, DrillStatusCode, drillStatusCodeOf,
     drillStatusOf, InserterPhase, inserterPhaseOf, inserterStatusOf, machineStatusOf,
-} from "./status-codes";
+} from "../state/phase-codes";
 
 /** The codes of a table are 0, 1, 2, ... in the order of its keys */
 function expectDense(codes: Record<string, number>): void {

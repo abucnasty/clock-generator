@@ -1,7 +1,7 @@
 import { RuleCountInput } from "../crafting/rule-count-stock";
 import { EndKind } from "../crafting/rule-count";
 import { EntityId } from "../entities";
-import { FactorioMachineState } from "../state/factorio-entity-state";
+import { FactorioMachineState } from "../state/factorio-state-names";
 import { trueStartsOfRecordedMachine } from "./recording-true-starts";
 import { EntityMatch, recordedMachineId } from "./entity-matching";
 import { expandChangeList, Recording } from "./recording";

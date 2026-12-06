@@ -6,7 +6,7 @@ import { generateQuietClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { GenerateClockOptions, GenerationProgress } from "./plan/unclocked-run";
-import { observeFills, type FillReport } from "./runner/steps/backpressure-fill-step";
+import { observeFills, type FillReport } from "./fill-report";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 
 const shiftedWorkOf = (ledger: TickLedgerCount) => ledger.rows

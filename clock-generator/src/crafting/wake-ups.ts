@@ -1,4 +1,4 @@
-import { FactorioInserterState } from "../state/factorio-entity-state";
+import { FactorioInserterState } from "../state/factorio-state-names";
 import type { StockRecording } from "./machine-stock";
 
 /**

@@ -6,12 +6,12 @@ import { TestConfigPaths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { Duration, OpenRange } from "../data-types";
 import { TickProvider } from "../simulation/current-tick-provider";
-import { EnableControl } from "../simulation/controls/enable-control";
+import { EnableControl } from "../common/clock-position";
 import * as planning from "./plan/unclocked-run";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
 import { rotateRanges } from "./clock";
 import { buildAsBuiltConfig, exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck, runClockOnBuild, startDependenceOf } from "./trial";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 import { canonicalKey } from "./plan/run-memo";
 

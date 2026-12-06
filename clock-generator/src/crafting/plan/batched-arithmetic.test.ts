@@ -7,7 +7,7 @@ import { fraction } from "../../data-types/fraction";
 import { Entity, EntityId, type Inserter, Machine, RecipeMetadata } from "../../entities";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { unclockedRun } from "./unclocked-run";
 import { ArithmeticBatchesFallBehind, ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./batched-arithmetic";

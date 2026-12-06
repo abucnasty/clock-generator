@@ -8,7 +8,7 @@ import {EntityState, InserterStatus} from "../../state";
 import {BeltHandDrop} from "../../simulation/components/belt-hand-drop";
 import {HandScratch} from "../../simulation/components/hand";
 import {bindHandPorts} from "../../simulation/components/hand-ports";
-import {InserterPhase} from "../../simulation/status-codes";
+import {InserterPhase} from "../../state/phase-codes";
 import {GameFixturePaths} from "../../../tests/game/helpers/fixture-paths";
 
 let config: Config;

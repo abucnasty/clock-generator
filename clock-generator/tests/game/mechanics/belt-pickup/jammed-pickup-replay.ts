@@ -1,5 +1,5 @@
 import {BeltSpeed} from "../../../../src/entities/belt";
-import {BackpressurePickupLane} from "../../../../src/state/backpressure-pickup-lane";
+import {BackpressurePickupLane} from "../../../../src/crafting/backpressure-hand";
 interface ObservedStack {at: number; count: number; item: string}
 interface ObservedLane {length: number; stacks: ObservedStack[] | Record<string, never>}
 interface JammedSample {tick: number; held: number; held_item?: string; lanes: ObservedLane[]}
