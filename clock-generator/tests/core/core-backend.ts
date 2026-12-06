@@ -70,8 +70,9 @@ export function askingMembers<T>(members: Record<string, boolean>, read: (answer
  * the core's answer. Throws where no job is open (the setup file skips every test then).
  */
 export function callCorePart(request: string): string {
-    if (open_call === undefined) throw new Error('no core job is open: a part request is made inside a test of the core-replay project');
-    const text = open_call(request);
+    const call = open_call ?? currentRunBackend()?.core.run;
+    if (call === undefined) throw new Error('a part request needs an open native simulator job');
+    const text = call(request);
     if (JSON.parse(text)?.ok === true) part_answered++;
     return text;
 }

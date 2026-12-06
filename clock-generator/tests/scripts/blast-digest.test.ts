@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { reasonId } from '../../src/state/reason-table';
 import { factorioStateCode, statusCode } from '../../src/state/status-codes';
 import { type CompactStateTransitionHistory, expandStateTransitionHistory } from '../../src/crafting/sequence/compact-history';
-import { EntityTransitionColumns } from '../../src/crafting/sequence/transition-columns';
 import { digestAlternative, digestJob, expandedLazily, Lazy, shaOf } from '../../scripts/blast/blast.digest';
 
 const columnsOf = (transitions: [number, string, string, string][], states: [number, string][] = []) => {
-    const columns = new EntityTransitionColumns();
-    transitions.forEach(([tick, from, to, reason]) => columns.push(tick, statusCode(from), statusCode(to), reasonId(reason)));
-    states.forEach(([tick, state]) => columns.pushState(tick, factorioStateCode(state)));
-    return columns.seal();
+    return {
+        tick: Int32Array.from(transitions, row => row[0]), from: Uint8Array.from(transitions, row => statusCode(row[1])),
+        to: Uint8Array.from(transitions, row => statusCode(row[2])), reason: Uint32Array.from(transitions, row => reasonId(row[3])),
+        state_tick: Int32Array.from(states, row => row[0]), state: Uint8Array.from(states, row => factorioStateCode(row[1])),
+    };
 };
 
 const history: CompactStateTransitionHistory = {

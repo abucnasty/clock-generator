@@ -42,14 +42,9 @@ export async function sidePickupConfig(speed: FixtureBeltSpeed, geometry: Pickup
     return config;
 }
 
-/**
- * The ticks, counted from the first, on which the belt-fed input inserter takes stacks until its hand is full, as
- * `"0,1,2,3"`: one pattern per starting lane phase of a moving belt (the eight the game starts a pickup tile in), one
- * for a backed-up belt. The simulator's answer to the "patterns" the game records per case.
- */
-/** Whether every lane of the belt the input inserter takes from states a dead end: the belt is backed up */
 const RUN_BOUNDS = {window: 3600, baseline: 3600, maxBaseline: 36_000, cap: 54_000};
 
+/** Whether both pickup lanes end at the belt-fed inserter. */
 export function inputLanesAreDeadEnds(config: Config): boolean {
     const input = config.inserters.find(inserter => inserter.source.type === "belt");
     const belt = input && config.belts.find(it => it.id === input.source.id);

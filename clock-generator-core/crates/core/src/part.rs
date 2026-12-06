@@ -477,7 +477,14 @@ impl Parts {
         };
         let stock = &mut world.belts.stocks[s];
         match kind {
-            "pickup_stock" => stacks_of(stock, tick(args, "tick")?),
+            "pickup_stock" => {
+                let at = tick(args, "tick")?;
+                let mut result = stacks_of(stock, at)?;
+                if args.get("taken_at") == Some(&Value::Bool(true)) {
+                    result["taken_at"] = Value::Bool(stock.has_taken_at(at));
+                }
+                Ok(result)
+            }
             "seed_stock" => {
                 let head_offset = number(args, "head_offset")?;
                 let (speed, length, stack_size) = match stock {

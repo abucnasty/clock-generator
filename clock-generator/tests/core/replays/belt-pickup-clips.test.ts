@@ -1,3 +1,4 @@
+import { replayJammedPickups } from "../../game/mechanics/belt-pickup/jammed-pickup-replay";
 import fs from "fs";
 import path from "path";
 import { beforeAll, expect, test } from "vitest";
@@ -92,16 +93,11 @@ for (const clip of jammed.clips) test(`the core's backpressure stock matches nat
 });
 
 for (const clip of jammed.clips) test(`the core's backed-up queue matches native stock and held counts: ${clip.name}`, () => {
-    const { hands, lanes } = onCore(jammedConfig(clip), clip, jammed.seed_tick);
-    // jammed-pickup-replay.ts: every sample after the seed, the hands begun in them, and the ticks the core differs in
-    let starts = 0;
-    const differences: { tick: number; actual: number; predicted: number; lane_mismatches: number }[] = [];
-    for (let index = 1; index < clip.frames.length; index++) {
-        const [actual, ...stock] = clip.frames[index];
-        if (actual > clip.frames[index - 1][0] && clip.frames[index - 1][0] === 0) starts++;
-        const lane_mismatches = stock.filter((expected, lane) => JSON.stringify(lanes[index][lane]) !== JSON.stringify(expected)).length;
-        if (hands[index].quantity !== actual || lane_mismatches) differences.push({ tick: jammed.seed_tick + index, actual, predicted: hands[index].quantity, lane_mismatches });
-    }
+    const config = jammedConfig(clip);
+    const samples = clip.frames.map(([held, ...stock], index) => ({tick: jammed.seed_tick + index, held,
+        lanes: stock.map((stacks, i) => ({length: clip.lane_length,
+            stacks: stacks.map(([position, count]) => ({at: position / 256, count, item: clip.lane_items[i]}))}))}));
+    const {hands: starts, differences} = replayJammedPickups(config, {...clip, samples}, jammed.seed_tick);
     expect(clip.frames.length - 1).toBe(jammed.last_tick - jammed.seed_tick);
     expect(starts).toBeGreaterThanOrEqual(4);
     expect(differences).toEqual([]);

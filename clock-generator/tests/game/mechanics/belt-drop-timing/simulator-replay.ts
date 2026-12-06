@@ -1,7 +1,7 @@
 import {BeltSpeed} from "../../../../src/entities/belt/belt";
 import {effectiveHandSize} from "../../../../src/entities/inserter/inserter";
 import {fullResearchHandSize} from "../../../../src/entities/inserter/metadata/inserter-spec";
-import {LaneTraffic} from "../../../../src/config/lane-traffic";
+import {askCorePart, type PartStep} from "../../../core/core-part";
 import {DropCase, DropRun} from "./cases";
 import {Drop, Hand, summarise} from "./analysis";
 import {TrimmedRecording} from "./recording";
@@ -47,18 +47,17 @@ export interface Replay {
 export function replayHand(spec: DropCase, spot: number, stackSize: number, held: number, arrival: number): Replay {
     const speed = BeltSpeed.TURBO_TRANSPORT_BELT / BeltSpeed.TRANSPORT_BELT * 8;
     const positions = streamPositions(spec, speed, 0);
-    const lane = new LaneTraffic(BeltSpeed.TURBO_TRANSPORT_BELT, {tick: 0, positions});
-    const spot_ticks = spot * 8;
-    lane.registerSpot(spot_ticks);
+    const steps: PartStep[] = [{traffic: {speed, tick: 0, positions}}];
+    for (let tick = arrival; tick < arrival + 400; tick++) steps.push({try_place: {traffic: 0, tick, spot_ticks: spot * 8}});
+    const landings = askCorePart(null, steps).answers.slice(1) as (number | null)[];
     const drops: Replay["drops"] = [];
     let remaining = held;
-    for (let tick = arrival; remaining > 0 && tick < arrival + 400; tick++) {
-        const before = new Set(lane.snapshot(tick));
-        if (!lane.tryPlace(tick, spot_ticks)) continue;
-        const landed = lane.snapshot(tick).find(position => !before.has(position))!;
+    for (const [offset, landed] of landings.entries()) {
+        if (remaining <= 0) break;
+        if (landed === null) continue;
         const count = Math.min(stackSize, remaining);
         remaining -= count;
-        drops.push({tick, count, path: landed / UNITS});
+        drops.push({tick: arrival + offset, count, path: landed / UNITS});
     }
     return {drops};
 }

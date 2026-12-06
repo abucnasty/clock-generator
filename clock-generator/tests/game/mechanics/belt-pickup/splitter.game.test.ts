@@ -1,3 +1,4 @@
+import { countsUntilFull } from "../../helpers/pickup-trace";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -11,8 +12,6 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {verifySplitterSpeedReport} from "./splitter-speed-research";
 import {Config} from "../../../../src/config";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {bindHandPorts} from "../../../../src/simulation/components/hand-ports";
 
 interface Stack {id: number; at: number; count: number; item: string}
 interface Line {length: number; stacks: Stack[] | Record<string, never>}
@@ -26,20 +25,7 @@ const stacks = (line: Line): Stack[] => Object.values(line.stacks);
 function ordinaryBeltHand(config: Config, backedUp: boolean, item = "iron-plate", startTick = 0): number[] {
     const candidate = withEveryLaneEnd(structuredClone(config), backedUp ? "dead_end" : "infinite");
     candidate.inserters[1].filters = [item];
-    const simulation = SimulationContext.fromConfig(candidate);
-    const input = simulation.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-    const pickup = bindHandPorts({inserterState: input, tick_provider: simulation.tick_provider,
-        sourceState: simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id),
-        sinkState: simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id)}).pickup;
-    const counts: number[] = [];
-    for (let tick = startTick; tick < startTick + 10; tick++) {
-        simulation.tick_provider.setCurrentTick(tick);
-        pickup.pickup();
-        expect(input.held_item?.item_name).toBe(item);
-        counts.push(input.held_item!.quantity);
-        if (input.held_item!.quantity === 16) return counts;
-    }
-    throw new Error("ordinary belt comparison did not fill");
+    return countsUntilFull(candidate, "inserter:2", startTick, 10, item);
 }
 
 for (const speed of BELT_SPEEDS) for (const {name, swapped, mirrored, label} of [

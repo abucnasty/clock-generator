@@ -4,7 +4,7 @@ import path from "path";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
-import {bonusBarTick} from "../../../../src/simulation/components/mining";
+import {moveBonusBar} from "../../../../src/crafting/drill-bonus-bar";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 
@@ -90,7 +90,9 @@ for (const variant of CASES) test(`drill bars near a whole item: ${variant.name}
                 expect(Math.abs(after.p - (sum >= T ? sum - T : sum)), `${label}: the mining bar has no tolerance`).toBeLessThan(1e-12);
                 continue;
             }
-            const simulated = bonusBarTick(row.wb!, row.inc!, T);
+            const bonus = {bar: row.wb!};
+            const itemsMade = moveBonusBar(bonus, row.inc!, T);
+            const simulated = {items: itemsMade, bar: bonus.bar};
             checked.push({trial, wb: row.wb, inc: row.inc, game: {bar: after.b, items}, simulated});
             expect(simulated.items, `${label}: the bonus items`).toBe(items);
             expect(Math.abs(simulated.bar - after.b), `${label}: the bonus bar, ${simulated.bar} against ${after.b}`).toBeLessThan(1e-12);

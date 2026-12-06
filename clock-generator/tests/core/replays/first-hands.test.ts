@@ -1,11 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { Config } from "../../../src/config";
 import { BELT_SPEEDS, CLOCK_TEST_SPEEDS } from "../../game/helpers/belt-speed-fixtures";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
-import { inputLanesAreDeadEnds, PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, readFixtureFigures, sidePickupConfig } from "../../game/helpers/fixture-mechanics";
+import { PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, readFixtureFigures, sidePickupConfig } from "../../game/helpers/fixture-mechanics";
 import { frontClockConfig, frontEntranceClockCases, frontExitClockCases } from "../../game/builds/front-clock-fixtures";
 import { type OverHoodClockCase, overHoodClockCases, overHoodClockConfig } from "../../game/builds/over-hood-clock-fixtures";
-import { askCorePart, type PartHand, type PartStep } from "../core-part";
+import { firstHandPatterns } from "../../game/helpers/pickup-trace";
 
 /**
  * The first hands of the belt pickup, front and over-the-hood clock families asked of the core (from
@@ -14,22 +13,6 @@ import { askCorePart, type PartHand, type PartStep } from "../core-part";
  * eight lane phases the game starts a pickup tile in (`seed_phase`), a backed-up belt once. The recorded clock controls of
  * those files read the recordings alone and stay there.
  */
-function firstHandPatterns(config: Config, handSize = 16): Set<string> {
-    const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
-    const id = `inserter:${input.id}`;
-    const backed = inputLanesAreDeadEnds(config);
-    const lanes = askCorePart(config, []).build.inserters.find(inserter => inserter.id === id)!.belt_pickup!.lengths.length;
-    const patterns = new Set<string>();
-    for (let phase = 0; phase < (backed ? 1 : 8); phase++) {
-        const steps: PartStep[] = backed ? [] : Array.from({ length: lanes }, (_, lane) => ({ seed_phase: { inserter: id, lane, phase } }));
-        for (let tick = 0; tick < 100; tick++) steps.push({ pickup: { inserter: id, tick } });
-        const hands = askCorePart(config, steps).answers.slice(steps.length - 100) as PartHand[];
-        expect(hands.at(-1)!.quantity, "the hand fills").toBe(handSize);
-        const grabs = hands.flatMap((hand, tick) => hand.quantity > (hands[tick - 1]?.quantity ?? 0) ? [tick] : []);
-        patterns.add(grabs.map(tick => tick - grabs[0]).join(","));
-    }
-    return patterns;
-}
 const sorted = (hands: Set<string>) => [...hands].sort();
 
 describe("belt pickup family: the core's first hand at each tier and geometry against the game's recorded hands", () => {

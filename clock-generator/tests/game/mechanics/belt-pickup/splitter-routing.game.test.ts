@@ -1,3 +1,4 @@
+import { askCorePart, type PartStep } from "../../../core/core-part";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -6,8 +7,6 @@ import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {EntityState} from "../../../../src/state";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {verifySplitterSpeedReport} from "./splitter-speed-research";
@@ -112,11 +111,11 @@ for (const speed of BELT_SPEEDS) for (const variant of [
             expect(trace).toEqual(expectations[variant.name].first_trace);
         } else expect(report.samples.every(s => s.held === 0)).toBe(true);
         if (variant.filter) {
-            const simulation = SimulationContext.fromConfig(config);
-            const machine = simulation.state_registry.getAllStates().find(EntityState.isMachine)!;
+            const machine = `machine:${config.machines[0].id}`;
             const final = report.samples.at(-1)!;
-            for (const item of Object.values(final.inputs)) machine.inventoryState.setQuantity(item.name, item.count);
-            expect(machine.ingress.blocked(variant.filter)).toBe(true);
+            const steps: PartStep[] = Object.values(final.inputs).map(item => ({set: {machine, item: item.name, quantity: item.count}}));
+            const {answers} = askCorePart(config, [...steps, {blocked: {machine, item: variant.filter}}]);
+            expect(answers.at(-1)).toBe(true);
             expect(final.held).toBe(0);
             expect(final.lines.slice(6).flatMap(stacks).some(s => s.item === variant.filter)).toBe(true);
         }

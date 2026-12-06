@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ConfigSchema } from "../../config";
-import { SimulationContext } from "../../crafting/sequence/simulation-context";
-import { bonusBarTick } from "./mining";
+import { moveBonusBar } from "./drill-bonus-bar";
+
+function bonusBarTick(bar: number, step: number, miningTime: number) {
+    const bonus = {bar};
+    const items = moveBonusBar(bonus, step, miningTime);
+    return {bar: bonus.bar, items};
+}
 
 /**
  * The bonus bar near a whole item, against the game (Factorio 2.1.21). A probe set a big mining drill's bars by script so
@@ -165,69 +169,5 @@ describe("a drill's bonus bar near a whole item", () => {
             bar = bonusBarTick(bar, 0.0005, 1).bar;
             expect(bar).toBeCloseTo(0.0005 * tick, 15);
         }
-    });
-});
-
-describe("a drill's bars in the game's units", () => {
-    /** A big mining drill with 4 legendary speed modules 3 (0.25 a tick) on `resource`, at `productivity` percent */
-    function progressOn(resource: string, productivity: number) {
-        const config = ConfigSchema.parse({ setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: resource, speed_bonus: 5, productivity, target: { type: "chest", id: 1 } }] },
-            chests: [{ type: "car", id: 1 }] });
-        return SimulationContext.fromConfig(config).drills[0].mining;
-    }
-
-    it("run from 0 to the resource's mining time: scrap (0.5) wraps every 2 ticks", () => {
-        const progress = progressOn("scrap", 0);
-        expect([progress.mine(), progress.mining_progress]).toEqual([0, 0.25]);
-        expect([progress.mine(), progress.mining_progress]).toEqual([1, 0]);
-    });
-
-    it("keep the fraction of a mining time when the bonus bar makes 2 or more items: on scrap, an item more", () => {
-        // +390% on scrap: the bonus bar moves 0.975 a tick (1.95 mining times of 0.5)
-        const progress = progressOn("scrap", 390);
-        // 0.975: one item, 0.475 left
-        expect(progress.mine()).toBe(1);
-        expect(progress.bonus_progress).toBeCloseTo(0.475, 12);
-        // the mining bar's item, and 1.45 = 2.9 mining times: 2 items and 0.9 kept, which is a mining time (0.5) and more:
-        // one more item and 0.4 left, where 2.9 mining times would keep 0.45
-        expect(progress.mine()).toBe(1 + 3);
-        expect(progress.bonus_progress).toBeCloseTo(0.4, 12);
-    });
-});
-
-describe("a drill's Mining", () => {
-    function miningOf(productivity: number) {
-        const config = ConfigSchema.parse({ setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }], belts: [], inserters: [],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "iron-ore", speed_bonus: 5, productivity, target: { type: "chest", id: 1 } }] },
-            chests: [{ type: "car", id: 1 }] });
-        return SimulationContext.fromConfig(config).drills[0].mining;
-    }
-
-    // its fields in the simulation's key and out of it are pinned with every component's (crafting/runner/steady-state.test.ts)
-    it("keys its two bars as the drill's working mode did, each bar changing the key", () => {
-        const mining = miningOf(70);
-        expect(mining.key()).toBe("0;0");
-        mining.mine();
-        expect(mining.key()).toBe(`0.25;${mining.bonus_progress}`);
-        expect(mining.bonus_progress).toBeCloseTo(0.175, 12);
-        // the mining bar alone moves where the drill has no productivity
-        const plain = miningOf(0);
-        plain.mine();
-        expect(plain.key()).toBe("0.25;0");
-    });
-
-    // same-tick rule 12
-    it("starts both bars at 0 again at a control swap, as a new Mining has them, and mines on from there as it would", () => {
-        const mining = miningOf(70);
-        const fresh = miningOf(70);
-        for (let tick = 0; tick < 5; tick++) mining.mine();
-        expect(mining.key()).not.toBe("0;0");
-        mining.resetForSwap();
-        expect(mining).toEqual(fresh);
-        expect(mining.key()).toBe("0;0");
-        expect(Array.from({ length: 9 }, () => mining.mine())).toEqual(Array.from({ length: 9 }, () => fresh.mine()));
     });
 });

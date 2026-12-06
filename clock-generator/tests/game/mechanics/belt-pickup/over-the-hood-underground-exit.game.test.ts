@@ -137,7 +137,7 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                 const samples = hand.map(sample => ({...sample, lanes: sample.lines.slice(0, 2)}));
                 const moving = backed ? undefined : assessSameItemPickups({endpoint: "output", stack_size: 16, samples},
                     speed.units, preferred, gateTick + 1, content === "same-item" ? undefined : preferred);
-                const jammed = backed ? replayJammedPickups({item, belt_speed: speed.units / 32, stack_size: 16, samples}, gateTick, preferred) : undefined;
+                const jammed = backed ? replayJammedPickups(config, {item, belt_speed: speed.units / 32, stack_size: 16, samples}, gateTick, preferred) : undefined;
                 if (moving) expect(moving.hands).toBe(1);
                 const recording = JSON.parse(fs.readFileSync(path.join(capture.directory, "recording.json"), "utf8")) as {config: Config & {pickup_warnings?: unknown[]}};
                 const exported = recording.config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;

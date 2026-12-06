@@ -1,3 +1,4 @@
+import { askCorePart, type PartDrill, type PartStep } from "../../../core/core-part";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -5,11 +6,8 @@ import {expect, test} from "vitest";
 import {Config, ConfigSchema} from "../../../../src/config";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
-import {ContainerStorage} from "../../../../src/simulation/components/container-storage";
-import {MiningDrillArchetype} from "../../../../src/simulation/archetypes/mining-drill";
 
 /**
  * A big mining drill into a legendary steel chest, one build a research level, from 0.425 to 25,000 items a tick, against
@@ -75,22 +73,22 @@ interface Tick {n: number; p: number; b: number; hold: number; enabled: boolean;
  * was not disabled in row k - 1. Game row k is the simulator's k-th tick.
  */
 export function replayChest(config: Config, log: Row[], room: number): Tick[] {
-    const context = SimulationContext.fromConfig(config);
-    const drill_state = context.drills[0].drill_state;
-    const chest = context.state_registry.getStateByEntityIdOrThrow(drill_state.drill.sink_id) as ContainerStorage;
-    if (log[0].n > 0) chest.inventoryState.addQuantity("iron-ore", log[0].n);
-    let enabled = true;
-    const drill = MiningDrillArchetype.create({drill_state, sink_state: chest, enable_control: {isEnabled: () => enabled}});
-    const hold = () => drill_state.held.getCurrentQuantity("iron-ore");
+    const drill = "drill:1", container = "chest:1", item = "iron-ore";
+    const steps: PartStep[] = [];
+    if (log[0].n > 0) steps.push({container_add: {container, item, quantity: log[0].n}});
+    const reads = log.slice(1).map((_, i) => {
+        const prior = log[i], enabled = !prior.d;
+        if (prior.r) steps.push({container_take: {container, item, quantity: prior.r}});
+        const before = steps.push({container: {container, item}}) - 1;
+        steps.push({drill_tick: {drill, tick: i + 1, enabled, bonus_progress: true}}, {container: {container, item}});
+        return {before, enabled};
+    });
+    const {answers} = askCorePart(config, steps);
     const ticks: Tick[] = [{n: log[0].n, p: 0, b: 0, hold: 0, enabled: true, room_before: room - log[0].n, hold_before: 0}];
-    for (let k = 1; k < log.length; k++) {
-        if ((log[k - 1].r ?? 0) > 0) chest.inventoryState.removeQuantity("iron-ore", log[k - 1].r!);
-        enabled = !log[k - 1].d;
-        const room_before = room - chest.getCurrentQuantity("iron-ore");
-        const hold_before = hold();
-        drill.executeForTick();
-        ticks.push({n: chest.getCurrentQuantity("iron-ore"), p: drill.mining.mining_progress, b: drill.mining.bonus_progress,
-            hold: hold(), enabled, room_before, hold_before});
+    for (const {before, enabled} of reads) {
+        const after = answers[before + 1] as PartDrill & {bonus: number};
+        ticks.push({n: answers[before + 2] as number, p: after.progress, b: after.bonus, hold: after.held, enabled,
+            room_before: room - (answers[before] as number), hold_before: ticks.at(-1)!.hold});
     }
     return ticks;
 }

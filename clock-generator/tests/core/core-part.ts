@@ -4,7 +4,7 @@
 // writes a recording's probe made between ticks. The replays of the game recordings read a game rule from these answers
 // where the recording is of one part (a machine's insertion limit, an inserter's drop onto a belt, a lane's room for a
 // stack), not of a whole run.
-// Only inside a test of the core-replay project, whose setup file opens the core (core-backend.ts).
+// Uses the native job installed for generation or the job opened by the core replay project.
 import { ConfigSchema, type Config } from '../../src/config';
 import { encodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { callCorePart } from './core-backend';
@@ -39,7 +39,7 @@ export type PartStep =
     // an inserter's pickup in the build
     | { pickup: { inserter: string; tick: number } }
     | { hand: { inserter: string } }
-    | { pickup_stock: { inserter: string; lane: number; tick: number } }
+    | { pickup_stock: { inserter: string; lane: number; tick: number; taken_at?: true } }
     | { seed_stock: { inserter: string; lane: number; head_offset: number } }
     | { seed_phase: { inserter: string; lane: number; phase: number } }
     | { seed_moving: { inserter: string; lane: number; phase: number; stack_size: number } }
@@ -80,7 +80,7 @@ export type PartEvent = ['Alarm' | 'Activation' | 'Deactivation' | 'Update', str
 export interface PartHand { item: string | null; quantity: number; picked?: number; dropped?: number }
 
 /** A pickup stock as `pickup_stock` answers it: its stacks (BeltPickupLane.snapshot's of a moving one), and the taken counts of a moving one */
-export interface PartStock { kind: 'backpressure' | 'moving'; length: number; peek: [number, number] | null; stacks: [number, number][]; taken?: [number, number][] }
+export interface PartStock { kind: 'backpressure' | 'moving'; length: number; peek: [number, number] | null; stacks: [number, number][]; taken?: [number, number][]; taken_at?: boolean }
 
 /** A drill after `drill_tick` or as `drill` answers it: its bar, the ore it holds, its DrillStatusCode, a burner drill's buffer in MJ (null for an electric one) */
 export interface PartDrill { progress: number; held: number; status: number; buffer: number | null }

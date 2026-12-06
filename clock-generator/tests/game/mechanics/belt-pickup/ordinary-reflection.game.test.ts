@@ -85,7 +85,7 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                     expect(phase).toBe(backed ? prior : modulo(prior - speed.units * 8));
                 }
                 const moving = backed ? undefined : assessSameItemPickups(report, speed.units, 2, 65);
-                const jammed = backed ? replayJammedPickups(report, 64, 2) : undefined;
+                const jammed = backed ? replayJammedPickups(config, report, 64, 2) : undefined;
                 const quantityDifferences = compareContinuousSimulator(config, report, speed, backed);
                 const patterns = new Set<string>();
                 let grabs: number[] = [], hands = 0;

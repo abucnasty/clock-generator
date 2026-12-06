@@ -1,3 +1,4 @@
+import { countsUntilFull } from "../../helpers/pickup-trace";
 import fs from "fs";
 import path from "path";
 import { BELT_SPEEDS, blueprintAtSpeed, configAtSpeed, speedCapture } from "../../helpers/belt-speed-fixtures";
@@ -7,8 +8,6 @@ import { expect, test } from "vitest";
 import { Config } from "../../../../src/config";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../../src/entities/traits/lane-ends";
-import { bindHandPorts } from "../../../../src/simulation/components/hand-ports";
-import { SimulationContext } from "../../../../src/crafting/sequence/simulation-context";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { GameFixturePaths } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
@@ -21,22 +20,7 @@ interface Sample {
 }
 
 function simulatedHand(config: Config, start: number, item: string) {
-    const simulation = SimulationContext.fromConfig(config);
-    const input = simulation.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-    const pickup = bindHandPorts({
-        inserterState: input, tick_provider: simulation.tick_provider,
-        sourceState: simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id),
-        sinkState: simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id),
-    }).pickup;
-    const counts: number[] = [];
-    for (let tick = start; tick < start + 40; tick++) {
-        simulation.tick_provider.setCurrentTick(tick);
-        pickup.pickup();
-        expect(input.held_item?.item_name).toBe(item);
-        counts.push(input.held_item!.quantity);
-        if (input.held_item!.quantity === 16) return counts;
-    }
-    throw new Error("simulated hand did not fill");
+    return countsUntilFull(config, "inserter:2", start, 40, item);
 }
 
 for (const compactDestination of [false, true]) for (const speed of BELT_SPEEDS) for (const swapped of [false, true]) for (const { mirrored, preferred, item: originalItem } of [
