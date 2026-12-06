@@ -288,6 +288,18 @@ interface SeamSeen {
 }
 
 let backend: RunBackend | undefined;
+let openDefault: (() => void) | undefined;
+
+/** A platform entry point can defer loading the simulator until the first request. */
+export function registerRunBackend(open: () => void): void {
+    openDefault = open;
+}
+
+function activeBackend(): RunBackend | undefined {
+    if (backend === undefined) openDefault?.();
+    return backend;
+}
+
 let counts: ShadowCounts | undefined;
 /** Set while the hook's TypeScript run is made in shadow mode: the seam hands it what it saw of the copies run */
 let seam_seen: SeamSeen[] | undefined;
@@ -326,7 +338,7 @@ let unread_scope = false;
  * as it is. The callers are in trial.ts.
  */
 export function withMembersUnread<T>(work: () => T): T {
-    if (backend === undefined) return work();
+    if (activeBackend() === undefined) return work();
     const was = unread_scope;
     unread_scope = true;
     try {
@@ -362,12 +374,13 @@ export function installRunBackend(next: RunBackend | undefined): void {
 
 /** Whether a backend is installed */
 export function runBackendOn(): boolean {
-    return backend !== undefined;
+    return activeBackend() !== undefined;
 }
 
 /** The backend where one is installed in core mode, for a request outside the seam (core-check.ts: the prepare alone); else undefined */
 export function coreModeBackend(): RunBackend | undefined {
-    return backend?.mode === "core" ? backend : undefined;
+    const current = activeBackend();
+    return current?.mode === "core" ? current : undefined;
 }
 
 /** The counts since the backend was installed (undefined where none is) */
@@ -500,7 +513,7 @@ function ask(to: RunBackend, counted: ShadowCounts, request: string, own?: { cor
  * did not name, or named differently, is asked alone (`missed`).
  */
 export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, RunOptions, boolean?])[]): { end(): void } | undefined {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined || to.core.batch === undefined || prefetched !== undefined) return undefined;
     const batch = counted.batch;
@@ -575,7 +588,7 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
  */
 export function backendRun(config: Config, options: RunOptions, simulate: () => BuildRun,
     fieldsOf: (made: BuildRun) => Record<CorpusField, unknown>, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined) return simulate();
     const seq = counted.runs++;
@@ -947,7 +960,7 @@ function copiesFallbackOf(input: CopiesSeamInput): string | undefined {
  * memo, which takes no run with `on_context` or `build_copies` (`RunMemo.accepts`): no key, no hit.
  */
 export function copiesLossRun(inputOf: () => CopiesSeamInput, simulate: () => LossOutcome): LossOutcome {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined) return simulate();
     const hook = counted.copies_hook;
@@ -1126,7 +1139,7 @@ function aloneValues(run: AloneRead): unknown {
  *   go to `simulate`, counted by reason.
  */
 export function aloneLaneRun<T extends AloneRead>(inputOf: () => AloneSeamInput, simulate: () => T): T {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined || to.alone !== true) return simulate();
     const hook = counted.alone_hook;
@@ -1366,7 +1379,7 @@ export function copiesTakesRun<T extends { output_belt?: OutputBeltRun }>(inputO
  */
 function copiesRunAtHook<S>(kind: "span" | "takes", inputOf: () => CopiesSeamInput, readOf: (answer: any) => S,
     differencesOf: (made: S, answer: any) => Difference[], simulate: () => S): S {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined || to[kind] !== true) return simulate();
     const hook = kind === "span" ? counted.span_hook : counted.takes_hook;
@@ -1616,7 +1629,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: ShadowCounts, hook: Ladd
  */
 export function ladderLaneRun<S, F>(parts: LadderParts<S, F>, judge: (span: S, count: number) => boolean,
     simulate: (judge: (span: S, count: number) => boolean) => { spans: S[]; four?: F }): { spans: S[]; four?: F } {
-    const to = backend;
+    const to = activeBackend();
     const counted = counts;
     if (to === undefined || counted === undefined || to.ladder !== true) return simulate(judge);
     const hook = counted.ladder_hook;

@@ -121,7 +121,7 @@ describe('blast.sh: the processes and the claims', () => {
         const again = run(out);
         expect(again.status, again.stdout + again.stderr).toBe(0);
         expect(again.stdout).toContain('no job to generate');
-        expect(fs.existsSync(durations('typescript'))).toBe(false);
+        expect(fs.existsSync(durations('core'))).toBe(false);
     }, 60000);
 
     it('writes the seconds of a complete run, and orders the next run in the same mode by them', () => {
@@ -130,18 +130,13 @@ describe('blast.sh: the processes and the claims', () => {
         const first = run(fresh('out'));
         expect(first.status, first.stdout + first.stderr).toBe(0);
         expect(first.stdout).toContain('order: ci/record-durations.json');
-        expect(JSON.parse(fs.readFileSync(durations('typescript'), 'utf8'))).toEqual(Object.fromEntries(JOBS.map((key, i) => [key, i + 1])));
+        expect(JSON.parse(fs.readFileSync(durations('core'), 'utf8'))).toEqual(Object.fromEntries(JOBS.map((key, i) => [key, i + 1])));
         const second = run(fresh('out'));
         expect(second.status, second.stdout + second.stderr).toBe(0);
-        expect(second.stdout).toContain(`order: the seconds of the last blast in typescript mode (${durations('typescript')})`);
+        expect(second.stdout).toContain(`order: the seconds of the last blast in core mode (${durations('core')})`);
         const generated = fs.readFileSync(log, 'utf8').trim().split('\n').filter(line => line.startsWith('generate '));
         expect(generated.filter(line => line === 'generate none').length).toBeGreaterThan(0);
-        expect(generated.filter(line => line === `generate ${durations('typescript')}`).length).toBeGreaterThan(0);
-        // another mode has a file of its own
-        const core = run(fresh('out'), { CORE_ADAPTER: 'core' });
-        expect(core.status, core.stdout + core.stderr).toBe(0);
-        expect(core.stdout).toContain('order: ci/record-durations.json');
-        expect(fs.existsSync(durations('core'))).toBe(true);
+        expect(generated.filter(line => line === `generate ${durations('core')}`).length).toBeGreaterThan(0);
     }, 60000);
 });
 

@@ -74,43 +74,12 @@
 //   CORE_ADAPTER_PLANNING_SKIP=<job,...>  these jobs' planning runs go to TypeScript by name (a job with a planning difference)
 import fs from 'fs';
 import path from 'path';
-import { createRequire } from 'module';
-import { installRunBackend, runBackendCounts, type CoreCall, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from '../../src/crafting/plan/core-result';
 
-/** What the add-on exports (napi-derive's camelCase names), written by hand */
-export interface CoreBinding {
-    openJob(dataPath: string, radiusPath: string): string;
-    runJob(handle: number, request: string): string;
-    /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
-    runJobBatch?(handle: number, requests: string[]): { answers: string[]; memberMs: number[] };
-    batchThreadCount?(): number;
-    closeJob(handle: number): boolean;
-    jobSizes(handle: number): string;
-    panicCaughtForTest(): string;
-}
-
-/** Loads the add-on: a native module by Node's own require, which a Vite-transformed file reaches through createRequire */
-export function loadCore(file: string): CoreBinding {
-    return createRequire(__filename)(path.resolve(file)) as CoreBinding;
-}
-
-export const DATA_FILE = path.resolve(__dirname, '../../resources/data-filtered.json');
-const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
-const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
-const RADIUS_FILE = path.join(CORE_WORKSPACE, 'data/pickup-radius.json');
-
-/** A job of the core: its handle, bound as the backend calls it */
-export function openCoreJob(binding: CoreBinding, radius: string, data: string = DATA_FILE, batch = false): { handle: number; call: CoreCall; close(): void } {
-    const opened = JSON.parse(binding.openJob(data, radius));
-    if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
-    const handle = opened.handle as number;
-    const runJobBatch = binding.runJobBatch;
-    if (batch && runJobBatch === undefined) throw new Error('CORE_ADAPTER_BATCH: the add-on has no runJobBatch');
-    const call: CoreCall = { run: request => binding.runJob(handle, request),
-        ...(batch && runJobBatch !== undefined && { batch: (requests: string[]) => runJobBatch.call(binding, handle, requests) }) };
-    return { handle, call, close: () => { binding.closeJob(handle); } };
-}
+import { ADDON_FILE, RADIUS_FILE, DATA_FILE, loadCore, openCoreJob } from '../../src/core-node';
+export { DATA_FILE, loadCore, openCoreJob } from '../../src/core-node';
+export type { CoreBinding } from '../../src/core-node';
 
 /** The negative control on the core's side: the first transfer of the answer's final history ends a tick later */
 export function laterFirstTransfer(answer: any): void {
