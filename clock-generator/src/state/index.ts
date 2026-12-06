@@ -1,16 +1,8 @@
-export * from "./constant-inventory-state";
-export * from "./entity-state";
 export * from "./entity-status";
-export * from "./entity-state-registry";
-export * from "./entity-state-factory";
-export * from "./inserter-state";
-export * from "./lane-traffic";
-export * from "./inventory-state";
-export * from "./machine-state";
-export * from "./progress-state";
-export * from "./drill-state";
 export * from "./status-category";
-export * from "./supply-gate";
-export * from "./factorio-entity-state";
-export * from "./slot-inventory";
-export * from "./rocket-silo-inventory";
+export * from "./factorio-state-names";
+
+export interface InserterHandContents {
+    item_name: string;
+    quantity: number;
+}

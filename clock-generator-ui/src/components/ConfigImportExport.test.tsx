@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { coreAssets } from '../test/coreWasm';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,7 +151,7 @@ describe('a pasted blueprint', () => {
             try { await workerPort!.onmessage!({ data: request }); return workerResponse; }
             finally { vi.stubGlobal('self', browserSelf); }
         };
-        expect(await send({ type: 'initialize', factorioData })).toEqual({ type: 'initialized' });
+        expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
         validate.mockImplementation(async (query: EngineQuery) => {
             const result = await send({ type: 'query', requestId: 99, query });
             if (result.type !== 'answer') throw new Error(JSON.stringify(result));

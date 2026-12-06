@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Duration, OpenRange } from "../data-types";
-import { TickProvider } from "../simulation/current-tick-provider";
-import { EnableControl } from "../simulation/controls/enable-control";
+import { OpenRange } from "../data-types";
 import { subtickClockForWindowCycle, windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
 import { evenlySpacedOutputWindows, paddedWindows } from "./candidates/transforms";
 import { movedOutputSwingCandidates } from "./candidates/moved-output-swing";
@@ -21,10 +19,12 @@ const { window_cycle_ticks: P, scale: Q } = subtickClockForWindowCycle(WINDOW_CY
  * over the end of the window cycle is one opening, the counter's end too): for one window, its ticks in each window cycle
  */
 function openTicksPerWindowCycle(ranges: OpenRange[], window_cycle_ticks: number = WINDOW_CYCLE): number[] {
-    const ticks = subtickClockForWindowCycle(window_cycle_ticks)!.window_cycle_ticks;
-    const tick_provider = TickProvider.mutable(0);
-    const clock = EnableControl.clocked({ windowCycleDuration: Duration.ofTicks(window_cycle_ticks), enabledRanges: ranges, tickProvider: tick_provider, is_game_clock: true });
-    const open = Array.from({ length: ticks }, (_, tick) => { tick_provider.setCurrentTick(tick); return clock.isEnabled(); });
+    const {window_cycle_ticks: ticks, scale} = subtickClockForWindowCycle(window_cycle_ticks)!;
+    const positions = ranges.map(range => [Math.round(range.start_inclusive * scale), Math.round(range.end_inclusive * scale)]);
+    const open = Array.from({length: ticks}, (_, tick) => {
+        const position = tick * scale % ticks;
+        return positions.some(([start, end]) => start <= position && position <= end);
+    });
     // start counting at a closed tick, so that no opening is cut in two
     const from = open.indexOf(false);
     const runs: number[] = [];

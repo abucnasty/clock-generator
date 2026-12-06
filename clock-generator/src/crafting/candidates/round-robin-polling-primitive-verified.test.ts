@@ -6,7 +6,7 @@ import { Duration } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
 import * as planning from "../plan/unclocked-run";
 import * as trial from "../trial";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { TargetProductionRate } from "../target-production-rate";
 import { CLOCK_STARTS } from "../start-dependence";
@@ -31,7 +31,7 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
         const registry = createEntityRegistryFromConfig(input);
         const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(input.setpoint), registry, input, fraction(1), input.overrides);
         made = { logger: quiet, config: input, run: { output_cycle_plan: cycle, swing_counts: cycle.entity_transfer_map,
-            duration: Duration.ofTicks(40), recipe_lcm: 1, simulation_context: { entity_registry: registry } } } as unknown as planning.UnclockedRun;
+            duration: Duration.ofTicks(40), recipe_lcm: 1, entity_registry: registry } } as unknown as planning.UnclockedRun;
         const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(derived => { made.config = derived; return made; });
         const margins = vi.spyOn(grouped, "holdsWithMargin").mockReturnValue(null);
         vi.spyOn(planning, "withRoomForRandomAmounts").mockImplementation((_made, windows) => ({ windows }));

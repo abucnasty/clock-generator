@@ -2,7 +2,7 @@ import { composedPeriod, periodAtLimit } from '../config/setpoint-rate';
 import assert from '../common/assert';
 import type { Config } from '../config/schema';
 import { fraction } from '../data-types/fraction';
-import { createEntityRegistryFromConfig } from './sequence/simulation-context';
+import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';

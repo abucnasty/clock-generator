@@ -1,9 +1,9 @@
+import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { InserterConfigSchema, type Config } from "../../config/schema";
 import { generateClockForConfig } from "../../crafting/generate-blueprint";
-import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { Entity } from "../entity";
 import { handSizeFor, Inserter } from "./inserter";
 
@@ -33,7 +33,7 @@ async function sampleWith(fields: Record<string, unknown>, only?: number): Promi
 
 /** The inserters of the sample as the simulation makes them, in the order of the config */
 function insertersOf(config: Config): Inserter[] {
-    return SimulationContext.fromConfig(config).entity_registry.getAll().filter(Entity.isInserter);
+    return createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter);
 }
 
 describe("an inserter that names its prototype and quality", () => {

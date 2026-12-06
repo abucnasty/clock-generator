@@ -22,7 +22,7 @@ import { fuelHandRoomTicks } from "./clock";
 import { computeMachineTargetRates, MachineTargetRate } from "./machine-target-rates";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import type { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 import { neverBlockingBranchesOf, TerminalBranch } from "./terminal-rate";
 

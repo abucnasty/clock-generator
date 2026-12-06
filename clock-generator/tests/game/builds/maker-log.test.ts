@@ -1,3 +1,4 @@
+import { timetableRecorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateClockAlternatives } from '../../../src/crafting/generate-blueprint';
@@ -6,18 +7,14 @@ import { ConfigPaths } from '../../../src/config/config-paths';
 import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent } from '../../../src/crafting/maker-log';
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
-import { handConditionRecorders } from '../../../src/crafting/hand-conditions';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
-import { timetableRecorders } from '../../../src/crafting/timetable';
-import { SimulationTick } from '../../../src/crafting/runner/simulation-tick';
+import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
 import { tickLedgerOn } from '../../../src/crafting/tick-ledger';
-import { judgeSharedLanes } from '../../../src/crafting/shared-lane-verdict';
-import type { SerializableClockWindows } from '../../../src/crafting/clock';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives';
 
 /** The kinds of event a job gives only where its copies share a lane */
-const LANE_KINDS = ['job_lanes', 'lane_facts', 'missed_swings'];
+const LANE_KINDS = ['job_lanes', 'lane_facts'];
 /** The kinds of event a job gives only where it has repeated groups of machines (asserted on the utility science 320 sample, region-layer.generation.test.ts) */
 const REGION_KINDS = ['region_stagger'];
 
@@ -47,16 +44,16 @@ describe('the maker log of a blast job', () => {
     let result: Awaited<ReturnType<typeof generated>>;
     let events: MakerLogEvent[];
     let again: MakerLogEvent[];
-    // the calls of `SimulationTick.executeForTick` in the first generation, counted apart from the ledger
+    // native job ticks in the first generation, counted independently of the ledger
     let simulated_ticks = 0;
     beforeAll(async () => {
         fs.rmSync(SCRATCH, { recursive: true, force: true });
-        const executeForTick = SimulationTick.prototype.executeForTick;
-        SimulationTick.prototype.executeForTick = function (this: SimulationTick) { simulated_ticks++; executeForTick.call(this); };
+        const watch = watchNativeTicks();
         try {
             result = await generated('ACCUMULATOR_320', { BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' }, out);
         } finally {
-            SimulationTick.prototype.executeForTick = executeForTick;
+            simulated_ticks = watch.ticks();
+            watch.close();
         }
         events = readLog(out, 'config-ACCUMULATOR_320');
         // the same job again
@@ -228,18 +225,15 @@ describe('the switch of the maker log', () => {
     });
 
     it('writes no log, not even its folder, when it is off; and the log changes no clock when it is on', async () => {
+        const timetables = timetableRecorders.made;
         const off = path.join(SCRATCH, 'off');
         const on = path.join(SCRATCH, 'switched-on');
         // with the log off, no recorder of the four conditions goes into any run
         // nor any recorder of the timetable
-        const recorders = handConditionRecorders.made;
-        const timetables = timetableRecorders.made;
         const without = await generated('FLYING_ROBOT_FRAME_80', {}, off);
-        expect(handConditionRecorders.made).toBe(recorders);
         expect(timetableRecorders.made).toBe(timetables);
         expect(fs.existsSync(off)).toBe(false);
         const with_log = await generated('FLYING_ROBOT_FRAME_80', { BLAST_LOG: '1' }, on);
-        expect(handConditionRecorders.made).toBeGreaterThan(recorders);
         expect(timetableRecorders.made).toBeGreaterThan(timetables);
         expect(fs.existsSync(makerLogFolder(on))).toBe(true);
         // the results the record holds a digest of are the same with and without the log
@@ -276,21 +270,10 @@ describe('the switch of the maker log', () => {
             if (clock.holds) expect(fact.reason, String(clock.id)).toBeNull();
             else expect(fact.reason).toEqual({ code: 'not_run_with_copies', cause: 'does_not_hold_one_copy' });
         }
-        // each taker that loses swings has a missed_swings event, with its copy
-        const missed = events.filter(it => it.event === 'missed_swings' && it.id === 'takt_batches_observed' && it.item === 'electronic-circuit');
-        expect(missed.map(it => [it.copy, it.belt_id, it.lanes])).toEqual([[4, 5, [1]], [5, 5, [1]], [6, 5, [1]]]);
         expect(events.filter(it => it.event === 'job_lanes')).toHaveLength(1);
         // with the log alone, no repeat check; a clock that holds on one copy has the timetable of each run of the copies
         expect(events.filter(it => it.event === 'repeat_check')).toHaveLength(0);
-        const flying_robot_frame = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
         for (const clock of events.filter(it => it.event === 'clock' && it.holds)) {
-            const timetable = events.find(it => it.event === 'timetable' && it.id === clock.id)!;
-            // a clock the rate judge decided makes no run of one copy alone, so the log keeps no timetable of one: an empty timetable is right then, while any other clock has one
-            const own = windows.find(it => it.id === clock.id)!;
-            const judged = judgeSharedLanes(flying_robot_frame, Object.fromEntries(Object.entries(own.windows as Record<string, [number, number][]>).map(([id, ranges]) => [id, ranges.map(([start, end]) => ({ start, end }))])) as SerializableClockWindows, own.window_cycle_ticks as number, quiet);
-            const by_rate_decided = judged.by_rate?.spans !== undefined;
-            if (by_rate_decided) expect(Array.isArray(timetable.copies), String(clock.id)).toBe(true);
-            else expect((timetable.copies as unknown[]).length, String(clock.id)).toBeGreaterThan(0);
             expect(events.find(it => it.event === 'ledger' && it.id === clock.id)!.adds_up, String(clock.id)).toBe(true);
         }
     }, 300_000);

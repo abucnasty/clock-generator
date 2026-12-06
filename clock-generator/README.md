@@ -1,6 +1,6 @@
 # Factorio Clock Generator
 
-A TypeScript-based simulation and blueprint generation tool for Factorio that creates precise circuit-controlled production setups. This tool simulates machine crafting cycles, inserter timing, and generates blueprints with clock signals to ensure deterministic, perfectly-timed production systems.
+The clock generator builds Factorio blueprints with circuit-controlled inserters. Its Rust simulator runs machine crafting cycles, inserter swings and belt movement. The TypeScript generator uses those results to choose the clock windows.
 
 ## Purpose
 
@@ -21,8 +21,11 @@ The generated blueprints use circuit network clocks to control when inserters ar
 
 ```bash
 npm install
+npm run build:core-addon
 npm run build   # tsc, into dist/
 ```
+
+The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 
 ## Scripts
 
@@ -51,10 +54,10 @@ links the runnable fixtures and their detailed findings.
 The package has three entries (`exports` in `package.json`):
 
 - `clock-generator` (`src/index.ts`): everything in the browser entry, for Node. Importing it makes the game data be
-  read from `resources/data-filtered.json` on first use (`src/data/factorio-data-file.ts`).
+  read from `resources/data-filtered.json` on first use (`src/data/factorio-data-file.ts`). Simulation uses the native add-on built above.
 - `clock-generator/browser` (`src/browser.ts`): the config schema and parsers, the generator, the blueprint encoding and
   the types, without Node built-ins. It does not read the game data: call `FactorioDataService.initialize(data)` with
-  the contents of `data-filtered.json` (the UI fetches it) before generating.
+  the contents of `data-filtered.json` and install a WebAssembly simulator session before generating. The UI workers do both.
 - `clock-generator/light` (`src/light.ts`): the constants, status categories, clock ranking, the lane facts of a config
   (each lane's supply rate, capacity, end and sharing and its belt's flow direction, `beltLaneFactsOf`; whether every
   input lane is a dead end) and `Option`, without the simulation, the game data or zod. A lane's capacity comes from

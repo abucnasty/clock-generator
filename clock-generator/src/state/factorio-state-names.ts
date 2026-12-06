@@ -1,3 +1,5 @@
+import { MachineStatus } from "./entity-status";
+
 // The names stand alone, without the states, so the browser can take them without the simulation (see light.ts)
 
 /**
@@ -29,3 +31,10 @@ export const FactorioDrillState = {
     WAITING_FOR_SPACE_IN_DESTINATION: "waiting_for_space_in_destination",
 } as const;
 export type FactorioDrillState = typeof FactorioDrillState[keyof typeof FactorioDrillState];
+
+export const FACTORIO_MACHINE_STATE: Readonly<Record<MachineStatus, FactorioMachineState>> = {
+    [MachineStatus.WORKING]: FactorioMachineState.WORKING,
+    [MachineStatus.OUTPUT_FULL]: FactorioMachineState.FULL_OUTPUT,
+    [MachineStatus.NO_FUEL]: FactorioMachineState.NO_FUEL,
+    [MachineStatus.INGREDIENT_SHORTAGE]: FactorioMachineState.ITEM_INGREDIENT_SHORTAGE,
+};

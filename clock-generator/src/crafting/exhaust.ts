@@ -4,7 +4,7 @@ import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntity
 import { FactorioDataService, ItemName } from "../data";
 import type { Ingredient } from "../data";
 import { OpenRange } from "../data-types";
-import { weightUnits, weightUnitsOf } from "../state/slot-inventory";
+import { weightUnits, weightUnitsOf } from "../common/item-weight";
 import { countDistribution, RANDOM_MARGIN_LEVEL, rollsPerCraft } from "./random-margins";
 import { rotateRanges } from "./clock";
 import { textWords } from "./entity-name";

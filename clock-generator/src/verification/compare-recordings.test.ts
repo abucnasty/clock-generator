@@ -6,7 +6,7 @@ import type { Config } from "../config/schema";
 import { generateClockAlternatives, COORDINATED_SOURCES_MAKER, simulateClockOnly, type BlueprintGenerationResult } from "../crafting/generate-blueprint";
 import type { StockRecording } from "../crafting/machine-stock";
 import { returnTicksOf, wakeUpsOfStock } from "../crafting/wake-ups";
-import { createEntityRegistryFromConfig } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { Entity } from "../entities";
 import { buildDifferences, compareRecordings, formatRecordingComparison } from "./compare-recordings";
 import { expandChangeList, type Recording } from "./recording";

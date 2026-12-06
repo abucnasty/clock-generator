@@ -1,7 +1,7 @@
 // The clock generator, by boundary. This file re-exports the public surface, unchanged, from the modules it was
 // split into: the planning run (plan/), the clock (clock.ts), the trial of a clock (trial.ts), the ways a clock is
 // made from another (candidates/, each a transform of the windows searched with search.ts), the ranking (rank.ts), the alternatives (alternatives.ts) and the export.
-export { FuelConsumptionView, ClockOnlyRun, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport, BlueprintGenerationResult, DebugSteps, GenerateClockOptions, MachineStartStock, GenerationProgress } from "./plan/unclocked-run";
+export { FuelConsumptionView, ClockOnlyRun, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport, BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, GenerationProgress } from "./plan/unclocked-run";
 export { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
 export { ConfigValidation, validateConfig } from "./plan/validate-config";
 export { SerializableClockWindows, ClockBelt, clockBeltLabel } from "./clock";

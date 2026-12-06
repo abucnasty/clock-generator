@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {ConfigSchema} from "./schema";
-import {SimulationContext} from "../crafting/sequence/simulation-context";
+import {createEntityRegistryFromConfig} from "../crafting/sequence/config-registry";
 
 const base = () => ({
     setpoint: {item: "iron-gear-wheel", items_per_second: 1, copies: 1},
@@ -22,12 +22,12 @@ describe("persistent pickup capture boundary", () => {
     it("keeps the omitted geometry default for manually configured belts", () => {
         const config = ConfigSchema.parse(base());
         expect(config.inserters[0].source).toEqual({type: "belt", id: 1, pickup_length: 1});
-        expect(() => SimulationContext.fromConfig(config)).not.toThrow();
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
     });
 
     it("accepts a positive model declaration with matching geometry and lane data", () => {
         const config = ConfigSchema.parse(withSource({pickup_length: 1, near_lane: 1, pickup_capture: supported}));
-        expect(() => SimulationContext.fromConfig(config)).not.toThrow();
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
         expect(config.inserters[0].source).toMatchObject({pickup_capture: supported});
     });
 

@@ -1,3 +1,4 @@
+import { selectedPickupLanes } from "../../helpers/pickup-trace";
 import fs from "fs";
 import path from "path";
 import { BELT_SPEEDS, blueprintAtSpeed, configAtSpeed, speedCapture } from "../../helpers/belt-speed-fixtures";
@@ -6,10 +7,7 @@ import { expect, test } from "vitest";
 import { Config } from "../../../../src/config";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../../src/entities/traits/lane-ends";
-import { bindHandPorts } from "../../../../src/simulation/components/hand-ports";
-import { SimulationContext } from "../../../../src/crafting/sequence/simulation-context";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
-import { EntityState } from "../../../../src/state";
 import { GameFixturePaths } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
 import { backUpFrontUndergroundEntrance, flipFrontUndergroundInput, useAccumulatorsOnBothLanes } from "./belt-pickup-fixtures";
@@ -23,28 +21,7 @@ interface Sample {
 }
 
 function simulatedHand(config: Config, start: number, item: string) {
-    const simulation = SimulationContext.fromConfig(config);
-    const state = simulation.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-    const source = simulation.state_registry.getStateByEntityIdOrThrow(state.inserter.source.entity_id);
-    if (!EntityState.isBelt(source)) throw new Error("expected belt input");
-    const pickup = bindHandPorts({
-        inserterState: state, sourceState: source, tick_provider: simulation.tick_provider,
-        sinkState: simulation.state_registry.getStateByEntityIdOrThrow(state.inserter.sink.entity_id),
-    }).pickup;
-    const lanes = source.pickupsOf(state.entity_id.id);
-    const counts: number[] = [], selected: number[] = [];
-    for (let tick = start; tick < start + 40; tick++) {
-        simulation.tick_provider.setCurrentTick(tick);
-        pickup.pickup();
-        expect(state.held_item?.item_name).toBe(item);
-        counts.push(state.held_item!.quantity);
-        if (lanes) {
-            const taken = lanes.flatMap((lane, index) => lane.hasTakenAt(tick) ? [index + 1] : []);
-            if (taken.length) selected.push(taken[0]);
-        }
-        if (state.held_item!.quantity === 16) break;
-    }
-    return { counts, selected };
+    return selectedPickupLanes(config, "inserter:2", start, 40, item);
 }
 
 for (const compactDestination of [false, true]) for (const speed of BELT_SPEEDS) for (const { mirrored, preferred, fallback } of [

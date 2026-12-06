@@ -158,7 +158,7 @@ export function laneFactsEvent(alternative: ClockAlternative): MakerLogEvent {
         windows_hash: windowsHashOf(windows.windows as Record<string, [number, number][]>) };
     if (cause !== null || lanes?.for_log == null) return { ...head, reason: reasonOf("not_run_with_copies", { cause: cause ?? "no_lane_run" }), readings: [], runs: [], errors: [] };
     // the timetable of each run is in the clock's `timetable` event
-    return { ...head, reason: null, readings: lanes.for_log.readings, runs: lanes.for_log.runs.map(({ timetable: _timetable, ...run }) => run), errors: lanes.for_log.errors };
+    return { ...head, reason: null, readings: lanes.for_log.readings, runs: lanes.for_log.runs, errors: lanes.for_log.errors };
 }
 
 /** The wakeups the record holds of a listed clock (`AsBuiltStabilityCheck.wake_ups`), the object the log keeps its run of one copy by */
@@ -173,13 +173,11 @@ export function timetableEvent(alternative: ClockAlternative): MakerLogEvent {
     const wake_ups = recordWakeUpsOf(alternative);
     const one = wake_ups === undefined ? undefined : runOfOneCopyOf(wake_ups);
     const cause = wake_ups === undefined ? "no_long_run" : one === undefined ? "not_noted" : one.timetable === null ? "not_read" : null;
-    const copies = (clockLanesOf(alternative.result)?.for_log?.runs ?? []).flatMap((run, index) => run.timetable === undefined ? []
-        : [{ run: index, reading: run.reading, ...run.timetable }]);
     return { event: "timetable", id: alternative.id, window_cycle_ticks: windows.window_cycle_ticks,
         windows_hash: windowsHashOf(windows.windows as Record<string, [number, number][]>),
         reason: cause === null ? null : reasonOf("no_run_of_one_copy", { cause }),
         one_copy: one?.timetable == null ? null : { ...one.timetable, ticks_before_stock: one.ticks_before_stock },
-        copies, errors: one?.errors ?? [] };
+        errors: one?.errors ?? [] };
 }
 
 /**
@@ -217,12 +215,6 @@ export function repeatCheckEvent(alternative: ClockAlternative, logger: Logger):
     }
 }
 
-/** The `missed_swings` events of a listed clock: one for each loss on a lane the copies share with a record, in the order of its losses */
-export function missedSwingsEvents(alternative: ClockAlternative): MakerLogEvent[] {
-    const for_log = clockLanesOf(alternative.result)?.for_log ?? null;
-    if (for_log === null) return [];
-    return for_log.missed_swings.flatMap((missed, loss) => missed === null ? [] : [{ event: "missed_swings", id: alternative.id, loss, ...missed }]);
-}
 
 /**
  * The events a finished generation gives: the job, then each listed clock with its windows, its timetable and its ledger; for a
@@ -233,6 +225,6 @@ export function resultEvents(config: Config, result: Pick<ClockAlternativesResul
     const repeat = repeatCheckOn();
     return [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : []), ...result.alternatives.flatMap((alternative, index) =>
         [clockEvent(config, alternative, index, index === result.selected_index), windowsEvent(alternative),
-            ...(shared ? [laneFactsEvent(alternative), ...missedSwingsEvents(alternative)] : []),
+            ...(shared ? [laneFactsEvent(alternative)] : []),
             timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])])];
 }

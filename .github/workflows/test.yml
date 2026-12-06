@@ -380,8 +380,8 @@ jobs:
   # own (4 vCPUs) and tests with all of it. The check that is named "Gen summary" is the job after the shards.
   generation-shards:
     name: Gen ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: changes
-    if: needs.changes.outputs.generation == 'true' && github.event.pull_request.draft != true
+    needs: [changes, core]
+    if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
@@ -399,6 +399,12 @@ jobs:
         working-directory: clock-generator
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the Rust core add-on
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
 
       - uses: actions/setup-node@v4
         with:
@@ -507,8 +513,8 @@ jobs:
   # "Rec summary" is the job after the shards.
   record-shards:
     name: Rec ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: changes
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.changes.outputs.generation == 'true' }}
+    needs: [changes, core]
+    if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
     timeout-minutes: 25
@@ -528,6 +534,12 @@ jobs:
       BLAST_GROUPS: config,pickup,overhood,front,blocked,containers,variants
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the Rust core add-on
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
 
       - uses: actions/setup-node@v4
         with:
@@ -736,12 +748,18 @@ jobs:
   # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
   ui-samples:
     name: UI samples
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    needs: [changes, core]
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the Rust core add-on
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
 
       - uses: actions/setup-node@v4
         with:

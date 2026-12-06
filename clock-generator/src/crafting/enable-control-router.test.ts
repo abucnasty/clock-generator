@@ -9,7 +9,7 @@ import type { ClockStrategy } from "./clock-strategy";
 import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, EntityRouteError, entityRoutesOf, routesOfResult } from "./enable-control-router";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { generateClockForConfig } from "./generate-blueprint";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { alwaysEnabledInserters, loopInserters } from "./sequence/unplanned-inserter-clock";
 
 const drill = (extra: Partial<ChestDrillClock>): ChestDrillClock =>

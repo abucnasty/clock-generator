@@ -22,9 +22,9 @@ describe("even hands", () => {
 
     it("gives every inserter one window a hand, spread evenly, and the two halves the same windows", () => {
         const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const { simulation_context, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
         expect(duration.ticks).toBe(972);
-        const windows = timeDivisionWindows(simulation_context.entity_registry, swing_counts, recipe_lcm, duration.ticks);
+        const windows = timeDivisionWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks);
         const of = (id: number) => windows.get(`inserter:${id}`)!.map(range => [range.start_inclusive, range.end_inclusive]);
         // hands a window cycle: 288 accumulators, 384 iron and 960 batteries into each accumulator plant, 320 iron and 320
         // copper into each battery plant, in hands of 16

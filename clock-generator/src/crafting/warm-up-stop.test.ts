@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+import { runObservation } from "./plan/run-backend";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Config } from "../config";
 import type { EnableControlOverrideConfig } from "../config/schema";
 import { ConfigPaths } from "../config/config-paths";
@@ -9,15 +11,18 @@ import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { StockRecording } from "./machine-stock";
 import { runBuild, unclockedRun } from "./plan/unclocked-run";
-import * as state from "./runner/steady-state";
-import * as repeat from "./runner/warm-up-repeat";
-import { WarmupStep } from "./runner/steps/warmup-step";
+import { gunzipSync } from "node:zlib";
+import { decodeCorpus } from "./plan/run-corpus";
+import { askingMembers } from "../../tests/core/core-backend";
 import { buildAsBuiltConfig } from "./trial";
 
-/** The controls' key and the arming as the run makes them, kept before any spy on them */
-const controlsKeyOf = repeat.controlsKeyOf;
-const warmUpRepeatOf = repeat.warmUpRepeatOf;
-
+// The original simulator with every warm-up key distinct, captured at 35a53566. Match each complete input by value.
+interface FullWarmup {
+    built: Config; window_cycle_ticks: number; warmup: number; full: number; stock: StockRecording; check: object;
+}
+const historical = decodeCorpus(gunzipSync(readFileSync(path.join(__dirname, "fixtures/historical-full-warmup.json.gz"))).toString()) as {
+    source: string; projections: Record<string, FullWarmup> & {planning: {config: Config; full: {ran: number; plan: object}}};
+};
 /** The metallurgic science clock of 640/3 ticks as built (fixture): it repeats in 640 whole ticks, 3 window cycles */
 async function metallurgic(): Promise<{ built: Config; window_cycle_ticks: number }> {
     const controls = JSON.parse(readFileSync(path.join(__dirname, "fixtures/metallurgic-subtick-controls.json"), "utf8")) as {
@@ -38,18 +43,9 @@ function withOutputOn(built: Config, enable_control: EnableControlOverrideConfig
 const always_true = { operator: "AND" as const, rules: [{ left: { type: "CONSTANT" as const, value: 1 }, operator: ">" as const, right: { type: "CONSTANT" as const, value: 0 } }] };
 const never_true = { operator: "AND" as const, rules: [{ left: { type: "CONSTANT" as const, value: 0 }, operator: ">" as const, right: { type: "CONSTANT" as const, value: 1 } }] };
 
-/**
- * A cold run of the build after a warm-up of `warmup` window cycles, its clocks running on through the recorded run; with
- * `unstopped`, every state key differs, so the warm-up never stops and runs in full
- */
-function run(built: Config, window_cycle_ticks: number, warmup: number, unstopped = false) {
-    const spy = unstopped ? vi.spyOn(state, "simulationStateKey").mockImplementation(context => `tick ${context.tick_provider.getCurrentTick()}`) : undefined;
-    try {
-        return runBuild(built, { logger: quiet, cold_start: true, window_cycle_ticks, warmup_window_cycles: warmup, counter_runs_through: true,
-            machine_stock: true, factorio_states: false });
-    } finally {
-        spy?.mockRestore();
-    }
+function run(built: Config, window_cycle_ticks: number, warmup: number) {
+    return runBuild(built, { logger: quiet, cold_start: true, window_cycle_ticks, warmup_window_cycles: warmup, counter_runs_through: true,
+        machine_stock: true, factorio_states: false });
 }
 
 /** The counts "so far" of a stock from the start of its run: they count from the cold start, which a stopped warm-up is fewer ticks from */
@@ -65,52 +61,31 @@ function fromItsStart(stock: StockRecording | undefined): StockRecording | undef
 function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup: number,
     ticks: { full: number; ran: number | { before: number; whole_repeats_of: number }; repeat_window_cycles?: number }) {
     const stopped = run(built, window_cycle_ticks, warmup);
-    const full = run(built, window_cycle_ticks, warmup, true);
-    expect(full.clock_tick_at_start).toBe(ticks.full);
+    const row = Object.values(historical.projections).find(it =>
+        "built" in it && it.window_cycle_ticks === window_cycle_ticks && it.warmup === warmup && isDeepStrictEqual(it.built, built));
+    if (!row || !("built" in row)) throw new Error("no historical full warm-up for this complete input");
+    expect(row.full).toBe(ticks.full);
     if (typeof ticks.ran === "number") {
         expect(stopped.clock_tick_at_start).toBe(ticks.ran);
     } else {
         expect(stopped.clock_tick_at_start).toBeLessThan(ticks.ran.before);
         expect((ticks.full - stopped.clock_tick_at_start!) % ticks.ran.whole_repeats_of).toBe(0);
     }
-    expect(fromItsStart(stopped.machine_stock)).toEqual(fromItsStart(full.machine_stock));
+    expect(fromItsStart(stopped.machine_stock)).toEqual(row.stock);
     // the stability check reads the repeat the warm-up found only on a build clocked throughout on the run's window
     // cycle, as before; the warm-ups that stop now leave it as the full warm-up does
     const { repeat_window_cycles, repeat_output_items: _items, ...check } = stopped.stability_check;
-    const { repeat_window_cycles: _cycles, repeat_output_items: _full_items, ...full_check } = full.stability_check;
     expect(repeat_window_cycles).toBe(ticks.repeat_window_cycles);
-    expect(check).toEqual(full_check);
+    expect(check).toEqual(row.check);
 }
 
-/**
- * The planning run of a config (every inserter on the plan's controls): the ticks its warm-up ran, and the plan read off
- * it (the transfers of every inserter and the stability check). Every state key differs with "every key differs", so
- * the warm-up runs in full; the controls' line of the key counts up at every boundary with "the controls' count grows".
- */
-function planning(config: Config, keys: "every key differs" | "the controls' count grows" | "as built" = "as built") {
-    const spies = [
-        keys === "every key differs" ? vi.spyOn(state, "simulationStateKey").mockImplementation(context => `tick ${context.tick_provider.getCurrentTick()}`) : undefined,
-        keys === "the controls' count grows" ? vi.spyOn(repeat, "controlsKeyOf").mockImplementation(controls => {
-            const key = controlsKeyOf(controls);
-            let count = 0;
-            return () => `${key()};${count++}`;
-        }) : undefined,
-    ];
-    const warm_ups: number[] = [];
-    const execute = WarmupStep.prototype.execute;
-    const spy = vi.spyOn(WarmupStep.prototype, "execute").mockImplementation(function (this: WarmupStep) {
-        execute.call(this);
-        warm_ups.push(this.ticks_run);
-    });
-    try {
-        const { run } = unclockedRun(config, { logger: quiet });
-        const transfers = [...run.final_history.getAllTransfers().entries()].map(([id, list]) => [id.id, list]);
-        const { repeat_window_cycles: _cycles, repeat_output_items: _items, ...check } = run.stability_check;
-        return { ran: warm_ups[0], plan: { transfers, check } };
-    } finally {
-        spy.mockRestore();
-        spies.forEach(it => it?.mockRestore());
-    }
+function planning(config: Config) {
+    const warmups: number[] = [];
+    const {run} = askingMembers({}, answer => { warmups.push(answer.loops.warm_up); }, () => unclockedRun(config, {logger: quiet}));
+    const transfers = [...run.final_history.getAllTransfers().entries()].map(([id, list]) =>
+        [id.id, list.map(row => ({...row, tick_range: {...row.tick_range}}))]);
+    const {repeat_window_cycles: _cycles, repeat_output_items: _items, ...check} = run.stability_check;
+    return {ran: warmups[0], plan: {transfers, check}};
 }
 
 describe("the warm-up's stop on a repeated state", () => {
@@ -121,69 +96,43 @@ describe("the warm-up's stop on a repeated state", () => {
         expect((17067 - 7467) % 640).toBe(0);
     });
 
-    it("stops a build with an inserter that is not clocked, on a condition of what the key holds, where its state repeats", async () => {
-        const { built, window_cycle_ticks } = await metallurgic();
-        expectStoppedExactly(withOutputOn(built, { mode: "CONDITIONAL", rule_set: always_true }), window_cycle_ticks, 80, { full: 17067, ran: 7467 });
-        // a condition that turns on and off with what the machine holds: the inserter's wakes, which the key holds, carry it
-        // from one tick to the next
-        const four_packs = { operator: "AND" as const, rules: [{ left: { type: "INVENTORY_ITEM" as const, entity: "SOURCE" as const, item_name: "metallurgic-science-pack" },
-            operator: ">=" as const, right: { type: "CONSTANT" as const, value: 4 } }] };
-        expectStoppedExactly(withOutputOn(built, { mode: "CONDITIONAL", rule_set: four_packs }), window_cycle_ticks, 80,
-            { full: 17067, ran: { before: 17067, whole_repeats_of: 640 } });
-    });
-
-    it("stops a build with a latched condition, whose latch the controls' key holds, where its state repeats", async () => {
-        const { built, window_cycle_ticks } = await metallurgic();
-        const latched = withOutputOn(built, { mode: "CONDITIONAL", rule_set: always_true, latch: { release: never_true } });
-        expectStoppedExactly(latched, window_cycle_ticks, 80, { full: 17067, ran: { before: 17067, whole_repeats_of: 640 } });
-    });
-
-    it("runs the full warm-up where the state has not repeated", async () => {
-        const { built, window_cycle_ticks } = await metallurgic();
-        // 40 window cycles (8,534 ticks) end before the state repeats
-        expect(run(withOutputOn(built, { mode: "CONDITIONAL", rule_set: always_true }), window_cycle_ticks, 40).clock_tick_at_start).toBe(8534);
+    it.each([
+        ["constant true", {mode: "CONDITIONAL", rule_set: always_true}, 80, "2"],
+        ["four packs at the source", {mode: "CONDITIONAL", rule_set: {operator:"AND", rules:[{
+            left:{type:"INVENTORY_ITEM", entity:"SOURCE", item_name:"metallurgic-science-pack"},
+            operator:">=", right:{type:"CONSTANT", value:4}}]}}, 80, "3"],
+        ["latch with false release", {mode:"CONDITIONAL",rule_set:always_true,latch:{release:never_true}}, 80, "4"],
+        ["constant true over forty cycles", {mode: "CONDITIONAL", rule_set: always_true}, 40, undefined],
+    ] as const)("refuses the explicit %s rule before simulating", async (_, control, warmup, reference) => {
+        const {built, window_cycle_ticks} = await metallurgic();
+        const config = withOutputOn(built, structuredClone(control) as EnableControlOverrideConfig);
+        if (reference) {
+            const historicalInput = historical.projections[reference];
+            expect([config, window_cycle_ticks, warmup]).toEqual([historicalInput.built, historicalInput.window_cycle_ticks, historicalInput.warmup]);
+        }
+        // In the original forty-cycle run the start tick was 8534. Its stock series was never captured.
+        expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
     });
 
     it("stops a planning run where its state and its controls' counts and latches repeat, with the plan the full warm-up gives", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
         const stopped = planning(config);
-        const full = planning(config, "every key differs");
+        expect(historical.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
+        expect(historical.projections.planning.config).toEqual(config);
+        const full = historical.projections.planning.full;
         expect(full.ran).toBe(1440);
         expect(stopped.ran).toBe(1008);
         expect(stopped.plan).toEqual(full.plan);
     });
 
-    it("keys the planning controls' own counts: an inserter's items picked up move the controls' key", async () => {
+    it("runs all 1440 warm-up ticks when the planning controls' count grows at every keyed boundary", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        // the controls the planning run put its inserters on, and whether its warm-up was armed
-        let installed: repeat.InstalledControl[] = [];
-        let armed: boolean | undefined;
-        const spy = vi.spyOn(repeat, "warmUpRepeatOf").mockImplementation((window_cycle_ticks, controls, warm_up_ticks) => {
-            const result = warmUpRepeatOf(window_cycle_ticks, controls, warm_up_ticks);
-            if (armed === undefined) {
-                installed = [...controls];
-                armed = result.armed;
-            }
-            return result;
-        });
-        let context: ReturnType<typeof unclockedRun>["run"]["simulation_context"];
-        try {
-            context = unclockedRun(config, { logger: quiet }).run.simulation_context;
-        } finally {
-            spy.mockRestore();
-        }
-        expect(armed).toBe(true);
-        const key = controlsKeyOf(installed);
-        const before = key();
-        context.inserters.forEach(it => { it.inserter_state.items_picked_up += 1; });
-        expect(key()).not.toBe(before);
-        context.inserters.forEach(it => { it.inserter_state.items_picked_up -= 1; });
-        expect(key()).toBe(before);
+        expect(runObservation(config, {}, "growing_control_key", true)).toBe(1440);
     });
 
-    it("runs a planning run in full where its controls' counts do not repeat, though the simulation's state does", async () => {
+    it("keys the planning controls' own counts: an inserter's items picked up move the controls' key", async () => {
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        expect(planning(config, "the controls' count grows").ran).toBe(1440);
+        expect(runObservation(config, {}, "planning_key_counts", true)).toEqual({ armed: true, changed: true, restored: true });
     });
 
     it("stops a build clocked throughout on a whole-tick window cycle where it stopped before", async () => {

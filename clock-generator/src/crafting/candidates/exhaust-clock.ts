@@ -13,10 +13,10 @@ import { evenWindows } from "./time-division-windows";
  * several window cycles (checkedClock), and the clock holds where both hold.
  */
 export function exhaustClockOfPlan(plan: UnclockedRun, options: GenerateClockOptions = {}): BlueprintGenerationResult {
-    const { simulation_context, swing_counts, output_cycle_plan, duration } = plan.run;
+    const { entity_registry, swing_counts, output_cycle_plan, duration } = plan.run;
     assert(output_cycle_plan.exhaust !== undefined, "the plan has no enable windows of results");
     const plans = [...output_cycle_plan.exhaust];
-    const registry = simulation_context.entity_registry;
+    const registry = entity_registry;
     const window_cycle_ticks = duration.ticks;
     const windows = new Map<string, OpenRange[]>();
     for (const inserter of registry.getAll().filter(Entity.isInserter)) {

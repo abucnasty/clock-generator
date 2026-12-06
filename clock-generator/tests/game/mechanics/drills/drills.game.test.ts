@@ -1,3 +1,6 @@
+import { askCorePart, type PartDrill, type PartStep } from "../../../core/core-part";
+import { Entity } from "../../../../src/entities";
+import { createEntityRegistryFromConfig } from "../../../../src/crafting/sequence/config-registry";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -5,14 +8,9 @@ import {expect, test} from "vitest";
 import {Config, ConfigSchema} from "../../../../src/config";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
 import {miningDrillMaxInsertion} from "../../../../src/entities";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {EntityState, MachineState} from "../../../../src/state";
 import {composeProbeSource} from "../../helpers/probe-source";
-import {ContainerStorage} from "../../../../src/simulation/components/container-storage";
-import {MiningDrillArchetype} from "../../../../src/simulation/archetypes/mining-drill";
-import { TickByHand } from "../../../../src/crafting/runner/tick-by-hand.fixture";
 
 /**
  * Mining drills at a low research level, set by script, against the simulator tick by tick: a big mining drill at 0.25
@@ -136,40 +134,38 @@ interface Tick {t: number; n: number; p?: number; b?: number}
  * the rules of the game: the larger of the stack and the automated insertion limit, + 64).
  */
 export function replayDrill(config: Config, log: Row[]): {ticks: Tick[]; machine_stop?: number} {
-    const context = SimulationContext.fromConfig(config);
-    const drill_state = context.drills[0].drill_state;
-    const item = drill_state.drill.item;
-    const sink = context.state_registry.getStateByEntityIdOrThrow(drill_state.drill.sink_id);
-    let enabled = true;
-    const drill = MiningDrillArchetype.create({drill_state, sink_state: sink, enable_control: {isEnabled: () => enabled}});
-    const machine = EntityState.isMachine(sink) ? sink.machine : undefined;
-    const input = machine?.inputs.getOrThrow(item.name);
-    const count = () => ContainerStorage.is(sink) ? sink.getCurrentQuantity(item.name) : (sink as MachineState).inventoryState.getItemOrThrow(item.name).quantity;
-    const ticks: Tick[] = [{t: 0, n: count(), p: 0, b: 0}];
-    for (let k = 1; k < log.length; k++) {
-        const taken = input ? (log[k].n < log[k - 1].n ? input.consumption_rate.amount_per_craft : 0) : Math.max(0, (log[k].h ?? 0) - (log[k - 1].h ?? 0));
-        if (taken > 0) sink.inventoryState.removeQuantity(item.name, taken);
-        enabled = !log[k - 1].d;
-        drill.executeForTick();
-        ticks.push({t: k, n: count(), p: drill.mining.mining_progress, b: drill.mining.bonus_progress});
-    }
-    return {ticks, ...(machine && {machine_stop: miningDrillMaxInsertion(drill_state.drill, machine)})};
+    const registry = createEntityRegistryFromConfig(config);
+    const drill = registry.getAll().filter(Entity.isDrill)[0];
+    const target = registry.getEntityByIdOrThrow(drill.sink_id);
+    const machine = Entity.isMachine(target) ? target : undefined;
+    const item = drill.item.name, sink = target.entity_id.id;
+    const input = machine?.inputs.getOrThrow(item);
+    const steps: PartStep[] = [];
+    const reads = log.slice(1).map((row, i) => {
+        const previous = log[i];
+        const taken = input ? (row.n < previous.n ? input.consumption_rate.amount_per_craft : 0) : Math.max(0, (row.h ?? 0) - (previous.h ?? 0));
+        if (taken > 0) steps.push(machine ? {add: {machine: sink, item, quantity: -taken}} : {container_take: {container: sink, item, quantity: taken}});
+        const read = steps.push({drill_tick: {drill: drill.entity_id.id, tick: i + 1, enabled: !previous.d, bonus_progress: true}}) - 1;
+        steps.push(machine ? {input: {machine: sink, item}} : {container: {container: sink, item}});
+        return read;
+    });
+    const {answers} = askCorePart(config, steps);
+    const ticks: Tick[] = [{t: 0, n: 0, p: 0, b: 0}, ...reads.map((read, i) => {
+        const state = answers[read] as PartDrill & {bonus: number};
+        return {t: i + 1, n: answers[read + 1] as number, p: state.progress, b: state.bonus};
+    })];
+    return {ticks, ...(machine && {machine_stop: miningDrillMaxInsertion(drill, machine)})};
 }
 
 /** The simulator's run of the whole build: every entity simulated, the drill always enabled */
 export function simulateDrillBuild(config: Config, ticks: number): Tick[] {
-    const context = SimulationContext.fromConfig(config);
-    const tick = new TickByHand(context, { drills: true });
-    const drill_state = context.drills[0].drill_state;
-    const item = drill_state.drill.item.name;
-    const sink = context.state_registry.getStateByEntityIdOrThrow(drill_state.drill.sink_id);
-    const count = () => ContainerStorage.is(sink) ? sink.getCurrentQuantity(item) : (sink as MachineState).inventoryState.getItemOrThrow(item).quantity;
-    const out: Tick[] = [{t: 0, n: count()}];
-    for (let k = 1; k <= ticks; k++) {
-        tick.executeForTick();
-        out.push({t: k, n: count()});
-    }
-    return out;
+    const drill = config.drills!.configs[0], target = drill.target;
+    const sink = `${target.type}:${target.id}`, item = drill.mined_item_name;
+    const count: PartStep = target.type === "machine" ? {input: {machine: sink, item}} : {container: {container: sink, item}};
+    const steps: PartStep[] = [count];
+    for (let k = 1; k <= ticks; k++) steps.push({probe_tick: {tick: k, drills: true}}, count);
+    const {answers} = askCorePart(config, steps);
+    return answers.flatMap((quantity, i) => i % 2 === 0 ? [{t: i / 2, n: quantity as number}] : []);
 }
 
 for (const variant of drillCases()) test(`drills at low research: ${variant.name}`, async context => {

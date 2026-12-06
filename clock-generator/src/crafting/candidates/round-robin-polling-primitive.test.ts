@@ -5,7 +5,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { Entity, EntityId, type Machine } from "../../entities";
 import { fraction } from "../../data-types/fraction";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";

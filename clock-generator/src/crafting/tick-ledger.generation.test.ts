@@ -4,47 +4,37 @@ import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type GenerateClockOptions } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { SimulationTick } from "./runner/simulation-tick";
+import { watchNativeTicks } from "../../tests/core/core-backend";
 import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger";
 
 const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + row.ticks, 0);
 
 /**
  * One generation of the small build, with a ledger open. The ticks of the generation are counted apart, at the tick itself:
- * every call of `SimulationTick.executeForTick`, whichever loop makes it.
+ * the native job reports its executed loop ticks independently of the ledger.
  */
 async function generatedCounted(options: Partial<GenerateClockOptions> = {}, overrides: Config["overrides"] = {}): Promise<{ count: TickLedgerCount; calls: number }> {
     const loaded = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
     const config = { ...loaded, overrides: { ...loaded.overrides, ...overrides } };
-    const executeForTick = SimulationTick.prototype.executeForTick;
-    let calls = 0;
-    SimulationTick.prototype.executeForTick = function (this: SimulationTick) {
-        calls++;
-        executeForTick.call(this);
-    };
+    const watch = watchNativeTicks();
     try {
         let count: TickLedgerCount | undefined;
         withTickLedger(counted => { count = counted; }, () => generateClockAlternatives(config, { logger: quiet, ...options }));
-        return { count: count!, calls };
+        return { count: count!, calls: watch.ticks() };
     } finally {
-        SimulationTick.prototype.executeForTick = executeForTick;
+        watch.close();
     }
 }
 
 /** The ticks simulated with no ledger asked for are the ticks simulated with one: the ledger asks for no run and changes none */
 async function callsWithNoLedger(): Promise<number> {
     const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
-    const executeForTick = SimulationTick.prototype.executeForTick;
-    let calls = 0;
-    SimulationTick.prototype.executeForTick = function (this: SimulationTick) {
-        calls++;
-        executeForTick.call(this);
-    };
+    const watch = watchNativeTicks();
     try {
         withTickLedger(undefined, () => generateClockAlternatives(config, { logger: quiet }));
-        return calls;
+        return watch.ticks();
     } finally {
-        SimulationTick.prototype.executeForTick = executeForTick;
+        watch.close();
     }
 }
 
@@ -57,7 +47,7 @@ describe("the tick ledger of a generation", () => {
         calls_with_no_ledger = await callsWithNoLedger();
     }, 600_000);
 
-    it("counts every tick the generation simulates: the ledger's ticks are the calls of executeForTick", () => {
+    it("counts every tick the generation simulates: the ledger's ticks equal the native job's executed ticks", () => {
         expect(generation.calls).toBeGreaterThan(0);
         expect(total(generation.count)).toBe(generation.calls);
     });

@@ -7,7 +7,7 @@ import { subtickClockForWindowCycle } from "../common/subtick-window-cycle";
 import { describeSharedItem, type SharedItemDeadlockRisk } from "./deadlock-risk";
 import type { BlueprintGenerationResult } from "./generate-blueprint";
 import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitionsOf } from "./sequence/compact-history";
-import { DEFAULT_KICK_START_ITEMS, kickStartTaken } from "./runner/cold-start";
+import { DEFAULT_KICK_START_ITEMS, kickStartTaken } from "./kick-start";
 import type { StartDependence } from "./start-dependence";
 import type { WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { notTriedSentence, type SpareTime } from "./why-not-stable";

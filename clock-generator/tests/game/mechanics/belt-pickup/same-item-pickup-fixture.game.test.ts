@@ -1,3 +1,4 @@
+import { grabPattern, pickupHands, pickupTicks } from "../../helpers/pickup-trace";
 import { composeProbeSource } from "../../helpers/probe-source";
 import { GameFixturePaths } from "../../helpers/fixture-paths";
 import fs from "fs";
@@ -12,30 +13,12 @@ import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { assessSameItemPickups, SameItemPickupProbe } from "./same-item-pickup-probe";
 import { Config } from "../../../../src/config";
-import { SimulationContext } from "../../../../src/crafting/sequence/simulation-context";
-import { bindHandPorts } from "../../../../src/simulation/components/hand-ports";
 
 const SAMPLE = GameFixturePaths.SAME_ITEM;
 
 /** The real simulator's unrestricted hand, compared below with every complete measured hand of this fixture. */
 function simulatedHand(config: Config): string {
-    const context = SimulationContext.fromConfig(config);
-    const state = context.inserters.find(inserter => inserter.entity_id.number === 2)!.inserter_state;
-    const pickup = bindHandPorts({
-        inserterState: state, tick_provider: context.tick_provider,
-        sourceState: context.state_registry.getStateByEntityIdOrThrow(state.inserter.source.entity_id),
-        sinkState: context.state_registry.getStateByEntityIdOrThrow(state.inserter.sink.entity_id),
-    }).pickup;
-    const grabs: number[] = [];
-    let previous = 0;
-    for (let tick = 0; tick < 100 && previous < 16; tick++) {
-        context.tick_provider.setCurrentTick(tick);
-        pickup.pickup();
-        const held = state.held_item?.quantity ?? 0;
-        if (held > previous) grabs.push(tick);
-        previous = held;
-    }
-    return grabs.map(tick => tick - grabs[0]).join(",");
+    return grabPattern(pickupHands(config, "inserter:2", pickupTicks(0, 100)));
 }
 
 // Compare actual simulator grabs and the independently seeded lane-position replay against the game.

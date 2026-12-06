@@ -74,7 +74,7 @@ KEEP_TOGETHER: dict[str, str | None] = {}
 # environment the guarded command gets from the runner's own environment, when set
 PASS_ENV = ["FACTORIO_PATH", "FACTORIO_HARNESS_SAVE", "CLOCK_RECORDING_CACHE_DIR",
             # the simulator side on the Rust core (vitest.game.config.ts, tests/core/on-core.setup.ts)
-            "CLOCK_GAME_ON_CORE", "CLOCK_CORE_ADDON", "CLOCK_CORE_WATCH", "CLOCK_CORE_TESTS_OUT"]
+            "CLOCK_CORE_ADDON", "CLOCK_CORE_TESTS_OUT"]
 # environment that would change what a case does or where it writes: cleared for every job
 CLEAR_ENV = ["FACTORIO_HARNESS_WATCH", "CLOCK_PROOF_PHASES", "BELT_CLOCK_GENERATION_DIR", "BELT_CLOCK_GENERATION_ONLY",
              "BELT_CLOCK_REPLAY_DIR", "BELT_CLOCK_EXPECTATIONS", "BELT_CLOCK_TRACE_PICKUPS", "BELT_CLOCK_CALIBRATE",

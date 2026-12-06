@@ -164,6 +164,7 @@ pub struct InserterConfig {
     pub source: End,
     pub sink: End,
     pub filters: Option<Vec<String>>,
+    pub filter_mode: Option<String>,
     pub stack_size: Option<f64>,
     pub prototype: Option<String>,
     pub quality: Option<String>,
@@ -229,6 +230,16 @@ pub fn config_value(text: &str) -> Res<Value> {
 
 /// The config of a value `config_value` gave (or the copies made of one, copies.rs)
 pub fn config_of_value(value: Value) -> Res<Config> {
+    // The schema accepts explicit condition rules. The core does not compile their expression trees.
+    if let Some(inserters) = value.get("inserters").and_then(Value::as_array) {
+        for (i, inserter) in inserters.iter().enumerate() {
+            let control = inserter.pointer("/overrides/enable_control");
+            if control.and_then(|c| c.get("mode")).and_then(Value::as_str) == Some("CONDITIONAL") {
+                let id = inserter.get("id").and_then(Value::as_u64).unwrap_or(i as u64 + 1);
+                return Err(format!("inserter:{id}: an explicit CONDITIONAL rule_set is unsupported"));
+            }
+        }
+    }
     serde_json::from_value(value).map_err(|e| format!("config member: {e}"))
 }
 
@@ -399,7 +410,7 @@ struct Machine {
     places_results: bool,
     /// The machine it places its results into (a `result_target` of type machine)
     target: Option<u64>,
-    /// The chest it places its results into (a `result_target` of type chest: a slot chest only)
+    /// The chest it places its results into (a `result_target` of type chest: a slot chest or matching single-item buffer)
     chest_target: Option<u64>,
     /// Each by-product's amount a craft (`amountPerCraftOf`)
     by_product_amounts: Vec<f64>,
@@ -818,10 +829,9 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
         if ![1.0, 2.0, 3.0, 4.0].contains(&l.stack_size) {
             return Err(format!("Invalid stack size: {}", l.stack_size));
         }
-        for (name, member) in [("supply_rate", &l.supply_rate)] {
-            if member.is_some() {
-                return Err(format!("{id}: a lane's {name}"));
-            }
+        // Shared-lane runs apply the stated entry rate in copies::lane_args.
+        if l.supply_rate.as_ref().is_some_and(|rate| !rate.as_f64().is_some_and(|n| n.is_finite() && n > 0.0)) {
+            return Err(format!("{id}: a lane's supply_rate must be a positive number"));
         }
         // LaneSharing (schema.ts 603): read only above the run (which lanes the check lays out as a copies run's rows,
         // shared-lane-lanes.ts 79); a copies run's rows come in its request. Nothing on the run's path reads it.
@@ -914,6 +924,11 @@ struct Inserter {
 fn inserter_of(data: &Data, index: usize, c: &InserterConfig, machines: &[(u64, Machine)], chests: &[(u64, Chest)], belts: &[(u64, Belt)]) -> Res<Inserter> {
     let number = c.id.unwrap_or(index as u64 + 1);
     let id = format!("inserter:{number}");
+    match c.filter_mode.as_deref() {
+        None | Some("whitelist") => {}
+        Some("blacklist") if c.filters.as_ref().is_none_or(Vec::is_empty) => {}
+        Some(mode) => return Err(format!("Inserter {number}: `filter_mode` \"{mode}\" is refused")),
+    }
     if c.source.kind == "belt" && c.sink.kind == "belt" {
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }
@@ -1377,7 +1392,11 @@ fn build_with_lane_ends(config: &Config, data: &Value, every_dead_end: bool, ori
     }
     for (_, m) in &machines {
         if let Some(t) = m.chest_target {
-            if !chests.iter().any(|(n, c)| *n == t && c.slots.is_some()) {
+            let accepts_results = chests.iter().any(|(n, chest)| {
+                *n == t && (chest.slots.is_some() || (m.places_results && chest.buffer.as_ref().is_some_and(|(item, _)|
+                    matches!(m.recipe.outputs.as_slice(), [result] if &result.name == item))))
+            });
+            if !accepts_results {
                 return Err(format!("{}: a result target chest:{t} that is no slot chest of the build", m.id));
             }
         }
@@ -1603,12 +1622,16 @@ fn always() -> Control {
 
 /// The control coldControlledTrialBuild puts an inserter on from its config's override (ConfigurableEnableControlFactory),
 /// after `resetAll(true)`: a clock of the game on a whole-tick window cycle starts at tick 0, dark for its latency
-fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
+fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<Control> {
     let Some(c) = c else { return Err(format!("{id}: planning control (no override)")) };
     match c.mode.as_str() {
         "ALWAYS" => Ok(always()),
         "CLOCKED" => {
-            let w = c.window_cycle_ticks.ok_or(format!("{id}: a clock on the plan's window cycle"))?;
+            let (w, matching) = match (c.window_cycle_ticks, plan) {
+                (Some(w), _) => (w, exact.filter(|p| p.to_decimal() == w)),
+                (None, Some(plan)) => (plan.total_duration_ticks.to_decimal(), plan.exact.map(|_| plan.total_duration_ticks)),
+                (None, None) => return Err(format!("{id}: a clock on the plan's window cycle")),
+            };
             if !(w.is_finite() && w > 0.0) {
                 return Err(format!("{id}: a clock on a window cycle of {w} ticks"));
             }
@@ -1619,12 +1642,12 @@ fn control_of(id: &str, c: &Option<EnableControl>) -> Res<Control> {
             // the configurable factory clamps each window's end to the window cycle (configurable-enable-control-factory.ts
             // 113-121); the planner's factory does not
             let ranges: Vec<(f64, f64)> = c.ranges.iter().flatten().map(|r| (r.start, r.end.min(w))).collect();
-            let (window_cycle_ticks, scale, starts, ends) = clock_windows(w, &ranges).map_err(|e| format!("{id}: {e}"))?;
+            let kind = clock_kind(w, &ranges, matching, latency as i64).map_err(|e| format!("{id}: {e}"))?;
             Ok(Control {
                 is_game_clock: true,
                 looks_ahead: true,
                 decider_build_order: c.decider_build_order,
-                kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: latency as i64, memo: Default::default() },
+                kind,
             })
         }
         "AUTO" => Err(format!("{id}: planning control")),
@@ -1639,18 +1662,34 @@ impl Build {
         self.inserters.iter().filter(|a| a.control.as_ref().is_none_or(|c| c.mode == "AUTO")).map(|a| a.id.clone()).collect()
     }
 
-    /// `withEnableControls`' routing of each inserter (unclocked-run.ts 1292-1300), in the context's order with its id: an
-    /// override whose mode is not AUTO (`hasOverride`) gets the configurable factory's control, made as the cold
-    /// controlled build makes it; None where the planner's factory makes it (no override, or AUTO)
-    pub fn configured_inserter_controls(&self) -> Res<Vec<(String, Option<Control>)>> {
-        self.inserters
-            .iter()
-            .map(|a| {
-                let configured = a.control.as_ref().is_some_and(|c| c.mode != "AUTO");
-                Ok((a.id.clone(), if configured { Some(control_of(&a.id, &a.control)?) } else { None }))
-            })
+    /// Only configured overrides go in this map. Absent and AUTO use the entity's planner control.
+    pub fn configured_controls(&self, exact: Option<crate::fraction::Fraction>, plan: &crate::plan::Plan) -> Res<std::collections::HashMap<String, Control>> {
+        self.inserters.iter().map(|a| (&a.id, &a.control))
+            .chain(self.drills.iter().map(|d| (&d.id, &d.control)))
+            .filter(|(_, c)| c.as_ref().is_some_and(|c| c.mode != "AUTO"))
+            .map(|(id, c)| Ok((id.clone(), control_of(id, c, exact, Some(plan))?)))
             .collect()
     }
+}
+
+/// Construct the clock of this duration. The decimal search applies only when the duration has no exact pair.
+pub(crate) fn clock_kind(w: f64, ranges: &[(f64, f64)], exact: Option<crate::fraction::Fraction>, dark_until: i64) -> Res<ControlKind> {
+    let (window_cycle_ticks, scale, starts, ends) = if w.fract() == 0.0 {
+        clock_windows(w, ranges)?
+    } else {
+        let pair = match exact {
+            Some(period) => exact_subtick_clock(period),
+            None => subtick_clock_for_window_cycle(w),
+        };
+        let Some((p, q)) = pair else {
+            return Ok(ControlKind::FloatClock(crate::world::FloatClock { period: w, ranges: merged_clock_windows(ranges), offset: 0, dark_until }));
+        };
+        if p == 0 {
+            return Err(format!("a part-tick clock of {w} ticks, whose p/q has p = 0"));
+        }
+        scaled_clock_windows(p, q, ranges)
+    };
+    Ok(ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until, memo: Default::default() })
 }
 
 /// A clock's windows as `ClockWindows` keeps them (enable-control.ts 171-186): sorted by start (stable), merged where a
@@ -1663,18 +1702,6 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
     if !(w.is_finite() && w > 0.0) {
         return Err(format!("a clock on a window cycle of {w} ticks"));
     }
-    let mut ranges: Vec<(f64, f64)> = ranges.to_vec();
-    ranges.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut starts, mut ends): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
-    for (s, e) in ranges {
-        match ends.last_mut() {
-            Some(last) if s <= *last => *last = last.max(e),
-            _ => {
-                starts.push(s);
-                ends.push(e);
-            }
-        }
-    }
     let (w, scale) = if w.fract() == 0.0 && w < 2f64.powi(53) {
         (w as i64, 1)
     } else {
@@ -1686,14 +1713,32 @@ pub fn clock_windows(w: f64, ranges: &[(f64, f64)]) -> Res<(i64, i64, Vec<i64>, 
         }
         (p, q)
     };
-    let (mut whole_starts, mut whole_ends) = (Vec::new(), Vec::new());
-    for (s, e) in starts.iter().zip(&ends) {
-        if let Some((a, b)) = whole_bounds(s * scale as f64, e * scale as f64) {
-            whole_starts.push(a);
-            whole_ends.push(b);
+    Ok(scaled_clock_windows(w, scale, ranges))
+}
+
+pub(crate) fn merged_clock_windows(ranges: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f64, f64)> = Vec::new();
+    for (start, end) in sorted {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
         }
     }
-    Ok((w, scale, whole_starts, whole_ends))
+    merged
+}
+
+fn scaled_clock_windows(period: i64, scale: i64, ranges: &[(f64, f64)]) -> (i64, i64, Vec<i64>, Vec<i64>) {
+    let (starts, ends) = merged_clock_windows(ranges).into_iter()
+        .filter_map(|(s, e)| whole_bounds(s * scale as f64, e * scale as f64)).unzip();
+    (period, scale, starts, ends)
+}
+
+/// The exact pair takes precedence over the decimal search, even when it cannot fit a subtick clock.
+pub(crate) fn exact_subtick_clock(period: crate::fraction::Fraction) -> Option<(i64, i64)> {
+    let (p, q) = (period.numerator(), period.denominator());
+    ((2.0..=1000.0).contains(&q) && p * q < 2147483648.0).then_some((p as i64, q as i64))
 }
 
 /// `subtickClockForWindowCycle` (common/subtick-window-cycle.ts 19-36) from the float alone (no run gives the exact
@@ -1922,6 +1967,10 @@ impl TakerOrder {
 /// controlled build, the control of each inserter whose override is AUTO (or none) as the run's planner factory makes
 /// it (run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
 pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)]) -> Res<(World, Labels)> {
+    world_on_period(build, data, radius, controlled, order, planner, None, None)
+}
+
+pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<(World, Labels)> {
     let data = Data(data);
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
     let mut names: BTreeSet<&str> = BTreeSet::new();
@@ -2204,7 +2253,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
         // CraftingMachineArchetype.create: into a machine through its placement port, each result up to the target
         // ingredient's stop (directMachineStop: the larger of its stack and its insertion limit, + 64)
         let target = match m.target {
-            // into a container's storage, as far as it has room (a slot chest: checked in the build)
+            // into a container's storage, as far as it has room (its item support was checked in the build)
             None => m.chest_target.map(|t| Target::Container { container: chest_index(t) }),
             Some(t) => {
                 let ti = machines.iter().position(|(k, _)| *k == t).ok_or(format!("{}: a result target machine:{t} not in the build", m.id))?;
@@ -2336,7 +2385,11 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
                 let src = a.belt_source.as_ref().expect("a belt source");
                 let bi = belt_index(a.source.1);
                 let b = &belts[bi].1;
-                let sink_is_chest = a.sink.0 == "chest" && chests[chest_index(a.sink.1)].1.buffer.is_some();
+                let sink_is_chest = a.sink.0 == "chest" && {
+                    let chest = &chests[chest_index(a.sink.1)].1;
+                    // A belt carrying nothing this slot container accepts has no item to pick up.
+                    chest.buffer.is_some() || (chest.slots.is_some() && a.items.is_empty())
+                };
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }
@@ -2432,7 +2485,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {
                 (false, _) => always(),
                 (true, Some((_, c))) if a.control.as_ref().is_none_or(|c| c.mode == "AUTO") => c.clone(),
-                (true, _) => control_of(&a.id, &a.control)?,
+                (true, _) => control_of(&a.id, &a.control, exact, plan)?,
             },
         });
     }
@@ -2463,7 +2516,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
             bonus_step: d.bonus_step,
             results_placed: 0.0,
             target,
-            control: if controlled { control_of(&d.id, &d.control)? } else { always() },
+            control: if controlled { control_of(&d.id, &d.control, exact, plan)? } else { always() },
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
         });
@@ -2496,6 +2549,7 @@ pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled
         states: None,
         copies_record: None,
         drops_record: None,
+        timetable: None,
         wakes: Default::default(),
     };
     let labels = Labels {
@@ -2517,6 +2571,39 @@ mod tests {
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
     const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
+    #[test]
+    fn configured_clock_uses_the_exact_trial_period_only_at_its_own_duration() {
+        let period = crate::fraction::Fraction::of(10499999999.0, 100000000.0).unwrap();
+        let configured = |w| Some(EnableControl {
+            mode: "CLOCKED".into(), ranges: Some(vec![Range { start: 104.0, end: 110.0 }]),
+            latency_ticks: Some(2.0), window_cycle_ticks: Some(w), decider_build_order: None,
+        });
+        let same = control_of("inserter:2", &configured(period.to_decimal()), Some(period), None).unwrap();
+        let ControlKind::FloatClock(clock) = same.kind else { panic!("the matching noneligible pair uses float positions") };
+        assert_eq!(clock.ranges, vec![(104.0, period.to_decimal())]);
+        assert_eq!(clock.dark_until, 2);
+        let different = control_of("inserter:2", &configured(640.0 / 3.0), Some(period), None).unwrap();
+        assert!(matches!(different.kind, ControlKind::Clock { window_cycle_ticks: 640, scale: 3, .. }));
+    }
+
+    #[test]
+    fn unscaled_car_clock_keeps_its_fractional_position_and_next_tick_wake() {
+        let period = 356.52389205248824;
+        let configured = Some(EnableControl {
+            mode: "CLOCKED".into(), ranges: Some(vec![Range { start: 3.0, end: 48.0 },
+                Range { start: 122.0, end: 179.0 }, Range { start: 241.0, end: 286.0 }]),
+            latency_ticks: Some(2.0), window_cycle_ticks: Some(period), decider_build_order: None,
+        });
+        let mut control = control_of("inserter:1", &configured, None, None).unwrap();
+        assert!(control.is_game_clock && control.looks_ahead && matches!(control.kind, ControlKind::FloatClock(_)));
+        // Consecutive-tick decisions of the original car clock, including where flooring its period opens a tick early.
+        for (tick, enabled, next) in [(0, false, false), (1, false, false), (2, false, true), (3, true, true),
+            (359, false, true), (478, false, true), (597, false, true), (715, false, false), (716, false, true), (761, true, false)] {
+            assert_eq!((control.enabled(tick), control.enabled_in(tick, 1)), (enabled, next), "tick {tick}");
+            assert_eq!(crate::world::next_due(&mut control, tick), tick + 1);
+        }
+    }
 
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 
@@ -2543,6 +2630,169 @@ mod tests {
             "inserters": [feed, { "id": 2, "source": { "type": "machine", "id": 1 }, "sink": { "type": "chest", "id": 2 }, "prototype": "fast-inserter" }],
         }))
         .expect("the config")
+    }
+
+    /// Build the original isolated machine as a seeded component, using its real recipe and game data.
+    fn machine_for_acceptance(recipe: &str, fields: Value) -> World {
+        let mut machine = fields;
+        machine["id"] = json!(1);
+        machine["recipe"] = json!(recipe);
+        let config = config_of_value(json!({
+            "setpoint": { "item": recipe, "items_per_second": 1, "copies": 1 },
+            "machines": [machine], "inserters": [], "belts": []
+        })).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let build = build_of(&config, &data).unwrap();
+        world_of(&build, &data, &radius, false).unwrap().0
+    }
+
+    #[test]
+    fn a_full_stack_of_plastic_still_allows_the_coal_hand_at_69_but_blocks_at_73() {
+        let mut world = machine_for_acceptance("plastic-bar", json!({"crafting_speed": 61.5, "productivity": 300}));
+        let machine = &mut world.machines[0];
+        assert_eq!(world.items[machine.output_item], "plastic-bar");
+        assert_eq!((machine.output_stack_size, machine.ingredients_blocked_at), (100.0, 146.0));
+        let coal = world.items.iter().position(|item| item == "coal").unwrap();
+        let slot = machine.slot_of(coal);
+        machine.inventory.set(machine.output_item, 100.0);
+        machine.inventory.set(coal, 69.0);
+        assert!(!machine.output_blocked());
+        assert!(!machine.blocked_at(slot));
+        assert!(!machine.takes_nothing());
+        machine.inventory.set(coal, 73.0);
+        assert!(machine.blocked_at(slot));
+        assert!(machine.takes_nothing());
+    }
+
+    #[test]
+    fn fourteen_eggs_stop_a_nutrient_hand_unless_the_fuel_slot_has_room() {
+        let mut world = machine_for_acceptance("pentapod-egg", json!({
+            "prototype": "biochamber", "crafting_speed": 64.5, "productivity": 150, "energy_consumption_bonus": 1020
+        }));
+        let machine = &mut world.machines[0];
+        let burner = machine.burner.as_ref().unwrap();
+        let (nutrients, limit) = (burner.fuel_item, burner.fuel_limit);
+        assert_eq!(world.items[nutrients], "nutrients");
+        assert_eq!(machine.ingredients_blocked_at, 14.0);
+        let slot = machine.slot_of(nutrients);
+        machine.fuel_inventory.set(nutrients, limit);
+        machine.inventory.set(machine.output_item, 13.0);
+        assert!(!machine.blocked_at(slot));
+        machine.inventory.set(machine.output_item, 14.0);
+        assert!(machine.blocked_at(slot));
+        machine.fuel_inventory.set(nutrients, limit - 1.0);
+        assert!(!machine.blocked_at(slot));
+    }
+
+    /// The stock and counters before a real recorder samples a tick. Electric science uses the same
+    /// electromagnetic-330 entities as the generator's independent timeline test.
+    #[test]
+    fn electromagnetic_timeline_preserves_partial_hands_payouts_and_clip_boundaries() {
+        use crate::timeline::{Options, Timeline};
+        let sample_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json");
+        let mut sample: Value = serde_json::from_str(&std::fs::read_to_string(sample_path).unwrap()).unwrap();
+        sample.as_object_mut().unwrap().remove("format");
+        let config = config_of_value(sample).unwrap();
+        let data = game_data();
+        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let (mut world, labels) = world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap();
+        let arm = labels.inserters.iter().position(|(_, n)| *n == 1).unwrap();
+        let pack = world.items.iter().position(|i| i == "electromagnetic-science-pack").unwrap();
+        let accumulator = world.items.iter().position(|i| i == "accumulator").unwrap();
+        let options = Options { window_cycle_ticks: 20.0, ..Default::default() };
+        world.inserters[arm].items_picked_up = 200.0;
+        world.inserters[arm].items_dropped = 190.0;
+        world.inserters[arm].held = Some((pack, 10.0));
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([]));
+        let row = value["entities"].as_array().unwrap().iter().find(|e| e[0] == "inserter:1").unwrap();
+        let hand = row[1].as_array().unwrap().iter().find(|s| s[0] == "hand").unwrap();
+        assert_eq!(hand, &json!(["hand", [0.0], [10.0]]));
+        world.inserters[arm].items_dropped += 3.0;
+        world.inserters[arm].held = Some((pack, 7.0));
+        timeline.record(&world);
+        world.inserters[arm].items_dropped += 7.0;
+        world.inserters[arm].held = None;
+        timeline.record(&world);
+        world.inserters[arm].items_picked_up += 4.0;
+        world.inserters[arm].held = Some((accumulator, 4.0));
+        timeline.record(&world);
+        let value = timeline.value(&world, 20.0, 100.0);
+        assert_eq!(value["events"], json!([
+            ["inserter:1", "drop", 1.0, 3.0, "electromagnetic-science-pack"],
+            ["inserter:1", "drop", 2.0, 7.0, "electromagnetic-science-pack"],
+            ["inserter:1", "pickup", 3.0, 4.0, "accumulator"]
+        ]));
+        assert_eq!(value["end_tick"], 3.0);
+        assert_eq!(value["ticks_before_recording"], 100.0);
+        assert_eq!(value["truncated"], false);
+
+        world.machines[0].craft_count = 10;
+        world.machines[0].products_finished = 12;
+        world.machines[0].total_crafted = 300.0;
+        let mut timeline = Timeline::of(&world, &labels, &[arm], &options);
+        world.machines[0].crafts_started += 1;
+        world.machines[0].craft_count += 1;
+        world.machines[0].products_finished += 3;
+        world.machines[0].total_crafted += 9.0;
+        timeline.record(&world);
+        assert_eq!(timeline.value(&world, 20.0, 0.0)["events"], json!([
+            ["machine:1", "craft-start", 1.0, 1.0, null],
+            ["machine:1", "craft-complete", 1.0, 1.0, null],
+            ["machine:1", "productivity-payout", 1.0, 2.0, null],
+            ["machine:1", "produce", 1.0, 9.0, "electromagnetic-science-pack"]
+        ]));
+        // Timeline only borrows the world immutably, including when the tick or point cap cuts a sample.
+        for (ticks, points, expected) in [(Some(2.0), None, 2.0), (None, Some(1.0), 0.0)] {
+            let mut bounded = Timeline::of(&world, &labels, &[arm], &Options { max_ticks: ticks, max_points: points, ..options.clone() });
+            for _ in 0..5 {
+                bounded.record(&world);
+            }
+            let value = bounded.value(&world, 20.0, 0.0);
+            assert_eq!(value["end_tick"], expected);
+            assert_eq!(value["truncated"], true);
+        }
+    }
+
+    #[test]
+    fn fuel_recorder_counts_partial_fuel_empty_ticks_and_extrema_in_a_long_sample() {
+        use crate::fuel::FuelLevels;
+        let electric = machine_for_acceptance("iron-gear-wheel", json!({"crafting_speed": 1, "productivity": 0}));
+        assert!(FuelLevels::of(&electric).series(&["machine:2".into()]).is_empty());
+        let mut world = machine_for_acceptance("nutrients-from-yumako-mash", json!({"crafting_speed": 2, "productivity": 0, "prototype": "biochamber"}));
+        let nutrients = world.machines[0].burner.as_ref().unwrap().fuel_item;
+        assert_eq!(world.items[nutrients], "nutrients");
+        let ids = ["machine:1".to_owned()];
+        let put = |world: &mut World, items, energy| {
+            world.machines[0].fuel_inventory.set(nutrients, items);
+            world.machines[0].burner.as_mut().unwrap().energy_remaining_mj = energy;
+        };
+        put(&mut world, 2.0, 0.5);
+        assert_eq!(FuelLevels::of(&world).series(&ids)[0].start_level, 2.25);
+        put(&mut world, 1.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for (items, mj) in [(0.0, 1.5), (0.0, 1.0), (0.0, 0.5), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (3.0, 1.5)] {
+            put(&mut world, items, mj);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!(levels.ticks_per_sample, 1.0);
+        assert_eq!(levels.min, [0.75, 0.5, 0.25, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(levels.max, [1.0, 0.75, 0.5, 0.25, 0.0, 0.0, 3.75]);
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (3.0, Some(3.0)));
+        assert_eq!((levels.inserted, levels.burned, levels.min_level, levels.max_level), (4.0, 1.25, 0.0, 3.75));
+        put(&mut world, 20.0, 0.0);
+        let mut fuel = FuelLevels::of(&world);
+        for tick in 0..1000 {
+            put(&mut world, if tick == 500 { 0.0 } else { 20.0 }, 0.0);
+            fuel.record(&world);
+        }
+        let levels = &fuel.series(&ids)[0];
+        assert_eq!((levels.ticks_per_sample, levels.min.len()), (3.0, 334));
+        assert_eq!((levels.min[166], levels.max[166]), (0.0, 20.0));
+        assert_eq!((levels.empty_ticks, levels.first_empty_tick), (1.0, Some(500.0)));
     }
 
     fn game_data() -> Value {

@@ -38,10 +38,18 @@ pub fn codec_number(x: f64) -> Value {
 }
 
 /// The core's fill report as `observeFills` gives it (backpressure-fill-step.ts 159-168)
+pub(crate) fn fill_value(fill: &crate::run::BackpressureFill) -> Value {
+    use crate::run::BackpressureFill::*;
+    match fill {
+        Repeat { ticks, period, phase_ticks } => json!({"ticks": ticks, "end":"repeat", "period":period, "phase_ticks":phase_ticks}),
+        Cap { ticks, changing } => json!({"ticks":ticks, "end":"cap", "period":Value::Null, "phase_ticks":0, "changing":changing}),
+    }
+}
+
 pub fn fill_as_report(f: &FillReport) -> Value {
     let mut report = json!({"window_cycle_ticks": number(f.window_cycle_ticks), "held_off": f.held_off});
-    match f.fill {
-        Some((ticks, period, phase_ticks)) => report["fill"] = json!({"ticks": ticks, "end": "repeat", "period": period, "phase_ticks": phase_ticks}),
+    match &f.fill {
+        Some(fill) => report["fill"] = fill_value(fill),
         None => report["kept_cold"] = json!(f.kept_cold),
     }
     report
@@ -120,6 +128,11 @@ pub fn fields_as_codec(f: &Fields) -> Vec<(&'static str, Value)> {
     }
     let mut stability = json!({"holds": s.holds, "actual_output_items": number(s.actual_output_items), "expected_output_items": number(s.expected_output_items),
         "used_lcm": number(s.used_lcm), "repeat_window_cycles": opt(s.repeat_window_cycles), "repeat_output_items": opt(s.repeat_output_items)});
+    if !s.full_output_stocks.is_empty() {
+        stability["full_output_chests"] = s.full_output_stocks.iter().map(|row| json!({
+            "chest": row.chest, "item": row.item, "held": number(row.held), "inserters": row.inserters,
+        })).collect();
+    }
     // `...(export_shortfalls.length > 0 && { export_shortfalls })`: its last member
     if !s.export_shortfalls.is_empty() {
         stability["export_shortfalls"] = s.export_shortfalls.iter().map(crate::export::shortfall_as_codec).collect();
@@ -1003,7 +1016,10 @@ impl Session {
         });
         let (cfg, world) = parsed.as_ref().map_err(|why| why.clone())?;
         let opts = RunOptions::parse(options_text)?;
-        let key = prepared_key(world, &opts);
+        let mut key = prepared_key(world, &opts);
+        if run::tracks_prepare_states(&opts, &members) {
+            key.push_str("|prepare_game_states");
+        }
         if !prepared.contains_key(&key) {
             let input = RunInput { config: cfg, options: &opts, data: &*data, radius: &*radius, prepared: None, loss_series: false, members, copies: copies.as_ref() };
             // what the config and the options refuse, before the preparation ticks
@@ -1023,9 +1039,11 @@ impl Session {
         };
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
-        let outcome = run::clock_run(&input, None)?;
-        // the text written straight from the outcome
-        Ok(crate::answer_text::outcome_text(&outcome, admitted.members))
+        Ok(match run::clock_run(&input, None)? {
+            run::ClockResult::Run(outcome) => crate::answer_text::outcome_text(&outcome, admitted.members),
+            run::ClockResult::PhaseCrossings(rows) => serde_json::json!({"ok": true, "phase_crossings": rows}).to_string(),
+        })
+
     }
 
     /// A request of the kind "prepare only" (`{"kind": "prepare_only", "config", "options"}`): the prepare step alone, no

@@ -22,7 +22,7 @@ import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequenc
 import { currentRunMemo } from "./plan/run-memo";
 import { graphOf } from "./feasibility/assert-feasible";
 import { machineLoopsOf } from "./candidates/loop-windows";
-import { fillsAreObserved } from "./runner/steps/backpressure-fill-step";
+import { fillsAreObserved } from "./fill-report";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */
 export function terminalCountForAlternativePlanning(result: Pick<BlueprintGenerationResult, 'used_terminal_swing_count' | 'swing_backoff_report' | 'primitive_round_robin_polling' | 'secondary_planning'>): number {
@@ -160,7 +160,7 @@ function uncheckedClockOf(plan: UnclockedRun, options: GenerateClockOptions): Bl
 function arithmeticWindowsOf(plan: UnclockedRun): Map<string, OpenRange[]> | null {
     const { run } = plan;
     try {
-        const { windows } = batchedSwingsWindowsByArithmetic({ entity_registry: run.simulation_context.entity_registry,
+        const { windows } = batchedSwingsWindowsByArithmetic({ entity_registry: run.entity_registry,
             output_cycle_plan: run.output_cycle_plan, window_cycle_ticks: run.duration.ticks, recipe_lcm: run.recipe_lcm,
             always_enabled_by_config: run.always_enabled_by_config });
         if (sameWindows(windows, plan.unslacked_windows)) {
@@ -389,7 +389,6 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
     const first_span_ticks = (DEFAULT_WARMUP_WINDOW_CYCLES + 1) * ticks;
     if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0 || check.taker_orders_checked !== undefined
         || !Number.isInteger(ticks) || first_span_ticks >= (currentRunMemo()?.min_ticks ?? Infinity)
-        || options.debug !== undefined || options.debug_steps !== undefined
         || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
         || all.chest_drills !== undefined || Object.keys(all.unplanned_inserter_clocks ?? {}).length > 0) return undefined;
     // Integer windows within the cycle rotate without a range clamp. Keep map and range order for the installed deciders.

@@ -6,8 +6,10 @@ import type { Config } from "../config/schema";
 import { InserterStatus } from "../state";
 import type { StockRecording } from "./machine-stock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { DEFAULT_KICK_START_ITEMS, kickStartLoopingRecipes } from "./runner/cold-start";
-import { SimulationContext } from "./sequence/simulation-context";
+import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { Entity } from "../entities";
+import { runClockOnBuild } from "./trial";
 
 // docs/stability.md, "How a clock is started": a clock is tried from the staged scaffold, belts full and nothing else in the build
 describe("a clock-only run starts as the staged scaffold does", () => {
@@ -66,10 +68,18 @@ describe("a recipe that makes its own ingredient", () => {
 describe("the seed a loop machine takes", () => {
     /** What each machine of the sample that makes its own ingredient holds of it once seeded with `asked` */
     const seeded = async (sample: string, asked: number): Promise<number[]> => {
-        const context = SimulationContext.fromConfig(await loadConfigFromFile(sample));
-        kickStartLoopingRecipes(context, asked);
-        return context.machines.flatMap(({ machine_state }) => [...machine_state.machine.looping_ingredients]
-            .map(item => machine_state.selfIngredients.getQuantity(item)));
+        const config = await loadConfigFromFile(sample);
+        const registry = createEntityRegistryFromConfig(config);
+        const timeline = runClockOnBuild(
+            {...config, overrides: {...config.overrides, judged_start: "cold", kick_start_items: asked}},
+            new Map(), 480, quiet, {warmup_window_cycles: 0, timeline_recording: {window_cycle_ticks: 480}},
+        ).timeline_recording!;
+        return registry.getAll().filter(Entity.isMachine).flatMap(machine => [...machine.looping_ingredients].map(item => {
+            const entity = timeline.entities.find(it => it.id === machine.entity_id.id)!;
+            const input = entity.signals.find(signal => signal.id === `input:${item}`)!;
+            expect(input.ticks[0]).toBe(0);
+            return Number(input.values[0]);
+        }));
     };
 
     // Factorio 2.1.24, staged starts of the two samples' scaffolds asking the harness for 200: each egg machine took 84

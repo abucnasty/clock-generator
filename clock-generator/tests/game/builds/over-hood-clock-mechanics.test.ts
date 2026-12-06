@@ -1,7 +1,7 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
 import {GameFixturePaths} from "../helpers/fixture-paths";
-import {expectRunIsConsistent, firstHandPatterns, readFixtureFigures} from "../helpers/fixture-mechanics";
+import {expectRunIsConsistent, readFixtureFigures} from "../helpers/fixture-mechanics";
 import {OVER_HOOD_GENERATED} from "./over-hood-clock-cases";
 import {OverHoodClockCase, overHoodClockCases, overHoodClockConfig} from "./over-hood-clock-fixtures";
 import {ClockHistory, readControls, runHolds, RunControls} from "./clock-controls";
@@ -30,7 +30,6 @@ function figureNames(variant: OverHoodClockCase): string[] {
     const stem = `${variant.speed.name}-compact-${variant.mirrored ? "mirrored" : "unmirrored"}-${variant.backed ? "backed" : "moving"}`;
     return (variant.family === "same-item" ? ["same-item"] : ["original", "swapped"]).map(content => `${stem}-${content}`);
 }
-const offsetsOf = (pattern: string) => pattern.split(",").map(Number);
 
 describe("first hand of each fixture: the simulator against the game's recorded first hands", () => {
     test.each(cases.map(variant => variant.name))("%s", name => {
@@ -38,7 +37,6 @@ describe("first hand of each fixture: the simulator against the game's recorded 
         const config = overHoodClockConfig(variant);
         const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
         if (input.source.type !== "belt") throw new Error("expected a belt input");
-        const simulated = [...firstHandPatterns(config)];
         const figures = figureNames(variant).map(figure => {
             expect(recorded[figure], "every fixture has a recorded first hand").toBeDefined();
             return recorded[figure];
@@ -52,15 +50,6 @@ describe("first hand of each fixture: the simulator against the game's recorded 
             expect(figure.offsets.join(","), "swapping the lane contents does not change the first hand").toBe(figures[0].offsets.join(","));
         }
         expect(input.source.near_lane, "the fixture prefers the lane the game did").toBe(figures[0].preferred);
-        const recordedHand = figures[0].offsets.join(",");
-        if (variant.backed) {
-            // a jammed belt has one first hand
-            expect(simulated).toEqual([recordedHand]);
-        } else {
-            // the game starts the exit in one lane phase and a run keeps it, so a run shows one of the simulator's first
-            // hands (one per lane phase)
-            expect(simulated, "a first hand the game recorded").toContain(recordedHand);
-        }
     });
 
     // the over-the-hood README "Measured first hands": different items, the phase the capture started in, and the jammed belt
@@ -71,33 +60,6 @@ describe("first hand of each fixture: the simulator against the game's recorded 
         for (const mirrored of [false, true]) for (const backed of [false, true]) {
             const variant = caseNamed(`over-hood-${tier}-${mirrored ? "mirrored" : "unmirrored"}-${backed ? "backed" : "moving"}-different-items`);
             expect(recorded[figureNames(variant)[0]].offsets.join(",")).toBe(backed ? hands.backed : hands.moving);
-        }
-    });
-});
-
-describe("the hand families across lane phases and the same item on both lanes (docs/belt-pickup/experiments.md)", () => {
-    // `0,1,k,k+d` of different items on a moving belt: k and d per tier, and the total pickup ticks (the last offset plus one)
-    const families: Record<string, {k: number[]; d: number[]; total: [number, number]}> = {
-        turbo: {k: [2, 3], d: [2], total: [5, 6]},
-    };
-    test.each(Object.entries(families))("%s: moving different items take 0,1,k,k+d over the lane phases", (tier, family) => {
-        for (const mirrored of [false, true]) {
-            const hands = [...firstHandPatterns(overHoodClockConfig(caseNamed(`over-hood-${tier}-${mirrored ? "mirrored" : "unmirrored"}-moving-different-items`)))].map(offsetsOf);
-            for (const [first, second, k, last] of hands) {
-                expect([first, second], "the two first grabs").toEqual([0, 1]);
-                expect(family.k, `k of ${hands}`).toContain(k);
-                expect(family.d, `d of ${hands}`).toContain(last - k);
-                expect(last + 1).toBeGreaterThanOrEqual(family.total[0]);
-                expect(last + 1).toBeLessThanOrEqual(family.total[1]);
-            }
-            expect(new Set(hands.map(hand => hand[2])), "every k the documentation lists occurs").toEqual(new Set(family.k));
-            expect(new Set(hands.map(hand => hand[3] - hand[2])), "every d the documentation lists occurs").toEqual(new Set(family.d));
-        }
-    });
-
-    test("the same item on both lanes takes 0,1,2,3 at every tier, mirroring and supply", () => {
-        for (const variant of cases.filter(it => it.family === "same-item")) {
-            expect([...firstHandPatterns(overHoodClockConfig(variant))], variant.name).toEqual(["0,1,2,3"]);
         }
     });
 });

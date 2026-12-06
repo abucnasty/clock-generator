@@ -5,8 +5,7 @@ import { inserterEnds } from "./inserter-counters";
 import type { StockRecording } from "./machine-stock";
 import { noteRunOfOneCopy, timedCheck } from "./maker-log";
 import type { FractionalSwings } from "./plan/unclocked-run";
-import type { SimulationContext } from "./sequence/simulation-context";
-import { type InserterTimetableRecord, recordTimetable, timetableOf, type TimetableLine, windowRangesOf } from "./timetable";
+import { type InserterTimetableRecord, timetableOf, type TimetableLine, windowRangesOf } from "./timetable";
 import { type Ledger, ledgerOfStock } from "./wake-ledger";
 
 /**
@@ -48,21 +47,17 @@ function made<T>(make: () => T, errors: string[]): T | null {
 }
 
 /**
- * The record of a run of one copy for the log: `on_context` puts the recorder of the timetable into the run (the last run it
- * is given, where a check runs it again), and `keep` reads it with the run's stock once the wakeups are counted, and keeps it
- * by the wakeups (`noteRunOfOneCopy`)
+ * Keep the timetable from the last one-copy check and its recorded stock alongside the wake-up count.
  */
 export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, readonly OpenRange[]>, window_cycle_ticks: number): {
-    on_context: (context: SimulationContext) => void;
+    keepTimetable?: (records: InserterTimetableRecord[]) => void;
     keep: (wake_ups: object, stock: StockRecording, from_tick: number) => void;
 } {
     // a record for each run the check makes: it can run the clock again for longer and keep the first run
-    const records: (() => InserterTimetableRecord[])[] = [];
+    const records: InserterTimetableRecord[][] = [];
     const whole = Number.isInteger(window_cycle_ticks);
     return {
-        on_context: context => {
-            if (whole) records.push(recordTimetable(context));
-        },
+        ...(whole && { keepTimetable: (read: InserterTimetableRecord[]) => { records.push(read); } }),
         keep: (wake_ups, stock, from_tick) => timedCheck("timetable", () => {
             const errors: string[] = [];
             const ledger = made(() => ledgerOfStock(stock, inserterEnds(config), from_tick), errors);
@@ -94,7 +89,7 @@ export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, 
                     }
                     return null;
                 };
-                const reads = records.map(record => made(record, errors)).filter((read): read is InserterTimetableRecord[] => read !== null);
+                const reads = records;
                 const read = reads.find(it => linedUp(it) !== null);
                 if (read === undefined) {
                     errors.push(`the record of the timetable does not line up with the run's stock (${reads.length} of ${records.length} runs read)`);

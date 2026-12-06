@@ -68,12 +68,12 @@ describe('run-suite.py job environment', () => {
         }
     });
 
-    it('passes the switch to the Rust core and its settings on to each job, where the caller sets them', () => {
-        const on_core = { CLOCK_GAME_ON_CORE: '1', CLOCK_CORE_ADDON: '/the/add-on.node', CLOCK_CORE_WATCH: 'strict', CLOCK_CORE_TESTS_OUT: '/the/lines.jsonl' };
+    it('passes the native simulator settings on to each job, where the caller sets them', () => {
+        const on_core = { CLOCK_CORE_ADDON: '/the/add-on.node', CLOCK_CORE_TESTS_OUT: '/the/lines.jsonl' };
         const guard = fs.mkdtempSync(path.join(tmp, 'guard-'));
         for (const folder of [guard, null]) {
             expect(jobCommand(other, folder, on_core).command).toEqual(expect.arrayContaining(Object.entries(on_core).map(([key, value]) => `${key}=${value}`)));
-            expect(jobCommand(other, folder).command.filter(arg => arg.startsWith('CLOCK_CORE') || arg.startsWith('CLOCK_GAME_ON_CORE'))).toEqual([]);
+            expect(jobCommand(other, folder).command.filter(arg => arg.startsWith('CLOCK_CORE'))).toEqual([]);
         }
     });
 });

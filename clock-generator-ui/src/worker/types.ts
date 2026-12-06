@@ -33,7 +33,6 @@ import type {
     NotMadeClock,
     ComputeMachineFactsParams,
     Config,
-    DebugSteps,
     LogMessage,
     SerializableClockWindows,
     SerializableMachineFacts,
@@ -290,7 +289,7 @@ export interface InitializeRequest {
     type: 'initialize';
     /** The text of data-filtered.json; the main thread fetches it once for every worker */
     factorioData: string;
-    /** The Rust core, given only to the generation pool's workers and only where `?core=on` (coreTally.ts) */
+    /** Simulation workers receive the compiled module. A pure lookup worker can receive it on its first simulation query. */
     core?: CoreAssets;
 }
 
@@ -309,7 +308,6 @@ export interface PlanRequest {
     type: 'plan';
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     /** Post generator log messages back; off unless the user turns on the log */
     streamLogs: boolean;
 }
@@ -318,7 +316,6 @@ export interface TaskRequest {
     type: 'task';
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     streamLogs: boolean;
     context: ClockAlternativeContext;
     taskId: string;
@@ -645,6 +642,7 @@ export interface QueryRequest {
     type: 'query';
     requestId: number;
     query: EngineQuery;
+    core?: CoreAssets;
 }
 
 /** The message a `config-file` query fails with when the file's format is not read: the worker's errors carry a message only */

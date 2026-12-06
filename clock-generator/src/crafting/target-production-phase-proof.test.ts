@@ -3,13 +3,10 @@ import path from "node:path";
 import {afterEach, expect, test, vi} from "vitest";
 import {parseConfig} from "../config/loader";
 import {OpenRange} from "../data-types";
-import type {MutableTickProvider} from "../simulation/current-tick-provider";
-import * as phases from "../simulation/tick-phases";
-import type {SimulationContext} from "./sequence/simulation-context";
+import * as phases from "./plan/phase-crossings";
 import * as planning from "./plan/unclocked-run";
-import * as state from "./runner/steady-state";
 import * as target from "./target-production";
-import {exhaustiveStartPhases, runAsBuiltCheck} from "./trial";
+import {exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck} from "./trial";
 import {quiet} from "./generate-blueprint-test-helpers";
 
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8"));
@@ -29,38 +26,15 @@ async function measuredPhases(stride: number, bins: number[], cap: boolean, asBu
     const config = {...sample, overrides: {...sample.overrides, lcm: 1, terminal_swing_count: 1}};
     const windows = new Map<string, OpenRange[]>(Object.entries(fixture.clock_windows as Record<string, {start: number; end: number}[]>)
         .map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    const byContext = new WeakMap<SimulationContext, number>();
-    const byTick = new WeakMap<MutableTickProvider, number>();
-    let offset = 0;
-    const cold = planning.coldControlledTrialBuild;
-    vi.spyOn(planning, "coldControlledTrialBuild").mockImplementation((...args) => {
-        const context = cold(...args);
-        byContext.set(context, offset);
-        byTick.set(context.tick_provider, offset++);
-        return context;
-    });
     vi.spyOn(planning, "provenRepeatBin").mockReturnValue({ticks: window_cycle_ticks * stride, window_cycles: stride});
-    const tick = phases.runTick;
-    vi.spyOn(phases, "runTick").mockImplementation((world, tracer) => {
-        const start = byTick.get(world.tick_provider);
-        if (start === undefined) return tick(world, tracer);
-        world.tick_provider.incrementTick();
-        const elapsed = world.tick_provider.getCurrentTick() - start;
-        if (elapsed > 0 && elapsed % (window_cycle_ticks * stride) === 0) {
-            const bin = elapsed / (window_cycle_ticks * stride) - 1;
-            world.inserters.find(hand => hand.entity_id.id === fixture.output_inserter)!.inserter_state.items_dropped
-                += start === 0 ? 16 * stride : bins[bin % bins.length];
-        }
-    });
-    const key = state.simulationStateKey;
-    vi.spyOn(state, "simulationStateKey").mockImplementation(context => {
-        const start = byContext.get(context);
-        if (start === undefined) return key(context);
-        const crossing = Math.floor((context.tick_provider.getCurrentTick() - start) / (window_cycle_ticks * stride));
-        if (start === 0) return "valid unshifted orbit";
-        if (cap) return `unresolved ${start}:${crossing}`;
-        // Later starts meet the second phase's orbit. An under-target orbit must never seed their acceptance.
-        return `other orbit:${crossing % bins.length}`;
+    vi.spyOn(phases, "phaseCrossings").mockImplementation((_config, _swings, start, bin, limit, _ids, exports) => {
+        let dropped = 0;
+        return Array.from({length: limit + 1}, (_, crossing) => {
+            if (crossing) dropped += start === 0 ? 16 * stride : bins[(crossing - 1) % bins.length];
+            const tick = start + crossing * bin;
+            const state = start === 0 ? "valid unshifted orbit" : cap ? `unresolved ${start}:${crossing}` : `other orbit:${crossing % bins.length}`;
+            return {tick, key: exhaustiveCrossingKey(state, tick), dropped, exports: exports.map(() => 0)};
+        });
     });
     if (asBuilt) {
         vi.stubEnv("CLOCK_PROOF_PHASES", "1");
@@ -107,4 +81,13 @@ test.each([false, true])("an exhaustive failed measurement clears the unrelated 
             evidence: cap ? "sample" : "repeating-cycle"}});
     expect(check).not.toHaveProperty("repeat_window_cycles");
     expect(check).not.toHaveProperty("repeat_output_items");
+});
+
+test("checks all clock starts of the archived build against its pre-removal result", async () => {
+    const sample = await parseConfig(JSON.stringify(archivedConfig()));
+    const config = {...sample, overrides: {...sample.overrides, lcm: 1, terminal_swing_count: 1}};
+    const windows = new Map<string, OpenRange[]>(Object.entries(fixture.clock_windows as Record<string, {start: number; end: number}[]>)
+        .map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+    const result = exhaustiveStartPhases(config, windows, 96, quiet);
+    expect(result).toEqual({"holds":true,"phases_checked":96,"proven":false,"unresolved_phases":96,"merged_phases":0,"ticks":446928});
 });

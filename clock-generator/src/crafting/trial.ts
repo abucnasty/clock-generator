@@ -1,3 +1,5 @@
+import type { InserterTimetableRecord } from "./timetable";
+import { phaseCrossings } from "./plan/phase-crossings";
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
 import type { Ratio } from "../entities/traits/ratio";
 import assert from "../common/assert";
@@ -5,7 +7,7 @@ import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cy
 import { Config } from "../config";
 import { EnableControlOverrideConfig, EnableControlRange } from "../config/schema";
 import { InserterClock, unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
-import { createEntityRegistryFromConfig, type SimulationContext } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { Duration, OpenRange } from "../data-types";
 import { Entity, EntityId, Inserter, Machine } from "../entities";
 import { Logger, defaultLogger } from "../common/logger";
@@ -18,11 +20,10 @@ import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCir
 import { canonicalKey, currentRunMemo } from "./plan/run-memo";
 import { beginPrefetchedRuns, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
+import { SimulatorExecutionError } from "./plan/core-check";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
-import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, coldControlledTrialBuild, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
-import { SimulationTick } from "./runner/simulation-tick";
-import { simulationStateKey } from "./runner/steady-state";
+import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from "./start-dependence";
@@ -36,7 +37,7 @@ import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsO
 import { ResultsTaken, resultsTakenOf } from "./results-taken";
 import { ExhaustPlan, resultLossTrialOf } from "./exhaust";
 import { excessLossOf } from "./random-margins";
-import { TakerOrder, takerOrderName, independentTakerOrdersToCheck } from "../simulation/competing-takers";
+import { TakerOrder, takerOrderName, independentTakerOrdersToCheck } from "./taker-order";
 import { verificationPlanningConfigOf, verificationTerminalCountOf } from "./round-robin-polling-primitive-policy";
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from "./wake-ups-from-starts";
@@ -517,7 +518,7 @@ function longRunOfFreeRunningBuild(
     /** What the caller reads of the stock: the stock it gets is recorded in no more detail */
     stock_detail: StockDetail = "full",
     /** A reader put into each run's context before its first tick (the maker log's); it changes nothing in the run */
-    on_context?: (context: SimulationContext) => void,
+    keepTimetable?: (records: InserterTimetableRecord[]) => void,
 ): {
     keeps_up: boolean;
     /** The judged span's amount under the strict target amount, which `keeps_up` requires */
@@ -560,7 +561,8 @@ function longRunOfFreeRunningBuild(
     // only its stock is read, which names the state of every inserter itself
     const runOf = (simulate_window_cycles: number) => {
         const build_run = withTickPurpose("long_run", () => clockBuildRun(config, decider_windows, window_cycle_ticks, logger, { simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true, ...start, stock_detail, record_histories: false,
-            ...(on_context !== undefined && { on_context }) }));
+            ...(keepTimetable && { record_timetable: true }) }));
+        if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
         return { build_run, run: trialRunOf(build_run) };
     };
     let { build_run, run } = runOf(window_cycles);
@@ -701,9 +703,9 @@ export function simulateClockOnly(
 ): StockRecording {
     const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
         [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    const run = runClockOnBuild(
+    const run = clockBuildRun(
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks, logger,
-        { ...start, simulate_window_cycles: window_cycles, machine_stock: true },
+        { ...start, simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false },
     );
     return run.machine_stock!;
 }
@@ -975,7 +977,10 @@ export function exhaustiveStartPhases(
     const base = runBuild(as_built, { ...swings, logger: quiet, cold_start: true, output_belt: true, factorio_states: false });
     const stride_window_cycles = proof_bin.ticks / window_cycle_ticks;
     // the belts with a consumption rate are held to what their consumers take, in the bins the output is
-    const exported = exportedItemsOf(base.simulation_context.entity_registry, base.output_inserter_ids);
+    const registry = base.entity_registry, target = targetItemOf(config.setpoint);
+    const output_ids = new Set(targetMachinesOf(target, registry)
+        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+    const exported = exportedItemsOf(registry, output_ids);
     // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
     // a build whose clocks all share the window cycle merges phases into one another's orbits
     const can_merge = stride_window_cycles === 1 && !Array.from(base.inserter_clocks.values()).some(clock => clock.own_clock);
@@ -990,12 +995,12 @@ export function exhaustiveStartPhases(
 
     for (let offset = 0; offset < counter_ticks && outcome.holds; offset++) {
         const rotated_config = offset === 0 ? as_built : buildAsBuiltConfig(config, decider_windows, window_cycle_ticks, undefined, "built", offset);
-        const context = coldControlledTrialBuild(rotated_config, base.output_cycle_plan, base.recipe_lcm, swings, quiet);
-        const output_states = context.inserters.map(it => it.inserter_state)
-            .filter(state => base.output_inserter_ids.has(state.entity_id.id));
-        const dropped = () => output_states.reduce((sum, state) => sum + state.items_dropped, 0);
-        const filler_states = exported.map(it => context.inserters.map(inserter => inserter.inserter_state).filter(state => it.filler_ids.includes(state.entity_id.id)));
-        const exported_drops = () => filler_states.map(states => states.reduce((sum, state) => sum + state.items_dropped, 0));
+        const rows = phaseCrossings(rotated_config, swings, offset, proof_bin.ticks, PHASE_PROOF_CAP_CROSSINGS,
+            output_ids, exported, can_merge ? orbit_of.keys() : []);
+        let current = rows[0];
+        const now = () => current.tick;
+        const dropped = () => current.dropped;
+        const exported_drops = () => current.exports;
         const exports_at: number[][] = [];
         // the exports that fell short in the bins `from` on (a cumulative count at each crossing, ending with `last`)
         const exports_short = (from: number, last: number[], proven: boolean) => exported.some((it, at) => {
@@ -1003,8 +1008,6 @@ export function exhaustiveStartPhases(
             const delivered = counts.slice(1).map((count, index) => count - counts[index]);
             return delivered.length > 0 && exportShortfallOfBins(it, delivered, proof_bin.ticks, proven) !== null;
         });
-        const simulation_tick = new SimulationTick(context);
-        const now = () => context.tick_provider.getCurrentTick();
         // the phase's run, from the cold build's tick 0
         const ledger = beginTickLoop("phase_proof", now);
 
@@ -1018,11 +1021,9 @@ export function exhaustiveStartPhases(
         let run_target: TargetProduction | undefined;
         let run_proven = true;
         for (let crossing = 0; run_holds === null; crossing++) {
-            const until = offset + crossing * proof_bin.ticks;
-            while (now() < until) {
-                simulation_tick.executeForTick();
-            }
-            const key = exhaustiveCrossingKey(simulationStateKey(context), now());
+            current = rows[crossing];
+            if (!current) throw new SimulatorExecutionError("The simulator stopped before a phase crossing was resolved.");
+            const key = current.key;
             const earlier = own_crossing.get(key);
             if (earlier !== undefined) {
                 // the run's own cycle: the bins from `earlier` repeat forever
@@ -1275,7 +1276,7 @@ export function runAsBuiltCheck(
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
             // no long run when none is asked for (a quick trial of a search)
             const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
-                for_log?.on_context) : null;
+                for_log?.keepTimetable) : null;
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 // judged as the long run is: the proven cycle, or what follows the start-up of a sampled run

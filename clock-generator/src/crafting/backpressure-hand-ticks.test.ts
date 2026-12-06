@@ -1,10 +1,10 @@
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import path from "path";
 import {beforeAll, expect, test} from "vitest";
 import {Config} from "../config";
 import {loadConfigFromFile} from "../config/loader";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import {OpenRange} from "../data-types";
-import {SimulationContext} from "./sequence/simulation-context";
 import {backpressureHandTicks, withWindowsAtLeast} from "./clock";
 import {GameFixturePaths} from "../../tests/game/helpers/fixture-paths";
 
@@ -18,7 +18,7 @@ function handTicksAt(prefix: "" | "fast-" | "express-" | "turbo-", backed: boole
     copy.belts.forEach(belt => {belt.type = `${prefix}transport-belt`;});
     const input = copy.inserters.find(inserter => inserter.source.type === "belt")!;
     if (layout && input.source.type === "belt") Object.assign(input.source, layout);
-    return backpressureHandTicks(SimulationContext.fromConfig(copy).entity_registry);
+    return backpressureHandTicks(createEntityRegistryFromConfig(copy));
 }
 
 test("a belt with backpressure slower than a stack a tick names the ticks a hand takes from the lanes at rest", () => {

@@ -94,7 +94,7 @@ export default defineConfig({
                     name: 'generation',
                     include: ['src/**/*.generation.test.ts'],
                     exclude,
-                    setupFiles,
+                    setupFiles: [...setupFiles, 'tests/native-session.setup.ts'],
                     // dist/ is loaded by Node, not by Vite
                     server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
                     // one sample takes three minutes on a desktop, and the GitHub runner is two to three times slower

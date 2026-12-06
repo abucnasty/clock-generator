@@ -335,7 +335,6 @@ const EnableControlOverrideConditionalSchema = z.object({
     latch: LatchConfigSchema.optional().describe("Keeps the entity enabled after its rule set is true, until the release rule set is true.")
 });
 
-export type EnableControlOverrideConditional = z.infer<typeof EnableControlOverrideConditionalSchema>;
 
 export const EnableControlOverrideConfigSchema = z.discriminatedUnion("mode", [
     EnableControlOverrideAutoSchema,

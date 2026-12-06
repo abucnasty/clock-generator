@@ -1,31 +1,14 @@
-import {describe, expect, test, vi} from "vitest";
+import {describe, expect, test} from "vitest";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import type {Config} from "../../config";
 import {ConfigPaths} from "../../config/config-paths";
 import {loadConfigFromFile} from "../../config/loader";
-import {ACTIVATION_ORDER, InserterDispatch} from "../../simulation/dispatch";
-import {SimulationContext} from "../sequence/simulation-context";
 import {generateClockForConfig} from "../generate-clock";
 import {unclockedRun} from "./unclocked-run";
 
-/** What `make` returns with every run it makes under `dispatch` */
-function underDispatch<T>(dispatch: InserterDispatch, make: () => T): T {
-    const fromConfig = SimulationContext.fromConfig.bind(SimulationContext);
-    const spy = vi.spyOn(SimulationContext, "fromConfig").mockImplementation(config => {
-        const context = fromConfig(config);
-        context.inserter_dispatch = dispatch;
-        return context;
-    });
-    try {
-        return make();
-    } finally {
-        spy.mockRestore();
-    }
-}
-
 /** The windows the planning run reads off a build, every run of it made under `dispatch` */
-function plannedWindows(config: Config, dispatch: InserterDispatch): Record<string, string[]> {
-    const windows = underDispatch(dispatch, () => unclockedRun(config).unslacked_windows);
+function plannedWindows(config: Config): Record<string, string[]> {
+    const windows = unclockedRun(config).unslacked_windows;
     return Object.fromEntries([...windows].sort(([a], [b]) => a.localeCompare(b))
         .map(([id, ranges]) => [id, ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`)]));
 }
@@ -68,7 +51,7 @@ describe("planned windows", () => {
         ["automation science", ConfigPaths.AUTOMATION_SCIENCE_240, { "inserter:1": ["60-90"], "inserter:2": ["1-54"] }],
     ])("%s", async (_, path, windows) => {
         // the build the generation plans: without its outside supply
-        expect(plannedWindows(withoutOutsideSupply(await loadConfigFromFile(path)), ACTIVATION_ORDER)).toEqual(windows);
+        expect(plannedWindows(withoutOutsideSupply(await loadConfigFromFile(path)))).toEqual(windows);
     });
 });
 
@@ -78,8 +61,8 @@ describe("planned windows", () => {
  * run), the clock of the same plan with the pickup counted from its entry is made instead, and it holds.
  */
 test("a clock whose window from the take fails is made with the pickup from its entry", () => {
-    const made = underDispatch(ACTIVATION_ORDER, () => generateClockForConfig(ELECTROMAGNETIC_TURBO_BACKED,
-        { logger: quiet, verify_as_built: true }));
+    const made = generateClockForConfig(ELECTROMAGNETIC_TURBO_BACKED,
+        { logger: quiet, verify_as_built: true });
     expect(made.stability_check.as_built?.holds).toBe(true);
     expect(made.clock_windows["inserter:2"]?.map(range => `${range.start}-${range.end}`)).toContain("314-337");
 });

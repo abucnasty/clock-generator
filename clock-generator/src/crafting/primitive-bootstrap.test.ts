@@ -86,7 +86,7 @@ function report(outcome: 'inapplicable' | 'failed', reason: string): PrimitiveRo
 }
 
 function preparedPlan(candidate: Config): UnclockedRun {
-    return { config: candidate, logger: quiet, run: { output_cycle_plan: { exhaust: undefined }, simulation_context: {}, duration: {} } } as unknown as UnclockedRun;
+    return { config: candidate, logger: quiet, run: { output_cycle_plan: { exhaust: undefined }, entity_registry: {}, duration: {} } } as unknown as UnclockedRun;
 }
 
 function prepareOrdinaryRun(candidate: Config): void {

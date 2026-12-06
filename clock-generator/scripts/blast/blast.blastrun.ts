@@ -241,15 +241,10 @@ async function fillLog(): Promise<{ job: string | undefined } | undefined> {
     return named;
 }
 
-/**
- * The run backend (CORE_ADAPTER, scripts/blast/blast.core.ts): the Rust core makes the seam's runs beside TypeScript (shadow
- * mode, compared into CORE_ADAPTER_LOG) or in its place (core mode). Keyed (key.py: its variables, the core's sources and add-on), as a
- * core-mode job file is the core's answer to compare, not TypeScript's. Unset, nothing is loaded. A path, as above
- */
-async function runCore(): Promise<{ begin(job: string): void; end(error?: string): void } | undefined> {
-    if (!process.env.CORE_ADAPTER) return undefined;
-    const core = await import(path.resolve(__dirname, '../../../..', 'scripts', 'blast', 'blast.core.ts'));
-    return core.coreFromEnv(process.env);
+/** Open each collected job in the engine module this Vitest project runs (source or compiled). */
+async function runCore(): Promise<() => () => void> {
+    const engine = await import(path.resolve(__dirname, '../../../..', 'src', 'core-node.ts'));
+    return engine.openNativeSession;
 }
 
 /** The maker log's writer (tests/game/builds/blast-log.ts), where the build has it: a worktree from before it writes no log. A path, as above */
@@ -321,7 +316,7 @@ test.skipIf(!OUT)('blast', async () => {
     const makerLog = await makerLogModule();
     const recorder = functionRecorder();
     const fills = await fillLog();
-    const core = await runCore();
+    const openCore = await runCore();
     if (recorder) {
         // what ran before the first job: the engine loading and the job list. Every job depends on it, so it is a record of its own
         const startup = path.join(OUT!, '.functions', '.startup.json');
@@ -340,8 +335,8 @@ test.skipIf(!OUT)('blast', async () => {
         await recorder?.take();
         const started = Date.now();
         let body: any;
+        const close = openCore();
         try {
-            core?.begin(key);
             const config = withExtraOverrides(await job.config());
             if (fills) fills.job = key;
             // the maker log, only where BLAST_LOG asks for it: a generation with no sink builds no event and times nothing. It is written
@@ -350,9 +345,10 @@ test.skipIf(!OUT)('blast', async () => {
             body = { group: job.group, name: job.name, ...(makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name }, generate) : generate()) };
         } catch (error: any) {
             body = { group: job.group, name: job.name, error: `${error?.name}: ${error?.message}` };
+        } finally {
+            close();
         }
         body.seconds = (Date.now() - started) / 1000;
-        core?.end(body.error);
         if (recorder) {
             // before the job's result: a result without its record cannot be carried forward, a record without a result is overwritten
             const footprint = path.join(OUT!, '.functions', `${key}.json`);

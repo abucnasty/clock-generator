@@ -1,11 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { runOnSharedLanes, sharedLaneLayoutOf } from "./shared-lane-model";
-import * as state from "./runner/steady-state";
-import { WarmupStep } from "./runner/steps/warmup-step";
-
+import { sharedLaneLayoutOf } from "./shared-lane-model";
+import { laneEndOf } from "../../tests/core/copies-trace";
 /**
  * Copies of a gear build on one lane they share, to a dead end: each takes 10 plates in one swing a window cycle of 120
  * ticks and makes 5 gears of them into an infinity chest, so its machine and hands can repeat every window cycle.
@@ -35,28 +33,13 @@ const windows = new Map([["inserter:1", [OpenRange.from(0, 30)]], ["inserter:2",
  * `unstopped`, every state key differs, so the warm-up never stops and runs in full.
  */
 function run(config: Config, unstopped = false) {
-    const warm_ups: number[] = [];
-    const execute = WarmupStep.prototype.execute;
-    const warm_up = vi.spyOn(WarmupStep.prototype, "execute").mockImplementation(function (this: WarmupStep) {
-        execute.call(this);
-        warm_ups.push(this.ticks_run);
-    });
-    const keys = unstopped ? vi.spyOn(state, "simulationStateKey").mockImplementation(context => `tick ${context.tick_provider.getCurrentTick()}`) : undefined;
-    try {
-        const layout = sharedLaneLayoutOf(config, [{ belt_id: 1, lane: 1, flow: { x: 1, y: 0 }, shared: true }]);
-        const model = runOnSharedLanes(config, windows, WINDOW_CYCLE, layout, RECORDED_WINDOW_CYCLES, quiet);
-        const last_tick = Math.max(...model.takers.map(taker => taker.last_tick));
-        const first_tick = last_tick - RECORDED_WINDOW_CYCLES * WINDOW_CYCLE;
-        model.lanes.forEach(lane => lane.advanceTo(last_tick));
-        return {
-            warm_up_ticks: warm_ups[0],
-            lanes: model.lanes.map(lane => lane.key()),
-            hands: model.takers.map(taker => taker.hands.filter(hand => hand.tick > first_tick).map(hand => ({ ...hand, tick: hand.tick - first_tick }))),
-        };
-    } finally {
-        keys?.mockRestore();
-        warm_up.mockRestore();
-    }
+    const layout = sharedLaneLayoutOf(config, [{ belt_id: 1, lane: 1, flow: { x: 1, y: 0 }, shared: true }]);
+    const end = laneEndOf(config, windows, WINDOW_CYCLE, layout, RECORDED_WINDOW_CYCLES, quiet, unstopped);
+    const first_tick = end.last_tick - RECORDED_WINDOW_CYCLES * WINDOW_CYCLE;
+    return {
+        warm_up_ticks: end.warm_up_ticks, lanes: end.lanes.map(lane => lane.key),
+        hands: end.takers.map(taker => taker.hands.filter(hand => hand.tick > first_tick).map(hand => ({ ...hand, tick: hand.tick - first_tick }))),
+    };
 }
 
 describe("the warm-up of a run of the copies keys the lanes they share", () => {

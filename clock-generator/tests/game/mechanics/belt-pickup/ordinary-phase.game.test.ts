@@ -1,13 +1,10 @@
+import { pickupHands } from "../../helpers/pickup-trace";
 import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
 import {Config} from "../../../../src/config";
 import {loadConfigFromFile} from "../../../../src/config/loader";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {bindHandPorts} from "../../../../src/simulation/components/hand-ports";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {BeltPickupLane} from "../../../../src/state/belt-pickup-lane";
-import {EntityState} from "../../../../src/state";
 import {BELT_SPEEDS, FixtureBeltSpeed, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
@@ -27,24 +24,13 @@ const phaseOf = (sample: Sample, lane: number) => modulo(Math.round(Object.value
 /** Start from pre-gate supply. Only the native first-grab time is an observed arm-arrival condition. */
 function compareFirstHand(config: Config, report: Report, speed: FixtureBeltSpeed, first: number, last: number) {
     const seed = report.samples.find(sample => sample.tick === 64)!;
-    const context = SimulationContext.fromConfig(config);
-    const input = context.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-    const source = context.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id);
-    if (!EntityState.isBelt(source)) throw new Error("Expected belt pickup");
-    source.seedPickups(input.entity_id.id, seed.lanes.map((lane, index) => {
-        const phase = modulo(phaseOf(seed, index) / 8 + seed.tick * speed.units, 8);
-        return new BeltPickupLane(source.belt.belt_speed, input.inserter.pickup_length!, 4, phase);
-    }));
-    const pickup = bindHandPorts({inserterState: input, sourceState: source,
-        sinkState: context.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id), tick_provider: context.tick_provider}).pickup;
-    const differences: {offset: number; actual: number; predicted: number}[] = [];
-    for (const sample of report.samples.filter(sample => sample.tick >= first && sample.tick <= last)) {
-        context.tick_provider.setCurrentTick(sample.tick);
-        pickup.pickup();
-        const predicted = input.held_item?.quantity ?? 0;
-        if (predicted !== sample.held) differences.push({offset: sample.tick - first, actual: sample.held, predicted});
-    }
-    return differences;
+    const inserter = "inserter:2";
+    const phases = seed.lanes.map((_, lane) => ({seed_moving: {inserter, lane, stack_size: 4,
+        phase: modulo(phaseOf(seed, lane) / 8 + seed.tick * speed.units, 8)}}));
+    const samples = report.samples.filter(sample => sample.tick >= first && sample.tick <= last);
+    const hands = pickupHands(config, inserter, samples.map(sample => sample.tick), phases);
+    return samples.flatMap((sample, i) => hands[i].quantity === sample.held ? [] :
+        [{offset: sample.tick - first, actual: sample.held, predicted: hands[i].quantity}]);
 }
 
 for (const speed of BELT_SPEEDS) {

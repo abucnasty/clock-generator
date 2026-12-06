@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { hasStockTheClockDoesNotSet, START_PLACES, startPlaces, wakeUpsFromStarts } from "./wake-ups-from-starts";
 
 describe("the places a clock is started from", () => {

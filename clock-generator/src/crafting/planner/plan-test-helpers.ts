@@ -12,17 +12,14 @@ import { feasibilityOf, type Feasibility } from "../feasibility/assert-feasible"
 import { plannerGraphOf } from "../graph/build-graph";
 import { maxSwingsOfPreparedBuild } from "../plan/unclocked-run";
 import { ConfigValidation, validateConfig } from "../plan/validate-config";
-import { PrepareStep } from "../runner/steps/prepare-step";
-import { createEntityRegistryFromConfig, SimulationContext } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { planBuild } from "./plan-build";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
 /** The output swings a cycle the prepare step finds on the config with fractional swings on or off */
 export function maxSwingsOf(config: Config, fractional: boolean): Fraction {
-    const context = SimulationContext.fromConfig(config);
-    new PrepareStep(context).execute();
-    return maxSwingsOfPreparedBuild(config, context, quiet, fractional);
+    return maxSwingsOfPreparedBuild(config, quiet, fractional);
 }
 
 export interface PlannedSample {

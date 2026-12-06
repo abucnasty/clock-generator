@@ -157,7 +157,6 @@ export {
     ConfigValidation,
     SerializableClockWindows,
     GenerateClockOptions,
-    DebugSteps,
     SimulationStabilityCheck,
     SwingAttemptResult,
     SwingBackoffReport,
@@ -269,11 +268,6 @@ export {
 // ============================================================================
 
 export {
-    DebugSettingsProvider,
-    MutableDebugSettingsProvider,
-} from './crafting/sequence/debug/debug-settings-provider';
-
-export {
     Logger,
     ConsoleLogger,
     CollectingLogger,
@@ -282,14 +276,6 @@ export {
     LogMessage,
     defaultLogger,
 } from './common/logger';
-
-// ============================================================================
-// Runner Step Types (for debug step configuration)
-// ============================================================================
-
-export {
-    RunnerStepType,
-} from './crafting/runner/steps/runner-step';
 
 // ============================================================================
 // Common Types
@@ -402,7 +388,7 @@ export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNa
 export type { BuildToName, ItemWords, TextWords } from './crafting/entity-name';
 export { buildToNameOf, entityNamesInSentence } from './crafting/build-names';
 export type { SharedItemDeadlockRisk } from './crafting/deadlock-risk';
-export { DEFAULT_KICK_START_ITEMS } from './crafting/runner/cold-start';
+export { DEFAULT_KICK_START_ITEMS } from './crafting/kick-start';
 
 
 export { regionOrbitsOfConfig } from "./crafting/graph/regions";
@@ -419,7 +405,6 @@ export type { SetpointRate } from "./config/setpoint-rate";
 // The run backend: the Rust core behind the run seam, installed by the site's generation workers where it is switched on
 // ============================================================================
 
+export { SimulatorExecutionError } from "./crafting/plan/core-check";
 export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend";
-export type { CoreCall, RunBackend, ShadowCounts } from "./crafting/plan/run-backend";
-export { PROVEN_CORE_PARTS, setExactRuns, setMergedParts, setPlanningRuns, setStockForm } from "./crafting/plan/core-result";
-export type { MergedParts, StockForm } from "./crafting/plan/core-result";
+export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";

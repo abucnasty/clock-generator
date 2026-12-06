@@ -3,13 +3,12 @@
 // clock comes. The unit tests run under Node, where the engine finds globals a browser does not have: #258 read
 // process.env in the engine, and every Generate on the dev server failed with "process is not defined" while every
 // check passed. The production build replaces `process.env` with `{}`, so only the dev server shows that one; the
-// production build is what is deployed. On the production build it also generates the utility, chemical and
-// electromagnetic science examples with the Rust core's switch off and on (`?core=`, src/worker/coreTally.ts), and the
-// first of them with no switch, and holds them to the same results.
+// production build is what is deployed. The three worker reference cases run on each server's plain URL.
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
 // `npx playwright install --only-shell chromium`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
+import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
@@ -444,137 +443,178 @@ async function repairOutputFocusAt(browser, url) {
     return errors;
 }
 
-/**
- * The examples the core answers runs of (the logistic one it refuses whole): utility science, chemical science (its rate a
- * pair, so its runs ask for an exact window cycle) and electromagnetic science (the lane check's run of one copy alone, ladder
- * runs read to their end); and the prefix of the core's console lines (coreTally.ts)
- */
-const CORE_EXAMPLES = [/^Utility science pack/, /^Chemical science pack/, /^Electromagnetic science pack/];
+/** Compare the complete plan, primary and task messages with the worker reference captured at 35a53566. */
+const CORE_EXAMPLES = [
+    ['utility', /^Utility science pack/],
+    ['chemical', /^Chemical science pack/],
+    ['electromagnetic', /^Electromagnetic science pack/],
+];
 const CORE_LOG_PREFIX = 'clock-generator core:';
 
-/**
- * Generates `example` with `search` in the address and gives what the page's workers posted of it (the plan, the
- * primary clock and each task's run, in order, as text), the result card's text, the core's console lines and the addresses
- * the page asked for. With `oneWorker`, the pool has one worker, so that the runs come in one order and can be compared
- * message for message; else the page's own pool.
- */
-async function generateWithCore(browser, url, search, oneWorker, example) {
+/** First unequal member of a captured portable worker message. Property order has no significance. */
+function differingMember(actual, expected, at = '$') {
+    if (isDeepStrictEqual(actual, expected)) return undefined;
+    if (!actual || !expected || typeof actual !== 'object' || typeof expected !== 'object'
+        || Array.isArray(actual) !== Array.isArray(expected)) return at;
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+        const path = Array.isArray(expected) ? `${at}[${key}]` : `${at}.${key}`;
+        if (!Object.hasOwn(actual, key) || !Object.hasOwn(expected, key)) return path;
+        const found = differingMember(actual[key], expected[key], path);
+        if (found !== undefined) return found;
+    }
+    return at;
+}
+
+async function onDefaultSimulator(browser, url, sample, example) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS * 3);
     const errors = [];
-    const lines = [];
     const requests = [];
-    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
-    page.on('console', (message) => {
-        const text = message.text();
-        if (text.startsWith(CORE_LOG_PREFIX)) lines.push(JSON.parse(text.slice(CORE_LOG_PREFIX.length)));
-        else if (message.type() === 'error') errors.push(`${message.worker() ? 'worker' : 'page'} console: ${text}`);
+    const summaries = [];
+    page.on('request', request => requests.push(request.url()));
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+        if (message.text().startsWith(CORE_LOG_PREFIX)) summaries.push(JSON.parse(message.text().slice(CORE_LOG_PREFIX.length)));
+        else if (message.type() === 'error') errors.push(message.text());
     });
-    page.on('request', (request) => requests.push(request.url()));
-    await page.addInitScript((one) => {
-        if (one) Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 });
-        // what the workers post of a generation, as text that keeps Maps and Sets apart from plain objects
-        const keep = (key, value) => value instanceof Map ? { '~map': [...value] } : value instanceof Set ? { '~set': [...value] } : value === undefined ? '~undefined' : value;
+    // One worker fixes the task order to that used for the independent reference. The normal pool and its
+    // selected clock are also exercised by generateAt and the worker generation tests.
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 });
+        const freeze = value => {
+            if (value === undefined) return { $type: 'undefined' };
+            if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0)))
+                return { $type: 'number', value: Object.is(value, -0) ? '-0' : String(value) };
+            if (value === null || typeof value !== 'object') return value;
+            if (Array.isArray(value)) return value.map(freeze);
+            const tag = Object.prototype.toString.call(value).slice(8, -1);
+            if (ArrayBuffer.isView(value)) return { $type: tag, values: Array.from(value) };
+            if (value instanceof Map) return { $type: tag, entries: [...value].map(freeze) };
+            if (value instanceof Set) return { $type: tag, values: [...value].map(freeze) };
+            return Object.fromEntries(Object.entries(value).map(([name, member]) => [name, freeze(member)]));
+        };
         window.__generated = [];
-        // plans and tasks sent, and their results received: the generation is over when they are equal and stay so
-        window.__inFlight = { sent: 0, received: 0 };
-        const PageWorker = window.Worker;
-        window.Worker = class extends PageWorker {
+        window.__generationFinished = false;
+        const Worker = window.Worker;
+        window.Worker = class extends Worker {
             constructor(...args) {
                 super(...args);
-                this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
-                this.addEventListener('message', (event) => {
-                    const type = event.data?.type;
-                    if (['planned', 'primary-completed', 'task-completed'].includes(type)) window.__generated.push(JSON.stringify(event.data, keep));
-                    if (type === 'primary-completed' || type === 'task-completed' || (type === 'error' && event.data.runId !== undefined)) window.__inFlight.received++;
+                this.addEventListener('error', event => console.error(event.message));
+                this.addEventListener('message', event => {
+                    if (['planned', 'primary-completed', 'task-completed'].includes(event.data?.type)) {
+                        const result = { ...event.data };
+                        delete result.runId;
+                        window.__generated.push(freeze(result));
+                    }
                 });
             }
-            postMessage(message, ...rest) {
-                if (message?.type === 'plan' || message?.type === 'task') window.__inFlight.sent++;
-                return super.postMessage(message, ...rest);
+            postMessage(message, ...args) {
+                if (message.type === 'core-end') window.__generationFinished = true;
+                return super.postMessage(message, ...args);
             }
         };
-    }, oneWorker);
+    });
     try {
-        await page.goto(`${url}${search}`);
+        await page.goto(url);
         await page.getByRole('button', { name: 'Try an example' }).click();
         await page.getByRole('dialog').getByRole('button', { name: example }).click();
-        const started = Date.now();
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
-        // every plan and task sent has its result, and no other is sent for half a second
-        let settled = 0;
-        const deadline = Date.now() + TIMEOUT_MS * 3;
-        while (settled < 5) {
-            if (Date.now() > deadline) throw new Error('the generation did not end');
-            const { sent, received } = await page.evaluate(() => window.__inFlight);
-            settled = sent > 0 && sent === received ? settled + 1 : 0;
-            await page.waitForTimeout(100);
+        await page.waitForFunction(() => window.__generationFinished);
+        const results = await page.evaluate(() => window.__generated);
+        const reference = JSON.parse(gunzipSync(readFileSync(new URL(`../src/test/worker-reference/${sample}.json.gz`, import.meta.url))));
+        // The last reference entry is the combination of the posted messages (tested in core.samples.test.ts).
+        const expected = reference.slice(0, -1);
+        if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
+        for (let i = 0; i < Math.min(expected.length, results.length); i++) {
+            const difference = differingMember(results[i], expected[i]);
+            if (difference !== undefined) errors.push(`worker result ${i} (${expected[i].taskId ?? expected[i].type}) differs at ${difference}`);
         }
-        const seconds = (Date.now() - started) / 1000;
-        // with a switch, the generation's console line comes with its last result
-        if (search !== '' && !lines.some((line) => line.outcome !== undefined)) await page.waitForTimeout(1000);
-        const generated = await page.evaluate(() => window.__generated);
-        const card = await page.locator('[data-result-card]').innerText();
-        return { errors, lines, requests, generated, card, seconds };
+        if (!requests.some(request => /\.wasm(?:\?|$)/.test(request))) errors.push('the page did not request the simulator module');
+        const summary = summaries.find(line => line.outcome === 'done');
+        if (!(summary?.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined) errors.push('no successful native generation summary');
+        console.log(`  ${sample}: ${results.length} worker results and ${summary?.answered ?? 0} native answers`);
     } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
-        return { errors, lines, requests, generated: [], card: '', seconds: 0 };
+        errors.push(error.message);
+    } finally {
+        await page.close();
+    }
+    return errors.map(error => `${sample}: ${error}`);
+}
+
+/** Use the ordinary Open, Check and Generate actions on a furnace whose third inserter supplies coal. */
+async function checkFurnace(browser, url) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(TIMEOUT_MS);
+    const config = {
+        format: 1, setpoint: {item: 'iron-plate', items_per_second: 0.3, copies: 1},
+        machines: [{id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
+        inserters: [
+            {id: 1, source: {type: 'belt', id: 1}, sink: {type: 'machine', id: 1}, stack_size: 1},
+            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'belt', id: 2}, stack_size: 1},
+            {id: 3, source: {type: 'belt', id: 3}, sink: {type: 'machine', id: 1}, stack_size: 1},
+        ],
+        belts: ['iron-ore', 'iron-plate', 'coal'].map((ingredient, i) => ({
+            id: i + 1, type: 'transport-belt',
+            lanes: [{ingredient, stack_size: 1, ...(i !== 1 && {lane_end: {kind: 'infinite'}})}],
+        })), chests: [],
+    };
+    const open = async build => {
+        await page.getByRole('button', {name: 'More options'}).click();
+        await page.getByRole('menuitem', {name: 'Open configuration file…'}).click();
+        await page.locator('input[type=file]').setInputFiles({
+            name: 'furnace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(build)),
+        });
+        await page.getByRole('button', {name: 'Configure', exact: true}).click();
+    };
+    try {
+        await page.goto(url);
+        await open(config);
+        await page.getByRole('button', {name: 'Check only', exact: true}).click();
+        await page.getByText('Check passed', {exact: true}).first().waitFor();
+        await page.getByRole('button', {name: 'Generate', exact: true}).click();
+        await page.getByRole('button', {name: 'Copy blueprint'}).waitFor();
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
+        await page.locator('summary').filter({hasText: /^Fuel use$/}).click();
+        await page.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
+        await page.getByRole('tab', {name: 'Timeline', exact: true}).click();
+        await page.getByRole('button', {name: 'Activity', exact: true}).click();
+        await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
+        await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();
+        await page.getByText(/One modelled copy · planning controls/).waitFor();
+
+        // A new page cannot show a previously generated clock on a refused build.
+        await page.goto(url);
+        await open({...config, inserters: config.inserters.map((hand, i) => i !== 1 ? hand : {...hand,
+            overrides: {enable_control: {mode: 'CONDITIONAL', rule_set: {operator: 'AND',
+                rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
+        await page.getByRole('button', {name: 'Check only', exact: true}).click();
+        await page.getByText(/explicit CONDITIONAL rule_set is unsupported/).first().waitFor();
+        console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
+        return [];
+    } catch (error) {
+        return [`furnace: ${error.message}\n${(await page.locator('body').innerText()).slice(-3500)}`];
     } finally {
         await page.close();
     }
 }
 
-/**
- * The Rust core behind its switch (coreTally.ts), on each of `CORE_EXAMPLES`, one worker each: `?core=off` and `?core=on`
- * generate the same plan, clocks and results, message for message; with `?core=on` the core answered runs, with no panic
- * and no member read that it was not asked for, and with `?core=off` the page asks for neither the module nor the radius
- * table. On the first example, with no `core` in the address, the page asks for neither, writes none of the core's lines
- * and gives the results of `?core=off`. Across the examples, the core answered ladder runs (the hook above the run seam).
- * The worker test under Node (core.samples.test.ts) checks the core on the page's own pool code.
- */
-async function coreSwitchAt(browser, url) {
-    const problems = [];
-    let ladder = 0;
-    for (const [position, example] of CORE_EXAMPLES.entries()) {
-        const label = example.source.replace(/^\^/, '');
-        const runs = {};
-        const kinds = [['core=off', '?core=off'], ['core=on', '?core=on']];
-        if (position === 0) kinds.unshift(['no switch', '']);
-        for (const [name, search] of kinds) {
-            const run = await generateWithCore(browser, url, search, true, example);
-            runs[name] = run;
-            problems.push(...run.errors.map((error) => `${label}, ${name}: ${error}`));
-            const summary = run.lines.find((line) => line.outcome !== undefined);
-            console.log(`  ${label}, ${name}: ${run.seconds.toFixed(1)} s in the test, load ${loadavg()[0].toFixed(2)}, ${run.generated.length} results${summary ? `, console: ${JSON.stringify(summary)}` : ''}`);
-        }
-        const asked = (run) => run.requests.filter((it) => /\.wasm(\?|$)|pickup-radius/.test(it));
-        if (asked(runs['core=off']).length > 0) problems.push(`${label}: with core=off the page asked for ${asked(runs['core=off']).join(', ')}`);
-        if (asked(runs['core=on']).length === 0) problems.push(`${label}: with core=on the page did not ask for the module`);
-        const base = runs['core=off'].generated;
-        if (base.length === 0) problems.push(`${label}: with core=off the workers posted no result`);
-        const others = ['core=on'];
-        if (runs['no switch'] !== undefined) {
-            others.push('no switch');
-            if (asked(runs['no switch']).length > 0) problems.push(`${label}: with no switch the page asked for ${asked(runs['no switch']).join(', ')}`);
-            if (runs['no switch'].lines.length > 0) problems.push(`${label}: with no switch the console has the core's lines: ${JSON.stringify(runs['no switch'].lines)}`);
-        }
-        for (const name of others) {
-            const other = runs[name].generated;
-            const at = base.findIndex((text, index) => text !== other[index]);
-            if (other.length !== base.length || at >= 0) {
-                const index = at >= 0 ? at : Math.min(base.length, other.length);
-                problems.push(`${label}, ${name}: result ${index} of ${base.length} (${other.length} with it) differs from core=off's: ${(base[index] ?? '<none>').slice(0, 300)} | ${(other[index] ?? '<none>').slice(0, 300)}`);
-            }
-        }
-        const summary = runs['core=on'].lines.find((line) => line.outcome !== undefined);
-        if (summary === undefined) problems.push(`${label}, core=on: no console line of the generation`);
-        else if (!(summary.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined || summary.live_reads !== undefined) {
-            problems.push(`${label}, core=on: the core did not answer cleanly: ${JSON.stringify(summary)}`);
-        } else ladder += summary.answered_by?.ladder ?? 0;
+async function unavailableSimulator(browser, url) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(TIMEOUT_MS);
+    try {
+        // Vite also serves an ES module for the asset URL. Refuse the fetch of the actual binary.
+        await page.route(/\.wasm(?:\?|$)/, route => route.request().resourceType() === 'fetch'
+            ? route.fulfill({ status: 404, body: '' }) : route.continue());
+        await page.goto(url);
+        await page.getByText(/Failed to load the simulator:.*HTTP 404/).first().waitFor();
+        if (await page.getByRole('button', { name: 'Copy blueprint' }).count()) return ['a missing simulator produced a result'];
+        return [];
+    } catch (error) {
+        return [error.message];
+    } finally {
+        await page.close();
     }
-    if (!(ladder > 0)) problems.push('the core answered no ladder run on any example');
-    return problems;
 }
 
 const servers = {
@@ -594,14 +634,13 @@ let failed = workerProblems.length > 0;
 try {
     for (const [name, start] of Object.entries(servers)) {
         const server = await start();
-        const started = Date.now();
         try {
             const errors = await generateAt(browser, server.resolvedUrls.local[0]);
             if (errors.length > 0) {
                 console.error(`Generate failed in a browser on ${name}:\n${errors.map((error) => `  ${error}`).join('\n')}`);
                 failed = true;
             } else {
-                console.log(`Generated the logistic science example in a browser on ${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+                console.log(`Generated the logistic science example in a browser on ${name}`);
             }
             const switchErrors = await coldStartSwitchAt(browser, server.resolvedUrls.local[0]);
             if (switchErrors.length > 0) {
@@ -626,16 +665,22 @@ try {
             } else {
                 console.log(`The number fields of Advanced line up at 1440 and 390 px in a browser on ${name}`);
             }
-            // the core on the build that is deployed only: the dev server serves the same worker code
-            if (name === 'the production build') {
-                const coreStarted = Date.now();
-                const coreErrors = await coreSwitchAt(browser, server.resolvedUrls.local[0]);
-                if (coreErrors.length > 0) {
-                    console.error(`The Rust core's switch failed in a browser on ${name}:\n${coreErrors.map((error) => `  ${error}`).join('\n')}`);
+            for (const [sample, example] of CORE_EXAMPLES) {
+                const errors = await onDefaultSimulator(browser, server.resolvedUrls.local[0], sample, example);
+                if (errors.length) {
+                    console.error(name, errors);
                     failed = true;
-                } else {
-                    console.log(`Generated the utility, chemical and electromagnetic science examples with the Rust core off and on, the same results, in a browser on ${name} in ${((Date.now() - coreStarted) / 1000).toFixed(1)} s`);
                 }
+            }
+            const furnaceErrors = await checkFurnace(browser, server.resolvedUrls.local[0]);
+            if (furnaceErrors.length) {
+                console.error(name, furnaceErrors);
+                failed = true;
+            }
+            const missingErrors = await unavailableSimulator(browser, server.resolvedUrls.local[0]);
+            if (missingErrors.length) {
+                console.error(name, missingErrors);
+                failed = true;
             }
             const repairErrors = await repairOutputFocusAt(browser, server.resolvedUrls.local[0]);
             if (repairErrors.length > 0) {

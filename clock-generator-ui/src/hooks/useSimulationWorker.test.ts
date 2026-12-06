@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation, DebugSteps } from 'clock-generator/browser';
+import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import type {
     ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest, WorkerResponse,
 } from '../worker/types';
@@ -11,6 +11,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { useSimulationWorker } from './useSimulationWorker';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
+vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ radius: 'test' }) }));
 vi.mock('../worker/engineClient', () => ({
     createSimulationWorker: createWorker, loadFactorioData: loadData,
     askEngine: async () => ({ recipeNames: [], hiddenRecipes: [], itemNames: [], resourceNames: [], names: {}, recipes: new Map() }),
@@ -46,13 +47,13 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 const config = formDataToConfig(createDefaultConfig());
-const debug = {} as DebugSteps, validation = {} as ConfigValidation;
+const validation = {} as ConfigValidation;
 type Hook = ReturnType<typeof useSimulationWorker>;
 let rendered: RenderHookResult<Hook, unknown>;
 const latest = () => rendered.result.current;
 /** An action on the hook as last rendered, as a click makes it, giving back what it returns */
 const call = <T>(action: (hook: Hook) => T): T => { let value!: T; act(() => { value = action(latest()); }); return value; };
-const generate = (next = config, searchDeeper?: boolean) => call(hook => hook.runSimulation(next, debug, false, searchDeeper));
+const generate = (next = config, searchDeeper?: boolean) => call(hook => hook.runSimulation(next, false, searchDeeper));
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 async function initialize() {
     rendered = renderHook(useSimulationWorker);

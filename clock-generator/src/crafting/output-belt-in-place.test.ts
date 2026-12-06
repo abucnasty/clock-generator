@@ -1,17 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import assert from "../common/assert";
 import { copySpacingOf, OutputBelt, outputBeltGeometry } from "../config/output-belt";
-import {
-    EndChange, JoinLayout, JoinLine, JoinModel, JoinSplitter, JoinStack, LineEnd, PutOn, SideLoad, SplitterSide, TickInput,
-} from "../entities/belt/join/join-model";
-import {
-    GAP, LOADER_LINE_LENGTH, LOADER_TAKE_POSITION, SIDE_LOAD_POINT, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_LANE_LENGTH,
-    SPLITTER_OUTPUT_LINE_LENGTH, STEP, STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH,
-} from "../entities/belt/join/join-rules";
+import { EndChange, JoinLayout, JoinLine, JoinModel, JoinSplitter, JoinStack, LineEnd, PutOn, SideLoad, SplitterSide, TickInput } from "../entities/belt/join/join-model";
+import { GAP, LOADER_LINE_LENGTH, LOADER_TAKE_POSITION, SIDE_LOAD_POINT, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_LANE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH, STEP, STRAIGHT_LINE_LENGTH, UNDERGROUND_END_LINE_LENGTH } from "../entities/belt/join/join-rules";
 import { OutputBeltJoin, outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
-import { OutputBeltRun, OutputHand } from "./output-belt-run";
+
 
 /*
  * The output belt's model moves its stacks in place, keeps the copies' hands in place and skips the work of a tick with no
@@ -313,121 +307,6 @@ class OldJoinModel {
 
 // ---- the old run of the output belt (output-belt-run.ts at 476ee8f5, OutputBeltRun), on the old model ----
 
-class OldOutputBeltRun {
-    private readonly model: OldJoinModel;
-    private readonly order: readonly string[];
-    private done: number;
-    private put: { line: string; position: number }[] = [];
-    private ends: EndChange[] = [];
-    public readonly hands = new Map<number, OutputHand[]>();
-    private readonly free_spans = new Map<number, number>();
-
-    constructor(private readonly join: OutputBeltJoin, start_tick: number) {
-        this.model = new OldJoinModel(join.layout);
-        this.order = join.layout.lines.map(line => line.id);
-        this.done = start_tick;
-    }
-
-    public drops(): number[] {
-        return [...this.join.drops.keys()].sort((a, b) => a - b);
-    }
-
-    private advanceTo(tick: number): void {
-        assert(tick >= this.done, "The output belt cannot move backwards in time");
-        while (this.done < tick) {
-            const put_ons: PutOn[] = this.put.map(it => ({ ...it, time: "before-movement" }));
-            this.model.tick({ put_ons, end_changes: this.ends });
-            this.put = [];
-            this.ends = [];
-            this.done++;
-        }
-    }
-
-    private landing(at: number, tick: number): { line: string; position: number } | null {
-        this.advanceTo(tick);
-        const drop = this.join.drops.get(at);
-        assert(drop !== undefined, `Number ${at} drops on no point of the output belt`);
-        const positions = this.model.positionsOn(drop.line);
-        for (const stack of this.put) if (stack.line === drop.line) positions.push(stack.position);
-        positions.sort((a, b) => a - b);
-        let landing = drop.spot - STEP;
-        for (const position of positions) if (position <= landing + STEP) landing = Math.max(landing, position + GAP);
-        return landing >= drop.spot + GAP ? null : { line: drop.line, position: landing };
-    }
-
-    public hasRoom(at: number, tick: number): boolean {
-        return this.landing(at, tick) !== null;
-    }
-
-    public putDown(at: number, tick: number): boolean {
-        const landing = this.landing(at, tick);
-        if (landing === null) return false;
-        this.put.push(landing);
-        return true;
-    }
-
-    public handDone(copy: number, hand: OutputHand): void {
-        this.hands.set(copy, [...this.hands.get(copy) ?? [], hand]);
-    }
-
-    public held(hand: OutputHand): boolean {
-        let free = this.free_spans.get(hand.stacks);
-        if (free === undefined) {
-            const spot = 128;
-            let positions: number[] = [];
-            let tick = 0;
-            for (let down = 0; down < hand.stacks; tick++) {
-                if (tick > 0) positions = positions.map(position => position - STEP);
-                let landing = spot - STEP;
-                for (const position of [...positions].sort((a, b) => a - b)) if (position <= landing + STEP) landing = Math.max(landing, position + GAP);
-                if (landing < spot + GAP) {
-                    positions.push(landing);
-                    down++;
-                }
-            }
-            free = tick - 1;
-            this.free_spans.set(hand.stacks, free);
-        }
-        return hand.last - hand.arrival > free;
-    }
-
-    public shutInfiniteEnd(tick: number): void {
-        this.advanceTo(tick);
-        this.ends.push(...this.join.infinite_end_lines.map(line => ({ line, end: "shut" as const })));
-    }
-
-    public openInfiniteEnd(tick: number): void {
-        this.advanceTo(tick);
-        this.ends = [];
-        for (const line of this.join.infinite_end_lines) this.model.changeEnd({ line, end: "loader" });
-    }
-
-    public key(tick: number): string {
-        this.advanceTo(tick);
-        const by_line = new Map<string, number[]>();
-        for (const stack of this.model.stacks()) {
-            const positions = by_line.get(stack.line);
-            if (positions === undefined) by_line.set(stack.line, [stack.position]);
-            else positions.push(stack.position);
-        }
-        const lines = this.order.flatMap((id, index) => {
-            const positions = by_line.get(id);
-            return positions === undefined ? [] : [`${index}:${positions.sort((a, b) => a - b).join(",")}`];
-        });
-        const put = this.put.map(it => `${this.order.indexOf(it.line)}:${it.position}`).sort().join(",");
-        const ends = this.join.infinite_end_lines.map(line => this.model.endKey(line)).join(",");
-        return `${ends};${this.ends.map(it => it.end).join(",")};${put};${lines.join(" ")}`;
-    }
-
-    public stacks(tick: number): JoinStack[] {
-        this.advanceTo(tick);
-        return this.model.stacks();
-    }
-}
-
-// ---- random input ----
-
-/** mulberry32: a small seeded generator, so a failing seed can be run again */
 function random(seed: number): () => number {
     let a = seed >>> 0;
     return () => {
@@ -558,62 +437,5 @@ describe("the join model's movement in place", () => {
             }
         }
         expect(compared).toBe(LAYOUTS.length * SEEDS * TICKS);
-    });
-});
-
-describe("the run of the output belt with the model in place", () => {
-    it("lands, holds, keys and records every hand as the run did, on the samples' output belts with random drops, cuts and reads", () => {
-        let puts = 0;
-        let refused = 0;
-        for (const [file, join] of JOINS) {
-            for (let seed = 1; seed <= 4; seed++) {
-                const next = random(seed * 104729 + file.length);
-                const start = Math.floor(next() * 50);
-                const old_run = new OldOutputBeltRun(join, start), run = new OutputBeltRun(join, start);
-                const drops = run.drops();
-                expect(drops).toEqual(old_run.drops());
-                const rate = [0.1, 0.5, 0.95][seed % 3];
-                let tick = start;
-                for (let step = 0; step < 1500; step++) {
-                    // mostly the next tick; now and then a jump that the run catches up over several ticks
-                    tick += next() < 0.9 ? 1 : 1 + Math.floor(next() * 40);
-                    for (const at of drops) {
-                        if (next() >= rate) continue;
-                        if (next() < 0.3) same(run.hasRoom(at, tick), old_run.hasRoom(at, tick), `${file} seed ${seed} tick ${tick} room ${at}`);
-                        const down = run.putDown(at, tick);
-                        same(down, old_run.putDown(at, tick), `${file} seed ${seed} tick ${tick} drop ${at}`);
-                        if (down) puts++;
-                        else refused++;
-                    }
-                    if (next() < 0.05) {
-                        const copy = 1 + Math.floor(next() * 4);
-                        const arrival = tick - Math.floor(next() * 12);
-                        const hand: OutputHand = { arrival, last: tick, stacks: 1 + Math.floor(next() * 4) };
-                        run.handDone(copy, hand);
-                        old_run.handDone(copy, hand);
-                        same(run.held(hand), old_run.held(hand), `${file} seed ${seed} tick ${tick} held`);
-                    }
-                    const cut = next();
-                    if (cut < 0.01) {
-                        run.shutInfiniteEnd(tick);
-                        old_run.shutInfiniteEnd(tick);
-                    } else if (cut < 0.02) {
-                        run.openInfiniteEnd(tick);
-                        old_run.openInfiniteEnd(tick);
-                    }
-                    if (next() < 0.5) {
-                        same(run.key(tick), old_run.key(tick), `${file} seed ${seed} tick ${tick} key`);
-                        same(run.stacks(tick), old_run.stacks(tick), `${file} seed ${seed} tick ${tick} stacks`);
-                    }
-                    if (step % 50 === 0) same([...run.hands.entries()], [...old_run.hands.entries()], `${file} seed ${seed} tick ${tick} hands`);
-                }
-                same([...run.hands.entries()], [...old_run.hands.entries()], `${file} seed ${seed} hands`);
-                expect(run.key(tick + 300)).toBe(old_run.key(tick + 300));
-                expect(run.stacks(tick + 300)).toEqual(old_run.stacks(tick + 300));
-            }
-        }
-        // the random runs fill the belts: stacks go down and hands are refused
-        expect(puts).toBeGreaterThan(1000);
-        expect(refused).toBeGreaterThan(1000);
     });
 });

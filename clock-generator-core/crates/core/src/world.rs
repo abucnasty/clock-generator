@@ -532,6 +532,10 @@ pub struct Machine {
 }
 
 impl Machine {
+    fn acts_when_block_lifts(&self) -> bool {
+        self.output_blocked_after_last_tick && self.finished_craft_in_last_tick
+    }
+
     fn inv(&self, kind: InvKind) -> &Inventory {
         match kind {
             InvKind::Inventory => &self.inventory,
@@ -1099,6 +1103,38 @@ impl Machine {
     }
 }
 
+/// A window clock whose position and inclusive bounds stay in floating-point ticks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FloatClock {
+    pub period: f64,
+    pub ranges: Vec<(f64, f64)>,
+    pub offset: i64,
+    pub dark_until: i64,
+}
+
+impl FloatClock {
+    pub(crate) fn position(tick: f64, period: f64) -> f64 {
+        let position = tick % period;
+        let nearest = crate::numbers::js_round(position);
+        let snapped = if (position - nearest).abs() < 1e-6 { nearest } else { position };
+        if snapped >= period { 0.0 } else { snapped }
+    }
+
+    pub(crate) fn reset(&mut self, now: i64, dark_until: i64) {
+        self.offset = -now;
+        self.dark_until = dark_until;
+    }
+
+    fn enabled(&self, now: i64) -> bool {
+        let local = now + self.offset;
+        if (0..self.dark_until).contains(&local) {
+            return false;
+        }
+        let pos = Self::position(local as f64, self.period);
+        self.ranges.iter().any(|&(start, end)| start <= pos && pos <= end)
+    }
+}
+
 /// A clock of the game (controls/enable-control.ts ClockedEnableControl over ClockWindows), or always on. The clock's
 /// window cycle is `window_cycle_ticks / scale` ticks: scale 1 for a whole-tick cycle, q for a p/q-tick one, whose
 /// windows are then in whole 1/q ticks (`SubtickPositions`: the bounds `wholeBounds` gave, the position `(t q) mod p`).
@@ -1109,6 +1145,7 @@ pub enum ControlKind {
     Never,
     /// `memo` keeps the answer over the stretches last worked out (a cache, not state: `ClockMemo`)
     Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64, dark_until: i64, memo: ClockMemo },
+    FloatClock(FloatClock),
     /// The preparation's latch (inserter-interceptor.ts, LatchedEnableControl with release never): set at the first ask
     /// whose base holds, then set for good
     Latch { latched: bool, base: Base },
@@ -1144,6 +1181,7 @@ pub enum Node {
     /// offset to minus the tick). A whole-tick window cycle has scale 1 and whole bounds; a p/q-tick one (`SubtickPositions`)
     /// has `window_cycle_ticks` p, scale q and its bounds in whole subticks, as `ControlKind::Clock`
     Clock { window_cycle_ticks: i64, scale: i64, starts: Vec<i64>, ends: Vec<i64>, offset: i64 },
+    FloatClock(FloatClock),
     /// LatchedEnableControl
     Latched { latched: bool, base: usize, release: usize },
     /// AllEnableControl, AnyEnableControl (short-circuit, in order)
@@ -1192,7 +1230,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
     #[cfg(feature = "wakecount")]
     crate::wakecount::node_ask(match &nodes[i] {
         Node::Fixed(_) => 0,
-        Node::Clock { .. } => 1,
+        Node::Clock { .. } | Node::FloatClock(_) => 1,
         Node::Latched { .. } => 2,
         Node::All(_) => 3,
         Node::Any(_) => 4,
@@ -1226,6 +1264,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
     }
     match &mut nodes[i] {
         Node::Fixed(on) => *on,
+        Node::FloatClock(clock) => clock.enabled(now),
         Node::Clock { window_cycle_ticks, scale, starts, ends, offset } => clock_ask(*window_cycle_ticks, *scale, starts, ends, now + *offset),
         &mut Node::Latched { latched, base, release } => {
             // LatchedEnableControl.isEnabled: the release asked twice where it holds
@@ -1393,6 +1432,7 @@ impl Control {
     /// The answer `ticks` after `now`, worked out without the clock's kept stretches (shared access keeps nothing)
     pub fn enabled_in(&self, now: i64, ticks: i64) -> bool {
         match &self.kind {
+            ControlKind::FloatClock(clock) => clock.enabled(now + ticks),
             ControlKind::Always => true,
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
@@ -1408,6 +1448,7 @@ impl Control {
     /// `enabled_in`, answered from the clock's kept stretches where one holds `now + ticks`, else worked out and kept
     pub fn enabled_kept(&mut self, now: i64, ticks: i64) -> bool {
         match &mut self.kind {
+            ControlKind::FloatClock(clock) => clock.enabled(now + ticks),
             ControlKind::Always => true,
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
@@ -1615,6 +1656,9 @@ pub fn next_due(control: &mut Control, now: i64) -> i64 {
     if !control.looks_ahead {
         return i64::MAX;
     }
+    if matches!(control.kind, ControlKind::FloatClock(_)) {
+        return now + 1;
+    }
     let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } = &mut control.kind else { return i64::MAX };
     // the end of the kept stretch of `now`: from any tick of the stretch the bound is the same
     let (_, e) = memo.span_at(now, *offset, *dark_until, || clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now));
@@ -1696,6 +1740,7 @@ impl Inserter {
 
 /// What a hand reaches in a tick besides itself
 pub struct Env<'a> {
+    pub rule_read: Option<&'a std::cell::Cell<u8>>,
     pub machines: &'a mut [Machine],
     pub containers: &'a mut [Container],
     pub belts: &'a mut Belts,
@@ -1882,7 +1927,7 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: u8) {
             ins.belt_grab_decided = !(waited_in_idle || from == WAITING_FOR_SINK);
             if let Some(m) = sink_machine(ins).map(|m| &env.machines[m]) {
                 // actsInTheTickTheBlockIsLifted, wokenByItsMachinesCraftStart (machine-wakes.ts 106, 123)
-                if from == WAITING_FOR_SINK && m.output_blocked_after_last_tick && m.finished_craft_in_last_tick {
+                if from == WAITING_FOR_SINK && m.acts_when_block_lifts() {
                     ins.belt_grab_decided = true;
                 }
                 if waited_in_idle && m.started_craft_in_last_tick && !m.output_blocked_after_last_tick {
@@ -2133,14 +2178,16 @@ fn woken_this_tick(ins: &Inserter, env: &Env, window_opens: bool) -> bool {
     if ins.from_belt {
         return false;
     }
-    ins.saw_sink_blocked && lifted && !(m.output_blocked_after_last_tick && m.finished_craft_in_last_tick)
+    ins.saw_sink_blocked && lifted && !(m.acts_when_block_lifts())
 }
 
 /// `Control.enabled()` at a hand's rule (a latch sets here)
 fn asked(ins: &mut Inserter, env: &Env) -> bool {
     let picked = ins.items_picked_up;
     let held = ins.held.map(|(item, _)| item);
-    ins.control.ask_holding(&*env.machines, &*env.containers, env.tick, picked, held)
+    let answer = ins.control.ask_holding(&*env.machines, &*env.containers, env.tick, picked, held);
+    if let Some(read) = env.rule_read { read.set(if answer { 2 } else { 1 }); }
+    answer
 }
 
 fn idle_rule(ins: &mut Inserter, env: &Env) -> i32 {
@@ -2915,6 +2962,7 @@ pub struct World {
     pub copies_record: Option<Box<crate::copies_record::CopiesRecord>>,
     /// What the lane check's run of one copy alone reads, where the run asks for it (drops_record.rs)
     pub drops_record: Option<Box<crate::drops_record::DropsRecord>>,
+    pub timetable: Option<Vec<crate::timetable::Record>>,
     /// The wake list's due ticks (a cache, not state)
     pub wakes: WakeTable,
 }
@@ -2971,7 +3019,7 @@ impl World {
     /// drops on no belt; on a belt it brings the lane's traffic up to the tick that stands
     pub fn drop_room_for_stack(&mut self, i: usize) -> Option<bool> {
         let World { inserters, machines, containers, sched, tick, belts, .. } = self;
-        let mut env = Env { machines, containers, belts, sched, tick: *tick };
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
         drop_room_for_stack(&inserters[i], &mut env)
     }
 
@@ -3001,7 +3049,7 @@ impl World {
         if !ins.control.looks_ahead {
             return;
         }
-        let mut env = Env { machines, containers, belts, sched, tick: *tick };
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
         let reason = sleep_reason(ins, &env);
         let Some(reason) = reason else {
             env.sched.members[member].leaving = false;
@@ -3216,10 +3264,12 @@ impl World {
             let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
             {
                 let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, .. } = self;
-                let mut env = Env { machines, containers, belts, sched, tick: *tick };
-                let told = {
-                    phase_rule(&mut inserters[i], &mut env)
-                };
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+                let read = std::cell::Cell::new(0);
+                env.rule_read = self.timetable.as_ref().map(|_| &read);
+                let told = phase_rule(&mut inserters[i], &mut env);
+                env.rule_read = None;
+                if let Some(records) = &mut self.timetable { records[i].read = read.get(); }
                 if let Some(t) = told {
                     // the transfer tracker, which asks the pickup lead (inserter-transfer-tracker.ts 43-50)
                     let lead = leads.as_mut().map_or(0, |leads| leads.told(i, t, *tick));
@@ -3261,8 +3311,8 @@ impl World {
                 let idle = a.phase == counted.0 && a.items_picked_up == counted.1 && a.items_dropped == counted.2;
                 crate::wakecount::update(self, idle, counted.0);
                 let control = match &snapshot.0.control.kind {
-                    ControlKind::Clock { .. } if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
-                    ControlKind::Clock { .. } => 1,
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) => 1,
                     ControlKind::Always => 2,
                     ControlKind::Never => 3,
                     ControlKind::Latch { .. } => 4,
@@ -3335,6 +3385,9 @@ impl World {
         if let Some(mut record) = self.copies_record.take() {
             record.tick(self);
             self.copies_record = Some(record);
+        }
+        if let Some(records) = &mut self.timetable {
+            for (record, hand) in records.iter_mut().zip(&self.inserters) { record.tick(hand, self.tick); }
         }
         if let Some(mut record) = self.drops_record.take() {
             record.tick(self);
@@ -3448,7 +3501,7 @@ impl World {
 
     /// tick-phases.ts runMachines for one machine: place, held products to the output, status rule, status step, place
     /// again (so a tick's crafts reach the target in that tick), the Wakes
-    fn run_machine(&mut self, m: usize) {
+    pub(crate) fn run_machine(&mut self, m: usize) {
         self.place(m);
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
@@ -3536,7 +3589,7 @@ impl World {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Cases after `src/simulation/controls/enable-control.test.ts`: whole-tick windows, both ends inclusive, merged,
@@ -3558,6 +3611,322 @@ mod tests {
         }
     }
 
+    fn fixture_world(config: serde_json::Value) -> World {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        let config = config_of_value(config).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let radius = RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+        world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap().0
+    }
+
+    pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
+        fixture_world(serde_json::json!({
+            "setpoint":{"item":recipe,"items_per_second":1,"copies":1},
+            "machines":[{"id":1,"recipe":recipe,"crafting_speed":1,"productivity":0}],
+            "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
+                      "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]},
+                     {"id":2,"type":"turbo-transport-belt","flow_direction":4,
+                      "lanes":[{"ingredient":recipe,"stack_size":4}]}],
+            "inserters":[{"id":1,"source":{"type":"belt","id":1,"pickup_length":1},"sink":{"type":"machine","id":1},
+                          "stack_size":stack_size,"filters":["iron-plate"]},
+                         {"id":2,"source":{"type":"machine","id":1},"sink":{"type":"belt","id":2},
+                          "stack_size":16,"filters":[recipe]}]
+        }))
+    }
+
+    #[test]
+    fn the_recorded_span_budget_resumes_after_skipped_ticks_and_sleep() {
+        fn answers(warmup: i64, skipped: i64) -> Vec<bool> {
+            let mut w = belt_machine("iron-gear-wheel", 16);
+            w.inserters[0].control.kind = ControlKind::Planned(vec![Node::SpanBudget {
+                items: 4.0, span_ticks: 10.0, slack: 0.0, span: None, allowed: 0.0, start: 0
+            }]);
+            let ask = |w: &mut World, tick: i64| {
+                let hand = &mut w.inserters[0];
+                let ControlKind::Planned(nodes) = &mut hand.control.kind else { unreachable!() };
+                let on = node_ask(nodes, 0, &w.machines, &w.containers, tick, hand.items_picked_up, None);
+                if on { hand.items_picked_up += 1.0; }
+                on
+            };
+            for t in 0..warmup { ask(&mut w, t); }
+            crate::planning::skip_repeated_ticks(&mut w, skipped).unwrap();
+            (30..80).map(|t| ask(&mut w, t)).collect()
+        }
+        let full = answers(100, 0);
+        assert_eq!(answers(40, 60), full);
+        assert_ne!(answers(40, 0), full);
+        assert_eq!(&full[..4], &[true; 4]);
+    }
+
+    #[test]
+    fn the_controls_key_keeps_the_latch_then_the_count_and_advances_it_after_a_stop() {
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let tree = vec![Node::All(vec![1,4]), Node::Latched {latched: false, base:2, release:3},
+            Node::Fixed(true), Node::Fixed(false),
+            Node::SpanBudget {items: 1.0, span_ticks: 1.0, slack: 0.0, span: Some(4.0), allowed: 0.0, start: 0}];
+        w.inserters[0].control.kind = ControlKind::Planned(tree);
+        let key = |w: &World| {
+            let mut words = Vec::new();
+            let ControlKind::Planned(nodes) = &w.inserters[0].control.kind else { unreachable!() };
+            crate::planning::key_words(nodes, 0, 0, 0.0, &f64::to_bits, &mut words);
+            words
+        };
+        let set = |w: &mut World, on: bool| {
+            let ControlKind::Planned(nodes) = &mut w.inserters[0].control.kind else { unreachable!() };
+            nodes[2] = Node::Fixed(on);
+            nodes[3] = Node::Fixed(!on);
+            assert_eq!(node_ask(nodes, 1, &w.machines, &w.containers, 0, 0.0, None), on);
+        };
+        // The native key stores current span minus remembered span. At tick zero the old counts
+        // 4 and 244 appear as -4 and -244. Latch, presence bit, relative span, allowance are ordered.
+        let words = |latched, count: f64| vec![latched, 1, (-count).to_bits(), 0.0f64.to_bits()];
+        assert_eq!(key(&w), words(0, 4.0));
+        set(&mut w, true);
+        assert_eq!(key(&w), words(1, 4.0));
+        set(&mut w, false);
+        assert_eq!(key(&w), words(0, 4.0));
+        crate::planning::skip_repeated_ticks(&mut w, 240).unwrap();
+        assert_eq!(key(&w), words(0, 244.0));
+        crate::planning::skip_repeated_ticks(&mut w, 0).unwrap();
+        assert_eq!(key(&w), words(0, 244.0));
+    }
+
+    #[test]
+    fn swapping_control_mid_pickup_retains_the_hand_arm_and_lane_stock() {
+        let raw = include_str!("../../../../clock-generator/tests/game/mechanics/belt-pickup/fixtures/different-items/config.json");
+        let mut config: serde_json::Value = serde_json::from_str(raw).unwrap();
+        config.as_object_mut().unwrap().remove("format"); // the file loader strips the envelope field
+        let mut w = fixture_world(config);
+        let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
+        while w.tick < 600 && (w.inserters[k].status != PICKUP || w.inserters[k].held.is_none()) { w.run_tick(); }
+        let ins = &mut w.inserters[k];
+        assert_eq!(ins.status, PICKUP);
+        let held = ins.held.expect("a hand in pickup");
+        let arm = ins.arm.as_ref().expect("the pickup arm");
+        let position = (arm.extension, arm.radius, arm.last_move_tick);
+        let Pickup::Belt {stocks, ..} = &ins.pickup else { unreachable!() };
+        let lanes = stocks.clone();
+        let before: Vec<_> = lanes.iter().map(|&s| w.belts.stocks[s].moving_snapshot(w.tick)).collect();
+        ins.pickup_ticks = 3;
+        ins.window_opened = true;
+        ins.ticks_in_pickup = 4;
+        ins.belt_grab_decided = false;
+        ins.drop_ticks = 5;
+        ins.saw_sink_blocked = true;
+        ins.window_opens = true;
+        ins.swing_entered_tick = Some(7);
+        ins.swing_from = Some(PICKUP);
+        crate::run::use_control(ins, Control::always(), false);
+        assert_eq!((ins.phase, ins.status, ins.held), (IDLE, PICKUP, Some(held)));
+        assert!(ins.after_swap && ins.belt_grab_decided);
+        assert_eq!((ins.pickup_ticks, ins.ticks_in_pickup, ins.drop_ticks), (0,0,0));
+        assert!(!ins.window_opened && !ins.saw_sink_blocked && !ins.window_opens);
+        assert_eq!((ins.swing_entered_tick, ins.swing_from), (None,None));
+        let arm = ins.arm.as_ref().unwrap();
+        assert_eq!((arm.extension, arm.radius, arm.last_move_tick), position);
+        let Pickup::Belt {stocks, ..} = &ins.pickup else { unreachable!() };
+        assert_eq!(stocks, &lanes);
+        assert_eq!(stocks.iter().map(|&s| w.belts.stocks[s].moving_snapshot(w.tick)).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn a_machine_takes_nothing_only_at_every_input_limit_or_at_its_output_block() {
+        for recipe in ["iron-gear-wheel", "electronic-circuit"] {
+            let mut w = belt_machine(recipe, 16);
+            let machine = &mut w.machines[0];
+            assert!(!machine.takes_nothing());
+            let iron = machine.inputs.iter().find(|v| w.items[v.item] == "iron-plate").unwrap();
+            machine.inventory.set(iron.item, iron.limit);
+            if recipe == "electronic-circuit" {
+                assert!(!machine.takes_nothing());
+                let cable = machine.inputs.iter().find(|v| w.items[v.item] == "copper-cable").unwrap();
+                machine.inventory.set(cable.item, cable.limit);
+            }
+            assert!(machine.takes_nothing());
+            for input in &machine.inputs { machine.inventory.set(input.item, 0.0); }
+            machine.inventory.set(machine.output_item, machine.ingredients_blocked_at);
+            assert!(machine.takes_nothing());
+        }
+    }
+
+    #[test]
+    fn the_game_state_distinguishes_the_sink_limits_hand_and_swing() {
+        use crate::states::{GAME_DISABLED, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
+        let mut w = belt_machine("electronic-circuit", 16);
+        let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
+        let iron = w.inserters[k].items[0];
+        let input = |w: &mut World, item: &str, fill: bool| {
+            let m = &mut w.machines[0];
+            let v = m.inputs.iter().find(|v| w.items[v.item] == item).unwrap();
+            m.inventory.set(v.item, if fill { v.limit } else { 0.0 });
+        };
+        let shown = |w: &World| shown_state(&w.inserters[k], &w.machines, &w.containers, None);
+        w.inserters[k].enabled = false;
+        w.inserters[k].status = SWING;
+        w.inserters[k].held = Some((iron, 16.0));
+        assert_eq!(shown(&w), GAME_DISABLED);
+        w.inserters[k].enabled = true;
+        w.inserters[k].held = None;
+        w.inserters[k].status = IDLE;
+        input(&mut w, "iron-plate", true);
+        assert_eq!(shown(&w), GAME_WAITING_FOR_SOURCE_ITEMS);
+        input(&mut w, "copper-cable", true);
+        assert_eq!(shown(&w), GAME_WAITING_FOR_SPACE);
+        for (held, phase, free, full) in [(None, SWING, GAME_WORKING, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 4.0)), IDLE, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SPACE),
+            (Some((iron, 16.0)), SWING, GAME_WORKING, GAME_WORKING)] {
+            w.inserters[k].held = held;
+            w.inserters[k].status = phase;
+            input(&mut w, "iron-plate", false);
+            input(&mut w, "copper-cable", false);
+            assert_eq!(shown(&w), free);
+            input(&mut w, "iron-plate", true);
+            input(&mut w, "copper-cable", true);
+            assert_eq!(shown(&w), full);
+        }
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let hand = w.inserters.iter_mut().find(|ins| !ins.from_belt).unwrap();
+        hand.status = DROP;
+        for (amount, expected) in [(16.0, GAME_WORKING), (8.0, GAME_WAITING_FOR_SPACE), (0.0, GAME_WORKING)] {
+            hand.held = (amount > 0.0).then_some((hand.items[0], amount));
+            assert_eq!(shown_state(hand, &w.machines, &w.containers, None), expected);
+        }
+    }
+
+    #[test]
+    fn a_partly_loaded_hand_waits_at_the_output_block_and_keeps_its_previous_craft_wake() {
+        let mut w = belt_machine("iron-gear-wheel", 16);
+        let hand = w.inserters.iter_mut().find(|ins| ins.from_belt).unwrap();
+        // The original direct hand port had no notification scheduler or pickup arm.
+        hand.notification_scheduling = false;
+        hand.arm = None;
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        let limit = env.machines[0].ingredients_blocked_at;
+        let output = env.machines[0].output_item;
+        for (amount, resumed, finished, expected) in [(0.0,false,false,4.0), (limit,false,false,4.0),
+            (limit,false,false,4.0), (limit-1.0,true,false,4.0), (limit-1.0,false,false,8.0),
+            (limit,false,false,8.0), (limit-1.0,true,true,12.0)] {
+            env.machines[0].inventory.set(output, amount);
+            env.machines[0].output_blocked_after_last_tick = finished;
+            env.machines[0].finished_craft_in_last_tick = finished;
+            if resumed { pickup_enter(hand, &env, WAITING_FOR_SINK); }
+            env.tick += 1;
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected, "belt hand at tick {}", env.tick);
+        }
+        let mut w = clearing_a_machine(false);
+        let hand = &mut w.inserters[0];
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        let source = env.machines[0].output_item;
+        let output = env.machines[1].output_item;
+        let limit = env.machines[1].ingredients_blocked_at;
+        for (source_stock, sink_stock, expected) in [(5.0,0.0,5.0), (5.0,limit,5.0), (5.0,0.0,10.0)] {
+            env.machines[0].inventory.set(source, source_stock);
+            env.machines[1].inventory.set(output, sink_stock);
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected);
+        }
+        let mut w = belt_machine("iron-gear-wheel", 12);
+        let hand = w.inserters.iter_mut().find(|ins| ins.from_belt).unwrap();
+        hand.arm = None;
+        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+        for expected in [4.0, 8.0, 12.0, 12.0] {
+            env.tick += 1;
+            pickup_pickup(hand, &mut env);
+            assert_eq!(hand.held.unwrap().1, expected);
+        }
+    }
+
+    /// The 2.1.21 machine-unblock cases from hand.test.ts. Each call asks the idle rule again, keeping its
+    /// scratch as in the original observation: the preceding machine tick and the earlier taker's update
+    /// are supplied explicitly, so neither a subsequent phase nor an extra world tick moves the observation.
+    fn clearing_a_machine(from_belt: bool) -> World {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        use serde_json::json;
+        let config = config_of_value(json!({
+            "setpoint": {"item":"transport-belt","items_per_second":1,"copies":1},
+            "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
+                        {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
+            "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
+                "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]}],
+            "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},
+                "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let radius = RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+        let build = build_of(&config, &data).unwrap();
+        let mut w = world_of(&build, &data, &radius, false).unwrap().0;
+        let gear = w.machines[0].output_item;
+        w.machines[0].inventory.set(gear, 50.0);
+        w.inserters[0].notification_scheduling = false;
+        w
+    }
+
+    #[test]
+    fn an_idle_hand_uses_the_previous_craft_and_the_relative_decider_order_when_the_block_lifts() {
+        const D: i32 = DISABLED as i32;
+        const P: i32 = PICKUP as i32;
+        // Each row gives the window's opening tick, own and taker deciders, whether a craft finished
+        // the previous tick, and each successive idle rule answer. The products are taken before look 2.
+        let check = |base: &World, opens: Option<i64>, own: Option<f64>, taker: Option<f64>, finished: bool, expected: &[i32]| {
+            let mut w = base.clone();
+            let hand = &mut w.inserters[0];
+            if let Some(at) = opens {
+                hand.control = game_clock(20, vec![at], vec![19], 0);
+                hand.control.decider_build_order = own;
+            }
+            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+                belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+            for (index, &answer) in expected.iter().enumerate() {
+                let m = &mut env.machines[1];
+                env.tick = index as i64 + 1;
+                m.output_blocked_after_last_tick = index <= 1;
+                m.finished_craft_in_last_tick = index == 1 && finished;
+                m.window_opening_take_decider = if index == 1 { taker } else { None };
+                m.inventory.set(m.output_item, if index == 0 { m.ingredients_blocked_at } else { 0.0 });
+                assert_eq!(idle_rule(hand, &env), answer, "tick {} opening {opens:?}, deciders {own:?}/{taker:?}, finished {finished}", env.tick);
+            }
+        };
+        let machine = clearing_a_machine(false);
+        check(&machine, None, None, None, false, &[STAY, STAY, P]);
+        check(&machine, None, None, None, true, &[STAY, P]);
+        check(&machine, Some(2), None, None, false, &[D, STAY, P]);
+        check(&machine, Some(2), None, None, true, &[D, STAY]);
+        check(&machine, Some(2), Some(1.0), Some(2.0), false, &[D, P]);
+        check(&machine, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
+        check(&machine, Some(2), None, Some(2.0), false, &[D, STAY]);
+        check(&machine, Some(2), Some(1.0), Some(-1.0), false, &[D, STAY]);
+        check(&machine, Some(3), None, None, false, &[D, D, P]);
+        let belt = clearing_a_machine(true);
+        check(&belt, None, None, None, false, &[STAY, P, P, P]);
+        check(&belt, Some(2), None, None, false, &[D, STAY, P, P]);
+        check(&belt, Some(2), Some(0.0), Some(1.0), false, &[D, P]);
+        check(&belt, Some(2), Some(1.0), Some(0.0), false, &[D, STAY, P]);
+        // A hand first looking at the lifted block was never waiting. A hand that already waited one
+        // extra look is free on the next take, even if the machine reached the block again in between.
+        for already_waiting in [false, true] {
+            let mut w = machine.clone();
+            let hand = &mut w.inserters[0];
+            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+                belts: &mut w.belts, sched: &mut w.sched, tick: 1 };
+            env.machines[1].output_blocked_after_last_tick = true;
+            if already_waiting {
+                let m = &mut env.machines[1];
+                m.inventory.set(m.output_item, m.ingredients_blocked_at);
+                assert_eq!(idle_rule(hand, &env), STAY);
+                let m = &mut env.machines[1];
+                m.inventory.set(m.output_item, 0.0);
+                env.tick += 1;
+                assert_eq!(idle_rule(hand, &env), STAY);
+                env.tick += 1;
+            }
+            assert_eq!(idle_rule(hand, &env), P);
+        }
+    }
+
     /// Mirrored from `src/simulation/controls/enable-control.test.ts`, "a clock of the game enables by its windows"
     #[test]
     fn ts_a_clock_of_the_game_enables_by_its_windows() {
@@ -3576,6 +3945,13 @@ mod tests {
         assert!(!from_100.enabled(100 + 1280 + 6));
         let from_1380 = game_clock(192, vec![126], vec![133], -1380);
         assert!(!from_1380.enabled(100 + 1280));
+    }
+
+    #[test]
+    fn wrapped_two_tick_window_is_dark_for_the_first_cycle_only() {
+        let mut c = game_clock(40, vec![0], vec![1], 0);
+        if let ControlKind::Clock { dark_until, .. } = &mut c.kind { *dark_until = 2; }
+        assert_eq!([0, 1, 40, 41].map(|tick| c.enabled(tick)), [false, false, true, true]);
     }
 
     #[test]
@@ -3833,6 +4209,21 @@ mod tests {
         shared::<World>();
     }
 
+    #[test]
+    fn waiting_hands_act_when_a_previous_craft_lifted_the_output_block() {
+        let mut machine = electric_machine();
+        // Item hands (5,777 waiting and 3,756 already woken) and belt hands (843 and 248),
+        // as recorded on the Factorio 2.1.21 scaffolds.
+        for (blocked, finished, acts, recorded) in [
+            (true, false, false, 5777), (true, true, true, 3756),
+            (true, false, false, 843), (true, true, true, 248), (false, true, false, 0),
+        ] {
+            machine.output_blocked_after_last_tick = blocked;
+            machine.finished_craft_in_last_tick = finished;
+            assert_eq!(machine.acts_when_block_lifts(), acts, "{recorded} recorded cases");
+        }
+    }
+
     fn electric_machine() -> Machine {
         Machine {
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
@@ -3858,6 +4249,144 @@ mod tests {
         Scheduling::new(vec![], 0, 0, &[], 0, false, false)
     }
 
+    /// Raw bar, step, mining time, resulting bar and items recorded in the drill remainder probes.
+    #[test]
+    fn recorded_drill_bonus_bar_remainders() {
+        for (mut bar, step, time, expected, items) in [
+            // rem2-base: iron ore, mining time 1
+            (0.9250010000000002, 0.075, 1.0, 0.0, 1.0),
+            (0.9251000000000001, 0.075, 1.0, 0.0, 1.0),
+            (0.9254999999999999, 0.075, 1.0, 0.0, 1.0),
+            (0.9269999999999999, 0.075, 1.0, 0.0020000000000000018, 1.0),
+            (0.9350000000000002, 0.075, 1.0, 0.010000000000000009, 1.0),
+            (0.924999, 0.075, 1.0, 0.0, 1.0),
+            (0.9245000000000001, 0.075, 1.0, 0.9995, 0.0),
+            (0.923, 0.075, 1.0, 0.998, 0.0),
+            (0.915, 0.075, 1.0, 0.99, 0.0),
+            (0.025001000000000023, 0.975, 1.0, 0.0, 1.0),
+            (0.025100000000000025, 0.975, 1.0, 0.0, 1.0),
+            (0.025500000000000026, 0.975, 1.0, 0.0, 1.0),
+            (0.027000000000000024, 0.975, 1.0, 0.0020000000000000018, 1.0),
+            (0.035000000000000024, 0.975, 1.0, 0.010000000000000009, 1.0),
+            (0.02499900000000002, 0.975, 1.0, 0.0, 1.0),
+            (0.02450000000000002, 0.975, 1.0, 0.9995, 0.0),
+            (0.02300000000000002, 0.975, 1.0, 0.998, 0.0),
+            (0.015000000000000022, 0.975, 1.0, 0.99, 0.0),
+            (0.025001000000000356, 9.975, 1.0, 0.0, 10.0),
+            (0.025100000000000355, 9.975, 1.0, 0.0, 10.0),
+            (0.025500000000000352, 9.975, 1.0, 0.0, 10.0),
+            (0.027000000000000357, 9.975, 1.0, 0.002000000000000668, 10.0),
+            (0.03500000000000036, 9.975, 1.0, 0.009999999999999787, 10.0),
+            (0.024999000000000354, 9.975, 1.0, 0.0, 10.0),
+            (0.02450000000000036, 9.975, 1.0, 0.9994999999999994, 9.0),
+            (0.023000000000000353, 9.975, 1.0, 0.9979999999999993, 9.0),
+            (0.015000000000000355, 9.975, 1.0, 0.9900000000000002, 9.0),
+            (0.025000999999977264, 999.975, 1.0, 0.0, 1000.0),
+            (0.025099999999977262, 999.975, 1.0, 0.0, 1000.0),
+            (0.02549999999997726, 999.975, 1.0, 0.0, 1000.0),
+            (0.026999999999977264, 999.975, 1.0, 0.0019999999999527063, 1000.0),
+            (0.034999999999977265, 999.975, 1.0, 0.009999999999990905, 1000.0),
+            (0.02499899999997726, 999.975, 1.0, 0.0, 1000.0),
+            (0.024499999999977266, 999.975, 1.0, 0.9995000000000118, 999.0),
+            (0.02299999999997726, 999.975, 1.0, 0.9980000000000473, 999.0),
+            (0.014999999999977262, 999.975, 1.0, 0.9900000000000091, 999.0),
+            (0.0, 0.0005, 1.0, 0.0005, 0.0),
+            (0.0005, 0.0005, 1.0, 0.001, 0.0),
+            (0.0009, 0.0005, 1.0, 0.0014000000000000002, 0.0),
+            // rem2-scrap: scrap, mining time 0.5
+            (0.42500099999999996, 0.075, 0.5, 0.0, 1.0),
+            (0.4250999999999999, 0.075, 0.5, 0.0, 1.0),
+            (0.4255, 0.075, 0.5, 0.0, 1.0),
+            (0.42699999999999994, 0.075, 0.5, 0.0020000000000000018, 1.0),
+            (0.43499999999999994, 0.075, 0.5, 0.010000000000000009, 1.0),
+            (0.424999, 0.075, 0.5, 0.0, 1.0),
+            (0.4245, 0.075, 0.5, 0.4995, 0.0),
+            (0.42299999999999993, 0.075, 0.5, 0.49800000000000005, 0.0),
+            (0.4149999999999999, 0.075, 0.5, 0.49000000000000005, 0.0),
+            (0.025001000000000023, 0.975, 0.5, 0.0, 2.0),
+            (0.025100000000000025, 0.975, 0.5, 0.0, 2.0),
+            (0.025500000000000026, 0.975, 0.5, 0.0, 2.0),
+            (0.027000000000000024, 0.975, 0.5, 0.0040000000000000036, 2.0),
+            (0.035000000000000024, 0.975, 0.5, 0.020000000000000018, 2.0),
+            (0.02499900000000002, 0.975, 0.5, 0.0, 2.0),
+            (0.02450000000000002, 0.975, 0.5, 0.4995000000000001, 1.0),
+            (0.02300000000000002, 0.975, 0.5, 0.49800000000000005, 1.0),
+            (0.015000000000000022, 0.975, 0.5, 0.49000000000000005, 1.0),
+            (0.025001000000000356, 9.975, 0.5, 0.0, 20.0),
+            (0.025100000000000355, 9.975, 0.5, 0.0, 20.0),
+            (0.025500000000000352, 9.975, 0.5, 0.0010000000000012221, 20.0),
+            (0.027000000000000357, 9.975, 0.5, 0.004000000000001336, 20.0),
+            (0.03500000000000036, 9.975, 0.5, 0.019999999999999574, 20.0),
+            (0.024999000000000354, 9.975, 0.5, 0.0, 21.0),
+            (0.02450000000000036, 9.975, 0.5, 0.4989999999999988, 20.0),
+            (0.023000000000000353, 9.975, 0.5, 0.49599999999999866, 20.0),
+            (0.015000000000000355, 9.975, 0.5, 0.4800000000000004, 20.0),
+            (0.025000999999977264, 999.975, 0.5, 0.0, 2000.0),
+            (0.025099999999977262, 999.975, 0.5, 0.0, 2000.0),
+            (0.02549999999997726, 999.975, 0.5, 0.0, 2000.0),
+            (0.026999999999977264, 999.975, 0.5, 0.0039999999999054126, 2000.0),
+            (0.034999999999977265, 999.975, 0.5, 0.01999999999998181, 2000.0),
+            (0.02499899999997726, 999.975, 0.5, 0.0, 2001.0),
+            (0.024499999999977266, 999.975, 0.5, 0.49900000000002365, 2000.0),
+            (0.02299999999997726, 999.975, 0.5, 0.4960000000000946, 2000.0),
+            (0.014999999999977262, 999.975, 0.5, 0.4800000000000182, 2000.0),
+            (0.0, 0.0005, 0.5, 0.0005, 0.0),
+            (0.0005, 0.0005, 0.5, 0.001, 0.0),
+            (0.0009, 0.0005, 0.5, 0.0014000000000000002, 0.0),
+            // rem2-tungsten: tungsten ore, mining time 5
+            (4.925001, 0.075, 5.0, 0.0, 1.0),
+            (4.9251, 0.075, 5.0, 0.0, 1.0),
+            (4.9254999999999995, 0.075, 5.0, 0.0, 1.0),
+            (4.927, 0.075, 5.0, 0.0019999999999997797, 1.0),
+            (4.935, 0.075, 5.0, 0.009999999999999787, 1.0),
+            (4.924999, 0.075, 5.0, 0.0, 1.0),
+            (4.9245, 0.075, 5.0, 4.9995, 0.0),
+            (4.923, 0.075, 5.0, 4.998, 0.0),
+            (4.915, 0.075, 5.0, 4.99, 0.0),
+            (4.0250010000000005, 0.975, 5.0, 0.0, 1.0),
+            (4.0251, 0.975, 5.0, 0.0, 1.0),
+            (4.0255, 0.975, 5.0, 0.0, 1.0),
+            (4.027, 0.975, 5.0, 0.0019999999999997797, 1.0),
+            (4.035, 0.975, 5.0, 0.009999999999999787, 1.0),
+            (4.024999, 0.975, 5.0, 0.0, 1.0),
+            (4.024500000000001, 0.975, 5.0, 4.9995, 0.0),
+            (4.023000000000001, 0.975, 5.0, 4.998, 0.0),
+            (4.015000000000001, 0.975, 5.0, 4.99, 0.0),
+            (0.025001000000000356, 9.975, 5.0, 0.0, 2.0),
+            (0.025100000000000355, 9.975, 5.0, 0.0, 2.0),
+            (0.025500000000000352, 9.975, 5.0, 0.0, 2.0),
+            (0.027000000000000357, 9.975, 5.0, 0.0, 2.0),
+            (0.03500000000000036, 9.975, 5.0, 0.0019999999999997797, 2.0),
+            (0.024999000000000354, 9.975, 5.0, 0.0, 2.0),
+            (0.02450000000000036, 9.975, 5.0, 4.999499999999999, 1.0),
+            (0.023000000000000353, 9.975, 5.0, 4.997999999999999, 1.0),
+            (0.015000000000000355, 9.975, 5.0, 4.99, 1.0),
+            (0.025000999999977264, 999.975, 5.0, 0.0, 200.0),
+            (0.025099999999977262, 999.975, 5.0, 0.0, 200.0),
+            (0.02549999999997726, 999.975, 5.0, 0.0, 200.0),
+            (0.026999999999977264, 999.975, 5.0, 0.0, 200.0),
+            (0.034999999999977265, 999.975, 5.0, 0.0020000000000095497, 200.0),
+            (0.02499899999997726, 999.975, 5.0, 0.9999998000000119, 199.0),
+            (0.024499999999977266, 999.975, 5.0, 0.9998999999999967, 199.0),
+            (0.02299999999997726, 999.975, 5.0, 0.9996000000000151, 199.0),
+            (0.014999999999977262, 999.975, 5.0, 0.9979999999999905, 199.0),
+            (0.0, 0.0005, 5.0, 0.0005, 0.0),
+            (0.0005, 0.0005, 5.0, 0.001, 0.0),
+            (0.0009, 0.0005, 5.0, 0.0014000000000000002, 0.0),
+            // rem3-base: iron ore, mining time 1
+            (0.0, 0.0005, 1.0, 0.0005, 0.0),
+            (0.0005, 0.0005, 1.0, 0.001, 0.0),
+            (0.0009, 0.0005, 1.0, 0.0014000000000000002, 0.0),
+            // rem3-tungsten: tungsten ore, mining time 5
+            (0.0, 0.0005, 5.0, 0.0005, 0.0),
+            (0.0005, 0.0005, 5.0, 0.001, 0.0),
+            (0.0009, 0.0005, 5.0, 0.0014000000000000002, 0.0),
+        ] {
+            assert_eq!(move_bonus_bar(&mut bar, step, time), items);
+            assert!((bar - expected).abs() < 0.5e-12);
+        }
+    }
+
     /// Mirrored from `mining.test.ts` 150-168: the bonus bar near a whole item
     #[test]
     fn ts_bonus_bar_drops_a_small_remainder_and_makes_the_item_just_short_of_one() {
@@ -3876,6 +4405,11 @@ mod tests {
             bar = tick(bar, 0.0005, 1.0).0;
             assert!((bar - 0.0005 * t as f64).abs() < 5e-16);
         }
+    }
+
+    #[test]
+    fn machine_without_fuel_shows_no_fuel_in_recordings() {
+        assert_eq!(crate::states::FACTORIO_STATE_NAMES[crate::states::machine_game_state(NO_FUEL) as usize], "no_fuel");
     }
 
     /// The rule of `state/slot-inventory.ts` 32-40, values of its own: an item fills the slots filtered to it, then tops
@@ -4384,6 +4918,64 @@ mod tests {
         assert!(!chest.has(0));
     }
 
+    // The recorded car's item order, with copper-only slots 1 and 4 of a six-slot trunk.
+    #[test]
+    fn recorded_car_trunk_room_and_order() {
+        const COPPER: Item = 0;
+        const IRON: Item = 1;
+        const WOOD: Item = 2;
+        const COAL: Item = 3;
+        let trunk = |contents: Vec<(Option<Item>, f64)>| {
+            let mut chest = slot_chest(contents);
+            if let ContainerKind::Slots { slots, stack_sizes, .. } = &mut chest.kind {
+                *stack_sizes = vec![100.0, 100.0, 100.0, 50.0];
+                for i in [0, 3] { slots[i].filter = SlotFilter::Only(COPPER); }
+            }
+            chest
+        };
+        let read = |chest: &Container| {
+            let ContainerKind::Slots { slots, .. } = &chest.kind else { unreachable!() };
+            slots.iter().map(|s| (s.item, s.count)).collect::<Vec<_>>()
+        };
+        let empty = (None, 0.0);
+        let copper = |n| (Some(COPPER), n);
+        let wood = (Some(WOOD), 100.0);
+        let mut chest = trunk(vec![empty, empty, copper(50.0), copper(30.0), wood, empty]);
+        chest.insert(COPPER, 100.0);
+        assert_eq!(read(&chest), [copper(100.0), empty, copper(50.0), copper(30.0), wood, empty]);
+        chest.insert(COPPER, 120.0);
+        assert_eq!(read(&chest), [copper(100.0), empty, copper(100.0), copper(100.0), wood, empty]);
+        chest.insert(COPPER, 150.0);
+        assert_eq!(read(&chest), [copper(100.0), copper(100.0), copper(100.0), copper(100.0), wood, copper(50.0)]);
+        assert_eq!(chest.current_quantity(COPPER), 450.0);
+
+        let mut chest = trunk(vec![empty; 6]);
+        assert_eq!(chest.space_for(IRON), 400.0);
+        assert_eq!(chest.space_for(COPPER), 600.0);
+        assert_eq!(chest.accepts_item(IRON, 401.0), 400.0);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| chest.insert(IRON, 401.0))).is_err());
+        chest.insert(IRON, 250.0);
+        chest.insert(COAL, 50.0);
+        assert_eq!(read(&chest), [empty, (Some(IRON), 100.0), (Some(IRON), 100.0), empty, (Some(IRON), 50.0), (Some(COAL), 50.0)]);
+        assert_eq!((chest.space_for(COPPER), chest.space_for(IRON), chest.space_for(COAL)), (200.0, 50.0, 0.0));
+
+        let gear = 2;
+        let mut contents = vec![empty; 10];
+        for (i, item, n) in [(0, IRON, 40.0), (1, COPPER, 100.0), (4, gear, 30.0), (8, IRON, 100.0)] {
+            contents[i] = (Some(item), n);
+        }
+        let mut chest = slot_chest(contents);
+        assert_eq!(chest.slot_items_last_first()[0], IRON);
+        for _ in 0..6 { chest.take(IRON, 16.0); }
+        assert_eq!(read(&chest)[8], (Some(IRON), 4.0));
+        chest.take(IRON, 16.0);
+        assert_eq!(read(&chest)[0], (Some(IRON), 28.0));
+        assert_eq!(read(&chest)[8], empty);
+        assert_eq!(chest.slot_items_last_first()[0], gear);
+        assert!(chest.slot_items_last_first().contains(&IRON));
+        assert!(!chest.slot_items_last_first().contains(&3));
+    }
+
     fn slot_chest(slots: Vec<(Option<Item>, f64)>) -> Container {
         let mut chest = Container {
             kind: ContainerKind::Slots {
@@ -4488,6 +5080,7 @@ mod tests {
             tick: 0, items: vec![], containers, machines, inserters: vec![], world_inserter_order: vec![], drills: vec![],
             sched: no_scheduling(), belts: Belts::default(), disturb: vec![], leads: None, transfers: None, states: None, copies_record: None,
             drops_record: None,
+        timetable: None,
             wakes: WakeTable::default(),
         }
     }

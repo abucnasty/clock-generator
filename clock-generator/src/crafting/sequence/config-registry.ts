@@ -1,0 +1,106 @@
+import assert from "../../common/assert";
+import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
+import type { Config } from "../../config";
+import { withBurnedFuels } from "../../config/supplied-fuel";
+import { Belt, Chest, Entity, EntityId, EntityRegistry, Inserter, InserterFactory, Machine } from "../../entities";
+import { itemsPutInto, type PutIntoView } from "../../entities/chest/items-put-into";
+import { MiningDrill } from "../../entities/drill/mining-drill";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { type BuildCopies, copyEntriesOf, twinOf } from "./build-copies";
+
+/**
+ * The entities of a config: belts, machines, chests, inserters and drills, without any state; with `copies`, each later
+ * copy's entities after the config's own (build-copies.ts)
+ */
+export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopies): EntityRegistry {
+    // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts); a later copy's entry keeps it
+    const config = withBurnedFuels(given);
+    const entity_registry = new EntityRegistry();
+
+    const facts = laneFactsOfConfig(config);
+    const inserter_factory = new InserterFactory(entity_registry, facts);
+
+    config.belts.forEach(beltConfig => {
+        entity_registry.add(Belt.fromConfig(beltConfig));
+    })
+
+    config.machines.forEach(machineConfig => {
+        entity_registry.add(Machine.fromConfig(machineConfig))
+    });
+
+    const chests = config.chests
+
+    if (chests) {
+        chests.forEach(chestConfig => {
+            entity_registry.add(Chest.fromConfig(chestConfig, itemsPutInto(config, chestConfig.id, registryPutIntoView(entity_registry))))
+        })
+    }
+
+    config.inserters.forEach((inserterConfig, index) => {
+        entity_registry.add(inserter_factory.fromConfig(inserterConfig.id ?? (index + 1), inserterConfig))
+    });
+
+    const drills = config.drills
+
+    if (drills) {
+        drills.configs.forEach(drill_config => {
+            entity_registry.add(MiningDrill.fromConfig(drill_config))
+        })
+    }
+
+    // a later copy's belt has the lane facts of the config's belt it copies
+    const twin = (belt_id: number) => twinOf(EntityId.forBelt(belt_id)).number;
+    const copy_factory = new InserterFactory(entity_registry, {
+        of: (belt_id, lane) => facts.of(twin(belt_id), lane),
+        lanesOf: belt_id => facts.lanesOf(twin(belt_id)),
+    });
+    copies?.later.forEach((holds, index) => {
+        const entries = copyEntriesOf(config, index + 1, holds);
+        entries.belts.forEach(belt => entity_registry.add(Belt.fromConfig(belt)));
+        entries.machines.forEach(machine => entity_registry.add(Machine.fromConfig(machine)));
+        entries.chests.forEach(chest => entity_registry.add(Chest.fromConfig(chest,
+            itemsPutInto(config, twinOf(EntityId.forChest(chest.id)).number, registryPutIntoView(entity_registry)))));
+        entries.inserters.forEach(({ id, entry }) => entity_registry.add(copy_factory.fromConfig(id, entry)));
+        entries.drills.forEach(drill => entity_registry.add(MiningDrill.fromConfig(drill)));
+    });
+
+    for (const source of entity_registry.getAll().filter(Entity.isMachine)) {
+        const target = source.result_target === undefined ? null : entity_registry.getEntityById(source.result_target);
+        if (target === null || !Entity.isMachine(target)) continue;
+        for (const output of source.outputs.filter(output => target.inputs.has(output.item_name))) {
+            const another = entity_registry.getAll().some(entity =>
+                Entity.isInserter(entity) ? entity.sink.entity_id.id === target.entity_id.id && entity.filtered_items.has(output.item_name)
+                    : Entity.isDrill(entity) ? entity.sink_id.id === target.entity_id.id && entity.item.name === output.item_name
+                        : Entity.isMachine(entity) && entity !== source && entity.result_target?.id === target.entity_id.id
+                            && entity.outputs.some(result => result.item_name === output.item_name));
+            assert(!another, `Machine ${target.entity_id.number} gets ${output.item_name} from Machine ${source.entity_id.number} and another source. `
+                + "A clock for several sources of an item placed directly into a machine is not planned yet.");
+        }
+    }
+    return entity_registry;
+}
+
+/** The machines' products and the belts' lanes as the entities of the registry give them */
+function registryPutIntoView(entity_registry: EntityRegistry): PutIntoView {
+    return {
+        machineOutputs: id => {
+            const machine = entity_registry.getEntityById(EntityId.forMachine(id));
+            return machine !== null && Entity.isMachine(machine) ? machine.outputs.map(output => output.item_name) : [];
+        },
+        beltItems: id => {
+            const belt = entity_registry.getEntityById(EntityId.forBelt(id));
+            return belt !== null && Entity.isBelt(belt) ? belt.lanes.map(lane => lane.ingredient_name) : [];
+        },
+    };
+}
+
+/**
+ * Orders inserters so that every inserter pulling from a machine is updated before any inserter
+ * feeding that machine. Otherwise an input inserter evaluated earlier in the same tick still sees
+ * the machine as output blocked. The registry uses this order when listing the machine's inserters.
+ */
+export function orderInsertersDownstreamFirst<T>(items: readonly T[], inserterOf: (item: T) => Inserter): T[] {
+    return orderByMachineDependencies(items,
+        item => EntityId.isMachine(inserterOf(item).source.entity_id) ? inserterOf(item).source.entity_id.id : undefined,
+        item => inserterOf(item).sink.entity_id.id);
+}

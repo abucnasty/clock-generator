@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ConfigSchema, InserterConfigSchema } from "./schema";
 import { Config } from "./index";
-import { SimulationContext } from "../crafting/sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
@@ -52,7 +52,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(() => validateConfig(config)).toThrow(says);
         expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow(says);
         expect(() => computeMachineTargetRates(config)).toThrow(says);
-        expect(() => SimulationContext.fromConfig(config)).toThrow(says);
+        expect(() => createEntityRegistryFromConfig(config)).toThrow(says);
     });
 
     it("names what still works and what to build instead", () => {
@@ -89,7 +89,7 @@ describe("another inserter kind or quality away from a belt pickup", () => {
     ])("keeps working into a chest from a machine ($quality $prototype)", fields => {
         const config = withInserter(2, fields);
         expect(() => validateConfig(config)).not.toThrow();
-        const [, output] = SimulationContext.fromConfig(config).entity_registry.getAll().filter(Entity.isInserter);
+        const [, output] = createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter);
         expect(output.metadata).toMatchObject({ type: fields.prototype, quality: fields.quality });
     });
 
@@ -109,11 +109,11 @@ describe("filters that are a blacklist", () => {
         const says = (id: number) => `Inserter ${id}: \`filter_mode\` "blacklist" is refused: filters that are a blacklist, naming the items an inserter leaves, are out of scope`;
         const onBelt = withInserter(1, { filters: ["copper-plate"], filter_mode: "blacklist" });
         expect(() => validateConfig(onBelt)).toThrow(says(1));
-        expect(() => SimulationContext.fromConfig(onBelt)).toThrow(says(1));
+        expect(() => createEntityRegistryFromConfig(onBelt)).toThrow(says(1));
         const fromMachine = withInserter(2, { filters: ["iron-plate"], filter_mode: "blacklist" });
         expect(() => validateConfig(fromMachine)).toThrow(says(2));
         expect(() => generateClockAlternatives(fromMachine, { logger: quiet })).toThrow(says(2));
-        expect(() => SimulationContext.fromConfig(fromMachine)).toThrow(says(2));
+        expect(() => createEntityRegistryFromConfig(fromMachine)).toThrow(says(2));
     });
 
     it("are refused across save and reload of a Sidecar capture", () => {

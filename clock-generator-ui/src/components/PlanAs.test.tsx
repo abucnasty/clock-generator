@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { applyResearch, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
+import { installRunBackend, applyResearch, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
 import { useState } from 'react';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import type { CheckedRepeatedUnitConversion } from '../worker/types';
@@ -12,6 +13,8 @@ import { researchForPlan } from '../utils/importReduction';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { LayoutView } from './LayoutView';
 import { ImportSimplification } from './ImportSimplification';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('../worker/engineClient', () => ({ askEngine: (query: unknown) => ask(query) }));

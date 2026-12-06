@@ -196,6 +196,18 @@ pub struct Copies {
     pub rows: Vec<LaneRow>,
     /// The copies record's own config (`runOnSharedLanes`' `config`), where the layout carries it as its member `config`
     pub record: Option<Config>,
+    pub trace: Option<crate::copies_trace::Request>,
+    pub read_output_key: bool,
+    /// Omitted uses the plan’s output ends. Null records machines alone. Otherwise record the supplied item and inserters.
+    pub record_ends: Option<Option<(String, Vec<u64>)>>,
+    /// Replay the exact final lane keys, accounting and cuts, optionally exercising the full warm-up.
+    pub lane_observation: Option<LaneObservation>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaneObservation {
+    pub full_warmup: bool,
 }
 
 impl Copies {
@@ -215,7 +227,11 @@ impl Copies {
         };
         let later = later_of(layout.get("copies").ok_or("a layout with no copies")?)?;
         let all = crate::config::config_of_value(config_with_copies(config, &later)?)?;
-        Ok(Copies { all, rows: rows_of(layout)?, record })
+        let trace = layout.get("trace").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies trace: {e}"))?;
+        let read_output_key = layout.get("read_output_key").map(|v| v.as_bool().ok_or("copies: read_output_key must be boolean")).transpose()?.unwrap_or(false);
+        let lane_observation = layout.get("lane_observation").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("lane observation: {e}"))?;
+        let record_ends = layout.get("record_ends").cloned().map(serde_json::from_value).transpose().map_err(|e| format!("copies record ends: {e}"))?;
+        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, record_ends, lane_observation })
     }
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,
@@ -452,8 +468,13 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
         let args = SharedLaneArgs {
             speed: belt_speed / 15.0 * 8.0,
             stack_size,
-            // the supply rate a lane states is refused by belt_of: its capacity
-            supply: lane_capacity(belt_speed, capacity_stack)?,
+            supply: match lane_config.supply_rate.as_ref().and_then(Value::as_f64) {
+                Some(rate) => {
+                    let fraction = Fraction::parse(rate)?;
+                    Ratio { numerator: fraction.numerator(), denominator: fraction.denominator() }
+                }
+                None => lane_capacity(belt_speed, capacity_stack)?,
+            },
             infinite_end: if infinite { Some(lane_capacity(belt_speed, stack_size)?) } else { None },
             length_tiles: row.length_tiles,
             feeders,

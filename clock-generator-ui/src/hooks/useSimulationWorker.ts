@@ -1,12 +1,12 @@
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Config, ConfigValidation, DebugSteps, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
-import { coreSwitch, generationCore } from '../worker/coreClient';
+import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
@@ -98,7 +98,7 @@ interface UseSimulationWorkerResult {
     /** How far the start has come, for naming the step that failed or did not answer */
     startup: SimulatorStartup;
     /** Generates clocks for `config`; `searchDeeper` runs the slower searches this once, without changing what is recorded */
-    runSimulation: (config: Config, debugSteps: DebugSteps, streamLogs: boolean, searchDeeper?: boolean) => void;
+    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean) => void;
     /** What the last Generate was for; null when nothing is generated */
     generatedFor: GeneratedFor | null;
     /**
@@ -176,7 +176,6 @@ interface Generation {
     assumptions: GenerationAssumptions | null;
     runId: number;
     config: Config;
-    debugSteps: DebugSteps;
     streamLogs: boolean;
     context: ClockAlternativeContext | null;
     tasks: ClockAlternativeTask[];
@@ -216,17 +215,12 @@ interface Generation {
     generatedFor: GeneratedFor;
     pickRule: PickRule;
     searchedDeeper: boolean;
-    /** What the Rust core did, where the address sets its switch (coreTally.ts); absent on every other page */
-    core?: CoreTally;
+    core: CoreTally;
 }
 
-/**
- * The end of a generation where the address sets the core's switch: its console line, and with the core on, every worker
- * drops its core session, so that the module's memory goes back to the browser between generations
- */
+/** End the generation and release its worker sessions. */
 function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 'stopped' | 'failed'): void {
-    if (generation.core === undefined) return;
-    if (generation.core.core === 'on') workers.forEach(worker => worker.postMessage({ type: 'core-end' } satisfies WorkerRequest));
+    workers.forEach(worker => worker.postMessage({ type: 'core-end' } satisfies WorkerRequest));
     console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
 }
 
@@ -548,7 +542,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 type: 'task',
                 runId: generation.runId,
                 config: generation.config,
-                debugSteps: generation.debugSteps,
                 streamLogs: generation.streamLogs,
                 context: generation.context!,
                 taskId: task.id,
@@ -735,23 +728,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 }
                 handleCrash(worker, message, started);
             };
-            // the Rust core goes to the pool's workers only, where the address switches it on; it never holds up or fails a start
-            const core = generationCore();
-            if (core === null) {
-                loadFactorioData().then(
-                    data => {
-                        if (current()) worker.postMessage({ type: 'initialize', factorioData: data } satisfies WorkerRequest);
-                    },
-                    reject,
-                );
-            } else {
-                Promise.all([loadFactorioData(), core]).then(
-                    ([data, assets]) => {
-                        if (current()) worker.postMessage({ type: 'initialize', factorioData: data, ...(assets !== null && { core: assets }) } satisfies WorkerRequest);
-                    },
-                    reject,
-                );
-            }
+            Promise.all([loadFactorioData(), generationCore()]).then(
+                ([factorioData, core]) => {
+                    if (current()) worker.postMessage({ type: 'initialize', factorioData, core } satisfies WorkerRequest);
+                },
+                reject,
+            );
         });
         // all startup failures end what a replacement was given, without starting an automatic retry loop
         ready.catch((error: Error) => {
@@ -802,7 +784,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
     }, [startWorker, terminateWorkers]);
 
-    const runSimulation = useCallback((config: Config, debugSteps: DebugSteps, streamLogs: boolean, searchDeeper = false) => {
+    const runSimulation = useCallback((config: Config, streamLogs: boolean, searchDeeper = false) => {
         replace(workersRef.current.filter(worker => unusableWorkersRef.current.has(worker)));
         const worker = workersRef.current[0];
         if (!worker) {
@@ -827,14 +809,13 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setErrorRecovery(null);
         setLogs([]);
         const runId = ++runIdRef.current;
-        const core = coreSwitch();
         generationRef.current = {
-            runId, config: engineConfig, debugSteps, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
+            runId, config: engineConfig, streamLogs, context: null, tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
-            ...(core !== null && { core: newCoreTally(core, performance.now()) }),
+            core: newCoreTally(performance.now()),
         };
-        worker.postMessage({ type: 'plan', runId, config: engineConfig, debugSteps, streamLogs } satisfies WorkerRequest);
+        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {

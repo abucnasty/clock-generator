@@ -3,6 +3,7 @@ import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/b
 import type { WorkerRequest, WorkerResponse } from './types';
 import { clearTimelineRecordingCache, requestTimelineRecording } from './timelineClient';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), load: vi.fn() }));
+vi.mock('./coreClient', () => ({ generationCore: () => Promise.resolve({ radius: 'test' }) }));
 vi.mock('./engineClient', () => ({ createSimulationWorker: mocks.create, loadFactorioData: mocks.load }));
 class Worker {
     onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
@@ -13,7 +14,6 @@ class Worker {
 }
 const request = { config: {}, mode: 'clock', window_cycle_ticks: 100, terminal_swing_count: 1, windows: {} } as RecordTimelineRequest;
 const recording: TimelineRecording = { version: 1, mode: 'clock', start_tick: 0, end_tick: 100, window_cycle_ticks: 100, requested_ticks: 100, ticks_before_recording: 1000, ticks_per_second: 60, copies: 1, truncated: false, entities: [], events: [] };
-const settle = () => Promise.resolve();
 let workers: Worker[];
 beforeEach(() => { workers = []; clearTimelineRecordingCache(); mocks.load.mockResolvedValue('{}'); mocks.create.mockImplementation(() => { const worker = new Worker(); workers.push(worker); return worker; }); });
 afterEach(() => vi.clearAllMocks());
@@ -21,7 +21,7 @@ afterEach(() => vi.clearAllMocks());
 describe('on-demand recording worker', () => {
     it('initializes, records, terminates, and reuses identical data for later scrubbing/views', async () => {
         const answer = requestTimelineRecording(request, new AbortController().signal);
-        await settle(); expect(workers[0].postMessage).toHaveBeenCalledWith({ type: 'initialize', factorioData: '{}' });
+        await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledWith({ type: 'initialize', factorioData: '{}', core: { radius: 'test' } }));
         workers[0].answer({ type: 'initialized' });
         expect(workers[0].postMessage).toHaveBeenLastCalledWith({ type: 'query', requestId: 1, query: { kind: 'timeline-recording', request } });
         workers[0].answer({ type: 'answer', requestId: 1, answer: recording });

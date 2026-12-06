@@ -7,7 +7,7 @@ import { fraction } from "../../data-types/fraction";
 import { Entity, EntityId, type Inserter, Machine, RecipeMetadata } from "../../entities";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { unclockedRun } from "./unclocked-run";
 import { ArithmeticBatchesFallBehind, ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./batched-arithmetic";
@@ -17,7 +17,7 @@ async function arithmeticOf(key: keyof typeof ConfigPaths, swings?: number) {
     const config = await loadConfigFromFile(ConfigPaths[key]);
     const planned = swings === undefined ? config : { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
     const { run } = unclockedRun(planned, { logger: quiet });
-    return () => batchedSwingsWindowsByArithmetic({ entity_registry: run.simulation_context.entity_registry, output_cycle_plan: run.output_cycle_plan,
+    return () => batchedSwingsWindowsByArithmetic({ entity_registry: run.entity_registry, output_cycle_plan: run.output_cycle_plan,
         window_cycle_ticks: run.duration.ticks, recipe_lcm: run.recipe_lcm, always_enabled_by_config: run.always_enabled_by_config });
 }
 const ranges = (windows: Map<string, { start_inclusive: number; end_inclusive: number }[]>, id: string) =>

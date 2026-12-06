@@ -60,11 +60,15 @@
 //!   wagon's slots in order, `[item or null, count]` each
 //!
 //! Whole ticks of the build:
+//! - `inserter_state {inserter}`: the game status including the current scheduler listing.
+//! - `container_capacity {container}`: the storage capacity of a single-item buffer.
 //! - `tick`: `World::run_tick`; the tick it stands at
 //! - `control {inserter, enabled, looks_ahead, game_clock}`: the inserter's control written as always or never with
 //!   those flags (a stream of enables the recording gave); null
 //! - `update {inserter}`: one inserter's own tick at the tick that stands, outside the update list (`phase_rule`,
 //!   `phase_step`, `inserter_end_of_tick`); its hand `{item, quantity, picked, dropped}`
+//! - `probe_tick {tick, machines?, drills?}`: one consecutive tick in the recorded probes’ machines/inserters/drills order.
+//!   `drill_hold {drill, quantity}`: the observed ore in the drill hand before that probe.
 //! - `drop_traffic {inserter, tick}`: the positions of the traffic its belt drop lands on (the first), brought up to the
 //!   tick; a list. `seed_drop {inserter, tick, positions, spot_ticks}`: that traffic set to hold those positions; null
 //!
@@ -79,7 +83,7 @@
 //! "inserters": [{id, swing_ticks, hands: [{item, hand}], belt_pickup: {lengths, radius} or null}], "world_order": [the
 //! inserters' ids in the World's order]}, "answers": [one a step]}`; a step that cannot be applied refuses the request.
 //! The options: none (`{}`), or `{"competing_takers_order": ...}`, the build made with the takers of one machine in that
-//! order as a run makes it (`config::world_of_in`).
+//! order as a run makes it (`config::world_of_in`). With `configured_controls: true` the world starts on its configured clocks.
 
 use serde_json::{json, Map, Value};
 
@@ -91,6 +95,8 @@ use crate::world::{self, Control, ContainerKind, Drop, Env, Pickup, World};
 /// What the steps act on: the world of the config (none for a config of null) and the lone parts made by steps
 struct Parts {
     built: Option<(World, Labels)>,
+    timeline: Option<crate::timeline::Timeline>,
+    listed: Vec<usize>,
     traffics: Vec<Traffic>,
     stocks: Vec<Stock>,
     motions: Vec<Motion>,
@@ -132,6 +138,18 @@ fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
         }
         Stock::Reach { .. } => unreachable!(),
     })
+}
+
+/// The isolated inserter update in a probe, without the production dispatch list.
+fn update_part_inserter(world: &mut World, k: usize) {
+    let World { inserters, machines, containers, belts, sched, tick, .. } = world;
+    let now = *tick;
+    let ins = &mut inserters[k];
+    let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: now };
+    world::phase_rule(ins, &mut env);
+    world::phase_step(ins, &mut env);
+    world::inserter_end_of_tick(ins, now);
+    world.machines_changed();
 }
 
 fn hand_of(world: &World, k: usize) -> Value {
@@ -188,6 +206,51 @@ impl Parts {
             _ => return Err(format!("part: a step is an object of one key: {step}")),
         };
         match kind.as_str() {
+            "prepare" => {
+                let (world, _) = self.built()?;
+                Ok(json!(crate::run::prepare(world)?))
+            }
+            "fill" => {
+                let (world, labels) = self.built()?;
+                let ids = arg(args, "held")?.as_array().ok_or("part: fill held must be an array")?;
+                let mut held = vec![false; labels.inserters.len() + labels.drills.len()];
+                for id in ids {
+                    let name = id.as_str().ok_or("part: fill held id must be text")?;
+                    let index = labels.inserters.iter().map(|(id, _)| id).chain(&labels.drills).position(|id| id == name)
+                        .ok_or_else(|| format!("part: fill has no inserter or drill {name}"))?;
+                    held[index] = true;
+                }
+                let made = crate::run::fill(world, labels, &held, 1)?;
+                let mut result = json!({"report": crate::codec::fill_value(&made), "tick": world.tick});
+                if let Some(orbit) = args.get("orbit") {
+                    if !orbit.is_boolean() { return Err("part: fill orbit must be boolean".into()); }
+                    if orbit == true {
+                        let crate::run::BackpressureFill::Repeat { period, .. } = made else { return Err("part: a capped fill has no orbit".into()) };
+                        let mut initial = vec![];
+                        crate::keys::key_into(world, true, &mut initial)?;
+                        let mut distinct = std::collections::HashSet::new();
+                        let mut key = initial.clone();
+                        for _ in 0..period {
+                            distinct.insert(key.clone());
+                            world.run_tick();
+                            crate::keys::key_into(world, true, &mut key)?;
+                        }
+                        result["orbit"] = json!({"distinct":distinct.len(), "returned":key == initial});
+                    }
+                }
+                Ok(result)
+            }
+            "belt_phase" => {
+                let (world, _) = self.built()?;
+                let keys = crate::keys::belt_keys(world)?.into_iter().map(|words|
+                    words.into_iter().map(|word| format!("{word:x}")).collect::<Vec<_>>()).collect::<Vec<_>>();
+                Ok(json!({"period":crate::run::lane_phase_ticks(world), "belts":keys}))
+            }
+            "machine_outputs" => {
+                let (world, labels) = self.built()?;
+                let m = &world.machines[Self::machine(labels, text(args, "machine")?)?];
+                Ok(json!(m.results.iter().map(|&(item, _)| m.inventory.get(item)).collect::<Vec<_>>()))
+            }
             "insert" | "blocked" | "input" => {
                 let (world, labels) = self.built()?;
                 let m = Self::machine(labels, text(args, "machine")?)?;
@@ -239,7 +302,7 @@ impl Parts {
                         return Err(format!("part: a drop at tick {at} behind its lane's tick"));
                     }
                 }
-                let mut env = Env { machines, containers, belts, sched, tick: at };
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
                 world::drop_drop(ins, &mut env);
                 Ok(json!(ins.held.map_or(0.0, |h| h.1)))
             }
@@ -280,14 +343,17 @@ impl Parts {
                 let (world, labels) = self.built()?;
                 let k = Self::inserter(labels, text(args, "inserter")?)?;
                 let mut hand = hand_of(world, k);
+                if args.get("phase") == Some(&Value::Bool(true)) {
+                    hand["phase"] = json!(world.inserters[k].status);
+                }
                 hand["picked"] = json!(world.inserters[k].items_picked_up);
                 hand["dropped"] = json!(world.inserters[k].items_dropped);
                 Ok(hand)
             }
-            "pickup" | "pickup_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
-            "machine_tick" | "machine" | "set" | "add" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
-            "drill_tick" | "drill" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "slots" => self.drill_step(kind, args),
-            "tick" | "control" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
+            "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
+            "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
+            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
+            "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
         }
@@ -423,7 +489,7 @@ impl Parts {
                     return Err(format!("part: a pickup at tick {at} behind its arm's tick"));
                 }
             }
-            let mut env = Env { machines, containers, belts, sched, tick: at };
+            let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: at };
             world::pickup_pickup(ins, &mut env);
             return Ok(hand_of(world, k));
         }
@@ -434,7 +500,20 @@ impl Parts {
         };
         let stock = &mut world.belts.stocks[s];
         match kind {
-            "pickup_stock" => stacks_of(stock, tick(args, "tick")?),
+            "take_moving_stock" => {
+                if !matches!(stock, Stock::Moving { .. }) {
+                    return Err(format!("part: lane {lane} of {} is no moving stock", labels.inserters[k].0));
+                }
+                Ok(json!(stock.take(tick(args, "tick")?, number(args, "capacity")?)))
+            }
+            "pickup_stock" => {
+                let at = tick(args, "tick")?;
+                let mut result = stacks_of(stock, at)?;
+                if args.get("taken_at") == Some(&Value::Bool(true)) {
+                    result["taken_at"] = Value::Bool(stock.has_taken_at(at));
+                }
+                Ok(result)
+            }
             "seed_stock" => {
                 let head_offset = number(args, "head_offset")?;
                 let (speed, length, stack_size) = match stock {
@@ -492,8 +571,25 @@ impl Parts {
                     Some(b) => (json!(b.energy_buffer_mj), json!(b.energy_remaining_mj), json!(a.fuel_inventory.get(b.fuel_item))),
                     None => (Value::Null, Value::Null, Value::Null),
                 };
-                Ok(json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
-                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)}))
+                let mut read = json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
+                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)});
+                if let Some(items) = args.get("stock") {
+                    let mut inventory = serde_json::Map::new();
+                    let mut ingredients = serde_json::Map::new();
+                    for name in items.as_array().ok_or("part: machine stock must be an array")? {
+                        let name = name.as_str().ok_or("part: machine stock item must be text")?;
+                        let item = Self::item(world, name)?;
+                        inventory.insert(name.into(), json!(a.inventory.get(item)));
+                        ingredients.insert(name.into(), json!(a.self_inventory.get(item)));
+                    }
+                    read["inventory"] = Value::Object(inventory);
+                    read["self_ingredients"] = Value::Object(ingredients);
+                    read["blocked"] = json!(a.output_blocked());
+                    read["crafts"] = json!(a.craft_count);
+                    read["started"] = json!(a.crafts_started);
+                    read["total_crafted"] = json!(a.total_crafted);
+                }
+                Ok(read)
             }
             "energy" => {
                 let b = world.machines[m].burner.as_mut().ok_or_else(|| format!("part: {} burns nothing", labels.machines[m]))?;
@@ -540,14 +636,11 @@ impl Parts {
                         world::InvKind::SelfIngredients => &mut a.self_inventory,
                     }
                 };
-                let to = if kind == "set" { quantity } else { inventory.get(item) + quantity };
-                if to < 0.0 {
-                    return Err(format!("part: {} would hold {to} of an item", labels.machines[m]));
-                }
-                if kind == "set" {
-                    inventory.set(item, quantity);
-                } else {
-                    inventory.add(item, quantity);
+                match kind {
+                    "set" if quantity >= 0.0 => inventory.set(item, quantity),
+                    "add" if quantity >= 0.0 => inventory.add(item, quantity),
+                    "remove" if quantity >= 0.0 && inventory.get(item) >= quantity => inventory.remove(item, quantity),
+                    _ => return Err(format!("part: cannot {kind} {quantity} in {}", labels.machines[m])),
                 }
                 world.machines_changed();
                 Ok(Value::Null)
@@ -563,12 +656,23 @@ impl Parts {
         let (world, labels) = self.built()?;
         // a drill's bar, the ore it holds, its DrillStatusCode, and a burner drill's buffer in MJ (null for an electric one)
         let drill_of = |drill: &crate::world::Drill| {
-            json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)})
+            let mut result = json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)});
+            if args.get("bonus_progress") == Some(&Value::Bool(true)) {
+                result["bonus"] = json!(drill.bonus);
+            }
+            result
         };
         match kind {
-            "drill_tick" | "drill_states" | "drill" => {
+            "drill_tick" | "drill_hold" | "drill_states" | "drill" => {
                 let id = text(args, "drill")?;
                 let d = labels.drills.iter().position(|x| x == id).ok_or_else(|| format!("part: no {id} in the build"))?;
+                if kind == "drill_hold" {
+                    let quantity = number(args, "quantity")?;
+                    if quantity < 0.0 { return Err(format!("part: a drill holding {quantity}")); }
+                    let drill = &mut world.drills[d];
+                    drill.held.set(drill.item, quantity);
+                    return Ok(Value::Null);
+                }
                 if kind == "drill" {
                     return Ok(drill_of(&world.drills[d]));
                 }
@@ -595,13 +699,39 @@ impl Parts {
                 world.run_drill(d);
                 Ok(drill_of(&world.drills[d]))
             }
+            "container_total" => {
+                let c = Self::container(labels, text(args, "container")?)?;
+                Ok(json!(world.containers[c].current_total()))
+            }
+            "container_capacity" => {
+                let id = text(args, "container")?;
+                let c = Self::container(labels, id)?;
+                match &world.containers[c].kind {
+                    ContainerKind::Single { capacity, .. } => Ok(json!(capacity)),
+                    _ => Err(format!("part: {id} is not a single-item buffer")),
+                }
+            }
             "slots" => {
                 // a car's, tank's or cargo wagon's slots in order: each one's item (null where empty) and count
                 let id = text(args, "container")?;
                 let c = Self::container(labels, id)?;
-                match &world.containers[c].kind {
+                let cloned = (args.get("clone") == Some(&Value::Bool(true))).then(|| world.containers[c].clone());
+                let container = cloned.as_ref().unwrap_or(&world.containers[c]);
+                match &container.kind {
                     ContainerKind::Slots { slots, .. } => {
-                        Ok(json!(slots.iter().map(|s| json!([s.item.map(|i| world.items[i].clone()), s.count])).collect::<Vec<_>>()))
+                        let values = slots.iter().map(|s| {
+                            let mut row = vec![json!(s.item.map(|i| &world.items[i])), json!(s.count)];
+                            if args.get("filters") == Some(&Value::Bool(true)) {
+                                use world::SlotFilter;
+                                row.push(match s.filter {
+                                    SlotFilter::Free => Value::Null,
+                                    SlotFilter::Blocked => json!({"blocked": true}),
+                                    SlotFilter::Only(i) => json!(world.items[i]),
+                                });
+                            }
+                            row
+                        }).collect::<Vec<_>>();
+                        Ok(json!(values))
                     }
                     _ => Err(format!("part: {id} has no slots")),
                 }
@@ -612,6 +742,21 @@ impl Parts {
                 let item = Self::item(world, text(args, "item")?)?;
                 if kind == "container" {
                     return Ok(json!(world.containers[c].current_quantity(item)));
+                }
+                if kind == "container_room" {
+                    let room = world.containers[c].space_for(item);
+                    return Ok(json!({"room": if room.is_infinite() { json!("unbounded") } else { json!(room) },
+                        "full": world.containers[c].is_full_for(item)}));
+                }
+                if kind == "refuse_container" {
+                    let refused = &mut world.containers[c].refused;
+                    if flag(args, "refused")? {
+                        if !refused.contains(&item) { refused.push(item); }
+                    } else {
+                        refused.retain(|&i| i != item);
+                    }
+                    world.machines_changed();
+                    return Ok(Value::Null);
                 }
                 let quantity = number(args, "quantity")?;
                 let container = &mut world.containers[c];
@@ -643,7 +788,43 @@ impl Parts {
     }
 
     fn world_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
-        let (world, labels) = self.built()?;
+        let (world, labels) = self.built.as_mut().ok_or("part: a step of the build with no config")?;
+        if kind == "swap_to_always" {
+            for (k, ins) in world.inserters.iter_mut().enumerate() {
+                crate::run::use_control(ins, Control::always(), false);
+                world.sched.alarm(world.sched.member_of[k]);
+            }
+            world.controls_changed();
+            return Ok(Value::Null);
+        }
+        if kind == "timeline_start" {
+            let options = crate::timeline::Options::parse(args)?;
+            self.timeline = Some(crate::timeline::Timeline::of(world, labels, &self.listed, &options));
+            return Ok(Value::Null);
+        }
+        if kind == "timeline_read" {
+            let timeline = self.timeline.as_ref().ok_or("part: start the probe timeline before reading it")?;
+            return Ok(timeline.value(world, number(args, "requested_ticks")?, number(args, "ticks_before_recording")?));
+        }
+        if kind == "probe_tick" {
+            // The unclocked container and drill probes visit machines, then their configured inserters, then drills.
+            let at = tick(args, "tick")?;
+            if at != world.tick + 1 {
+                return Err(format!("part: probe tick {at} must follow tick {}", world.tick));
+            }
+            world.tick = at;
+            if args.get("machines") != Some(&Value::Bool(false)) {
+                for m in 0..world.machines.len() { world.run_machine(m); }
+            }
+            for i in 0..world.world_inserter_order.len() {
+                update_part_inserter(world, world.world_inserter_order[i]);
+            }
+            if args.get("drills") == Some(&Value::Bool(true)) {
+                for d in 0..world.drills.len() { world.run_drill(d); }
+            }
+            if let Some(timeline) = &mut self.timeline { timeline.record(world); }
+            return Ok(json!(at));
+        }
         if kind == "tick" {
             if world.states.is_some() {
                 return Err("part: a whole tick after a drill's own".into());
@@ -653,6 +834,10 @@ impl Parts {
         }
         let k = Self::inserter(labels, text(args, "inserter")?)?;
         match kind {
+            "inserter_state" => {
+                let shown = world::shown_state(&world.inserters[k], &world.machines, &world.containers, Some(world.sched.listing_of(k)));
+                Ok(json!(crate::states::FACTORIO_STATE_NAMES[shown as usize]))
+            }
             "control" => {
                 let mut control = if flag(args, "enabled")? { Control::always() } else { Control::never() };
                 control.looks_ahead = flag(args, "looks_ahead")?;
@@ -662,14 +847,7 @@ impl Parts {
                 Ok(Value::Null)
             }
             "update" => {
-                let World { inserters, machines, containers, belts, sched, tick, .. } = world;
-                let now = *tick;
-                let ins = &mut inserters[k];
-                let mut env = Env { machines, containers, belts, sched, tick: now };
-                world::phase_rule(ins, &mut env);
-                world::phase_step(ins, &mut env);
-                world::inserter_end_of_tick(ins, now);
-                world.machines_changed();
+                update_part_inserter(world, k);
                 let ins = &world.inserters[k];
                 let mut hand = hand_of(world, k);
                 hand["picked"] = json!(ins.items_picked_up);
@@ -772,7 +950,7 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                 }
                 _ => Value::Null,
             };
-            json!({"id": id, "swing_ticks": ins.swing_ticks, "hands": hands, "belt_pickup": belt_pickup})
+            json!({"id": id, "swing_ticks": ins.swing_ticks, "hands": hands, "belt_pickup": belt_pickup, "swings_part_hands": ins.swings_part_hands})
         })
         .collect();
     // the World's inserter order (`World.of`), which the request's taker order sets
@@ -780,29 +958,33 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
     json!({"machines": machines, "inserters": inserters, "world_order": world_order})
 }
 
-/// The options of a part request: none (`{}`), or the order of the takers of one machine as a run takes it
-/// (`competing_takers_order`, `config::TakerOrder::of`) and nothing else
-fn taker_order_of(options_text: &str) -> Result<config::TakerOrder, String> {
+/// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
+fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
     let value: Value = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
-    match value.as_object() {
-        Some(o) if o.keys().all(|k| k == "competing_takers_order") => config::TakerOrder::of(o.get("competing_takers_order")),
-        _ => Err(format!("part: options {value}: a part request takes the taker order alone")),
+    let options = value.as_object().ok_or("part: expected an options object")?;
+    if let Some(key) = options.keys().find(|k| k.as_str() != "competing_takers_order" && k.as_str() != "configured_controls") {
+        return Err(format!("part: unsupported option {key}"));
     }
+    let controlled = options.get("configured_controls").map(|v| v.as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
+    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
 pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value, data: &Value, radius: &RadiusTable) -> Result<String, String> {
-    let order = taker_order_of(options_text)?;
+    let (order, controlled) = part_options(options_text)?;
     let steps = steps.as_array().ok_or("part: steps is not a list")?;
+    let mut listed = Vec::new();
     let built = match config {
+        None if controlled => return Err("part: configured controls without a config".into()),
         None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
         None => None,
         Some(cfg) => {
             let build = config::build_of(cfg, data)?;
-            Some(config::world_of_in(&build, data, radius, false, order, &[])?)
+            if steps.iter().any(|step| step.get("timeline_start").is_some()) { listed = build.inserters_listed(); }
+            Some(config::world_of_in(&build, data, radius, controlled, order, &[])?)
         }
     };
-    let mut parts = Parts { built, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
+    let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
     let answers = steps.iter().map(|s| parts.step(s)).collect::<Result<Vec<Value>, String>>()?;
     let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
     Ok(json!({"ok": true, "kind": "part", "build": build, "answers": answers}).to_string())
@@ -836,7 +1018,7 @@ mod tests {
         assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
         assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
         assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
-        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("taker order alone")));
+        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("unsupported option cold_start")));
         assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("without a config")));
         assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("does not know")));
     }

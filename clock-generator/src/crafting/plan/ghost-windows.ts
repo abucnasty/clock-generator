@@ -1,5 +1,5 @@
 import { OpenRange } from "../../data-types";
-import { FactorioInserterState } from "../../state/factorio-entity-state";
+import { FactorioInserterState } from "../../state/factorio-state-names";
 import type { StockRecording } from "../machine-stock";
 import type { GhostWakeUp } from "../wake-ups";
 

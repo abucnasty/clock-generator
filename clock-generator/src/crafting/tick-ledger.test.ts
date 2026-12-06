@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Duration } from "../data-types";
 import { steelHub } from "./container-output.fixture";
-import { SimulationContext } from "./sequence/simulation-context";
-import { PrepareStep } from "./runner/steps/prepare-step";
-import { SimulateStep } from "./runner/steps/simulate-step";
-import { WarmupStep } from "./runner/steps/warmup-step";
+import { runBuild } from "./plan/unclocked-run";
+import { feedTheLoops } from "./plan/core-result";
 import { beginShadow, beginTickLoop, countRunMemoHit, shadowOf, tickLedgerOn, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickPurpose } from "./tick-ledger";
 
 const counted = (work: () => void): TickLedgerCount => {
@@ -19,31 +16,12 @@ describe("the tick ledger of a build run by hand", () => {
     // a warm-up asked for 10 window cycles that stops at the second boundary, and a recorded run asked for 500 ticks that its
     // stop ends after 123: the ticks asked and the ticks run differ, and the ledger holds the ticks run
     const WINDOW_CYCLE = 60;
-    const ASKED_WARMUP = 10 * WINDOW_CYCLE;
-    const ASKED_RECORDED = 500;
     const STOPPED_AFTER = 123;
 
-    it("counts the ticks each loop ran, in the stage of the loop", () => {
-        const context = SimulationContext.fromConfig(steelHub());
-        let prepared = 0;
-        let warmed = 0;
-        let recorded = 0;
-        const count = counted(() => withTickPurpose("planning", () => {
-            const before = context.tick_provider.getCurrentTick();
-            new PrepareStep(context).execute();
-            prepared = context.tick_provider.getCurrentTick() - before;
-            const warmup = new WarmupStep(context, Duration.ofTicks(ASKED_WARMUP), { bin_ticks: WINDOW_CYCLE, key: () => "the same state" });
-            warmup.execute();
-            warmed = warmup.ticks_run;
-            let steps = 0;
-            const simulate = new SimulateStep(context, Duration.ofTicks(ASKED_RECORDED), [], () => ++steps === STOPPED_AFTER);
-            simulate.execute();
-            recorded = simulate.ticks_run;
-        }));
-        // the warm-up stopped at its repeat, not at the ticks asked for; the recorded run at its stop
-        expect(warmed).toBe(WINDOW_CYCLE);
-        expect(recorded).toBe(STOPPED_AFTER);
-        expect(prepared).toBeGreaterThan(0);
+    it("counts the executed loop lengths from the native run in their stages", () => {
+        const prepared = 1;
+        const count = counted(() => withTickPurpose("planning", () =>
+            feedTheLoops({prepare: prepared, warm_up: WINDOW_CYCLE, span: STOPPED_AFTER})));
         expect(count.rows).toEqual([
             { maker: null, purpose: "planning", stage: "prepare", loop: "prepare_step", runs: 1, ticks: prepared },
             { maker: null, purpose: "planning", stage: "warm_up", loop: "warmup_step", runs: 1, ticks: WINDOW_CYCLE },
@@ -52,10 +30,13 @@ describe("the tick ledger of a build run by hand", () => {
     });
 
     it("counts the ticks of a loop that ended with an error, when the ledger closes", () => {
-        const context = SimulationContext.fromConfig(steelHub());
-        const warmup = new WarmupStep(context, Duration.ofTicks(100), { bin_ticks: 10, key: () => { if (context.tick_provider.getCurrentTick() >= 30) throw new Error("stopped"); return String(context.tick_provider.getCurrentTick()); } });
+        let elapsed = 0;
         let count: TickLedgerCount | undefined;
-        expect(() => withTickLedger(made => { count = made; }, () => withTickPurpose("long_run", () => warmup.execute()))).toThrow("stopped");
+        expect(() => withTickLedger(made => { count = made; }, () => withTickPurpose("long_run", () => {
+            beginTickLoop("warmup_step", () => elapsed);
+            elapsed = 30;
+            throw new Error("stopped");
+        }))).toThrow("stopped");
         expect(count!.rows).toEqual([{ maker: null, purpose: "long_run", stage: "warm_up", loop: "warmup_step", runs: 1, ticks: 30 }]);
     });
 });
@@ -157,12 +138,9 @@ describe("a generation with no ledger asked for", () => {
 
     it("runs the steps as before: the ticks run are the same with and without a ledger", () => {
         const run = (ledger: boolean) => {
-            const context = SimulationContext.fromConfig(steelHub());
             const work = () => {
-                new PrepareStep(context).execute();
-                const simulate = new SimulateStep(context, Duration.ofTicks(200));
-                simulate.execute();
-                return [context.tick_provider.getCurrentTick(), simulate.ticks_run];
+                const run = runBuild(steelHub(), {window_cycle_ticks: 200, simulate_window_cycles: 1, factorio_states: false});
+                return [run.clock_tick_at_start, run.ticks_simulated];
             };
             return ledger ? withTickLedger(() => { }, work) : work();
         };
@@ -186,19 +164,27 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
      * one output gives in window cycle c (from 1; the judged cycle is the 9th). The reader gives the running total at the tick.
      */
     const shadowsOf = (per_cycle: (cycle: number) => number, options: { stops_at_repeat?: boolean; recorded_ticks?: number; asked_cycles?: number } = {}) => {
-        const context = SimulationContext.fromConfig(steelHub());
+        let elapsed = 0;
         const total = () => {
             let items = 0;
-            for (let cycle = 1; cycle <= Math.floor(context.tick_provider.getCurrentTick() / WINDOW_CYCLE); cycle++) items += per_cycle(cycle);
+            for (let cycle = 1; cycle <= Math.floor(elapsed / WINDOW_CYCLE); cycle++) items += per_cycle(cycle);
             return [items];
         };
         const asked = options.asked_cycles ?? WARM_UP_CYCLES;
         const count = counted(() => withTickPurpose("long_run", () => {
             const shadow = beginShadow(WINDOW_CYCLE, asked, 1, total)!;
-            new WarmupStep(context, Duration.ofTicks(asked * WINDOW_CYCLE), options.stops_at_repeat ? { bin_ticks: WINDOW_CYCLE, key: () => "the same state" } : undefined, shadow.warm_up).execute();
-            const start = context.tick_provider.getCurrentTick();
-            const recorder = shadow.judged(() => context.tick_provider.getCurrentTick() - start)!;
-            new SimulateStep(context, Duration.ofTicks(options.recorded_ticks ?? WINDOW_CYCLE), [recorder]).execute();
+            for (let cycle = 0; cycle < asked; cycle++) {
+                elapsed += WINDOW_CYCLE;
+                shadow.warm_up?.cycle_ended();
+                if (options.stops_at_repeat) break;
+            }
+            const start = elapsed;
+            const recorder = shadow.judged(() => elapsed - start)!;
+            const ticks = options.recorded_ticks ?? WINDOW_CYCLE;
+            for (let tick = 0; tick < ticks; tick++) {
+                elapsed++;
+                recorder.record();
+            }
             shadow.finish();
         }));
         return count.shadows;
@@ -223,17 +209,15 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
     });
 
     it("compares every output exactly, and reads the warm-up where it stopped at its repeat", () => {
-        const context = SimulationContext.fromConfig(steelHub());
-        const outputs = () => [Math.floor(context.tick_provider.getCurrentTick() / WINDOW_CYCLE) * 3, Math.floor(context.tick_provider.getCurrentTick() / WINDOW_CYCLE) < 2 ? 1 : 4];
+        let elapsed = 0;
+        const outputs = () => [Math.floor(elapsed / WINDOW_CYCLE) * 3, Math.floor(elapsed / WINDOW_CYCLE) < 2 ? 1 : 4];
         expect(shadowOf([[3, 1], [3, 4], [3, 4]], [3, 4])).toEqual({ cycle: 2, stays: true });
         expect(shadowOf([[3, 1], [3, 4]], [3, 5])).toEqual({ cycle: null, stays: false });
         expect(shadowOf([[3]], [3, 4])).toEqual({ cycle: null, stays: false });
         const count = counted(() => {
             const shadow = beginShadow(WINDOW_CYCLE, 8, 2, outputs)!;
-            const warmup = new WarmupStep(context, Duration.ofTicks(8 * WINDOW_CYCLE), { bin_ticks: WINDOW_CYCLE, key: () => "the same state" }, shadow.warm_up);
-            warmup.execute();
-            // the repeat stops it at the boundary of the first window cycle after the first: 1 whole window cycle was run
-            expect(warmup.ticks_run).toBe(WINDOW_CYCLE);
+            elapsed += WINDOW_CYCLE;
+            shadow.warm_up!.cycle_ended();
             shadow.finish();
         });
         expect(count.shadows).toEqual([{ maker: null, purpose: "no_purpose", outcome: "not_judged", cycle: null, stays: false, ran: 1, asked: 8, runs: 1 }]);
@@ -241,12 +225,9 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
 
     it("reads nothing and changes nothing: a warm-up watched stops where it stopped, with the same ticks", () => {
         const run = (watched: boolean) => {
-            const context = SimulationContext.fromConfig(steelHub());
             const work = () => {
-                const shadow = watched ? beginShadow(WINDOW_CYCLE, 8, 1, () => [0]) : undefined;
-                const warmup = new WarmupStep(context, Duration.ofTicks(8 * WINDOW_CYCLE), { bin_ticks: WINDOW_CYCLE, key: () => "the same state" }, shadow?.warm_up);
-                warmup.execute();
-                return [warmup.ticks_run, warmup.repeat_ticks, context.tick_provider.getCurrentTick()];
+                const run = runBuild(steelHub(), {window_cycle_ticks: WINDOW_CYCLE, warmup_window_cycles: 8, factorio_states: false});
+                return [run.clock_tick_at_start, run.stability_check, run.ticks_simulated];
             };
             return watched ? withTickLedger(() => { }, work) : work();
         };

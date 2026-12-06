@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, recordTimetable, timetableOf, WindowRange } from "./timetable";
+import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, timetableOf, WindowRange } from "./timetable";
 import { runClockOnBuild } from "./trial";
 
 /**
@@ -34,12 +37,11 @@ const CYCLES = 30;
 /** The records of a run of the gear build on the windows given, a window cycle of `T` ticks, and the windows as the timetable reads them */
 function recorded(config: Config, windows: Record<string, [number, number]>): { records: InserterTimetableRecord[]; ranges: Record<string, WindowRange[]> } {
     const ranges = new Map(Object.entries(windows).map(([id, [start, end]]): [string, OpenRange[]] => [id, [OpenRange.from(start, end)]]));
-    let records: () => InserterTimetableRecord[] = () => [];
-    runClockOnBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, ranges, T, quiet, {
+    const run = runClockOnBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, ranges, T, quiet, {
         simulate_window_cycles: CYCLES, record_histories: false, factorio_states: false,
-        on_context: context => { records = recordTimetable(context); },
+        record_timetable: true,
     });
-    return { records: records(), ranges: Object.fromEntries(Object.entries(windows).map(([id, [start, end]]) => [id, [{ start, end }]])) };
+    return { records: run.timetable!, ranges: Object.fromEntries(Object.entries(windows).map(([id, [start, end]]) => [id, [{ start, end }]])) };
 }
 
 /** The timetable over the second half of the run */
@@ -101,10 +103,9 @@ describe("the timetable of a run", () => {
         const config = { ...gearConfig({ lane_end: { kind: "dead_end" }, supply_rate: 2 }), overrides: { derive_clock_windows: false } } as Config;
         const ranges = new Map([["inserter:1", [OpenRange.from(0, 10)]], ["inserter:2", [OpenRange.from(0, 119)]]]);
         const hands = (record: boolean) => {
-            let records: () => InserterTimetableRecord[] = () => [];
             const run = runClockOnBuild(config, ranges, T, quiet, { simulate_window_cycles: CYCLES, record_histories: false, factorio_states: false,
-                machine_stock: true, stock_detail: "hands", ...(record && { on_context: context => { records = recordTimetable(context); } }) });
-            return { stock: run.machine_stock!, records: records() };
+                machine_stock: true, stock_detail: "hands", ...(record && { record_timetable: true }) });
+            return { stock: run.machine_stock!, records: run.timetable ?? [] };
         };
         const without = hands(false);
         const with_record = hands(true);
@@ -136,4 +137,17 @@ describe("the windows of a clock as the timetable names them", () => {
         expect(rangesOfWindowPart({ start: 90, ticks: 16 }, 3, 12, 100)).toEqual([{ start: 93, end: 99 }, { start: 0, end: 2 }]);
         expect(rangesOfWindowPart({ start: 90, ticks: 16 }, 11, 14, 100)).toEqual([{ start: 1, end: 4 }]);
     });
+});
+
+it("matches every recorded timetable tick and hand of the explicit-supply gear build", () => {
+    const config = {...gearConfig({lane_end: {kind: "dead_end"}, supply_rate: 2}), overrides: {derive_clock_windows: false}} as Config;
+    const windows: Record<string, [number, number]> = {"inserter:1": [0,10], "inserter:2":[0,119]};
+    const {records} = recorded(config, windows);
+    const ranges = new Map(Object.entries(windows).map(([id, [start,end]]) => [id,[OpenRange.from(start,end)]]));
+    const stock = runClockOnBuild(config, ranges, T, quiet, {simulate_window_cycles: CYCLES, record_histories: false,
+        factorio_states: false, machine_stock: true, stock_detail: "hands"}).machine_stock!;
+    const captured = {line: lineOf(config, windows), records: records.map(r => ({id: r.inserter_id, first: r.first_tick, last:r.last_tick,
+        rows:Array.from({length:r.last_tick-r.first_tick+1},(_,n) => {const t=n+r.first_tick;return [r.at(t),r.heldAt(t),r.positionAt(t)];})})), stock};
+    const expected = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "fixtures/explicit-supply-gear-timetable.json.gz"))).toString());
+    expect(JSON.parse(JSON.stringify(captured))).toEqual(expected);
 });

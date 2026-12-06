@@ -9,7 +9,7 @@ import { Duration } from "../data-types";
 import type { BranchBins } from "./terminal-rate";
 import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import { notTriedSentence } from "./why-not-stable";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";

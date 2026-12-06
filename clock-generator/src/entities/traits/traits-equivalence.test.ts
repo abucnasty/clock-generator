@@ -1,10 +1,10 @@
+import { askCorePart } from "../../../tests/core/core-part";
+import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
-import { BeltHandPickup } from "../../simulation/components/belt-hand-pickup";
 import { lossLimitOf } from "../../crafting/disturbance-trial";
-import { SimulationContext } from "../../crafting/sequence/simulation-context";
 import { laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
 import { Chest } from "../chest/chest";
 import { directMachineInsertionLimit, miningDrillMaxInsertion } from "../drill/mining-drill-ext";
@@ -172,26 +172,11 @@ function checkDrills(registry: ReadableEntityRegistry, traits: ConfigTraits): vo
     }
 }
 
-/**
- * What the simulator decided of each inserter when it built it: whether its Hand swings a part hand at its source (its
- * pickup rule, bound in simulation/archetypes/inserter.ts) and whether its belt pickup runs the calibrated arm
- * (belt-hand-pickup.ts)
- */
-function traitsOf(context: SimulationContext): Map<string, { swings_part_hands: boolean; belt_arm: boolean | null }> {
-    const decided = new Map<string, { swings_part_hands: boolean; belt_arm: boolean | null }>();
-    for (const inserter of context.inserters) {
-        const pickup = inserter.hand.pickup;
-        decided.set(inserter.entity_id.id, {
-            swings_part_hands: inserter.hand.swings_part_hands,
-            belt_arm: pickup instanceof BeltHandPickup ? (pickup as unknown as { arm?: object }).arm !== undefined : null,
-        });
-    }
-    return decided;
-}
-
-function checkInserters(context: SimulationContext, traits: ConfigTraits): void {
-    const registry = context.entity_registry;
-    const decided = traitsOf(context);
+/** Check the static traits against the decisions on each native inserter. */
+function checkInserters(config: Config, registry: ReadableEntityRegistry, traits: ConfigTraits): void {
+    const built = askCorePart(config, []).build;
+    const decided = new Map(built.inserters.map(ins => [ins.id, {swings_part_hands: ins.swings_part_hands,
+        belt_arm: ins.belt_pickup === null ? null : ins.belt_pickup.radius.length > 0}]));
     for (const inserter of registry.getAll().filter(Entity.isInserter)) {
         const id = inserter.entity_id.id;
         const t = traits[id] as InserterTraits;
@@ -267,15 +252,14 @@ describe("the traits of every sample", () => {
     it("give every figure the entities give today", async () => {
         for (const file of SAMPLES) {
             const config = await parseConfig(fs.readFileSync(file, "utf8")) as Config;
-            const context = SimulationContext.fromConfig(config);
-            const registry = context.entity_registry;
+            const registry = createEntityRegistryFromConfig(config);
             const traits = buildTraits(config);
             // plain data: what goes through JSON comes back the same, no class instance and no undefined field
             expect(JSON.parse(JSON.stringify(traits)), file).toStrictEqual(traits);
             checked.samples += 1;
             checkMachines(registry, traits);
             checkDrills(registry, traits);
-            checkInserters(context, traits);
+            checkInserters(config, registry, traits);
             checkLanes(config, registry, traits);
             checkChests(registry, traits);
             // the spoilage of the machines and inserters gives the loss limit disturbance-trial.ts works out

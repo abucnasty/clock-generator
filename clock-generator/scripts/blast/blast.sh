@@ -124,7 +124,7 @@
 # The N processes start together and take the jobs slowest first, each by claiming it (<out>/.claims/<job>, a folder only one
 # process can make) and writing a line to <out>/.logs/claims.log. After the run, `cache.py claims` stops the command unless every
 # listed job has one claim and one job file and no job was claimed twice. The order: the seconds each job took in the last
-# complete run here in the same mode (<cache>/durations/<typescript|core|shadow>.json by CORE_ADAPTER, written after every
+# complete run here (<cache>/durations/core.json, written after every
 # complete run but a subset (BLAST_ONLY, --shard), one under BLAST_SETUP or BLAST_OVERRIDES, and one slowed by --log,
 # --repeat-check, --explore or BLAST_FUNCTIONS=1); without that file, ci/record-durations.json.
 # Delete the file to go back to the CI order. The order never changes a job file or the job list.
@@ -132,14 +132,8 @@
 # and one fork worker on one core, and the 53 jobs of the default groups peak at about 2.8 GiB with 4 (0.24.0), inside the
 # 4.5 GiB at which a 5 GiB guard cap throttles; keep the machine's total in mind when other sessions run.
 #
-# Core mode (blast.core.ts): the Rust core makes the runs it can answer and TypeScript the rest. Off unless CORE_ADAPTER is
-# set. The key holds it: the core mode's variables by name and value, the core's sources (clock-generator-core/ without *.md,
-# and blast.core.ts) and the sha256 of the add-on file the run loads (key.py), so a core-mode run never meets a TypeScript
-# entry, a change of the core alone is a new key, and a run carries jobs only from an entry of the same core. Without
-# CORE_ADAPTER the key is what it always was. Build the add-on first (npm run build:core-addon; the blast does not build it), then
-#   CORE_ADAPTER=core CORE_ADAPTER_PROVEN=1 CORE_ADAPTER_LOG=<folder> blast.sh run <worktree> <out> --no-store
-# turns on every part of the core that equalled TypeScript on every job; <folder> gets each job's runs and counts
-# (<job>.jsonl, <job>.counts.json). blast.core.ts lists each part's flag.
+# Build the native simulator with npm run build:core-addon before a run. The cache key includes the Rust
+# sources, the add-on loaded by Node, and its pickup-radius table (key.py).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 # the main checkout: the parent of the repository's common git folder, the same from every worktree
@@ -193,7 +187,7 @@ if e.get('env'):
     print("   env    " + ' '.join(f"{n}={v!r}" for n, v in e['env'].items()))
 if e.get('core'):
     c = e['core']
-    print(f"   core   {c['tree'][:12]} over {c['tree_files']} files without *.md, blast.core.ts {(c['glue'] or 'none')[:12]},"
+    print(f"   core   {c['tree'][:12]} over {c['tree_files']} files without *.md,"
           f" add-on {(c['addon_sha256'] or 'missing')[:12]}" + (f", radius {(c['radius_sha256'] or 'missing')[:12]}" if 'radius_sha256' in c else ''))
 print(f"   jobs   {j['jobs_sha256'][:12]} ({j['format']}: {j['count']} jobs, groups {','.join(j['groups'])}, skip {','.join(j['skip']) or 'none'})")
 EOF
@@ -264,8 +258,7 @@ generate() {
   else say "no job to generate"; fi
   # the order the processes take the jobs in: the seconds each took in the last complete blast here in the same mode, where
   # there is one (written below); else ci/record-durations.json. It changes when a job starts, not what it makes
-  local mode=${CORE_ADAPTER:-typescript} order="" ordered=""
-  case "$mode" in typescript|core|shadow) order="$CACHE/durations/$mode.json" ;; esac
+  local mode=core order="$CACHE/durations/core.json" ordered=""
   if [ -n "$order" ] && [ -f "$order" ]; then ordered=$order; say "order: the seconds of the last blast in $mode mode ($order)"
   else say "order: ci/record-durations.json"; fi
   say "generating $missing jobs into $out with $n processes (logs in $out/.logs/)"

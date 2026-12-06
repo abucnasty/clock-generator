@@ -1,5 +1,5 @@
 import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import { FACTORIO_MACHINE_STATE, FactorioMachineState } from "../state/factorio-entity-state";
+import { FACTORIO_MACHINE_STATE, FactorioMachineState } from "../state/factorio-state-names";
 import { MachineStatus } from "../state";
 import { StockRecording } from "./machine-stock";
 import { EndKind, RuleCountInserter, RuleCountMachine } from "./rule-count";

@@ -1,3 +1,4 @@
+import { askCorePart, inputLimitOf, type PartHand, type PartStep } from "../../../core/core-part";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -10,9 +11,6 @@ import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {verifySplitterSpeedReport} from "./splitter-speed-research";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {bindHandPorts} from "../../../../src/simulation/components/hand-ports";
-import {EntityState} from "../../../../src/state";
 
 interface Stack {id: number; at: number; count: number; item: string}
 interface Line {length: number; stacks: Stack[] | Record<string, never>}
@@ -247,44 +245,43 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
             // This is not a replay of the shared splitter network or its arm movements.
             const candidate = withEveryLaneEnd(structuredClone(config), "dead_end");
             candidate.inserters[1].filters = ["copper-cable"];
-            const simulation = SimulationContext.fromConfig(candidate);
-            const input = simulation.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-            const machine = simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id);
-            expect(EntityState.isMachine(machine)).toBe(true);
-            if (!EntityState.isMachine(machine)) throw new Error("Expected machine sink");
-            const pickup = bindHandPorts({inserterState: input, tick_provider: simulation.tick_provider,
-                sourceState: simulation.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id), sinkState: machine}).pickup;
-            const counts: number[] = [];
+            const machine = `machine:${candidate.inserters[1].sink.id}`;
+            const steps: PartStep[] = [], pickups: number[] = [];
             for (let tick = 13; tick <= 18; tick++) {
                 const previous = report.samples[tick - 2];
-                machine.inventoryState.setQuantity(machine.machine.output.outputBlock.item_name, 0);
+                steps.push({set: {machine, item: "electronic-circuit", quantity: 0}});
                 for (const item of [...Object.values(previous.inputs), ...Object.values(previous.output)]) {
-                    machine.inventoryState.setQuantity(item.name, item.count);
+                    steps.push({set: {machine, item: item.name, quantity: item.count}});
                 }
-                expect(machine.ingress.blocked("copper-cable")).toBe(false);
-                simulation.tick_provider.setCurrentTick(tick);
-                pickup.pickup();
-                counts.push(input.held_item!.quantity);
+                steps.push({blocked: {machine, item: "copper-cable"}});
+                pickups.push(steps.push({pickup: {inserter: "inserter:2", tick}}) - 1);
             }
+            const {answers} = askCorePart(candidate, steps);
+            const counts = pickups.map(i => {
+                expect(answers[i - 1]).toBe(false);
+                return (answers[i] as PartHand).quantity;
+            });
             expect(counts).toEqual([4, 8, 12, 16, 16, 16]);
             expect(report.samples.slice(12, 18).map(s => s.hands[0].held)).toEqual([4, 8, 12, 12, 12, 16]);
         }
         if (name === "swapped") {
             // Classify the observed late pause with the existing engine eligibility rule, not a splitter replay.
-            const simulation = SimulationContext.fromConfig(config);
-            const machine = simulation.state_registry.getAllStates().find(EntityState.isMachine)!;
-            expect(machine.machine.inputs.get("copper-cable")!.automated_insertion_limit.quantity).toBe(39);
+            const machine = `machine:${config.machines[0].id}`;
+            const steps: PartStep[] = [];
             for (const sample of report.samples.filter(s => s.tick >= 70 && s.tick <= 87)) {
                 const previous = report.samples[sample.tick - 2];
                 const cable = Object.values(previous.inputs).find(item => item.name === "copper-cable")!.count;
-                machine.inventoryState.setQuantity("copper-cable", cable);
-                expect(machine.ingress.blocked("copper-cable")).toBe(true);
+                steps.push({set: {machine, item: "copper-cable", quantity: cable}}, {blocked: {machine, item: "copper-cable"}});
                 expect(sample.hands[1].held).toBe(12);
                 expect(stacks(sample.hands[1].lanes[6]).filter(s => s.item === "copper-cable")).toHaveLength(2);
             }
             const beforeResume = report.samples[86];
-            machine.inventoryState.setQuantity("copper-cable", Object.values(beforeResume.inputs).find(item => item.name === "copper-cable")!.count);
-            expect(machine.ingress.blocked("copper-cable")).toBe(false);
+            const resumed = Object.values(beforeResume.inputs).find(item => item.name === "copper-cable")!.count;
+            steps.push({set: {machine, item: "copper-cable", quantity: resumed}}, {blocked: {machine, item: "copper-cable"}});
+            const {build, answers} = askCorePart(config, steps);
+            expect(inputLimitOf(build, machine, "copper-cable")).toBe(39);
+            for (let i = 1; i < answers.length - 1; i += 2) expect(answers[i]).toBe(true);
+            expect(answers.at(-1)).toBe(false);
             expect(report.samples[87].hands[1].held).toBe(16);
         }
         const captures = result.recording.config.inserters.flatMap((inserter, index) =>

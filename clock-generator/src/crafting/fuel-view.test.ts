@@ -2,13 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { Machine, RecipeMetadata } from "../entities";
-import { MachineState } from "../state";
-import { BurnerEnergy } from "../simulation/components/burner-energy";
-import { fewestTicksToBurn, FuelLevelRecorder, fuelPlan, type FuelPlan } from "./fuel-view";
+import { fewestTicksToBurn, fuelPlan, type FuelPlan } from "./fuel-view";
 import { generateClockForConfig, type BlueprintGenerationResult, type FuelConsumptionView } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 
 // The rocket fuel biochambers (ROCKET_FUEL_60), generated once for the describes below. The fuel consumption view of
@@ -139,83 +136,6 @@ describe("the fuel plan", () => {
                 }
             });
         });
-    });
-});
-
-describe("FuelLevelRecorder", () => {
-    // a nutrient is 2 MJ
-    const biochamberState = (nutrients: number) => {
-        const state = MachineState.forMachine(Machine.createMachine(1, {
-            crafting_speed: 2,
-            productivity: 0,
-            recipe: RecipeMetadata.fromRecipeName("nutrients-from-yumako-mash"),
-            prototype: "biochamber",
-        }));
-        state.fuelInventory.addQuantity("nutrients", nutrients);
-        return state;
-    };
-
-    it("counts the item being burned as the part of it that is left", () => {
-        const state = biochamberState(2);
-        (state.energy as BurnerEnergy).energy_remaining_mj = 0.5;
-        const recorder = new FuelLevelRecorder([state]);
-        expect(recorder.series()[0].start_level).toBe(2.25);
-    });
-
-    it("skips machines without a fuel slot", () => {
-        const assembler = MachineState.forMachine(Machine.createMachine(2, {
-            crafting_speed: 1,
-            productivity: 0,
-            recipe: RecipeMetadata.fromRecipeName("iron-gear-wheel"),
-        }));
-        expect(new FuelLevelRecorder([assembler]).series()).toEqual([]);
-    });
-
-    it("reports the ticks a machine had no fuel at all, and the hands dropped in", () => {
-        const state = biochamberState(1);
-        const energy = state.energy as BurnerEnergy;
-        const recorder = new FuelLevelRecorder([state]);
-        const burn = (mj: number) => {
-            if (energy.energy_remaining_mj <= 0 && state.fuelInventory.getQuantity("nutrients") > 0) {
-                state.fuelInventory.removeQuantity("nutrients", 1);
-                energy.energy_remaining_mj = 2;
-            }
-            energy.energy_remaining_mj = Math.max(0, energy.energy_remaining_mj - mj);
-            recorder.record();
-        };
-        // one nutrient lasts 4 ticks at 0.5 MJ a tick, then two ticks with nothing, then a hand of 4
-        for (let tick = 0; tick < 6; tick++) {
-            burn(0.5);
-        }
-        state.fuelInventory.addQuantity("nutrients", 4);
-        burn(0.5);
-
-        const [levels] = recorder.series();
-        expect(levels.ticks_per_sample).toBe(1);
-        expect(levels.min).toEqual([0.75, 0.5, 0.25, 0, 0, 0, 0]);
-        expect(levels.max).toEqual([1, 0.75, 0.5, 0.25, 0, 0, 3.75]);
-        expect(levels.empty_ticks).toBe(3);
-        expect(levels.first_empty_tick).toBe(3);
-        expect(levels.inserted).toBe(4);
-        expect(levels.burned).toBeCloseTo(1.25);
-        expect(levels.min_level).toBe(0);
-        expect(levels.max_level).toBe(3.75);
-    });
-
-    it("cuts a long run down to at most 480 samples that keep the lowest and highest fuel", () => {
-        const state = biochamberState(20);
-        const recorder = new FuelLevelRecorder([state]);
-        for (let tick = 0; tick < 1000; tick++) {
-            state.fuelInventory.setQuantity("nutrients", tick === 500 ? 0 : 20);
-            recorder.record();
-        }
-        const [levels] = recorder.series();
-        expect(levels.ticks_per_sample).toBe(3);
-        expect(levels.min.length).toBe(334);
-        expect(levels.min[166]).toBe(0);
-        expect(levels.max[166]).toBe(20);
-        expect(levels.empty_ticks).toBe(1);
-        expect(levels.first_empty_tick).toBe(500);
     });
 });
 

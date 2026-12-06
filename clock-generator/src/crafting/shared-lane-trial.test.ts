@@ -6,7 +6,7 @@ import { canonicalKey } from "./plan/run-memo";
 import { deciderBuildOrderOf } from "./trial";
 import { OpenRange } from "../data-types";
 import type { SkippedTrial } from "./disturbance-trial";
-import { runOnSharedLanes } from "./shared-lane-model";
+import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 
 // nine automation science machines of one copy, 9 tiles apart on one belt; the clock of 72 ticks that the generator calls
@@ -32,8 +32,8 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
         const { under, layouts } = readings[0];
         const ranges = new Map([...inputs, ...outputs].map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))] as const));
         const loss = { kind: "supply", item: "copper-plate" } as const;
-        const runOf = (skipped_trials?: readonly SkippedTrial[]) => runOnSharedLanes(under, ranges, 72, layouts[0], 1, quiet, undefined,
-            { loss, window_cycle_ticks: 72, expected_output_items: 288, ...(skipped_trials !== undefined && { skipped_trials }) }).disturbance_trial!;
+        const runOf = (skipped_trials?: readonly SkippedTrial[]) => lossOutcomeOnSharedLanes(under, ranges, 72, layouts[0], 1, quiet,
+            { loss, window_cycle_ticks: 72, expected_output_items: 288, ...(skipped_trials !== undefined && { skipped_trials }) });
         const first = runOf();
         const failed = first.trials[first.trials.length - 1];
         expect(failed).toMatchObject({ plan_index: 5, cut_at: 18, loss_ticks: 466, recovers: false });

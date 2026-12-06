@@ -1,4 +1,4 @@
-"""Whether two answers of the core are the same value. Temporary: it goes when the TypeScript simulator goes.
+"""Compare decoded core answers, including frozen reference answers and current binding responses.
 
     python3 -I answers_equal.py <answer a> <answer b>        two files of one answer text each
     python3 -I answers_equal.py --lines <file a> <file b>    two files of lines `<job>TAB<seq>TAB<answer text>`, the same

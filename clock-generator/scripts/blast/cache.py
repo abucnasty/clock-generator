@@ -346,8 +346,7 @@ def main(argv):
             # (an entry from before the field was made with none)
             if (e.get('env') or {}) != (engine.get('env') or {}):
                 continue
-            # the core's sources and add-on (core mode): the footprints are the TypeScript build's and see no change of the core, so a
-            # core-mode run carries only from an entry of the same core (a TypeScript entry, and one from before the field, has none)
+            # The generator footprint cannot see a simulator change. Reuse jobs only from the same native inputs.
             if e.get('core') != engine.get('core'):
                 continue
             found.append({'key': man['key'], 'rev': e['rev'], 'functions': os.path.join(os.path.dirname(m), 'functions'),

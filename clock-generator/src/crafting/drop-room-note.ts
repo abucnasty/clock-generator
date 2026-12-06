@@ -2,7 +2,7 @@ import { Config } from "../config";
 import { crowdedText, DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, partUncheckedText, uncheckedDrops, uncheckedPartDrops, type DropRoom } from "../config/drop-spacing";
 import { Entity, handSizeFor } from "../entities";
 import { computeMachineTargetRates } from "./machine-target-rates";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { buildOutputInsertersOf } from "./sequence/cycle/swing-counts";
 import { TargetProductionRate } from "./target-production-rate";
 import { buildToNameOf } from "./build-names";

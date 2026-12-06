@@ -11,7 +11,7 @@ import { Entity, handSizeFor } from "../../entities";
 import { demandOf } from "../feasibility/demand";
 import { destroyedTargetBalance, madeTargetBalance, transfersOfBalance } from "../sequence/cycle/cycle-transfers";
 import { buildOutputInsertersOf, destroyedTargetCrafts, type EntityTransferCountMap } from "../sequence/cycle/swing-counts";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "./balance";
 import { destroyedTargetBasisOf } from "./exhaust";

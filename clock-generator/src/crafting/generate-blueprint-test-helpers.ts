@@ -1,7 +1,7 @@
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { EntityId } from "../entities";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { routesOfResult } from "./enable-control-router";
 import { clockedByConfig } from "./plan/unclocked-run";
 import { generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative, type ClockAlternativesResult } from "./generate-blueprint";

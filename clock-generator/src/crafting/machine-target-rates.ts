@@ -10,7 +10,7 @@ import { Entity } from "../entities";
 import { decimalOf } from "../entities/traits/ratio";
 import { handOfItem, traitsOf, traitsOfMachine } from "../entities/traits/traits-of";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 
 export interface MachineTargetRate {

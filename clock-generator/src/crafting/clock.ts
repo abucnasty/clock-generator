@@ -3,7 +3,7 @@ import { EnableControlRange } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { pickupLaneLength } from "../common/belt-pickup-layout";
-import { backpressureHandGrabTicks } from "../state/backpressure-pickup-lane";
+import { backpressureHandGrabTicks } from "./backpressure-hand";
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { stacksOf } from "../entities/traits/timing";
 import { isDeadEnd } from "../entities/traits/lane-facts";

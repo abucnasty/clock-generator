@@ -1,9 +1,4 @@
-/**
- * The Rust core for the generation workers, loaded on the main thread only where `?core=on` (coreTally.ts): this file is a
- * chunk of its own, imported when the switch is on, so the page's entry holds neither it nor the assets' addresses. The
- * module is compiled once here and given to each generation worker, with the pickup radius table the core opens its job
- * with; both are hashed assets of the build.
- */
+/** Shared compiled simulator and pickup radius data, served as hashed build assets. */
 import wasmUrl from './core/engine_wasm_session.wasm?url';
 import radiusUrl from './core/pickup-radius.json?url';
 import type { CoreAssets } from './types';

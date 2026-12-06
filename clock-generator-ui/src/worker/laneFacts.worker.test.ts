@@ -1,3 +1,4 @@
+import { coreAssets } from '../test/coreWasm';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +17,7 @@ beforeEach(async () => {
     vi.stubGlobal('self', port);
     await import('./simulation.worker');
     send = async data => { await port.onmessage!({ data }); return posted.at(-1)!; };
-    expect(await send({ type: 'initialize', factorioData })).toEqual({ type: 'initialized' });
+    expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { installRunBackend } from 'clock-generator/browser';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -8,6 +10,8 @@ import { DEFAULT_INSPECTION } from '../utils/timelineInspection';
 import { signalsForTimelinePause } from '../utils/timelinePresentation';
 import { TimelineTickInspector } from './TimelineTickInspector';
 import { TimelineEvidenceChart } from './TimelineEvidenceChart';
+
+installBrowserSimulatorForTests(installRunBackend);
 
 /** The facts the inspector shows before its disclosure, as `term: value` */
 const shownFacts = () => {

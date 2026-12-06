@@ -1,12 +1,10 @@
+import { askCorePart, type PartHand } from "../../../core/core-part";
 import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../../src/entities/traits/lane-ends";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {EntityState} from "../../../../src/state";
-import {bindHandPorts} from "../../../../src/simulation/components/hand-ports";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
@@ -54,19 +52,15 @@ for (const speed of BELT_SPEEDS) for (const [swapped, nearCount] of [[false, 13]
             expect(report.samples.slice(0, 64).every(s => s.held === 0 && s.crafting_progress === 0)).toBe(true);
             const first = report.samples.find(s => s.held > 0)!;
             expect(first).toMatchObject({held: 4, held_item: nearCount === 13 ? nearItem : farItem});
-            const sim = SimulationContext.fromConfig(config);
-            const input = sim.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-            const sink = sim.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id);
-            if (!EntityState.isMachine(sink)) throw new Error("Expected machine sink");
-            sink.inventoryState.setQuantity(nearItem, nearCount);
-            const pickup = bindHandPorts({inserterState: input,
-                sourceState: sim.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id),
-                sinkState: sink, tick_provider: sim.tick_provider}).pickup;
-            sim.tick_provider.setCurrentTick(0);
-            pickup.pickup();
-            expect(input.held_item).toEqual({item_name: first.held_item, quantity: first.held});
+            const input = config.inserters.find(i => i.id === 2)!;
+            const machine = `machine:${input.sink.id}`;
+            const {answers} = askCorePart(config, [{set: {machine, item: nearItem, quantity: nearCount}},
+                {pickup: {inserter: "inserter:2", tick: 0}}]);
+            const hand = answers[1] as PartHand;
+            const held = {item_name: hand.item, quantity: hand.quantity};
+            expect(held).toEqual({item_name: first.held_item, quantity: first.held});
             fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify({name, first_grab: first,
-                simulator: input.held_item}, null, 2) + "\n");
+                simulator: held}, null, 2) + "\n");
         } finally {capture.cleanup();}
     }, 240_000);
 }

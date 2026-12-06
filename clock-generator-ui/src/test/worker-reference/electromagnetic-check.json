@@ -1,0 +1,56 @@
+{
+  "transfer_plan": {
+    "entities": [
+      {
+        "entity_id": "inserter:2",
+        "entity_type": "inserter",
+        "entity_number": 2,
+        "item_transfers": [
+          {
+            "item_name": "electromagnetic-science-pack",
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:3",
+        "entity_type": "inserter",
+        "entity_number": 3,
+        "item_transfers": [
+          {
+            "item_name": "electromagnetic-science-pack",
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "stack_size": 16
+      },
+      {
+        "entity_id": "inserter:1",
+        "entity_type": "inserter",
+        "entity_number": 1,
+        "item_transfers": [
+          {
+            "item_name": "supercapacitor",
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": "accumulator",
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "stack_size": 16
+      }
+    ],
+    "computed_lcm": 22
+  },
+  "used_lcm": 22,
+  "output_swings_per_cycle": 5,
+  "counts": "made",
+  "cycle_ticks": 160,
+  "window_cycle_ticks": 3520
+}

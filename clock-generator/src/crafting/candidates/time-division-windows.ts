@@ -7,7 +7,7 @@ import { BlueprintGenerationResult, GenerateClockOptions, checkedClock, clockOfP
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { turnOffsets } from "./taker-turns";
-import { createEntityRegistryFromConfig } from "../sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 
 function assertNoDrills(registry: ReadableEntityRegistry): void {
     if (!registry.getAll().every(entity => !Entity.isDrill(entity))) {
@@ -136,12 +136,12 @@ export function timeDivisionWindowsClock(config: Config, options: GenerateClockO
     assertNoDrills(registry);
     for (const inserter of registry.getAll().filter(Entity.isInserter)) assertTimeDivisionWindowsSource(inserter);
     const plan = unclockedRun(config, options);
-    const { simulation_context, swing_counts, recipe_lcm, duration, always_enabled_by_config, inserter_clocks } = plan.run;
+    const { entity_registry, swing_counts, recipe_lcm, duration, always_enabled_by_config, inserter_clocks } = plan.run;
     assert(!duration.exact_ticks || duration.exact_ticks.denominator === 1, `Time-Division Windows need a window cycle time of whole ticks, not ${duration.ticks}`);
-    assert(always_enabled_by_config.size === 0 && inserter_clocks.size === 0 && alwaysEnabledInserters(simulation_context.entity_registry).length === 0,
+    assert(always_enabled_by_config.size === 0 && inserter_clocks.size === 0 && alwaysEnabledInserters(entity_registry).length === 0,
         "Time-Division Windows are not made for a build with inserters outside the plan");
     // a window that carries a result that comes by chance gets room for its spread, as the plan's do
-    const room = withRoomForRandomAmounts(plan, timeDivisionWindows(simulation_context.entity_registry, swing_counts, recipe_lcm, duration.ticks,
+    const room = withRoomForRandomAmounts(plan, timeDivisionWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
         line => plan.logger.log(`Time-Division Windows: ${line}`)));
     const windows = room.windows;
     const planned = clockOfPlan(plan, { ...options, lane_hand_room: "never" });

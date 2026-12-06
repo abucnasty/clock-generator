@@ -13,7 +13,7 @@ import { warnMachinePrototypes } from "../config/machine-prototype";
 import { Entity, EntityId } from "../entities";
 import { FactorioBlueprint } from "../blueprints/blueprint";
 import { withNetwork } from "./inserter-counters";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
 import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
 import { Logger, defaultLogger } from "../common/logger";
@@ -52,7 +52,7 @@ import { type ExploredClocks, exploredClocksOf, isExplored } from "./explore";
 import { signalsPerMinuteOf } from "./clock-signals";
 import { StartDependence, startDependenceNote, startDependenceNotChecked } from "./start-dependence";
 import { NotMadeClock, notTriedSentence, WhyNotStable, whyNotStable, whyNotStableClockOf } from "./why-not-stable";
-import { DEFAULT_KICK_START_ITEMS } from "./runner/cold-start";
+import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { ClockSharedLaneLoss, isNotChecked } from "./shared-lane-verdict";
 import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, withBuildFeeders } from "./copies-verdict";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
@@ -64,7 +64,7 @@ import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks 
 import { buildToNameOf, entityNamesInSentence } from "./build-names";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
-import { fillsAreObserved } from "./runner/steps/backpressure-fill-step";
+import { fillsAreObserved } from "./fill-report";
 
 
 export interface ClockAlternative {
@@ -1748,7 +1748,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     const generate = () => generateAlternativesWithOptions(configuration, options, true);
     // The command owns its options. A supplied or inherited observer, or a generation already open, keeps its own path.
     if (currentRunMemo() !== undefined || makerLogOn() || fillsAreObserved()
-        || ["on_progress", "on_progress_detail", "on_not_made", "maker_log", "debug", "debug_steps"].some(key => key in options)
+        || ["on_progress", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
     return withQuietSampledStarts(generate);
 }

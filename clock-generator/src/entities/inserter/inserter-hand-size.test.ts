@@ -1,10 +1,11 @@
+import { askPartsOfConfig, type PartHand, type PartStep } from "../../../tests/core/core-part";
+import { InserterPhase } from "../../state/phase-codes";
+import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
-import { SimulationContext } from "../../crafting/sequence/simulation-context";
-import { EntityState, InserterStatus } from "../../state";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 import { handSizeFor } from "./inserter";
@@ -20,7 +21,7 @@ describe("handSizeFor", () => {
      */
     const inserterThat = async (what: { source: "machine" | "belt", sink: "machine" | "belt", carries: string }) => {
         const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
-        const registry = SimulationContext.fromConfig(config).entity_registry;
+        const registry = createEntityRegistryFromConfig(config);
         const inserter = registry.getAll().filter(Entity.isInserter).find(it =>
             it.source.entity_id.type === what.source
             && it.sink.entity_id.type === what.sink
@@ -69,7 +70,7 @@ describe("handSizeFor with a stack size set on the inserter", () => {
                 : [],
             chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: item }] : [],
         } as unknown as Config;
-        const registry = SimulationContext.fromConfig(config).entity_registry;
+        const registry = createEntityRegistryFromConfig(config);
         const inserter = registry.getEntityByIdOrThrow(EntityId.forInserter(1));
         if (!Entity.isInserter(inserter)) {
             throw new Error("not an inserter");
@@ -150,20 +151,10 @@ describe("an inserter in the simulation takes the hand size it is limited to", (
             belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: "jellynut-seed", stack_size: 4 }] }] : [],
             chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: "jellynut-seed" }] : [],
         } as unknown as Config;
-        const context = SimulationContext.fromConfig(config);
-        const machine_state = context.state_registry.getAllStates().find(EntityState.isMachine)!;
-        // more seeds than any hand takes
-        machine_state.inventoryState.setQuantity("jellynut-seed", 30);
-
-        const inserter = context.inserters[0];
-        for (let tick = 0; tick < 300; tick++) {
-            context.tick_provider.incrementTick();
-            inserter.executeForTick();
-            if (inserter.inserter_state.status === InserterStatus.SWING) {
-                return inserter.inserter_state.held_item?.quantity;
-            }
-        }
-        return undefined;
+        const steps: PartStep[] = [{set: {machine: "machine:1", item: "jellynut-seed", quantity: 30}}];
+        for (let tick = 1; tick <= 300; tick++) steps.push({probe_tick: {tick, machines: false}}, {hand: {inserter: "inserter:1", phase: true}});
+        const hands = askPartsOfConfig(config, steps).answers.filter((_, i) => i > 0 && i % 2 === 0) as PartHand[];
+        return hands.find(hand => hand.phase === InserterPhase.SWING)?.quantity;
     };
 
     it("unloads early with 8 seeds before a belt lane of 4 rather than wait for 10", () => {

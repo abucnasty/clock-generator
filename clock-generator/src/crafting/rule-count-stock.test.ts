@@ -5,7 +5,7 @@ import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { simulateClockOnly } from "./generate-blueprint";
 import { generateClockAlternatives } from "./alternatives";
-import { createEntityRegistryFromConfig } from "./sequence/simulation-context";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { ruleCallsOfClock, ruleCallsOfSample } from "./rule-calls-of-sample";
 import { ruleCount } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";

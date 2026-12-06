@@ -7,7 +7,7 @@ import { fractionOf } from '../entities/traits/ratio';
 import { beltSpeedOf, laneItemsPerSecond, laneStackFor } from '../entities/belt/belt-speed';
 import type { Logger } from '../common/logger';
 import { OutputCyclePlan } from '../crafting/sequence/cycle/output-cycle';
-import { createEntityRegistryFromConfig } from '../crafting/sequence/simulation-context';
+import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
 import { TargetProductionRate } from '../crafting/target-production-rate';
 import { buildToNameOf } from '../crafting/build-names';
 import { capitalized, lanesInSentence, type BuildToName } from '../crafting/entity-name';

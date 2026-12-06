@@ -169,25 +169,23 @@ impl<'a> Factory<'a> {
         })
     }
 
-    /// `clockedForCycle`: a planner clock on the extended window cycle, with `exact_subtick_positions` (the factory's
-    /// default): whole bounds on a whole-tick one, a p/q clock of whole subticks (`SubtickPositions`) on any other
+    /// A planner clock uses its own base or extended duration, including the exact pair of a rate-derived plan.
     fn clock(&self, ranges: &[Range]) -> Res<Node> {
-        let w = match (self.fractional, self.plan.cycle_multiplier) {
-            (true, Some(k)) => self.plan.ticks_of_cycles(k)?.to_decimal(),
-            _ => self.cycle,
+        let duration = match (self.fractional, self.plan.cycle_multiplier) {
+            (true, Some(k)) => self.plan.ticks_of_cycles(k)?,
+            _ => self.plan.total_duration_ticks,
         };
-        self.clock_on(w, ranges)
+        self.clock_on(duration, ranges)
     }
 
-    /// `EnableControl.clocked` with the factory's `exact_subtick_positions` on a window cycle of `w` ticks
-    fn clock_on(&self, w: f64, ranges: &[Range]) -> Res<Node> {
-        // under a rate pair the clock's duration carries the ratio, and `subtickClockForWindowCycle` takes it in place of
-        // the float search (subtick-window-cycle.ts 20-24): not ported for a window cycle that is not whole
-        if self.plan.exact.is_some() && w.fract() != 0.0 {
-            return Err(format!("a planner clock of {w} ticks from a rate pair (its p/q from the ratio, not ported)"));
-        }
-        let (window_cycle_ticks, scale, starts, ends) = config::clock_windows(w, ranges).map_err(|e| format!("a planner clock: {e}"))?;
-        Ok(Node::Clock { window_cycle_ticks, scale, starts, ends, offset: 0 })
+    fn clock_on(&self, duration: Fraction, ranges: &[Range]) -> Res<Node> {
+        let clock = config::clock_kind(duration.to_decimal(), ranges, self.plan.exact.map(|_| duration), 0)
+            .map_err(|e| format!("a planner clock: {e}"))?;
+        Ok(match clock {
+            ControlKind::FloatClock(c) => Node::FloatClock(c),
+            ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, .. } => Node::Clock { window_cycle_ticks, scale, starts, ends, offset },
+            _ => unreachable!("clock_kind constructs a clock"),
+        })
     }
 
     /// `rangesAfterOutputInserters`: the merged windows of the machine's output inserters, each mapped, merged and sorted
@@ -195,11 +193,8 @@ impl<'a> Factory<'a> {
         let mut ranges = Vec::new();
         for (id, _) in &self.labels.inserters {
             let o = self.inserter(id)?;
-            if o.source != m.key {
+            if o.source != m.key || crate::plan::by_product_only(self.b, o) {
                 continue;
-            }
-            if !self.plan.transfers.iter().any(|t| t.entity == o.key) {
-                return Err(format!("{}: an inserter that takes only a by-product away", o.key));
             }
             ranges.push(self.range_from_machine(o, mi, m)?);
         }
@@ -436,6 +431,9 @@ impl Tree {
                 kind: ControlKind::Clock { window_cycle_ticks: *window_cycle_ticks, scale: *scale, starts: starts.clone(), ends: ends.clone(), offset: *offset, dark_until: 0, memo: Default::default() },
             };
         }
+        if let Node::FloatClock(clock) = &nodes[root] {
+            return Control { is_game_clock: false, looks_ahead: true, decider_build_order: None, kind: ControlKind::FloatClock(clock.clone()) };
+        }
         if let Node::Fixed(on) = nodes[root] {
             return if on { Control::always() } else { Control::never() };
         }
@@ -465,13 +463,8 @@ pub struct PlannerControls {
     pub late_output_hands: Vec<String>,
 }
 
-/// The planner's control of every inserter and drill of the prepared planned build (`withEnableControls` with no
-/// inserter override), each span budget counting the run's ticks from `relative_start`. `drill_always[d]`: drill `d`'s
-/// config sets it ALWAYS (the configurable factory's; a drill with any other override but AUTO is refused before the
-/// run). `unplanned`: the run's unplanned inserter clocks (`unplannedInserterClocks` over the run's own config: which
-/// inserters its config sets ALWAYS is no part of the prepared world's key). `configured[k]`: inserter `k`'s control
-/// from the configurable factory, where its config's override is not AUTO; the planner's factory is then never asked
-/// for it (unclocked-run.ts 1292-1300), so it adds nothing to `late_output_hands`.
+/// Install each current override by entity ID. Build planner controls only for the remaining entities,
+/// including their span budgets and late output classification.
 #[allow(clippy::too_many_arguments)]
 pub fn controls_of(
     world: &World,
@@ -480,9 +473,8 @@ pub fn controls_of(
     plan: &Plan,
     unplanned: &[crate::plan::InserterClock],
     relative_start: i64,
-    drill_always: &[bool],
     fill_late: bool,
-    configured: &[Option<Control>],
+    configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
     let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late };
@@ -490,8 +482,8 @@ pub fn controls_of(
     let free = crate::history::always_enabled(b);
     let mut inserters = Vec::new();
     let mut late = Vec::new();
-    for (k, (id, _)) in labels.inserters.iter().enumerate() {
-        if let Some(Some(control)) = configured.get(k) {
+    for (id, _) in &labels.inserters {
+        if let Some(control) = configured.get(id) {
             inserters.push(control.clone());
             continue;
         }
@@ -522,8 +514,8 @@ pub fn controls_of(
     }
     let mut drills = Vec::new();
     for (d, pd) in b.drills.iter().enumerate() {
-        if drill_always.get(d).copied().unwrap_or(false) {
-            drills.push(Control::always());
+        if let Some(control) = configured.get(&pd.key) {
+            drills.push(control.clone());
             continue;
         }
         let mut tree = Tree(Vec::new());
@@ -550,15 +542,10 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
     Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
-/// `unplannedInserterClocked` (inserter-enable-control-factory.ts 1298-1314): a clock of the game of window cycle
-/// `modulus` open in its window. A whole modulus (every by-product clock's: a divisor of a whole window cycle) is given the
-/// game's ticks (`runThroughTicks`): it counts the World's tick and runs through the steps of the run
+/// A game clock with its own indexed window. Its duration has no trial exact pair.
 pub(crate) fn unplanned_clock(c: &crate::plan::InserterClock) -> Res<Control> {
-    if c.modulus.fract() != 0.0 {
-        return Err(format!("{}: an unplanned clock on a window cycle of {} ticks, not whole", c.inserter, c.modulus));
-    }
-    let (window_cycle_ticks, scale, starts, ends) = crate::config::clock_windows(c.modulus, &[(c.start, c.end)]).map_err(|e| format!("{}: {e}", c.inserter))?;
-    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: 0, memo: Default::default() } })
+    let kind = config::clock_kind(c.modulus, &[(c.start, c.end)], None, 0).map_err(|e| format!("{}: {e}", c.inserter))?;
+    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind })
 }
 
 /// `createForEntityId` of a drill: into a chest always; into a machine `forDrill` (the factory 605-643), a latch on what
@@ -775,7 +762,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
                 ranges.push(from_start_and_duration(start, 3.0));
             }
         }
-        let w = f.plan.ticks_of_cycles(d)?.to_decimal();
+        let w = f.plan.ticks_of_cycles(d)?;
         return Ok(tree.push(f.clock_on(w, &ranges)?));
     }
     let source_chest = f.labels.containers.iter().position(|(c, _)| *c == a.source);
@@ -847,8 +834,10 @@ pub fn reset_planner_clocks(world: &mut World) {
     let tick = world.tick;
     for nodes in trees_mut(world) {
         for node in nodes {
-            if let Node::Clock { offset, .. } = node {
-                *offset = -tick;
+            match node {
+                Node::Clock { offset, .. } => *offset = -tick,
+                Node::FloatClock(clock) => clock.reset(tick, 0),
+                _ => {}
             }
         }
     }
@@ -889,17 +878,18 @@ pub fn skip_repeated_ticks(world: &mut World, ticks: i64) -> Res<()> {
 /// Whether the control holds a planner clock (one never runs through the steps of a run)
 pub fn has_planner_clock(control: &Control) -> bool {
     match &control.kind {
-        ControlKind::Planned(nodes) => nodes.iter().any(|n| matches!(n, Node::Clock { .. })),
-        ControlKind::Clock { .. } => !control.is_game_clock,
+        ControlKind::Planned(nodes) => nodes.iter().any(|n| matches!(n, Node::Clock { .. } | Node::FloatClock(_))),
+        ControlKind::FloatClock(_) | ControlKind::Clock { .. } => !control.is_game_clock,
         _ => false,
     }
 }
 
 /// `controlRepeatOf` over a tree: the whole-tick repeats of its clocks (a p/q clock's p, `wholeTicksOf`) and the spans of
 /// its budgets, in walk order
-pub fn repeats_of(nodes: &[Node], i: usize, clocks: &mut Vec<i64>, periods: &mut Vec<f64>) {
+pub fn repeats_of(nodes: &[Node], i: usize, clocks: &mut Vec<Option<i64>>, periods: &mut Vec<f64>) {
     match &nodes[i] {
-        Node::Clock { window_cycle_ticks, .. } => clocks.push(*window_cycle_ticks),
+        Node::Clock { window_cycle_ticks, .. } => clocks.push(Some(*window_cycle_ticks)),
+        Node::FloatClock(_) => clocks.push(None),
         Node::SpanBudget { span_ticks, .. } => periods.push(*span_ticks),
         Node::Latched { base, release, .. } => {
             repeats_of(nodes, *base, clocks, periods);
@@ -944,3 +934,7 @@ pub fn key_words(nodes: &[Node], i: usize, now: i64, picked: f64, word: &dyn Fn(
         _ => {}
     }
 }
+
+#[cfg(test)]
+#[path = "float_clock_tests.rs"]
+mod float_clock_tests;

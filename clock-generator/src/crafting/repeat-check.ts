@@ -5,9 +5,8 @@ import { Entity, EntityId } from "../entities";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { SerializableClockWindows } from "./clock";
 import type { ClockRunForLog } from "./one-copy-log";
-import { COPY_NUMBER_STRIDE } from "./sequence/build-copies";
-import { createEntityRegistryFromConfig, type SimulationContext } from "./sequence/simulation-context";
-import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, recordTimetable, timetableOf, type TimetableLine, type WindowRange } from "./timetable";
+import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "./timetable";
 import { longRunWindowCyclesOf, runClockOnBuild } from "./trial";
 import { withTickPurpose } from "./tick-ledger";
 
@@ -62,32 +61,18 @@ export interface RepeatCheck {
 }
 
 /** Thrown inside a run to stop it: at the first hand that differs, or past the last tick of the first run */
-class StopRun {
-    constructor(readonly difference: FirstDifference | null) {}
-}
-
-/**
- * Puts into a run the comparison of every hand with the first run's records, by the inserter's copy and number: the run stops
- * at the first tick a hand differs (`StopRun` with it), or after the first run's last tick (`StopRun` with null)
- */
-function compareHands(context: SimulationContext, first: readonly InserterTimetableRecord[]): void {
-    const of = new Map<string, InserterTimetableRecord>(first.map(record => [`${record.copy}|${record.inserter_id}`, record]));
-    const last = Math.min(...first.map(record => record.last_tick));
-    const watched = context.inserters.map(archetype => {
-        const number = archetype.entity_id.number;
-        const key = `${Math.floor(number / COPY_NUMBER_STRIDE)}|${EntityId.forInserter(number % COPY_NUMBER_STRIDE).id}`;
-        return { archetype, record: of.get(key) };
+function compareHands(first: readonly InserterTimetableRecord[], next: readonly InserterTimetableRecord[]): FirstDifference | null {
+    const pairs = next.flatMap(record => {
+        const previous = first.find(it => it.copy === record.copy && it.inserter_id === record.inserter_id);
+        return previous === undefined ? [] : [{previous, record}];
     });
-    context.after_inserters.push({ tick() {
-        const tick = context.tick_provider.getCurrentTick();
-        if (tick > last) throw new StopRun(null);
-        for (const { archetype, record } of watched) {
-            if (record === undefined) continue;
-            const held_again = archetype.inserter_state.held_item?.quantity ?? 0;
-            const held = record.heldAt(tick);
-            if (held >= 0 && held !== held_again) throw new StopRun({ tick, inserter_id: record.inserter_id, held, held_again });
-        }
-    } });
+    const from = Math.min(...first.map(record => record.first_tick));
+    const last = Math.min(...first.map(record => record.last_tick), ...next.map(record => record.last_tick));
+    for (let tick = from; tick <= last; tick++) for (const {previous, record} of pairs) {
+        const held = previous.heldAt(tick), held_again = record.heldAt(tick);
+        if (held >= 0 && held_again >= 0 && held !== held_again) return {tick, inserter_id: record.inserter_id, held, held_again};
+    }
+    return null;
 }
 
 /** The shared sources of a build in the two senses of `SharedSources`, by the clock's windows (an inserter with none is always enabled) */
@@ -161,13 +146,11 @@ export function repeatCheckOf(run: ClockRunForLog, timetable: TimetableLine | nu
     const cycles = longRunWindowCyclesOf(T, run.long_run_ticks);
     if (cycles <= 1) throw new Error(`no long run of a window cycle of ${T} ticks`);
     // every run for all the window cycles of the long run: the long run stops where its state repeats, a narrowed run need not
-    const runWith = (windows: SerializableClockWindows, on_context: (context: SimulationContext) => void) =>
+    const runWith = (windows: SerializableClockWindows) =>
         withTickPurpose("repeat_check", () => runClockOnBuild(config, withChestDrillWindows(config, mapOf(windows), T), T, logger, { simulate_window_cycles: cycles, machine_stock: true, factorio_states: false,
-            ...run.swings, stock_detail: "hands", record_histories: false, on_context }), { claim: true });
+            ...run.swings, stock_detail: "hands", record_histories: false, record_timetable: true }), { claim: true }).timetable!;
     // the first run, as the long run of the clock is made
-    let recordsOf: () => InserterTimetableRecord[] = () => [];
-    runWith(run.windows, context => { recordsOf = recordTimetable(context); });
-    const first = recordsOf();
+    const first = runWith(run.windows);
     const from = Math.min(...first.map(record => record.first_tick));
     const to = Math.min(...first.map(record => record.last_tick)) + 1;
     const line = timetableOf({ records: first, windows: run.windows, window_cycle_ticks: T, from, to, needed_from: from });
@@ -176,13 +159,7 @@ export function repeatCheckOf(run: ClockRunForLog, timetable: TimetableLine | nu
     /** A run again on the windows given, compared with the first: null where it repeats it, else where it first differs */
     const again = (windows: SerializableClockWindows): FirstDifference | null => {
         runs++;
-        try {
-            runWith(windows, context => compareHands(context, first));
-        } catch (stop) {
-            if (stop instanceof StopRun) return stop.difference;
-            throw stop;
-        }
-        return null;
+        return compareHands(first, runWith(windows));
     };
     const neededOf = (of: TimetableLine) => of.rows.flatMap(row => row.windows.map(window => `${row.inserter_id}@${window.start}:${JSON.stringify(window.needed_from_start ?? null)}`));
     const same_needed_as_timetable = timetable === null ? null : JSON.stringify(neededOf(line)) === JSON.stringify(neededOf(timetable));

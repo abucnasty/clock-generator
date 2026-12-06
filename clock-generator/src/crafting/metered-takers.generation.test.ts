@@ -1,12 +1,7 @@
 import { createHash } from "crypto";
 import path from "path";
 import { OpenRange } from "../data-types";
-import { EntityId } from "../entities";
-import { InserterPhase } from "../simulation/status-codes";
-import { World } from "../simulation/world";
-import { runTick } from "../simulation/tick-phases";
-import { coldControlledTrialBuild } from "./plan/unclocked-run";
-import { buildAsBuiltConfig } from "./trial";
+import { buildAsBuiltConfig, runClockOnBuild } from "./trial";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult, type ClockAlternativeRun } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
@@ -112,44 +107,40 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         const { result } = alternative("round_robin_polling_metered_takers")!;
         const enable_windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) => [id,
             ranges.map(range => OpenRange.from(range.start, ranges.length === 3 ? range.start + width - 1 : range.end))]));
-        const on = buildAsBuiltConfig(configuration, enable_windows, 324);
-        const context = coldControlledTrialBuild(on, result.output_cycle_plan, result.used_lcm, {}, quiet);
-        const world = World.of(context);
-        let tick = 0;
-        return {
-            advance(to: number) {
-                for (; tick < to; tick++) runTick(world, null);
-            },
-            arm: (id: number) => world.inserters.find(it => it.entity_id.number === id)!,
-            stock: (id: number) => context.state_registry.getStateByEntityIdOrThrow(EntityId.forMachine(id))
-                .inventoryState.getQuantity("low-density-structure"),
+        const config = {...configuration, overrides: {...configuration.overrides, judged_start: "cold" as const}};
+        const run = runClockOnBuild(config, enable_windows, 324, quiet, { warmup_window_cycles: 0, observation_ticks: 136,
+            record_timetable: true, machine_stock: true, factorio_states: false });
+        const stock = run.machine_stock!;
+        const arm = (id: number, tick: number) => {
+            const name = `inserter:${id}`;
+            const series = stock.inserters.find(entry => entry.inserter_id === name)!;
+            const timetable = run.timetable!.find(entry => entry.inserter_id === name)!;
+            const held = series.held.slice(0, tick);
+            let picked = 0, dropped = 0;
+            for (let i = 0; i < held.length; i++) {
+                const change = held[i] - (held[i - 1] ?? 0);
+                if (change > 0) picked += change;
+                else dropped -= change;
+            }
+            return { held: held[tick - 1], picked, dropped, phase: series.status[tick - 1], enabled: timetable.open(tick) };
         };
+        return {arm, input: (id: number, tick: number) => stock.machines.find(it => it.machine_id === `machine:${id}`)!.inputs["low-density-structure"][tick - 1]};
     }
 
     it.each([8, 9])("tests the first return against the inclusive end of a %i-tick enable window", width => {
         const turn = coldTurns(width);
-        const arm = turn.arm(6);
-        turn.advance(38);
-        expect(arm.inserter_state.held_item?.quantity).toBe(16);
-        turn.advance(42);
-        expect([arm.inserter_state.items_dropped, turn.stock(2)]).toEqual([16, 13]); // one craft used three
-        turn.advance(46);
-        expect(arm.inserter_state.items_picked_up).toBe(width === 8 ? 16 : 25);
+        expect(turn.arm(6, 38).held).toBe(16);
+        expect([turn.arm(6, 42).dropped, turn.input(2, 42)]).toEqual([16, 13]);
+        expect(turn.arm(6, 46).picked).toBe(width === 8 ? 16 : 25);
     });
 
     it.each([1, 2])("keeps the cold partial until the next opening at width %i", width => {
         const turn = coldTurns(width);
-        const arm = turn.arm(14);
-        turn.advance(20);
-        expect(arm.inserter_state.held_item?.quantity).toBe(4);
-        turn.advance(127);
-        expect([arm.inserter_state.items_picked_up, arm.inserter_state.items_dropped]).toEqual([4, 0]);
-        turn.advance(128);
-        expect(arm.inserter_state.held_item?.quantity).toBe(16);
-        turn.advance(129);
-        expect([arm.hand.phase, arm.control.enabledIn(0)]).toEqual([InserterPhase.SWING, width === 2]);
-        turn.advance(136);
-        expect([arm.inserter_state.items_picked_up, arm.inserter_state.items_dropped]).toEqual([16, 16]);
+        expect(turn.arm(14, 20).held).toBe(4);
+        expect(turn.arm(14, 127)).toMatchObject({picked: 4, dropped: 0});
+        expect(turn.arm(14, 128).held).toBe(16);
+        expect(turn.arm(14, 129)).toMatchObject({phase: "SWING", enabled: width === 2});
+        expect(turn.arm(14, 136)).toMatchObject({picked:16, dropped:16});
     });
 
     it("uses the compatible requested count and LCM even with a different primary count", () => {
@@ -446,6 +437,11 @@ describe("source and target placement on a metered route", () => {
     it("refuses when the recycler also places the metered iron plate into an accepting chest", () => {
         const configuration = placementConfiguration(recycler, sticks, 2, undefined, "iron-plate");
         expect(() => meteredTakersClock(configuration, quiet)).toThrow(shared_route);
+    });
+
+    it("refuses a recycler result aimed at a buffer for another item", () => {
+        const configuration = placementConfiguration(recycler, sticks, 2, undefined, "copper-plate");
+        expect(() => meteredTakersClock(configuration, quiet)).toThrow("a result target chest:3 that is no slot chest of the build");
     });
 
     it("keeps the brick takers when the drills supply iron ore to the same concrete machines", () => {

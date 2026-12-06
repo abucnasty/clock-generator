@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseRecording } from "./recording";
 import { expandChangeList } from "./recording";
-import { FactorioMachineState, MachineStatus } from "../state";
-import { factorioMachineState } from "../state/factorio-entity-state";
 
 const recording = (machine_samples: object) => ({
     format: "clock-generator-recording",
@@ -46,6 +44,5 @@ describe("recordings of burner machines", () => {
     it("names a machine out of fuel as the game does, so a recording compares directly", () => {
         const parsed = parseRecording(recording({}));
         expect(expandChangeList(parsed.machines[0].samples.status, 4, "none")).toEqual(["working", "working", "no_fuel", "no_fuel"]);
-        expect(factorioMachineState({ status: MachineStatus.NO_FUEL } as never)).toBe(FactorioMachineState.NO_FUEL);
     });
 });

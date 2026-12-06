@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { ConfigPaths } from "../../../src/config/config-paths";
 import { otherTakerOrdersOf } from "../../../src/crafting/trial";
-import { DEFAULT_TAKER_ORDER } from "../../../src/simulation/competing-takers";
+import { DEFAULT_TAKER_ORDER } from "../../../src/crafting/taker-order";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 

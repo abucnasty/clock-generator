@@ -21,7 +21,7 @@ describe("the room for one more hand on a subtick clock", () => {
 
     it("is there to give: the window cycle is fractional and the belt inserters have room", () => {
         expect(Number.isInteger(plan.run.duration.ticks)).toBe(false);
-        expect(laneHandRoomTicks(plan.run.simulation_context.entity_registry)).toEqual(new Map([["inserter:9", 4], ["inserter:10", 4]]));
+        expect(laneHandRoomTicks(plan.run.entity_registry)).toEqual(new Map([["inserter:9", 4], ["inserter:10", 4]]));
     });
 
     it("is left out where the windows hold without it", () => {

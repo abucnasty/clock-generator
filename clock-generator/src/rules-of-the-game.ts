@@ -47,7 +47,7 @@ export { FuelSlot } from "./entities/machine/fuel/fuel-slot";
  * idle rule of an inserter's Hand. A partial hand from a machine waits while the machine it puts into is at its block
  * (20,701 of 20,701 samples): the pickup of an inserter.
  */
-export { actsInTheTickTheBlockIsLifted } from "./simulation/components/machine-wakes";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (machine wake and hand update).
 
 /**
  * 6. Nearest lane first (GOALS.md "What an inserter takes off a belt first"): the order an inserter takes two items off
@@ -61,7 +61,7 @@ export { nearestLaneFirst } from "./entities/inserter/inserter";
  * before the inserter itself. Cases: `state/factorio-entity-state.test.ts`; the tick ahead it is shown enabled (the
  * inserter's Wakes), `simulation/archetypes/inserter.test.ts`.
  */
-export { factorioInserterState } from "./state/factorio-entity-state";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (shown_state).
 
 /**
  * 8. The inserters of a loop of machines stay always enabled (GOALS.md "Wake-up Lists"), and so do those that take from
@@ -81,7 +81,7 @@ export { sharedItemDeadlockRisks } from "./crafting/deadlock-risk";
  * an inserter that picks up from a belt, a dead end or a lane that flows on, gets room for one more hand: the ticks that
  * hand takes at one lane stack a tick (docs/wake-ups.md). Cases: `rules-of-the-game.test.ts`.
  */
-export { BeltHandPickup } from "./simulation/components/belt-hand-pickup";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (pickup_pickup).
 export { laneHandRoomTicks } from "./crafting/clock";
 
 /**
@@ -121,7 +121,7 @@ export { wakeUps, wakeUpsOfStock } from "./crafting/wake-ups";
  * the last built first; the simulator serves the lowest config id first, as for clock deciders (rule 5). Built the
  * other way, two of the five recorded builds split the container differently in the game.
  */
-export { SlotInventoryState } from "./state/slot-inventory";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Container).
 
 /**
  * 15. A rocket silo as a chest (the same section): its fixed recipe's ingredients, of that recipe's quality, go into its
@@ -129,7 +129,7 @@ export { SlotInventoryState } from "./state/slot-inventory";
  * inventory while the rocket lifts its weight (in the game's 1/65536 parts), and only that inventory gives. No craft is
  * run. Cases: `simulation/components/weight-storage.test.ts`; against the game, `tests/game/mechanics/containers`.
  */
-export { RocketSiloInventoryState } from "./state/rocket-silo-inventory";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Container).
 
 /**
  * 16. A mining drill into a chest (docs/simulator.md "Cars, wagons and rocket silos as chests"): it drops what it
@@ -138,7 +138,7 @@ export { RocketSiloInventoryState } from "./state/rocket-silo-inventory";
  * stops it. A clock gives it windows made from the takes out of the chest (`crafting/chest-drill-windows.ts`). Cases: `crafting/drill-into-chest.test.ts`; against the game,
  * `tests/game/mechanics/containers` (a car, a car with filtered slots, a steel chest and a rocket silo, at two places).
  */
-export { placeDrillInto } from "./simulation/archetypes/mining-drill";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Drill).
 
 /**
  * 17. A mining drill's progress (docs/drills.md): each tick an enabled drill first drops what it
@@ -155,7 +155,7 @@ export { placeDrillInto } from "./simulation/archetypes/mining-drill";
  * circuit-disabled, one with productivity modules; the bonus bar set near a whole item on iron ore, scrap and tungsten
  * ore) and the containers family's drill fills (200 a tick).
  */
-export { Mining } from "./simulation/components/mining";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Drill).
 
 /**
  * 18. A machine that places its results itself (the recycler, by its prototype's `vector_to_place_result`; docs/simulator.md
@@ -175,5 +175,5 @@ export { Mining } from "./simulation/components/mining";
  * density structure on its own; on the ore voider's exact-speed cell under its clock (an hour), nothing left in its output
  * after any tick while its car had room, and no ore brought into it while a stack waited with its car full.
  */
-export { CraftingMachineArchetype } from "./simulation/archetypes/crafting-machine";
-export { Crafting } from "./simulation/components/crafting";
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Machine).
+// Native implementation: clock-generator-core/crates/core/src/world.rs (Machine).

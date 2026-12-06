@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Entity, EntityId, Inserter, Machine } from "../../entities";
-import { createEntityRegistryFromConfig } from "./simulation-context";
+import { createEntityRegistryFromConfig } from "./config-registry";
 import { SimulationMode, simulationModeForInput } from "./simulation-mode";
 
 /** The utility science chain's inserter 5 and the machine it brings low density structures to, which takes them under 15 */

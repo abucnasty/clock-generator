@@ -7,31 +7,21 @@
 const [key, belts = "off"] = process.argv.slice(2);
 const { dist, quiet, loadSample } = require("./lib");
 const { generateClockAlternatives } = dist("crafting/generate-blueprint.js");
-const { PrepareStep } = dist("crafting/runner/steps/prepare-step.js");
-const { WarmupStep } = dist("crafting/runner/steps/warmup-step.js");
-const { SimulateStep } = dist("crafting/runner/steps/simulate-step.js");
-
-let runs = 0;
-let ticks = 0;
-// every run of the build prepares it once; the warm-up and simulate steps are the ticks it then runs
-const prepare = PrepareStep.prototype.execute;
-PrepareStep.prototype.execute = function () { runs++; return prepare.call(this); };
-for (const Step of [WarmupStep, SimulateStep]) {
-    const execute = Step.prototype.execute;
-    Step.prototype.execute = function () {
-        const before = this.simulation_context.tick_provider.getCurrentTick();
-        const result = execute.call(this);
-        ticks += this.simulation_context.tick_provider.getCurrentTick() - before;
-        return result;
-    };
-}
+const { withTickLedger } = dist("crafting/tick-ledger.js");
 
 (async () => {
     const started = Date.now();
     const config = await loadSample(key, belts === "on");
     let error = "";
+    let runs = 0;
+    let ticks = 0;
     try {
-        generateClockAlternatives(config, { logger: quiet });
+        withTickLedger(count => {
+            for (const row of count.rows) {
+                if (row.loop === "prepare_step") runs += row.runs;
+                if (row.loop === "warmup_step" || row.loop === "simulate_step") ticks += row.ticks;
+            }
+        }, () => generateClockAlternatives(config, { logger: quiet }));
     } catch (e) {
         error = ` error: ${String(e && e.message || e).slice(0, 120)}`;
     }

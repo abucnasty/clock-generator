@@ -1,26 +1,35 @@
 import { describe, expect, it } from "vitest";
 import "../../data/factorio-data-file";
 import { SlotContainer } from "./slot-container";
-import { SlotStorage } from "../../simulation/components/slot-storage";
+import { askPartsOfConfig } from "../../../tests/core/core-part";
+import { ConfigSchema } from "../../config";
 import { chestAcceptsItem } from "../../config/inserter-coverage-validator";
-import { BLOCKED_SLOT } from "../../common/slot-filter";
+
 
 describe("a car, a tank or a cargo wagon from its config", () => {
     it.each(['car', 'tank', 'cargo-wagon'] as const)('keeps blocked slots on a %s, without treating them as cargo', type => {
         const count = type === 'cargo-wagon' ? 40 : 80;
         const slot_filters = Array.from({ length: count - 1 }, (_, i) => ({ slot: i + 2, blocked: true as const }));
         const chest = SlotContainer.fromConfig({ type, id: 1, slot_filters }, ['iron-plate']);
-        const state = SlotStorage.forChest(chest);
         expect(chest.getCapacity('iron-plate')).toBe(100);
         expect(chest.getItemFilters()).toEqual(['iron-plate']);
-        expect(state.inventoryState.roomFor('iron-plate')).toBe(100);
-        expect(state.inventoryState.capacityFor('iron-plate')).toBe(100);
-        state.inventoryState.addQuantity('iron-plate', 100);
-        expect(state.isFull('iron-plate')).toBe(true);
-        expect(() => state.inventoryState.addQuantity('copper-plate', 1)).toThrow('No room');
-        expect(state.inventoryState.slots.slice(1).every(slot => slot.item === null)).toBe(true);
-        expect(state.inventoryState.slots[1].filter).toBe(BLOCKED_SLOT);
-        expect(state.inventoryState.clone().slots).toEqual(state.inventoryState.slots);
+        const config = ConfigSchema.parse({
+            setpoint: {item: 'iron-gear-wheel', items_per_second: 1, copies: 1},
+            machines: [{id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0}],
+            belts: [], inserters: [], chests: [{type, id: 1, slot_filters}, {type: 'infinity-chest', id: 2,
+                item_filter: ['iron-plate','copper-plate'].map(item_name => ({item_name, request_count: 100}))}],
+        });
+        const container = 'chest:1', item = 'iron-plate';
+        const fill = {container_add: {container, item, quantity: 100}};
+        const {answers: [empty, , full, slots, cloned]} = askPartsOfConfig(config, [
+            {container_room: {container, item}}, fill, {container_room: {container, item}},
+            {slots: {container, filters: true}}, {slots: {container, filters: true, clone: true}},
+        ]);
+        expect(empty).toEqual({room: 100, full: false});
+        expect(full).toEqual({room: 0, full: true});
+        expect(slots).toEqual([['iron-plate', 100, null], ...slot_filters.map(() => [null, 0, {blocked: true}])]);
+        expect(cloned).toEqual(slots);
+        expect(() => askPartsOfConfig(config, [fill, {container_add: {container, item: 'copper-plate', quantity: 1}}])).toThrow('no room');
     });
 
     it('takes no item into a blocked slot, and keeps blocked slots out of available capacity', () => {

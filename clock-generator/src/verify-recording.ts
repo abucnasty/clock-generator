@@ -35,7 +35,7 @@ async function main() {
     const config = overrides ? { ...loaded, overrides: { ...loaded.overrides, ...JSON.parse(overrides) } } : loaded;
     const recording = parseRecording(JSON.parse(await fs.readFile(recording_path, "utf-8")));
 
-    // the simulator logs heavily through console.log and warns about enable control ranges it clamps
+    // Keep generator messages out of the recording comparison report.
     const log = console.log;
     const warn = console.warn;
     console.log = () => {};

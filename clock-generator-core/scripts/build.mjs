@@ -3,7 +3,7 @@
 //   node clock-generator-core/scripts/build.mjs wasm    the WebAssembly session the site loads, written with the pickup
 //                                                       radius table to clock-generator-ui/src/worker/core/ (both ignored
 //                                                       by git). The UI's `npm run build` runs it (`build:core`).
-//   node clock-generator-core/scripts/build.mjs addon   the Node add-on the blast's core mode loads, written to
+//   node clock-generator-core/scripts/build.mjs addon   the Node add-on loaded by the generator and blast, written to
 //                                                       clock-generator-core/target/engine-node.node. The generator's
 //                                                       `npm run build:core-addon` runs it.
 //

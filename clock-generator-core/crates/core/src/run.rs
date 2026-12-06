@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::belts::Stock;
-use crate::config::{self, Config, RadiusTable};
+use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
@@ -29,6 +29,13 @@ const LCM_STABILITY_TOLERANCE: f64 = 1.0;
 #[serde(deny_unknown_fields)]
 pub struct RunOptions {
     pub cold_start: Option<bool>,
+    pub output_block_trace: Option<crate::output_block_trace::Request>,
+    pub phase_crossings: Option<crate::phase_crossings::Request>,
+    pub record_timetable: Option<bool>,
+    pub final_hand_drops: Option<String>,
+    pub planning_key_counts: Option<bool>,
+    /// Probe the original nonrepeating planning count on the actual warm-up boundaries.
+    pub growing_control_key: Option<bool>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -39,9 +46,10 @@ pub struct RunOptions {
     pub fractional_swings: Option<bool>,
     /// In what order the takers of one machine are updated, on both builds of the run (`config::TakerOrder`)
     pub competing_takers_order: Option<Value>,
-    /// A reader of the cold build (`on_context`): present, the fill ends on a whole number of window cycles. The function
-    /// itself is not called (the run codec revives it as one that does nothing)
-    pub on_context: Option<Value>,
+    /// End the fill on a complete window cycle for a run observed from its cold start.
+    pub align_fill: Option<bool>,
+    /// Return the tick count and last tick from the drop recorder.
+    pub read_tick_span: Option<bool>,
     /// The span is this many window cycles (default 1)
     pub simulate_window_cycles: Option<f64>,
     /// The span is this many ticks, where it is set
@@ -70,7 +78,7 @@ pub struct RunOptions {
     /// The lanes a run of the copies shares: a live member, rebuilt from the copies record's rows (`RunInput.copies`)
     pub shared_lanes: Option<Value>,
     /// The verified period of the clock under trial as a ratio (`RunOptions.exact_window_cycle`): the run's
-    /// `duration.exact_ticks`; only a whole one is ported
+    /// `duration.exact_ticks`
     pub exact_window_cycle: Option<Ratio>,
     /// Where a run of the copies is asked whether to go on (`RunOptions.go_on_at`), with the answers as data: the run
     /// returns what the copies made at each end asked (`RunOutcome.copies_at_ends`)
@@ -179,7 +187,12 @@ impl RunOptions {
     /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
     /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
     pub fn world_of(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
-        let (mut world, labels) = config::world_of_in(build, data, radius, controlled, self.taker_order()?, planner)?;
+        self.world_on_plan(build, data, radius, controlled, planner, None)
+    }
+
+    fn world_on_plan(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)], plan: Option<&plan::Plan>) -> Res<(World, config::Labels)> {
+        let exact = self.exact_window_cycle.map(|r| crate::fraction::Fraction::of(r.numerator, r.denominator)).transpose()?;
+        let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact, plan)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
         Ok((world, labels))
     }
@@ -191,6 +204,16 @@ impl RunOptions {
         let mut value: Value = serde_json::from_str(text).map_err(|e| format!("options text: {e}"))?;
         if let Value::Object(members) = &mut value {
             members.retain(|_, v| !(v.as_object().is_some_and(|o| o.len() == 1 && o.get("~") == Some(&Value::String("u".into())))));
+        }
+        // Archived corpus requests used the presence of a reader as their fill alignment flag.
+        // Convert those recorded inputs to the two data options at the wire boundary.
+        if let Value::Object(members) = &mut value {
+            if let Some(reader) = members.remove("on_context").filter(|v| !v.is_null()) {
+                members.insert("align_fill".into(), Value::Bool(true));
+                if reader.get("read_tick_span").and_then(Value::as_bool) == Some(true) {
+                    members.insert("read_tick_span".into(), Value::Bool(true));
+                }
+            }
         }
         // the refusal names the member; serde's list of the members read is left out of it
         serde_json::from_value(value).map_err(|e| format!("run option: {}", e.to_string().split(", expected").next().unwrap_or_default()))
@@ -227,6 +250,13 @@ pub struct Prepared {
     pub planned: Option<(World, config::Labels)>,
 }
 
+/// A planning history without warm-up begins with the game states last observed during preparation.
+pub fn tracks_prepare_states(options: &RunOptions, members: &Members) -> bool {
+    members.transitions && options.cold_start != Some(true) && options.factorio_states != Some(false)
+        && (options.warmup_window_cycles == Some(0.0)
+            || options.timeline_recording.as_ref().and_then(|timeline| timeline.get("settle_ticks")).and_then(Value::as_f64) == Some(0.0))
+}
+
 /// The planned build prepared (`prepareBuild`) and planned, `tell` told where the prepare step starts and ends
 fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&str, &World)) -> Res<Prepared> {
     let (setpoint, overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
@@ -243,6 +273,9 @@ fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
     planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
     planned.transfers = Some(Transfers::of(&planned));
+    if tracks_prepare_states(input.options, &input.members) {
+        planned.states = Some(crate::states::States::of(planned.inserters.len(), planned.machines.len(), planned.drills.len(), true));
+    }
     prepare_controls(&mut planned)?;
     tell("prepare_start", &planned);
     let ticks = prepare_ticks(&mut planned, |_| {})?;
@@ -294,6 +327,20 @@ pub fn prepared(input: &RunInput) -> Res<Prepared> {
     prepared_with(&config::build_for_run(input.config, input.data)?, input, &mut |_, _| {})
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackpressureFill {
+    Repeat { ticks: u64, period: u64, phase_ticks: u64 },
+    Cap { ticks: u64, changing: Vec<String> },
+}
+
+impl BackpressureFill {
+    fn ticks(&self) -> u64 {
+        match self {
+            Self::Repeat { ticks, .. } | Self::Cap { ticks, .. } => *ticks,
+        }
+    }
+}
+
 /// What a run that asked for the fill did (`FillReport`, backpressure-fill-step.ts 159-168)
 #[derive(Debug, Clone, PartialEq)]
 pub struct FillReport {
@@ -301,10 +348,18 @@ pub struct FillReport {
     /// The inserters a clock holds off
     pub held_off: usize,
     /// The fill (its ticks, the period of the repeat, the ticks to the lane phase), or none: the cold start kept
-    pub fill: Option<(u64, u64, u64)>,
+    pub fill: Option<BackpressureFill>,
     /// Why the cold start was kept where there is no fill: "nothing_clocked", or "fractional_window_cycle" for a run
     /// with a reader on a window cycle that is not whole
     pub kept_cold: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FullOutputStock {
+    pub chest: String,
+    pub item: String,
+    pub held: f64,
+    pub inserters: Vec<String>,
 }
 
 /// `SimulationStabilityCheck` as the run gives it
@@ -318,6 +373,7 @@ pub struct Stability {
     pub repeat_output_items: Option<f64>,
     /// The export belts that received less than their consumers take (`export_shortfalls`; absent when empty)
     pub export_shortfalls: Vec<crate::export::Shortfall>,
+    pub full_output_stocks: Vec<FullOutputStock>,
 }
 
 /// The repeat that ended a span early (`StateRepeat`)
@@ -416,6 +472,12 @@ pub struct RunOutcome {
     pub plan_marks: Option<crate::plan_member::PlanMarks>,
     /// What `runAlone`'s recorders give, in the member's shape (drops_record.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
+    pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
+    pub reader_ticks: Option<(u64, i64)>,
+    pub final_hand_drops: Option<f64>,
+    pub planning_key_counts: Option<Value>,
+    pub growing_control_key: Option<u64>,
+    pub timetable: Option<Vec<crate::timetable::Record>>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
@@ -566,6 +628,11 @@ fn reset_clocks(world: &mut World, starts_clock: bool, counter_runs_through: boo
     for (control, &latency) in controls.zip(latencies) {
         // a planner's clock (no clock of the game) never runs through: it starts again with every step
         let game = control.is_game_clock;
+        if let ControlKind::FloatClock(clock) = &mut control.kind {
+            if !game || starts_clock || !counter_runs_through {
+                clock.reset(tick, if starts_clock { latency } else { 0 });
+            }
+        }
         if let ControlKind::Clock { scale, offset, dark_until, .. } = &mut control.kind {
             if game && runs_through(*scale, counter_runs_through) && !starts_clock {
                 continue;
@@ -584,24 +651,32 @@ fn installed(world: &World) -> impl Iterator<Item = &Control> {
 }
 
 /// `wholeTicksOf` (warm-up-repeat.ts 37-42): the whole ticks a window cycle repeats in, itself or the p of its p/q
-fn whole_ticks_of(window_cycle_ticks: f64) -> Option<i64> {
+fn whole_ticks_of(window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Option<i64> {
     if window_cycle_ticks.fract() == 0.0 {
         return (window_cycle_ticks > 0.0).then_some(window_cycle_ticks as i64);
     }
-    config::subtick_clock_for_window_cycle(window_cycle_ticks).map(|(p, _)| p)
+    subtick_period(window_cycle_ticks, exact).map(|(p, _)| p)
+}
+
+pub(crate) fn subtick_period(w: f64, exact: Option<crate::fraction::Fraction>) -> Option<(i64, i64)> {
+    match exact {
+        Some(period) => config::exact_subtick_clock(period),
+        None => config::subtick_clock_for_window_cycle(w),
+    }
 }
 
 /// `warmUpRepeatOf` (warm-up-repeat.ts 53-95) over the run's controls: the bin and the ticks keyed from, where armed. A
 /// clock's whole-tick repeat is its p (its `window_cycle_ticks`, scale 1 or q).
-fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Res<Option<(i64, i64)>> {
+fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole_period: Option<i64>, warm_up_ticks: f64) -> Res<Option<(i64, i64)>> {
     fn gcd(a: i64, b: i64) -> i64 {
         if b == 0 { a } else { gcd(b, a % b) }
     }
-    let Some(mut bin) = whole_ticks_of(window_cycle_ticks) else { return Ok(None) };
+    let Some(mut bin) = whole_period else { return Ok(None) };
     let mut keyed_from = 0;
-    for control in installed(world) {
+    for control in controls {
         match &control.kind {
             ControlKind::Always | ControlKind::Never => {}
+            ControlKind::FloatClock(_) => return Ok(None),
             ControlKind::Clock { window_cycle_ticks: w, dark_until, .. } => {
                 // TypeScript merges in doubles: a product past i64 is past the warm-up too
                 bin = match (bin / gcd(bin, *w)).checked_mul(*w) {
@@ -618,7 +693,8 @@ fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Re
             ControlKind::Planned(nodes) => {
                 let (mut clocks, mut periods) = (Vec::new(), Vec::new());
                 planning::repeats_of(nodes, 0, &mut clocks, &mut periods);
-                for w in clocks {
+                for whole in clocks {
+                    let Some(w) = whole else { return Ok(None) };
                     bin = match (bin / gcd(bin, w)).checked_mul(w) {
                         Some(b) => b,
                         None => return Ok(None),
@@ -647,6 +723,29 @@ fn warm_up_bin(world: &World, window_cycle_ticks: f64, warm_up_ticks: f64) -> Re
     Ok(if bin as f64 > warm_up_ticks { None } else { Some((bin, keyed_from)) })
 }
 
+#[derive(Default)]
+struct WarmupBoundaries {
+    seen: HashMap<Vec<u64>, i64>,
+    repeat: Option<i64>,
+    stop_at: Option<i64>,
+}
+
+impl WarmupBoundaries {
+    fn should_key(&self, ticks: i64, bin: Option<(i64, i64)>) -> bool {
+        self.stop_at.is_none() && bin.is_some_and(|(period, first)| ticks >= first && ticks % period == 0)
+    }
+
+    fn observe(&mut self, ticks: i64, full: i64, key: &mut Vec<u64>) {
+        if let Some(earlier) = self.seen.get(key) {
+            let repeat = ticks - earlier;
+            self.repeat = Some(repeat);
+            self.stop_at = Some(ticks + (full - ticks) % repeat);
+        } else {
+            self.seen.insert(std::mem::take(key), ticks);
+        }
+    }
+}
+
 /// `ticksUntil` (warmup-step.ts 86-91): the whole ticks from a whole start tick to the first tick at or past `end`
 fn ticks_until(start: f64, end: f64) -> i64 {
     let mut ticks = 0f64.max((end - start).ceil());
@@ -659,35 +758,36 @@ fn ticks_until(start: f64, end: f64) -> i64 {
     ticks as i64
 }
 
-/// `fullOutputChestsOf` (crafting/full-output-chests.ts): whether an output inserter drops into a finite chest no hand
-/// takes from that is full
-fn full_output_chest(world: &World, outputs: &[usize]) -> bool {
-    outputs.iter().any(|&k| match world.inserters[k].drop {
-        Drop::Container { container } => {
-            let finite = !matches!(world.containers[container].kind, ContainerKind::Constant);
-            let emptied = world.inserters.iter().any(|o| matches!(o.pickup, Pickup::Container { container: c, .. } if c == container));
-            let chest = &world.containers[container];
-            // `itemsCarried(...).find(it => sink.isFull(it))`: a slot storage by the room of each item carried (the
-            // hand's items, else what its source machine makes); a constant or buffer chest as before (`isFull()`)
-            let ins = &world.inserters[k];
-            let full = match (&chest.kind, &ins.pickup) {
-                (ContainerKind::Slots { .. }, _) if !ins.items.is_empty() => ins.items.iter().any(|&item| chest.is_full_for(item)),
-                (ContainerKind::Slots { .. }, Pickup::Machine { machine, .. }) => {
-                    world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
-                }
-                (ContainerKind::Slots { .. }, _) => false,
-                // a rocket silo as a slot storage: `sink.isFull(it)` of each item carried
-                (ContainerKind::Weight(_), _) if !ins.items.is_empty() => ins.items.iter().any(|&item| chest.is_full_for(item)),
-                (ContainerKind::Weight(_), Pickup::Machine { machine, .. }) => {
-                    world.machines[*machine].results.iter().any(|&(item, _)| chest.is_full_for(item))
-                }
-                (ContainerKind::Weight(_), _) => false,
-                _ => chest.is_full(),
-            };
-            finite && !emptied && full
+/// Final output containers with no taker and no room for the item carried into them.
+fn full_output_chests(world: &World, outputs: &[usize], labels: &Labels) -> Vec<FullOutputStock> {
+    let mut rows: Vec<FullOutputStock> = Vec::new();
+    for &k in outputs {
+        let hand = &world.inserters[k];
+        let Drop::Container { container } = hand.drop else { continue };
+        let chest = &world.containers[container];
+        if matches!(chest.kind, ContainerKind::Constant)
+            || world.inserters.iter().any(|other| matches!(other.pickup, Pickup::Container { container: index, .. } if index == container))
+        {
+            continue;
         }
-        _ => false,
-    })
+        let item = if !hand.items.is_empty() {
+            hand.items.iter().copied().find(|&item| chest.is_full_for(item))
+        } else if let Pickup::Machine { machine, .. } = hand.pickup {
+            world.machines[machine].results.iter().map(|&(item, _)| item).find(|&item| chest.is_full_for(item))
+        } else {
+            None
+        };
+        let Some(item) = item else { continue };
+        let chest_key = &labels.containers[container].0;
+        let given_item = &world.items[item];
+        let hand_key = &labels.inserters[k].0;
+        if let Some(row) = rows.iter_mut().find(|row| row.chest == *chest_key && row.item == *given_item) {
+            row.inserters.push(hand_key.clone());
+        } else {
+            rows.push(FullOutputStock { chest: chest_key.clone(), item: given_item.clone(), held: chest.current_quantity(item), inserters: vec![hand_key.clone()] });
+        }
+    }
+    rows
 }
 
 /// `BACKPRESSURE_FILL_MAX_TICKS` (backpressure-fill-step.ts 30)
@@ -789,7 +889,7 @@ fn held_off(config: &Config, all: &Config, labels: &config::Labels, own: &[Strin
 }
 
 /// `lanePhaseTicks` (backpressure-fill-step.ts 75-85): the lcm of the phase ticks of every moving stock a hand reaches
-fn lane_phase_ticks(world: &World) -> i64 {
+pub(crate) fn lane_phase_ticks(world: &World) -> i64 {
     let mut ticks = 1;
     for ins in &world.inserters {
         let Pickup::Belt { stocks, .. } = &ins.pickup else { continue };
@@ -806,7 +906,7 @@ fn lane_phase_ticks(world: &World) -> i64 {
 /// `BackpressureFillStep.fill` (backpressure-fill-step.ts 110-155): every inserter never (held off) or always, as a swap
 /// before the first World; Brent's cycle search on the fill key; then on to the lane phase (and `aligned_to`). Returns
 /// (ticks, period, phase ticks).
-fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64)> {
+pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to: i64) -> Res<BackpressureFill> {
     let n = world.inserters.len();
     for (ins, &h) in world.inserters.iter_mut().zip(held) {
         use_control(ins, if h { Control::never() } else { Control::always() }, true);
@@ -818,9 +918,19 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
     let (mut tortoise, mut hare) = (Vec::new(), Vec::new());
     keys::key_into(world, true, &mut tortoise)?;
     let (mut power, mut lambda, mut ticks) = (1u64, 0u64, 0u64);
+    let mut final_checkpoint = None;
     let period = loop {
         if ticks >= FILL_MAX_TICKS {
-            return Err("the fill's cap: no repeat in 100,000 ticks (the clock starts from where it stands)".into());
+            let last = keys::fill_components(world)?;
+            let previous = final_checkpoint.ok_or("fill cap without its Brent checkpoint")?;
+            let ids = labels.belts.iter().map(String::as_str)
+                .chain(labels.containers.iter().map(|(id, _)| id.as_str()))
+                .chain(labels.machines.iter().map(String::as_str))
+                .chain(labels.inserters.iter().map(|(id, _)| id.as_str()))
+                .chain(labels.drills.iter().map(String::as_str)).chain(["scheduling"]);
+            let changing = ids.zip(last.iter().zip(&previous))
+                .filter_map(|(id, (now, then))| (now != then).then(|| id.to_owned())).collect();
+            return Ok(BackpressureFill::Cap { ticks, changing });
         }
         crate::step(world);
         ticks += 1;
@@ -836,6 +946,9 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
             std::mem::swap(&mut tortoise, &mut hare);
             power *= 2;
             lambda = 0;
+            if ticks + power >= FILL_MAX_TICKS {
+                final_checkpoint = Some(keys::fill_components(world)?);
+            }
         }
     };
     let lanes = lane_phase_ticks(world);
@@ -846,7 +959,7 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
         ticks += 1;
         phase_ticks += 1;
     }
-    Ok((ticks, period, phase_ticks))
+    Ok(BackpressureFill::Repeat { ticks, period, phase_ticks })
 }
 
 /// `provenRepeatBin` (unclocked-run.ts 2773-2807): the bin in ticks and the window cycles in it, where every config
@@ -855,6 +968,10 @@ fn fill(world: &mut World, held: &[bool], aligned_to: i64) -> Res<(u64, u64, u64
 /// cycles, the bin is merged with them (`mergedClockTicks`, blueprint.ts 316-329: whole ticks only, the lcm at most
 /// 2^31 - 1) and must stay under the simulation budget.
 pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option<(f64, f64)>> {
+    repeat_bin_on_period(config, window_cycle_ticks, None)
+}
+
+pub(crate) fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exact: Option<crate::fraction::Fraction>) -> Res<Option<(f64, f64)>> {
     let mut own_moduli: Vec<f64> = Vec::new();
     for control in overrides_of(config) {
         match control {
@@ -871,7 +988,7 @@ pub fn proven_repeat_bin(config: &Config, window_cycle_ticks: f64) -> Res<Option
     let base = if window_cycle_ticks.fract() == 0.0 {
         (window_cycle_ticks, 1.0)
     } else {
-        match config::subtick_clock_for_window_cycle(window_cycle_ticks) {
+        match subtick_period(window_cycle_ticks, exact) {
             Some((p, q)) => (p as f64, q as f64),
             None => return Ok(None),
         }
@@ -904,11 +1021,6 @@ fn overrides_of(config: &Config) -> impl Iterator<Item = Option<&config::EnableC
     let inserters = config.inserters.iter().map(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()));
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| d.overrides.as_ref().and_then(|o| o.enable_control.as_ref()));
     inserters.chain(drills)
-}
-
-/// Each drill's override mode, in the config's order (the World's)
-fn drill_overrides(config: &Config) -> impl Iterator<Item = Option<&str>> {
-    config.drills.iter().flat_map(|d| &d.configs).map(|d| d.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).map(|c| c.mode.as_str()))
 }
 
 /// `isPurelyClocked` (unclocked-run.ts 2762-2774): a whole-tick window cycle, and every inserter and drill ALWAYS or
@@ -1020,6 +1132,9 @@ fn set_up_the_named_start(world: &mut World, labels: &config::Labels, o: &RunOpt
 }
 
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
+    if input.copies.is_some_and(|c| c.trace.is_some()) && !input.members.copies {
+        return Err("copies trace: request the copies member".into());
+    }
     let o = input.options;
     let planning = o.cold_start != Some(true);
     // `keep_output_buffers` acts on the planned build only (unclocked-run.ts 823, 1112), which a cold run leaves: no run
@@ -1090,30 +1205,6 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
         }
     }
-    // `heldOffByTheClock` leaves out a CLOCKED inserter on a fuel clock of its own (`held_off`'s `own`); no run that the
-    // core answers reaches it, so a fill with one is refused
-    if o.fill_start == Some(true) {
-        let clocked = |c: &config::InserterConfig| {
-            c.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).is_some_and(|e| e.mode == "CLOCKED")
-        };
-        if input.config.inserters.iter().any(clocked) {
-            let made;
-            let build = match build {
-                Some(b) => b,
-                None => {
-                    made = config::build_of(input.config, input.data)?;
-                    &made
-                }
-            };
-            let b = build.plan_build();
-            for (k, c) in input.config.inserters.iter().enumerate().filter(|(_, c)| clocked(c)) {
-                let id = format!("inserter:{}", c.id.unwrap_or(k as u64 + 1));
-                if b.inserters.iter().any(|p| p.key == id && plan::fuel_only(&b, p)) {
-                    return Err(format!("{id}: a CLOCKED inserter that brings only fuel, held off in a fill (not ported)"));
-                }
-            }
-        }
-    }
     // the output belt (output_belt_config.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
         // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`); a planning run of one copy puts
@@ -1136,29 +1227,33 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         if input.copies.is_some() && trial.copies.is_none() {
             return Err("a loss trial of a run of the copies without its copies (stateKeyWithLanes with no lanes)".into());
         }
-        // the trial's bin: `subtickClockForWindowCycle(w, exact_window_cycle)` gives no p/q from a whole ratio, where the
-        // core searches the float (unclocked-run.ts 1868-1871)
-        if o.exact_window_cycle.is_some() && trial.window_cycle_ticks.fract() != 0.0 {
-            return Err("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)".into());
+        if let Some(r) = o.exact_window_cycle.filter(|_| trial.window_cycle_ticks.fract() != 0.0) {
+            // The loss can state its own duration even when the run leaves its top-level duration implicit.
+            let bin = crate::fraction::Fraction::of(r.numerator, r.denominator).ok()
+                .filter(|p| p.numerator() > 0.0 && p.denominator() == r.denominator && p.to_decimal() == trial.window_cycle_ticks)
+                .and_then(config::exact_subtick_clock);
+            if bin.is_none() {
+                return Err("a loss trial on a window cycle that is not whole under an exact_window_cycle (not ported)".into());
+            }
         }
     }
-    // `exact_window_cycle`: a whole ratio changes nothing the core makes where the window cycle is whole too
-    // too; any other is refused by name
+    // A verified trial duration carries its reduced safe pair and agrees with any separately stated period.
     if let Some(r) = o.exact_window_cycle {
         let whole = |x: f64| x.fract() == 0.0 && x > 0.0 && x <= 9007199254740991.0;
         if !(whole(r.numerator) && whole(r.denominator)) {
             return Err("an exact_window_cycle that is not a ratio of safe positive integers".into());
         }
-        if r.denominator != 1.0 {
+        let reduced = crate::fraction::Fraction::of(r.numerator, r.denominator)?;
+        if reduced.denominator() != r.denominator {
             return Err("an exact_window_cycle that is not whole (its p/q from the ratio, not ported)".into());
         }
-        if o.window_cycle_ticks.is_some_and(|w| w != r.numerator) {
+        if o.window_cycle_ticks.is_some_and(|w| w != r.numerator / r.denominator) {
             return Err("an exact_window_cycle other than the window_cycle_ticks (not ported)".into());
         }
     }
     // `go_on_at` (goOnStopOf, unclocked-run.ts 1478-1486, which asserts the first three; the others the core's own)
     if let Some(g) = &o.go_on_at {
-        if o.on_context.is_none() {
+        if o.align_fill != Some(true) {
             return Err("go_on_at: A run told where to stop is one something is put into (on_context)".into());
         }
         if o.observation_ticks.is_some() {
@@ -1208,40 +1303,32 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     if let Some(c) = input.copies {
         crate::copies::feeders_fill(c.install_config(input.config), &c.rows)?;
     }
-    // the configurable factory's controls in a planning run (unclocked-run.ts 1292-1300): proven where every inserter's
-    // override is a clock of its own window cycle, part-tick or whole (a whole-tick one counts the context's ticks through
-    // the steps of the run, `runThroughTicks`, as in a cold run: `reset_clocks`); the rest is refused by name until a run
-    // reaches it
     if planning {
-        let modes: Vec<Option<&config::EnableControl>> = input.config.inserters.iter().map(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref())).collect();
-        let configured = |m: &Option<&config::EnableControl>| m.is_some_and(|e| e.mode != "AUTO");
-        if modes.iter().any(configured) {
-            if !modes.iter().all(configured) {
-                return Err("a planning run with a configured control beside a planner's control (ConfigurableEnableControlFactory beside EnableControlFactory, not ported)".into());
-            }
-            for e in modes.iter().flatten() {
-                match (e.mode.as_str(), e.window_cycle_ticks) {
-                    ("CLOCKED", Some(_)) => {}
-                    (mode, _) => return Err(format!("a planning run with a configured {mode} control (ConfigurableEnableControlFactory, not ported)")),
-                }
+        for control in input.config.inserters.iter().filter_map(|a| a.overrides.as_ref()?.enable_control.as_ref()) {
+            if !matches!(control.mode.as_str(), "AUTO" | "ALWAYS" | "CLOCKED") {
+                return Err(format!("a planning run with a configured {} control (ConfigurableEnableControlFactory, not ported)", control.mode));
             }
         }
     }
     Ok(())
 }
 
-pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> {
+pub enum ClockResult {
+    Run(RunOutcome),
+    PhaseCrossings(Value),
+}
+
+pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning.rs)
     let planning = o.cold_start != Some(true);
-    if planning {
-        if o.fill_start == Some(true) {
-            return Err("a planning run with the fill".into());
-        }
-        // a drill's override: AUTO goes to the planner's factory, ALWAYS is always; any other is not ported
-        if drill_overrides(input.config).any(|mode| !matches!(mode, None | Some("AUTO" | "ALWAYS"))) {
-            return Err("a planning run with a configured drill control other than ALWAYS (ConfigurableEnableControlFactory)".into());
-        }
+    if planning && o.fill_start == Some(true) {
+        return Err("a planning run with the fill".into());
+    }
+    if planning && input.config.drills.iter().flat_map(|d| &d.configs)
+        .filter_map(|d| d.overrides.as_ref()?.enable_control.as_ref())
+        .any(|c| !matches!(c.mode.as_str(), "AUTO" | "ALWAYS" | "CLOCKED")) {
+        return Err("a planning run with an unsupported configured drill control (ConfigurableEnableControlFactory)".into());
     }
     let mut tell = |at: &str, w: &World| {
         if let Some(r) = read.as_mut() {
@@ -1291,7 +1378,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     } else {
         // an AUTO inserter's control, the planner's factory's, made where the World is built (no write after it)
         let auto = cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?;
-        let (mut world, mut labels) = o.world_of(cold_build, input.data, input.radius, true, &auto)?;
+        let (mut world, mut labels) = o.world_on_plan(cold_build, input.data, input.radius, true, &auto, Some(plan))?;
         world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
@@ -1306,12 +1393,16 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
                 let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
-                let ends = plan::output_ends(&build.plan_build(), &setpoint);
-                let record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
+                let ends = c.record_ends.clone().unwrap_or_else(|| plan::output_ends(&build.plan_build(), &setpoint));
+                let mut record = crate::copies_record::CopiesRecord::of(&world, &labels, c.install_config(input.config), &c.rows, ends.as_ref())?;
+                if let Some(request) = &c.trace { record.trace = Some(crate::copies_trace::Trace::new(request, &world, &labels)?); }
                 world.copies_record = Some(Box::new(if input.members.copies { record } else { record.made_only() }));
             }
         }
         // `runAlone`'s recorders (`recordInserters`, on_context), where asked: before the fill, as the copies record
+        if o.record_timetable == Some(true) {
+            world.timetable = Some(crate::timetable::Record::of(&world, &labels));
+        }
         if input.members.drops {
             world.drops_record = Some(Box::new(crate::drops_record::DropsRecord::of(&world, &labels)?));
         }
@@ -1321,7 +1412,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let mut labels = labels;
     // the state transitions, where asked: on the run's build from here (a planning run's from its warm-up, whose first
     // tick replaces whatever its prepare left in the trackers' memory; checked below)
-    if input.members.transitions {
+    if input.members.transitions && world.states.is_none() {
         world.states = Some(crate::states::States::of(world.inserters.len(), world.machines.len(), world.drills.len(), o.factorio_states != Some(false)));
     }
     let counter_runs_through = o.counter_runs_through == Some(true);
@@ -1341,21 +1432,22 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // the timeline's window cycle where the run states none (`options.window_cycle_ticks ?? timeline_recording.window_cycle_ticks`)
     let timeline = o.timeline()?;
     let stated = o.window_cycle_ticks.or(timeline.as_ref().map(|t| t.window_cycle_ticks));
-    let w = match (stated, o.exact_window_cycle) {
-        (Some(w), _) => w,
-        (None, Some(r)) => r.numerator / r.denominator,
-        (None, None) => {
-            let period = plan.ticks_of_cycles(plan.recipe_lcm)?;
-            if plan.exact.is_some() && period.denominator() != 1.0 {
-                return Err(format!("a window cycle of {} ticks from a rate pair that is not whole (its p/q from the ratio, not ported)", period.to_decimal()));
-            }
-            period.to_decimal()
-        }
+    let period = match (stated, o.exact_window_cycle) {
+        (_, Some(r)) => Some(crate::fraction::Fraction::of(r.numerator, r.denominator)?),
+        (None, None) => Some(plan.ticks_of_cycles(plan.recipe_lcm)?),
+        (Some(_), None) => None,
     };
+    let w = stated.or_else(|| period.map(|p| p.to_decimal())).expect("a stated or computed cycle");
     if !(w.is_finite() && w > 0.0) {
         return Err("a window cycle that is not a positive number".into());
     }
-    if w >= SIMULATION_BUDGET_TICKS {
+    // Exact rate pairs carry a reduced fraction of safe whole numbers. Compare it to the budget before narrowing.
+    let exact_period = period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some());
+    let over_budget = match exact_period {
+        Some(p) => p.numerator() as i128 >= p.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128,
+        None => w >= SIMULATION_BUDGET_TICKS,
+    };
+    if over_budget {
         // `runWindowCyclesOf` throws the caller's `ClockWindowCycleLimitError` (unclocked-run.ts 852-865): for a made target
         // the refusal names what its rejection holds, so that the error can be made from it (core-result.ts `mirroredErrorOf`);
         // a destroyed target's terminal count (`plannedOutputSwingCount` of its output inserters) is not named
@@ -1370,7 +1462,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             plan.recipe_lcm
         ));
     }
-    if whole_ticks_of(w) == Some(0) {
+    let whole_period = whole_ticks_of(w, exact_period);
+    if whole_period == Some(0) {
         // under 1e-6 ticks: TypeScript's bins are then 0 and its `% 0` NaN (never keyed); the core's would divide by 0
         return Err(format!("a window cycle of {w} ticks, whose p/q has p = 0"));
     }
@@ -1421,15 +1514,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?;
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
-        let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
-        // the configurable factory's control where the run's config overrides an inserter (not AUTO), by the World's ids
-        let by_id = build.configured_inserter_controls()?;
-        let configured: Vec<Option<Control>> = labels
-            .inserters
-            .iter()
-            .map(|(id, _)| by_id.iter().find(|(k, _)| k == id).and_then(|(_, c)| c.clone()))
-            .collect();
-        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, &drill_always, fill_late, &configured)?;
+        let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
+        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, &configured)?;
         late_output_hands = planned.late_output_hands;
         for (k, control) in planned.inserters.into_iter().enumerate() {
             use_control(&mut world.inserters[k], control, false);
@@ -1452,18 +1538,20 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             .map(|c| c.inserter)
             .collect();
         let (held, held_count) = held_off(input.config, cold_config, &labels, &own);
-        let mut report = FillReport { window_cycle_ticks: w, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
+        // The fill uses the stated window or the planned cycle. The exact trial period controls the run after the fill.
+        let fill_window = o.window_cycle_ticks.unwrap_or(plan.window_cycle_ticks()?);
+        let mut report = FillReport { window_cycle_ticks: fill_window, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
         // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
         // cycle it keeps the cold start
-        let read = o.on_context.is_some() || o.build_copies.is_some();
-        if held_count > 0 && read && w.fract() != 0.0 {
+        let read = o.align_fill == Some(true) || o.build_copies.is_some() || o.record_timetable == Some(true);
+        if held_count > 0 && read && fill_window.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
             // the clocks `withEnableControls` puts on after the fill
             let kept: Vec<Control> = world.inserters.iter().map(|a| a.control.clone()).collect();
             let kept_drills: Vec<Control> = world.drills.iter().map(|d| d.control.clone()).collect();
-            let aligned_to = if read { w as i64 } else { 1 };
-            let made = fill(&mut world, &held, aligned_to)?;
+            let aligned_to = if read { fill_window as i64 } else { 1 };
+            let made = fill(&mut world, &labels, &held, aligned_to)?;
             // the fill's end is recorded as BackpressureFillStep ends, before the kick start that follows it
             tell("fill_end", &world);
             kick_start(&mut world, &looping, asked);
@@ -1479,8 +1567,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
                 drill.use_control(control);
             }
             world.controls_changed();
+            fill_ticks = Some(made.ticks());
             report.fill = Some(made);
-            fill_ticks = Some(made.0);
             relative_start = world.tick;
             set_origin(&mut world, relative_start);
         }
@@ -1493,19 +1581,27 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // each clock's latency, which a reset that starts it leaves dark (config.rs builds `dark_until` at it): read from the
     // controls the run is on, after a planning run's swap (a configured clock installed there has its latency); no reset
     // writes `dark_until` before this one, and the fill swaps the kept controls back as they were made
-    let latencies: Vec<i64> = installed(&world).map(|c| if let ControlKind::Clock { dark_until, .. } = c.kind { dark_until } else { 0 }).collect();
+    let latencies: Vec<i64> = installed(&world).map(|c| match &c.kind {
+        ControlKind::Clock { dark_until, .. } => *dark_until,
+        ControlKind::FloatClock(clock) => clock.dark_until,
+        _ => 0,
+    }).collect();
     // the warm-up (warmUp, WarmupStep.execute): the clocks start; at each armed boundary, until a repeat is found, the
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
-    let bin = warm_up_bin(&world, w, warm_up_ticks)?;
+    if let Some(request) = &o.phase_crossings {
+        return crate::phase_crossings::record(world, &labels, request).map(ClockResult::PhaseCrossings);
+    }
+    let full_warmup = copies.and_then(|c| c.lane_observation.as_ref()).is_some_and(|read| read.full_warmup);
+    let bin = if full_warmup { None } else { warm_up_bin(installed(&world), whole_period, warm_up_ticks)? };
     tell("warmup_start", &world);
     let start = world.tick;
     // the warm-up's end as a double (a part-tick window cycle's is not whole), and the whole ticks the full one runs
     let end = start as f64 + warm_up_ticks;
     let full = ticks_until(start as f64, end);
-    let mut boundary_by_key: HashMap<Vec<u64>, i64> = HashMap::new();
+    let mut boundaries = WarmupBoundaries::default();
     let mut key = Vec::new();
-    let (mut repeat_ticks, mut stop_at) = (None, None);
+    let mut probe_count = 0;
     // the shadow, where asked: the outputs in the context's order, read at the warm-up's start and where each whole
     // window cycle of it ends (WarmupStep's loop top, before its stop)
     let mut shadow = input.members.shadow.then(|| {
@@ -1531,23 +1627,17 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             next_late_end = Some(world.tick + w as i64);
         }
         let ticks = world.tick - start;
-        if world.tick as f64 >= end || stop_at == Some(ticks) {
+        if world.tick as f64 >= end || boundaries.stop_at == Some(ticks) {
             break;
         }
-        if let (Some((bin, keyed_from)), None) = (bin, stop_at) {
-            if ticks >= keyed_from && ticks % bin == 0 {
-                keys::key_into(&mut world, false, &mut key)?;
-                if let Some(&earlier) = boundary_by_key.get(&key) {
-                    let r = ticks - earlier;
-                    repeat_ticks = Some(r);
-                    stop_at = Some(ticks + (full - ticks) % r);
-                    if stop_at == Some(ticks) {
-                        break;
-                    }
-                } else {
-                    boundary_by_key.insert(std::mem::take(&mut key), ticks);
-                }
+        if boundaries.should_key(ticks, bin) {
+            keys::key_into(&mut world, false, &mut key)?;
+            if o.growing_control_key == Some(true) {
+                key.push(probe_count);
+                probe_count += 1;
             }
+            boundaries.observe(ticks, full, &mut key);
+            if boundaries.stop_at == Some(ticks) { break; }
         }
         crate::step(&mut world);
     }
@@ -1555,6 +1645,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     tell("warmup_end", &world);
     // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
     // after WarmupStep.execute returns)
+    let repeat_ticks = boundaries.repeat;
     if repeat_ticks.is_some() {
         planning::skip_repeated_ticks(&mut world, warm_up_ticks.ceil() as i64 - warm_up_ran as i64)?;
     }
@@ -1599,7 +1690,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         Some(d) => return Err(format!("the stock detail {d}")),
     };
     // the stop at a repeated state: keyed at the span's tick 0 and at every bin boundary after a tick
-    let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { proven_repeat_bin(input.config, w)? } else { None };
+    let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { repeat_bin_on_period(input.config, w, exact_period)? } else { None };
     let stop_bin = repeat_bin.filter(|&(b, _)| b < recorded).map(|(b, cycles)| (b as i64, cycles));
     let mut boundary_by_key: HashMap<Vec<u64>, i64> = HashMap::new();
     if stop_bin.is_some() {
@@ -1734,7 +1825,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     tell("simulate_end", &world);
     // the recorded run is over: its state transitions sealed, the history records nothing after it
     let transitions = world.states.take().map(|states| {
-        if planning && warm_up_ran == 0 && states.game_states {
+        if planning && warm_up_ran == 0 && states.game_states && !tracks_prepare_states(o, &input.members) {
             return Err("a planning run's game states from its prepare (no warm-up tick)".to_string());
         }
         states.seal(&labels, &world.items, recorded)
@@ -1776,9 +1867,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     let late_output_hands_check = fill_late.then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
-    if full_output_chest(&world, &outputs) {
-        return Err("full output chest (its text needs the game's item words)".into());
-    }
+    let full_output_stocks = full_output_chests(&world, &outputs, &labels);
     // over the window cycles the state repeats in, where they are more than one: one more span, its transfers counted
     let (mut extra_span, mut repeat_output_items) = (None, None);
     if let Some(n) = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS) {
@@ -1805,13 +1894,14 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         _ => true,
     };
     let stability_check = Stability {
-        holds: (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && repeats_at_expected,
+        holds: (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && repeats_at_expected,
         actual_output_items: actual,
         expected_output_items: expected,
         used_lcm: plan.recipe_lcm,
         repeat_window_cycles,
         repeat_output_items,
         export_shortfalls,
+        full_output_stocks,
     };
     // the loss trials (disturbanceTrialOf) go on from where the run ended, its counters of pickups and transfers taken off
     // first: the pickups are those counted before the trials
@@ -1824,7 +1914,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
             // `simulated.output_inserter_states`: the output inserters in the context's order
             let mut in_context_order = outputs.clone();
             in_context_order.sort_unstable();
-            let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, &inserter_clocks, &in_context_order)?;
+            let loss_period = period.filter(|_| o.exact_window_cycle.is_some());
+            let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts the output inserters do not fill
             args.watched_exports = crate::export::watched(input.data, exported.clone(), &labels);
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
@@ -1842,7 +1933,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     };
     // `everyOneRunsThroughSteps` over the registry: the inserters' clocks and the drills'
     let every_clock_runs_through = installed(&world).all(|c| {
-        !planning::has_planner_clock(c) && !matches!(c.kind, ControlKind::Clock { scale, .. } if !runs_through(scale, counter_runs_through))
+        !planning::has_planner_clock(c) && match c.kind {
+            ControlKind::Clock { scale, .. } => runs_through(scale, counter_runs_through),
+            ControlKind::FloatClock(_) => counter_runs_through,
+            _ => true,
+        }
     });
     let loss_ticks = disturbance_trial.as_ref().map(|t: &crate::loss::Outcome| t.ticks as u64);
     let fields = Fields {
@@ -1869,13 +1964,63 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         loss: loss_ticks,
     };
     // the copies record goes in for `go_on_at` too; the member only where asked
-    let mut copies_made = world.copies_record.take().filter(|_| input.members.copies).map(|r| r.value(&world.items));
-    // `copyLaneTakes`' `output_belt`, as its hands
+    let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));
     if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
         member.insert("output_belt".into(), belt.hands.value());
     }
+    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.filter(|c| c.read_output_key)) {
+        let belt = world.belts.output_belt.as_mut().ok_or("output key requested without an output belt")?;
+        let mut belt_key = vec![];
+        belt.key_into(world.tick, &mut belt_key);
+        let stacks: usize = belt.lines.iter().map(|line| line.stacks.len()).sum();
+        let mut key = vec![];
+        keys::key_into(&mut world, false, &mut key)?;
+        let occurrences = key.windows(belt_key.len()).filter(|&words| words == belt_key).count();
+        member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
+    }
+    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.and_then(|c| c.lane_observation.as_ref())) {
+        let end = world.tick;
+        let lanes: Vec<_> = world.belts.shared_lanes.iter_mut().map(|lane| {
+            lane.advance_to(end);
+            let mut key = vec![];
+            lane.key_into(end, &mut key);
+            serde_json::json!({"key": key.iter().map(u64::to_string).collect::<Vec<_>>(), "cuts": lane.cuts,
+                "initial": lane.initial, "supplied": lane.supplied, "items": lane.items()})
+        }).collect();
+        member.insert("lanes".into(), serde_json::json!(lanes));
+    }
+    let reader_ticks = world.drops_record.as_ref()
+        .filter(|_| o.read_tick_span == Some(true))
+        .map(|r| (r.tick_count, r.last_tick));
     let drops = world.drops_record.take().map(|r| r.value(&world));
-    Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
+    if let (Some(Value::Object(member)), Some(c)) = (copies_made.as_mut(), copies.filter(|c| c.trace.is_some())) {
+        let lanes = crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?;
+        let trace = crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?;
+        member.insert("trace".into(), trace);
+    }
+    let output_block_rows = o.output_block_trace.as_ref().map(|request|
+        crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
+    let planning_key_counts = (o.planning_key_counts == Some(true)).then(|| {
+        let controls_key = |world: &World| {
+            let mut words = vec![];
+            for hand in &world.inserters {
+                if let ControlKind::Planned(nodes) = &hand.control.kind {
+                    crate::planning::key_words(nodes, 0, world.tick, hand.items_picked_up, &f64::to_bits, &mut words);
+                }
+            }
+            words
+        };
+        let mut observed = world.clone();
+        let before = controls_key(&observed);
+        for hand in &mut observed.inserters { hand.items_picked_up += 1.0; }
+        let changed = controls_key(&observed) != before;
+        for hand in &mut observed.inserters { hand.items_picked_up -= 1.0; }
+        serde_json::json!({"armed": bin.is_some(), "changed": changed, "restored": controls_key(&observed) == before})
+    });
+    let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
+        .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, planning_key_counts, growing_control_key: (o.growing_control_key == Some(true)).then_some(warm_up_ran), timetable: world.timetable.take(), reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
@@ -1888,7 +2033,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         }),
         plan_marks: input.members.plan_marks.then(|| crate::plan_member::PlanMarks::of(plan, input.options.fractional_swings == Some(true))),
         drops,
-        copies_at_ends })
+        copies_at_ends }))
 }
 
 /// Where the relative ticks count from moves (`relative_tick.start`): the transfer tracker reads its ticks from there
@@ -2087,10 +2232,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recording_continues_a_whole_tick_clock_and_resets_a_fractional_one_unless_requested() {
+        // 128 whole ticks versus 12672/23 ticks: ten cycles of the second run 5510 ticks.
+        assert!(runs_through(1, false));
+        assert!(!runs_through(23, false));
+        assert!(runs_through(23, true));
+    }
+
+    #[test]
+    fn floating_clock_cannot_arm_an_empty_or_installed_warmup() {
+        use crate::fraction::Fraction;
+        let small = Fraction::of(640.0, 3.0).unwrap();
+        let large = Fraction::of(10499999999.0, 100000000.0).unwrap();
+        let control = |p: Fraction| Control {
+            kind: config::clock_kind(p.to_decimal(), &[(0.0, 1.0)], Some(p), 0).unwrap(),
+            ..Control::always()
+        };
+        let clock = control(small);
+        let small_bin = whole_ticks_of(small.to_decimal(), Some(small));
+        assert_eq!(warm_up_bin([&clock].into_iter(), small_bin, 6400.0 / 3.0), Ok(Some((640, 0))));
+        let float = control(large);
+        let no_bin = whole_ticks_of(large.to_decimal(), Some(large));
+        assert_eq!(warm_up_bin(std::iter::empty(), no_bin, 1050.0), Ok(None));
+        assert_eq!(warm_up_bin([&float].into_iter(), no_bin, 1050.0), Ok(None));
+        assert_eq!(warm_up_bin([&float].into_iter(), Some(105), 1050.0), Ok(None));
+        let ControlKind::FloatClock(c) = float.kind else { panic!("the exact pair selected a subtick clock") };
+        let nested = Control { kind: ControlKind::Planned(vec![crate::world::Node::FloatClock(c)]), ..Control::always() };
+        assert_eq!(warm_up_bin([&nested].into_iter(), Some(105), 1050.0), Ok(None));
+        assert_eq!(config::exact_subtick_clock(Fraction::of(1073741825.0, 2.0).unwrap()), None);
+        assert_eq!(config::exact_subtick_clock(Fraction::of(1073741823.0, 2.0).unwrap()), Some((1073741823, 2)));
+    }
+
+    #[test]
     fn a_window_cycle_with_p_0_is_refused_not_divided_by() {
         // under 1e-6 ticks the p/q search of subtickClockForWindowCycle gives p = 0
-        assert_eq!(whole_ticks_of(1e-7), Some(0));
-        assert_eq!(whole_ticks_of(0.5), Some(1));
+        assert_eq!(whole_ticks_of(1e-7, None), Some(0));
+        assert_eq!(whole_ticks_of(0.5, None), Some(1));
         assert!(config::clock_windows(1e-7, &[(0.0, 1e-7)]).is_err_and(|e| e.contains("p = 0")));
         assert!(config::clock_windows(0.5, &[(0.0, 0.25)]).is_ok());
     }
@@ -2105,6 +2282,66 @@ mod tests {
         let open = |t: i64| (4..=10).contains(&(t % 20));
         assert!((0..60).all(|t| crate::world::clock_ask(w, scale, &starts, &ends, t) == open(t)));
         assert!([11, 31, 51].iter().all(|&t| !crate::world::clock_ask(w, scale, &starts, &ends, t)));
+    }
+
+    #[test]
+    fn the_warmup_bin_merges_installed_clock_and_planner_periods_and_respects_dark_start() {
+        use crate::world::{ClockMemo, Node};
+        let mut w = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let clock = |period, dark_until| ControlKind::Clock {window_cycle_ticks: period, scale: 1,
+            starts: vec![0], ends: vec![1], offset: 0, dark_until, memo: ClockMemo::default()};
+        let plan = |node| ControlKind::Planned(vec![node]);
+        let count = |span_ticks| Node::SpanBudget {items: 4.0, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: 0};
+        let bin = |w: &World| warm_up_bin(installed(w), Some(60), 600.0).unwrap();
+        w.inserters[0].control.kind = clock(60, 2);
+        w.inserters[1].control.kind = ControlKind::Always;
+        assert_eq!(bin(&w), Some((60,2)));
+        w.inserters[0].control.kind = clock(60, 0);
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[1].control.kind = clock(90, 0);
+        assert_eq!(bin(&w), Some((180,0)));
+        w.inserters[1].control.kind = plan(Node::Fixed(true));
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[1].control.kind = ControlKind::Planned(vec![Node::Latched {latched:false, base:1, release:2},
+            Node::Fixed(true), Node::Fixed(false)]);
+        assert_eq!(bin(&w), Some((60,0)));
+        w.inserters[0].control.kind = clock(90, 3);
+        assert_eq!(bin(&w), Some((180,3)));
+        w.inserters[0].control.kind = clock(60, 0);
+        w.inserters[1].control.kind = plan(count(120.0));
+        assert_eq!(bin(&w), Some((120,0)));
+        w.inserters[1].control.kind = plan(count(640.0/3.0));
+        assert_eq!(bin(&w), None);
+        w.inserters[1].control.kind = plan(count(1001.0));
+        assert_eq!(bin(&w), None);
+        w.inserters[1].control.kind = clock(1001, 0);
+        assert_eq!(bin(&w), None);
+    }
+
+    #[test]
+    fn warmup_stops_on_the_same_phase_as_the_full_span() {
+        fn run(asked: f64, period: i64, from: i64, key: fn(i64) -> u64) -> (i64, Option<i64>, Vec<i64>) {
+            let full = ticks_until(0.0, asked);
+            let mut boundaries = WarmupBoundaries::default();
+            let mut keys = Vec::new();
+            for tick in 0..full {
+                if boundaries.should_key(tick, Some((period, from))) {
+                    keys.push(tick);
+                    boundaries.observe(tick, full, &mut vec![key(tick)]);
+                }
+                if boundaries.stop_at == Some(tick) { return (tick, boundaries.repeat, keys); }
+            }
+            (full, boundaries.repeat, keys)
+        }
+        let settled = |t| u64::from(t != 0);
+        assert_eq!(run(600.0, 60, 0, settled), (120, Some(60), vec![0,60,120]));
+        assert_eq!(run(600.0, 60, 0, |t| if t == 0 {2} else {(t / 60 % 2) as u64}),
+            (240, Some(120), vec![0,60,120,180]));
+        assert_eq!(run(6400.0 / 3.0, 640, 0, settled), (1494, Some(640), vec![0,640,1280]));
+        let alternating = |t| u64::from(t % 120 == 0);
+        assert_eq!(run(600.0, 60, 0, alternating), (120, Some(120), vec![0,60,120]));
+        assert_eq!(run(600.0, 60, 2, alternating), (240, Some(120), vec![60,120,180]));
+        assert_eq!(run(600.0, 60, 0, |t| t as u64), (600, None, vec![0,60,120,180,240,300,360,420,480,540]));
     }
 
     #[test]
@@ -2127,3 +2364,7 @@ mod tests {
         assert!(parse(r#"{"go_on_at":{"window_cycles":[2,4],"stop_at":0,"goOn":{"~fn":"function"}}}"#).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "configured_controls_tests.rs"]
+mod configured_controls_tests;

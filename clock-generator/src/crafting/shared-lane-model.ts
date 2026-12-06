@@ -7,24 +7,17 @@ import { TargetType } from "../config/schema";
 import { EntityId } from "../entities";
 import { fullResearchHandSize, inserterSpecFor, rotationTicks } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { laneFactsOfConfig } from "../entities/traits/build-traits";
-import { BeltPickupStock } from "../state/belt-pickup-stock";
-import { EntityState } from "../state/entity-state";
-import { SharedLane, SharedLaneFeeder } from "../state/shared-lane";
+import { SharedLaneFeeder } from "./lane-feeder";
 import { FactorioDataService, ItemName } from "../data";
 import type { TileSize } from "../data/factorio-data-types";
-import type { InserterArchetype } from "../simulation/archetypes/inserter";
-import type { AfterInsertersTick } from "../simulation/world";
-import { BuildCopies, copyNumberOf } from "./sequence/build-copies";
+import { BuildCopies } from "./sequence/build-copies";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { SimulationContext } from "./sequence/simulation-context";
-import { clockSeamInputs, runClockOnBuild, type ClockTrialOptions } from "./trial";
-import { copiesLossRun } from "./plan/run-backend";
+import { clockSeamInputs, type ClockTrialOptions } from "./trial";
+import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow } from "./shared-lane-lanes";
-import type { CopiesOnSharedLanes, DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
-import { installOutputBelt, OutputBeltRun } from "./output-belt-run";
+import type { DisturbanceTrialOptions, LossOutcome } from "./disturbance-trial";
 
 /** A hand that an inserter put down, at the tick it did */
 export interface HandDropped {
@@ -276,80 +269,6 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
     return { rows, copies: { later } };
 }
 
-/** What one inserter of one copy did on the lanes the model ran */
-export interface CopyTakerRecord {
-    readonly copy: number;
-    /** The config's inserter the copy's taker is a copy of */
-    readonly inserter_id: string;
-    readonly hands: readonly HandDropped[];
-    /** The last tick of the run it recorded */
-    readonly last_tick: number;
-}
-
-/** The model as installed in a context: the lanes, and what each taker of each copy put down */
-export interface SharedLaneRun {
-    readonly rows: readonly LaneRow[];
-    readonly lanes: readonly SharedLane[];
-    readonly takers: readonly CopyTakerRecord[];
-    /** Where the config states its output belt: the belt from the copies' output inserters to the infinite end, as it ran */
-    readonly output_belt?: OutputBeltRun;
-    /** With a disturbance trial asked for (`runOnSharedLanes`): what the copies made after each trial of the loss */
-    readonly disturbance_trial?: LossOutcome;
-}
-
-/**
- * Records the hands an inserter of the simulated copy puts down, from what it has dropped, and the items it picks up,
- * from what its hand holds
- */
-export class DropRecorder implements AfterInsertersTick {
-    public readonly hands: HandDropped[] = [];
-    /** Each rise of what the hand holds: the items picked up in a tick */
-    public readonly pickups: HandDropped[] = [];
-    /** The ticks the hand put down the last of what it held: one a swing, where a hand goes down in several drops (on a belt) */
-    public readonly hand_ends: number[] = [];
-    private dropped: number;
-    /** The item the hand held after the last tick: what a drop in this tick put down */
-    private held: string | null;
-    private quantity: number;
-    /** The last tick recorded: the run's length */
-    public last_tick = 0;
-
-    constructor(private readonly inserter: InserterArchetype, private readonly now: () => number) {
-        this.dropped = inserter.inserter_state.items_dropped;
-        this.held = inserter.inserter_state.held_item?.item_name ?? null;
-        this.quantity = inserter.inserter_state.held_item?.quantity ?? 0;
-    }
-
-    public tick(): void {
-        const state = this.inserter.inserter_state;
-        const tick = this.now();
-        this.last_tick = tick;
-        const dropped = state.items_dropped;
-        const put_down = dropped > this.dropped;
-        if (put_down) this.hands.push({ tick, item: this.held ?? "", items: dropped - this.dropped });
-        this.dropped = dropped;
-        const quantity = state.held_item?.quantity ?? 0;
-        if (state.held_item !== null && quantity > this.quantity) this.pickups.push({ tick, item: state.held_item.item_name, items: quantity - this.quantity });
-        if (this.quantity > 0 && quantity === 0 && put_down) this.hand_ends.push(tick);
-        this.quantity = quantity;
-        this.held = state.held_item?.item_name ?? this.held;
-    }
-}
-
-/** Puts a recorder on each of the inserters named into a context before its first tick: for a run without the model */
-export function recordInserters(context: SimulationContext, inserter_ids: readonly string[]): Map<string, DropRecorder> {
-    assert(context.tick_provider.getCurrentTick() === 0, "The recorders go in before the first tick");
-    const now = () => context.tick_provider.getCurrentTick();
-    const recorders = new Map<string, DropRecorder>();
-    for (const inserter of context.inserters) {
-        if (!inserter_ids.includes(inserter.entity_id.id)) continue;
-        const recorder = new DropRecorder(inserter, now);
-        context.after_inserters.push(recorder);
-        recorders.set(inserter.entity_id.id, recorder);
-    }
-    return recorders;
-}
-
 /**
  * Where a row's lane is cut into lines (`SharedLaneLines`), in tiles from its entry: the lane's `underground_entrances`, which
  * the config states in tiles from the middle of copy 1's pickup tile (the most upstream taker of the config's copy). An
@@ -370,95 +289,13 @@ export function lineEndsOf(row: LaneRow, entrances: readonly number[] | undefine
     return inside.length === 0 ? null : inside;
 }
 
-/**
- * Puts the model into a context of the copies (build-copies.ts) before its first tick: each row's lane runs as one
- * `SharedLane` (as lines cut at its underground entrances where a lane with a dead end states them, `lineEndsOf`), and each taker of
- * each copy reaches it in place of a stock of its own, its hands recorded. A lane of
- * unknown end is not run here: it is run under each end in turn by the caller. Where the config states its output belt,
- * each copy's output inserter puts its stacks onto it (output-belt-run.ts); else each puts them on a tile of its own.
- */
-export function installSharedLanes(context: SimulationContext, config: Config, rows: readonly LaneRow[]): SharedLaneRun {
-    assert(context.tick_provider.getCurrentTick() === 0, "The shared lanes go in before the first tick");
-    const facts = laneFactsOfConfig(config);
-    const now = () => context.tick_provider.getCurrentTick();
-    const archetypes = new Map(context.inserters.map(inserter => [inserter.entity_id.id, inserter]));
-    // each taker's reaches, by the run's inserter, one for each lane the model runs
-    const reaches = new Map<string, { copy: number; inserter_id: string; lanes: Map<1 | 2, BeltPickupStock> }>();
-    const lanes: SharedLane[] = [];
-    for (const row of rows) {
-        const lane_facts = facts.of(row.belt_id, row.lane);
-        const belt = config.belts.find(it => it.id === row.belt_id)!;
-        const belt_state = context.state_registry.getStateByEntityIdOrThrow(EntityId.forBelt(row.belt_id));
-        assert(EntityState.isBelt(belt_state), `Belt ${row.belt_id} is not a belt`);
-        // the lines run to a dead end only: a lane with another end runs as one line, whatever entrances it states
-        const cuts = lane_facts.lane_end.kind === "dead_end" ? lineEndsOf(row, belt.lanes[row.lane - 1].underground_entrances) : null;
-        const lane = new SharedLane({
-            belt_speed: belt_state.belt.belt_speed, stack_size: belt.lanes[row.lane - 1].stack_size,
-            supply_rate: lane_facts.supply_rate, lane_end: lane_facts.lane_end, length_tiles: row.length_tiles,
-            ...(row.feeders !== undefined && { feeders: row.feeders }),
-            ...(cuts !== null && { lines: { cuts_tiles: cuts } }),
-        });
-        lanes.push(lane);
-        for (const taker of row.takers) {
-            const id = EntityId.forInserter(copyNumberOf(taker.copy, Number(taker.inserter_id.slice("inserter:".length)))).id;
-            const of_taker = reaches.get(id) ?? { copy: taker.copy, inserter_id: taker.inserter_id, lanes: new Map<1 | 2, BeltPickupStock>() };
-            of_taker.lanes.set(row.lane, lane.reachOf(taker.edge_tiles, taker.length_tiles));
-            reaches.set(id, of_taker);
-        }
-    }
-
-    const takers: CopyTakerRecord[] = [];
-    for (const [id, { copy, inserter_id, lanes: of_taker }] of reaches) {
-        const archetype = archetypes.get(id);
-        assert(archetype !== undefined, `No inserter ${id} in the simulation`);
-        const belt_state = context.state_registry.getStateByEntityIdOrThrow(archetype.inserter_state.inserter.source.entity_id);
-        assert(EntityState.isBelt(belt_state), `${id} does not take from a belt`);
-        const own = belt_state.pickupsOf(id);
-        assert(own !== undefined, `${id} has no pickup on its belt`);
-        belt_state.seedPickups(id, belt_state.lanes.map((_, index) => of_taker.get((index + 1) as 1 | 2) ?? own[index]));
-        const recorder = new DropRecorder(archetype, now);
-        context.after_inserters.push(recorder);
-        takers.push({ copy, inserter_id, hands: recorder.hands, get last_tick() { return recorder.last_tick; } });
-    }
-    const output_belt = installOutputBelt(context, config);
-    return output_belt === null ? { rows, lanes, takers } : { rows, lanes, takers, output_belt };
-}
-
-/**
- * Runs a build on the windows of a clock from a cold start, as `runClockOnBuild` does, with every copy of the layout
- * built (each with its own machines) and the rows' lanes shared by them (`installSharedLanes`). It judges nothing: it
- * gives what each taker of each copy put down, at the ticks of the run (the clock stands at 0 in its first tick), for a
- * reader to compare. `on_context` lets the reader put recorders of its own into the run's context before its first tick,
- * with the model as installed in it; `go_on_at` lets it read the run at ends of its own and stop it there (`RunOptions`).
- *
- * With `disturbance_trial`, the trials of its loss follow the run (disturbance-trial.ts), on the copies: a supply stop
- * closes the entry of each lane of the rows that carries the item, and each copy's output is judged on its own.
- */
-export function runOnSharedLanes(
-    config: Config,
-    windows: Map<string, OpenRange[]>,
-    window_cycle: WindowCycle,
-    layout: SharedLaneLayout,
-    window_cycles: number,
-    logger: Logger,
-    on_context?: (context: SimulationContext, model: SharedLaneRun) => void,
-    disturbance_trial?: DisturbanceTrialOptions,
-    go_on_at?: RunOptions["go_on_at"],
-): SharedLaneRun {
-    let model: SharedLaneRun | undefined;
-    const copies: CopiesOnSharedLanes = { lanes: [] };
-    // the copies run without the outside supply (its feeders are the rows' entries, laid out once for the row)
-    const clocked = withoutOutsideSupply(config);
-    const run = runClockOnBuild(copiesRunConfigOf(clocked), windows, window_cycle, logger, copiesRunOptionsOf(layout, window_cycles, copies, disturbance_trial,
-        go_on_at, context => {
-            model = installSharedLanes(context, clocked, layout.rows);
-            copies.lanes = model.rows.map((row, index) => ({ belt_entity_id: EntityId.forBelt(row.belt_id).id,
-                item: config.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient, lane: model!.lanes[index] }));
-            if (model.output_belt !== undefined) copies.output_belt = { item: config.setpoint.item, belt: model.output_belt };
-            on_context?.(context, model);
-        }));
-    assert(model !== undefined, "The run made no context");
-    return run.disturbance_trial === undefined ? model : { ...model, disturbance_trial: run.disturbance_trial };
+/** The per-copy takes, stops, hand movements and output belt from one run on all the shared lanes. */
+export function runOnSharedLanes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle,
+    layout: SharedLaneLayout, window_cycles: number, logger: Logger,
+    ends?: { item: string; inserter_ids: ReadonlySet<number> } | null): ReturnType<typeof copiesTakesRun> {
+    const input = copiesSpanSeamInput(config, windows, window_cycle, layout, window_cycles, logger);
+    return copiesTakesRun(ends === undefined ? input : { ...input, layout: { ...layout,
+        record_ends: ends === null ? null : [ends.item, [...ends.inserter_ids]] } });
 }
 
 /** The config a run of the copies is made on (`runOnSharedLanes`), from the config without its outside supply: its clock windows not derived */
@@ -467,17 +304,15 @@ function copiesRunConfigOf(clocked: Config): Config {
 }
 
 /**
- * The options a run of the copies is made with (`runOnSharedLanes`), in their order: `copies` is both the run's shared lanes and
- * the trial's (`on_context` fills it before the first tick)
+ * The shared-lane run uses the layout's copy count and aligns its fill to whole windows.
  */
-function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, copies: CopiesOnSharedLanes, disturbance_trial: DisturbanceTrialOptions | undefined,
-    go_on_at: RunOptions["go_on_at"] | undefined, on_context: (context: SimulationContext) => void): ClockTrialOptions {
+function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, disturbance_trial?: DisturbanceTrialOptions,
+    go_on_at?: RunOptions["go_on_at"]): ClockTrialOptions {
     return {
         simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, build_copies: layout.copies,
-        shared_lanes: copies,
-        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial, copies } }),
+        align_fill: true,
+        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial, copies: { lanes: [] } } }),
         ...(go_on_at !== undefined && { go_on_at }),
-        on_context,
     };
 }
 
@@ -496,8 +331,7 @@ export function lossOutcomeOnSharedLanes(
     logger: Logger,
     disturbance_trial: DisturbanceTrialOptions,
 ): LossOutcome {
-    return copiesLossRun(() => copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial),
-        () => runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, undefined, disturbance_trial).disturbance_trial!);
+    return copiesLossRun(copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial));
 }
 
 /**
@@ -507,7 +341,7 @@ export function lossOutcomeOnSharedLanes(
  */
 export function ladderSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, go_on_at: NonNullable<RunOptions["go_on_at"]>): CopiesSeamOf {
-    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, undefined, go_on_at, () => { });
+    const options = copiesRunOptionsOf(layout, window_cycles, undefined, go_on_at);
     const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }
@@ -529,19 +363,17 @@ interface CopiesSeamOf {
  */
 export function copiesSpanSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger): CopiesSeamOf {
-    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, undefined, undefined, () => { });
+    const options = copiesRunOptionsOf(layout, window_cycles);
     const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }
 
 /**
- * The seam input of the loss run on the copies `runOnSharedLanes` makes with these arguments, no reader and no stops of its own
- * (`go_on_at`): the config and options it gives `runClockOnBuild` (with an `on_context` of its own: the request names a function,
- * not which), through the steps `runClockOnBuild` takes before the seam (`clockSeamInputs`), and the layout as given
+ * The config, run options and shared-lane layout of a loss trial before it selects any early stops.
  */
 export function copiesLossSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, disturbance_trial: DisturbanceTrialOptions): CopiesSeamOf {
-    const options = copiesRunOptionsOf(layout, window_cycles, { lanes: [] }, disturbance_trial, undefined, () => { });
+    const options = copiesRunOptionsOf(layout, window_cycles, disturbance_trial);
     const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }

@@ -1,3 +1,4 @@
+import { firstHandPatterns } from "../../helpers/pickup-trace";
 import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
@@ -5,14 +6,9 @@ import {loadConfigFromFile} from "../../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../../src/entities/traits/lane-ends";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {Config} from "../../../../src/config";
-import {SimulationContext} from "../../../../src/crafting/sequence/simulation-context";
-import {bindHandPorts} from "../../../../src/simulation/components/hand-ports";
-import {BeltPickupLane} from "../../../../src/state/belt-pickup-lane";
-import {EntityState} from "../../../../src/state";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {CLOCK_TEST_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {inputLanesAreDeadEnds} from "../../helpers/fixture-mechanics";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
 import {compareContinuousSimulator} from "./ordinary-pickup-comparison";
 import {makeInputBeltBackedUp, useAccumulatorsOnBothLanes} from "./belt-pickup-fixtures";
@@ -20,31 +16,6 @@ import {assessSameItemPickups, SameItemPickupProbe} from "./same-item-pickup-pro
 
 import {JammedPickupReport, replayJammedPickups} from "./jammed-pickup-replay";
 
-/** Compare hand collection, allowing the explicitly uncalibrated initial lane phases. */
-function simulatorPatterns(config: Config) {
-    const patterns = new Set<string>();
-    const backed = inputLanesAreDeadEnds(config);
-    for (let phase = 0; phase < (backed ? 1 : 8); phase++) {
-        const context = SimulationContext.fromConfig(config);
-        const input = context.inserters.find(i => i.entity_id.number === 2)!.inserter_state;
-        const source = context.state_registry.getStateByEntityIdOrThrow(input.inserter.source.entity_id);
-        if (!EntityState.isBelt(source)) throw new Error("Expected input belt");
-        if (!backed) source.seedPickups(input.entity_id.id, source.belt.lanes.map(lane =>
-            new BeltPickupLane(source.belt.belt_speed, input.inserter.pickup_length!, lane.stack_size, phase)));
-        const pickup = bindHandPorts({inserterState: input, sourceState: source,
-            sinkState: context.state_registry.getStateByEntityIdOrThrow(input.inserter.sink.entity_id), tick_provider: context.tick_provider}).pickup;
-        const grabs: number[] = [];
-        for (let tick = 0; tick < 100 && (input.held_item?.quantity ?? 0) < 16; tick++) {
-            context.tick_provider.setCurrentTick(tick);
-            const before = input.held_item?.quantity ?? 0;
-            pickup.pickup();
-            if ((input.held_item?.quantity ?? 0) > before) grabs.push(tick);
-        }
-        expect(input.held_item?.quantity).toBe(16);
-        patterns.add(grabs.map(tick => tick - grabs[0]).join(","));
-    }
-    return patterns;
-}
 
 for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"])
     for (const backed of [false, true]) for (const ingredient of ["accumulator", "supercapacitor", "same-item"] as const) {
@@ -109,7 +80,7 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                 if (assessment) {
                     expect(assessment.hands).toBeGreaterThan(20);
                 }
-                if (backed) expect(replayJammedPickups(report).differences).toEqual([]);
+                if (backed) expect(replayJammedPickups(config, report).differences).toEqual([]);
                 const patterns = new Set<string>();
                 let grabs: number[] = [];
                 let completedHands = 0;
@@ -126,7 +97,7 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                 }
                 expect(patterns.size).toBeGreaterThan(0);
                 expect(completedHands).toBeGreaterThan(20);
-                const simulated = simulatorPatterns(config);
+                const simulated = firstHandPatterns(config);
                 const differences = compareContinuousSimulator(config, report, speed, backed);
                 const summary = {name, native_patterns: [...patterns].sort(),
                     fresh_full_hand_patterns: [...simulated], hands: completedHands, replay_differences: assessment?.differences.length,
