@@ -30,6 +30,7 @@ const LCM_STABILITY_TOLERANCE: f64 = 1.0;
 pub struct RunOptions {
     pub cold_start: Option<bool>,
     pub output_block_trace: Option<crate::output_block_trace::Request>,
+    pub phase_crossings: Option<crate::phase_crossings::Request>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -433,6 +434,7 @@ pub struct RunOutcome {
     pub drops: Option<serde_json::Value>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub reader_ticks: Option<(u64, i64)>,
+    pub phase_crossings: Option<Value>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
@@ -1531,6 +1533,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     // the warm-up (warmUp, WarmupStep.execute): the clocks start; at each armed boundary, until a repeat is found, the
     // state is keyed; a repeat stops it where the full warm-up's state stands
     reset_clocks(&mut world, true, counter_runs_through, &latencies);
+    let phase_crossings = o.phase_crossings.as_ref().map(|request| crate::phase_crossings::record(world.clone(), &labels, request)).transpose()?;
     let bin = warm_up_bin(&world, w, warm_up_ticks)?;
     tell("warmup_start", &world);
     let start = world.tick;
@@ -1929,7 +1932,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
-    Ok(RunOutcome { reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(RunOutcome { phase_crossings, reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

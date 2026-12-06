@@ -763,3 +763,14 @@ export function ladderLaneRun<S, F>(parts: LadderParts<S, F>, judge: (span: S, c
     to.log({ kind: "ladder_run", core: true, seq, stop: made.stop, calls: made.calls, ticks: made.last.ticks });
     return made.result;
 }
+
+/** Request a bounded observation from the simulator job using the same configuration and option wire forms as a run. */
+export function runObservation(config: Config, options: RunOptions, member: string, observation: unknown): unknown {
+    const { to, counted } = session();
+    const request = requestOf(config, options);
+    const encoded = JSON.stringify({ ...JSON.parse(request.options_text), [member]: observation });
+    const answer = ask(to, counted, JSON.stringify({ config: request.config_text, options: encoded, members: {} }));
+    requireAnswer(answer, config, options);
+    counted.core_mode.answered++;
+    return answer[member];
+}

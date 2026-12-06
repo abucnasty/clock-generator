@@ -43,10 +43,15 @@ fn progress_word(progress: f64) -> u64 {
 /// Writes the key of `world` as it stands into `out` (cleared first): the fill's key with `fill`, else the warm-up's.
 /// Taking it brings the lanes up to the tick, as the TypeScript's does.
 pub fn key_into(world: &mut World, fill: bool, out: &mut Vec<u64>) -> Result<(), String> {
-    key_segments(world, fill, out, |_| {})
+    key_segments(world, fill, !fill, out, |_| {})
 }
 
-fn key_segments(world: &mut World, fill: bool, out: &mut Vec<u64>, mut end: impl FnMut(usize)) -> Result<(), String> {
+/// The physical state at a main-clock crossing. Unlike the warm-up key it has no control suffix.
+pub(crate) fn physical_key(world: &mut World, out: &mut Vec<u64>) -> Result<(), String> {
+    key_segments(world, false, false, out, |_| {})
+}
+
+fn key_segments(world: &mut World, fill: bool, include_controls: bool, out: &mut Vec<u64>, mut end: impl FnMut(usize)) -> Result<(), String> {
     out.clear();
     let tick = world.tick;
     world.belts.key_into(tick, out)?;
@@ -186,7 +191,7 @@ fn key_segments(world: &mut World, fill: bool, out: &mut Vec<u64>, mut end: impl
         Some(m) => out.extend([1, m as u64, (world.inserters[s.members[m].inserter].items_picked_up > s.updating_pickups_before) as u64]),
     }
     end(out.len());
-    if !fill {
+    if include_controls {
         // stateKeyWithLanes: the lanes the copies share, after the context's key (none in the fill's key)
         world.belts.lanes_key_into(tick, out);
         // controlsKeyOf: what each control keeps between asks (a latch's bit; a clock, always and never keep nothing)
@@ -251,7 +256,7 @@ pub(crate) fn belt_keys(world: &World) -> Result<Vec<Vec<u64>>, String> {
 pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String> {
     let mut words = vec![];
     let mut ends = vec![];
-    key_segments(world, true, &mut words, |end| ends.push(end))?;
+    key_segments(world, true, false, &mut words, |end| ends.push(end))?;
     let mut keys = belt_keys(world)?;
     keys.extend(ends.windows(2).map(|span| words[span[0]..span[1]].to_vec()));
     Ok(keys)

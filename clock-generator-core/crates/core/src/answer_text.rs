@@ -427,6 +427,9 @@ impl Serialize for Answer<'_> {
         if let Some(p) = &outcome.plan_marks {
             m.serialize_entry("plan_marks", &p.as_value())?;
         }
+        if let Some(rows) = &outcome.phase_crossings {
+            m.serialize_entry("phase_crossings", rows)?;
+        }
         if let Some((count, last)) = outcome.reader_ticks {
             m.serialize_entry("reader_ticks", &json!({"count":count, "last":last}))?;
         }

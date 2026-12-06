@@ -464,7 +464,10 @@ mod tests {
     /// output-belt-run.test.ts: "takes a hand's four stacks 0, 1, 2 and 4 ticks after it comes, on a free side belt"
     #[test]
     fn a_free_side_belt_takes_four_stacks_in_ticks_1_2_3_5() {
-        assert_eq!(put_downs(&mut join(), 5), vec![1, 2, 3, 5]);
+        let mut belt = join();
+        assert_eq!(put_downs(&mut belt, 5), vec![1, 2, 3, 5]);
+        belt.advance_to(6);
+        assert_eq!(belt.lines[0].stacks.iter().map(|stack| stack.position).collect::<Vec<_>>(), [231, 295, 359, 423]);
     }
 
     /// output-belt-run.test.ts: "holds a stack only when the side belt is full: 8 stacks, with the infinite end shut"
@@ -490,6 +493,24 @@ mod tests {
         belt.advance_to(600);
         assert!(belt.lines.iter().all(|l| l.stacks.is_empty()));
         assert!(belt.has_room(1, 600));
+    }
+
+    #[test]
+    fn a_stack_on_the_output_line_and_its_position_distinguish_repeat_keys() {
+        let mut one = join();
+        let mut empty = join();
+        one.put_down(1, 3);
+        one.advance_to(10);
+        let mut same = one.clone();
+        let key = |belt: &mut OutputBelt| {
+            let mut words = vec![];
+            belt.key_into(10, &mut words);
+            words
+        };
+        assert_ne!(key(&mut one), key(&mut empty));
+        assert_eq!(key(&mut one), key(&mut same));
+        same.lines[0].stacks[0].position += 1;
+        assert_ne!(key(&mut one), key(&mut same));
     }
 
     /// output-belt-run.test.ts: "keys the infinite end shut and the end change not yet acting"
