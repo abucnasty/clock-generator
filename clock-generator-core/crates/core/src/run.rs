@@ -187,8 +187,12 @@ impl RunOptions {
     /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
     /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
     pub fn world_of(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
+        self.world_on_plan(build, data, radius, controlled, planner, None)
+    }
+
+    fn world_on_plan(&self, build: &config::Build, data: &Value, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)], plan: Option<&plan::Plan>) -> Res<(World, config::Labels)> {
         let exact = self.exact_window_cycle.map(|r| crate::fraction::Fraction::of(r.numerator, r.denominator)).transpose()?;
-        let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact)?;
+        let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact, plan)?;
         config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
         Ok((world, labels))
     }
@@ -1019,11 +1023,6 @@ fn overrides_of(config: &Config) -> impl Iterator<Item = Option<&config::EnableC
     inserters.chain(drills)
 }
 
-/// Each drill's override mode, in the config's order (the World's)
-fn drill_overrides(config: &Config) -> impl Iterator<Item = Option<&str>> {
-    config.drills.iter().flat_map(|d| &d.configs).map(|d| d.overrides.as_ref().and_then(|o| o.enable_control.as_ref()).map(|c| c.mode.as_str()))
-}
-
 /// `isPurelyClocked` (unclocked-run.ts 2762-2774): a whole-tick window cycle, and every inserter and drill ALWAYS or
 /// CLOCKED on it
 fn purely_clocked(config: &Config, window_cycle_ticks: f64) -> bool {
@@ -1300,22 +1299,10 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     if let Some(c) = input.copies {
         crate::copies::feeders_fill(c.install_config(input.config), &c.rows)?;
     }
-    // the configurable factory's controls in a planning run (unclocked-run.ts 1292-1300): proven where every inserter's
-    // override is a clock of its own window cycle, part-tick or whole (a whole-tick one counts the context's ticks through
-    // the steps of the run, `runThroughTicks`, as in a cold run: `reset_clocks`); the rest is refused by name until a run
-    // reaches it
     if planning {
-        let modes: Vec<Option<&config::EnableControl>> = input.config.inserters.iter().map(|c| c.overrides.as_ref().and_then(|o| o.enable_control.as_ref())).collect();
-        let configured = |m: &Option<&config::EnableControl>| m.is_some_and(|e| e.mode != "AUTO");
-        if modes.iter().any(configured) {
-            if !modes.iter().all(configured) {
-                return Err("a planning run with a configured control beside a planner's control (ConfigurableEnableControlFactory beside EnableControlFactory, not ported)".into());
-            }
-            for e in modes.iter().flatten() {
-                match (e.mode.as_str(), e.window_cycle_ticks) {
-                    ("CLOCKED", Some(_)) => {}
-                    (mode, _) => return Err(format!("a planning run with a configured {mode} control (ConfigurableEnableControlFactory, not ported)")),
-                }
+        for control in input.config.inserters.iter().filter_map(|a| a.overrides.as_ref()?.enable_control.as_ref()) {
+            if !matches!(control.mode.as_str(), "AUTO" | "ALWAYS" | "CLOCKED") {
+                return Err(format!("a planning run with a configured {} control (ConfigurableEnableControlFactory, not ported)", control.mode));
             }
         }
     }
@@ -1331,14 +1318,13 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning.rs)
     let planning = o.cold_start != Some(true);
-    if planning {
-        if o.fill_start == Some(true) {
-            return Err("a planning run with the fill".into());
-        }
-        // a drill's override: AUTO goes to the planner's factory, ALWAYS is always; any other is not ported
-        if drill_overrides(input.config).any(|mode| !matches!(mode, None | Some("AUTO" | "ALWAYS"))) {
-            return Err("a planning run with a configured drill control other than ALWAYS (ConfigurableEnableControlFactory)".into());
-        }
+    if planning && o.fill_start == Some(true) {
+        return Err("a planning run with the fill".into());
+    }
+    if planning && input.config.drills.iter().flat_map(|d| &d.configs)
+        .filter_map(|d| d.overrides.as_ref()?.enable_control.as_ref())
+        .any(|c| !matches!(c.mode.as_str(), "AUTO" | "ALWAYS" | "CLOCKED")) {
+        return Err("a planning run with an unsupported configured drill control (ConfigurableEnableControlFactory)".into());
     }
     let mut tell = |at: &str, w: &World| {
         if let Some(r) = read.as_mut() {
@@ -1388,7 +1374,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     } else {
         // an AUTO inserter's control, the planner's factory's, made where the World is built (no write after it)
         let auto = cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?;
-        let (mut world, mut labels) = o.world_of(cold_build, input.data, input.radius, true, &auto)?;
+        let (mut world, mut labels) = o.world_on_plan(cold_build, input.data, input.radius, true, &auto, Some(plan))?;
         world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
@@ -1524,15 +1510,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?;
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
-        let drill_always: Vec<bool> = drill_overrides(input.config).map(|mode| mode == Some("ALWAYS")).collect();
-        // the configurable factory's control where the run's config overrides an inserter (not AUTO), by the World's ids
-        let by_id = build.configured_inserter_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()))?;
-        let configured: Vec<Option<Control>> = labels
-            .inserters
-            .iter()
-            .map(|(id, _)| by_id.iter().find(|(k, _)| k == id).and_then(|(_, c)| c.clone()))
-            .collect();
-        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, &drill_always, fill_late, &configured)?;
+        let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
+        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, &configured)?;
         late_output_hands = planned.late_output_hands;
         for (k, control) in planned.inserters.into_iter().enumerate() {
             use_control(&mut world.inserters[k], control, false);
@@ -2378,3 +2357,7 @@ mod tests {
         assert!(parse(r#"{"go_on_at":{"window_cycles":[2,4],"stop_at":0,"goOn":{"~fn":"function"}}}"#).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "configured_controls_tests.rs"]
+mod configured_controls_tests;

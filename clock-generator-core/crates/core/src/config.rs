@@ -1618,12 +1618,16 @@ fn always() -> Control {
 
 /// The control coldControlledTrialBuild puts an inserter on from its config's override (ConfigurableEnableControlFactory),
 /// after `resetAll(true)`: a clock of the game on a whole-tick window cycle starts at tick 0, dark for its latency
-fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>) -> Res<Control> {
+fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<Control> {
     let Some(c) = c else { return Err(format!("{id}: planning control (no override)")) };
     match c.mode.as_str() {
         "ALWAYS" => Ok(always()),
         "CLOCKED" => {
-            let w = c.window_cycle_ticks.ok_or(format!("{id}: a clock on the plan's window cycle"))?;
+            let (w, matching) = match (c.window_cycle_ticks, plan) {
+                (Some(w), _) => (w, exact.filter(|p| p.to_decimal() == w)),
+                (None, Some(plan)) => (plan.total_duration_ticks.to_decimal(), plan.exact.map(|_| plan.total_duration_ticks)),
+                (None, None) => return Err(format!("{id}: a clock on the plan's window cycle")),
+            };
             if !(w.is_finite() && w > 0.0) {
                 return Err(format!("{id}: a clock on a window cycle of {w} ticks"));
             }
@@ -1634,7 +1638,6 @@ fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction
             // the configurable factory clamps each window's end to the window cycle (configurable-enable-control-factory.ts
             // 113-121); the planner's factory does not
             let ranges: Vec<(f64, f64)> = c.ranges.iter().flatten().map(|r| (r.start, r.end.min(w))).collect();
-            let matching = exact.filter(|p| p.to_decimal() == w);
             let kind = clock_kind(w, &ranges, matching, latency as i64).map_err(|e| format!("{id}: {e}"))?;
             Ok(Control {
                 is_game_clock: true,
@@ -1655,16 +1658,12 @@ impl Build {
         self.inserters.iter().filter(|a| a.control.as_ref().is_none_or(|c| c.mode == "AUTO")).map(|a| a.id.clone()).collect()
     }
 
-    /// `withEnableControls`' routing of each inserter (unclocked-run.ts 1292-1300), in the context's order with its id: an
-    /// override whose mode is not AUTO (`hasOverride`) gets the configurable factory's control, made as the cold
-    /// controlled build makes it; None where the planner's factory makes it (no override, or AUTO)
-    pub fn configured_inserter_controls(&self, exact: Option<crate::fraction::Fraction>) -> Res<Vec<(String, Option<Control>)>> {
-        self.inserters
-            .iter()
-            .map(|a| {
-                let configured = a.control.as_ref().is_some_and(|c| c.mode != "AUTO");
-                Ok((a.id.clone(), if configured { Some(control_of(&a.id, &a.control, exact)?) } else { None }))
-            })
+    /// Only configured overrides go in this map. Absent and AUTO use the entity's planner control.
+    pub fn configured_controls(&self, exact: Option<crate::fraction::Fraction>, plan: &crate::plan::Plan) -> Res<std::collections::HashMap<String, Control>> {
+        self.inserters.iter().map(|a| (&a.id, &a.control))
+            .chain(self.drills.iter().map(|d| (&d.id, &d.control)))
+            .filter(|(_, c)| c.as_ref().is_some_and(|c| c.mode != "AUTO"))
+            .map(|(id, c)| Ok((id.clone(), control_of(id, c, exact, Some(plan))?)))
             .collect()
     }
 }
@@ -1957,10 +1956,10 @@ impl TakerOrder {
 /// controlled build, the control of each inserter whose override is AUTO (or none) as the run's planner factory makes
 /// it (run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
 pub fn world_of_in(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)]) -> Res<(World, Labels)> {
-    world_on_period(build, data, radius, controlled, order, planner, None)
+    world_on_period(build, data, radius, controlled, order, planner, None, None)
 }
 
-pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>) -> Res<(World, Labels)> {
+pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<(World, Labels)> {
     let data = Data(data);
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
     let mut names: BTreeSet<&str> = BTreeSet::new();
@@ -2475,7 +2474,7 @@ pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable,
             control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {
                 (false, _) => always(),
                 (true, Some((_, c))) if a.control.as_ref().is_none_or(|c| c.mode == "AUTO") => c.clone(),
-                (true, _) => control_of(&a.id, &a.control, exact)?,
+                (true, _) => control_of(&a.id, &a.control, exact, plan)?,
             },
         });
     }
@@ -2506,7 +2505,7 @@ pub(crate) fn world_on_period(build: &Build, data: &Value, radius: &RadiusTable,
             bonus_step: d.bonus_step,
             results_placed: 0.0,
             target,
-            control: if controlled { control_of(&d.id, &d.control, exact)? } else { always() },
+            control: if controlled { control_of(&d.id, &d.control, exact, plan)? } else { always() },
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
         });
@@ -2569,11 +2568,11 @@ mod tests {
             mode: "CLOCKED".into(), ranges: Some(vec![Range { start: 104.0, end: 110.0 }]),
             latency_ticks: Some(2.0), window_cycle_ticks: Some(w), decider_build_order: None,
         });
-        let same = control_of("inserter:2", &configured(period.to_decimal()), Some(period)).unwrap();
+        let same = control_of("inserter:2", &configured(period.to_decimal()), Some(period), None).unwrap();
         let ControlKind::FloatClock(clock) = same.kind else { panic!("the matching noneligible pair uses float positions") };
         assert_eq!(clock.ranges, vec![(104.0, period.to_decimal())]);
         assert_eq!(clock.dark_until, 2);
-        let different = control_of("inserter:2", &configured(640.0 / 3.0), Some(period)).unwrap();
+        let different = control_of("inserter:2", &configured(640.0 / 3.0), Some(period), None).unwrap();
         assert!(matches!(different.kind, ControlKind::Clock { window_cycle_ticks: 640, scale: 3, .. }));
     }
 

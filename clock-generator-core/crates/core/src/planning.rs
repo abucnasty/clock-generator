@@ -193,11 +193,8 @@ impl<'a> Factory<'a> {
         let mut ranges = Vec::new();
         for (id, _) in &self.labels.inserters {
             let o = self.inserter(id)?;
-            if o.source != m.key {
+            if o.source != m.key || crate::plan::by_product_only(self.b, o) {
                 continue;
-            }
-            if !self.plan.transfers.iter().any(|t| t.entity == o.key) {
-                return Err(format!("{}: an inserter that takes only a by-product away", o.key));
             }
             ranges.push(self.range_from_machine(o, mi, m)?);
         }
@@ -466,13 +463,8 @@ pub struct PlannerControls {
     pub late_output_hands: Vec<String>,
 }
 
-/// The planner's control of every inserter and drill of the prepared planned build (`withEnableControls` with no
-/// inserter override), each span budget counting the run's ticks from `relative_start`. `drill_always[d]`: drill `d`'s
-/// config sets it ALWAYS (the configurable factory's; a drill with any other override but AUTO is refused before the
-/// run). `unplanned`: the run's unplanned inserter clocks (`unplannedInserterClocks` over the run's own config: which
-/// inserters its config sets ALWAYS is no part of the prepared world's key). `configured[k]`: inserter `k`'s control
-/// from the configurable factory, where its config's override is not AUTO; the planner's factory is then never asked
-/// for it (unclocked-run.ts 1292-1300), so it adds nothing to `late_output_hands`.
+/// Install each current override by entity ID. Build planner controls only for the remaining entities,
+/// including their span budgets and late output classification.
 #[allow(clippy::too_many_arguments)]
 pub fn controls_of(
     world: &World,
@@ -481,9 +473,8 @@ pub fn controls_of(
     plan: &Plan,
     unplanned: &[crate::plan::InserterClock],
     relative_start: i64,
-    drill_always: &[bool],
     fill_late: bool,
-    configured: &[Option<Control>],
+    configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
     let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late };
@@ -491,8 +482,8 @@ pub fn controls_of(
     let free = crate::history::always_enabled(b);
     let mut inserters = Vec::new();
     let mut late = Vec::new();
-    for (k, (id, _)) in labels.inserters.iter().enumerate() {
-        if let Some(Some(control)) = configured.get(k) {
+    for (id, _) in &labels.inserters {
+        if let Some(control) = configured.get(id) {
             inserters.push(control.clone());
             continue;
         }
@@ -523,8 +514,8 @@ pub fn controls_of(
     }
     let mut drills = Vec::new();
     for (d, pd) in b.drills.iter().enumerate() {
-        if drill_always.get(d).copied().unwrap_or(false) {
-            drills.push(Control::always());
+        if let Some(control) = configured.get(&pd.key) {
+            drills.push(control.clone());
             continue;
         }
         let mut tree = Tree(Vec::new());
@@ -551,15 +542,10 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
     Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
-/// `unplannedInserterClocked` (inserter-enable-control-factory.ts 1298-1314): a clock of the game of window cycle
-/// `modulus` open in its window. A whole modulus (every by-product clock's: a divisor of a whole window cycle) is given the
-/// game's ticks (`runThroughTicks`): it counts the World's tick and runs through the steps of the run
+/// A game clock with its own indexed window. Its duration has no trial exact pair.
 pub(crate) fn unplanned_clock(c: &crate::plan::InserterClock) -> Res<Control> {
-    if c.modulus.fract() != 0.0 {
-        return Err(format!("{}: an unplanned clock on a window cycle of {} ticks, not whole", c.inserter, c.modulus));
-    }
-    let (window_cycle_ticks, scale, starts, ends) = crate::config::clock_windows(c.modulus, &[(c.start, c.end)]).map_err(|e| format!("{}: {e}", c.inserter))?;
-    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind: ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset: 0, dark_until: 0, memo: Default::default() } })
+    let kind = config::clock_kind(c.modulus, &[(c.start, c.end)], None, 0).map_err(|e| format!("{}: {e}", c.inserter))?;
+    Ok(Control { is_game_clock: true, looks_ahead: true, decider_build_order: None, kind })
 }
 
 /// `createForEntityId` of a drill: into a chest always; into a machine `forDrill` (the factory 605-643), a latch on what

@@ -39,6 +39,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: a configuration that states backed_up_belts or non_moving_belts is refused: state the end of each lane instead
 
 ### Fixed
+- generation: builds can combine automatic inserters with always-enabled arms and clocked drills
 - generation: furnaces with no fuel set are clocked on the fuel their inserters bring
 - ui: Machine Facts shows the supplied fuel for burners without a named fuel
 - ui: the note on drops landing on each other follows output belts and partial copies, and says only what it checked
