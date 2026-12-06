@@ -1,13 +1,5 @@
 import { timetableRecordsOf } from "../timetable";
-/**
- * The run backend's result builder (plan/run-backend.ts): a run's `BuildRun` made from the core's answer, for core mode, and the
- * deep compare of the second shadow, which lays the built result beside TypeScript's own. It holds no simulator logic: every
- * member is the core's data, or derived from the config and the options alone (the labels of the entities, the machines'
- * facts, the durations). Nothing of Node's.
- *
- * What the core does not give and no caller of a run it answers reads is a trap: a read of it is counted and throws
- * (`CoreModeLiveReadError`), so a caller that reads one shows at once instead of reading a wrong value.
- */
+/** Decode native simulator results into generator plans, recordings and typed errors. */
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
@@ -38,7 +30,6 @@ import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
 export interface RunDerivations {
-    outputsOfBuild(config: Config, registry: EntityRegistry): { target_production_rate: TargetProductionRate; output_machines: Machine[]; output_inserters: Inserter[]; all_output_inserters: Inserter[] };
     alwaysEnabledByConfig(config: Config): Set<string>;
     /** unclocked-run.ts `setFractionalStart`: the mark `fractionalStartOf` reads of a plan rebuilt from a planning run's answer */
     setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
@@ -96,7 +87,7 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
     // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
-        ...(planning && { output_cycle_plan: true, plan_marks: true }),
+        output_cycle_plan: true, plan_marks: true,
         ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }) };
@@ -104,8 +95,8 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
 export function answerRefusalOf(answer: any, options: RunOptions, unread = false): string | undefined {
-    if (options.cold_start !== true) {
-        unread = false;
+    if (options.cold_start !== true) unread = false;
+    {
         for (const member of ["output_cycle_plan", "plan_marks"]) {
             const refused = answer?.[member]?.refused;
             if (refused !== undefined) return `${member} refused: ${refused}`;
@@ -127,88 +118,22 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
     return undefined;
 }
 
-/**
- * The members of a built run, and of its `trialRunOf`, that a run asked with `unread` does not hold: each is a trap (a read is
- * counted and throws), and the second shadow leaves them out of its compare by name
- */
-export const UNREAD_RUN_MEMBERS = ["final_history", "state_transition_history"] as const;
-export const UNREAD_TRIAL_MEMBERS = ["transfer_history", "serializable_transfer_history", "serializable_state_transition_history"] as const;
-
-/** The traps of members a run was not asked for (`UNREAD_RUN_MEMBERS`) */
-const unread_values = new WeakSet<object>();
-
-/** Whether a member of a run is the trap of one it was not asked for (`trialRunOf` then passes it on unread) */
-export function isUnreadValue(value: unknown): boolean {
-    return value !== null && typeof value === "object" && unread_values.has(value);
-}
-
-function unreadTrapOf(member: string): any {
-    const trap = trapOf(member);
-    unread_values.add(trap);
-    return trap;
-}
-
-/** A read of a member the core does not give */
-export class CoreModeLiveReadError extends Error {
-    constructor(readonly member: string) {
-        super(`core mode: ${member} was read, which the core does not give`);
-        this.name = "CoreModeLiveReadError";
-    }
-}
-
-let live_read: ((member: string) => void) | undefined;
-
-/** Who is told of each read of a trap (the backend's counts); undefined tells no one */
-export function onLiveRead(next: ((member: string) => void) | undefined): void {
-    live_read = next;
-}
-
-function liveRead(member: string): never {
-    live_read?.(member);
-    throw new CoreModeLiveReadError(member);
-}
-
-/** A value that throws at every read: a member the core does not give */
-function trapOf(member: string): any {
-    return new Proxy({}, {
-        get: (_target, key) => liveRead(`${member}.${String(key)}`),
-        has: (_target, key) => liveRead(`${member} has ${String(key)}`),
-        ownKeys: () => liveRead(`${member} keys`),
-        getOwnPropertyDescriptor: (_target, key) => liveRead(`${member}.${String(key)}`),
-        set: (_target, key) => liveRead(`${member}.${String(key)} =`),
-    });
-}
-
-/** What the builder reads of a world (the config without its controls): its entities and its machines in the context's order */
-interface World {
-    registry: EntityRegistry;
-    machines: { machine_state: { machine: Machine } }[];
-}
-
-const worlds = new Map<string, World>();
-const MAX_WORLDS = 64;
-
-/** The world of a config, made once (`createEntityRegistryFromConfig`: entities, no state) and kept for every run of it */
-function worldOf(config: Config): World {
+/** Trial configurations that differ only in control windows share their static entity registry. */
+const registries = new Map<string, EntityRegistry>();
+function registryOf(config: Config): EntityRegistry {
     const key = JSON.stringify(config, (member, value) => member === "enable_control" ? undefined : value);
-    const kept = worlds.get(key);
-    if (kept !== undefined) return kept;
-    const world = worldOfRegistry(createEntityRegistryFromConfig(config));
-    if (worlds.size >= MAX_WORLDS) worlds.clear();
-    worlds.set(key, world);
-    return world;
+    const cached = registries.get(key);
+    if (cached) return cached;
+    const registry = createEntityRegistryFromConfig(config);
+    if (registries.size >= 64) registries.clear();
+    registries.set(key, registry);
+    return registry;
 }
-
-/** The world of a registry: the registry and its machines, as `trialRunOf` reads them off a context */
-function worldOfRegistry(registry: EntityRegistry): World {
-    return { registry, machines: registry.getAll().filter(Entity.isMachine).map(machine => ({ machine_state: { machine } })) };
-}
-
 
 /** A new EntityId for an id ("inserter:3"), as each TypeScript run makes its own */
-function freshIdOf(world: World, id: string): EntityId {
-    const entity = world.registry.get(id);
-    if (entity !== undefined) return EntityId.forEntity(entity.entity_id.number, entity.entity_id.type);
+function freshIdOf(registry: EntityRegistry, id: string): EntityId {
+    const entity = registry.get(id);
+    if (entity !== undefined) return entity.entity_id;
     const at = id.lastIndexOf(":");
     return EntityId.forEntity(Number(id.slice(at + 1)), id.slice(0, at) as EntityType);
 }
@@ -429,15 +354,15 @@ function reasonTextOf(reason: { template: string; args: unknown[] }): string {
     return text;
 }
 
-function transitionsOf(world: World, transitions: any): CompactStateTransitionHistory {
+function transitionsOf(registry: EntityRegistry, transitions: any): CompactStateTransitionHistory {
     const t = decoded(transitions);
     const reason_ids: number[] = t.reasons.map((reason: { template: string; args: unknown[] }) => reasonId(reasonTextOf(reason)));
     const entities: CompactEntityStateTransitions[] = t.entities.map((e: any) => {
-        const entity_id = freshIdOf(world, e.entity_id);
-        const entity = world.registry.getEntityById(entity_id);
+        const entity_id = freshIdOf(registry, e.entity_id);
+        const entity = registry.getEntityById(entity_id);
         if (entity === null) throw new Error(`the core's transitions name ${e.entity_id}, which the config has not`);
         return {
-            ...describedEntity(entity, entity_id, world.registry),
+            ...describedEntity(entity, entity_id, registry),
             entity_type: e.entity_type as StateTransitionEntityType,
             initial_status: e.initial_status,
             initial_factorio_state: e.initial_factorio_state,
@@ -459,11 +384,11 @@ function transitionsOf(world: World, transitions: any): CompactStateTransitionHi
  * `pickup_tick_before_run` key (the run-free and trimmed windows TypeScript makes without it); `[item, start, end, amount,
  * before_run | null]` one with the key (`null` for undefined). Any other length is refused.
  */
-function finalHistoryOf(world: World, final_history: any): InventoryTransferHistory {
+function finalHistoryOf(registry: EntityRegistry, final_history: any): InventoryTransferHistory {
     const entries = decoded(final_history) as [string, unknown[][]][];
     const history = new Map<EntityId, InventoryTransfer[]>();
     for (const [id, transfers] of entries) {
-        history.set(freshIdOf(world, id), transfers.map((row): InventoryTransfer => {
+        history.set(freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
             const [item_name, start, end, amount] = row as [string, number, number, number];
             if (row.length === 4) return { item_name, tick_range: OpenRange.from(start, end), amount };
             if (row.length !== 5) throw new Error(`the core's final history: a row of ${row.length} elements`);
@@ -587,15 +512,7 @@ export function copiesTakesOf(copies: any): {
     };
 }
 
-function inserterClocksOf(world: World, clocks: Record<string, { kind: InserterClock["kind"]; modulus: number; own_clock: boolean; window: { start: number; end: number } }> | undefined): Map<string, InserterClock> {
-    return new Map(Object.entries(clocks ?? {}).map(([id, clock]) => [id, {
-        inserter_id: freshIdOf(world, id),
-        kind: clock.kind,
-        modulus: clock.modulus,
-        own_clock: clock.own_clock,
-        window: OpenRange.from(clock.window.start, clock.window.end),
-    }]));
-}
+
 
 /**
  * The run's window cycle as `runWindowCyclesOf` makes it (unclocked-run.ts): its ticks, and under the option `exact_window_cycle`
@@ -608,83 +525,17 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
     return duration;
 }
 
-/**
- * The run's result made from the core's answer (an answer `answerRefusalOf` passes), in the members' order of `simulateBuild`;
- * `unread`: asked without the final history and the transitions, whose members are traps (`UNREAD_RUN_MEMBERS`)
- */
-export function builtRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations, unread = false): BuildRun {
-    if (options.final_hand_drops && (!Number.isSafeInteger(answer.final_hand_drops) || answer.final_hand_drops < 0)) {
-        throw new Error(`The simulator returned no valid drop count for ${options.final_hand_drops}.`);
-    }
-    if (options.cold_start !== true) return planningRunOf(config, options, answer, derive);
-    const world = worldOf(config);
-    let outputs: ReturnType<RunDerivations["outputsOfBuild"]> | undefined;
-    const target = () => outputs ??= derive.outputsOfBuild(config, world.registry);
-    const fields = decoded(answer.fields);
-    const plan = decoded(answer.transfer_plan);
-    const window_cycle_ticks: number = options.window_cycle_ticks ?? decoded(answer.shadow).window_cycle_ticks;
-    const run = {
-        ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
-        clock_tick_at_start: fields.clock_tick_at_start,
-        every_clock_runs_through: fields.every_clock_runs_through,
-        ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
-        entity_registry: world.registry,
-        get target_production_rate() { return target().target_production_rate; },
-        get output_machine_state_machines() { return target().output_machines; },
-        get output_inserters() { return target().output_inserters; },
-        get all_output_inserters() { return target().all_output_inserters; },
-        get output_inserter_ids() { return new Set(target().all_output_inserters.map(it => it.entity_id.id)); },
-        output_cycle_plan: trapOf("output_cycle_plan"),
-        swing_counts: trapOf("swing_counts"),
-        recipe_lcm: plan.recipe_lcm,
-        computed_lcm: plan.computed_lcm,
-        serializable_transfer_plan: plan.serializable_transfer_plan,
-        crafting_shares: trapOf("crafting_shares"),
-        always_enabled_by_config: derive.alwaysEnabledByConfig(config),
-        inserter_clocks: inserterClocksOf(world, fields.inserter_clocks),
-        duration: durationOf(window_cycle_ticks, options),
-        recorded_duration: Duration.ofTicks(fields["recorded_duration.ticks"]),
-        ticks_simulated: fields.ticks_simulated,
-        state_repeat: fields.state_repeat,
-        final_history: unread ? unreadTrapOf("final_history") : finalHistoryOf(world, answer.final_history),
-        state_transition_history: unread ? unreadTrapOf("state_transition_history") : transitionsOf(world, answer.transitions),
-        // the core's `FuelLevelSeries[]` (clock-generator-core/crates/core/src/fuel.rs), its codec markers read
-        fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
-        machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
-        ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
-        // the core's values in the frame of the config's entities (core-timeline.ts)
-        timeline_recording: options.timeline_recording === undefined ? undefined
-            : timelineOf(world.registry, options.timeline_recording, TargetProductionRate.fromConfig(config.setpoint).copies, decoded(answer.timeline_recording)),
-        stability_check: fields.stability_check,
-        total_expected_output: fields.total_expected_output,
-        used_terminal_swing_count: fields.used_terminal_swing_count,
-        disturbance_trial: fields.disturbance_trial,
-        pickups_from_the_take: fields.pickups_from_the_take,
-        late_output_hands: trapOf("late_output_hands"),
-        // only in a run with `fill_late_output_hands`: undefined where absent
-        ...(plan.late_output_hands_check !== undefined && { late_output_hands_check: plan.late_output_hands_check }),
-    };
-    return run as unknown as BuildRun;
-}
-
 /** A pair `[numerator, denominator]` of the answer as a Fraction */
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
-/**
- * A planning run's result made from the core's answer alone, with no simulation context. Identity (I1 to I9): one fresh registry
- * of the config a run, and every EntityId of the run its object (the final history's keys, the transfer map's keys, each swing
- * distribution's and each inserter clock's id), each count's entity and each output the registry's entity, the
- * plan's rate the run's target, `swing_counts` the plan's transfer map. The three marks of the plan through their setters.
- * The context handed out answers `entity_registry` and `machines` only. The state transitions as `builtRunOf` makes them.
- */
-function planningRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations): BuildRun {
-    if (options.exact_window_cycle !== undefined) {
-        throw new Error("a planning run with a window cycle of its own (outside the planning contract)");
+/** Rebuild the plan with registry-owned entity IDs and retain the native start and duration of this run. */
+export function builtRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations, historyAnswer: () => any): BuildRun {
+    if (options.final_hand_drops && (!Number.isSafeInteger(answer.final_hand_drops) || answer.final_hand_drops < 0)) {
+        throw new Error(`The simulator returned no valid drop count for ${options.final_hand_drops}.`);
     }
-    // one fresh registry of the config a run: every id object of the run is its registry's (I1); never `worldOf`'s kept one.
-    // The outputs are its entities, and the context handed out answers its registry and machines: no simulation context
-    const registry = createEntityRegistryFromConfig(config);
-    const world = worldOfRegistry(registry);
+    const planning = options.cold_start !== true;
+    if (planning && options.exact_window_cycle !== undefined) throw new Error("a planning run with a window cycle of its own");
+    const registry = planning ? createEntityRegistryFromConfig(config) : registryOf(config);
     const entityOf = (id: string): Entity => {
         const entity = registry.get(id);
         if (entity === undefined) throw new Error(`planning: ${id} is not in the config's registry`);
@@ -756,7 +607,7 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     if (period) planned.exact_ticks = ratioOf(period);
     if (planned.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned.ticks} against the core's ${plan_member.window_cycle_ticks}`);
     const stated = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
-    const duration = stated === undefined ? planned : durationOf(stated, options);
+    const duration = stated === undefined ? (planning ? planned : durationOf(decoded(answer.shadow).window_cycle_ticks, options)) : durationOf(stated, options);
 
     // the outputs by id, the fresh registry's entities (static facts only: unclocked-run.ts `RunOutputCycle`)
     const inserterOf = (id: string): Inserter => {
@@ -773,17 +624,8 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     const output_inserters: Inserter[] = (plan_member.output_inserters as string[]).map(inserterOf);
     const output_machine_state_machines: Machine[] = (plan_member.output_machines as string[]).map(machineOf);
 
-    // the final history keyed by the registry's ids (I1)
-    const history = new Map<EntityId, InventoryTransfer[]>();
-    for (const [id, rows] of decoded(answer.final_history) as [string, unknown[][]][]) {
-        history.set(idOf(id), rows.map((row): InventoryTransfer => {
-            const [item_name, start, end, amount] = row as [string, number, number, number];
-            if (row.length === 4) return { item_name, tick_range: OpenRange.from(start, end), amount };
-            if (row.length !== 5) throw new Error(`the core's final history: a row of ${row.length} elements`);
-            const before_run = row[4] as number | null;
-            return { item_name, tick_range: OpenRange.from(start, end), amount, pickup_tick_before_run: before_run === null ? undefined : before_run };
-        }));
-    }
+    let history: InventoryTransferHistory | undefined;
+    let transitions: CompactStateTransitionHistory | undefined;
     const clocks = (fields.inserter_clocks ?? {}) as Record<string, { kind: InserterClock["kind"]; modulus: number; own_clock: boolean; window: { start: number; end: number } }>;
     const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
@@ -800,10 +642,11 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
     for (const [id] of shares) if (!registry_order.has(id)) throw new Error(`planning: crafting_shares: ${id} is not in the registry`);
     const late = transfer_plan.late_output_hands_check;
     const run = {
+        ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
         ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
-        entity_registry: world.registry,
+        entity_registry: registry,
         target_production_rate,
         output_machine_state_machines,
         output_inserters,
@@ -821,14 +664,14 @@ function planningRunOf(config: Config, options: RunOptions, answer: any, derive:
         recorded_duration: Duration.ofTicks(fields["recorded_duration.ticks"]),
         ticks_simulated: fields.ticks_simulated,
         state_repeat: fields.state_repeat,
-        final_history: new InventoryTransferHistory(history),
-        state_transition_history: transitionsOf(world, answer.transitions),
+        get final_history() { return history ??= finalHistoryOf(registry, historyAnswer().final_history); },
+        get state_transition_history() { return transitions ??= transitionsOf(registry, historyAnswer().transitions); },
         fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
         machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         timeline_recording: options.timeline_recording === undefined ? undefined
-            : timelineOf(registry,options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
+            : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check,
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,

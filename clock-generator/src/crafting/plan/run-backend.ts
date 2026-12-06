@@ -210,21 +210,34 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     const { to, counted } = session();
     let unread = unreadNow(unread_scope) && options.cold_start === true;
     unread_scope = false;
-    const run = () => {
-        const request = requestOf(config, options, membersAsked(options, unread, to.periodicStock));
+    const run = (skipHistories: boolean) => {
+        const request = requestOf(config, options, membersAsked(options, skipHistories, to.periodicStock));
         if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
         const answer = ask(to, counted, request.text);
         requireAnswer(answer, config, options);
         return answer;
     };
-    let answer = run();
+    let answer = run(unread);
     if (unread && keeps?.(Number(answer.fields?.ticks_simulated))) {
         unread = false;
-        answer = run();
+        answer = run(false);
     }
     const invalid = answerRefusalOf(answer, options, unread);
     if (invalid) throw new SimulatorExecutionError(invalid);
-    const result = readAnswer(() => builtRunOf(config, options, answer, derive, unread));
+    // A short trial may only need its stability verdict. If its caller later requests history,
+    // ask once for the full recording from the same job.
+    let complete = unread ? undefined : answer;
+    const historyAnswer = () => {
+        if (complete === undefined) {
+            const recorded = run(false);
+            const invalid = answerRefusalOf(recorded, options);
+            if (invalid) throw new SimulatorExecutionError(invalid);
+            complete = recorded;
+            counted.answered.seam++;
+        }
+        return complete;
+    };
+    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
     recordWork(answer);
     counted.answered.seam++;
     return result;

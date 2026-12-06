@@ -8,7 +8,6 @@ import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
 import { makerLogOn, type MakerLogSink } from "../maker-log";
 import { backendRun } from "./run-backend";
-import { isUnreadValue } from "./core-result";
 import { corePrepare } from "./core-check";
 import { Config } from "../../config";
 import { EnableControlOverrideConfig, judgedStartOf } from "../../config/schema";
@@ -740,7 +739,6 @@ function assertTheRunChecks(config: Config): void {
 
 /** What the run backend's result builder takes from this module (plan/core-result.ts), read when a run is made */
 const RUN_DERIVATIONS = {
-    outputsOfBuild,
     alwaysEnabledByConfig: (config: Config) => alwaysEnabledByConfig(config),
     setFractionalStart: (output_cycle_plan: OutputCyclePlan, start: Fraction) => setFractionalStart(output_cycle_plan, start),
 };
@@ -858,18 +856,18 @@ function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
 }
 
 export function trialRunOf(run: BuildRun): TrialRun {
+    let serialized: SerializableTransferHistory | undefined;
     return {
         ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
         timeline_recording: run.timeline_recording,
         state_repeat: run.state_repeat,
         stability_check: run.stability_check,
         simulation_duration: run.duration,
-        transfer_history: run.final_history,
-        // a run made without its final history (the run backend's core mode, for a caller that reads none: core-result.ts
-        // `isUnreadValue`) passes on the member it has, which throws where it is read
-        serializable_transfer_history: isUnreadValue(run.final_history) ? run.final_history as never
-            : serializeTransferHistory(run.final_history, run.entity_registry, run.recorded_duration.ticks),
-        serializable_state_transition_history: run.state_transition_history,
+        get transfer_history() { return run.final_history; },
+        get serializable_transfer_history() {
+            return serialized ??= serializeTransferHistory(run.final_history, run.entity_registry, run.recorded_duration.ticks);
+        },
+        get serializable_state_transition_history() { return run.state_transition_history; },
         machine_facts: machineFactsOfRegistry(run.entity_registry),
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
