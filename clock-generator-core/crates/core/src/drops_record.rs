@@ -15,6 +15,8 @@ use crate::world::{Item, World};
 #[derive(Debug, Clone)]
 pub struct DropsRecord {
     every: Vec<(String, Drops)>,
+    pub tick_count: u64,
+    pub last_tick: i64,
 }
 
 impl DropsRecord {
@@ -26,12 +28,14 @@ impl DropsRecord {
         if labels.inserters.len() != world.inserters.len() {
             return Err("the labels name another count of inserters than the World holds".into());
         }
-        Ok(DropsRecord { every: labels.inserters.iter().enumerate().map(|(k, (id, _))| (id.clone(), Drops::of(k, &world.inserters[k]))).collect() })
+        Ok(DropsRecord { tick_count: 0, last_tick: 0, every: labels.inserters.iter().enumerate().map(|(k, (id, _))| (id.clone(), Drops::of(k, &world.inserters[k]))).collect() })
     }
 
     /// One tick, after the inserters' update and before the machines
     pub fn tick(&mut self, world: &World) {
         let tick = world.tick;
+        self.tick_count += 1;
+        self.last_tick = tick;
         for (_, d) in &mut self.every {
             d.tick(&world.inserters[d.inserter], tick);
         }

@@ -427,6 +427,12 @@ impl Serialize for Answer<'_> {
         if let Some(p) = &outcome.plan_marks {
             m.serialize_entry("plan_marks", &p.as_value())?;
         }
+        if let Some((count, last)) = outcome.reader_ticks {
+            m.serialize_entry("reader_ticks", &json!({"count":count, "last":last}))?;
+        }
+        if let Some(rows) = &outcome.output_block_rows {
+            m.serialize_entry("output_block_rows", rows)?;
+        }
         if let Some(d) = &outcome.drops {
             m.serialize_entry("drops", d)?;
         }

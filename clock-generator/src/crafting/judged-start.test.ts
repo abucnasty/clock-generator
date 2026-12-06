@@ -86,16 +86,6 @@ describe("a clock-only run from the backpressure start", () => {
         expect(judged.reports).toHaveLength(1);
     });
 
-    it("fills a run with an `on_context` reader too, and ends at a whole number of window cycles, the tick the reader sees", () => {
-        const ticks_seen: number[] = [];
-        const read = firstWindowCycle(configOf("backpressure"), BOTH, { on_context: context => context.after_inserters.push({ tick() { ticks_seen.push(context.tick_provider.getCurrentTick()); } }) });
-        expect(read.reports).toHaveLength(1);
-        expect(read.reports[0].fill!.ticks % native.period).toBe(0);
-        // the reader sees the fill's ticks as it sees a warm-up, and the clock's window cycle ends on a multiple of the window cycle
-        expect(ticks_seen).toHaveLength(read.reports[0].fill!.ticks + native.period);
-        expect(ticks_seen[ticks_seen.length - 1] % native.period).toBe(0);
-    });
-
     it("keeps the cold start where nothing is clocked: the run is its own fill", () => {
         const none = firstWindowCycle(configOf("backpressure"), new Map());
         expect(none.reports).toHaveLength(1);

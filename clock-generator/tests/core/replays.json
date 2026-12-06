@@ -10,19 +10,12 @@
    "core": 6,
    "none": 1,
    "skip": {
-    "a clock-only run from the backpressure start > fills a run with an `on_context` reader too, and ends at a whole number of window cycles, the tick the reader sees": "to TypeScript: reader (on_context: a live context)"
    }
   },
   "src/crafting/output-belt-run.test.ts": {
    "core": 1,
    "none": 7,
    "skip": {
-    "the output belt in the state of a run of the copies > is held once in the state that a repeat compares, on the automation science 240 build": "to TypeScript: reader (on_context: a live context)",
-    "the output belt in the run of one copy, on the lithium plate build's pick 660fda31 > lays the seeded run on the game's audit minute: every hand, and furnace 7's plates, at every sample": "to TypeScript: the core refuses the game states of a run from a named start with no warm-up tick (its trackers would remember the prepare); on the core with factorio_states false in tests/core/replays/seeded-lithium-replay.test.ts",
-    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-1: holds furnace 1's hand at the game's tick, never furnace 2's, and both furnaces' plates are the game's in every window cycle": "to TypeScript: reader (on_context: a live context)",
-    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-1: lays on the game's plates in every tick from the seed, through the block and past the release": "to TypeScript: reader (on_context: a live context)",
-    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-3: holds furnace 1's hand at the game's tick, never furnace 2's, and both furnaces' plates are the game's in every window cycle": "to TypeScript: reader (on_context: a live context)",
-    "the output belt in the run of one copy, under the output block of the iron plate car build > car-swings-3: lays on the game's plates in every tick from the seed, through the block and past the release": "to TypeScript: reader (on_context: a live context)"
    }
   },
   "tests/game/builds/blocked-output-clock-mechanics.test.ts": {

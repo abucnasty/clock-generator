@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use crate::config::Labels;
 use crate::loss::{self, Loss};
 use crate::plan::PlanBuild;
-use crate::world::{ControlKind, World};
+use crate::world::World;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -137,15 +137,7 @@ impl Trace {
                 trace = world.copies_record.as_mut().unwrap().trace.take().unwrap();
             }
             Start::AfterRun { settle, clock_place } => {
-                for _ in 0..settle { crate::step(world); }
-                if let Some(place) = clock_place {
-                    let (offset, period) = world.inserters.iter().find_map(|a| match a.control.kind {
-                        ControlKind::Clock { offset, window_cycle_ticks, scale: 1, .. } => Some((offset, window_cycle_ticks)),
-                        _ => None,
-                    }).ok_or("copies trace: no whole-tick clock to align")?;
-                    if !(0..period).contains(&place) { return Err("copies trace: clock place outside the period".into()); }
-                    while (world.tick + offset).rem_euclid(period) != place { crate::step(world); }
-                }
+                crate::output_block_trace::settle(world, settle, clock_place)?;
                 let switch = trace.request.supply.as_ref().map(|s| {
                     let gates = loss::switch_of(world, labels, build, &Loss::Supply { item: s.item.clone() }, Some(lanes));
                     (gates, world.items.iter().position(|i| i == &s.item).unwrap(), s.cut_after_row, s.restore_after_row)

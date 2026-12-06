@@ -10,6 +10,7 @@ pub mod config;
 pub mod copies;
 pub mod copies_record;
 mod copies_trace;
+mod output_block_trace;
 pub mod drops_record;
 pub mod export;
 pub mod fraction;

@@ -29,6 +29,7 @@ const LCM_STABILITY_TOLERANCE: f64 = 1.0;
 #[serde(deny_unknown_fields)]
 pub struct RunOptions {
     pub cold_start: Option<bool>,
+    pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub fill_start: Option<bool>,
     /// Installs the config's output belt; `config.rs` refuses a config that states one, so it installs nothing here
     pub output_belt: Option<bool>,
@@ -430,6 +431,8 @@ pub struct RunOutcome {
     pub plan_marks: Option<crate::plan_member::PlanMarks>,
     /// What `runAlone`'s recorders give, in the member's shape (drops_record.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
+    pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
+    pub reader_ticks: Option<(u64, i64)>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
@@ -1904,6 +1907,19 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
     if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
         member.insert("output_belt".into(), belt.hands.value());
     }
+    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.filter(|c| c.read_output_key)) {
+        let belt = world.belts.output_belt.as_mut().ok_or("output key requested without an output belt")?;
+        let mut belt_key = vec![];
+        belt.key_into(world.tick, &mut belt_key);
+        let stacks: usize = belt.lines.iter().map(|line| line.stacks.len()).sum();
+        let mut key = vec![];
+        keys::key_into(&mut world, false, &mut key)?;
+        let occurrences = key.windows(belt_key.len()).filter(|&words| words == belt_key).count();
+        member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
+    }
+    let reader_ticks = world.drops_record.as_ref()
+        .filter(|_| o.on_context.as_ref().and_then(|reader| reader.get("read_tick_span")).and_then(Value::as_bool) == Some(true))
+        .map(|r| (r.tick_count, r.last_tick));
     let drops = world.drops_record.take().map(|r| r.value(&world));
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
     if let (Some(Value::Object(member)), Some(c)) = (copies_made.as_mut(), copies.filter(|c| c.trace.is_some())) {
@@ -1911,7 +1927,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<RunOutcome> 
         let trace = crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?;
         member.insert("trace".into(), trace);
     }
-    Ok(RunOutcome { fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    let output_block_rows = o.output_block_trace.as_ref().map(|request|
+        crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
+    Ok(RunOutcome { reader_ticks, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
