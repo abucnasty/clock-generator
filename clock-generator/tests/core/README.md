@@ -6,8 +6,8 @@ The Rust core (`clock-generator-core/`) is checked two ways that need no TypeScr
 include saved Factorio recordings and measured values. The additional suites selected by `replays.json`
 run with native request accounting. Some assertions read only the recording or a generator result.
 
-- The tests in `replays/` use either full runs or the part interface in `core-part.ts` to reproduce a recorded
-  setup. A part request can operate on one lane, inserter, machine or drill, or advance a complete build.
+- The tests in `replays/` use either full runs or the part interface in `core-part.ts` to reproduce the recorded
+  configuration. A part request can operate on one lane, inserter, machine or drill, or advance a complete build.
 - Optional observations record the pickup arm's waits, scheduler events and state transitions at the ticks
   the original probe sampled. Online comparisons in `tests/game/` run separately with Factorio.
 - Three game probes of unsupported silo inputs use fixed pre-removal expectations bound to their complete input.
