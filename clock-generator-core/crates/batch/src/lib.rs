@@ -1,7 +1,8 @@
 //! A job's requests as the Node add-on takes them (crates/node), with no Node in it, so that they are tested here:
 //! - `run_one(session, request)`: the add-on's `runJob` (the request text in, the answer text out, a refusal for a bad
 //!   request, a refusal of the core and a caught panic);
-//!   A request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), no run.
+//!   A request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), no run; one with
+//!   `"kind": "part"` the steps of one part of the build (`Session::part`), no tick.
 //! - `run_batch(session, requests, threads)`: the same answers for several requests, made on up to `threads`
 //!   threads. Each run is admitted first on the calling thread, in request order (`Session::admit`: the config parsed, the
 //!   world prepared, the only steps that change the session), then the runs tick against the session shared read-only
@@ -52,7 +53,7 @@ fn read_request(request: &str) -> Result<(Value, Members, RequestKind), String> 
         return Err(refused("request: no config or options text", false));
     }
     let kind = engine::codec::request_kind(&parsed).map_err(|why| refused(why, false))?;
-    if kind == RequestKind::PrepareOnly {
+    if kind == RequestKind::PrepareOnly || kind == RequestKind::Part {
         return Ok((parsed, Members::default(), kind));
     }
     let members = match engine::codec::members_of(parsed.get("members")) {
@@ -79,6 +80,16 @@ fn prepare_only(session: &mut Session, parsed: &Value) -> String {
     }
 }
 
+/// A part request's answer (`Session::part`), a refusal and a caught panic as `run_one` gives them
+fn part(session: &mut Session, parsed: &Value) -> String {
+    let (config, options, _) = texts(parsed);
+    match caught(|| session.part(config, options, &parsed["steps"])) {
+        Ok(Ok(text)) => text,
+        Ok(Err(why)) => refused(why, false),
+        Err(panic) => refused(format!("panic: {panic}"), true),
+    }
+}
+
 /// The refusal of a request that cannot be read, where it cannot
 pub fn request_refusal(request: &str) -> Option<String> {
     read_request(request).err()
@@ -96,6 +107,9 @@ pub fn run_one(session: &mut Session, request: &str) -> String {
     };
     if kind == RequestKind::PrepareOnly {
         return prepare_only(session, &parsed);
+    }
+    if kind == RequestKind::Part {
+        return part(session, &parsed);
     }
     let (config, options, copies) = texts(&parsed);
     match caught(|| session.run(config, options, copies, members)) {
@@ -130,6 +144,7 @@ pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> 
             Err(refusal) => answers[i] = Some(refusal),
             // the prepare alone: answered here, at its admission, on the calling thread
             Ok((parsed, _, RequestKind::PrepareOnly)) => answers[i] = Some(prepare_only(session, &parsed)),
+            Ok((parsed, _, RequestKind::Part)) => answers[i] = Some(part(session, &parsed)),
             Ok((parsed, members, RequestKind::Run)) => {
                 let (config, options, copies) = texts(&parsed);
                 match caught(|| session.admit(config, options, copies, members)) {

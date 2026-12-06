@@ -1,0 +1,889 @@
+//! The part entry: a request of the kind "part" (`{"kind": "part", "config": <config text or null>, "options": "{}",
+//! "steps": [...]}`) builds the world of its config as a run builds it (`parse_config`, `build_of`, `world_of`, every
+//! inserter always enabled) and applies its steps, in order, to one part at a time: a machine's ingress, an inserter's
+//! hand and drop port, a lane traffic seeded from a recording. It makes no tick of the world (`run_tick` is not called)
+//! and has no rule of its own: each step is a function the run calls.
+//!
+//! Steps (an object of one key each) and their answers:
+//! - `insert {machine, item, quantity}`: `Machine::insert_at` at the item's slot (Ingress.insert); null
+//! - `blocked {machine, item}`: `Machine::blocked_at` at the item's slot (Ingress.blocked); a boolean
+//! - `input {machine, item}`: what the machine holds of the item (the fuel slot for a fuel it does not craft with); a number
+//! - `hold {inserter, item, quantity}`: the hand set to hold it; null
+//! - `drop {inserter, tick}`: the inserter's drop port once at the tick (`drop_drop`); the quantity left in the hand
+//! - `drop_lanes {inserter}`: the stacks on each traffic a belt drop lands on, in its lanes' order; a list of counts
+//! - `traffic {speed, tick, positions}`: a lane traffic (LaneTraffic) of that speed (1/256 tile a tick) holding those
+//!   positions at the tick; its number
+//! - `try_place {traffic, tick, spot_ticks}`: `Traffic::try_place`; the landing in 1/256 tile, or null where no room
+//!
+//! Lone parts, no config needed:
+//! - `stock {speed, length, stack_size, head_offset}`: a lane under backpressure (`Stock::Backpressure`, as config.rs
+//!   builds one, the head at its offset); its number. `take {stock, tick, capacity}`: `Stock::take`; the quantity.
+//!   `snapshot {stock, tick}`: its stacks before its length after `Stock::peek`; a list of [position, count]
+//! - `motion {speed}`: a tracked belt line (`Motion`); its number. `taken {motion, tick, stacks}`: `Motion::taken`; null.
+//!   `moving {motion, tick}`: `Motion::moving_at`; a boolean
+//! - `scheduler {members, active}`: the update list (`Scheduling::new`, no channels) of named members, `active` from its
+//!   front; null. `begin`, `end`: `begin_updates`, `end_updates`; null. `next_update`: `next_update_node`; a name or
+//!   null. `activate {member}`, `deactivate {member}`: `activate_node`, `deactivate_node`; whether it changed the list.
+//!   `active {member}`: whether it is in the list
+//!
+//! An inserter's pickup in the build:
+//! - `pickup {inserter, tick}`: `pickup_pickup` once at the tick (the pickup port of its belt, container or machine);
+//!   its hand `{item, quantity}`; `hand {inserter}`: the hand alone, with the items it
+//!   has picked up and dropped, `{item, quantity, picked, dropped}`
+//! - `pickup_stock {inserter, lane, tick}`: its stock on the belt's lane (0 first) after `Stock::peek`: `{kind, length,
+//!   peek, stacks}` with the stacks of a backpressure stock (as `snapshot`) or of a moving one (BeltPickupLane.snapshot:
+//!   `Stock::moving_snapshot`), and a moving one's taken counts (`taken`)
+//! - `seed_stock {inserter, lane, head_offset}`: the lane's stock set to a backpressure stock of the built one's
+//!   length, speed and stack, its head at the offset (a recording's full stock); null
+//! - `seed_phase {inserter, lane, phase}`: the phase of the lane's moving stock written as `seed_moving_phases` writes
+//!   it (phase x 8); null
+//! - `seed_moving {inserter, lane, phase, stack_size}`: the lane's moving stock made anew (seedPickups' new
+//!   BeltPickupLane) of the built one's speed and length, the stack size and the phase given (phase x 8), nothing taken;
+//!   null
+//!
+//! A machine and a drill, a tick at a time, with the writes a recording's probe made between ticks:
+//! - `machine_tick {machine}`: `Machine::run_tick` (a machine with no result target); null
+//! - `machine {machine}`: `{status, progress, buffer, remaining, fuel, finished, output}` (the bar as seconds over the
+//!   recipe's, the burner's energy in MJ, the fuel slot's items, the products finished, the main product held)
+//! - `set {machine, item, quantity}`, `add {machine, item, quantity}`: what the machine holds of the item written (the
+//!   fuel slot for a fuel it does not craft with); null. `energy {machine, remaining}`: the burning item's energy (MJ); null.
+//!   `progress {machine, progress, bonus}`: the craft bar (a share of the recipe's time) and the bonus bar written; null.
+//!   `output_insert {machine, item, quantity}`: MachineOutputPort.insert, into what the machine holds, a live insert
+//!   telling the subscribers of its output (`Machine::notify_outputs`); null
+//! - `drill_tick {drill, tick, enabled}`: the drill's control set to always or never, then `World::run_drill` at the
+//!   tick; `{progress, held, status, buffer}` (DrillStatusCode; a burner drill's buffer in MJ, null for an electric one).
+//!   `drill {drill}`: the same of the drill as it stands. `drill_states {drill}`: the game states its tracker recorded,
+//!   `{ticks, states}`
+//! - `container_add`, `container_take {container, item, quantity}`: `Container::insert`, `Container::take`; null.
+//!   `container_set {container, item, quantity}`: a buffer or infinity chest's inventory written; null.
+//!   `container {container, item}`: `current_quantity`; a number. `slots {container}`: a car's, tank's or cargo
+//!   wagon's slots in order, `[item or null, count]` each
+//!
+//! Whole ticks of the build:
+//! - `tick`: `World::run_tick`; the tick it stands at
+//! - `control {inserter, enabled, looks_ahead, game_clock}`: the inserter's control written as always or never with
+//!   those flags (a stream of enables the recording gave); null
+//! - `update {inserter}`: one inserter's own tick at the tick that stands, outside the update list (`phase_rule`,
+//!   `phase_step`, `inserter_end_of_tick`); its hand `{item, quantity, picked, dropped}`
+//! - `drop_traffic {inserter, tick}`: the positions of the traffic its belt drop lands on (the first), brought up to the
+//!   tick; a list. `seed_drop {inserter, tick, positions, spot_ticks}`: that traffic set to hold those positions; null
+//!
+//! Recorders, kept only where a step asks for them by name (a request that asks none keeps none):
+//! - `watch_arm {}`: the pickup arms' waits for their travel kept from here on (`Belts::arm_waits`); null.
+//!   `arm_waits {inserter}`: the ticks the inserter's arm waited, in order; a list
+//! - `observe {}`: the update list observed from here on (`Scheduling::events`, the TypeScript's `observing`); null.
+//!   `events {}`: the events told since the last `events`, each `[kind, inserter, cause]` (scheduling.rs `EVENT_NAMES`,
+//!   `CAUSE_NAMES`); a list
+//!
+//! The answer: `{"ok": true, "kind": "part", "build": {"machines": [{id, inputs: [{item, limit}], fuel_limit}],
+//! "inserters": [{id, swing_ticks, hands: [{item, hand}], belt_pickup: {lengths, radius} or null}], "world_order": [the
+//! inserters' ids in the World's order]}, "answers": [one a step]}`; a step that cannot be applied refuses the request.
+//! The options: none (`{}`), or `{"competing_takers_order": ...}`, the build made with the takers of one machine in that
+//! order as a run makes it (`config::world_of_in`).
+
+use serde_json::{json, Map, Value};
+
+use crate::belts::{Motion, Stock, Traffic};
+use crate::config::{self, Labels, RadiusTable};
+use crate::scheduling::{Member, Scheduling};
+use crate::world::{self, Control, ContainerKind, Drop, Env, Pickup, World};
+
+/// What the steps act on: the world of the config (none for a config of null) and the lone parts made by steps
+struct Parts {
+    built: Option<(World, Labels)>,
+    traffics: Vec<Traffic>,
+    stocks: Vec<Stock>,
+    motions: Vec<Motion>,
+    scheduler: Option<(Scheduling, Vec<String>)>,
+}
+
+fn flag(args: &Value, name: &str) -> Result<bool, String> {
+    arg(args, name)?.as_bool().ok_or_else(|| format!("part: {name} is not a boolean: {args}"))
+}
+
+fn index(args: &Value, name: &str) -> Result<usize, String> {
+    let k = number(args, name)?;
+    if k.fract() != 0.0 || k < 0.0 {
+        return Err(format!("part: {name} is not an index: {args}"));
+    }
+    Ok(k as usize)
+}
+
+/// A backpressure stock's stacks before its length (BackpressurePickupLane.snapshot), after `peek` brought it to the tick
+fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
+    if let Stock::Backpressure { tick, .. } = stock {
+        if at < *tick {
+            return Err(format!("part: tick {at} behind the stock's tick {tick}"));
+        }
+    }
+    if matches!(stock, Stock::Reach { .. }) {
+        return Err("part: a reach of a shared lane is no lone stock".into());
+    }
+    let peek = stock.peek(at).map_or(Value::Null, |(p, c)| json!([p, c]));
+    // a moving stock's stacks as BeltPickupLane.snapshot lists them (it forgets the passed ones, as `peek` did)
+    let moving = matches!(stock, Stock::Moving { .. }).then(|| stock.moving_snapshot(at));
+    Ok(match stock {
+        Stock::Backpressure { stock, length, .. } => {
+            json!({"kind": "backpressure", "length": length, "peek": peek, "stacks": stock.iter().filter(|s| s.0 < *length).map(|s| json!([s.0, s.1])).collect::<Vec<_>>()})
+        }
+        Stock::Moving { remaining, length, .. } => {
+            let stacks: Vec<Value> = moving.unwrap_or_default().into_iter().map(|(p, c)| json!([p, c])).collect();
+            json!({"kind": "moving", "length": length, "peek": peek, "stacks": stacks, "taken": remaining.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>()})
+        }
+        Stock::Reach { .. } => unreachable!(),
+    })
+}
+
+fn hand_of(world: &World, k: usize) -> Value {
+    let ins = &world.inserters[k];
+    json!({"item": ins.held.map(|h| world.items[h.0].clone()), "quantity": ins.held.map_or(0.0, |h| h.1)})
+}
+
+fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a Value, String> {
+    args.get(name).ok_or_else(|| format!("part: a step without {name}: {args}"))
+}
+
+fn text<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
+    arg(args, name)?.as_str().ok_or_else(|| format!("part: {name} is not a text: {args}"))
+}
+
+fn number(args: &Value, name: &str) -> Result<f64, String> {
+    arg(args, name)?.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: {name} is not a number: {args}"))
+}
+
+fn tick(args: &Value, name: &str) -> Result<i64, String> {
+    let t = number(args, name)?;
+    if t.fract() != 0.0 || t.abs() > 9.0e15 {
+        return Err(format!("part: {name} is not a whole tick: {args}"));
+    }
+    Ok(t as i64)
+}
+
+impl Parts {
+    fn built(&mut self) -> Result<&mut (World, Labels), String> {
+        self.built.as_mut().ok_or_else(|| "part: a step of the build with no config".to_string())
+    }
+
+    fn item(world: &World, name: &str) -> Result<usize, String> {
+        world.items.iter().position(|i| i == name).ok_or_else(|| format!("part: no item {name} in the build"))
+    }
+
+    fn machine(labels: &Labels, id: &str) -> Result<usize, String> {
+        labels.machines.iter().position(|m| m == id).ok_or_else(|| format!("part: no {id} in the build"))
+    }
+
+    fn inserter(labels: &Labels, id: &str) -> Result<usize, String> {
+        labels.inserters.iter().position(|(i, _)| i == id).ok_or_else(|| format!("part: no {id} in the build"))
+    }
+
+    fn traffic(&mut self, args: &Value) -> Result<&mut Traffic, String> {
+        let k = number(args, "traffic")?;
+        let len = self.traffics.len();
+        self.traffics.get_mut(k as usize).filter(|_| k.fract() == 0.0 && k >= 0.0).ok_or_else(|| format!("part: no traffic {k} of {len}"))
+    }
+
+    fn step(&mut self, step: &Value) -> Result<Value, String> {
+        let (kind, args) = match step.as_object() {
+            Some(o) if o.len() == 1 => o.iter().next().expect("one key"),
+            _ => return Err(format!("part: a step is an object of one key: {step}")),
+        };
+        match kind.as_str() {
+            "insert" | "blocked" | "input" => {
+                let (world, labels) = self.built()?;
+                let m = Self::machine(labels, text(args, "machine")?)?;
+                let item = Self::item(world, text(args, "item")?)?;
+                let machine = &mut world.machines[m];
+                let slot = machine.slot_of(item);
+                match kind.as_str() {
+                    "insert" => {
+                        let quantity = number(args, "quantity")?;
+                        machine.insert_at(slot, item, quantity, &mut world.sched);
+                        Ok(Value::Null)
+                    }
+                    "blocked" => Ok(json!(machine.blocked_at(slot))),
+                    _ => {
+                        let fuel_only = machine.burner.as_ref().is_some_and(|b| b.fuel_item == item) && !machine.inputs.iter().any(|i| i.item == item);
+                        let held = if fuel_only {
+                            machine.fuel_inventory.get(item)
+                        } else {
+                            match machine.ingredient_inventory(item) {
+                                world::InvKind::Inventory => machine.inventory.get(item),
+                                world::InvKind::SelfIngredients => machine.self_inventory.get(item),
+                            }
+                        };
+                        Ok(json!(held))
+                    }
+                }
+            }
+            "hold" => {
+                let (world, labels) = self.built()?;
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                let item = Self::item(world, text(args, "item")?)?;
+                let quantity = number(args, "quantity")?;
+                let ins = &mut world.inserters[k];
+                ins.held = if quantity > 0.0 { Some((item, quantity)) } else { None };
+                ins.inventory.set(item, quantity);
+                Ok(Value::Null)
+            }
+            "drop" => {
+                let (world, labels) = self.built()?;
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                let at = tick(args, "tick")?;
+                let World { inserters, machines, containers, belts, sched, .. } = world;
+                let ins = &mut inserters[k];
+                if ins.held.is_none() {
+                    return Err(format!("part: {} drops with an empty hand", labels.inserters[k].0));
+                }
+                if let Drop::Belt { traffics, .. } = &ins.drop {
+                    if traffics.iter().any(|&t| belts.traffics[t].tick > at) {
+                        return Err(format!("part: a drop at tick {at} behind its lane's tick"));
+                    }
+                }
+                let mut env = Env { machines, containers, belts, sched, tick: at };
+                world::drop_drop(ins, &mut env);
+                Ok(json!(ins.held.map_or(0.0, |h| h.1)))
+            }
+            "drop_lanes" => {
+                let (world, labels) = self.built()?;
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                match &world.inserters[k].drop {
+                    Drop::Belt { traffics, .. } => Ok(json!(traffics.iter().map(|&t| world.belts.traffics[t].positions.len()).collect::<Vec<_>>())),
+                    _ => Err(format!("part: {} does not drop on a belt", labels.inserters[k].0)),
+                }
+            }
+            "traffic" => {
+                let speed = number(args, "speed")?;
+                if speed <= 0.0 {
+                    return Err(format!("part: a traffic of speed {speed}"));
+                }
+                let positions = arg(args, "positions")?
+                    .as_array()
+                    .ok_or("part: positions is not a list")?
+                    .iter()
+                    .map(|p| p.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
+                    .collect::<Result<Vec<f64>, String>>()?;
+                self.traffics.push(Traffic { positions, tick: tick(args, "tick")?, last_spot_units: f64::NEG_INFINITY, speed, output_drop: None });
+                Ok(json!(self.traffics.len() - 1))
+            }
+            "try_place" => {
+                let at = tick(args, "tick")?;
+                let spot_ticks = number(args, "spot_ticks")?;
+                let traffic = self.traffic(args)?;
+                if at < traffic.tick {
+                    return Err(format!("part: tick {at} behind the traffic's tick {}", traffic.tick));
+                }
+                Ok(if traffic.try_place(at, spot_ticks) { json!(traffic.positions.last().copied()) } else { Value::Null })
+            }
+            "stock" | "take" | "snapshot" | "motion" | "taken" | "moving" => self.lone_belt_step(kind, args),
+            "scheduler" | "begin" | "end" | "next_update" | "activate" | "deactivate" | "active" => self.scheduler_step(kind, args),
+            "hand" => {
+                let (world, labels) = self.built()?;
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                let mut hand = hand_of(world, k);
+                hand["picked"] = json!(world.inserters[k].items_picked_up);
+                hand["dropped"] = json!(world.inserters[k].items_dropped);
+                Ok(hand)
+            }
+            "pickup" | "pickup_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
+            "machine_tick" | "machine" | "set" | "add" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
+            "drill_tick" | "drill" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "slots" => self.drill_step(kind, args),
+            "tick" | "control" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
+            "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
+            other => Err(format!("part: {other} is not a step the core takes")),
+        }
+    }
+
+    fn lone_belt_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        match kind {
+            "stock" => {
+                let (speed, length, stack_size, head_offset) = (number(args, "speed")?, number(args, "length")?, number(args, "stack_size")?, number(args, "head_offset")?);
+                if speed <= 0.0 || length <= 0.0 || stack_size <= 0.0 || !(0.0..64.0).contains(&head_offset) {
+                    return Err(format!("part: a stock of {args}"));
+                }
+                // as config.rs builds a dead end's stock: the visible stacks and one upstream, each 64 behind the one before
+                let n = (length / 64.0).ceil() as usize + 1;
+                let stock = (0..n).map(|i| (head_offset + i as f64 * 64.0, stack_size)).collect();
+                self.stocks.push(Stock::Backpressure { stock, speed, length, stack_size, head_offset, tick: 0, last_take_tick: f64::NEG_INFINITY });
+                Ok(json!(self.stocks.len() - 1))
+            }
+            "take" | "snapshot" => {
+                let at = tick(args, "tick")?;
+                let len = self.stocks.len();
+                let stock = self.stocks.get_mut(index(args, "stock")?).ok_or_else(|| format!("part: no stock of {len}: {args}"))?;
+                if kind == "snapshot" {
+                    return Ok(stacks_of(stock, at)?["stacks"].clone());
+                }
+                if let Stock::Backpressure { tick, .. } = stock {
+                    if at < *tick {
+                        return Err(format!("part: tick {at} behind the stock's tick {tick}"));
+                    }
+                }
+                Ok(json!(stock.take(at, number(args, "capacity")?)))
+            }
+            "motion" => {
+                let speed = number(args, "speed")?;
+                if speed <= 0.0 {
+                    return Err(format!("part: a motion of speed {speed}"));
+                }
+                self.motions.push(Motion { tracked: true, speed, gap: 0.0, moving: false, at: 0 });
+                Ok(json!(self.motions.len() - 1))
+            }
+            _ => {
+                let at = tick(args, "tick")?;
+                let len = self.motions.len();
+                let motion = self.motions.get_mut(index(args, "motion")?).ok_or_else(|| format!("part: no motion of {len}: {args}"))?;
+                if at < motion.at {
+                    return Err(format!("part: tick {at} behind the line's tick {}", motion.at));
+                }
+                if kind == "taken" {
+                    motion.taken(at, number(args, "stacks")?);
+                    Ok(Value::Null)
+                } else {
+                    Ok(json!(motion.moving_at(at)))
+                }
+            }
+        }
+    }
+
+    fn scheduler_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        if kind == "scheduler" {
+            let names = |name: &str| -> Result<Vec<String>, String> {
+                arg(args, name)?
+                    .as_array()
+                    .ok_or_else(|| format!("part: {name} is not a list"))?
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string).ok_or_else(|| format!("part: a member {v}")))
+                    .collect()
+            };
+            let members = names("members")?;
+            let active = names("active")?;
+            let mut order = Vec::new();
+            for a in &active {
+                let m = members.iter().position(|n| n == a).ok_or_else(|| format!("part: {a} is no member"))?;
+                if order.contains(&m) {
+                    return Err(format!("part: {a} twice in the list"));
+                }
+                order.push(m);
+            }
+            let list = (0..members.len()).map(|i| Member::new(i, None, None, false, vec![], vec![], vec![])).collect();
+            self.scheduler = Some((Scheduling::new(list, 0, members.len(), &order, 0, false, false), members));
+            return Ok(Value::Null);
+        }
+        let (s, members) = self.scheduler.as_mut().ok_or("part: a step of the update list before `scheduler`")?;
+        let open = s.remaining_updates().is_some();
+        let member = |args: &Value| -> Result<usize, String> {
+            let name = text(args, "member")?;
+            members.iter().position(|n| n == name).ok_or_else(|| format!("part: {name} is no member"))
+        };
+        match kind {
+            "begin" if open => Err("part: the update phase is already open".into()),
+            "begin" => {
+                s.begin_updates();
+                Ok(Value::Null)
+            }
+            "next_update" | "end" if !open => Err("part: no update phase is open".into()),
+            "next_update" => Ok(s.next_update_node().map_or(Value::Null, |m| json!(members[m]))),
+            "end" if !s.remaining_updates().is_some_and(|r| r.is_empty()) => Err("part: the update phase is not exhausted".into()),
+            "end" => {
+                s.end_updates();
+                Ok(Value::Null)
+            }
+            "activate" => {
+                let m = member(args)?;
+                let was = s.nodes[m].active;
+                s.activate_node(m);
+                Ok(json!(!was))
+            }
+            "deactivate" => {
+                let m = member(args)?;
+                let was = s.nodes[m].active;
+                s.deactivate_node(m);
+                Ok(json!(was))
+            }
+            _ => Ok(json!(s.nodes[member(args)?].active)),
+        }
+    }
+
+    fn pickup_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        let (world, labels) = self.built()?;
+        let k = Self::inserter(labels, text(args, "inserter")?)?;
+        if kind == "pickup" {
+            let at = tick(args, "tick")?;
+            let World { inserters, machines, containers, belts, sched, .. } = world;
+            let ins = &mut inserters[k];
+            if let Pickup::Belt { stocks, .. } = &ins.pickup {
+                for &s in stocks {
+                    if let Stock::Backpressure { tick, .. } = &belts.stocks[s] {
+                        if at < *tick {
+                            return Err(format!("part: a pickup at tick {at} behind its stock's tick {tick}"));
+                        }
+                    }
+                }
+                if ins.arm.as_ref().is_some_and(|a| (at as f64) < a.last_move_tick) {
+                    return Err(format!("part: a pickup at tick {at} behind its arm's tick"));
+                }
+            }
+            let mut env = Env { machines, containers, belts, sched, tick: at };
+            world::pickup_pickup(ins, &mut env);
+            return Ok(hand_of(world, k));
+        }
+        let lane = index(args, "lane")?;
+        let s = match &world.inserters[k].pickup {
+            Pickup::Belt { stocks, .. } => *stocks.get(lane).ok_or_else(|| format!("part: no lane {lane} at {}", labels.inserters[k].0))?,
+            _ => return Err(format!("part: {} takes from no belt", labels.inserters[k].0)),
+        };
+        let stock = &mut world.belts.stocks[s];
+        match kind {
+            "pickup_stock" => stacks_of(stock, tick(args, "tick")?),
+            "seed_stock" => {
+                let head_offset = number(args, "head_offset")?;
+                let (speed, length, stack_size) = match stock {
+                    Stock::Backpressure { speed, length, stack_size, .. } | Stock::Moving { speed, length, stack_size, .. } => (*speed, *length, *stack_size),
+                    Stock::Reach { .. } => return Err("part: a reach of a shared lane".into()),
+                };
+                if !(0.0..64.0).contains(&head_offset) {
+                    return Err(format!("part: a head offset {head_offset}"));
+                }
+                let n = (length / 64.0).ceil() as usize + 1;
+                let stacks = (0..n).map(|i| (head_offset + i as f64 * 64.0, stack_size)).collect();
+                *stock = Stock::Backpressure { stock: stacks, speed, length, stack_size, head_offset, tick: 0, last_take_tick: f64::NEG_INFINITY };
+                Ok(Value::Null)
+            }
+            "seed_moving" => {
+                // a new BeltPickupLane of the built stock's speed and length, the stack size and phase given (seedPickups)
+                let (phase, stack_size) = (number(args, "phase")?, number(args, "stack_size")?);
+                let (speed, length) = match stock {
+                    Stock::Moving { speed, length, .. } => (*speed, *length),
+                    _ => return Err(format!("part: lane {lane} of {} is no moving stock", labels.inserters[k].0)),
+                };
+                if stack_size <= 0.0 {
+                    return Err(format!("part: a stack size {stack_size}"));
+                }
+                *stock = Stock::Moving { remaining: Vec::new(), speed, length, stack_size, phase: phase * 8.0, last_take_tick: f64::NEG_INFINITY };
+                Ok(Value::Null)
+            }
+            _ => {
+                let phase = number(args, "phase")?;
+                match stock {
+                    Stock::Moving { phase: p, .. } => {
+                        *p = phase * 8.0;
+                        Ok(Value::Null)
+                    }
+                    _ => Err(format!("part: lane {lane} of {} is no moving stock", labels.inserters[k].0)),
+                }
+            }
+        }
+    }
+
+    fn machine_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        let (world, labels) = self.built()?;
+        let m = Self::machine(labels, text(args, "machine")?)?;
+        match kind {
+            "machine_tick" => {
+                if world.machines[m].target.is_some() {
+                    return Err(format!("part: {} places its results: it ticks in its world", labels.machines[m]));
+                }
+                world.machines[m].run_tick(&mut world.sched);
+                Ok(Value::Null)
+            }
+            "machine" => {
+                let a = &world.machines[m];
+                let (buffer, remaining, fuel) = match &a.burner {
+                    Some(b) => (json!(b.energy_buffer_mj), json!(b.energy_remaining_mj), json!(a.fuel_inventory.get(b.fuel_item))),
+                    None => (Value::Null, Value::Null, Value::Null),
+                };
+                Ok(json!({"status": a.status, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
+                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)}))
+            }
+            "energy" => {
+                let b = world.machines[m].burner.as_mut().ok_or_else(|| format!("part: {} burns nothing", labels.machines[m]))?;
+                b.energy_remaining_mj = number(args, "remaining")?;
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+            "progress" => {
+                let (progress, bonus) = (number(args, "progress")?, number(args, "bonus")?);
+                if !(0.0..1.0).contains(&progress) || bonus < 0.0 {
+                    return Err(format!("part: a bar of {progress} or a bonus of {bonus} for {}", labels.machines[m]));
+                }
+                let a = &mut world.machines[m];
+                a.seconds = progress * a.recipe_seconds;
+                a.bonus_progress = bonus;
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+            "output_insert" => {
+                // MachineOutputPort.insert: into the output, and a live insertion tells the source subscribers
+                let item = Self::item(world, text(args, "item")?)?;
+                let quantity = number(args, "quantity")?;
+                if quantity < 0.0 {
+                    return Err(format!("part: an output insert of {quantity}"));
+                }
+                let a = &mut world.machines[m];
+                a.inventory.add(item, quantity);
+                if quantity > 0.0 {
+                    a.notify_outputs(&mut world.sched);
+                }
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+            _ => {
+                let item = Self::item(world, text(args, "item")?)?;
+                let quantity = number(args, "quantity")?;
+                let a = &mut world.machines[m];
+                let fuel_only = a.burner.as_ref().is_some_and(|b| b.fuel_item == item) && !a.inputs.iter().any(|i| i.item == item);
+                let inventory = if fuel_only {
+                    &mut a.fuel_inventory
+                } else {
+                    match a.ingredient_inventory(item) {
+                        world::InvKind::Inventory => &mut a.inventory,
+                        world::InvKind::SelfIngredients => &mut a.self_inventory,
+                    }
+                };
+                let to = if kind == "set" { quantity } else { inventory.get(item) + quantity };
+                if to < 0.0 {
+                    return Err(format!("part: {} would hold {to} of an item", labels.machines[m]));
+                }
+                if kind == "set" {
+                    inventory.set(item, quantity);
+                } else {
+                    inventory.add(item, quantity);
+                }
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    fn container(labels: &Labels, id: &str) -> Result<usize, String> {
+        labels.containers.iter().position(|(c, _)| c == id).ok_or_else(|| format!("part: no {id} in the build"))
+    }
+
+    fn drill_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        let (world, labels) = self.built()?;
+        // a drill's bar, the ore it holds, its DrillStatusCode, and a burner drill's buffer in MJ (null for an electric one)
+        let drill_of = |drill: &crate::world::Drill| {
+            json!({"progress": drill.progress, "held": drill.held.get(drill.item), "status": drill.status, "buffer": drill.energy.map(|e| e.buffer)})
+        };
+        match kind {
+            "drill_tick" | "drill_states" | "drill" => {
+                let id = text(args, "drill")?;
+                let d = labels.drills.iter().position(|x| x == id).ok_or_else(|| format!("part: no {id} in the build"))?;
+                if kind == "drill" {
+                    return Ok(drill_of(&world.drills[d]));
+                }
+                if kind == "drill_states" {
+                    let Some(states) = world.states.as_ref() else { return Ok(json!({"ticks": [], "states": []})) };
+                    let sealed = states.seal(labels, &world.items, 0.0)?;
+                    let columns = sealed.entities.iter().find(|(e, kind, _)| e == id && *kind == "drill").map(|(_, _, c)| c);
+                    return Ok(match columns {
+                        None => json!({"ticks": [], "states": []}),
+                        Some(c) => json!({"ticks": c.state_tick, "states": c.state.iter().map(|&s| crate::states::FACTORIO_STATE_NAMES[s as usize]).collect::<Vec<_>>()}),
+                    });
+                }
+                let at = tick(args, "tick")?;
+                if at <= world.tick {
+                    return Err(format!("part: a drill tick {at} not after the tick {}", world.tick));
+                }
+                world.drills[d].control = if flag(args, "enabled")? { Control::always() } else { Control::never() };
+                if world.states.is_none() {
+                    let mut states = crate::states::States::of(world.inserters.len(), world.machines.len(), world.drills.len(), true);
+                    states.recording = true;
+                    world.states = Some(states);
+                }
+                world.tick = at;
+                world.run_drill(d);
+                Ok(drill_of(&world.drills[d]))
+            }
+            "slots" => {
+                // a car's, tank's or cargo wagon's slots in order: each one's item (null where empty) and count
+                let id = text(args, "container")?;
+                let c = Self::container(labels, id)?;
+                match &world.containers[c].kind {
+                    ContainerKind::Slots { slots, .. } => {
+                        Ok(json!(slots.iter().map(|s| json!([s.item.map(|i| world.items[i].clone()), s.count])).collect::<Vec<_>>()))
+                    }
+                    _ => Err(format!("part: {id} has no slots")),
+                }
+            }
+            _ => {
+                let id = text(args, "container")?;
+                let c = Self::container(labels, id)?;
+                let item = Self::item(world, text(args, "item")?)?;
+                if kind == "container" {
+                    return Ok(json!(world.containers[c].current_quantity(item)));
+                }
+                let quantity = number(args, "quantity")?;
+                let container = &mut world.containers[c];
+                match kind {
+                    "container_add" => {
+                        let room = container.accepts_item(item, quantity);
+                        if quantity < 0.0 || (matches!(container.kind, ContainerKind::Slots { .. } | ContainerKind::Weight(_)) && room < quantity) {
+                            return Err(format!("part: no room for {quantity} in {id}"));
+                        }
+                        container.insert(item, quantity);
+                    }
+                    "container_take" => {
+                        if quantity < 0.0 || container.inventory.get(item) < quantity {
+                            return Err(format!("part: {id} holds less than {quantity}"));
+                        }
+                        container.take(item, quantity);
+                    }
+                    _ => {
+                        if !matches!(container.kind, ContainerKind::Single { .. } | ContainerKind::Constant) || quantity < 0.0 {
+                            return Err(format!("part: {id} is set through its slots"));
+                        }
+                        container.inventory.set(item, quantity);
+                    }
+                }
+                world.machines_changed();
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    fn world_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        let (world, labels) = self.built()?;
+        if kind == "tick" {
+            if world.states.is_some() {
+                return Err("part: a whole tick after a drill's own".into());
+            }
+            world.run_tick();
+            return Ok(json!(world.tick));
+        }
+        let k = Self::inserter(labels, text(args, "inserter")?)?;
+        match kind {
+            "control" => {
+                let mut control = if flag(args, "enabled")? { Control::always() } else { Control::never() };
+                control.looks_ahead = flag(args, "looks_ahead")?;
+                control.is_game_clock = flag(args, "game_clock")?;
+                world.inserters[k].control = control;
+                world.controls_changed();
+                Ok(Value::Null)
+            }
+            "update" => {
+                let World { inserters, machines, containers, belts, sched, tick, .. } = world;
+                let now = *tick;
+                let ins = &mut inserters[k];
+                let mut env = Env { machines, containers, belts, sched, tick: now };
+                world::phase_rule(ins, &mut env);
+                world::phase_step(ins, &mut env);
+                world::inserter_end_of_tick(ins, now);
+                world.machines_changed();
+                let ins = &world.inserters[k];
+                let mut hand = hand_of(world, k);
+                hand["picked"] = json!(ins.items_picked_up);
+                hand["dropped"] = json!(ins.items_dropped);
+                Ok(hand)
+            }
+            _ => {
+                let t = match &world.inserters[k].drop {
+                    Drop::Belt { traffics, .. } => traffics[0],
+                    _ => return Err(format!("part: {} does not drop on a belt", labels.inserters[k].0)),
+                };
+                let at = tick(args, "tick")?;
+                let traffic = &mut world.belts.traffics[t];
+                if traffic.output_drop.is_some() {
+                    return Err("part: a drop onto the output belt".into());
+                }
+                if kind == "drop_traffic" {
+                    if at < traffic.tick {
+                        return Err(format!("part: tick {at} behind the traffic's tick {}", traffic.tick));
+                    }
+                    traffic.advance_to(at);
+                    return Ok(json!(traffic.positions));
+                }
+                let positions = arg(args, "positions")?
+                    .as_array()
+                    .ok_or("part: positions is not a list")?
+                    .iter()
+                    .map(|p| p.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
+                    .collect::<Result<Vec<f64>, String>>()?;
+                let mut seeded = Traffic { positions, tick: at, last_spot_units: f64::NEG_INFINITY, speed: traffic.speed, output_drop: None };
+                seeded.register_spot(number(args, "spot_ticks")?);
+                *traffic = seeded;
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    /// The recorders a part request asks for by name; a request that asks none keeps none
+    fn watch_step(&mut self, kind: &str, args: &Value) -> Result<Value, String> {
+        let (world, labels) = self.built()?;
+        match kind {
+            "watch_arm" => {
+                world.belts.arm_waits.get_or_insert_with(Vec::new);
+                Ok(Value::Null)
+            }
+            "arm_waits" => {
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                let waits = world.belts.arm_waits.as_ref().ok_or("part: arm_waits asked with no watch_arm before it")?;
+                Ok(json!(waits.iter().filter(|w| w.0 == k).map(|w| w.1).collect::<Vec<_>>()))
+            }
+            "observe" => {
+                world.sched.events.get_or_insert_with(Vec::new);
+                Ok(Value::Null)
+            }
+            _ => {
+                // the events since the last `events`, each [kind, inserter, cause]
+                let events = world.sched.events.as_mut().ok_or("part: events asked with no observe before it")?;
+                let taken = std::mem::take(events);
+                Ok(json!(taken
+                    .iter()
+                    .map(|e| {
+                        let inserter = world.sched.members[e.member].inserter;
+                        json!([crate::scheduling::EVENT_NAMES[e.kind as usize], labels.inserters[inserter].0, crate::scheduling::CAUSE_NAMES[e.cause as usize]])
+                    })
+                    .collect::<Vec<_>>()))
+            }
+        }
+    }
+}
+
+/// What the steps read of the build without a step: each machine's input limits and fuel slot limit, each inserter's
+/// swing and hand by item
+fn build_facts(world: &World, labels: &Labels) -> Value {
+    let machines: Vec<Value> = world
+        .machines
+        .iter()
+        .zip(&labels.machines)
+        .map(|(m, id)| {
+            let inputs: Vec<Value> = m.inputs.iter().map(|i| json!({"item": world.items[i.item], "limit": i.limit})).collect();
+            json!({"id": id, "inputs": inputs, "fuel_limit": m.burner.as_ref().map(|b| b.fuel_limit)})
+        })
+        .collect();
+    let inserters: Vec<Value> = world
+        .inserters
+        .iter()
+        .zip(&labels.inserters)
+        .map(|(ins, (id, _))| {
+            let hands: Vec<Value> = ins.items.iter().map(|&i| json!({"item": world.items[i], "hand": ins.hand_size_of[i]})).collect();
+            // a belt pickup's lanes as built: each stock's length (1/256 tile), and the arm's target radius by whole position
+            let belt_pickup = match &ins.pickup {
+                Pickup::Belt { stocks, radius, .. } => {
+                    let lengths: Vec<Value> = stocks
+                        .iter()
+                        .map(|&s| match &world.belts.stocks[s] {
+                            Stock::Backpressure { length, .. } | Stock::Moving { length, .. } => json!(length),
+                            Stock::Reach { length, .. } => json!(length),
+                        })
+                        .collect();
+                    json!({"lengths": lengths, "radius": radius})
+                }
+                _ => Value::Null,
+            };
+            json!({"id": id, "swing_ticks": ins.swing_ticks, "hands": hands, "belt_pickup": belt_pickup})
+        })
+        .collect();
+    // the World's inserter order (`World.of`), which the request's taker order sets
+    let world_order: Vec<&str> = world.world_inserter_order.iter().map(|&k| labels.inserters[k].0.as_str()).collect();
+    json!({"machines": machines, "inserters": inserters, "world_order": world_order})
+}
+
+/// The options of a part request: none (`{}`), or the order of the takers of one machine as a run takes it
+/// (`competing_takers_order`, `config::TakerOrder::of`) and nothing else
+fn taker_order_of(options_text: &str) -> Result<config::TakerOrder, String> {
+    let value: Value = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
+    match value.as_object() {
+        Some(o) if o.keys().all(|k| k == "competing_takers_order") => config::TakerOrder::of(o.get("competing_takers_order")),
+        _ => Err(format!("part: options {value}: a part request takes the taker order alone")),
+    }
+}
+
+/// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
+pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &Value, data: &Value, radius: &RadiusTable) -> Result<String, String> {
+    let order = taker_order_of(options_text)?;
+    let steps = steps.as_array().ok_or("part: steps is not a list")?;
+    let built = match config {
+        None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
+        None => None,
+        Some(cfg) => {
+            let build = config::build_of(cfg, data)?;
+            Some(config::world_of_in(&build, data, radius, false, order, &[])?)
+        }
+    };
+    let mut parts = Parts { built, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
+    let answers = steps.iter().map(|s| parts.step(s)).collect::<Result<Vec<Value>, String>>()?;
+    let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
+    Ok(json!({"ok": true, "kind": "part", "build": build, "answers": answers}).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_radius() -> RadiusTable {
+        RadiusTable::parse(r#"{"layouts": []}"#).expect("an empty radius table")
+    }
+
+    fn lone(steps: Value) -> Result<Value, String> {
+        answer(None, "{}", &steps, &Value::Null, &no_radius()).map(|text| serde_json::from_str(&text).expect("an answer text"))
+    }
+
+    #[test]
+    fn an_empty_turbo_lane_takes_a_stack_at_0_1_2_4_6_ticks() {
+        // a stack each tick it has room, from tick 0 to 8 on an empty lane at turbo speed (32 a tick), spot 3.5 ticks
+        let mut steps = vec![json!({"traffic": {"speed": 32, "tick": 0, "positions": []}})];
+        steps.extend((0..=8).map(|t| json!({"try_place": {"traffic": 0, "tick": t, "spot_ticks": 3.5}})));
+        let answer = lone(Value::Array(steps)).expect("answered");
+        let placed: Vec<i64> = answer["answers"].as_array().unwrap()[1..].iter().zip(0..).filter(|(a, _)| !a.is_null()).map(|(_, t)| t).collect();
+        assert_eq!(placed, vec![0, 1, 2, 4, 6, 8]);
+        assert_eq!(answer["answers"][1], json!(144.0));
+    }
+
+    #[test]
+    fn a_step_the_core_does_not_take_and_a_build_step_without_a_config_are_refused() {
+        assert!(lone(json!([{"swing": {}}])).is_err_and(|e| e.contains("swing is not a step")));
+        assert!(lone(json!([{"blocked": {"machine": "m", "item": "i"}}])).is_err_and(|e| e.contains("no config")));
+        assert!(lone(json!([{"try_place": {"traffic": 0, "tick": 0, "spot_ticks": 1}}])).is_err_and(|e| e.contains("no traffic")));
+        assert!(answer(None, r#"{"cold_start":true}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("taker order alone")));
+        assert!(answer(None, r#"{"competing_takers_order":"ascending"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("without a config")));
+        assert!(answer(None, r#"{"competing_takers_order":"sideways"}"#, &json!([]), &Value::Null, &no_radius()).is_err_and(|e| e.contains("does not know")));
+    }
+
+    #[test]
+    fn a_lone_stock_keeps_a_partial_stack_and_gives_one_stack_a_tick() {
+        // a transport belt (8 a tick), half a tile, stacks of 4 (backpressure-pickup-lane.test.ts)
+        let mut steps = vec![json!({"stock": {"speed": 8, "length": 128, "stack_size": 4, "head_offset": 0}})];
+        steps.push(json!({"take": {"stock": 0, "tick": 0, "capacity": 2}}));
+        steps.push(json!({"snapshot": {"stock": 0, "tick": 0}}));
+        steps.extend([(0, 4), (1, 4), (2, 4)].map(|(t, c)| json!({"take": {"stock": 0, "tick": t, "capacity": c}})));
+        let answer = lone(Value::Array(steps)).expect("answered");
+        assert_eq!(answer["answers"], json!([0, 2.0, [[0.0, 4.0], [64.0, 2.0]], 0.0, 2.0, 4.0]));
+        let back = lone(json!([{"stock": {"speed": 8, "length": 128, "stack_size": 4, "head_offset": 0}}, {"take": {"stock": 0, "tick": 2, "capacity": 4}},
+            {"snapshot": {"stock": 0, "tick": 1}}]));
+        assert!(back.is_err_and(|e| e.contains("behind")));
+    }
+
+    #[test]
+    fn a_lone_update_list_says_what_each_step_changed() {
+        let answer = lone(json!([
+            {"scheduler": {"members": ["a", "b", "c"], "active": ["b"]}},
+            {"activate": {"member": "a"}}, {"activate": {"member": "a"}}, {"begin": {}}, {"next_update": {}},
+            {"deactivate": {"member": "b"}}, {"next_update": {}}, {"end": {}}, {"active": {"member": "b"}}
+        ]))
+        .expect("answered");
+        assert_eq!(answer["answers"], json!([null, true, false, null, "a", true, null, null, false]));
+        assert!(lone(json!([{"scheduler": {"members": ["a"], "active": []}}, {"end": {}}])).is_err_and(|e| e.contains("no update phase")));
+    }
+
+    #[test]
+    fn a_lone_turbo_line_moves_two_ticks_a_stack() {
+        let mut steps = vec![json!({"motion": {"speed": 32}})];
+        for t in 0..20 {
+            steps.push(json!({"taken": {"motion": 0, "tick": t, "stacks": if t == 10 { 1 } else { 0 }}}));
+            steps.push(json!({"moving": {"motion": 0, "tick": t}}));
+        }
+        let answer = lone(Value::Array(steps)).expect("answered");
+        let moving: Vec<i64> = (0..20).filter(|&t| answer["answers"][2 + 2 * t as usize] == json!(true)).collect();
+        assert_eq!(moving, vec![10, 11, 12]);
+    }
+
+    #[test]
+    fn a_part_request_is_its_own_kind() {
+        use crate::codec::{request_kind, RequestKind};
+        assert_eq!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}", "steps": []})), Ok(RequestKind::Part));
+        assert!(request_kind(&json!({"kind": "part", "config": "null", "options": "{}"})).is_err_and(|e| e.contains("steps")));
+        assert!(request_kind(&json!({"kind": "part", "steps": [], "members": {}})).is_err_and(|e| e.contains("members or copies")));
+    }
+}

@@ -11,7 +11,8 @@
 //! - `open_job(data_len, handle)`: the input holds the game data text (`data_len` bytes) and then the pickup radius table
 //!   text; the answer `{"ok":true,"handle":n}` or a refusal. The host reads the files (the add-on takes their paths).
 //! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `run_one` below); the answer text. A
-//!   request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`).
+//!   request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), one with `"kind":
+//!   "part"` the steps of one part of the build (`Session::part`).
 //! - `close_job(handle)` 1 or 0, `job_sizes(handle)` (answer text), `panic_for_test()`.
 //!
 //! A panic: the release profile aborts (and the shipped std for this target is built to abort), so nothing catches it here:
@@ -142,6 +143,8 @@ struct Request<'a> {
     members: Members,
     copies: Option<&'a str>,
     kind: RequestKind,
+    /// A part request's steps
+    steps: Option<&'a Value>,
 }
 
 /// Reads a parsed request as the add-on's `runJob` does, with its refusals in its order
@@ -150,8 +153,8 @@ fn request_of(parsed: &Value) -> Result<Request<'_>, String> {
         return Err(refused("request: no config or options text", false));
     };
     let kind = engine::codec::request_kind(parsed).map_err(|why| refused(why, false))?;
-    if kind == RequestKind::PrepareOnly {
-        return Ok(Request { config, options, members: Members::default(), copies: None, kind });
+    if kind == RequestKind::PrepareOnly || kind == RequestKind::Part {
+        return Ok(Request { config, options, members: Members::default(), copies: None, kind, steps: parsed.get("steps") });
     }
     let members = engine::codec::members_of(parsed.get("members")).map_err(|why| refused(format!("request: {why}"), false))?;
     let copies = match parsed.get("copies") {
@@ -159,7 +162,7 @@ fn request_of(parsed: &Value) -> Result<Request<'_>, String> {
         Some(Value::String(layout)) => Some(layout.as_str()),
         Some(_) => return Err(refused("request: copies is not a layout text", false)),
     };
-    Ok(Request { config, options, members, copies, kind })
+    Ok(Request { config, options, members, copies, kind, steps: None })
 }
 
 /// One run: the input holds the request text; the answer's length (the add-on's `runJob`: a bad request is refused as such
@@ -178,6 +181,7 @@ pub extern "C" fn run_job(handle: u32) -> usize {
                     let answered = |session: &mut Session| match r.kind {
                         RequestKind::Run => session.run(r.config, r.options, r.copies, r.members),
                         RequestKind::PrepareOnly => session.prepare_only(r.config, r.options),
+                        RequestKind::Part => session.part(r.config, r.options, r.steps.unwrap_or(&Value::Null)),
                     };
                     match jobs.open.get_mut(&handle) {
                         Some(session) => match answered(session) {

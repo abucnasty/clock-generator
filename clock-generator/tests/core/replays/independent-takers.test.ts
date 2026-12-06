@@ -1,0 +1,43 @@
+import fs from "node:fs";
+import { expect, test } from "vitest";
+import { loadConfigFromFile } from "../../../src/config/loader";
+import { ConfigPaths } from "../../../src/config/config-paths";
+import { otherTakerOrdersOf } from "../../../src/crafting/trial";
+import { DEFAULT_TAKER_ORDER } from "../../../src/simulation/competing-takers";
+import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { askCorePart, type PartHand, type PartStep } from "../core-part";
+
+/**
+ * src/simulation/independent-takers.test.ts asked of the core: the build in each taker order the robustness check tries
+ * (the part request's `competing_takers_order`, built by `config::world_of_in` as a run builds it), the machines' measured
+ * inventories and bars written (`set`, `progress`), then one `pickup` of each measured hand in the world's update order.
+ * The core's allocation in one of the orders is the game's.
+ */
+interface NativeAllocation {
+    period: number;
+    observed_source_allocations: { source: number; item: string; stock_before: number; takes: Record<string, number> }[];
+    machines_before: { id: number; input: Record<string, number>; output: Record<string, number>; progress: number; bonus: number }[];
+    hands_before: { id: number; held: number }[];
+}
+const native: NativeAllocation = JSON.parse(fs.readFileSync(GameFixturePaths.INDEPENDENT_SOURCE_ALLOCATIONS, "utf8"));
+
+test("Mechanics: the core's taker orders cover the independently mixed native shared-source allocation", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+    const orders = [DEFAULT_TAKER_ORDER, ...otherTakerOrdersOf(config, new Map(), native.period)];
+    const hands = native.hands_before.map(it => it.id).sort((a, b) => a - b);
+    expect(native.hands_before.every(it => it.held === 0)).toBe(true);
+    const expected = hands.map(id => native.observed_source_allocations.find(it => String(id) in it.takes)!.takes[id]);
+    const writes: PartStep[] = native.machines_before.flatMap(measured => [
+        ...Object.entries({ ...measured.input, ...measured.output }).map(([item, quantity]) => ({ set: { machine: `machine:${measured.id}`, item, quantity } })),
+        { progress: { machine: `machine:${measured.id}`, progress: measured.progress, bonus: measured.bonus } },
+    ]);
+    const allocations = orders.map(order => {
+        // the World's order of the inserters in this taker order (`World.of`), which the hands' pickups follow
+        const listed = askCorePart(config, [], { competing_takers_order: order }).build.world_order;
+        const taking = listed.filter(id => hands.includes(Number(id.split(":")[1])));
+        const { answers } = askCorePart(config, [...writes, ...taking.map(inserter => ({ pickup: { inserter, tick: 0 } }))], { competing_takers_order: order });
+        const held = new Map(taking.map((id, k) => [Number(id.split(":")[1]), (answers[writes.length + k] as PartHand).quantity]));
+        return hands.map(id => held.get(id) ?? 0);
+    });
+    expect(allocations).toContainEqual(expected);
+});

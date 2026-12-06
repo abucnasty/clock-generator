@@ -38,15 +38,17 @@ export interface TestOnCore {
     live_reads: Record<string, number>;
     /** Ticks of TypeScript's own tick loops (fallback runs, and any test or check that ticks the simulator itself) */
     ts_ticks: number;
+    /** Part requests the core answered (core-part.ts: one part of a build, no tick) */
+    part_answered: number;
 }
 
-/** Where a test stands: `core` (the core answered, TypeScript made no tick), `typescript` (TypeScript ticked or a run fell back), `none` (no run, no tick) */
+/** Where a test stands: `core` (the core answered a run or a part, TypeScript made no tick), `typescript` (TypeScript ticked or a run fell back), `none` (no run, no tick) */
 export type CoreVerdict = 'core' | 'typescript' | 'none';
 
 export function verdictOf(on: TestOnCore): CoreVerdict {
     const fell_back = Object.values(on.fallback).some(count => count > 0);
     if (on.ts_ticks > 0 || fell_back || Object.keys(on.live_reads).length > 0) return 'typescript';
-    return on.answered + on.mirrored > 0 ? 'core' : 'none';
+    return on.answered + on.mirrored + on.part_answered > 0 ? 'core' : 'none';
 }
 
 const HOOKS = ['copies_hook', 'alone_hook', 'ladder_hook', 'span_hook', 'takes_hook'] as const;
@@ -55,8 +57,8 @@ function add(into: Record<string, number>, from: Record<string, number>, prefix 
     for (const [reason, count] of Object.entries(from)) into[prefix + reason] = (into[prefix + reason] ?? 0) + count;
 }
 
-function onCoreOf(counts: ShadowCounts | undefined, ts_ticks: number): TestOnCore {
-    const on: TestOnCore = { runs: 0, hook_runs: 0, answered: 0, fallback: {}, mirrored: 0, live_reads: {}, ts_ticks };
+function onCoreOf(counts: ShadowCounts | undefined, ts_ticks: number, part_answered: number): TestOnCore {
+    const on: TestOnCore = { runs: 0, hook_runs: 0, answered: 0, fallback: {}, mirrored: 0, live_reads: {}, ts_ticks, part_answered };
     if (counts === undefined) return on;
     on.runs = counts.runs;
     on.answered = counts.core_mode.answered;
@@ -74,6 +76,46 @@ function onCoreOf(counts: ShadowCounts | undefined, ts_ticks: number): TestOnCor
 
 let ticks = 0;
 let counting = false;
+/** The open job's call, while one is open (a part request goes to it) */
+let open_call: ((request: string) => string) | undefined;
+/** The installed backend, while a job is open (`askingMembers` asks through it) */
+let installed: RunBackend | undefined;
+let part_answered = 0;
+
+/**
+ * Runs `body` with every run request asking the core for `members` too (a recorder the core keeps only where asked by
+ * name, such as `wake_activations`): each answer is given to `read` first, then those members are taken out of it, so the
+ * run's result is made as without them. Throws where no job is open.
+ */
+export function askingMembers<T>(members: Record<string, boolean>, read: (answer: any) => void, body: () => T): T {
+    const backend = installed;
+    if (backend === undefined) throw new Error('no core job is open: members are asked inside a test of the core-replay project');
+    backend.alter = request => {
+        const asked = JSON.parse(request);
+        return JSON.stringify({ ...asked, members: { ...asked.members, ...members } });
+    };
+    backend.alterAnswer = answer => {
+        read(answer);
+        for (const member of Object.keys(members)) delete answer[member];
+    };
+    try {
+        return body();
+    } finally {
+        delete backend.alter;
+        delete backend.alterAnswer;
+    }
+}
+
+/**
+ * Sends a part request (`{"kind": "part", ...}`, the core's part.rs) to the open job and gives its answer text; counted as
+ * the core's answer. Throws where no job is open (the setup file skips every test then).
+ */
+export function callCorePart(request: string): string {
+    if (open_call === undefined) throw new Error('no core job is open: a part request is made inside a test of the core-replay project');
+    const text = open_call(request);
+    part_answered++;
+    return text;
+}
 
 /** Counts every tick of TypeScript's tick loops from here on (once a module instance) */
 function countTypeScriptTicks() {
@@ -101,14 +143,19 @@ export function openCoreForTests(): { watch(): void; read(): TestOnCore; close()
     setPlanningRuns(parts.planning);
     const backend: RunBackend = { mode: 'core', core: job.call, log: () => { }, unread: true, refuseAhead: true, ...parts.hooks };
     countTypeScriptTicks();
+    open_call = job.call.run;
+    installed = backend;
     return {
         watch() {
             // installing again starts the counts again
             installRunBackend(backend);
             ticks = 0;
+            part_answered = 0;
         },
-        read: () => onCoreOf(runBackendCounts(), ticks),
+        read: () => onCoreOf(runBackendCounts(), ticks, part_answered),
         close() {
+            open_call = undefined;
+            installed = undefined;
             installRunBackend(undefined);
             setPlanningRuns(false);
             setExactRuns(false);
