@@ -42,7 +42,7 @@ pub struct RunOptions {
     pub machine_stock: Option<bool>,
     /// Which series the stock recorder keeps (`StockDetail`): "hands" makes no lane ask
     pub stock_detail: Option<String>,
-    /// The fuel each burner machine held over the span (`FuelLevelRecorder`, fuel.rs): recorded where the member
+    /// The fuel each burner machine held over the span (`FuelLevelRecorder`, recording/fuel.rs): recorded where the member
     /// `fuel_levels` is asked too; it only reads, so the run is the same without it
     pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
@@ -90,7 +90,7 @@ pub struct RunOptions {
     pub start_hands: Option<OrderedJsonValue>,
     /// What containers hold when the run starts (`RunOptions.start_containers`): by container id and item
     pub start_containers: Option<OrderedJsonValue>,
-    /// A timeline of the span (`TimelineRecordingOptions`, timeline.rs `Options`): its window cycle where the run states
+    /// A timeline of the span (`TimelineRecordingOptions`, recording/timeline.rs `Options`): its window cycle where the run states
     /// none, a warm-up of its settle window cycles where more, or of its settle ticks; recorded where the member
     /// `timeline_recording` is asked too
     pub timeline_recording: Option<OrderedJsonValue>,

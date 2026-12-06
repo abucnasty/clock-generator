@@ -268,6 +268,25 @@ pub fn header(slots: usize, records: usize) -> Vec<u8> {
     h
 }
 
+/// Runs `ticks` ticks of a world, appending its record before the first tick and after each one when `recording`
+pub fn run(world: &mut World, ticks: u64, recording: Option<&mut Vec<f64>>) -> Result<(), String> {
+    match recording {
+        Some(out) => {
+            record(world, out);
+            for _ in 0..ticks {
+                crate::step(world)?;
+                record(world, out);
+            }
+        }
+        None => {
+            for _ in 0..ticks {
+                crate::step(world)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

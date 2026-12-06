@@ -92,7 +92,7 @@ pub struct OutputBelt {
     pub drops: Vec<(i64, usize, i64)>,
     /// The infinite end and its changes
     pub ends: Ends,
-    /// The output inserters' hands on the belt (output_belt_hands.rs)
+    /// The output inserters' hands on the belt (world/belts/output_belt_hands.rs)
     pub hands: crate::output_belt_hands::Hands,
 }
 

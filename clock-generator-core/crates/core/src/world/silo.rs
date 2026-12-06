@@ -27,7 +27,7 @@ pub struct WeightSlots {
     pub put_in: Vec<Item>,
     /// What it gives (`getItemFilters`: its contents, none, then the items put in, input items refused)
     pub gives: Vec<Item>,
-    /// The record's bound on its slots (record.rs, layout.mjs); not state
+    /// The record's bound on its slots (recording/state_record.rs, layout.mjs); not state
     pub slot_cap: usize,
 }
 

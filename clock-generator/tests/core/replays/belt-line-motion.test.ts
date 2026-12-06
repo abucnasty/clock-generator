@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { askCorePart, type PartStep } from "../core-part";
 
 /**
- * src/state/belt-line-motion.test.ts asked of the core: a tracked belt line (`motion`, belts.rs `Motion`) told of the
+ * src/state/belt-line-motion.test.ts asked of the core: a tracked belt line (`motion`, world/belts/mod.rs `Motion`) told of the
  * stacks taken each tick, and whether it moves in that tick. The gap's speed on other tiers (not checked in the game) and
  * the line's key stay with TypeScript's own test.
  */

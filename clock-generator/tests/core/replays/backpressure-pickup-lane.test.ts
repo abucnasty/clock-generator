@@ -7,7 +7,7 @@ import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 
 /**
- * src/state/backpressure-pickup-lane.test.ts asked of the core: a lane under backpressure (`stock`, belts.rs
+ * src/state/backpressure-pickup-lane.test.ts asked of the core: a lane under backpressure (`stock`, world/belts/mod.rs
  * `Stock::Backpressure`) and the first hands a stack inserter takes from such lanes at rest (`pickup` of inserter 2 of the
  * different-items config, every lane a dead end: world/inserter.rs `take_from_belt`, the preferred lane, then the other lane with
  * the same item). The native clips of that file are in belt-pickup-clips.test.ts; the length of the lane's key, and the

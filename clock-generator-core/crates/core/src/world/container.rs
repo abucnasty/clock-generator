@@ -12,7 +12,7 @@ pub enum ContainerKind {
     /// totals per item are the container's `inventory`. `put_in`: the items the build puts into it (itemsPutInto);
     /// `gives`: what it can give (SlotContainer.getItemFilters: contents, the slots' items, then `put_in`)
     Slots { slots: Vec<SlotCell>, stack_sizes: Vec<u32>, put_in: Vec<Item>, gives: Vec<Item> },
-    /// A rocket silo taken as a chest (components/weight-storage.ts): its rocket inventory (silo.rs); the totals per item
+    /// A rocket silo taken as a chest (components/weight-storage.ts): its rocket inventory (world/silo.rs); the totals per item
     /// are the container's `inventory`
     Weight(crate::silo::WeightSlots),
 }

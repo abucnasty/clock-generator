@@ -200,7 +200,7 @@ pub fn world_from_json(json: &Json) -> World {
                         gives: indices(c.at("item_filters")),
                     }
                 }
-                // a rocket silo taken as a chest (silo.rs): its rocket inventory's slots, weights in 1/65536 parts
+                // a rocket silo taken as a chest (world/silo.rs): its rocket inventory's slots, weights in 1/65536 parts
                 "weight" => {
                     assert!(c.at("input").array().is_empty(), "build description: a rocket silo's input slots hold items");
                     let (slots, stack_sizes) = physical_slots(c, |_| SlotFilter::Free);

@@ -2,7 +2,7 @@
 //! observers state-transition-tracker.ts, factorio-state-tracker.ts), kept as data where the run asks for them
 //! (`run::Members::transitions`): per inserter and machine the columns TypeScript records, and the reasons as codes with
 //! their item and numbers (no text: the caller makes it from the codes). The World fills it at the
-//! points TypeScript tells its observers (world/mod.rs `run_tick`, `run_machine`); a World without it does nothing more.
+//! points TypeScript tells its observers (world/update.rs `run_tick`, `run_machine`); a World without it does nothing more.
 #![forbid(unsafe_code)]
 
 use crate::config::Labels;

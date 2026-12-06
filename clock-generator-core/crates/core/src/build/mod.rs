@@ -221,7 +221,7 @@ struct SlotChest {
     /// The config's contents in its order: (slot from 1, item, count)
     contents: Vec<(usize, String, u32)>,
     put_in: Vec<String>,
-    /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (silo.rs)
+    /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (world/silo.rs)
     silo: Option<SiloParts>,
 }
 
@@ -1016,7 +1016,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             }
         }
     }
-    // a rocket silo: what is not ported is refused by name before the run (silo.rs)
+    // a rocket silo: what is not ported is refused by name before the run (world/silo.rs)
     for (n, c) in &chests {
         let Some(silo) = c.slots.as_ref().and_then(|s| s.silo.as_ref()) else { continue };
         let put_in = &c.slots.as_ref().expect("a slot chest").put_in;

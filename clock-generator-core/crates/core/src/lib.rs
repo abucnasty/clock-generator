@@ -5,10 +5,13 @@
 pub mod answer_text {
     pub use crate::contracts::response::outcome_text;
 }
-pub mod belts;
+pub mod belts {
+    pub use crate::world::belts::{Arm, Belt, Belts, Lane, Motion, SharedCaps, Stock, Traffic};
+}
 pub mod build;
 pub mod codec;
 mod contracts;
+mod recording;
 mod serialization;
 mod session;
 pub mod input {
@@ -26,28 +29,38 @@ pub mod copies {
         trial_lanes, twin_of,
     };
 }
-pub mod copies_record;
-mod copies_trace;
+pub use recording::copies as copies_record;
+use recording::copies_trace;
 mod output_block_trace;
 mod phase_crossings;
-mod timetable;
-pub mod drops_record;
+use recording::timetable;
+pub use recording::drops as drops_record;
 pub mod export;
 pub mod fraction;
-pub mod fuel;
+pub use recording::fuel;
 mod game_data;
 pub mod history;
-pub mod keys;
+pub mod keys {
+    pub use crate::world::repeat_key::{StateKey, inventory_words, key_into, word};
+    pub(crate) use crate::world::repeat_key::{belt_keys, fill_components, observed_words};
+}
 pub mod loss;
 pub mod numbers;
-pub mod output_belt;
+pub mod output_belt {
+    pub use crate::world::belts::output_belt::{
+        End, Ends, GAP, JoinLine, JoinSplitter, JoinStack, LOADER_TAKE_POSITION, OutputBelt,
+        SPLITTER_LANE_LENGTH, STEP,
+    };
+}
 pub mod output_belt_config {
     pub use crate::build::output_belt::{
         DropTile, Installed, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Stretch,
         install_copies, install_one_copy, section_of,
     };
 }
-pub mod output_belt_hands;
+pub mod output_belt_hands {
+    pub use crate::world::belts::output_belt_hands::{DropHand, Hands, OutputHand};
+}
 pub mod part {
     pub use crate::session::part::answer;
 }
@@ -62,45 +75,44 @@ pub mod plan {
 }
 pub mod plan_member;
 pub mod planning;
-pub mod record;
+pub mod record {
+    pub use crate::recording::state_record::{header, record, slots_of, HEADER_BYTES, MAGIC};
+}
 pub mod run;
-pub mod scheduling;
-pub mod shadow;
-pub mod shared_lane;
-pub mod silo;
-pub mod states;
-pub mod stock;
-pub mod timeline;
+pub mod scheduling {
+    pub use crate::world::scheduling::{
+        CAUSE_CONTROL_EDGE, CAUSE_CONTROL_SWAP, CAUSE_HAND_TRANSFER, CAUSE_MACHINE, CAUSE_NAMES,
+        CAUSE_OTHER, Channel, EVENT_ACTIVATION, EVENT_ALARM, EVENT_DEACTIVATION, EVENT_NAMES, EVENT_UPDATE,
+        Event, LISTED_ASLEEP_FOR_ITEMS, LISTED_ELSEWHERE, LISTED_UPDATE_LIST, Member, Node, Scheduling,
+        WaitList,
+    };
+}
+pub use recording::shadow;
+pub mod shared_lane {
+    pub use crate::world::belts::shared_lane::{
+        Feeder, FeederArgs, Ratio, SettledHead, SharedLane, SharedLaneArgs, drop_landing, reach_peek,
+        reach_take,
+    };
+}
+pub mod silo {
+    pub use crate::world::silo::WeightSlots;
+}
+pub use recording::states;
+pub use recording::stock;
+pub use recording::timeline;
 #[cfg(feature = "wakecount")]
-pub mod wakecount;
+pub mod wakecount {
+    pub use crate::world::wakecount::{
+        CONTROLS, SITE_COMPLETE, SITE_DUE, SITE_OPENING, SITE_OTHER, SITE_RULE, SITE_STEP, SITE_WAKES,
+        clock_ask, finish, finish_visits, idle_end, machine_lean, machine_still, machine_visit, machines,
+        next_change, node_ask, notice_with_waiters, passed_over, print, site, sleep_registered, status_mark,
+        update, update_class, wakes, wakes_visit,
+    };
+}
 pub mod world;
 
-/// One tick, then the entry closes and opens the build description schedules for the tick it reached (the disturbed
-/// variant of a copies world; a comparison applies the same schedule to the TypeScript after `runTick`)
-pub fn step(world: &mut world::World) -> Result<(), String> {
-    world.run_tick()?;
-    world.apply_disturbances();
-    Ok(())
-}
-
-/// Runs `ticks` ticks of a world, appending its record before the first tick and after each one when `recording`
-pub fn run(world: &mut world::World, ticks: u64, recording: Option<&mut Vec<f64>>) -> Result<(), String> {
-    match recording {
-        Some(out) => {
-            record::record(world, out);
-            for _ in 0..ticks {
-                step(world)?;
-                record::record(world, out);
-            }
-        }
-        None => {
-            for _ in 0..ticks {
-                step(world)?;
-            }
-        }
-    }
-    Ok(())
-}
+pub use world::update::step;
+pub use recording::state_record::run;
 
 #[cfg(test)]
 mod default_build {
