@@ -115,14 +115,15 @@ impl Reason {
 }
 
 /// A value a reason's template names: an item or an entity id, or a number (a double, never printed by the core)
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
 pub enum Arg {
     Text(String),
-    Number(f64),
+    Number(#[serde(serialize_with = "crate::answer_text::serialize_number")] f64),
 }
 
 /// A reason as the caller makes its text: its code, its template (each `{}` one argument, in order) and the arguments
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub struct Named {
     pub code: &'static str,
     pub template: &'static str,
@@ -187,7 +188,7 @@ pub fn named(r: &Reason, items: &[String], labels: &Labels) -> Named {
 }
 
 /// One entity's columns (`EntityTransitionColumns`)
-#[derive(Debug, Clone, Default)]
+#[derive(serde::Serialize, Debug, Clone, Default)]
 pub struct Columns {
     pub tick: Vec<i32>,
     pub from: Vec<u8>,
@@ -197,6 +198,7 @@ pub struct Columns {
     pub state_tick: Vec<i32>,
     pub state: Vec<u8>,
     /// Recorded something since the last clear
+    #[serde(skip)]
     listed: bool,
 }
 

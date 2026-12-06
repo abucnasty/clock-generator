@@ -405,7 +405,7 @@ pub struct Fields {
 }
 
 /// The ticks each loop of the run ran, in the order the ledger counts them (a fill counts as a prepare loop)
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, Default, PartialEq)]
 pub struct Loops {
     pub prepare: Option<u64>,
     /// The plan's second prepare, on every lane a dead end (`craftsWithBackpressure`), where the plan asked for it
