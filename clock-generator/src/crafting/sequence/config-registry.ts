@@ -97,8 +97,7 @@ function registryPutIntoView(entity_registry: EntityRegistry): PutIntoView {
 /**
  * Orders inserters so that every inserter pulling from a machine is updated before any inserter
  * feeding that machine. Otherwise an input inserter evaluated earlier in the same tick still sees
- * the machine as output blocked, which skews identical machines by a tick depending on config order. The context's order
- * of its inserters (`SimulationContext.inserters`), of their states or of the registry's entities alike (`inserterOf`).
+ * the machine as output blocked. The registry uses this order when listing the machine's inserters.
  */
 export function orderInsertersDownstreamFirst<T>(items: readonly T[], inserterOf: (item: T) => Inserter): T[] {
     return orderByMachineDependencies(items,

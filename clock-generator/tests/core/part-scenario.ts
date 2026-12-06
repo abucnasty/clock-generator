@@ -25,7 +25,7 @@ export class PartScenario {
         };
     }
     machine(machine: string, stock: string[] = []) { return this.read<MachineStock>({machine: {machine, stock}}); }
-    hand(inserter: string) { return this.read<PartHand>({hand: {inserter, phase: true}}); }
+    hand(inserter: string) { return this.read<Required<PartHand>>({hand: {inserter, phase: true}}); }
     quantity(container: string, item: string) { return this.read<number>({container: {container, item}}); }
     slots(container: string) { return this.read<[string | null, number][]>({slots: {container}}); }
     room(container: string, item: string) { return this.read<{room: number | "unbounded"; full: boolean}>({container_room: {container, item}}); }

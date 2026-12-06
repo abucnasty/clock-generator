@@ -451,6 +451,20 @@ const CORE_EXAMPLES = [
 ];
 const CORE_LOG_PREFIX = 'clock-generator core:';
 
+/** First unequal member of a captured portable worker message. Property order has no significance. */
+function differingMember(actual, expected, at = '$') {
+    if (isDeepStrictEqual(actual, expected)) return undefined;
+    if (!actual || !expected || typeof actual !== 'object' || typeof expected !== 'object'
+        || Array.isArray(actual) !== Array.isArray(expected)) return at;
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+        const path = Array.isArray(expected) ? `${at}[${key}]` : `${at}.${key}`;
+        if (!Object.hasOwn(actual, key) || !Object.hasOwn(expected, key)) return path;
+        const found = differingMember(actual[key], expected[key], path);
+        if (found !== undefined) return found;
+    }
+    return at;
+}
+
 async function onDefaultSimulator(browser, url, sample, example) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS * 3);
@@ -513,7 +527,8 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const expected = reference.slice(0, -1);
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
         for (let i = 0; i < Math.min(expected.length, results.length); i++) {
-            if (!isDeepStrictEqual(results[i], expected[i])) errors.push(`worker result ${i} (${expected[i].taskId ?? expected[i].type}) differs from the captured result`);
+            const difference = differingMember(results[i], expected[i]);
+            if (difference !== undefined) errors.push(`worker result ${i} (${expected[i].taskId ?? expected[i].type}) differs at ${difference}`);
         }
         if (!requests.some(request => /\.wasm(?:\?|$)/.test(request))) errors.push('the page did not request the simulator module');
         const summary = summaries.find(line => line.outcome === 'done');
@@ -525,6 +540,60 @@ async function onDefaultSimulator(browser, url, sample, example) {
         await page.close();
     }
     return errors.map(error => `${sample}: ${error}`);
+}
+
+/** Use the ordinary Open, Check and Generate actions on a furnace whose third inserter supplies coal. */
+async function checkFurnace(browser, url) {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(TIMEOUT_MS);
+    const config = {
+        format: 1, setpoint: {item: 'iron-plate', items_per_second: 0.3, copies: 1},
+        machines: [{id: 1, recipe: 'iron-plate', productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
+        inserters: [
+            {id: 1, source: {type: 'belt', id: 1}, sink: {type: 'machine', id: 1}, stack_size: 1},
+            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'belt', id: 2}, stack_size: 1},
+            {id: 3, source: {type: 'belt', id: 3}, sink: {type: 'machine', id: 1}, stack_size: 1},
+        ],
+        belts: ['iron-ore', 'iron-plate', 'coal'].map((ingredient, i) => ({
+            id: i + 1, type: 'transport-belt',
+            lanes: [{ingredient, stack_size: 1, ...(i !== 1 && {lane_end: {kind: 'infinite'}})}],
+        })), chests: [],
+    };
+    const open = async build => {
+        await page.locator('input[type=file]').setInputFiles({
+            name: 'furnace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(build)),
+        });
+        await page.getByText('Configuration file opened.', {exact: true}).first().waitFor();
+    };
+    try {
+        await page.goto(url);
+        await open(config);
+        await page.getByRole('button', {name: 'Check only', exact: true}).click();
+        await page.getByText('Check passed', {exact: true}).first().waitFor();
+        await page.getByRole('button', {name: 'Generate', exact: true}).click();
+        await page.getByRole('button', {name: 'Copy blueprint'}).waitFor();
+        await page.locator('summary').filter({hasText: /^Fuel use$/}).click();
+        await page.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
+        await page.getByRole('tab', {name: 'Timeline', exact: true}).click();
+        await page.getByRole('button', {name: 'Activity', exact: true}).click();
+        await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
+        await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();
+        await page.getByText(/One modelled copy · planning controls/).waitFor();
+
+        // A new page cannot show a previously generated clock on a refused build.
+        await page.goto(url);
+        await open({...config, inserters: config.inserters.map((hand, i) => i !== 1 ? hand : {...hand,
+            overrides: {enable_control: {mode: 'CONDITIONAL', rule_set: {operator: 'AND',
+                rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
+        await page.getByRole('button', {name: 'Check only', exact: true}).click();
+        await page.getByText(/explicit CONDITIONAL rule_set is unsupported/).first().waitFor();
+        console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
+        return [];
+    } catch (error) {
+        return [`furnace: ${error.message}`];
+    } finally {
+        await page.close();
+    }
 }
 
 async function unavailableSimulator(browser, url) {
@@ -597,6 +666,11 @@ try {
                     console.error(name, errors);
                     failed = true;
                 }
+            }
+            const furnaceErrors = await checkFurnace(browser, server.resolvedUrls.local[0]);
+            if (furnaceErrors.length) {
+                console.error(name, furnaceErrors);
+                failed = true;
             }
             const missingErrors = await unavailableSimulator(browser, server.resolvedUrls.local[0]);
             if (missingErrors.length) {
