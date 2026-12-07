@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AA, contrastRatio } from './contrast';
-import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor } from './tokens';
+import { alpha } from '@mui/material/styles';
+import { AA, contrastRatio, parseColor } from './contrast';
+import { createAppTheme } from './theme';
+import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor, tokensFor, type ResolvedColorScheme } from './tokens';
 
 const has = (fg: string, bg: string) => TOKEN_PAIRS.some(pair => pair.fg === fg && pair.bg === bg);
 
@@ -41,5 +43,39 @@ describe('TOKEN_PAIRS', () => {
             expect(has(CONTROL.trackOff, surface), surface).toBe(true);
             expect(has(CONTROL.focus, surface), surface).toBe(true);
         }
+    });
+});
+
+/** `tint` drawn over the opaque `under`, as one opaque colour: c = t·a + u·(1 − a) per channel, since contrastRatio blends a translucent background over black */
+function composite(tint: string, under: string): string {
+    const { r, g, b, a } = parseColor(tint);
+    const base = parseColor(under);
+    const mix = (over: number, below: number) => Math.round(over * a + below * (1 - a));
+    return `rgb(${mix(r, base.r)}, ${mix(g, base.g)}, ${mix(b, base.b)})`;
+}
+
+describe('the grey mark of a clock with no lane check (text.secondary) in the clock list', () => {
+    const cases = (['dark', 'light'] as const).flatMap((mode: ResolvedColorScheme) => {
+        const tokens = tokensFor(mode);
+        const { palette } = createAppTheme(mode);
+        const { selectedOpacity, hoverOpacity } = palette.action;
+        const selected = alpha(palette.primary.main, selectedOpacity);
+        const selectedHovered = alpha(palette.primary.main, selectedOpacity + hoverOpacity);
+        // the list rows sit in the body of a card (a Paper, `surface.panel`), as does the compare table in its dialog; `surface.row` is measured as well
+        return (['row', 'panel'] as const).flatMap(surface => {
+            const under = tokens.surface[surface];
+            return [
+                [`${mode}: resting on ${surface}`, under],
+                [`${mode}: hovered on ${surface} (the token)`, tokens.hover[surface]],
+                [`${mode}: hovered on ${surface} (the theme's action.hover)`, composite(palette.action.hover, under)],
+                [`${mode}: selected on ${surface}`, composite(selected, under)],
+                [`${mode}: selected and hovered on ${surface}`, composite(selectedHovered, under)],
+            ] as const;
+        }).map(([name, background]) => ({ name, mode, background }));
+    });
+
+    it.each(cases)('holds 3:1 on a row background: $name', ({ mode, background }) => {
+        const ratio = contrastRatio(tokensFor(mode).text.secondary, background);
+        expect(ratio, `${ratio.toFixed(2)}:1 on ${background}, needs ${AA.nonText}:1`).toBeGreaterThanOrEqual(AA.nonText);
     });
 });
