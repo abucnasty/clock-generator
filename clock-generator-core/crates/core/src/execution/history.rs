@@ -121,7 +121,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                 let needed = t.needed.as_ref().unwrap_or(&t.total).to_decimal() * w / cycle;
                 let n = 1f64.max((needed * MACHINE_HANDS_SURPLUS / HANDS_PER_MACHINE_WINDOW - 1e-9).ceil());
                 let ticks = (total * (HANDS_PER_MACHINE_WINDOW - 1.0) + 1.0).min(1f64.max((w / n).floor() - 1.0));
-                let amount = 1f64.max(crate::numbers::js_round(needed * t.stack / n));
+                let amount = 1f64.max((needed * t.stack / n).round());
                 (0..n as i64).map(|k| {
                     let start = (k as f64 * w / n).floor();
                     window(item, start, (start + ticks).min(w.floor() - 1.0), amount)

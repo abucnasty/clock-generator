@@ -10,7 +10,6 @@ use crate::config::{Config, Labels};
 use crate::config;
 use crate::copies::LaneRow;
 use crate::keys;
-use crate::numbers::{js_max, js_min};
 use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
 use crate::world::{ContainerKind, ControlKind, Target, World};
 use serde::Deserialize;
@@ -355,7 +354,7 @@ pub fn args_of(
     } else {
         crate::run::subtick_period(w, exact_window_cycle).ok_or(format!("threw: a clock of {w} ticks does not repeat in whole ticks"))?
     };
-    let quiet_ticks = clocks.iter().filter(|c| c.own_clock).fold(w.ceil(), |m, c| js_max(m, c.modulus));
+    let quiet_ticks = clocks.iter().filter(|c| c.own_clock).fold(w.ceil(), |m, c| libm::fmaximum(m, c.modulus));
     let proof_stride = crate::run::repeat_bin_on_period(config, w, exact_window_cycle)?.and_then(|(ticks, _)| {
         let s = ticks / bin_ticks as f64;
         (s.fract() == 0.0).then_some(s as u64)
@@ -425,7 +424,7 @@ impl Rate {
         for items in bins {
             ahead += items - self.share;
             if self.surplus {
-                best = js_max(best, ahead);
+                best = libm::fmaximum(best, ahead);
             }
             if ahead < best - self.hand - EPSILON || ahead > self.ahead_limit() + EPSILON {
                 return false;
@@ -456,9 +455,9 @@ fn first_bin_at_rate<B: AsRef<[f64]>>(rates: &[Rate], bins: &[B]) -> usize {
         }
         let (mut lowest_after, mut highest_after, mut deepest_fall) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
         for from in (0..n).rev() {
-            lowest_after = js_min(lowest_after, prefix[from + 1]);
-            highest_after = js_max(highest_after, prefix[from + 1]);
-            deepest_fall = js_max(deepest_fall, prefix[from] - lowest_after);
+            lowest_after = libm::fminimum(lowest_after, prefix[from + 1]);
+            highest_after = libm::fmaximum(highest_after, prefix[from + 1]);
+            deepest_fall = libm::fmaximum(deepest_fall, prefix[from] - lowest_after);
             let off = if r.surplus {
                 deepest_fall > r.hand + EPSILON
             } else {
@@ -511,7 +510,7 @@ fn judged_together(each: &[Judged], output_per_bin: &[f64], repeats_from: Option
     };
     Judged {
         recovers,
-        recovered_after_bins: recovers.then(|| each.iter().map(|j| j.recovered_after_bins.unwrap_or(f64::NAN)).fold(f64::NEG_INFINITY, js_max)),
+        recovered_after_bins: recovers.then(|| each.iter().map(|j| j.recovered_after_bins.unwrap_or(f64::NAN)).fold(f64::NEG_INFINITY, libm::fmaximum)),
         proven: repeats_from.is_some(),
         ends_in: ends_in.to_vec(),
         ends_in_on_the_clock: None,
@@ -538,13 +537,13 @@ fn runs_on(repeats_from: Option<usize>, late_after_bins: usize, back_bins: usize
 
 /// `recoveryBinsOf` (disturbance-trial.ts 295-307)
 fn recovery_bins_of(window_cycles_per_bin: f64) -> (usize, usize) {
-    let recovery = js_max(1.0, (MAX_RECOVERY_WINDOW_CYCLES / window_cycles_per_bin).ceil());
-    let hold = js_max(1.0, (RECOVERY_HOLD_WINDOW_CYCLES / window_cycles_per_bin).ceil());
+    let recovery = libm::fmaximum(1.0, (MAX_RECOVERY_WINDOW_CYCLES / window_cycles_per_bin).ceil());
+    let hold = libm::fmaximum(1.0, (RECOVERY_HOLD_WINDOW_CYCLES / window_cycles_per_bin).ceil());
     if window_cycles_per_bin <= 1.0 {
         return (recovery as usize, hold as usize);
     }
-    let hold_bins = js_max(hold, MULTI_CYCLE_HOLD_BINS);
-    (js_max(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
+    let hold_bins = libm::fmaximum(hold, MULTI_CYCLE_HOLD_BINS);
+    (libm::fmaximum(recovery, hold_bins + 1.0) as usize, hold_bins as usize)
 }
 
 /// `wholeWindowCyclesAfter` (disturbance-trial.ts 314-321)
@@ -688,11 +687,11 @@ pub fn loss_trials(
     let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| dropped_of(world, &g.1)).collect() };
     let dropped = |world: &World| group_dropped(world).iter().fold(0.0, |sum, d| sum + d);
     let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
-    let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| js_max(1.0, l.ceil() - 1.0));
-    let max_loss_ticks = js_min(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
+    let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| libm::fmaximum(1.0, l.ceil() - 1.0));
+    let max_loss_ticks = libm::fminimum(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
-    let run_on_bins = js_max(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
+    let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = (LATE_AFTER_WINDOW_CYCLES / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
     let shares = opts.shares.as_deref().unwrap_or(&LOSS_SHARES);
@@ -713,10 +712,10 @@ pub fn loss_trials(
         }
         *planned = true;
         let stops = trials.iter().map(|t| t.stopped_after_ticks).chain(opts.skipped_trials.iter().filter(|s| s.plan_index <= index).map(|s| s.stopped_after_ticks));
-        let stops_after_ticks = stops.map(|s| s.unwrap_or(max_loss_ticks)).fold(f64::NEG_INFINITY, js_max);
+        let stops_after_ticks = stops.map(|s| s.unwrap_or(max_loss_ticks)).fold(f64::NEG_INFINITY, libm::fmaximum);
         for share in partial_shares.clone() {
             for &place in places {
-                plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: js_max(1.0, (share * stops_after_ticks).ceil()) });
+                plans.push(PlanOf { cut_at: (place * bin_f).floor(), until_stopped: false, loss_ticks: libm::fmaximum(1.0, (share * stops_after_ticks).ceil()) });
             }
         }
     };
@@ -989,8 +988,8 @@ pub fn loss_trials(
         bin_ticks: bin_f,
         window_cycles_per_bin: wc,
         expected_per_bin: opts.expected_output_items * wc,
-        recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, js_max)),
-        stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, js_max)),
+        recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, libm::fmaximum)),
+        stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, libm::fmaximum)),
         trials,
         planned_trials,
         recovers,

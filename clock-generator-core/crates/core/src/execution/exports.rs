@@ -68,7 +68,7 @@ pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
                 items_per_second,
                 fillers: fillers.iter().map(|a| a.key.clone()).collect(),
                 filler_numbers: fillers.iter().map(|a| number_of(&a.key)).collect(),
-                hand: fillers.iter().fold(1.0, |m, a| crate::numbers::js_max(m, a.stack_size)),
+                hand: fillers.iter().fold(1.0, |m, a| libm::fmaximum(m, a.stack_size)),
             });
         }
     }

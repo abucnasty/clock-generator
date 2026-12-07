@@ -4,7 +4,6 @@ use crate::belts::Stock;
 use crate::config::{self, Config, Labels, RadiusTable};
 use crate::keys;
 use crate::serialization::{Object, OrderedJsonValue};
-use crate::numbers::{js_max, js_min};
 use crate::plan;
 use crate::world::{
     Base, ContainerKind, Control, Drop, Item, Leads, MachineStatus, Pickup, Target, Transfers, World,
@@ -461,7 +460,7 @@ pub fn looping_of(world: &World) -> Vec<(usize, Item, f64, f64)> {
 /// at most the larger of its stack and its limit, + 64 (`directMachineStop`)
 pub(super) fn kick_start(world: &mut World, looping: &[(usize, Item, f64, f64)], asked: f64) {
     for &(mi, item, limit, stack) in looping {
-        world.machines[mi].self_inventory.set(item, js_min(asked, js_max(stack, limit) + 64.0));
+        world.machines[mi].self_inventory.set(item, libm::fminimum(asked, libm::fmaximum(stack, limit) + 64.0));
     }
 }
 

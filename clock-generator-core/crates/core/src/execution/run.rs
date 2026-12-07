@@ -3,7 +3,6 @@
 use crate::config::{self, Config, RadiusTable};
 use crate::{keys, planning};
 use crate::serialization::OrderedJsonValue;
-use crate::numbers::{js_max, js_min};
 use crate::plan;
 use crate::world::{Control, ControlKind, Leads, Transfers, World};
 use crate::contracts::options::{GoOnAt, RunOptions};
@@ -536,9 +535,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     }
     // a timeline of a settled window cycle warms up for its settle window cycles where more, or for its settle ticks
     // exactly (runWindowCyclesOf, unclocked-run.ts 1355-1367)
-    let asked_cycles = js_max(o.warmup_window_cycles.unwrap_or(DEFAULT_WARMUP_WINDOW_CYCLES), timeline.as_ref().and_then(|t| t.settle_window_cycles).unwrap_or(0.0));
+    let asked_cycles = libm::fmaximum(o.warmup_window_cycles.unwrap_or(DEFAULT_WARMUP_WINDOW_CYCLES), timeline.as_ref().and_then(|t| t.settle_window_cycles).unwrap_or(0.0));
     let budget_cycles = ((SIMULATION_BUDGET_TICKS - 1.0) / w).floor();
-    let cycles = js_min(asked_cycles, budget_cycles);
+    let cycles = libm::fminimum(asked_cycles, budget_cycles);
     let warm_up_ticks = match timeline.as_ref().and_then(|t| t.settle_ticks) {
         None => w * cycles,
         Some(t) if t <= w * budget_cycles => t,
