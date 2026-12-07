@@ -704,7 +704,8 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
     const kept = memo !== undefined && RunMemo.accepts(options);
-    // where the memo may keep the run (by its ticks), the backend makes it whole: a kept run is handed to any later caller
+    // where the memo may keep the run (by its ticks), the backend makes it whole at once only where the config's histories
+    // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
         assertTheRunChecks(configuration, options);

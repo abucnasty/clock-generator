@@ -7,8 +7,8 @@ import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { tickLedgerOn } from "../tick-ledger";
-import { aloneReadOf, answerRefusalOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf, madeAtEndsOf,
-    membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type RunDerivations } from "./core-result";
+import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
+    madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
 import { makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 
@@ -59,6 +59,8 @@ export interface CopiesSeamInput {
 
 let backend: RunBackend | undefined;
 let openDefault: (() => void) | undefined;
+/** Every install counts, the same owner installed again too (a Node job closed and opened again on other game data) */
+let installs = 0;
 
 /** A platform entry point can defer loading the simulator until the first request. */
 export function registerRunBackend(open: () => void): void {
@@ -95,6 +97,7 @@ function unreadNow(inside: boolean): boolean {
 
 export function installRunBackend(next: RunBackend | undefined): void {
     backend = next;
+    installs++;
     prefetched = undefined;
     counts = next && { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
 }
@@ -182,11 +185,11 @@ function session() {
     return { to, counted: counts };
 }
 
-function requireAnswer(answer: any, config: Config, options: RunOptions): void {
+function requireAnswer(answer: any, inputs: () => BudgetInputs): void {
     if (answer.ok === true) return;
     if (typeof answer.refused !== "string") throw new SimulatorExecutionError("Malformed simulator refusal.");
     throw SimulatorExecutionError.fromRefusal(answer.refused, answer.panic) ?? mirroredErrorOf(answer.refused)
-        ?? mirroredBudgetErrorOf(answer.refused, config, options) ?? new Error(answer.refused);
+        ?? mirroredBudgetErrorOf(answer.refused, inputs) ?? new Error(answer.refused);
 }
 
 function readAnswer<T>(read: () => T): T {
@@ -203,31 +206,74 @@ function recordWork(answer: any): void {
     feedTheFills(answer.fills);
 }
 
+/**
+ * Whether the histories of a run of this config are asked whole where its caller copies the run (`firstClockSpan`) or the
+ * run memo keeps it, as every run was before histories were left unread until read. The core refuses some whole requests
+ * whose unread form it answers: the final history of a build with an inserter left always enabled
+ * (`windowsOfThePlanWhereInsertersRunFree`, under a destroyed target or not). These are told from the config before the
+ * run: a target counted destroyed, or an inserter the loop rule leaves always enabled (`alwaysEnabledInserters`: an
+ * inserter from a machine of a loop of machines into a machine). There the refusal comes where it always came.
+ */
+export function historiesAskedAtOnce(config: Config): boolean {
+    if (config.setpoint.counts === "destroyed") return true;
+    const machines = new Set(config.machines.map(machine => machine.id));
+    const between = config.inserters.flatMap(inserter => inserter.source.type === "machine" && inserter.sink.type === "machine"
+        ? [[inserter.source.id, inserter.sink.id] as const] : []);
+    if (between.length === 0) return false;
+    const reaches = (from: number, to: number): boolean => {
+        const seen = new Set<number>();
+        const queue = [from];
+        while (queue.length > 0) {
+            const at = queue.pop()!;
+            if (at === to) return true;
+            if (seen.has(at)) continue;
+            seen.add(at);
+            for (const [source, sink] of between) if (source === at) queue.push(sink);
+        }
+        return false;
+    };
+    const in_loops = new Set(between.filter(([source, sink]) => reaches(sink, source)).flat());
+    return config.inserters.some(inserter => inserter.source.type === "machine" && in_loops.has(inserter.source.id)
+        && inserter.sink.type === "machine" && machines.has(inserter.sink.id));
+}
+
 export function backendRun(config: Config, options: RunOptions, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
     const { to, counted } = session();
     let unread = unreadNow(unread_scope) && options.cold_start === true;
     unread_scope = false;
-    const run = (skipHistories: boolean) => {
-        const request = requestOf(config, options, membersAsked(options, skipHistories, to.periodicStock));
-        if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
-        const answer = ask(to, counted, request.text);
-        requireAnswer(answer, config, options);
+    const first = requestOf(config, options, membersAsked(options, unread, to.periodicStock));
+    if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
+    // what the refusal mapping reads, taken at this ask: a caller may change the config in place before a history is read
+    const asked_options: RunOptions = unread ? { ...options } : options;
+    const budget = unread ? budgetInputsOf(config, options) : undefined;
+    const inputs = () => budget ?? budgetInputsOf(config, options);
+    // the whole request of this ask: its texts with the histories asked, sent if a history is read
+    const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodicStock) });
+    const installed = installs;
+    const wholeAnswer = () => {
+        // a later read asks the job that made the run, never one installed since (a Node job reopened on other game data)
+        if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
+        const answer = ask(to, counted, whole());
+        requireAnswer(answer, inputs);
         return answer;
     };
-    let answer = run(unread);
-    if (unread && keeps?.(Number(answer.fields?.ticks_simulated))) {
+    let answer = ask(to, counted, first.text);
+    requireAnswer(answer, inputs);
+    // a run the memo keeps is asked whole at once where the config's histories are asked at once (`historiesAskedAtOnce`);
+    // any other kept run stays unread: its copies keep the history getters (run-memo.ts `handedOut`)
+    if (unread && keeps !== undefined && historiesAskedAtOnce(config) && keeps(Number(answer.fields?.ticks_simulated))) {
         unread = false;
-        answer = run(false);
+        answer = wholeAnswer();
     }
     const invalid = answerRefusalOf(answer, options, unread);
     if (invalid) throw new SimulatorExecutionError(invalid);
-    // A short trial may only need its stability verdict. If its caller later requests history,
-    // ask once for the full recording from the same job.
+    // A short trial may only need its stability verdict. If its caller later reads a history, the whole request of this
+    // ask goes once to the same job.
     let complete = unread ? undefined : answer;
     const historyAnswer = () => {
         if (complete === undefined) {
-            const recorded = run(false);
-            const invalid = answerRefusalOf(recorded, options);
+            const recorded = wholeAnswer();
+            const invalid = answerRefusalOf(recorded, asked_options);
             if (invalid) throw new SimulatorExecutionError(invalid);
             complete = recorded;
             counted.answered.seam++;
@@ -265,7 +311,7 @@ function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSe
         : copiesRequestOf(input, kind === "copies" ? { shadow: true } : { copies: true, shadow: true });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
-    requireAnswer(answer, input.config, input.options);
+    requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
     const made = readAnswer(() => read(answer));
     recordWork(answer);
     counted.answered[kind]++;
@@ -357,7 +403,7 @@ export function ladderLaneRun<S, F>(parts: LadderParts<S, F>, judge: (span: S, c
     const input = parts.input();
     const made = ladderCoreCalls(to, counted, input, parts, judge);
     if (made.refused) {
-        requireAnswer(made.last, input.config, input.options);
+        requireAnswer(made.last, () => budgetInputsOf(input.config, input.options));
         throw new SimulatorExecutionError(made.refused.reason);
     }
     recordWork(made.last);
@@ -371,7 +417,7 @@ export function runObservation(config: Config, options: RunOptions, member: stri
     const request = requestOf(config, options);
     const encoded = JSON.stringify({ ...JSON.parse(request.options_text), [member]: observation });
     const answer = ask(to, counted, JSON.stringify({ config: request.config_text, options: encoded, members: {} }));
-    requireAnswer(answer, config, options);
+    requireAnswer(answer, () => budgetInputsOf(config, options));
     counted.answered.observation++;
     return answer[member];
 }
