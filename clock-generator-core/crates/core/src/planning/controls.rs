@@ -6,7 +6,6 @@
 
 use crate::config::{self, Labels};
 use crate::fraction::Fraction;
-use crate::numbers::js_min;
 use crate::plan::{per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, Transfer};
 use crate::world::{ChestInput, Control, ControlKind, InvKind, Node, Target, World};
 
@@ -102,7 +101,7 @@ impl<'a> Factory<'a> {
         let wm = &self.world.machines[mi];
         let hand = a.hand_for(m.main());
         let expected = self.transfer(a)?.total.mul(&parse(hand)?)?.to_decimal();
-        let held = js_min(wm.output_stack_size, wm.ingredients_blocked_at);
+        let held = libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at);
         if expected > held {
             return Ok(Mode::PreventDesyncs);
         }
@@ -160,7 +159,7 @@ impl<'a> Factory<'a> {
                     let ticks_to_stack = self.ticks_to_produce_stack(m, a.hand_for(m.main()))?;
                     let pickup_start = 0f64.max(ticks_to_stack + 1.0) % self.cycle;
                     let per_swing = total.max(ticks_to_stack);
-                    from_start_and_duration(pickup_start, js_min(per_swing * n + 4.0, self.cycle))
+                    from_start_and_duration(pickup_start, libm::fminimum(per_swing * n + 4.0, self.cycle))
                 } else {
                     from_start_and_duration(0.0, total * n + 4.0)
                 }
@@ -603,7 +602,7 @@ fn output_hand_filled_late(f: &Factory, key: &str) -> Res<(String, bool)> {
     let (mi, m) = f.machine(&machine).ok_or(format!("{machine}: not a machine of the build"))?;
     let (t, mode) = (f.transfer(a)?, f.output_mode(a, mi, m)?);
     let wm = &f.world.machines[mi];
-    let late = fills_its_hand_after_its_window(f, a, t, mode, m, js_min(wm.output_stack_size, wm.ingredients_blocked_at))?;
+    let late = fills_its_hand_after_its_window(f, a, t, mode, m, libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at))?;
     Ok((machine, late))
 }
 
@@ -650,7 +649,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let t = f.transfer(a)?;
         let mode = f.output_mode(a, mi, m)?;
         let wm = &f.world.machines[mi];
-        let held = js_min(wm.output_stack_size, wm.ingredients_blocked_at);
+        let held = libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at);
         // plannedItemsAndNoMore: the planned hands of a span of cycles, with `slack`
         let hand = a.hand_for(m.main());
         let budget = |slack: f64| -> Res<Node> {

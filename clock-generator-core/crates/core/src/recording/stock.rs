@@ -49,7 +49,7 @@ pub struct InserterSeries {
 pub fn bar_of(progress: f64) -> f64 {
     // Math.floor(progress * 10000 + 0.5) / 10000, then Math.max(0, _) and Math.min(1, _)
     let rounded = (progress * 10000.0 + 0.5).floor() / 10000.0;
-    crate::numbers::js_min(1.0, crate::numbers::js_max(0.0, rounded))
+    libm::fminimum(1.0, libm::fmaximum(0.0, rounded))
 }
 
 /// A stock recording (`StockRecording`)
