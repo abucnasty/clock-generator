@@ -179,7 +179,7 @@ describe('the ground of the Layout view', () => {
 describe('a build with missing positions', () => {
     it('says why and draws no picture when no entity has a position', () => {
         const { container } = draw(build({ machines: [machine(1)], inserters: [inserter(1)] }));
-        expect(container.textContent).toBe('This build has no positions; paste a Sidecar export');
+        expect(container.textContent).toBe('This build has no positions; paste a blueprint of it');
         expect(container.querySelector('svg')).toBeNull();
     });
 
