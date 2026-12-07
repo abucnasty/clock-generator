@@ -162,6 +162,7 @@ const FIELD_WORDS: Record<string, string> = {
     'flow-direction': 'the way its items flow',
     sharing: 'whether the copies share it',
     'copy-offset': 'the step from one copy to the next',
+    'lane-item': 'what the lane holds',
 };
 
 const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded'>, string> = {
