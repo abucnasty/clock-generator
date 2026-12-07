@@ -362,6 +362,24 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     Ok(())
 }
 
+/// Run the prepared build and collect the observations selected by the caller.
+///
+/// A phase-crossings request returns its trace just after the clock reset. An ordinary run warms up,
+/// then starts the recorded span. Selected recorders take their initial readings here, including
+/// timeline tick zero. After each successful [`step`](crate::step), collect selected wake activations,
+/// fuel levels, stock, timeline and judged shadow in that order. When stock is enabled without a
+/// usable stock recorder, the run can read drop room after the first tick if the held count rises.
+/// The repeat test precedes the decision to stop or continue at a requested copies boundary.
+///
+/// At the end of the span, project the selected timeline, seal recorded transitions and capture transfer
+/// history. An extra repeat-output span and selected loss trials can advance the live world before the
+/// selected copies and lane values, reader ticks and drops are read. A run that records drops can include
+/// the extra span, so its last drop tick can be later than the end of the recorded span. Admission
+/// refuses requests that combine drops with loss trials.
+///
+/// A requested copies trace continues on the live world. A requested output-block replay uses a clone
+/// of that world. Finally, read the selected planning keys and final hand drops, take the timetable if
+/// present, and capture the requested plan snapshots for the outcome.
 pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning/controls.rs)

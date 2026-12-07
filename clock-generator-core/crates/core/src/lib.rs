@@ -35,6 +35,10 @@ use recording::copies_trace;
 use execution::traces::{output_block as output_block_trace, phase_crossings};
 use recording::timetable;
 pub use recording::drops as drops_record;
+/// Export-belt demand and delivery shortfalls. [`shortfalls_of_window_cycle`](crate::export::shortfalls_of_window_cycle)
+/// judges a recorded window cycle. Loss trials judge the fillers' drops over bins.
+/// See `clock-generator-core/crates/core/src/execution/exports.rs` for both judgments and
+/// `clock-generator/src/crafting/export-delivery.ts` for the TypeScript description of belt demand.
 pub mod export {
     pub use crate::execution::exports::{
         Exported, Shortfall, Watched, exported_items, item_label, shortfall_of_bins,
@@ -44,6 +48,9 @@ pub mod export {
 pub mod fraction;
 pub use recording::fuel;
 mod game_data;
+/// Planned windows derived from recorded inserter transfers. [`final_history`](crate::history::final_history) maps
+/// those transfers onto the plan in `clock-generator-core/crates/core/src/execution/history.rs`.
+/// The TypeScript transfer and range operations are in `clock-generator/src/crafting/sequence/inventory-transfer-history.ts`.
 pub mod history {
     pub use crate::execution::history::{FinalHistory, Window, final_history};
     pub use crate::planning::controls::always_enabled;
@@ -52,6 +59,9 @@ pub mod keys {
     pub use crate::world::repeat_key::{StateKey, inventory_words, key_into, word};
     pub(crate) use crate::world::repeat_key::{belt_keys, fill_components, observed_words};
 }
+/// Loss trials and recovery judgments. [`loss_trials`](crate::loss::loss_trials) applies disturbances and checks
+/// subsequent output in `clock-generator-core/crates/core/src/execution/loss.rs`. The TypeScript trial
+/// descriptions and counting rules are in `clock-generator/src/crafting/disturbance-trial.ts`.
 pub mod loss {
     pub use crate::execution::loss::{
         Args, Branch, CopiesOption, CopyAfterLoss, Judged, Loss, Outcome, Place, SharedEntry, Skipped,
@@ -92,6 +102,10 @@ pub mod planning;
 pub mod record {
     pub use crate::recording::state_record::{header, record, slots_of, HEADER_BYTES, MAGIC};
 }
+/// Preparation, execution and results of a clock run. Start at [`clock_run`](crate::run::clock_run) in
+/// `clock-generator-core/crates/core/src/execution/run.rs`. The adjacent `prepare.rs` prepares the
+/// world and plan, and `outcome.rs` defines the completed run. TypeScript callers enter through
+/// `clock-generator/src/crafting/plan/run-backend.ts`.
 pub mod run {
     pub use crate::contracts::options::{GoOnAt, Ratio, RunOptions};
     pub use crate::contracts::request::Members;

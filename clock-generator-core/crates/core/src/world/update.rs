@@ -1,3 +1,18 @@
+//! Visit order for one production tick. [`World::run_tick`] increments the tick, visits the drills,
+//! then walks the live inserter update list. On an ordinary hand update, the phase rule runs first.
+//! The timetable captures its control read when enabled. A reported transition goes to the selected
+//! pickup-lead, transfer and state trackers, in that order, before the hand steps and completes its
+//! scheduler update. Completion reads lane motion or drop room only when the sleep decision needs it.
+//!
+//! After the list, inserters in world order report display state and process wakes when game states
+//! are recorded. Otherwise only due wakes run. Next come the enabled copies, timetable and drop
+//! recorders, followed by machines in array order. Sleeping machines and those taking a lean step
+//! still run their observers. The tick finishes controls. [`step`] applies scheduled disturbances
+//! after the world tick succeeds.
+//!
+//! The part request's `probe_tick` in `clock-generator-core/crates/core/src/session/part.rs` visits
+//! machines if enabled, configured inserters in world order, then drills if enabled. It samples an active timeline last.
+
 #[cfg(feature = "wakecount")]
 use super::ControlKind;
 use super::{

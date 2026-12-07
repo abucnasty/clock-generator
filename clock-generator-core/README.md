@@ -26,6 +26,62 @@ the same doubles as the TypeScript. `src/common/belt-pickup-radius-table.test.ts
 table again from `belt-pickup-layout.ts` and compares every value. When that test fails, write the table again from the
 same functions.
 
+## Contributor guide
+
+### Follow a run
+
+1. [`requestOf` in the TypeScript run backend][backend] encodes the config, options and requested answer fields.
+   `CoreCall.run` sends the text through one of two bindings. [Node][node-host] calls the [native add-on][node],
+   which delegates a single request to [`run_one`][batch]. A [browser worker][worker-host] writes the text into the
+   [WebAssembly session][wasm] and calls `run_job`.
+2. Both paths call [`Request::read`][request]. [`Request::run`][session] dispatches ordinary runs, prepare-only
+   requests and [part commands][part]. For an ordinary run, the session first checks for a saved answer. On a miss,
+   `Session::admit` reuses the parsed config and, when available, the world and plan prepared for the same inputs.
+   The native-only [`run_batch`][batch] admits ordinary runs in request order, executes admitted runs on worker
+   threads when available, and returns replies in submission order.
+3. On the preparation path, the [build][build] resolves the config against the job's [game data][game-data].
+   [Preparation][prepare] constructs the world and supplies the craft counts for the [plan][plan].
+   `Session::run_admitted` passes the admitted input to [`clock_run`][run]. Follow that function for the
+   order of recording and stop decisions, and [`step`][update] for entity visits within a tick.
+4. The completed [`RunOutcome`][outcome] holds the selected observations. [`outcome_text`][response] borrows
+   them to write the answer. Back in TypeScript, the [run backend][backend] checks the response and
+   [`builtRunOf`][result] constructs the result read by the generator.
+
+### Where to change something
+
+| Change | Source |
+| --- | --- |
+| Config field or game data | Match the [TypeScript config producer](../clock-generator/src/crafting/plan/core-config.ts) to the [Rust config reader](crates/core/src/contracts/config.rs). Follow [prototype lookups][game-data] into the [resolved build][build] and [world installation](crates/core/src/build/world.rs). |
+| Entity behavior or visit order | Start with the [machine](crates/core/src/world/machine.rs), [inserter](crates/core/src/world/inserter.rs), [drill](crates/core/src/world/drill.rs) or [container](crates/core/src/world/container.rs). [Tick updates][update] walk the [scheduler](crates/core/src/world/scheduling.rs). The [part probe][part] selects its own visits. |
+| Controls or planning | [Configured controls](crates/core/src/build/controls.rs) come from overrides. [Planned controls](crates/core/src/planning/controls.rs) compile the [plan arithmetic][plan]. [World controls](crates/core/src/world/control.rs) evaluate the installed controls. [Preparation][prepare] supplies craft counts and implements `RunOptions::world_of`. |
+| Repeat detection or a run stop | [World keys](crates/core/src/world/repeat_key.rs) define which states compare equal. [Repeat bins](crates/core/src/execution/repeat.rs) determine when a comparison is eligible. [`clock_run`][run] acts on the result. |
+| Request check or refusal | The [request reader][request] checks the envelope, operation and members. The [option reader](crates/core/src/contracts/options/mod.rs) decodes run options. Check [`refused_before_the_run`][run] for unsupported combinations. |
+| Diagnostic request | See the request types for [output-block replay](crates/core/src/contracts/options/output_block.rs) and [phase crossings](crates/core/src/contracts/options/phase_crossings.rs). Their drivers are in [output_block.rs](crates/core/src/execution/traces/output_block.rs) and [phase_crossings.rs](crates/core/src/execution/traces/phase_crossings.rs). |
+| JSON order or a numeric marker | [Ordered JSON](crates/core/src/serialization/mod.rs) preserves the order of keys in the input. [Number encoding](crates/core/src/serialization/json_numbers.rs) writes numeric values and special markers. |
+| Response field | Follow the [completed outcome and plan snapshots][outcome] into the [answer writer][response], its [plan](crates/core/src/contracts/response/plan.rs) or [stock](crates/core/src/contracts/response/stock.rs) projection, then the [TypeScript reader][result]. |
+| Recording or final history | Tick recorders collect [transitions](crates/core/src/recording/states.rs), [transfers](crates/core/src/recording/transfers.rs) and the [timeline](crates/core/src/recording/timeline.rs). [Final history](crates/core/src/execution/history.rs) maps recorded transfers onto plan windows. See the [timeline reader](../clock-generator/src/crafting/plan/core-timeline.ts) for the host view. |
+| Loss trial or shared lane | [Loss trials](crates/core/src/execution/loss.rs) set gates and judge recovery. [Copies installation](crates/core/src/build/copies.rs) connects the lanes. [Shared-lane motion](crates/core/src/world/belts/shared_lane.rs) advances their contents. |
+| Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and [batch implementation][batch], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
+
+[backend]: ../clock-generator/src/crafting/plan/run-backend.ts
+[node-host]: ../clock-generator/src/core-node.ts
+[node]: crates/node/src/lib.rs
+[batch]: crates/batch/src/lib.rs
+[worker-host]: ../clock-generator-ui/src/worker/coreSession.ts
+[wasm]: crates/wasm-session/src/lib.rs
+[request]: crates/core/src/contracts/request.rs
+[session]: crates/core/src/session/mod.rs
+[part]: crates/core/src/session/part.rs
+[build]: crates/core/src/build/mod.rs
+[game-data]: crates/core/src/game_data.rs
+[prepare]: crates/core/src/execution/prepare.rs
+[plan]: crates/core/src/planning/plan.rs
+[run]: crates/core/src/execution/run.rs
+[update]: crates/core/src/world/update.rs
+[outcome]: crates/core/src/execution/outcome.rs
+[response]: crates/core/src/contracts/response/mod.rs
+[result]: ../clock-generator/src/crafting/plan/core-result.ts
+
 ## Install Rust
 
 Install Rust 1.92.0 with the `wasm32-unknown-unknown` target. With rustup, `rust-toolchain.toml` in this folder selects
