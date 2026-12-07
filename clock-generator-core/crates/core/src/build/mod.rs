@@ -14,7 +14,6 @@ pub(crate) use world::world_on_period;
 use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig};
 use crate::fraction::Fraction;
 use crate::game_data::{mined_item, recipe_items, recipe_of, FactorioGameData, Recipe};
-use crate::numbers::js_min;
 use crate::serialization::OrderedJsonValue;
 use crate::world::SlotCell;
 use serde_json::Value;
@@ -108,14 +107,14 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
         })?,
     };
     // FuelConsumption.fromCraftingSpeed
-    let bonus = crate::numbers::js_max(m.energy_consumption_bonus.unwrap_or(0.0), -80.0);
+    let bonus = libm::fmaximum(m.energy_consumption_bonus.unwrap_or(0.0), -80.0);
     let kw = usage_kw * (100.0 + bonus) / 100.0 / effectivity;
     let items_per_second = kw / (fuel_value_mj * 1000.0);
     let seconds_per_craft = energy_required / m.crafting_speed;
     let per_craft = items_per_second * seconds_per_craft;
     let per_tick = items_per_second / 60.0;
     // FuelSlot.create
-    let slot_limit = crate::numbers::js_max(5.0, (per_tick * (16.0 / 15.0) * 180.0 - 1e-9).ceil());
+    let slot_limit = libm::fmaximum(5.0, (per_tick * (16.0 / 15.0) * 180.0 - 1e-9).ceil());
     Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
 }
 
@@ -688,7 +687,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     }
     let mut hands = Vec::new();
     for item in &items {
-        let capacity = js_min(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY));
+        let capacity = libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY));
         let hand = match sink_lanes {
             None => capacity,
             Some(lanes) => {
@@ -758,7 +757,7 @@ struct Drill {
 fn drill_burner_per_tick(id: &str, spec: &Value) -> Res<f64> {
     let usage_kw = energy_value(spec["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')? / 1000.0;
     let effectivity = spec["energy_source"].get("effectivity").and_then(Value::as_f64).unwrap_or(1.0);
-    let bonus = crate::numbers::js_max(0.0, -80.0);
+    let bonus = libm::fmaximum(0.0, -80.0);
     Ok(usage_kw * (100.0 + bonus) / 100.0 / effectivity / 1000.0 / 60.0)
 }
 
@@ -1102,7 +1101,7 @@ impl Build {
         });
         let hand = match a.items.iter().position(|i| *i == lane.item) {
             Some(k) => a.hands[k],
-            None => a.hands.iter().fold(a.stack_size, |m, &h| js_min(m, h)),
+            None => a.hands.iter().fold(a.stack_size, |m, &h| libm::fminimum(m, h)),
         };
         crate::plan::belt_drop_ticks(belt.speed, lane.stack, hand)
     }

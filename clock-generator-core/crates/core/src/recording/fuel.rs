@@ -4,7 +4,6 @@
 #![forbid(unsafe_code)]
 
 use crate::serialization::json_numbers::{serialize_number, serialize_numbers, serialize_optional_number};
-use crate::numbers::{js_max, js_min, js_round};
 use crate::world::{Machine, World};
 
 /// fuel-view.ts MAX_FUEL_LEVEL_SAMPLES: most samples a series is cut down to
@@ -110,7 +109,7 @@ pub fn fewest_ticks_to_burn(burned_per_tick: &[f64], items: f64) -> Option<f64> 
         }
         // the tick that took it over is not one the fuel lasted
         let lasted = (end - start - 1) as f64;
-        fewest = Some(fewest.map_or(lasted, |f| js_min(f, lasted)));
+        fewest = Some(fewest.map_or(lasted, |f| libm::fminimum(f, lasted)));
         burned -= burned_per_tick[start];
     }
     fewest
@@ -119,8 +118,8 @@ pub fn fewest_ticks_to_burn(burned_per_tick: &[f64], items: f64) -> Option<f64> 
 /// `seriesOf`: `levels[0]` is the fuel before the run, `levels[n]` after its n-th tick
 fn series_of(machine_id: &str, levels: &[f64], insertion_limit: f64) -> Series {
     let ticks = levels.len() - 1;
-    let ticks_per_sample = js_max(1.0, (ticks as f64 / MAX_FUEL_LEVEL_SAMPLES).ceil());
-    let round = |level: f64| js_round(level * 100.0) / 100.0;
+    let ticks_per_sample = libm::fmaximum(1.0, (ticks as f64 / MAX_FUEL_LEVEL_SAMPLES).ceil());
+    let round = |level: f64| (level * 100.0).round() / 100.0;
     let mut min: Vec<f64> = Vec::new();
     let mut max: Vec<f64> = Vec::new();
     let mut inserted = 0.0;
@@ -135,13 +134,13 @@ fn series_of(machine_id: &str, levels: &[f64], insertion_limit: f64) -> Series {
         let rise = level - levels[tick - 1];
         let inserted_now = if rise > FUEL_EPSILON { (rise - FUEL_EPSILON).ceil() } else { 0.0 };
         inserted += inserted_now;
-        burned_per_tick.push(js_max(0.0, inserted_now - rise));
+        burned_per_tick.push(libm::fmaximum(0.0, inserted_now - rise));
         if level <= FUEL_EPSILON {
             empty_ticks += 1.0;
             first_empty_tick.get_or_insert((tick - 1) as f64);
         }
-        min_level = js_min(min_level, level);
-        max_level = js_max(max_level, level);
+        min_level = libm::fminimum(min_level, level);
+        max_level = libm::fmaximum(max_level, level);
         let at = ((tick - 1) as f64 / ticks_per_sample).floor() as usize;
         // a sample starts from the fuel it began with, so a hand dropped in it shows as a step
         let before = if (tick - 1) as f64 % ticks_per_sample == 0.0 { levels[tick - 1] } else { level };
@@ -149,8 +148,8 @@ fn series_of(machine_id: &str, levels: &[f64], insertion_limit: f64) -> Series {
             min.push(f64::INFINITY);
             max.push(f64::NEG_INFINITY);
         }
-        min[at] = js_min(js_min(min[at], level), before);
-        max[at] = js_max(js_max(max[at], level), before);
+        min[at] = libm::fminimum(libm::fminimum(min[at], level), before);
+        max[at] = libm::fmaximum(libm::fmaximum(max[at], level), before);
     }
     let number = machine_id.rsplit_once(':').and_then(|(_, n)| n.parse::<f64>().ok()).unwrap_or(f64::NAN);
     Series {

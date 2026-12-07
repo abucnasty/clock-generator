@@ -1,5 +1,4 @@
 //! Factorio recipe, item and prototype lookups.
-use crate::numbers::js_min;
 use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
@@ -87,7 +86,7 @@ fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> 
     };
     let extra = number("extra_count_fraction").unwrap_or(0.0);
     let expected = (amount + extra) * chance;
-    let ignored = js_min(number("ignored_by_productivity").or(number("ignored_by_stats")).unwrap_or(0.0), expected);
+    let ignored = libm::fminimum(number("ignored_by_productivity").or(number("ignored_by_stats")).unwrap_or(0.0), expected);
     Ok(Output { stack: data.stack_size(&name)?, name, amount, chance, extra, expected, ignored })
 }
 

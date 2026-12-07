@@ -1,7 +1,6 @@
 //! In-memory projections used to detect fill and warm-up repeats.
 #![forbid(unsafe_code)]
 
-use crate::numbers::js_round;
 use crate::world::{ContainerKind, ControlKind, Drop, Inventory, Item, Pickup, World, InserterPhase};
 
 /// JavaScript numeric text coalesces both signed zeros and every NaN payload.
@@ -25,7 +24,7 @@ fn json_word(x: f64) -> u64 {
 }
 
 fn progress_word(progress: f64) -> u64 {
-    word(js_round(progress / 1e-9))
+    word((progress / 1e-9).round())
 }
 
 type InventoryKey = Vec<(Item, u64)>;

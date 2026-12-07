@@ -12,6 +12,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- core: use IEEE minimum and maximum (libm) and ties-away rounding in place of the JavaScript-style helpers
 - belts: compute pickup distance in Rust when an arm targets a stack
 - core: grouped diagnostic options, world construction and selected plan results by responsibility
 - execution: grouped preparation, repeat checks, loss trials and run results in dedicated modules

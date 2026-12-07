@@ -7,7 +7,6 @@
 #![forbid(unsafe_code)]
 
 pub use crate::fraction::Fraction;
-use crate::numbers::{js_min, js_round};
 use serde_json::Value;
 
 type Res<T> = Result<T, String>;
@@ -227,13 +226,13 @@ impl Plan {
 
     /// checkOutput's `total_expected_output`
     pub fn total_expected_output(&self) -> f64 {
-        js_round(self.expected_output())
+        self.expected_output().round()
     }
 
     /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
     /// destroyed target, the hands brought into the first machine that destroys it)
     pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
-        1f64.max(js_round(self.first_machine_swings(b)))
+        1f64.max(self.first_machine_swings(b).round())
     }
 
     /// `validateConfig`'s `output_swings_per_cycle` (validate-config.ts): the same sum unrounded, 1 where it is 0 (or NaN)
@@ -1337,7 +1336,7 @@ fn top_count(o: &PlanOutput, rolls: f64) -> Res<f64> {
         } else {
             let mean = trials * p;
             let sd = (mean * (1.0 - p)).sqrt();
-            js_min(trials, (mean + 12.0 * sd).ceil() + 1.0)
+            libm::fminimum(trials, (mean + 12.0 * sd).ceil() + 1.0)
         }
     };
     if o.amount == 0.0 {
@@ -1368,7 +1367,7 @@ fn taker_groups(b: &PlanBuild, m: &PlanMachine) -> Res<Vec<Vec<usize>>> {
             return Err(format!("{}: {} is taken out of {target} by inserters that take different results", m.key, o.item));
         }
         if !groups.contains(&items) {
-            let hand_of = |a: &PlanInserter| items.iter().map(|&k| a.hand_for(&m.outputs[k].item)).fold(f64::INFINITY, js_min);
+            let hand_of = |a: &PlanInserter| items.iter().map(|&k| a.hand_for(&m.outputs[k].item)).fold(f64::INFINITY, libm::fminimum);
             let (hand, swing) = (hand_of(first), first.swing_ticks);
             if takers.iter().any(|a| a.swing_ticks != swing || hand_of(a) != hand) {
                 return Err(format!("{}: the inserters that take its results out of {target} have different hands or swing times", m.key));
@@ -1397,7 +1396,7 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
     for k in groups.iter().flatten() {
         let o = &m.outputs[*k];
         // unitsOf: the slots beyond the item's own
-        slots += crate::numbers::js_max(0.0, (top_count(o, rolls)? / o.stack).ceil() - measure.own(&o.item));
+        slots += libm::fmaximum(0.0, (top_count(o, rolls)? / o.stack).ceil() - measure.own(&o.item));
     }
     if slots <= free {
         Ok(true)
@@ -1542,7 +1541,7 @@ const SWINGS_PER_SUBCYCLE_BUDGET: f64 = 100.0;
 /// `computeMaxSwingsPerSubCycle` (swing-distribution.ts 90-126): the swings one sub-cycle takes before the machine's stock
 /// before a swing reaches its insertion limit
 fn max_swings_per_sub_cycle(limit: f64, per_tick: f64, stack: f64, animation_total: f64) -> f64 {
-    let effective = js_min(stack, limit);
+    let effective = libm::fminimum(stack, limit);
     if effective <= 0.0 {
         return 0.0;
     }
@@ -1557,7 +1556,7 @@ fn max_swings_per_sub_cycle(limit: f64, per_tick: f64, stack: f64, animation_tot
 /// they make: the distribution is read by no clock run, so only whether it throws is kept. The Bresenham split's largest
 /// sub-cycle is `base + 1` exactly where the remainder is above 0 (the accumulator passes the multiplier at least once).
 fn check_swing_distribution(b: &PlanBuild, t: &Transfer, cycle_multiplier: f64) -> Res<Vec<f64>> {
-    let total = js_round(t.total.mul(&parse(cycle_multiplier)?)?.to_decimal());
+    let total = t.total.mul(&parse(cycle_multiplier)?)?.to_decimal().round();
     // a mining drill: the simpler distribution, the budget alone (swing-distribution.ts 249-263)
     if b.is_drill(&t.entity) {
         alternating_distribution_fits(total, cycle_multiplier, SWINGS_PER_SUBCYCLE_BUDGET).map_err(|e| format!("{}: {e}", t.entity))?;
@@ -1827,7 +1826,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
         };
         // clockEvery on a clock of its own
         if interval < swing_ticks {
-            let items = js_min(a.hand_for(&fuel.item), fuel.slot_limit);
+            let items = libm::fminimum(a.hand_for(&fuel.item), fuel.slot_limit);
             return Err(format!(
                 "Inserter {} cannot keep up: {items} {} in the fuel slot of {} lasts {interval} ticks and a swing takes {swing_ticks}. Add another inserter or raise its stack size.",
                 a.key.trim_start_matches("inserter:"),
@@ -1836,7 +1835,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
             ));
         }
         let modulus = interval;
-        let window_ticks = js_min(pickup_ticks_of(b, a, &fuel.item) + 4.0, modulus);
+        let window_ticks = libm::fminimum(pickup_ticks_of(b, a, &fuel.item) + 4.0, modulus);
         let stagger = next_index(&m.key) as f64 * (window_ticks + 1.0);
         let start = if stagger + window_ticks <= modulus { stagger } else { 0.0 };
         clocks.push(InserterClock { inserter: a.key.clone(), kind: "fuel", modulus, own_clock: true, start, end: start + window_ticks - 1.0 });
@@ -1879,8 +1878,8 @@ fn fuel_delivery_ticks(b: &PlanBuild, a: &PlanInserter, fuel_item: &str) -> Res<
 /// `fuelBurnIntervalTicks` (unplanned-inserter-clock.ts 236-245): the ticks the fuel a slot is sure to hold lasts a
 /// machine crafting `share` of the time, that share counted 1.1 times (a share of 0 or NaN read as 1)
 fn fuel_burn_interval_ticks(a: &PlanInserter, fuel: &PlanFuel, share: f64) -> f64 {
-    let items = js_min(a.hand_for(&fuel.item), fuel.slot_limit);
-    let burning = js_min(1.0, crate::numbers::js_max(share, 0.0) * 1.1);
+    let items = libm::fminimum(a.hand_for(&fuel.item), fuel.slot_limit);
+    let burning = libm::fminimum(1.0, libm::fmaximum(share, 0.0) * 1.1);
     let burning = if burning == 0.0 || burning.is_nan() { 1.0 } else { burning };
     (items / (fuel.per_tick * burning)).floor()
 }
@@ -1983,7 +1982,7 @@ pub fn crafting_shares(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, f64)>> {
         let Some(&(_, taken)) = taken.iter().find(|(k, _)| *k == m.key) else { continue };
         let made_per_cycle = main_amount_per_tick(m)? * cycle_ticks;
         if taken > 0.0 && made_per_cycle > 0.0 {
-            shares.push((m.key.clone(), js_min(1.0, taken / made_per_cycle)));
+            shares.push((m.key.clone(), libm::fminimum(1.0, taken / made_per_cycle)));
         }
     }
     Ok(shares)

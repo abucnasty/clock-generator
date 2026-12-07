@@ -1,5 +1,4 @@
 use super::{Inventory, Item, Target};
-use crate::numbers::{js_max, js_min};
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
@@ -338,7 +337,7 @@ impl Machine {
     fn whole_of_main_product(&mut self, expected: f64) -> f64 {
         let total = self.carried(0) + expected;
         let whole = (total + PROGRESS_EPSILON).floor();
-        self.carry[0] = js_max(0.0, total - whole);
+        self.carry[0] = libm::fmaximum(0.0, total - whole);
         whole
     }
 
@@ -360,12 +359,12 @@ impl Machine {
                 self.notify_outputs(sched);
                 self.count_placed_in_output(whole);
             }
-            self.carry[carry_slot] = js_max(0.0, total - whole);
+            self.carry[carry_slot] = libm::fmaximum(0.0, total - whole);
         }
     }
 
     fn next_held_amount(&self) -> f64 {
-        js_min(self.pending_output, self.output_amount)
+        libm::fminimum(self.pending_output, self.output_amount)
     }
 
     pub fn holds_products(&self) -> bool {
@@ -402,7 +401,7 @@ impl Machine {
 
     fn add_output(&mut self, amount: f64, sched: &mut Scheduling) {
         let kept = if self.discards_overflow {
-            js_min(amount, js_max(0.0, self.output_stack_size - self.inventory.get(self.output_item)))
+            libm::fminimum(amount, libm::fmaximum(0.0, self.output_stack_size - self.inventory.get(self.output_item)))
         } else {
             amount
         };
@@ -429,7 +428,7 @@ impl Machine {
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
             };
             self.products_finished += 1;
-            self.bonus_progress = js_max(0.0, self.bonus_progress - 1.0);
+            self.bonus_progress = libm::fmaximum(0.0, self.bonus_progress - 1.0);
             self.put_held_products_in_output(sched);
         }
         self.put_held_products_in_output(sched);
@@ -486,7 +485,7 @@ impl Machine {
     fn powered_share_now(&self) -> f64 {
         match &self.burner {
             None => self.powered_share,
-            Some(b) => js_min(1.0, b.energy_buffer_mj / b.energy_per_tick),
+            Some(b) => libm::fminimum(1.0, b.energy_buffer_mj / b.energy_per_tick),
         }
     }
 
@@ -515,7 +514,7 @@ impl Machine {
         let energy_per_tick = b.energy_per_tick;
         let mut buffer = b.energy_buffer_mj;
         if worked {
-            buffer -= js_min(buffer, energy_per_tick);
+            buffer -= libm::fminimum(buffer, energy_per_tick);
         }
         if self.keeps_working() {
             let wanted = self.burner.as_ref().unwrap().buffer_ticks * energy_per_tick - buffer;
@@ -527,7 +526,7 @@ impl Machine {
     /// BurnerEnergy.burnFuel: up to `energy` MJ, lighting the next fuel item when the burning one runs out
     fn burn_fuel(&mut self, energy: f64, sched: &mut Scheduling) -> f64 {
         let b = self.burner.as_ref().unwrap();
-        let mut required = js_min(energy, self.fuel_energy(b));
+        let mut required = libm::fminimum(energy, self.fuel_energy(b));
         let mut burned = 0.0;
         while required > ENERGY_EPSILON {
             let b = self.burner.as_mut().unwrap();
@@ -539,7 +538,7 @@ impl Machine {
                 self.notify_inputs(sched); // on_fuel_taken -> MachineNotifications.fuelTaken
             }
             let b = self.burner.as_mut().unwrap();
-            let spent = js_min(required, b.energy_remaining_mj);
+            let spent = libm::fminimum(required, b.energy_remaining_mj);
             b.energy_remaining_mj -= spent;
             required -= spent;
             burned += spent;
@@ -635,7 +634,7 @@ impl Machine {
             Some(b) => {
                 let energy_per_tick = b.energy_per_tick;
                 let mut buffer = b.energy_buffer_mj;
-                buffer -= js_min(buffer, energy_per_tick);
+                buffer -= libm::fminimum(buffer, energy_per_tick);
                 let wanted = b.buffer_ticks * energy_per_tick - buffer;
                 let mut remaining = b.energy_remaining_mj;
                 let mut burned = 0.0;
@@ -1074,10 +1073,10 @@ mod tests {
         let (mut main, mut by) = (0.0f64, 0.0f64);
         for _ in 0..2 {
             main += 0.993;
-            main = js_max(0.0, main - (main + 1e-9).floor());
+            main = libm::fmaximum(0.0, main - (main + 1e-9).floor());
             by += 0.007;
         }
-        assert_eq!(m.carry, vec![main, js_max(0.0, by - (by + 1e-9).floor())]);
+        assert_eq!(m.carry, vec![main, libm::fmaximum(0.0, by - (by + 1e-9).floor())]);
     }
 
     /// "names a by-product that has filled its stack": the next craft has no room

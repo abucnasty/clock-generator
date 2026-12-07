@@ -1,5 +1,4 @@
 use super::{Container, InvKind, Item, Machine, MachineStatus, World};
-use crate::numbers::js_min;
 
 /// A window clock whose position and inclusive bounds stay in floating-point ticks.
 #[derive(Debug, Clone, PartialEq)]
@@ -13,7 +12,7 @@ pub struct FloatClock {
 impl FloatClock {
     pub(crate) fn position(tick: f64, period: f64) -> f64 {
         let position = tick % period;
-        let nearest = crate::numbers::js_round(position);
+        let nearest = position.round();
         let snapped = if (position - nearest).abs() < 1e-6 { nearest } else { position };
         if snapped >= period { 0.0 } else { snapped }
     }
@@ -185,7 +184,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
                     Some(s) if current > s => current - s,
                     _ => 1.0,
                 };
-                *allowed = js_min(*allowed + passed * *items, picked + *items);
+                *allowed = libm::fminimum(*allowed + passed * *items, picked + *items);
                 *span = Some(current);
             }
             picked < *allowed + *slack
@@ -960,7 +959,7 @@ pub fn subtick_clock_for_window_cycle(w: f64) -> Option<(i64, i64)> {
         return None;
     }
     (2..=1000i64).find_map(|q| {
-        let p = crate::numbers::js_round(w * q as f64);
+        let p = (w * q as f64).round();
         ((p / q as f64 - w).abs() < 1e-6 && p * (q as f64) < 2f64.powi(31)).then_some((p as i64, q))
     })
 }

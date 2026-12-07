@@ -1,5 +1,4 @@
 use super::{Inventory, Item};
-use crate::numbers::{js_max, js_min};
 
 /// The kind of a container's Storage: an infinity chest (components/constant-storage.ts), whose inventory is constant,
 /// or a buffer chest of one item up to its capacity (components/single-item-storage.ts)
@@ -96,7 +95,7 @@ fn slot_room_for(slots: &[SlotCell], stack: u32, item: Item) -> f64 {
             room += f64::from(stack - if slot.item == Some(item) { slot.count } else { 0 });
         }
     }
-    js_max(0.0, room)
+    libm::fmaximum(0.0, room)
 }
 
 /// SlotInventoryState.addQuantity's slots: those filtered to the item, then unfiltered ones holding it, then empty
@@ -151,12 +150,12 @@ impl Container {
             ContainerKind::Single { item, capacity } => capacity - self.inventory.get(*item),
             ContainerKind::Slots { slots, stack_sizes, put_in, gives } => {
                 let fullness = if put_in.is_empty() { gives } else { put_in };
-                fullness.iter().fold(0.0, |most, &item| js_max(most, slot_room_for(slots, stack_sizes[item], item)))
+                fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, slot_room_for(slots, stack_sizes[item], item)))
             }
             // weight-storage.ts 48-57: the most room of the items put in, else of those it gives
             ContainerKind::Weight(w) => {
                 let fullness = if w.put_in.is_empty() { &w.gives } else { &w.put_in };
-                fullness.iter().fold(0.0, |most, &item| js_max(most, w.room_for(item)))
+                fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, w.room_for(item)))
             }
         }
     }
@@ -246,12 +245,12 @@ impl Container {
         match &self.kind {
             ContainerKind::Slots { slots, stack_sizes, .. } => {
                 let space = if self.refused.is_empty() { slot_room_for(slots, stack_sizes[item], item) } else { 0.0 };
-                js_min(held, js_max(0.0, space))
+                libm::fminimum(held, libm::fmaximum(0.0, space))
             }
             // weight-storage.ts 72-74
             ContainerKind::Weight(w) => {
                 let space = if self.refused.is_empty() { w.room_for(item) } else { 0.0 };
-                js_min(held, js_max(0.0, space))
+                libm::fminimum(held, libm::fmaximum(0.0, space))
             }
             _ => self.accepts(held),
         }
@@ -272,7 +271,7 @@ impl Container {
 
     /// From a hand or a placer alike: all that is held, while its gate refuses nothing
     pub fn accepts(&self, held: f64) -> f64 {
-        js_min(held, js_max(0.0, self.available_space()))
+        libm::fminimum(held, libm::fmaximum(0.0, self.available_space()))
     }
 
     pub(super) fn check_insert(&self, item: Item, amount: f64) -> Result<(), String> {

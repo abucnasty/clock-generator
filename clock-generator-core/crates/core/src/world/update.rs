@@ -23,7 +23,6 @@ use super::{
 use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
 #[cfg(feature = "wakecheck")]
 use super::inserter::shown_enabled_unkept;
-use crate::numbers::{js_max, js_min};
 use crate::scheduling::WaitList;
 
 /// The wake list's table: per inserter the next tick at which its Wakes or its control's
@@ -57,7 +56,7 @@ pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64
     match target {
         Target::Machine { machine, inputs } => match inputs[k] {
             None => 0.0,
-            Some((kind, stop)) => js_min(waiting, js_max(0.0, stop - machines[*machine].inv(kind).get(item))),
+            Some((kind, stop)) => libm::fminimum(waiting, libm::fmaximum(0.0, stop - machines[*machine].inv(kind).get(item))),
         },
         // a slot storage by the room its slots have for the item
         Target::Container { container } => containers[*container].accepts_item(item, waiting),

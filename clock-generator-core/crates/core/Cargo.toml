@@ -19,3 +19,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # data-types/fraction.ts's exact path (BigInt there): a ratio that grows from u64 to BigUint where it must
 fraction = { version = "0.17", default-features = false, features = ["with-bigint", "with-dynaint"] }
+# IEEE 754-2019 minimum and maximum (NaN wins, -0 below +0), the same on native and WebAssembly; std's are not stable
+libm = "0.2.16"

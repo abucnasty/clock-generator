@@ -12,7 +12,6 @@ mod pickup_geometry;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
 
 use crate::keys::{inventory_words, word};
-use crate::numbers::{js_max, js_min, js_round};
 use crate::output_belt::OutputBelt;
 use crate::shared_lane::{reach_peek, reach_take, SharedLane};
 use crate::world::{Inventory, Item};
@@ -58,11 +57,11 @@ fn sort_descending(values: &mut [f64]) {
 
 impl Traffic {
     fn spot_units(&self, spot_ticks: f64) -> f64 {
-        js_round(spot_ticks * self.speed)
+        (spot_ticks * self.speed).round()
     }
 
     pub fn register_spot(&mut self, spot_ticks: f64) {
-        self.last_spot_units = js_max(self.last_spot_units, self.spot_units(spot_ticks));
+        self.last_spot_units = libm::fmaximum(self.last_spot_units, self.spot_units(spot_ticks));
     }
 
     /// Puts one stack down at the spot in this tick if there is room for it
@@ -89,7 +88,7 @@ impl Traffic {
         sort_descending(&mut ahead);
         for a in ahead {
             if a >= landing - self.speed {
-                landing = js_min(landing, a - STACK_SPACING);
+                landing = libm::fminimum(landing, a - STACK_SPACING);
             }
         }
         if landing <= spot - DROP_REACH {
@@ -108,7 +107,7 @@ impl Traffic {
         let mut ahead = f64::INFINITY;
         sort_descending(&mut self.positions);
         for p in self.positions.iter_mut() {
-            let moved = js_max(*p, js_min(*p + travel, ahead - STACK_SPACING));
+            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, ahead - STACK_SPACING));
             ahead = moved;
             *p = moved;
         }
@@ -179,7 +178,7 @@ impl Stock {
                     if stock[index].0 >= *length {
                         continue;
                     }
-                    let taken = js_min(stock[index].1, capacity);
+                    let taken = libm::fminimum(stock[index].1, capacity);
                     stock[index].1 -= taken;
                     *last_take_tick = tick as f64;
                     if stock[index].1 == 0.0 {
@@ -197,7 +196,7 @@ impl Stock {
                 }
                 let Some((id, _, count)) = self.candidate(tick) else { return 0.0 };
                 let Stock::Moving { remaining, last_take_tick, .. } = self else { unreachable!() };
-                let taken = js_min(count, capacity);
+                let taken = libm::fminimum(count, capacity);
                 match remaining.iter_mut().find(|e| e.0 == id) {
                     Some(entry) => entry.1 = count - taken,
                     None => remaining.push((id, count - taken)),
@@ -246,7 +245,7 @@ impl Stock {
             return;
         }
         for (index, s) in stock.iter_mut().enumerate() {
-            s.0 = js_max(s.0 - travel, *head_offset + index as f64 * 64.0);
+            s.0 = libm::fmaximum(s.0 - travel, *head_offset + index as f64 * 64.0);
         }
         *at = tick;
     }
@@ -323,7 +322,7 @@ impl Motion {
             return;
         }
         self.moving = ticks <= (self.gap / self.speed).ceil();
-        self.gap = js_max(0.0, self.gap - ticks * self.speed);
+        self.gap = libm::fmaximum(0.0, self.gap - ticks * self.speed);
     }
 }
 
@@ -367,7 +366,7 @@ impl Arm {
         assert!(now >= self.last_move_tick, "Pickup arm cannot move backwards in time");
         if self.last_move_tick != now {
             let travel = self.extension;
-            radius += js_max(-travel, js_min(travel, target - radius));
+            radius += libm::fmaximum(-travel, libm::fminimum(travel, target - radius));
             self.radius = Some(radius);
             self.last_move_tick = now;
         }
@@ -701,6 +700,25 @@ mod tests {
         assert!(!arm.try_collect(100, 334.0, false));
         assert!(arm.try_collect(101, 334.0, false));
         assert_eq!((arm.radius, arm.last_move_tick), (Some(334.0), 101.0));
+    }
+
+    /// The arm's step is an IEEE 754-2019 minimum and maximum: with no extension the step towards a target ahead is
+    /// +0, which `f64::max` leaves unspecified against -0, so an arm parked at -0 holds +0 after the tick.
+    #[test]
+    fn arm_step_orders_negative_zero_below_positive_zero() {
+        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0 };
+        assert!(!arm.try_collect(1, 5.0, false));
+        assert!(arm.radius.is_some_and(|r| r == 0.0 && r.is_sign_positive()));
+    }
+
+    /// A spot rounds half away from zero (IEEE 754 roundToIntegralTiesToAway): -2.5 units is -3, and the largest
+    /// number below a half is 0
+    #[test]
+    fn spot_units_round_a_half_away_from_zero() {
+        let lane = traffic();
+        assert_eq!(lane.spot_units(-2.5 / 32.0), -3.0);
+        assert_eq!(lane.spot_units(2.5 / 32.0), 3.0);
+        assert_eq!(lane.spot_units(0.49999999999999994 / 32.0), 0.0);
     }
 }
 

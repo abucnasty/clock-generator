@@ -4,7 +4,6 @@
 //! every double operation in the TypeScript's order.
 #![forbid(unsafe_code)]
 
-use crate::numbers::{js_max, js_min, js_round};
 
 /// The gap a stack keeps to the stack ahead of it: four stacks a tile
 const STACK_SPACING: f64 = 64.0;
@@ -99,7 +98,7 @@ pub fn drop_landing(spot: f64, speed: f64, stacks: &[(f64, f64)]) -> Option<f64>
         if x <= landing - speed {
             break;
         }
-        landing = js_min(landing, x - STACK_SPACING);
+        landing = libm::fminimum(landing, x - STACK_SPACING);
     }
     if landing <= spot - STACK_SPACING {
         None
@@ -119,7 +118,7 @@ impl SharedLane {
     /// before the run)
     pub fn try_new(args: SharedLaneArgs) -> Result<SharedLane, String> {
         let stack_size = args.stack_size;
-        let end = js_round(args.length_tiles * 256.0);
+        let end = (args.length_tiles * 256.0).round();
         let supply_bank = stack_size * 60.0 * args.supply.denominator;
         let infinite_end_bank = args.infinite_end.map(|r| stack_size * 60.0 * r.denominator).unwrap_or(0.0);
         let feeders: Vec<Feeder> = args
@@ -128,7 +127,7 @@ impl SharedLane {
             .map(|f| {
                 assert!(f.hand_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0, "A feeder carries a hand and turns forwards");
                 Feeder {
-                    spot: js_round(f.spot_tiles * 256.0),
+                    spot: (f.spot_tiles * 256.0).round(),
                     hand_items: f.hand_items,
                     rotation_ticks: f.rotation_ticks,
                     away_ticks: 2.0 * f.rotation_ticks + f.pickup_ticks,
@@ -173,7 +172,7 @@ impl SharedLane {
         lane.initial = lane.items();
         if let Some(cuts_tiles) = args.cuts_tiles {
             assert!(lane.infinite_end.is_none(), "A lane in lines runs to a dead end only");
-            let cuts: Vec<f64> = cuts_tiles.iter().map(|t| js_round(t * 256.0)).collect();
+            let cuts: Vec<f64> = cuts_tiles.iter().map(|t| (t * 256.0).round()).collect();
             assert!(
                 cuts.iter().enumerate().all(|(at, &cut)| cut > 0.0 && cut < lane.end && (at == 0 || cut > cuts[at - 1])),
                 "The line ends of a lane of {} tiles go up inside it",
@@ -251,7 +250,7 @@ impl SharedLane {
             }
             let stack = self.stacks[index];
             let limit = if index == 0 { self.end } else { self.stacks[index - 1].0 - STACK_SPACING };
-            let x = js_max(stack.0, js_min(stack.0 + self.speed, limit));
+            let x = libm::fmaximum(stack.0, libm::fminimum(stack.0 + self.speed, limit));
             if x == stack.0 {
                 continue;
             }
@@ -274,7 +273,7 @@ impl SharedLane {
 
     /// The feeders fill the empty lane until no stack moves, no feeder puts a stack down and none is away
     fn fill_from_feeders(&mut self) -> bool {
-        let away = self.feeders.iter().map(|f| f.away_ticks).fold(f64::NEG_INFINITY, js_max);
+        let away = self.feeders.iter().map(|f| f.away_ticks).fold(f64::NEG_INFINITY, libm::fmaximum);
         let bound = (self.end / STACK_SPACING + 2.0) * (away + self.end / self.speed + 2.0);
         let mut tick = 0.0;
         while tick < bound {
@@ -315,7 +314,7 @@ impl SharedLane {
         }
         if let Some(infinite_end) = self.infinite_end {
             let unit = 60.0 * infinite_end.denominator;
-            self.infinite_end_bank = js_min(self.infinite_end_bank + infinite_end.numerator, self.stack_size * unit);
+            self.infinite_end_bank = libm::fminimum(self.infinite_end_bank + infinite_end.numerator, self.stack_size * unit);
             while !self.stacks.is_empty() && self.stacks[0].0 >= self.end && self.infinite_end_bank > 0.0 {
                 self.infinite_end_bank -= self.stacks[0].1 * unit;
                 self.drained += self.stacks[0].1;
@@ -337,12 +336,12 @@ impl SharedLane {
         }
         let unit = 60.0 * self.supply.denominator;
         let full = self.stack_size * unit;
-        self.supply_bank = js_min(self.supply_bank + self.supply.numerator, full);
+        self.supply_bank = libm::fminimum(self.supply_bank + self.supply.numerator, full);
         let tail = self.stacks.last().copied();
         if self.supply_bank >= full && tail.is_none_or(|t| t.0 >= STACK_SPACING) {
             let x = match tail {
                 None => 0.0,
-                Some(t) => js_min(t.0 - STACK_SPACING, self.speed),
+                Some(t) => libm::fminimum(t.0 - STACK_SPACING, self.speed),
             };
             self.stacks.push((x, self.stack_size));
             self.supply_bank -= full;
@@ -380,7 +379,7 @@ impl SharedLane {
             while index < n {
                 let old = stacks[index].0;
                 let full = old + speed;
-                let x = js_max(old, js_min(full, limit));
+                let x = libm::fmaximum(old, libm::fminimum(full, limit));
                 if x != old {
                     moved = true;
                 }
@@ -399,7 +398,7 @@ impl SharedLane {
                     let old = stacks[index].0;
                     let full = old + speed;
                     let limit_here = ahead - STACK_SPACING;
-                    let x = js_max(old, js_min(full, limit_here));
+                    let x = libm::fmaximum(old, libm::fminimum(full, limit_here));
                     if x != old {
                         moved = true;
                     }
@@ -430,7 +429,7 @@ impl SharedLane {
         for index in settled..self.stacks.len() {
             let stack = self.stacks[index];
             let limit = if index == 0 { self.end } else { self.stacks[index - 1].0 - STACK_SPACING };
-            let x = js_max(stack.0, js_min(stack.0 + self.speed, limit));
+            let x = libm::fmaximum(stack.0, libm::fminimum(stack.0 + self.speed, limit));
             if x != stack.0 {
                 moved = true;
             }
@@ -466,7 +465,7 @@ impl SharedLane {
             while index > 0 && self.stacks[index - 1].0 < landing {
                 index -= 1;
             }
-            let count = js_min(self.stack_size, self.feeders[f].hand);
+            let count = libm::fminimum(self.stack_size, self.feeders[f].hand);
             self.stacks.insert(index, (landing, count));
             self.lower_settled(index);
             let feeder = &mut self.feeders[f];
@@ -521,7 +520,7 @@ impl SharedLane {
     /// Takes up to `capacity` of the stack at `index`; a stack taken whole leaves the lane
     pub fn take_at(&mut self, index: usize, capacity: f64) -> f64 {
         let stack = self.stacks[index];
-        let taken = js_min(stack.1, capacity);
+        let taken = libm::fminimum(stack.1, capacity);
         if self.cuts.is_some() && taken > 0.0 {
             self.taken_at.push(stack.0);
         }
@@ -606,7 +605,7 @@ mod tests {
     }
 
     fn reach(edge_tiles: f64, length_tiles: f64) -> Reach {
-        Reach { edge: js_round(edge_tiles * 256.0), length: js_round(length_tiles * 256.0), last: f64::NEG_INFINITY }
+        Reach { edge: (edge_tiles * 256.0).round(), length: (length_tiles * 256.0).round(), last: f64::NEG_INFINITY }
     }
 
     impl Reach {
@@ -908,7 +907,7 @@ mod tests {
             .map(|_| {
                 let edge = 1.0 + (next() * args.length_tiles).floor();
                 let length = edge.min(1.0 + (next() * 2.0).floor());
-                (js_round(edge * 256.0), js_round(length * 256.0), 0.05 + next() * 0.9, 1.0 + (next() * 16.0).floor())
+                ((edge * 256.0).round(), (length * 256.0).round(), 0.05 + next() * 0.9, 1.0 + (next() * 16.0).floor())
             })
             .collect();
         let mut last = [vec![f64::NEG_INFINITY; shapes.len()], vec![f64::NEG_INFINITY; shapes.len()]];
@@ -980,7 +979,7 @@ mod tests {
             let mut limit = if settled == 0 { lane.end } else { lane.stacks[settled - 1].0 - STACK_SPACING };
             for (index, stack) in lane.stacks.iter_mut().enumerate().skip(settled) {
                 let old = stack.0;
-                let x = js_max(old, js_min(old + speed, limit));
+                let x = libm::fmaximum(old, libm::fminimum(old + speed, limit));
                 if x != old {
                     moved = true;
                 }
@@ -1054,7 +1053,7 @@ mod tests {
                 .map(|_| {
                     let edge = 1.0 + (next() * args.length_tiles).floor();
                     let length = edge.min(1.0 + (next() * 2.0).floor());
-                    (js_round(edge * 256.0), js_round(length * 256.0), 0.05 + next() * 0.9)
+                    ((edge * 256.0).round(), (length * 256.0).round(), 0.05 + next() * 0.9)
                 })
                 .collect();
             let mut last = vec![f64::NEG_INFINITY; shapes.len()];
