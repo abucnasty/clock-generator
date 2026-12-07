@@ -56,7 +56,7 @@ pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64
     match target {
         Target::Machine { machine, inputs } => match inputs[k] {
             None => 0.0,
-            Some((kind, stop)) => libm::fminimum(waiting, libm::fmaximum(0.0,stop - machines[*machine].inv(kind).get(item))),
+            Some((kind, stop)) => libm::fminimum(waiting, libm::fmaximum(0.0, stop - machines[*machine].inv(kind).get(item))),
         },
         // a slot storage by the room its slots have for the item
         Target::Container { container } => containers[*container].accepts_item(item, waiting),
