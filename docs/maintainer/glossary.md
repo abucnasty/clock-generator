@@ -82,7 +82,7 @@ game's word for a saved set of settings ("Server configuration").
 _Avoid_: config (bare), build file
 
 **Layout**:
-A picture of a build from above, drawn from the positions the Sidecar exports: its machines, its inserters with their
+A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters with their
 numbers, and the belts the inserters reach. The third view of the **Build** card, beside **List** and **Diagram**. The game
 uses the word in "Button layout". A noun only.
 _Avoid_: map, floor plan, plan view

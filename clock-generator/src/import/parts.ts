@@ -1,6 +1,7 @@
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData } from "../data/factorio-data-types";
 import type { BlueprintEntityRead } from "./blueprint-entities";
+import { burnerFuelsOf, soleFuelOf } from "./burner-fuels";
 import type { BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
@@ -129,7 +130,14 @@ export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entitie
         if (line === undefined) continue;
         const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;
         const recipe = end?.target === "machine" ? (flows.machines.find(m => m.entity_number === end.entity_number)?.recipe ?? entities.find(e => e.entity_number === end.entity_number)?.recipe) : undefined;
-        const ingredients = new Set((recipe ? data.recipe[recipe]?.ingredients : [])?.map(i => i.name) ?? []);
+        // the data's empty recipe holds an empty object for its list
+        const listed = recipe ? data.recipe[recipe]?.ingredients : undefined;
+        const entries = Array.isArray(listed) ? listed : [];
+        const ingredients = new Set(entries.map(i => i.name));
+        // a machine's one fuel that is no ingredient (a biochamber's nutrients) is taken too
+        const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
+        const fuel = machine === undefined ? null : soleFuelOf(burnerFuelsOf(data, machine), new Set(entries.filter(i => i.type !== "fluid").map(i => i.name)));
+        if (fuel !== null) ingredients.add(fuel);
         let lanes = ([1, 2] as const).filter(lane => ingredients.has(itemOf(line, lane)));
         if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
         if (lanes.length === 0) lanes = [pickup.near_lane.value ?? 1];

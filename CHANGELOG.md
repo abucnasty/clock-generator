@@ -32,6 +32,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: while a clock generates, the progress line counts the steps of its longest checks
 - ui: a configuration made before 0.33.0 no longer opens: paste a blueprint of the build instead
 - ui: the paste dialog of a build with many machines responds faster to each choice
+- ui: the introduction card no longer holds a guide; the paste dialog has the steps
 
 ### Removed
 - ui: developer logs no longer offer step-by-step simulation details
@@ -45,6 +46,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: Machine Facts shows the supplied fuel for burners without a named fuel
 - ui: the note on drops landing on each other follows output belts and partial copies, and says only what it checked
 - generation: builds with shared output lanes can get clocks with fewer wake-ups
+- ui: a pasted blueprint fills in the nutrients lane its biochambers' inserters take as fuel
 
 ## [0.32.0] - 2026-11-26
 

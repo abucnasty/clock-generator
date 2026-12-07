@@ -1,10 +1,13 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import type { FactorioData } from "../data/factorio-data-types";
+import { flowsDataOf } from "./assemble";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
 import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, flowsOf } from "./flows";
 import { GeometryData, GeometryRow, geometryOf } from "./geometry";
+import { cutLaneRoles } from "./parts";
 import { BuildWorld, PrototypeRow, WorldData, worldOf } from "./world";
 
 const ENGINE = path.resolve(__dirname, "../..");
@@ -930,5 +933,159 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
         const flows = flowsFor(line("electric-mining-drill"), { answers: { "lane-item:10:1": "iron-plate" } });
         expect(flows.questions.map((q) => [q.key, q.candidates])).toEqual([["lane-item:10:2", ["electronic-circuit", "iron-gear-wheel"]]]);
         expect(lanesOf(flows)).toEqual([[10, 1, ["iron-plate"], "answered"], [10, 2, ["electronic-circuit", "iron-gear-wheel"], "takers"]]);
+    });
+});
+
+describe("the empty lane beside a dropped lane, where the inserters that take nothing from it bring biochambers their fuel", () => {
+    /** The data with each crafting machine's burner fuels, as the import reads them from the game data */
+    const FUEL_DATA: FlowsData = { ...DATA, crafting_machines: flowsDataOf(RAW as unknown as FactorioData).crafting_machines };
+    const column = (first: number, x: number) => Array.from({ length: 11 }, (_, i) => ent(first + i, "turbo-transport-belt", x, 5.5 + i, { direction: 8 }));
+    const only = (...items: string[]) => ({ use_filters: true, filters: items.map((item, i) => filter(item, i + 1)) });
+    /**
+     * Two belt lines running south, line 10 at x 20.5 and line 30 at x 26.5, with three biochambers between them: 1 and 3
+     * make rocket fuel from jelly, 2 processes jellynuts and passes its jelly to 1 and 3 (inserters 48 and 49). Inserters
+     * 41, 42 and 43 take from line 10 into 1, 2 and 3; 44 drops 2's jellynut seeds onto line 10, on its far lane, lane 2
+     * (lane 1 is the east lane of a line running south). Inserters 45, 46 and 47 take from line 30, which nothing feeds,
+     * into 1, 2 and 3.
+     */
+    const build = (): BlueprintEntityRead[] => [
+        ...column(10, 20.5), ...column(30, 26.5),
+        ent(1, "biochamber", 23.5, 6.5, { recipe: "rocket-fuel-from-jelly" }),
+        ent(2, "biochamber", 23.5, 10.5, { recipe: "jellynut-processing" }),
+        ent(3, "biochamber", 23.5, 14.5, { recipe: "rocket-fuel-from-jelly" }),
+        ent(41, "stack-inserter", 21.5, 6.5, { direction: 12 }),
+        ent(42, "stack-inserter", 21.5, 10.5, { direction: 12 }),
+        ent(43, "stack-inserter", 21.5, 14.5, { direction: 12 }),
+        ent(44, "stack-inserter", 21.5, 11.5, { direction: 4, ...only("jellynut-seed") }),
+        ent(45, "stack-inserter", 25.5, 6.5, { direction: 4 }),
+        ent(46, "stack-inserter", 25.5, 10.5, { direction: 4 }),
+        ent(47, "stack-inserter", 25.5, 14.5, { direction: 4 }),
+        ent(48, "stack-inserter", 23.5, 8.5, { direction: 8 }),
+        ent(49, "stack-inserter", 23.5, 12.5, { direction: 0 }),
+    ];
+    const changed = (entities: BlueprintEntityRead[], n: number, change: Partial<BlueprintEntityRead>) => entities.map((e) => (e.entity_number === n ? { ...e, ...change } : e));
+    const without = (entities: BlueprintEntityRead[], ...numbers: number[]) => entities.filter((e) => !numbers.includes(e.entity_number));
+    const flowsWith = (entities: BlueprintEntityRead[], answers: Record<string, string> = {}, data: FlowsData = FUEL_DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
+        const world = worldOf(entities, WORLD_DATA);
+        return flowsOf(worldOfBuild(world), geometryOf(world, entities, GEOMETRY_DATA), entities, { answers }, data);
+    };
+    const lanesOf = (flows: BuildFlows, line = 10) => flows.lanes.filter((l) => l.line === line).map((l) => [l.lane, l.items, l.source]);
+    const INPUTS = ["bioflux", "jelly", "jellynut"];
+    const FILLED = [[1, ["nutrients"], "fuel"], [2, ["jellynut-seed"], "drops"]];
+    /** What the import gives the fed line without the rule: lane 1 empty and not asked */
+    const TODAY = [[1, [], "other-lane"], [2, ["jellynut-seed"], "drops"]];
+    const withBurnerFuels = (fuels: string[]): FlowsData => ({ ...FUEL_DATA, crafting_machines: { ...FUEL_DATA.crafting_machines, biochamber: { ...FUEL_DATA.crafting_machines.biochamber, burner_fuels: fuels } } });
+
+    describe("fires", () => {
+        it("fills lane 1 of the fed line with nutrients, asks nothing of it, and asks the unfed line's two lanes as before", () => {
+            const flows = flowsWith(build());
+            expect(lanesOf(flows)).toEqual(FILLED);
+            expect(flows.questions.map((q) => [q.key, q.candidates])).toEqual([["lane-item:30:1", INPUTS], ["lane-item:30:2", INPUTS]]);
+            expect(lanesOf(flows, 30)).toEqual([[1, INPUTS, "takers"], [2, INPUTS, "takers"]]);
+        });
+
+        it("still fills it once the unfed line is answered bioflux and jellynut, as the sample's input belt", () => {
+            const flows = flowsWith(build(), { "lane-item:30:1": "bioflux", "lane-item:30:2": "jellynut" });
+            expect(lanesOf(flows)).toEqual(FILLED);
+            expect(flows.questions).toEqual([]);
+        });
+
+        it("fills it where a taker's whitelist names nutrients", () => {
+            expect(lanesOf(flowsWith(changed(build(), 41, only("nutrients"))))).toEqual(FILLED);
+        });
+
+        it("fills it where an inserter into a chest takes from the line below the seeds' drop, where its hand meets the seeds", () => {
+            const entities = [...build(), ent(62, "steel-chest", 18.5, 12.5), ent(63, "stack-inserter", 19.5, 12.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(FILLED);
+        });
+
+        it("counts nutrients as what the takers take in a cut through the line, where the seeds fall on lane 1", () => {
+            // the seeds come from a jellynut chamber on the west side (60), whose inserter (61) drops them on the far lane, lane 1
+            const entities = [...without(build(), 44), ent(60, "biochamber", 17.5, 10.5, { recipe: "jellynut-processing" }), ent(61, "stack-inserter", 19.5, 11.5, { direction: 12, ...only("jellynut-seed") })];
+            const flows = flowsWith(entities);
+            expect(lanesOf(flows)).toEqual([[1, ["jellynut-seed"], "drops"], [2, ["nutrients"], "fuel"]]);
+            const world = worldOf(entities, WORLD_DATA);
+            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW as unknown as FactorioData, new Set([41, 42, 43, 61]));
+            expect(roles).toEqual([{ line: 10, lane: 1, role: "drops", item: "jellynut-seed" }, { line: 10, lane: 2, role: "takes", item: "nutrients" }]);
+        });
+    });
+
+    describe("does not fire", () => {
+        it("on a line no drop feeds: both lanes are asked with the takers' ingredients, as before", () => {
+            expect(lanesOf(flowsWith(without(build(), 44)))).toEqual([[1, INPUTS, "takers"], [2, INPUTS, "takers"]]);
+        });
+
+        it("where the other lane holds an ingredient that a taker's chamber takes (jelly dropped in place of seeds)", () => {
+            expect(lanesOf(flowsWith(changed(build(), 44, only("jelly"))))).toEqual([[1, [], "other-lane"], [2, ["jelly"], "drops"]]);
+        });
+
+        it("where the chambers burn nothing, or two items, in the data", () => {
+            expect(lanesOf(flowsWith(build(), {}, withBurnerFuels([])))).toEqual(TODAY);
+            expect(lanesOf(flowsWith(build(), {}, withBurnerFuels(["nutrients", "wood"])))).toEqual(TODAY);
+        });
+
+        it("where a taker's whitelist names only other items", () => {
+            expect(lanesOf(flowsWith(changed(build(), 41, only("jelly"))))).toEqual(TODAY);
+        });
+
+        it("where a taker's blacklist names nutrients", () => {
+            expect(lanesOf(flowsWith(changed(build(), 41, { ...only("nutrients"), filter_mode: "blacklist" })))).toEqual(TODAY);
+        });
+
+        it("where a circuit sets a taker's filters", () => {
+            expect(lanesOf(flowsWith(changed(build(), 41, { control_behavior: { circuit_set_filters: true } })))).toEqual(TODAY);
+        });
+
+        it("where another inserter that takes nothing from the line goes into an assembler (condition 2)", () => {
+            const entities = [...build(), ent(50, "assembling-machine-3", 17.5, 7.5, { recipe: "iron-gear-wheel" }), ent(51, "stack-inserter", 19.5, 7.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
+
+        it("where an inserter into a chest takes from the line above the seeds' drop, where its hand meets nothing (condition 2, each hand read at its own pickup piece)", () => {
+            const entities = [...build(), ent(62, "steel-chest", 18.5, 6.5), ent(63, "stack-inserter", 19.5, 6.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
+
+        it("where no other inserter brings chamber 1 its bioflux (condition 3)", () => {
+            expect(lanesOf(flowsWith(changed(build(), 45, only("jelly"))))).toEqual(TODAY);
+        });
+
+        it("where the unfed line is answered without bioflux, which turns condition 3 off", () => {
+            const flows = flowsWith(build(), { "lane-item:30:1": "jelly", "lane-item:30:2": "jellynut" });
+            expect(lanesOf(flows)).toEqual(TODAY);
+            expect(flows.questions).toEqual([]);
+        });
+
+        it("where both lanes are dropped", () => {
+            const entities = [...build(), ent(52, "biochamber", 17.5, 13.5, { recipe: "jellynut-processing" }), ent(53, "stack-inserter", 19.5, 13.5, { direction: 12, ...only("jelly") })];
+            expect(lanesOf(flowsWith(entities))).toEqual([[1, ["jelly"], "drops"], [2, ["jellynut-seed"], "drops"]]);
+        });
+
+        it("where an output loader feeds the line (the world's graph is stubbed, as it gives an output loader no belt to feed)", () => {
+            const entities = [...build(), ent(54, "steel-chest", 40.5, 3.5), ent(55, "turbo-loader", 40.5, 5, { direction: 0, type: "output" })];
+            const feeding = (world: BuildWorld): BuildWorld => ({ ...world, lineAfter: (piece) => (piece.entity_number === 55 ? [world.piece(10)!] : world.lineAfter(piece)) });
+            expect(worldOf(entities, WORLD_DATA).piece(55)?.kind).toBe("loader");
+            expect(lanesOf(flowsWith(entities, {}, FUEL_DATA, feeding))).toEqual(TODAY);
+        });
+
+        it("where an inserter drops onto lane 1 a hand the flows cannot read (out of a chest that holds nothing known)", () => {
+            const entities = [...build(), ent(56, "steel-chest", 18.5, 9.5), ent(57, "stack-inserter", 19.5, 9.5, { direction: 12 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
+
+        it("where the only taker goes into a captive biter spawner, whose recipe takes no item", () => {
+            const entities = [...without(build(), 41, 42, 43), ent(58, "captive-biter-spawner", 16.5, 6.5, { recipe: "biter-egg" }), ent(59, "stack-inserter", 19.5, 6.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
+
+        it("where the only taker goes into a biochamber making pentapod eggs, which takes nutrients as an ingredient", () => {
+            // a chest (64) brings it its eggs and nutrients (65), so only nutrients being an ingredient stops the rule
+            const supply = { infinity: { filters: [{ item: "pentapod-egg", quality: "normal" }, { item: "nutrients", quality: "normal" }], remove_unfiltered_items: false } };
+            const entities = [
+                ...without(build(), 41, 42, 43), ent(58, "biochamber", 17.5, 6.5, { recipe: "pentapod-egg" }), ent(59, "stack-inserter", 19.5, 6.5, { direction: 4 }),
+                ent(64, "infinity-chest", 14.5, 6.5, supply), ent(65, "stack-inserter", 15.5, 6.5, { direction: 12 }),
+            ];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
     });
 });

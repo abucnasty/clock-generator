@@ -15,6 +15,7 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
+import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
 import { flowsOf, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
@@ -76,11 +77,15 @@ export function flowsDataOf(data: FactorioData): FlowsData {
         mining_drills: Object.fromEntries(Object.entries(drills).map(([name, row]) => [name, { resource_categories: row.resource_categories, vector_to_place_result: row.vector_to_place_result }])),
         resources: Object.fromEntries(Object.entries(resources).map(([name, row]) => [name, { ...("category" in row && typeof row.category === "string" ? { category: row.category } : {}), minable: row.minable }])),
         recipes: Object.fromEntries(Object.entries(data.recipe).map(([name, row]) => [name, { categories: row.categories, ingredients: row.ingredients, results: row.results }])),
-        crafting_machines: Object.fromEntries(Object.entries(data.crafting_machine).map(([name, row]) => [name, {
-            type: row.type,
-            crafting_categories: row.crafting_categories,
-            ...(row.vector_to_place_result ? { vector_to_place_result: row.vector_to_place_result } : {}),
-        }])),
+        crafting_machines: Object.fromEntries(Object.entries(data.crafting_machine).map(([name, row]) => {
+            const burner_fuels = burnerFuelsOf(data, name);
+            return [name, {
+                type: row.type,
+                crafting_categories: row.crafting_categories,
+                ...(row.vector_to_place_result ? { vector_to_place_result: row.vector_to_place_result } : {}),
+                ...(burner_fuels.length > 0 && { burner_fuels }),
+            }];
+        })),
         items: Object.keys(data.item),
     };
 }
@@ -579,6 +584,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     for (const p of world.problems) notes.add(WORLD_NOTES[p.code], p.entity_number);
     for (const p of geometry.problems) notes.add(GEOMETRY_NOTES[p.code], p.entity_number);
     for (const u of flows.unread) notes.add(FLOWS_UNREAD_NOTES[u.code], u.entity_number, u.lane === undefined ? {} : { lane: u.lane });
+    // a lane the fuel rule filled: what it holds rests on that rule, not on a read of the game
+    for (const l of flows.lanes) if (l.source === "fuel") notes.add("unread:lane-item", l.line, { lane: l.lane });
     for (const c of flows.circuit_set) notes.add(CIRCUIT_NOTES[c.sets], c.entity_number);
     for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);

@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
+import { validateInserterCoverage } from "../config/inserter-coverage-validator";
 import { pickupCaptureProblem } from "../config/pickup-capture";
 import type { FactorioData } from "../data/factorio-data-types";
 import { applyResearch } from "./apply-research";
@@ -996,5 +997,60 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
               ]
             `);
         });
+    });
+});
+
+describe("a belt whose inserters take nothing from its dropped lane but bring biochambers their nutrients", () => {
+    const SAMPLE = path.join(ENGINE, "resources", "config-samples", "gleba", "rocket-fuel");
+    const RESEARCH = JSON.parse(read(path.join(__dirname, "fixtures", "parts", "all-research.json"))) as ImportInputs["research"];
+    const sample = JSON.parse(read(path.join(SAMPLE, "rocket-fuel-60.json"))) as { belts: { id: number; lanes: { ingredient: string }[] }[] };
+    /**
+     * The rocket fuel sample's scaffold cut out of a factory: no infinity chest gives anything, and the nutrients chest and
+     * its inserter are taken out, so only the jellynut seeds drop onto the nutrients row
+     */
+    function cutOut(): string {
+        const json = unpack(read(path.join(SAMPLE, "rocket-fuel-60.scaffold")).trim());
+        const entities = json.blueprint.entities;
+        const named = (e: Raw, item: string) => ((e.infinity_settings as { filters?: { name: string }[] } | undefined)?.filters ?? []).some((f) => f.name === item);
+        const chest = entities.find((e) => e.name === "infinity-chest" && named(e, "nutrients"))!;
+        const at = chest.position as Point;
+        const feeder = entities.find((e) => e.name === "stack-inserter" && (e.position as Point).x === at.x && (e.position as Point).y === at.y - 1)!;
+        expect([chest, feeder].every((e) => e !== undefined)).toBe(true);
+        json.blueprint.entities = entities
+            .filter((e) => e !== chest && e !== feeder)
+            .map((e) => (e.infinity_settings ? { ...e, infinity_settings: { ...(e.infinity_settings as Raw), filters: [] } } : e));
+        return pack(json);
+    }
+    /** Belt 1 answered as the sample's belt 1, bioflux and jellynut; every other question as the parts test settles it */
+    function settled(): ImportBuild {
+        const text = cutOut();
+        const answers: Record<string, string> = {};
+        const [lane1, lane2] = sample.belts.find((b) => b.id === 1)!.lanes.map((l) => l.ingredient);
+        for (let round = 0; round < 20; round++) {
+            const build = buildOf(importBlueprint(text, { research: RESEARCH, answers }, DATA), "rocket fuel cut out");
+            if (build.questions.length === 0) return build;
+            for (const q of build.questions) {
+                answers[q.key] = q.kind === "lane-item" && q.subject.label === "Belt 1" ? (q.subject.lane === 1 ? lane1 : lane2)
+                    : q.kind === "lane-export" ? "10" : q.kind === "lane-sharing" ? "per_copy" : q.candidates[0];
+            }
+        }
+        throw new Error("the questions did not settle");
+    }
+
+    it("gives the nutrients belt the sample's lanes, its three takers into the three biochambers, no missing nutrients and the rule's note", async () => {
+        const build = settled();
+        const belt1 = build.layout.lines.find((l) => l.place === 1)!.belt;
+        const takers = build.inserters.filter((i) => i.source.type === "belt" && i.source.id !== belt1 && i.sink.type === "machine");
+        const beltIds = [...new Set(takers.map((i) => i.source.id))];
+        expect(beltIds).toHaveLength(1);
+        const belt = build.belts.find((b) => b.id === beltIds[0])!;
+        expect(belt.lanes.map((l) => l.ingredient)).toEqual(sample.belts.find((b) => b.id === 3)!.lanes.map((l) => l.ingredient));
+        const chambers = build.machines.filter((m) => m.prototype === "biochamber").map((m) => m.id).sort((a, b) => a - b);
+        expect(chambers).toHaveLength(3);
+        expect(takers.map((i) => i.sink.id).sort((a, b) => a - b)).toEqual(chambers);
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: "rocket-fuel", copies: 1, items_per_second: 60 })));
+        expect(validateInserterCoverage(config).filter((issue) => "item_name" in issue && issue.item_name === "nutrients")).toEqual([]);
+        const line = build.layout.lines.find((l) => l.belt === belt.id)!;
+        expect(build.notes.filter((n) => n.code === "unread:lane-item").map((n) => [n.entity_number, n.lane])).toEqual([[line.first, 1]]);
     });
 });
