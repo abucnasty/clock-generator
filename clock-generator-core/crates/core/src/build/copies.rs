@@ -316,17 +316,7 @@ pub fn outside_supply_of(config: &Value) -> Vec<usize> {
     inserters.iter().enumerate().filter(|(_, a)| fills_belt(a) && (!buffer(id(&a["source"])) || apart(id(&a["source"])))).map(|(k, _)| k).collect()
 }
 
-/// The lanes a trial of the copies holds (`runOnSharedLanes`' `copies.lanes`, shared-lane-model.ts 458-459): per row in
-/// order, its belt and the item of the config belt's lane, beside the shared lane `install_shared_lanes` made of it
-pub fn trial_lanes(rows: &[LaneRow], config: &Config) -> Res<Vec<crate::loss::SharedEntry>> {
-    rows.iter()
-        .map(|row| {
-            let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
-            let lane = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
-            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone() })
-        })
-        .collect()
-}
+pub use crate::execution::loss::trial_lanes;
 
 /// `twinOf` (build-copies.ts): the config's entity a copy's is a copy of, by its number less the copy's strides
 pub fn twin_of(id: &str) -> String {

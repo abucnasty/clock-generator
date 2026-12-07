@@ -89,7 +89,7 @@ impl Request {
 pub struct Members {
     /// The transfer history as recorded (`InventoryTransferHistory` before `finalHistoryOf`)
     pub transfers: bool,
-    /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (history.rs)
+    /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (execution/history.rs)
     pub final_history: bool,
     /// `state_transition_history`: the state transitions, sealed (recording/states.rs)
     pub transitions: bool,

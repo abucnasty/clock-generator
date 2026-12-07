@@ -257,7 +257,7 @@ impl TakerOrder {
 /// The World of the build with the takers of one machine in `order` (`SimulationContext.competing_takers_order`, set
 /// before the first World): `World.of`'s inserter order and the update list's start follow it. `planner`: in a
 /// controlled build, the control of each inserter whose override is AUTO (or none) as the run's planner factory makes
-/// it (run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
+/// it (execution/run.rs `cold_planner_controls`), by inserter id; an AUTO inserter not in it is refused ("planning control")
 pub fn world_of_in(build: &Build, data: &FactorioGameData, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)]) -> Res<(World, Labels)> {
     world_on_period(build, data, radius, controlled, order, planner, None, None)
 }

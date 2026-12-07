@@ -10,10 +10,19 @@ use crate::plan::{Plan, PlanBuild};
 pub use crate::planning::controls::always_enabled;
 use crate::planning::controls::kind;
 use crate::planning::{output_mode_is_normal, reduce_ranges};
-use crate::run::TransferHistory;
 use crate::world::World;
 
 type Res<T> = Result<T, String>;
+
+/// The transfer history of the span as recorded, before `finalHistoryOf`: its `ticks_before_run`, and each inserter or
+/// drill that recorded a transfer (its id) in the order of its first record, with its transfers in the order recorded
+#[derive(Debug, Clone)]
+pub struct TransferHistory {
+    pub ticks_before_run: i64,
+    /// The World's item names, by `Item`
+    pub items: Vec<String>,
+    pub entities: Vec<(String, Vec<crate::world::TransferRecord>)>,
+}
 
 /// One transfer of the final history (`InventoryTransfer`): its item, its range of ticks (inclusive; a part-tick window
 /// cycle makes them doubles), the amount, and where it was picked up before the run

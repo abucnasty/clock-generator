@@ -11,6 +11,7 @@ pub mod belts {
 pub mod build;
 pub mod codec;
 mod contracts;
+mod execution;
 mod recording;
 mod serialization;
 mod session;
@@ -31,20 +32,33 @@ pub mod copies {
 }
 pub use recording::copies as copies_record;
 use recording::copies_trace;
-mod output_block_trace;
-mod phase_crossings;
+use execution::traces::{output_block as output_block_trace, phase_crossings};
 use recording::timetable;
 pub use recording::drops as drops_record;
-pub mod export;
+pub mod export {
+    pub use crate::execution::exports::{
+        Exported, Shortfall, Watched, exported_items, item_label, shortfall_of_bins,
+        shortfalls_of_window_cycle, watched,
+    };
+}
 pub mod fraction;
 pub use recording::fuel;
 mod game_data;
-pub mod history;
+pub mod history {
+    pub use crate::execution::history::{FinalHistory, Window, final_history};
+    pub use crate::planning::controls::always_enabled;
+}
 pub mod keys {
     pub use crate::world::repeat_key::{StateKey, inventory_words, key_into, word};
     pub(crate) use crate::world::repeat_key::{belt_keys, fill_components, observed_words};
 }
-pub mod loss;
+pub mod loss {
+    pub use crate::execution::loss::{
+        Args, Branch, CopiesOption, CopyAfterLoss, Judged, Loss, Outcome, Place, SharedEntry, Skipped,
+        TickSums, Trial, TrialOptions, args_of, detach_history, loss_trials,
+    };
+    pub(crate) use crate::execution::loss::{Gate, set_gates, switch_of};
+}
 pub mod numbers;
 pub mod output_belt {
     pub use crate::world::belts::output_belt::{
@@ -78,7 +92,24 @@ pub mod planning;
 pub mod record {
     pub use crate::recording::state_record::{header, record, slots_of, HEADER_BYTES, MAGIC};
 }
-pub mod run;
+pub mod run {
+    pub use crate::contracts::options::{GoOnAt, Ratio, RunOptions};
+    pub use crate::contracts::request::Members;
+    pub use crate::world::inserter::use_control;
+    pub use crate::execution::history::TransferHistory;
+    pub use crate::execution::outcome::{
+        BackpressureFill, ClockResult, Fields, FillReport, FullOutputStock, LateOutputHandsCheck, Loops,
+        RunOutcome, Stability, StateRepeat, TransferPlan,
+    };
+    pub use crate::execution::prepare::{
+        Prepared, crafts_with_backpressure, fill_start_of, kick_start_cold, looping_of, prepare,
+        prepare_controls, prepare_only, prepare_ticks, prepared, tracks_prepare_states,
+    };
+    pub(crate) use crate::execution::prepare::{fill, lane_phase_ticks};
+    pub use crate::execution::repeat::proven_repeat_bin;
+    pub(crate) use crate::execution::repeat::{repeat_bin_on_period, subtick_period};
+    pub use crate::execution::run::{Reader, RunInput, clock_run, refused_before_the_run};
+}
 pub mod scheduling {
     pub use crate::world::scheduling::{
         CAUSE_CONTROL_EDGE, CAUSE_CONTROL_SWAP, CAUSE_HAND_TRANSFER, CAUSE_MACHINE, CAUSE_NAMES,

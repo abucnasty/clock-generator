@@ -38,7 +38,7 @@ export interface RunDerivations {
     setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
 }
 
-/** The core's refusal of a made target's run whose window cycle reaches the simulation budget (run.rs `clock_run`): what the rejection holds */
+/** The core's refusal of a made target's run whose window cycle reaches the simulation budget (execution/run.rs `clock_run`): what the rejection holds */
 const BUDGET_REFUSAL = /^a window cycle over the simulation budget \(threw\): window cycle (\S+) ticks, limit (\S+) ticks, terminal swing count (\S+), base cycle (\S+) ticks, lcm (\S+) computed, (\S+) used$/;
 
 /** Restore the typed window budget rejection from the simulator response. */
