@@ -1,4 +1,7 @@
 //! Options decoded from run and prepare requests.
+pub(crate) mod output_block;
+pub(crate) mod phase_crossings;
+
 use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;

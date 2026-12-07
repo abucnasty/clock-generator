@@ -1,22 +1,10 @@
 //! Physical simulator state and cumulative output at the start-phase proof's bin boundaries.
 use crate::config::Labels;
 use crate::world::World;
-use serde::Deserialize;
+pub(crate) use crate::contracts::options::phase_crossings::Request;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fmt::Write;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Request {
-    pub offset: i64,
-    pub bin_ticks: i64,
-    pub max_crossings: usize,
-    pub circuit_latency: i64,
-    pub output_ids: Vec<String>,
-    pub exports: Vec<Vec<String>>,
-    pub known: HashSet<String>,
-}
 
 pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Value, String> {
     if world.tick != 0 || request.offset < 0 || request.bin_ticks <= 0 || request.max_crossings > 48 || request.circuit_latency < 0 {

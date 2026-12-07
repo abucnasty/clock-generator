@@ -89,19 +89,6 @@ impl RunOptions {
             })
             .collect()
     }
-
-    /// The World of a build of the run: in its taker order, its lanes at their start phases (`recordedBuildOf` 938-939).
-    /// `planner`: a controlled build's AUTO inserters' controls (`config::world_of_in`)
-    pub fn world_of(&self, build: &config::Build, data: &config::FactorioGameData, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)]) -> Res<(World, config::Labels)> {
-        self.world_on_plan(build, data, radius, controlled, planner, None)
-    }
-
-    fn world_on_plan(&self, build: &config::Build, data: &config::FactorioGameData, radius: &RadiusTable, controlled: bool, planner: &[(String, Control)], plan: Option<&plan::Plan>) -> Res<(World, config::Labels)> {
-        let exact = self.exact_window_cycle.map(|r| crate::fraction::Fraction::of(r.numerator, r.denominator)).transpose()?;
-        let (mut world, labels) = config::world_on_period(build, data, radius, controlled, self.taker_order()?, planner, exact, plan)?;
-        config::seed_moving_phases(&mut world, &labels, &self.pickup_phases()?)?;
-        Ok((world, labels))
-    }
 }
 
 /// What a clock run is made from

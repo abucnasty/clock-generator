@@ -111,10 +111,10 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
-    /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (plan_member.rs)
+    /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
     pub output_cycle_plan: bool,
     /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
-    /// needed counts (plan_member.rs `PlanMarks`)
+    /// needed counts (execution/outcome.rs `PlanMarks`)
     pub plan_marks: bool,
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; recording/drops.rs)

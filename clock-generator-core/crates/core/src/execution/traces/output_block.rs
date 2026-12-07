@@ -3,31 +3,7 @@ use crate::config::Labels;
 use crate::loss::{self, Loss};
 use crate::plan::PlanBuild;
 use crate::world::{ControlKind, InvKind, World};
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Seed {
-    machine: String,
-    output_inserter: String,
-    stock: f64,
-    ingredient: f64,
-    progress: f64,
-    bonus_progress: f64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Request {
-    settle_ticks: usize,
-    clock_place: i64,
-    stock_item: String,
-    ingredient_item: String,
-    seeds: Vec<Seed>,
-    rows: usize,
-    cut_after_row: usize,
-    restore_after_row: usize,
-}
+pub(crate) use crate::contracts::options::output_block::{Request, Seed};
 
 /// Advance to a clock position after the requested settling interval.
 pub(crate) fn settle(world: &mut World, ticks: usize, place: Option<i64>) -> Result<(), String> {
@@ -51,7 +27,7 @@ pub fn record(world: &mut World, labels: &Labels, build: &PlanBuild, request: &R
     let item = |name: &String| world.items.iter().position(|it| it == name).ok_or_else(|| format!("output block trace: no item {name}"));
     let stock = item(&request.stock_item)?;
     let ingredient = item(&request.ingredient_item)?;
-    let probes = request.seeds.iter().map(|seed| {
+    let probes = request.seeds.iter().map(|seed: &Seed| {
         let m = labels.machines.iter().position(|id| id == &seed.machine)
             .ok_or_else(|| format!("output block trace: no machine {}", seed.machine))?;
         let a = labels.inserters.iter().position(|(id, _)| id == &seed.output_inserter)

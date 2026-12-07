@@ -1,7 +1,7 @@
 //! The results and selected members of a clock run.
 
 use crate::config::Labels;
-use crate::plan::InserterClock;
+use crate::plan::{InserterClock, Plan};
 use crate::world::{ContainerKind, Drop, Pickup, World};
 use serde_json::Value;
 use super::run::{LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS};
@@ -148,10 +148,10 @@ pub struct RunOutcome {
     pub transfer_plan: Option<TransferPlan>,
     /// What `copyLaneTakes` gives, in its shape, where `Members::copies` asked for it
     pub copies: Option<serde_json::Value>,
-    /// The output cycle plan as a caller reads it (plan_member.rs), where `Members::output_cycle_plan` asked for it
-    pub output_cycle_plan: Option<Res<crate::plan_member::OutputCyclePlanRead>>,
-    /// The plan's side marks and each entity's counts (plan_member.rs `PlanMarks`), where `Members::plan_marks` asked
-    pub plan_marks: Option<crate::plan_member::PlanMarks>,
+    /// The output cycle plan as a caller reads it, where `Members::output_cycle_plan` asked for it
+    pub output_cycle_plan: Option<Res<OutputCyclePlanRead>>,
+    /// The plan's side marks and each entity's counts, where `Members::plan_marks` asked
+    pub plan_marks: Option<PlanMarks>,
     /// What `runAlone`'s recorders give, in the member's shape (recording/drops.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
@@ -273,4 +273,81 @@ pub(super) fn full_output_chests(world: &World, outputs: &[usize], labels: &Labe
 pub enum ClockResult {
     Run(RunOutcome),
     PhaseCrossings(Value),
+}
+
+/// The output cycle plan of a run as a caller reads it
+#[derive(Debug, Clone)]
+pub struct OutputCyclePlanRead {
+    /// `total_duration_ticks`: the Fraction's numerator and denominator
+    pub total_duration_ticks: (f64, f64),
+    /// `total_duration.ticks`
+    pub total_duration: f64,
+    /// `fractional_swings_enabled`: set where the sub-cycles are (`cycle_multiplier` above 1, output-cycle.ts 268-289)
+    pub fractional_swings_enabled: bool,
+    pub cycle_multiplier: Option<f64>,
+    /// `swing_distribution`: each entity's swings a sub-cycle, sorted by id (code units), where `cycle_multiplier` is set
+    pub swing_distribution: Option<Vec<(String, Vec<f64>)>>,
+    pub terminal_swing_count_overridden: bool,
+    /// `target_production_rate.machine_production_rate.item`
+    pub target_item: String,
+    /// `production_rate.counts`: "made" or "destroyed"
+    pub counts: &'static str,
+    /// `output_machine_state_machines`, `output_inserters`, `all_output_inserters`: ids in the plan's order
+    pub output_machines: Vec<String>,
+    pub output_inserters: Vec<String>,
+    pub all_output_inserters: Vec<String>,
+    /// `duration.ticks`: the run's window cycle, the plan's cycle at its recipe lcm
+    pub window_cycle_ticks: f64,
+}
+
+impl OutputCyclePlanRead {
+    pub fn of(plan: &Plan, target_item: &str) -> Res<OutputCyclePlanRead> {
+        let swing_distribution = plan.cycle_multiplier.map(|_| {
+            let mut d = plan.swing_distribution.clone();
+            d.sort_by(|a, b| a.0.cmp(&b.0));
+            d
+        });
+        Ok(OutputCyclePlanRead {
+            total_duration_ticks: (plan.total_duration_ticks.numerator(), plan.total_duration_ticks.denominator()),
+            total_duration: plan.total_duration_ticks.to_decimal(),
+            fractional_swings_enabled: plan.cycle_multiplier.is_some(),
+            cycle_multiplier: plan.cycle_multiplier,
+            swing_distribution,
+            terminal_swing_count_overridden: plan.swings_overridden,
+            target_item: target_item.to_string(),
+            counts: if plan.counts_destroyed() { "destroyed" } else { "made" },
+            output_machines: plan.output_machines.clone(),
+            output_inserters: plan.output_inserters.clone(),
+            all_output_inserters: plan.all_output_inserters.clone(),
+            window_cycle_ticks: plan.window_cycle_ticks()?,
+        })
+    }
+}
+
+/// The planning member `plan_marks`: what TypeScript keeps beside its
+/// output cycle plan by the object's identity (`fractionalStartOf`, `plannedTerminalSwingCount`,
+/// `plannedWithFractionalSwings`) and each entity's counts that `serializable_transfer_plan` does not carry
+#[derive(Debug, Clone)]
+pub struct PlanMarks {
+    /// `fractionalStartOf`: numerator and denominator; none for a destroyed target
+    pub fractional_start: Option<(f64, f64)>,
+    /// `plannedTerminalSwingCount`: the swings a cycle as a double; none for a destroyed target
+    pub planned_terminal_swing_count: Option<f64>,
+    /// `plannedWithFractionalSwings`: a made target's plan asked with fractional swings
+    pub planned_with_fractional_swings: bool,
+    /// Each entity in the plan's order: its id, `total_transfer_count` and `needed_transfer_count` as numerator and denominator
+    pub transfer_counts: Vec<(String, (f64, f64), Option<(f64, f64)>)>,
+}
+
+impl PlanMarks {
+    pub fn of(plan: &Plan, fractional_swings: bool) -> PlanMarks {
+        let made = !plan.counts_destroyed();
+        let pair = |f: &crate::fraction::Fraction| (f.numerator(), f.denominator());
+        PlanMarks {
+            fractional_start: plan.fractional_start.as_ref().map(pair),
+            planned_terminal_swing_count: made.then(|| plan.swings.to_decimal()),
+            planned_with_fractional_swings: made && fractional_swings,
+            transfer_counts: plan.transfers.iter().map(|t| (t.entity.clone(), pair(&t.total), t.needed.as_ref().map(pair))).collect(),
+        }
+    }
 }
