@@ -44,6 +44,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: Machine Facts shows the supplied fuel for burners without a named fuel
 - ui: the note on drops landing on each other follows output belts and partial copies, and says only what it checked
 - generation: builds with shared output lanes can get clocks with fewer wake-ups
+- ui: a pasted blueprint fills in the nutrients lane its biochambers' inserters take as fuel
 
 ## [0.32.0] - 2026-11-26
 
