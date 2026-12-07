@@ -21,7 +21,7 @@ import logisticScaffold from '../../../clock-generator/resources/config-samples/
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
 import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
-import { PASTE_PROMPTS } from '../utils/sidecarGuide';
+import { PASTE_PROMPTS } from '../utils/wayIn';
 
 const validate = vi.hoisted(() => vi.fn());
 // each render of a machine row's field (its input named "Speed, …" or "Productivity, …"); the other fields are not counted

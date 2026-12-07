@@ -161,7 +161,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'layout',
         term: 'Layout',
-        definition: 'A picture of a build from above, drawn from the positions the Sidecar mod exports: its machines, its inserters '
+        definition: 'A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters '
             + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram.',
         insteadOf: 'map, floor plan, plan view',
     },

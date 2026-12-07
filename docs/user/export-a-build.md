@@ -43,7 +43,7 @@ Use the sidecar mod to copy a build from Factorio to the clock generator site.
    The **Confirm Import from Factorio** dialog opens.
 
    If your browser does not let the site read the clipboard, the **Paste from Factorio** dialog opens. Paste the text
-   into **Paste the export here**, then click **Continue**.
+   into **Paste the blueprint here**, then click **Continue**.
 
 7. Make sure that each part you want is selected. Then click **Import Selected**.
 

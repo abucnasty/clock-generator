@@ -1,12 +1,22 @@
-import { Alert, Button, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { useAnnounce } from '../hooks/useMessages';
-import { PASTE_DIALOG, type PastePrompt } from '../utils/sidecarGuide';
+import { PASTE_DIALOG, type PastePrompt } from '../utils/wayIn';
 import { AppDialog } from './AppDialog';
-import { BlueprintCopySteps } from './IntroCard';
-import { BLUEPRINT_WAY_IN } from '../utils/blueprintPaste';
+import { BLUEPRINT_COPY_STEPS, BLUEPRINT_WAY_IN } from '../utils/blueprintPaste';
 
 const PROMPT_ID = 'paste-from-factorio-prompt';
+
+/** How to copy a blueprint in the game, as a numbered list */
+function BlueprintCopySteps() {
+    return (
+        <Box component="ol" sx={{ my: 0.5, pl: 3 }}>
+            {BLUEPRINT_COPY_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+            ))}
+        </Box>
+    );
+}
 
 interface PasteFromFactorioDialogProps {
     /** Why the clipboard could not be used; null when there is nothing to say */

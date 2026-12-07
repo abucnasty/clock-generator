@@ -1,20 +1,15 @@
 /**
- * The words of the way in: the intro card, the Paste from Factorio dialog and the mod link. In one place, so the copy
+ * The words of the way in: the intro card and the Paste from Factorio dialog. In one place, so the copy
  * changes together (the glossary in the README: build, blueprint; never "config" in a sentence).
  */
 
 export const INTRO_HEADING = 'Make a clock for your build';
 export const INTRO_SENTENCE =
     'This tool makes a circuit clock that switches your inserters and mining drills on only when they have work, so your build holds the rate you want with fewer inserter wakeups.';
-export const INTRO_STEPS = {
-    generate: 'Click Generate. The tool checks your build and makes the clocks.',
-    copy: 'Copy the blueprint, put it in Factorio, and wire the clock to your inserters.',
-} as const;
 export const INTRO_BUTTONS = {
     paste: 'Paste from Factorio',
     example: 'Try an example',
     byHand: 'Build by hand',
-    guide: 'How to export with the Sidecar mod',
     hide: 'Hide this introduction',
 } as const;
 
@@ -33,13 +28,13 @@ type PasteProblem = 'empty' | 'not-json' | 'build-file';
 export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt> = {
     unreadable: {
         severity: 'info',
-        text: 'Your browser did not let this page read the clipboard. Copy the export in Factorio as below, then paste it into the box.',
+        text: 'Your browser did not let this page read the clipboard. Copy a blueprint of your build in Factorio as below, then paste it into the box.',
     },
     empty: { severity: 'info', text: 'Nothing to paste: your clipboard is empty.' },
-    'not-json': { severity: 'warning', text: 'Your clipboard does not hold a build from the Clock Generator Sidecar mod.' },
+    'not-json': { severity: 'warning', text: 'Your clipboard does not hold a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.' },
     'build-file': {
         severity: 'warning',
-        text: 'That is a configuration file, not an export from the mod. To open it, use Open configuration file… in the ⋮ menu.',
+        text: 'That is a configuration file, not a blueprint. To open it, use Open configuration file… in the ⋮ menu.',
     },
 };
 
@@ -52,7 +47,7 @@ const asSentence = (text: string) => {
 export const PASTE_DIALOG = {
     title: 'Paste from Factorio',
     boxStep: 'Paste it into the box below.',
-    boxLabel: 'Paste the export here',
+    boxLabel: 'Paste the blueprint here',
     continue: 'Continue',
     cancel: 'Cancel',
 } as const;

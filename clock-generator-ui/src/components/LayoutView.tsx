@@ -23,7 +23,7 @@ import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
 
 /** What a build with no position at all says, in place of a picture */
-const NO_POSITIONS = 'This build has no positions; paste a Sidecar export';
+const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;

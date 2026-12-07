@@ -2,7 +2,7 @@ import type { ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpe
 import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
-import type { PastePrompt } from './sidecarGuide';
+import type { PastePrompt } from './wayIn';
 
 /**
  * The words of the blueprint paste: its prompts, its questions, the notes on what the import read and what it did not,
@@ -46,17 +46,15 @@ export const BLUEPRINT_FAILED_PROMPT: PastePrompt = {
     text: 'The site could not read this blueprint. Copy it again from Factorio. If it keeps happening, report it with the blueprint.',
 };
 
-/** How to copy a blueprint in the game, for the Paste from Factorio dialog and the intro card */
+/** How to copy a blueprint in the game, for the Paste from Factorio dialog */
 export const BLUEPRINT_COPY_STEPS = [
     'In Factorio, make a blueprint of your build: one complete copy, or all its copies with their beacons.',
     'Open the blueprint and click Export to string. The game copies it as text.',
 ] as const;
 
-/** The intro card's and the dialog's words for the blueprint way in */
+/** The dialog's words for the blueprint way in */
 export const BLUEPRINT_WAY_IN = {
     lead: 'Copy a blueprint of your build:',
-    then: 'Then click Paste from Factorio here.',
-    orSidecar: 'Or copy your build with the',
 } as const;
 
 // ---- the questions
