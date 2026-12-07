@@ -85,7 +85,8 @@ describe("a run's sealed state transition history, read back", () => {
                 // history at the judged end, which feeds its loops. Other requests seal their history immediately.
                 if (request.copies && JSON.parse(request.options).go_on_at) pending = sealed;
                 else compare(sealed);
-            }, () => generateClockAlternatives(built, {logger: quiet}));
+            // the runs as the reference recorded them, before the confirmation cut: with it off
+            }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}));
         } finally {
             ledger.mockRestore();
         }

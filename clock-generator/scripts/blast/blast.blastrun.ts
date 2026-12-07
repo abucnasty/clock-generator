@@ -63,6 +63,11 @@ const MODE = process.env.BLAST_MODE ?? 'generate';
 const ONE = process.env.BLAST_ONE === '1';
 const LEDGER = process.env.BLAST_LEDGER;
 const EXPLORE = process.env.CLOCK_EXPLORE === '1';
+// CLOCK_CONFIRM_CUT (0: generate with the confirmation cut off, `confirmation_cut` false, see src/crafting/confirmation-cut.ts;
+// key.py keys it) and BLAST_CUT_LOG (a folder: with it, one JSON line a cut, with the job's key, written to <folder>/<job>.jsonl;
+// it changes no job file)
+const CONFIRM_CUT_OFF = process.env.CLOCK_CONFIRM_CUT === '0';
+const CUT_LOG = process.env.BLAST_CUT_LOG;
 const ONLY = process.env.BLAST_ONLY ? process.env.BLAST_ONLY.split(',') : undefined;
 const SKIP = (process.env.BLAST_SKIP ?? '').split(',').filter(Boolean);
 const GROUPS = (process.env.BLAST_GROUPS || 'config').split(',');
@@ -257,7 +262,9 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
 function clocksOf(config: any, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
     jobChecks: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false) {
     const generated = generateClockAlternatives(config, { logger: quiet, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { maker_log }),
-        ...(repeat_check && { maker_log_repeat_check: true }) });
+        ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { on_confirmation_cut: (cut: object) => {
+            fs.mkdirSync(CUT_LOG, { recursive: true }); fs.appendFileSync(path.join(CUT_LOG, `${key}.jsonl`), JSON.stringify({ job: key, ...cut }) + '\n');
+        } }) });
     const summary = (a: any) => {
         const exported = a.result.subtick ?? a.result;
         const with_text = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
@@ -266,6 +273,8 @@ function clocksOf(config: any, expand: ExpandHistory | undefined, key: string, p
             supply: a.belt?.kind ?? null, window_cycle_ticks: a.result.subtick?.clock.window_cycle_ticks ?? a.result.simulation_duration.ticks,
             wake_ups: a.assessment.wake_ups?.wake_ups_per_minute ?? a.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null,
             clock_sha256: sha(clockIdentity(exported)), text_sha256: sha(with_text), descriptions_cut: descriptionsCut(a.result), windows_sha256: sha(a.result.clock_windows), windows: a.result.clock_windows,
+            // the cut of the clock's check, where the confirmation cut checked the dozen (never with CLOCK_CONFIRM_CUT=0)
+            ...(a.result.stability_check?.as_built?.confirmation_cut !== undefined && { confirmation_cut: a.result.stability_check.as_built.confirmation_cut }),
             ...digestAlternative(a, expand),
         };
     };
