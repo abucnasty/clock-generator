@@ -177,10 +177,14 @@ describe('the environment in the blast cache key', () => {
             fs.writeFileSync(given, 'first');
             const first = engineOf();
             expect(first.core).toMatchObject({ addon_sha256: sha256('first') });
-            const geometry = path.join(repo, 'clock-generator-core/crates/core/src/world/belts/pickup_geometry.rs');
-            fs.writeFileSync(geometry, 'changed geometry');
+            const geometry = 'clock-generator-core/crates/core/src/world/belts/pickup_geometry.rs';
+            const before = state({});
+            fs.writeFileSync(path.join(repo, geometry), 'changed geometry');
+            expect(state({})).not.toBe(before);
+            commit(geometry, 'changed geometry');
             expect(engineOf().engine).not.toBe(first.engine);
-            fs.writeFileSync(geometry, 'geometry');
+            commit(geometry, 'geometry');
+            expect(engineOf().engine).toBe(first.engine);
             fs.writeFileSync(given, 'second');
             expect(engineOf().engine).not.toBe(first.engine);
             expect(engineOf({ CLOCK_CORE_ADDON: '../clock-generator-core/target/engine-node.node' }).core.addon_sha256).toBe(sha256('second'));
