@@ -374,7 +374,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
 /// At the end of the span, project the selected timeline, seal recorded transitions and capture transfer
 /// history. An extra repeat-output span and selected loss trials can advance the live world before the
 /// selected copies and lane values, reader ticks and drops are read. A run that records drops can include
-/// the extra span, so its last drop tick can be later than the end of the recorded span. Admission
+/// the extra span, so its last drop tick can be later than the end of the recorded span. The run
 /// refuses requests that combine drops with loss trials.
 ///
 /// A requested copies trace continues on the live world. A requested output-block replay uses a clone
