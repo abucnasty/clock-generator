@@ -17,7 +17,7 @@ export const WHY_NOT_STABLE_TITLE: Record<WhyNotStableCause, string> = {
 };
 
 /** The heading in place of the cause's, where the recommended clock's only loss on a shared lane is that its lanes were not checked */
-export const WHY_NOT_STABLE_NO_LANE_CHECK_TITLE = {
+const WHY_NOT_STABLE_NO_LANE_CHECK_TITLE = {
     missingFeature: 'Why no clock is stable: the generator cannot do the check of the shared lanes at this time',
     stopped: 'Why no clock is stable: the check of the shared lanes gave no result',
 };
