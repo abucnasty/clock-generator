@@ -23,6 +23,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: state how many items a second feed each belt where a section is cut
 
 ### Changed
+- generation: some builds with a stable clock take less time to generate
 - generation: large builds take less time to count wake-ups and inserter swings
 - simulation: game data now comes from Factorio 2.1.24
 - generation: builds whose copies share lanes take less time to generate

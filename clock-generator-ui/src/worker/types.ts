@@ -30,7 +30,9 @@ import type {
     ClockAlternativeRun,
     ClockAlternativeTask,
     ClockStrategy,
+    ConfirmationCutEvent,
     NotMadeClock,
+    StableClockOnOffer,
     ComputeMachineFactsParams,
     Config,
     LogMessage,
@@ -324,6 +326,14 @@ export interface TaskRequest {
     coordinatedSources?: CoordinatedSourcesInput;
     /** For the region step's task: the repeated groups of machines and the clock every run before it recommends */
     regionLayer?: RegionLayerInput;
+    /**
+     * For a search of the stage of searches only: the stable clock on offer when the stage started, which the search's
+     * confirmations are cut against, and of the clocks assessed before the task those whose runs list only stable clocks
+     * (the engine's confirmation-cut.ts). None where no clock was stable when the stage started.
+     */
+    confirmationCut?: { incumbent: StableClockOnOffer; stableSignatures: string[] };
+    /** Asks for the task's cuts in its answer (`TaskCompletedResponse.cuts`); the page never sets it */
+    reportCuts?: true;
 }
 
 /**
@@ -414,6 +424,8 @@ export interface TaskCompletedResponse {
     run: ClockAlternativeRunView | null;
     /** The task's alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
+    /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */
+    cuts?: ConfirmationCutEvent[];
 }
 
 export interface AnswerResponse {

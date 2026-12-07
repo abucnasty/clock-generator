@@ -2,9 +2,9 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
-import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput } from 'clock-generator/browser';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, WorkerRequest, WorkerResponse } from '../worker/types';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
+import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
+import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
@@ -209,6 +209,8 @@ interface Generation {
     primaryPending: boolean;
     /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
     assessedSignatures: string[];
+    /** The stable clock on offer when the stage of searches started, which each of its searches is cut against; none before it */
+    incumbent?: StableClockOnOffer;
     detail?: string;
     /** What was on screen when it started, for a Cancel to bring back */
     previous: ShownResults | null;
@@ -252,6 +254,19 @@ function regionInputOf(generation: Generation): RegionLayerInput | null {
     if (regions === undefined || clock === undefined) return null;
     return { regions, recommended: { id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute, window_cycle_ticks: clock.simulationDurationTicks,
         windows: clock.clockWindows } };
+}
+
+/**
+ * What a search of the stage of searches is sent for the confirmation cut (the engine's confirmation-cut.ts), as Node's
+ * generation cuts it: the stable clock on offer when the stage started, and of the runs before the task (`before`) the
+ * signatures of those that list only stable clocks. Nothing for any other task, or where no clock was stable then.
+ */
+function confirmationCutFor(generation: Generation, task: ClockAlternativeTask, before: (ClockAlternativeRunView | null)[]): Pick<TaskRequest, 'confirmationCut'> {
+    if (generation.incumbent === undefined || !task.only_when_needed || task.fallback === true || task.coordinated_sources === true
+        || task.region_layer === true) return {};
+    const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
+    const stableSignatures = [...new Set(before.flatMap(run => run !== null && run.alternatives.length > 0 && listsOnlyStable(run) ? [run.signature] : []))];
+    return { confirmationCut: { incumbent: generation.incumbent, stableSignatures } };
 }
 
 /** A run for `coordinatedSourcesInputOf`: its alternatives that carry a strategy (a live generation's all do; a clock kept before it was carried does not) */
@@ -512,6 +527,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const run = searches.length > 0
                 ? searchesToRun(generation.runs, it => it.ranking, stage, generation.context!.window_cycle_ticks)
                 : searchesAreNeeded(generation.runs, it => it.ranking) ? stage : [];
+            // the searches are cut against the stable clock on offer now, whatever order they finish in (none for the fallbacks)
+            generation.incumbent = searches.length > 0 ? stableClockOnOffer(generation.runs, it => it.ranking) : undefined;
             generation.queue = orderAlternativeTasks(run);
             generation.skipped = [...generation.skipped, ...stage.filter(task => !run.includes(task))];
             publishAlternatives(generation);
@@ -538,6 +555,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const worker = generation.idle.pop()!;
             const task = generation.queue.shift()!;
             generation.running.set(worker, task);
+            const before = generation.runs.slice(0, 1 + generation.tasks.findIndex(candidate => candidate.id === task.id));
             worker.postMessage({
                 type: 'task',
                 runId: generation.runId,
@@ -548,8 +566,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 // Only an earlier display entry may replace this task. A faster later task must not hide an
                 // earlier alias with an empty run, regardless of worker completion order.
                 assessedSignatures: [...new Set([...generation.assessedSignatures,
-                    ...generation.runs.slice(0, 1 + generation.tasks.findIndex(candidate => candidate.id === task.id))
-                        .flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])],
+                    ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])],
+                ...confirmationCutFor(generation, task, before),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                     (({ alternatives, order }) => order.map(index => alternatives[index].id))(combineClockAlternativeRuns(generation.runs, it => it.ranking))) }),
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),

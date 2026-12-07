@@ -4,9 +4,9 @@ import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck } from "./trial";
-import { confirmationCutApplies, confirmationCutIncumbent, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
+import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
     type ConfirmationCutEvent } from "./confirmation-cut";
-import type { ClockRanking } from "./rank";
+import { stableClockOnOffer, type ClockRanking } from "./rank";
 
 // Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one product compete, so a
 // check runs the other taker orders. On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.
@@ -165,6 +165,39 @@ describe("a maker run under the cut", () => {
         madeUnderConfirmationCut(undefined, closed.make);
         expect(closed.calls).toEqual([{ cut: false, kept: true }]);
     });
+
+    // a site task that makes a clock another run assessed lists nothing (merged away), where Node lists the clock and judges it
+    describe("a run merged away as a clock assessed before it", () => {
+        /** A maker whose cut run makes the clock of signature "s" again, merged away with its own check holding or not */
+        const merged = (holds: boolean) => {
+            const calls: boolean[] = [];
+            const make = () => {
+                const cut = confirmationCutOf(200, FULL_CHECK_START_PHASES, 24, "confirm") !== undefined;
+                calls.push(cut);
+                return { run: { signature: "s", alternatives: [] as { verdict: string }[], merged_away: { holds } }, keep: () => {} };
+            };
+            return { calls, make };
+        };
+
+        it("is kept where that clock's run lists only stable clocks and its own check holds", () => {
+            const kept = merged(true);
+            madeUnderConfirmationCut({ maker: "derived", incumbent }, kept.make, new Set(["s"]));
+            expect(kept.calls).toEqual([true]);
+        });
+
+        it("runs again where that clock's run lists a clock that is not stable, or its own check fails", () => {
+            const not_stable = merged(true);
+            madeUnderConfirmationCut({ maker: "derived", incumbent }, not_stable.make, new Set(["other"]));
+            expect(not_stable.calls).toEqual([true, false]);
+            const fails = merged(false);
+            madeUnderConfirmationCut({ maker: "derived", incumbent }, fails.make, new Set(["s"]));
+            expect(fails.calls).toEqual([true, false]);
+            // with no stable signatures given, it runs again as a run that lists nothing
+            const none = merged(true);
+            madeUnderConfirmationCut({ maker: "derived", incumbent }, none.make);
+            expect(none.calls).toEqual([true, false]);
+        });
+    });
 });
 
 describe("the stable clock a cut compares with", () => {
@@ -173,16 +206,16 @@ describe("the stable clock a cut compares with", () => {
     const runs = (...rankings: ClockRanking[]) => rankings.map((r, index) => ({ signature: `${index}`, alternatives: [{ id: `clock_${index}`, label: `Clock ${index}`, ranking: r }] }));
 
     it("is the clock the selection ends on, where it can be selected as stable", () => {
-        expect(confirmationCutIncumbent(runs(ranking({ wake_ups_per_minute: 900 }), ranking({})), it => it.ranking))
+        expect(stableClockOnOffer(runs(ranking({ wake_ups_per_minute: 900 }), ranking({})), it => it.ranking))
             .toEqual({ id: "clock_1", label: "Clock 1", wake_ups_per_minute: 600 });
     });
 
     it("is none where the selection ends on a clock not at the first tier, or one without wake-ups", () => {
-        expect(confirmationCutIncumbent(runs(ranking({ meets_target_rate: false, rate_off_target: -1 })), it => it.ranking)).toBeUndefined();
-        expect(confirmationCutIncumbent(runs(ranking({ recovery_untried: true })), it => it.ranking)).toBeUndefined();
-        expect(confirmationCutIncumbent(runs(ranking({ runs_fast: 0.0002 })), it => it.ranking)).toBeUndefined();
-        expect(confirmationCutIncumbent(runs(ranking({ wake_ups_per_minute: null })), it => it.ranking)).toBeUndefined();
-        expect(confirmationCutIncumbent([null], (it: { id: string; label: string; ranking: ClockRanking }) => it.ranking)).toBeUndefined();
+        expect(stableClockOnOffer(runs(ranking({ meets_target_rate: false, rate_off_target: -1 })), it => it.ranking)).toBeUndefined();
+        expect(stableClockOnOffer(runs(ranking({ recovery_untried: true })), it => it.ranking)).toBeUndefined();
+        expect(stableClockOnOffer(runs(ranking({ runs_fast: 0.0002 })), it => it.ranking)).toBeUndefined();
+        expect(stableClockOnOffer(runs(ranking({ wake_ups_per_minute: null })), it => it.ranking)).toBeUndefined();
+        expect(stableClockOnOffer([null], (it: { id: string; label: string; ranking: ClockRanking }) => it.ranking)).toBeUndefined();
     });
 });
 

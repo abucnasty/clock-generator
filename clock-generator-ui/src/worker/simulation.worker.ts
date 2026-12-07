@@ -10,14 +10,14 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, Config, FactorioData, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
+import type { ClockAlternativeRun, Config, ConfirmationCutEvent, FactorioData, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
 import { parseFormConfig } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, WorkerRequest, WorkerResponse } from './types';
+import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, type CoreJob } from './coreSession';
 import { taskCountsOf } from './coreTally';
@@ -667,6 +667,8 @@ function handleTask(
     assessedSignatures: string[] = [],
     coordinatedSources?: import('clock-generator/browser').CoordinatedSourcesInput,
     regionLayer?: import('clock-generator/browser').RegionLayerInput,
+    confirmationCut?: TaskRequest['confirmationCut'],
+    reportCuts?: true,
 ): void {
     runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
@@ -675,12 +677,16 @@ function handleTask(
         const notMade: NotMadeClock[] = [];
         // the per-branch clock is made from the parts of the runs before it, not from the context
         const onNotMade = (clock: NotMadeClock) => notMade.push(clock);
+        const cuts: ConfirmationCutEvent[] = [];
         const run = regionLayer !== undefined
             ? clockGenerator.runRegionLayerTask(config, regionLayer, { ...options, on_not_made: onNotMade }, assessedSignatures)
             : coordinatedSources !== undefined
                 ? clockGenerator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, on_not_made: onNotMade }, assessedSignatures, context.regions)
-                : clockGenerator.runClockAlternativeTask(config, context, taskId, { ...options, on_not_made: onNotMade }, assessedSignatures);
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade };
+                // a search of the stage of searches is cut against the stable clock on offer when the stage started
+                : clockGenerator.runClockAlternativeTask(config, context, taskId, { ...options, on_not_made: onNotMade,
+                    ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
+                confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade, ...(reportCuts && { cuts }) };
     }));
 }
 
@@ -722,7 +728,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handlePlan(request.runId, request.config, request.streamLogs);
             break;
         case 'task':
-            handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer);
+            handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
+                request.confirmationCut, request.reportCuts);
             break;
         case 'query':
             if (request.core) coreAssets = request.core;

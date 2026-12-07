@@ -379,6 +379,91 @@ describe('tasks alongside the primary alternative', () => {
         });
     });
 
+    describe('the stable clock a search is cut against', () => {
+        const unstable = (id: string) => {
+            const clock = selectionClock(id, 1);
+            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+        };
+        const tasks = [task('one', 'One'), task('derived', 'Observed windows', { only_when_needed: true }),
+            task('shifted-swings', 'Shifted swings', { only_when_needed: true }),
+            task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true }),
+            task('per-branch', 'Coordinated sources', { coordinated_sources: true }), task('region-layer', 'One group\'s clock', { region_layer: true })];
+        const searchIds = ['derived', 'shifted-swings'];
+        /** Generates with `tasks` on a build with repeated groups: the requests sent so far, and a task's end with this clock */
+        const start = () => {
+            generate();
+            const runId = answerPlan(tasks, null, { context: { regions: {} } as ClockAlternativeContext });
+            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === runId);
+            const finish = (taskId: string, clock: ClockAlternativeView) => finishTask(runId, taskId, { signature: taskId, alternatives: [clock] });
+            return { requests, finish };
+        };
+
+        // 2 cores run the searches one after another, 4 side by side
+        it.each([2, 4] as const)(
+            'is the stable clock on offer when the searches start, sent to each search whatever order they finish in, and to no other task (%i cores)',
+            async (count) => {
+                cores(count);
+                await initialize();
+                const { requests, finish } = start();
+                expect(requests().map(it => it.taskId)).toEqual(['one']);
+                finish('one', selectionClock('one', 10));
+                // each search that finishes lists a stable clock with fewer wake-ups than the one on offer when they started; the
+                // last one sent finishes first (side by side, the later search finishes before the earlier one)
+                const finished: string[] = [];
+                for (let at = 0; at < searchIds.length; at++) {
+                    const pending = requests().map(it => it.taskId).filter(id => searchIds.includes(id) && !finished.includes(id));
+                    const id = pending[pending.length - 1];
+                    finish(id, selectionClock(id, 5 - at));
+                    finished.push(id);
+                }
+                // then the per-branch clock, and after it the region step
+                finish('per-branch', selectionClock('per-branch', 2));
+                const sent = requests();
+                expect(sent.filter(it => searchIds.includes(it.taskId)).map(it => it.taskId).sort()).toEqual([...searchIds].sort());
+                for (const request of sent) {
+                    if (searchIds.includes(request.taskId)) {
+                        expect(request.confirmationCut?.incumbent).toEqual({ id: 'one', label: 'one', wake_ups_per_minute: 10 });
+                        expect(request.confirmationCut?.stableSignatures).toContain('one');
+                    } else {
+                        expect(request.confirmationCut).toBeUndefined();
+                    }
+                    expect(request.reportCuts).toBeUndefined();
+                }
+                expect(sent.map(it => it.taskId)).toEqual(expect.arrayContaining(['per-branch', 'region-layer']));
+                expect(sent.map(it => it.taskId)).not.toContain('planned-moving-belt');
+                expect(latest().isRunning).toBe(true);
+            });
+
+        it('is sent to no search, nor to the fallback after them, where no clock is stable when the searches start', async () => {
+            cores(2);
+            await initialize();
+            const { requests, finish } = start();
+            finish('one', unstable('one'));
+            for (let at = 0; at < searchIds.length; at++) {
+                const next = requests().at(-1)!.taskId;
+                expect(searchIds).toContain(next);
+                finish(next, unstable(next));
+            }
+            expect(requests().map(it => it.taskId)).toContain('planned-moving-belt');
+            expect(requests().every(it => it.confirmationCut === undefined)).toBe(true);
+        });
+
+        it('sends the assessed signatures whose runs list only stable clocks', async () => {
+            cores(2);
+            await initialize();
+            const { requests, finish } = start();
+            finish('one', selectionClock('one', 10));
+            const first = requests().at(-1)!;
+            expect(first.confirmationCut?.stableSignatures).toEqual(['one']);
+            finish(first.taskId, unstable(first.taskId));
+            const second = requests().at(-1)!;
+            expect(searchIds).toContain(second.taskId);
+            expect(second.assessedSignatures).toEqual(expect.arrayContaining(['one']));
+            // the first search lists a clock that is not stable: it is assessed (where it comes before), never sent as stable
+            expect(second.confirmationCut?.stableSignatures).toEqual(['one']);
+        });
+    });
+
     describe('the per-branch clock', () => {
         const coordinatedSources = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
         const part = (alternative_id: string) => ({ name: alternative_id, alternative_id, verdict: 'stable' as const, window_cycle_ticks: 10,

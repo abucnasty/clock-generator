@@ -1,12 +1,13 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
+const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
 
 /**
  * Every request text the worker's core is given, to `onRequest`: the module's instances are made through a stand-in of
@@ -83,13 +84,17 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const primary = planning.find(it => it.type === 'primary-completed');
         const tasks = planned.tasks;
         const runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
-        const run = async (task: typeof tasks[number]) => {
+        // a search is sent the stable clock on offer when the stage of searches starts, as the page does
+        const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
             const index = 1 + tasks.findIndex(it => it.id === task.id);
-            const assessed = [...new Set([planned.primarySignature, ...runs.slice(0, index)
+            const before = runs.slice(0, index);
+            const assessed = [...new Set([planned.primarySignature, ...before
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
             const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
             const so_far = ranked.alternatives[ranked.selected_index];
             const answer = await send({ type: 'task', runId, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
+                ...(incumbent !== undefined && { confirmationCut: { incumbent,
+                    stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
                     parts: it.parts, alternatives: it.alternatives.flatMap(({ id, strategy }) => strategy === undefined ? [] : [{ id, strategy }]) }), ranked.order.map(at => ranked.alternatives[at].id)) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
@@ -104,7 +109,8 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const searches = waiting.filter(task => !task.fallback);
         const stage = searches.length > 0 ? searches : waiting;
         const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];
-        for (const task of orderAlternativeTasks(chosen)) await run(task);
+        const incumbent = searches.length > 0 ? stableClockOnOffer(runs, it => it.ranking) : undefined;
+        for (const task of orderAlternativeTasks(chosen)) await run(task, incumbent);
         if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of waiting.filter(it => it.fallback)) await run(task);
         if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) for (const task of tasks.filter(it => it.coordinated_sources)) await run(task);
         if (planned.context.regions !== undefined && combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) {
