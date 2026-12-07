@@ -85,6 +85,22 @@ describe('the note on why no clock is stable, of the recommended clock\'s loss o
         const { container } = card(kept, result.selected_index, { recommendedIndex: result.selected_index, whyNotStable: result.why_not_stable });
         expect(container.querySelector('[data-why-not-stable]')!.textContent).toContain(result.why_not_stable!.message);
     });
+
+    it('is titled from the loss where the recommended clock\'s shared lanes were not checked; the cause stays', () => {
+        const notChecked = (code?: string) => views.map((view, index) => index !== result.selected_index ? view : { ...view, checkedLanes: undefined,
+            assessment: { ...view.assessment, shared_lane_losses: [{ kind: 'not_checked', reason: 'a run with a made-up entity', text: '', ...(code !== undefined && { code }) }] } }) as ClockAlternativeView[];
+        const title = (alternatives: ClockAlternativeView[]) => {
+            const { container } = card(alternatives, result.selected_index, { recommendedIndex: result.selected_index, whyNotStable: result.why_not_stable });
+            const alert = container.querySelector('[data-why-not-stable]')!;
+            expect(alert.getAttribute('data-why-not-stable')).toBe('shared lane short');
+            const text = alert.querySelector('.MuiAlertTitle-root')!.textContent;
+            cleanup();
+            return text;
+        };
+        expect(title(notChecked('missing_feature'))).toBe('Why no clock is stable: the generator cannot do the check of the shared lanes at this time');
+        expect(title(notChecked())).toBe('Why no clock is stable: the check of the shared lanes gave no result');
+        expect(title(views)).toBe('Why no clock is stable: a copy gets too few items from a shared lane');
+    });
 });
 
 describe('the card holds nothing of what Diagnostics shows', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
-import { whyNotStableOf, WHY_NOT_STABLE_TITLE } from './whyNotStable';
+import { whyNotStableOf, whyNotStableTitleOf, WHY_NOT_STABLE_TITLE } from './whyNotStable';
 
 /** The fields of a clock's view the note is read from, as the worker gives them: a moving-belt clock at 7.5 a second */
 function view(overrides: Partial<ClockAlternativeView> = {}): ClockAlternativeView {
@@ -55,5 +55,34 @@ describe('the note on why no clock is stable', () => {
     it('takes a clock kept before its belt was for one not made for a moving belt', () => {
         const kept = view({ belt: undefined });
         expect(whyNotStableOf([kept], 0, [])?.cause).toBe('nothing holds');
+    });
+
+    describe('a recommended clock that holds on one copy and has a loss on a lane its copies share', () => {
+        const held = (loss: object) => view({ belt: null,
+            assessment: { holds: true, items_per_second: 7.5, wake_ups_per_minute: null, disturbance_trial: null, start_dependence: null, shared_lane_losses: [loss] },
+            asBuilt: { holds: true, actual_output_items: 176, start_phases_checked: 1 } } as Partial<ClockAlternativeView>);
+        const notChecked = (code?: string) => held({ kind: 'not_checked', reason: 'a run with a made-up entity', text: 'The lanes its copies share were not checked.',
+            ...(code !== undefined && { code }) });
+
+        it('where the generator cannot do the check yet: the heading says so, from the code of the loss; the cause stays', () => {
+            const clock = notChecked('missing_feature');
+            const why = whyNotStableOf([clock], 0, [])!;
+            expect(why.cause).toBe('shared lane short');
+            expect(whyNotStableTitleOf(why, clock)).toBe('Why no clock is stable: the generator cannot do the check of the shared lanes at this time');
+        });
+
+        it('where the check stopped with an error: the heading says the check gave no result; the cause stays', () => {
+            const clock = notChecked();
+            const why = whyNotStableOf([clock], 0, [])!;
+            expect(why.cause).toBe('shared lane short');
+            expect(whyNotStableTitleOf(why, clock)).toBe('Why no clock is stable: the check of the shared lanes gave no result');
+        });
+
+        it('where a copy misses swings: the heading of the cause', () => {
+            const clock = held({ inserter_id: 2, lane: '1/1', missed: 3, text: 'Copy 2 misses 3 swings.' });
+            const why = whyNotStableOf([clock], 0, [])!;
+            expect(why.cause).toBe('shared lane short');
+            expect(whyNotStableTitleOf(why, clock)).toBe(WHY_NOT_STABLE_TITLE['shared lane short']);
+        });
     });
 });

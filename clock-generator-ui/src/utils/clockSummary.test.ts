@@ -165,6 +165,12 @@ function withLoss(base: SummaryClock, code?: 'belt_gaps'): SummaryClock {
         checkedLanes: { cause: { ...(code !== undefined && { reason: { code, data: { missed: 6, with_gap: 3 } } }) } } as never };
 }
 
+/** A clock whose shared lanes were not checked: its one loss, of kind `not_checked`, with the code of a missing feature where given */
+function notChecked(base: SummaryClock, code?: 'missing_feature'): SummaryClock {
+    return { ...base, assessment: { ...base.assessment,
+        shared_lane_losses: [{ kind: 'not_checked', reason: 'a run with a made-up entity', text: '', ...(code !== undefined && { code }) }] } };
+}
+
 describe('outputTermOf', () => {
     it.each<[string, SummaryClock, ReturnType<typeof outputTermOf>]>([
         ['is Stable for a stable clock at the setpoint', clock('a'), { term: 'Stable' }],
@@ -183,6 +189,10 @@ describe('outputTermOf', () => {
             withLoss(clock('a', { verdict: 'unstable' }), 'belt_gaps'), { term: 'Underproduces', detail: 'Missed pickups due to belt gaps' }],
         ['is Underproduces at the setpoint with a loss on a shared lane and no reason code, with nothing beside it',
             withLoss(clock('a', { verdict: 'unstable' })), { term: 'Underproduces' }],
+        ['is No lane check at the setpoint where the generator cannot do the check of the shared lanes yet (the code of the loss)',
+            notChecked(clock('a', { verdict: 'unstable' }), 'missing_feature'), { term: 'No lane check', detail: 'the generator cannot do this check at this time' }],
+        ['is No lane check at the setpoint where the check of the shared lanes stopped with an error',
+            notChecked(clock('a', { verdict: 'unstable' })), { term: 'No lane check', detail: 'the lanes could not be checked' }],
         ['is Overproduces at the setpoint with no shared-lane loss where the judged output is above the expected output',
             { ...clock('a', { verdict: 'unstable' }), asBuilt: { actual_output_items: 352 } as never, expectedOutputItems: 336 }, { term: 'Overproduces' }],
         ['is Underproduces at the setpoint with no shared-lane loss where the judged output is below the expected output',
@@ -420,6 +430,7 @@ describe('differenceFromRecommended', () => {
     it.each<[string, SummaryClock, string]>([
         ['says the rate first', clock('s', offRate), `${SUMMARY_COPY.differsRate('192', '240')} ${wakes('20 more times')}`],
         ['says that a clock at the setpoint underproduces', withLoss(clock('s', { verdict: 'unstable' })), SUMMARY_COPY.differsUnderproduces],
+        ['says that the shared lanes of a clock were not checked', notChecked(clock('s', { verdict: 'unstable' }), 'missing_feature'), SUMMARY_COPY.differsNoLaneCheck],
         ['says that a clock at the setpoint overproduces',
             { ...clock('s', { verdict: 'unstable' }), asBuilt: { actual_output_items: 352 } as never, expectedOutputItems: 336 }, SUMMARY_COPY.differsOverproduces],
         // one time, not one times
@@ -485,6 +496,10 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
         ['says that a stable clock above the setpoint that does not meet the target overproduces',
             clock('a', { meets_target_rate: false, rate_off_target: 12.5, stable_above_target: true }), { kind: 'overproduces', text: 'Overproduces', detail: 'makes 252.5/s of 240/s' }],
         ['says that a clock whose verdict is unstable underproduces at the target rate too', withLoss(clock('b', { verdict: 'unstable' })), { kind: 'underproduces', text: 'Underproduces' }],
+        ['says No lane check, not Underproduces, of a clock whose shared lanes the generator cannot check yet',
+            notChecked(clock('b', { verdict: 'unstable' }), 'missing_feature'), { kind: 'no-lane-check', text: 'No lane check', detail: 'the generator cannot do this check at this time' }],
+        ['says No lane check, not Underproduces, of a clock whose check of the shared lanes stopped with an error',
+            notChecked(clock('b', { verdict: 'unstable' })), { kind: 'no-lane-check', text: 'No lane check', detail: 'the lanes could not be checked' }],
         ['says No recovery of a clock that does not recover', clock('a', { verdict: 'no recovery' }), { kind: 'no-recovery', text: 'No recovery' }],
         ['says No recovery of a clock with a deadlock risk that meets the target: no special case',
             clock('a', { verdict: 'no recovery', deadlock: true }), { kind: 'no-recovery', text: 'No recovery' }],
@@ -522,11 +537,11 @@ describe('statusOf: the one status the chip, the Status column and the full tabl
 describe('the help of the Status column', () => {
     it('names every status the column can show, each once', () => {
         const help = SUMMARY_COPY.statusHelp.map(([word, meaning]) => `${word}: ${meaning}`).join(' ');
-        for (const word of ['Stable', 'Underproduces', 'Overproduces', 'Oscillates', 'No recovery', 'Error', 'Start-dependent']) {
+        for (const word of ['Stable', 'Underproduces', 'Overproduces', 'Oscillates', 'No recovery', 'Error', 'Start-dependent', 'No lane check']) {
             expect(help.split(word).length - 1, word).toBe(1);
         }
         expect(SUMMARY_COPY.statusHelp.map(([word]) => word)).toEqual([SUMMARY_COPY.stable, SUMMARY_COPY.underproduces, SUMMARY_COPY.overproduces,
-            SUMMARY_COPY.oscillates, SUMMARY_COPY.noRecovery, SUMMARY_COPY.error, SUMMARY_COPY.startDependent]);
+            SUMMARY_COPY.oscillates, SUMMARY_COPY.noRecovery, SUMMARY_COPY.error, SUMMARY_COPY.startDependent, SUMMARY_COPY.noLaneCheck]);
     });
 });
 

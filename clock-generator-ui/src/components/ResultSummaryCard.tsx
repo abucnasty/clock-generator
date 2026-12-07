@@ -22,7 +22,7 @@ import { RECOMMENDED_COPY, recommendationReason } from '../utils/recommendedCloc
 import { Panel } from './Panel';
 import { Disclosure } from './Disclosure';
 import { RecommendedChip } from './RecommendedChip';
-import { WHY_NOT_STABLE_TITLE } from '../utils/whyNotStable';
+import { whyNotStableTitleOf } from '../utils/whyNotStable';
 import { useGameNames } from '../hooks/useGameNames';
 import { useJudgedStart } from '../hooks/useJudgedStart';
 import type { JudgedStart } from '../utils/judgedStart';
@@ -213,7 +213,7 @@ export function ResultSummaryCard(props: ResultSummaryCardProps) {
         <Panel title={CARD_COPY.heading} actions={selected ? props.actions : undefined} sx={{ '& > :last-child': { p: 1.5 } }} data-result-card="" data-build-anchor="selected-clock">
             {props.rateWarning && <Alert severity="warning" sx={{ mb: 1 }}>{props.rateWarning}</Alert>}
             {props.whyNotStable && <Alert severity="warning" sx={{ mb: 1, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }} data-why-not-stable={props.whyNotStable.cause}>
-                <AlertTitle>{WHY_NOT_STABLE_TITLE[props.whyNotStable.cause]}</AlertTitle>
+                <AlertTitle>{whyNotStableTitleOf(props.whyNotStable, recommended)}</AlertTitle>
                 {/* the recommended clock's loss on a shared lane: its count line in place of the note's sentences on the same loss; the rest is on Diagnostics */}
                 {causeAbove && recommended?.checkedLanes?.cause
                     ? <CauseHeadline cause={recommended.checkedLanes.cause} clock={recommended} />

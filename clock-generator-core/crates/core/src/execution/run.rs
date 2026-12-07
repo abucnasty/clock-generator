@@ -156,19 +156,23 @@ fn on_the_planner(c: &config::InserterConfig) -> bool {
 /// `unplannedInserterClocked`; a fuel-only one with none (always in TypeScript, reached by no request) and any other are
 /// refused by name. The branches before
 /// (results that come too rarely, a target that counts an item destroyed) are refused before the run
-/// (`refused_before_the_run`).
+/// (`refused_before_the_run`). In a run of the copies an inserter of a later copy takes the control the factory makes for
+/// its twin in the config's copy (`twinOf`, unclocked-run.ts 1331-1337): the twin's clock of `clocks`, made over every
+/// copy's build on the twin's crafting share, never the clock made for the later copy's own id, whose machine has no
+/// planned share.
 fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan::Plan, clocks: &[plan::InserterClock]) -> Res<Vec<(String, Control)>> {
     let mut out = Vec::new();
     for id in build.planner_inserter_ids() {
-        if plan.all_output_inserters.contains(&id) {
+        let twin = crate::copies::twin_of(&id);
+        if plan.all_output_inserters.contains(&twin) {
             return Err(format!("{id}: a planner's control of an output inserter in a cold run (not ported)"));
         }
-        if let Some(c) = clocks.iter().find(|c| c.inserter == id) {
+        if let Some(c) = clocks.iter().find(|c| c.inserter == twin) {
             let control = planning::unplanned_clock(c)?;
             out.push((id, control));
             continue;
         }
-        let pa = b.inserters.iter().find(|p| p.key == id).ok_or(format!("{id}: not an inserter of the plan's build"))?;
+        let pa = b.inserters.iter().find(|p| p.key == twin).ok_or(format!("{id}: not an inserter of the plan's build"))?;
         // a fuel-only inserter with no clock is always in TypeScript; none on the planner's control lacks one (only the
         // config's ALWAYS has none, and that one is configured), so it is refused by name
         if plan::fuel_only(b, pa) {
@@ -177,6 +181,13 @@ fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan
         return Err(format!("{id}: a planner's control in a cold run (not ported)"));
     }
     Ok(out)
+}
+
+/// The unplanned inserters' clocks of a cold run (`withEnableControls`, unclocked-run.ts 1285-1295), over the cold build's
+/// registry (every copy's in a run of the copies), the fuel clocks on the plan's crafting shares
+fn cold_inserter_clocks(b: &plan::PlanBuild, plan: &plan::Plan) -> Res<Vec<plan::InserterClock>> {
+    let shares = if b.inserters.iter().any(|a| plan::fuel_only(b, a)) { plan::crafting_shares(b, plan)? } else { Vec::new() };
+    plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares))
 }
 
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
@@ -228,11 +239,9 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         _ => {}
     }
     // a cold run's inserters with no configured control go to the planner's factory (`cold_planner_controls`): ported for
-    // a fuel-only inserter and one that takes only by-products (their clocks); the rest, decided by the config, here
+    // a fuel-only inserter and one that takes only by-products (their clocks), in a run of the copies for a fuel-only one
+    // only; the rest, decided by the config, here
     if !planning && input.config.inserters.iter().any(on_the_planner) {
-        if input.copies.is_some() {
-            return Err("a run of the copies with an inserter on the planner's control (not ported)".into());
-        }
         let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
         if setpoint.destroyed {
             return Err("a cold run with an inserter on the planner's control under a target that counts an item destroyed (not ported)".into());
@@ -248,8 +257,13 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         let b = build.plan_build();
         for id in build.planner_inserter_ids() {
             let pa = b.inserters.iter().find(|p| p.key == id).ok_or(format!("{id}: not an inserter of the plan's build"))?;
-            if !(plan::fuel_only(&b, pa) || plan::by_product_only(&b, pa)) {
+            let fuel_only = plan::fuel_only(&b, pa);
+            if !(fuel_only || plan::by_product_only(&b, pa)) {
                 return Err(format!("{id}: a planner's control in a cold run (not ported)"));
+            }
+            // no generation leaves a by-product-only inserter to the planner in a run of the copies (it is clocked there)
+            if input.copies.is_some() && !fuel_only {
+                return Err(format!("{id}: a by-product-only inserter on the planner's control in a run of the copies (not ported)"));
             }
         }
     }
@@ -426,11 +440,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     // whose controls the world's key leaves out. The fuel clocks read the plan's crafting shares (`plannedCraftingShares`
     // over the cold build's registry, unclocked-run.ts 1247; only the fuel clocks read them)
     let cold_plan_build = cold_build.plan_build();
-    let inserter_clocks = {
-        let b = &cold_plan_build;
-        let shares = if b.inserters.iter().any(|a| plan::fuel_only(b, a)) { plan::crafting_shares(b, plan)? } else { Vec::new() };
-        plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares))?
-    };
+    let inserter_clocks = cold_inserter_clocks(&cold_plan_build, plan)?;
 
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
@@ -1109,6 +1119,10 @@ fn set_origin(world: &mut World, tick: i64) {
 #[cfg(test)]
 #[path = "configured_controls_tests.rs"]
 mod configured_controls_tests;
+
+#[cfg(test)]
+#[path = "planner_copies_tests.rs"]
+mod planner_copies_tests;
 
 #[cfg(test)]
 mod tests {

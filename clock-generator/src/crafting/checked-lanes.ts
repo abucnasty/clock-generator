@@ -77,6 +77,8 @@ export type CheckedLaneState =
  * - `drops_more_than_lane_carries`: the copies together drop more onto a plain output lane than it carries;
  * - `build_drops_onto_belt`: the build drops items onto the belt, and the check does not run those drops;
  * - `check_stopped`: the check of the shared lanes stopped with an error, whose message is kept as it is;
+ * - `missing_feature`: the simulator does not run the check of the shared lanes yet (the loss's code `missing_feature`): a
+ *   feature the generator does not have; the refusal's message is kept as it is;
  * - `output_belt_not_run`: the output belt is run only with a lane the copies take from, and none is run;
  * - `lane_not_in_model`: the check of the shared lanes does not run the lane;
  * - `taker_spacing_unknown`: in a build of one copy, the inserters that take from the lane do not all have positions, so
@@ -89,6 +91,7 @@ export type LaneNotCheckedReason =
     | { code: "drops_more_than_lane_carries"; data: { copies: number } }
     | { code: "build_drops_onto_belt" }
     | { code: "check_stopped"; data: { message: string } }
+    | { code: "missing_feature"; data: { message: string } }
     | { code: "output_belt_not_run" }
     | { code: "lane_not_in_model" };
 
@@ -410,6 +413,7 @@ function laneNotCheckedText(reason: LaneNotCheckedReason): string {
         case "drops_more_than_lane_carries": return `The ${figure(reason.data.copies)} copies together drop more than this lane carries.`;
         case "build_drops_onto_belt": return DROPPED_ONTO;
         case "check_stopped": return sharedLanesNotChecked(reason.data.message).text;
+        case "missing_feature": return sharedLanesNotChecked(reason.data.message, "missing_feature").text;
         case "output_belt_not_run": return OUTPUT_BELT_NOT_RUN;
         case "lane_not_in_model": return NOT_IN_MODEL;
         case "taker_spacing_unknown": return SPACING_UNKNOWN;
@@ -476,7 +480,9 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
                     : { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies } } };
             }
             if (dropped.has(key)) return { kind: "not_checked", reason: { code: "build_drops_onto_belt" } };
-            if (stopped !== null) return { kind: "not_checked", reason: { code: "check_stopped", data: { message: stopped.reason } } };
+            if (stopped !== null) {
+                return { kind: "not_checked", reason: { code: stopped.code === "missing_feature" ? "missing_feature" : "check_stopped", data: { message: stopped.reason } } };
+            }
             if (!run) return { kind: "not_checked", reason: { code: lane.role === "output" ? "output_belt_not_run" : "lane_not_in_model" } };
             if (lane.role === "output") {
                 const at_join = copiesAtFullJoin(join_losses);

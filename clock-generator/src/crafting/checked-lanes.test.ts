@@ -141,6 +141,15 @@ describe("the rows of a clock", () => {
         expect(row.sentence).toBe(stopped.text);
     });
 
+    it("are not checked where the simulator does not run the check yet: the code of a missing feature, the refusal as data", () => {
+        const stopped = sharedLanesNotChecked("a run of the copies with a made-up entity (not ported)", "missing_feature");
+        const lanes = checked({ config: gears(), judged: { stopped } });
+        const row = lanes.rows.find(it => it.state.kind === "not_checked")!;
+        expect(row.state).toEqual({ kind: "not_checked", reason: { code: "missing_feature", data: { message: "a run of the copies with a made-up entity (not ported)" } } });
+        expect(row.sentence).toBe(stopped.text);
+        expect(row.sentence).toMatch(/^The generator cannot do a check of the lanes its copies share at this time: /);
+    });
+
     it("have no row for a lane that is one per copy", () => {
         const per_copy = gears({ belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane("iron-plate", { sharing: "per_copy" })] },
             { id: 2, type: "turbo-transport-belt", lanes: [lane("iron-gear-wheel")] }] as Config["belts"] });

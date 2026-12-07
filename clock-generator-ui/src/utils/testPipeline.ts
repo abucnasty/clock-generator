@@ -57,6 +57,8 @@ export const TEST_PIPELINE_COPY = {
     keptBefore: 'This clock was made before this test.',
     noResult: 'No result',
     lanesNotChecked: (reason: string) => `The lanes could not be checked: ${sentenceEnd(reason)}`,
+    // the simulator does not run this check yet: a feature the generator does not have
+    checkNotAvailable: (reason: string) => `The generator cannot do this check at this time: ${sentenceEnd(reason)}`,
     recovers: 'Recovers',
     oneCopyRecovers: (copies: number) => copies === 1 ? 'Recovers alone' : 'One copy recovers',
     afterLosses: 'After a supply stop and after an output blockage.',
@@ -135,16 +137,21 @@ function oneCopyBox(clock: PipelineClock): TestBox {
     return { ...box, state: 'failed', result };
 }
 
-/** Whether the run of the copies stopped with an error: a loss of kind `not_checked` */
-function lanesNotChecked(clock: PipelineClock): { reason: string } | undefined {
+/**
+ * Whether the run of the copies stopped with an error: a loss of kind `not_checked`, with its reason, and whether it is a
+ * feature the generator does not have (code `missing_feature`)
+ */
+function lanesNotChecked(clock: PipelineClock): { reason: string; missingFeature: boolean } | undefined {
     const loss = clock.assessment.shared_lane_losses?.find(it => 'kind' in it && it.kind === 'not_checked');
-    return loss && 'reason' in loss && typeof loss.reason === 'string' ? { reason: loss.reason } : undefined;
+    return loss && 'reason' in loss && typeof loss.reason === 'string'
+        ? { reason: loss.reason, missingFeature: 'code' in loss && loss.code === 'missing_feature' } : undefined;
 }
 
 /**
  * Test 2: all the copies together on the lanes they share, or every inserter of a build of one copy on the lanes several of
  * them take from. Does not apply to a build of one copy with no such lane; not run where one copy
- * alone does not hold; failed on a loss on a shared lane (`shared_lane_losses`); an error where the check stopped with one;
+ * alone does not hold, or where the check of the lanes gave no result (a loss of kind `not_checked`: why, and for a feature
+ * the generator does not have, that it cannot do the check yet); failed on a loss on a shared lane (`shared_lane_losses`);
  * does not apply where no lane the copies take from is run (`checked_lanes.line.run_with_copies` false while one copy holds)
  */
 function allCopiesBox(clock: PipelineClock): TestBox {
@@ -156,7 +163,10 @@ function allCopiesBox(clock: PipelineClock): TestBox {
     }
     if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: TEST_PIPELINE_COPY.oneCopyFails(clock.copies) };
     const stopped = lanesNotChecked(clock);
-    if (stopped) return { ...box, state: 'error', result: TEST_PIPELINE_COPY.noResult, detail: TEST_PIPELINE_COPY.lanesNotChecked(stopped.reason) };
+    if (stopped) {
+        return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: stopped.missingFeature
+            ? TEST_PIPELINE_COPY.checkNotAvailable(stopped.reason) : TEST_PIPELINE_COPY.lanesNotChecked(stopped.reason) };
+    }
     if ((clock.assessment.shared_lane_losses?.length ?? 0) > 0) {
         return { ...box, state: 'failed', result: rateResult(clock, shownRateOf(clock)), detail: TEST_PIPELINE_COPY.onSharedLanes(clock.copies) };
     }
