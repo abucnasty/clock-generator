@@ -57,8 +57,8 @@ export const NOTE_CODES = [
     "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation",
     ...GEOMETRY_NOTE_FIELDS.map(field => `unread:${field}` as const),
     ...GEOMETRY_NOTE_FIELDS.map(field => `default:${field}` as const),
-    // the flows: values with no game read, what a circuit sets, the drills and recyclers left out
-    "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin",
+    // the flows: values with no game read (a lane's item that the fuel rule gives among them), what a circuit sets, the drills and recyclers left out
+    "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin", "unread:lane-item",
     "circuit:recipe", "circuit:filters",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
