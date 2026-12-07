@@ -1,5 +1,6 @@
 //! The core as a Node add-on (JSON text both ways, nothing held by V8 outside its own
 //! heap). It holds no simulator logic: a job handle is an `engine::codec::Session`, and every call returns text.
+//! - `openBuiltinJob(dataPath, dataJson?)`: open on the game data with computed pickup distances.
 //! - `openJob(dataPath, radiusPath, dataJson?)`: caller-supplied game data or the data file, and the pickup radius table, read once a job; `{"ok":true,"handle":n}`
 //! - `runJob(handle, request)`: `request` = `{"config": <config codec text>, "options": <options codec text>}` (both JSON
 //!   strings, so the core parses the caller's exact bytes), for a run of the copies `"copies": <layout text>` (the
@@ -28,20 +29,34 @@ thread_local! {
     static JOBS: RefCell<(u32, HashMap<u32, Session>)> = RefCell::new((0, HashMap::new()));
 }
 
-fn open(data_path: &str, radius_path: &str, supplied: Option<String>) -> Result<Session, String> {
+fn open(data_path: &str, radius_path: Option<&str>, supplied: Option<String>) -> Result<Session, String> {
     let data_text = match supplied {
         Some(text) => text,
         None => std::fs::read_to_string(data_path).map_err(|e| format!("{data_path}: {e}"))?,
     };
     let data: engine::config::FactorioGameData = serde_json::from_str(&data_text).map_err(|e| format!("the game data: {e}"))?;
-    let radius_text = std::fs::read_to_string(radius_path).map_err(|e| format!("{radius_path}: {e}"))?;
-    let radius = RadiusTable::parse(&radius_text)?;
+    let radius = match radius_path {
+        Some(path) => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            RadiusTable::parse(&text)?
+        }
+        None => RadiusTable::builtin(),
+    };
     Ok(Session::new(data, radius))
 }
 
 #[napi]
 pub fn open_job(data_path: String, radius_path: String, data_json: Option<String>) -> String {
-    match caught(|| open(&data_path, &radius_path, data_json)) {
+    install(&data_path, Some(&radius_path), data_json)
+}
+
+#[napi]
+pub fn open_builtin_job(data_path: String, data_json: Option<String>) -> String {
+    install(&data_path, None, data_json)
+}
+
+fn install(data_path: &str, radius_path: Option<&str>, data_json: Option<String>) -> String {
+    match caught(|| open(data_path, radius_path, data_json)) {
         Ok(Ok(session)) => JOBS.with(|jobs| {
             let mut jobs = jobs.borrow_mut();
             jobs.0 += 1;

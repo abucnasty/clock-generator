@@ -947,7 +947,7 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                             Stock::Reach { length, .. } => json!(length),
                         })
                         .collect();
-                    json!({"lengths": lengths, "radius": radius})
+                    json!({"lengths": lengths, "radius": radius.rows(stocks.len())})
                 }
                 _ => Value::Null,
             };

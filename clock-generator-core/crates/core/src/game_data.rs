@@ -1,48 +1,10 @@
-//! Factorio recipe, item and prototype lookups and the measured pickup radius table.
+//! Factorio recipe, item and prototype lookups.
 use crate::numbers::js_min;
 use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
 
 type Res<T> = Result<T, String>;
-
-/// The pickup arm's target radius (`pickupTargetRadius`, trigonometry in V8) by layout, preferred lane, lane and whole
-/// position, as TypeScript exported it (`pickupTargetRadius` of common/belt-pickup-layout.ts, data/pickup-radius.json)
-pub struct RadiusTable {
-    pub source_commit: String,
-    /// (layout, [preferred lane - 1][lane - 1] the radius of each whole position)
-    layouts: Vec<(String, Vec<Vec<Vec<f64>>>)>,
-}
-
-impl RadiusTable {
-    pub fn parse(text: &str) -> Res<RadiusTable> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("radius table: {e}"))?;
-        let bits = |x: &Value| -> Res<f64> {
-            let t = x.as_str().and_then(|t| t.strip_prefix("0x")).ok_or("radius table: a value that is no bit pattern")?;
-            u64::from_str_radix(t, 16).map(f64::from_bits).map_err(|e| format!("radius table: {e}"))
-        };
-        let list = |x: &Value| -> Res<Vec<Value>> { x.as_array().cloned().ok_or("radius table: a list expected".into()) };
-        let mut layouts = Vec::new();
-        for l in list(&v["layouts"])? {
-            let name = l["layout"].as_str().ok_or("radius table: a layout without a name")?.to_string();
-            let by_preferred = list(&l["radius"])?
-                .iter()
-                .map(|p| list(p)?.iter().map(|lane| list(lane)?.iter().map(bits).collect::<Res<Vec<f64>>>()).collect::<Res<Vec<_>>>())
-                .collect::<Res<Vec<_>>>()?;
-            layouts.push((name, by_preferred));
-        }
-        Ok(RadiusTable { source_commit: v["source_commit"].as_str().unwrap_or("").to_string(), layouts })
-    }
-
-    pub(crate) fn row(&self, layout: &str, preferred: u8, lane: usize, length: f64) -> Res<Vec<f64>> {
-        let rows = &self.layouts.iter().find(|(l, _)| l == layout).ok_or(format!("the radius table has no layout {layout}"))?.1;
-        let row = rows.get(preferred as usize - 1).and_then(|p| p.get(lane)).ok_or(format!("the radius table has no lane {} of {layout}", lane + 1))?;
-        if row.len() as f64 != length {
-            return Err(format!("the radius table's {layout} lane {} holds {} positions, the lane {length}", lane + 1, row.len()));
-        }
-        Ok(row.clone())
-    }
-}
 
 /// The session's Factorio reference tables, indexed by name, with fuel names in prototype order.
 #[derive(Debug, Default, Deserialize)]

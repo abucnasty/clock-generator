@@ -56,7 +56,7 @@ vite.config.ts.timestamp-*
 
 # cargo's output in the Rust core's workspace
 clock-generator-core/target/
-# the Rust core and its pickup radius table, written by `npm run build:core` in the UI (clock-generator-core/scripts/build.mjs);
+# the compiled Rust core, written by `npm run build:core` in the UI (clock-generator-core/scripts/build.mjs);
 # no built module or add-on is tracked anywhere
 clock-generator-ui/src/worker/core/
 *.wasm

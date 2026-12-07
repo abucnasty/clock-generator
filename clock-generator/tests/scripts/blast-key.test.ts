@@ -31,7 +31,7 @@ describe('the environment in the blast cache key', () => {
             'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
             'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
             'clock-generator-core/Cargo.toml': '[workspace]\n', 'clock-generator-core/crates/core/src/lib.rs': 'pub fn a() {}\n',
-            'clock-generator-core/README.md': '# core\n', 'clock-generator-core/data/pickup-radius.json': '{}',
+            'clock-generator-core/README.md': '# core\n', 'clock-generator-core/crates/core/src/world/belts/pickup_geometry.rs': 'geometry',
         })) {
             fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
             fs.writeFileSync(path.join(repo, name), text);
@@ -171,12 +171,16 @@ describe('the environment in the blast cache key', () => {
             expect(engineOf({ CORE_BATCH_THREADS: '2' }).env).toEqual({ CORE_BATCH_THREADS: '2' });
         });
 
-        it('keys the loaded add-on and pickup-radius table by content', () => {
+        it('keys the selected add-on and pickup geometry source by content', () => {
             const given = path.join(repo, 'clock-generator-core/target/engine-node.node');
             fs.mkdirSync(path.dirname(given), { recursive: true });
             fs.writeFileSync(given, 'first');
             const first = engineOf();
-            expect(first.core).toMatchObject({ addon_sha256: sha256('first'), radius_sha256: sha256('{}') });
+            expect(first.core).toMatchObject({ addon_sha256: sha256('first') });
+            const geometry = path.join(repo, 'clock-generator-core/crates/core/src/world/belts/pickup_geometry.rs');
+            fs.writeFileSync(geometry, 'changed geometry');
+            expect(engineOf().engine).not.toBe(first.engine);
+            fs.writeFileSync(geometry, 'geometry');
             fs.writeFileSync(given, 'second');
             expect(engineOf().engine).not.toBe(first.engine);
             expect(engineOf({ CLOCK_CORE_ADDON: '../clock-generator-core/target/engine-node.node' }).core.addon_sha256).toBe(sha256('second'));

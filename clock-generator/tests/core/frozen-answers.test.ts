@@ -13,7 +13,6 @@ import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { coreAddonFile, coreMissing } from './core-backend';
 
 const FROZEN = path.join(__dirname, 'frozen');
-const RADIUS = path.resolve(__dirname, '../../../clock-generator-core/data/pickup-radius.json');
 
 const unpacked = (file: string): string => zlib.zstdDecompressSync(fs.readFileSync(path.join(FROZEN, file))).toString('utf8');
 const linesOf = (text: string): string[] => text.split('\n').filter(line => line.length > 0);
@@ -60,7 +59,7 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     expect(frozenKeys).toHaveLength(597);
     expect(new Set(requestKeys).size).toBe(597);
     expect(new Set(frozenKeys)).toEqual(new Set(requestKeys));
-    const core = openCoreJob(loadCore(coreAddonFile()), RADIUS);
+    const core = openCoreJob(loadCore(coreAddonFile()));
     const lines_dir = process.env.CLOCK_FROZEN_LINES;
     if (lines_dir !== undefined) fs.mkdirSync(lines_dir);
     const now_lines: string[] = [];

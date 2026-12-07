@@ -6,7 +6,7 @@ pub mod answer_text {
     pub use crate::contracts::response::outcome_text;
 }
 pub mod belts {
-    pub use crate::world::belts::{Arm, Belt, Belts, Lane, Motion, SharedCaps, Stock, Traffic};
+    pub use crate::world::belts::{Arm, Belt, Belts, Lane, Motion, PickupRadius, SharedCaps, Stock, Traffic};
 }
 pub mod build;
 pub mod codec;

@@ -6,6 +6,7 @@ import { installRunBackend, registerRunBackend, replaceOwnedRunBackend, type Cor
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
 export interface CoreBinding {
+    openBuiltinJob(dataPath: string, dataJson?: string): string;
     openJob(dataPath: string, radiusPath: string, dataJson?: string): string;
     runJob(handle: number, request: string): string;
     /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
@@ -26,13 +27,12 @@ export function loadCore(file: string): CoreBinding {
 export const DATA_FILE = path.resolve(__dirname, '../resources/data-filtered.json');
 const CORE_WORKSPACE = path.resolve(__dirname, '../../clock-generator-core');
 export const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
-export const RADIUS_FILE = path.join(CORE_WORKSPACE, 'data/pickup-radius.json');
 
 /** A job of the core: its handle, bound as the backend calls it */
-export function openCoreJob(binding: CoreBinding, radius: string, data: string = DATA_FILE, batch = false, dataJson?: string): { handle: number; call: CoreCall; close(): void } {
+export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, batch = false, dataJson?: string): { handle: number; call: CoreCall; close(): void } {
     const runJobBatch = binding.runJobBatch;
     if (batch && runJobBatch === undefined) throw new Error('the native simulator does not provide runJobBatch');
-    const opened = JSON.parse(dataJson === undefined ? binding.openJob(data, radius) : binding.openJob(data, radius, dataJson));
+    const opened = JSON.parse(radius === undefined ? binding.openBuiltinJob(data, dataJson) : binding.openJob(data, radius, dataJson));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
     const handle = opened.handle as number;
     const call: CoreCall = { run: request => binding.runJob(handle, request),
@@ -46,7 +46,7 @@ const invalidateJobs = new Set<() => void>();
 /** Each owner closes its own job. Initializing new game data discards every old prepared world. */
 export function openNativeSession(): () => void {
     const binding = loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
-    const open = () => openCoreJob(binding, RADIUS_FILE, DATA_FILE, true, JSON.stringify(suppliedData));
+    const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(suppliedData));
     let job: ReturnType<typeof open> | undefined = open();
     let closed = false;
     const current = () => {

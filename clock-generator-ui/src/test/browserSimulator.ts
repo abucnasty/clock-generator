@@ -8,7 +8,7 @@ import { coreAssets } from './coreWasm';
 export function installBrowserSimulatorForTests(install: typeof installRunBackend): void {
     let job: CoreJob;
     beforeAll(() => {
-        job = openCoreJob(coreAssets.module, factorioData, coreAssets.radius);
+        job = openCoreJob(coreAssets.module, factorioData);
         install({ core: job, periodicStock: true });
     });
     afterAll(() => {

@@ -37,22 +37,3 @@ export function pickupLaneLength(layout: BeltPickupLayout, lane: number, exposed
     if (layout === "bend-right-upstream") return (lane === 1 ? 295 : 106) / 256;
     return exposed_length;
 }
-
-/** Distance from the inserter pivot to a stack, in 1/256-tile units. Position increases upstream. */
-export function pickupTargetRadius(layout: BeltPickupLayout, preferred_lane: 1 | 2, lane: number, position: number): number {
-    if (layout === "bend-right-upstream") {
-        const radius = lane === 1 ? 188 : 68;
-        const angle = position / radius;
-        // Outgoing travel is south, pickup pivot is north. Other cardinal rotations are congruent.
-        const x = -128 + radius * Math.cos(angle);
-        const y = 384 - radius * Math.sin(angle);
-        return Math.hypot(x, y);
-    }
-    if (layout.startsWith("side-")) {
-        const downstream_end = layout === "side-entrance" ? 0 : 128;
-        const pivot_to_lane = 256 + (lane === preferred_lane ? -60 : 60);
-        return Math.hypot(downstream_end - position, pivot_to_lane);
-    }
-    const downstream_end = layout === "front-entrance" ? -256 : layout === "front-exit" ? -128 : 384;
-    return Math.hypot(downstream_end - position, 60);
-}

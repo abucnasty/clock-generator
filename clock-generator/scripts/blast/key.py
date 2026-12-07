@@ -13,7 +13,7 @@ and, beside the key and not in it, resources_data (data_key): the resources with
   env       the environment variables of the engine that change what it generates, by name and value: only those that are
             set (unset is not the same as set to the empty string). With none set the key is what it was before the field.
 
-  core      tracked core sources and the content of the native add-on and pickup-radius table used by this run.
+  core      tracked core sources and the content of the native add-on used by this run.
 
 The other half is the job list's hash (each job's config, canonical JSON; blast.sh `key`), which covers the fixture
 definitions in tests/ by what they produce rather than by their source.
@@ -59,10 +59,9 @@ ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECO
 
 # The add-on reads the batch thread count. Test-only inputs do not reach a blast.
 CORE_KEYED = ['CORE_BATCH_THREADS']
-CORE_IGNORED = ['CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT', 'CORE_TEST_RADIUS']
+CORE_IGNORED = ['CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT']
 CORE_TREE = 'clock-generator-core'
 CORE_ADDON = 'clock-generator-core/target/engine-node.node'
-CORE_RADIUS = 'clock-generator-core/data/pickup-radius.json'
 
 
 class UnknownEnvironment(Exception):
@@ -138,12 +137,12 @@ def file_sha256(path):
 
 
 def core_key(w, rev, env):
-    """The simulator source, add-on and radius identities. Relative add-on paths use the generator folder."""
+    """The simulator source and add-on identities. Relative add-on paths use the generator folder."""
     lines = [l for l in git(w, 'ls-tree', '-r', rev, '--', CORE_TREE).splitlines() if counted(l.split('\t', 1)[1])]
     here = os.path.join(w, 'clock-generator')
     addon = os.path.join(here, env['CLOCK_CORE_ADDON']) if env.get('CLOCK_CORE_ADDON') else os.path.join(w, CORE_ADDON)
     return {'tree': hashlib.sha256('\n'.join(lines).encode()).hexdigest(), 'tree_files': len(lines),
-            'addon_sha256': file_sha256(addon), 'radius_sha256': file_sha256(os.path.join(w, CORE_RADIUS))}
+            'addon_sha256': file_sha256(addon)}
 
 
 def engine_key(w, rev='HEAD', env=None):

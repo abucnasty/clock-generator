@@ -5,7 +5,7 @@
 //! answer); and asked again of the same session, answered from the texts it kept.
 //!
 //! The sample is not in the repository: the test reads the file CLOCK_GENERATOR_CORE_BATCH_SAMPLE names (JSON lines: one
-//! request text a line, as a JSON string), with the generator's game data and this workspace's radius table, and checks
+//! request text a line, as a JSON string), with the generator's game data and built-in pickup geometry, and checks
 //! nothing when the variable is unset.
 
 use engine::codec::{same_answer, Session};
@@ -15,11 +15,11 @@ use engine::config::FactorioGameData;
 use serde_json::Value;
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
-const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
 
 fn session() -> Session {
     let data: FactorioGameData = serde_json::from_str(&std::fs::read_to_string(DATA).expect("data")).expect("data json");
-    let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).expect("radius")).expect("radius table");
+    let radius = RadiusTable::builtin();
     Session::new(data, radius)
 }
 

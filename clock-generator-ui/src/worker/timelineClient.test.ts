@@ -3,7 +3,7 @@ import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/b
 import type { WorkerRequest, WorkerResponse } from './types';
 import { clearTimelineRecordingCache, requestTimelineRecording } from './timelineClient';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), load: vi.fn() }));
-vi.mock('./coreClient', () => ({ generationCore: () => Promise.resolve({ radius: 'test' }) }));
+vi.mock('./coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
 vi.mock('./engineClient', () => ({ createSimulationWorker: mocks.create, loadFactorioData: mocks.load }));
 class Worker {
     onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
@@ -21,7 +21,7 @@ afterEach(() => vi.clearAllMocks());
 describe('on-demand recording worker', () => {
     it('initializes, records, terminates, and reuses identical data for later scrubbing/views', async () => {
         const answer = requestTimelineRecording(request, new AbortController().signal);
-        await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledWith({ type: 'initialize', factorioData: '{}', core: { radius: 'test' } }));
+        await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledWith({ type: 'initialize', factorioData: '{}', core: { module: 'test' } }));
         workers[0].answer({ type: 'initialized' });
         expect(workers[0].postMessage).toHaveBeenLastCalledWith({ type: 'query', requestId: 1, query: { kind: 'timeline-recording', request } });
         workers[0].answer({ type: 'answer', requestId: 1, answer: recording });

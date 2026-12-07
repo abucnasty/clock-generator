@@ -17,14 +17,14 @@ first.
 | `crates/wasm-session` | The WebAssembly binding used by the site's generation, check and timeline workers. |
 | `crates/node` | The native add-on used by the Node package, command-line tools and blast jobs. |
 | `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same as one call gives. Native builds only. |
-| `data/pickup-radius.json` | The pickup arm's target radius of each belt layout and position, as the TypeScript calculates it. |
 | `scripts/build.mjs` | The build of the module for the site and of the add-on for the blast. |
 | `scripts/answers_equal.py` | Whether two answers are the same value, as the generator reads them (doubles bit for bit, objects by key in any order). Its examples run in `answers_equal_test.py`. |
 
-The core reads the radius table and does not calculate the radius. The radius uses trigonometry, and the core must give
-the same doubles as the TypeScript. `src/common/belt-pickup-radius-table.test.ts` in `clock-generator` calculates the
-table again from `belt-pickup-layout.ts` and compares every value. When that test fails, write the table again from the
-same functions.
+### Belt pickup geometry
+
+A moving or backed-up lane reports a stack position in units of 1/256 tile. At pickup the Rust arm computes the distance from its pivot to that position. Straight and underground layouts use perpendicular lane offsets. The right bend uses a quarter circle with lane radii 188 and 68. Captures from Factorio 2.1.21 constrain hand travel on these approaches. The two bend lines measured 295 and 106 units. The formulas compute distances for every whole position, including positions absent from the recordings. [Ordinary calibration](https://github.com/abucnasty/clock-generator/commit/f9bec221) · [Hand travel clips](../clock-generator/tests/game/mechanics/belt-pickup/fixtures/different-items/arm-travel-clips.json) · [Bend calibration](https://github.com/abucnasty/clock-generator/commit/fb7c6e73) · [Bend captures](../clock-generator/tests/game/mechanics/belt-bend/right-upstream-hands.json)
+
+The first Rust import retained the TypeScript model’s binary64 results. A test fixture checks all 4,386 positions against the Rust calculation. A configured built-in arm holds its approach and preferred lane. An explicit legacy table still supplies its own rows, including custom layouts. For a low-level `Pickup::Belt` literal, construct its `radius` field with `engine::belts::PickupRadius::from_rows(rows)`. Part diagnostics materialize their requested radius rows when producing the response. [Original import](https://github.com/abucnasty/clock-generator/commit/46246ef3) · [Rust geometry](crates/core/src/world/belts/pickup_geometry.rs)
 
 ## Contributor guide
 
@@ -105,7 +105,7 @@ The UI tests require the built WebAssembly module.
 
 ## Build
 
-From `clock-generator-ui`, `npm run build` builds the module and copies the radius table to
+From `clock-generator-ui`, `npm run build` builds the module in
 `clock-generator-ui/src/worker/core/`. For local development run `npm run build:core` before `npm run dev`.
 
 From `clock-generator`, run `npm run build:core-addon` to produce `clock-generator-core/target/engine-node.node`.

@@ -50,7 +50,7 @@ const REFUSAL = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 
 /** The core asked directly, outside the seam */
 function coreAnswer(config: Config): any {
-    const job = openCoreJob(loadCore(coreAddonFile()), path.resolve(__dirname, "../../../clock-generator-core/data/pickup-radius.json"));
+    const job = openCoreJob(loadCore(coreAddonFile()));
     try {
         return JSON.parse(job.call.run(requestOf(config, options()).text));
     } finally {

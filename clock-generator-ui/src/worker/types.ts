@@ -293,10 +293,9 @@ export interface InitializeRequest {
     core?: CoreAssets;
 }
 
-/** The Rust core as the main thread compiled it once, and the pickup radius table its job is opened with */
+/** The simulator module compiled once on the main thread */
 export interface CoreAssets {
     module: WebAssembly.Module;
-    radius: string;
 }
 
 /** The generation ended: a worker drops its core session, so that the module's memory goes back to the browser */

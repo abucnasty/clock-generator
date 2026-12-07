@@ -619,7 +619,7 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     if (coreJob?.runId !== runId) {
         dropCoreJob();
         try {
-            coreJob = { runId, job: openCoreJob(coreAssets.module, gameDataText, coreAssets.radius) };
+            coreJob = { runId, job: openCoreJob(coreAssets.module, gameDataText) };
         } catch (error) {
             throw new clockGenerator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
         }
