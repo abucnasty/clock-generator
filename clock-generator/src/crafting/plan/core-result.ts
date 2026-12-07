@@ -41,17 +41,28 @@ export interface RunDerivations {
 /** The core's refusal of a made target's run whose window cycle reaches the simulation budget (execution/run.rs `clock_run`): what the rejection holds */
 const BUDGET_REFUSAL = /^a window cycle over the simulation budget \(threw\): window cycle (\S+) ticks, limit (\S+) ticks, terminal swing count (\S+), base cycle (\S+) ticks, lcm (\S+) computed, (\S+) used$/;
 
+/** What the budget rejection reads of a run's config and options: the config's text only where the target is made whole */
+export interface BudgetInputs {
+    config_json?: string;
+}
+
+/** The budget rejection's inputs as the config and options are now (a later change in place does not reach them) */
+export function budgetInputsOf(config: Config, options: RunOptions): BudgetInputs {
+    const whole_made = config.setpoint.counts !== "destroyed" && options.fractional_swings !== true
+        && options.window_cycle_ticks === undefined && options.timeline_recording?.window_cycle_ticks === undefined;
+    return whole_made ? { config_json: JSON.stringify(config) } : {};
+}
+
 /** Restore the typed window budget rejection from the simulator response. */
-export function mirroredBudgetErrorOf(refused: unknown, config: Config, options: RunOptions): ClockWindowCycleLimitError | undefined {
+export function mirroredBudgetErrorOf(refused: unknown, inputs: () => BudgetInputs): ClockWindowCycleLimitError | undefined {
     if (typeof refused !== "string") return undefined;
     const match = BUDGET_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm] = match.slice(1).map(Number);
     if ([window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm].some(n => !Number.isFinite(n))) return undefined;
-    const whole_made = config.setpoint.counts !== "destroyed" && options.fractional_swings !== true
-        && options.window_cycle_ticks === undefined && options.timeline_recording?.window_cycle_ticks === undefined;
+    const { config_json } = inputs();
     return new ClockWindowCycleLimitError({ terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm, window_cycle_ticks, limit_ticks },
-        whole_made ? { config_json: JSON.stringify(config), terminal_swing_count } : undefined);
+        config_json !== undefined ? { config_json, terminal_swing_count } : undefined);
 }
 
 /** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */

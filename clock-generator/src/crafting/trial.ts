@@ -17,8 +17,8 @@ import { InserterCounters, inserterEnds, wakeUpsAndCountersOfStock } from "./ins
 import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, longRunWindowCycles, OutputReason, outputReasonOf, wholeOutputRepeats } from "./long-run";
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
-import { canonicalKey, currentRunMemo } from "./plan/run-memo";
-import { beginPrefetchedRuns, withMembersUnread } from "./plan/run-backend";
+import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
+import { beginPrefetchedRuns, historiesAskedAtOnce, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { SimulatorExecutionError } from "./plan/core-check";
 import { assessTargetProduction, TargetProduction } from "./target-production";
@@ -350,7 +350,7 @@ function fillersHeldOf(exported: readonly ExportedItem[], stock: StockRecording)
  * clocks running on through the warm-up as in the game (`counter_runs_through`); any other clock, and one whose
  * counter one run cannot hold, runs one window cycle (`runClockOnBuild`), as before.
  */
-function firstClockSpan(
+export function firstClockSpan(
     config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger, options: ClockTrialOptions = {},
 ): TrialRun {
     const repeat = wholeCounterOf(window_cycle_ticks, options.exact_window_cycle);
@@ -368,12 +368,15 @@ function firstClockSpan(
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
     const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, ...measurement } = run.stability_check;
-    return { ...run, stability_check: { ...measurement,
+    const stability_check = { ...measurement,
         holds: judged.holds && shortfalls.length === 0,
         actual_output_items: judged.output_items_per_window_cycle,
         observation_span: judged.observation_span,
         ...(shortfalls.length > 0 && { export_shortfalls: shortfalls }),
-    } };
+    };
+    // the copy keeps the run's history getters: an unread history is asked only when a caller reads it; where the config's
+    // histories are asked at once (`historiesAskedAtOnce`), the copy reads them now, as every copy did before
+    return historiesAskedAtOnce(config) ? { ...run, stability_check } : withOwnStabilityCheck(run, stability_check);
 }
 
 /**

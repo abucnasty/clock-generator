@@ -27,6 +27,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - simulation: game data now comes from Factorio 2.1.24
 - generation: builds whose copies share lanes take less time to generate
 - generation: builds with an output belt take less time to generate
+- generation: builds whose clock checks need only a stable or unstable verdict take less time to generate
 - generation: builds whose lower output swing counts cannot hold reach their clocks sooner
 - generation: other output swing counts are offered up to 3 above the count a back-off holds
 - ui: while a clock generates, the progress line counts the steps of its longest checks

@@ -257,7 +257,17 @@ export class RunMemo {
  * so that no caller finds what another wrote; the rest of a run is only read.
  */
 function handedOut(run: BuildRun): BuildRun {
-    return { ...run, stability_check: { ...run.stability_check } };
+    return withOwnStabilityCheck(run, { ...run.stability_check });
+}
+
+/**
+ * A copy of a run with a stability check of its own. The property descriptors are copied, not the values, so that a history
+ * getter stays a getter: a history the run left unread is asked only when a caller reads it, once for every copy.
+ */
+export function withOwnStabilityCheck<T extends { stability_check: object }>(run: T, stability_check: T["stability_check"]): T {
+    const copy = Object.defineProperties({}, Object.getOwnPropertyDescriptors(run)) as T;
+    copy.stability_check = stability_check;
+    return copy;
 }
 
 let open: RunMemo | undefined;
