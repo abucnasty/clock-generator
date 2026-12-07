@@ -12,7 +12,6 @@ mod pickup_geometry;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
 
 use crate::keys::{inventory_words, word};
-use crate::numbers::{js_max, js_min, js_round};
 use crate::output_belt::OutputBelt;
 use crate::shared_lane::{reach_peek, reach_take, SharedLane};
 use crate::world::{Inventory, Item};
@@ -58,11 +57,11 @@ fn sort_descending(values: &mut [f64]) {
 
 impl Traffic {
     fn spot_units(&self, spot_ticks: f64) -> f64 {
-        js_round(spot_ticks * self.speed)
+        (spot_ticks * self.speed).round()
     }
 
     pub fn register_spot(&mut self, spot_ticks: f64) {
-        self.last_spot_units = js_max(self.last_spot_units, self.spot_units(spot_ticks));
+        self.last_spot_units = libm::fmaximum(self.last_spot_units, self.spot_units(spot_ticks));
     }
 
     /// Puts one stack down at the spot in this tick if there is room for it
@@ -89,7 +88,7 @@ impl Traffic {
         sort_descending(&mut ahead);
         for a in ahead {
             if a >= landing - self.speed {
-                landing = js_min(landing, a - STACK_SPACING);
+                landing = libm::fminimum(landing, a - STACK_SPACING);
             }
         }
         if landing <= spot - DROP_REACH {
@@ -108,7 +107,7 @@ impl Traffic {
         let mut ahead = f64::INFINITY;
         sort_descending(&mut self.positions);
         for p in self.positions.iter_mut() {
-            let moved = js_max(*p, js_min(*p + travel, ahead - STACK_SPACING));
+            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, ahead - STACK_SPACING));
             ahead = moved;
             *p = moved;
         }
@@ -179,7 +178,7 @@ impl Stock {
                     if stock[index].0 >= *length {
                         continue;
                     }
-                    let taken = js_min(stock[index].1, capacity);
+                    let taken = libm::fminimum(stock[index].1, capacity);
                     stock[index].1 -= taken;
                     *last_take_tick = tick as f64;
                     if stock[index].1 == 0.0 {
@@ -197,7 +196,7 @@ impl Stock {
                 }
                 let Some((id, _, count)) = self.candidate(tick) else { return 0.0 };
                 let Stock::Moving { remaining, last_take_tick, .. } = self else { unreachable!() };
-                let taken = js_min(count, capacity);
+                let taken = libm::fminimum(count, capacity);
                 match remaining.iter_mut().find(|e| e.0 == id) {
                     Some(entry) => entry.1 = count - taken,
                     None => remaining.push((id, count - taken)),
@@ -246,7 +245,7 @@ impl Stock {
             return;
         }
         for (index, s) in stock.iter_mut().enumerate() {
-            s.0 = js_max(s.0 - travel, *head_offset + index as f64 * 64.0);
+            s.0 = libm::fmaximum(s.0 - travel, *head_offset + index as f64 * 64.0);
         }
         *at = tick;
     }
@@ -323,7 +322,7 @@ impl Motion {
             return;
         }
         self.moving = ticks <= (self.gap / self.speed).ceil();
-        self.gap = js_max(0.0, self.gap - ticks * self.speed);
+        self.gap = libm::fmaximum(0.0, self.gap - ticks * self.speed);
     }
 }
 
@@ -367,7 +366,7 @@ impl Arm {
         assert!(now >= self.last_move_tick, "Pickup arm cannot move backwards in time");
         if self.last_move_tick != now {
             let travel = self.extension;
-            radius += js_max(-travel, js_min(travel, target - radius));
+            radius += libm::fmaximum(-travel, libm::fminimum(travel, target - radius));
             self.radius = Some(radius);
             self.last_move_tick = now;
         }
