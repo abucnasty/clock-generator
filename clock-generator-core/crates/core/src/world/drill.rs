@@ -1,6 +1,5 @@
 use super::update::{placer_accepts, placer_insert};
 use super::{Container, Control, Inventory, Item, Machine, Target};
-use crate::numbers::js_min;
 
 /// DrillStatusCode (status-codes.ts 53-56)
 pub const DRILL_WORKING: u8 = 0;
@@ -102,7 +101,7 @@ impl Drill {
         // poweredShare: ElectricEnergy's 1, SuppliedBurnerEnergy's min(1, buffer / a tick's energy)
         let share = match &self.energy {
             None => 1.0,
-            Some(e) => js_min(1.0, e.buffer / e.per_tick),
+            Some(e) => libm::fminimum(1.0, e.buffer / e.per_tick),
         };
         let mut mined = 0.0;
         self.progress += self.step * share;
@@ -113,7 +112,7 @@ impl Drill {
         mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
         // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
         if let Some(e) = self.energy.as_mut() {
-            e.buffer -= js_min(e.buffer, e.per_tick);
+            e.buffer -= libm::fminimum(e.buffer, e.per_tick);
             e.buffer = ENERGY_BUFFER_TICKS * e.per_tick;
         }
         if mined > 0.0 {

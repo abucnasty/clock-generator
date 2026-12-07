@@ -5,7 +5,6 @@
 //! `inventory`.
 #![forbid(unsafe_code)]
 
-use crate::numbers::{js_max, js_min};
 use crate::world::{Item, SlotCell, SlotFilter};
 
 /// The rocket inventory's slots and weight (SlotInventoryState, growing, with a weight limit), and what the build puts
@@ -38,8 +37,8 @@ impl WeightSlots {
 
     /// `roomFor` of a growing inventory with a weight limit: `max(0, min(Infinity, floor((limit - used) / weight)))`
     pub fn room_for(&self, item: Item) -> f64 {
-        let room = js_min(f64::INFINITY, ((self.lift - self.used) / self.weight_of(item)).floor());
-        js_max(0.0, room)
+        let room = libm::fminimum(f64::INFINITY, ((self.lift - self.used) / self.weight_of(item)).floor());
+        libm::fmaximum(0.0, room)
     }
 
     /// `addQuantity`: the slots holding the item topped up, then the empty slots filled, then new slots pushed, each in
@@ -147,7 +146,7 @@ mod tests {
             kind: crate::world::ContainerKind::Weight(WeightSlots {
                 slots: vec![],
                 stack_sizes: items.iter().map(|i| SlotCell::stack_size(i.0).unwrap()).collect(),
-                weights: items.iter().map(|i| Some(crate::numbers::js_round(i.1 * 65536.0))).collect(),
+                weights: items.iter().map(|i| Some((i.1 * 65536.0).round())).collect(),
                 lift: 1_000_000.0 * 65536.0,
                 used: 0.0,
                 put_in: all.clone(),

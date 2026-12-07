@@ -1,6 +1,5 @@
 use super::{Container, Control, Inventory, Item, Machine};
 use crate::belts::{Arm, Belts};
-use crate::numbers::{js_max, js_min};
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
@@ -141,7 +140,7 @@ fn take_into_hand(ins: &mut Inserter, env: &mut Env, item: Item, quantity: f64) 
 
 fn drop_from_hand(ins: &mut Inserter, env: &mut Env, amount: f64) {
     let (item, quantity) = ins.held.expect("Held item should not be null when dropping off");
-    let actual = js_min(amount, quantity);
+    let actual = libm::fminimum(amount, quantity);
     ins.inventory.remove(item, actual);
     let left = quantity - actual;
     ins.items_dropped += actual;
@@ -339,7 +338,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
             }
         }
         let lane = &mut lanes[belt_lanes[index]];
-        let limit = js_min(lane.stack_size, capacity);
+        let limit = libm::fminimum(lane.stack_size, capacity);
         let quantity = lane.take(stock, shared_lanes, tick, limit);
         if quantity > 0.0 {
             return quantity;
@@ -470,7 +469,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
             let Some(item) = next else { ins.pickup_ticks += 1; return Ok(()) };
             let held = ins.held;
             let size = ins.hand_size_of[held.map(|h| h.0).unwrap_or(item)];
-            let quantity = js_min(size - held.map(|h| h.1).unwrap_or(0.0), env.containers[container].current_quantity(item));
+            let quantity = libm::fminimum(size - held.map(|h| h.1).unwrap_or(0.0), env.containers[container].current_quantity(item));
             if quantity <= 0.0 {
                 ins.pickup_ticks += 1;
                 return Ok(());
@@ -508,7 +507,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
                     (item, env.machines[machine].inventory.get(item))
                 }
             };
-            let quantity = js_min(ins.hand_size_of[item] - held.map(|h| h.1).unwrap_or(0.0), output_quantity);
+            let quantity = libm::fminimum(ins.hand_size_of[item] - held.map(|h| h.1).unwrap_or(0.0), output_quantity);
             if quantity <= 0.0 {
                 return Ok(());
             }
@@ -517,7 +516,7 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
             if ins.window_opened && ins.ticks_in_pickup == 1 {
                 let order = ins.control.decider_build_order.unwrap_or(-1.0);
                 let m = &mut env.machines[machine];
-                m.window_opening_take_decider = Some(js_max(m.window_opening_take_decider.unwrap_or(-1.0), order));
+                m.window_opening_take_decider = Some(libm::fmaximum(m.window_opening_take_decider.unwrap_or(-1.0), order));
             }
         }
     }
