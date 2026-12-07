@@ -17,6 +17,18 @@ describe("the shared-lane losses of a clock whose check cannot run", () => {
         expect(clockVerdictOf(assessment)).toBe("unstable");
     });
 
+    it("carry the code of a missing feature where the simulator does not run the check yet, with the same verdict", () => {
+        const reason = "a run of the copies with a made-up entity (not ported)";
+        const losses = sharedLaneLossesOf(() => { throw new Error(reason); }, "Takt Batches", logger);
+        expect(losses).toEqual([{ kind: "not_checked", reason, code: "missing_feature",
+            text: `The generator cannot do a check of the lanes its copies share at this time: ${reason}.` }]);
+        const assessment: ClockAssessment = { holds: true, disturbance_trial: null, items_per_second: 80, wake_ups_per_minute: 200,
+            start_dependence: null, shared_lane_losses: [...losses] };
+        expect(clockVerdictOf(assessment)).toBe("unstable");
+        // any other error has no code
+        expect(sharedLaneLossesOf(() => { throw new Error("Lane 1 of belt 9 is not in the config"); }, "Takt Batches", logger)[0]).not.toHaveProperty("code");
+    });
+
     it("are the check's own where it runs", () => {
         expect(sharedLaneLossesOf(() => passes, "Takt Batches", logger)).toEqual([]);
     });

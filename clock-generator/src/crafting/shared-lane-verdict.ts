@@ -271,14 +271,23 @@ export interface SharedLanesNotChecked {
     reason: string;
     /** The sentence the result shows */
     text: string;
+    /**
+     * `missing_feature`: the simulator does not run this check yet (its refusal says so, `isMissingFeature`): a feature the
+     * generator does not have, not a fault of the build or the clock; absent for any other error
+     */
+    code?: "missing_feature";
 }
 
 /** What keeps a clock from being stable on the lanes its copies share: a taker that loses swings, or lanes that could not be checked */
 export type ClockSharedLaneLoss = SharedLaneLoss | SharedLanesNotChecked;
 
-/** The loss of a clock whose shared lanes could not be checked, for the reason given */
-export function sharedLanesNotChecked(reason: string): SharedLanesNotChecked {
-    return { kind: "not_checked", reason, text: `The lanes its copies share could not be checked: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` };
+/** The loss of a clock whose shared lanes could not be checked, for the reason given, with its code where it has one */
+export function sharedLanesNotChecked(reason: string, code?: SharedLanesNotChecked["code"]): SharedLanesNotChecked {
+    const end = /[.!?]$/.test(reason) ? "" : ".";
+    if (code === "missing_feature") {
+        return { kind: "not_checked", reason, text: `The generator cannot do a check of the lanes its copies share at this time: ${reason}${end}`, code };
+    }
+    return { kind: "not_checked", reason, text: `The lanes its copies share could not be checked: ${reason}${end}` };
 }
 
 /** Whether the loss is that the lanes could not be checked, not a taker that loses swings */

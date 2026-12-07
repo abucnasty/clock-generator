@@ -71,6 +71,8 @@ const LANE_REASON_WORDS: { [C in LaneNotCheckedReason['code']]: (reason: Extract
         : `The ${formatNumberText(reason.data.copies)} copies together drop more than this lane carries.`,
     build_drops_onto_belt: () => 'The build drops items onto this belt, and the check of a shared lane does not run those drops yet.',
     check_stopped: (reason, oneCopy) => `The lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} could not be checked: ${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
+    missing_feature: (reason, oneCopy) => `The generator cannot do a check of the lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} at this time: `
+        + `${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
     output_belt_not_run: (_, oneCopy) => oneCopy ? 'The output belt is run only together with a lane the inserters take from, and no such lane is run.'
         : 'The output belt is run with the copies only together with a lane they take from, and no such lane is run.',
     lane_not_in_model: () => 'The check of the shared lanes does not run this lane.',

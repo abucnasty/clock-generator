@@ -15,6 +15,7 @@ import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive
 import { copiesCheckKeys, copiesDisturbanceTrial, CopiesTrialVerdict } from "./shared-lane-trial";
 import { ClockSharedLaneLoss, judgeSharedLanes, SharedLaneJudgement, sharedLanesNotChecked } from "./shared-lane-verdict";
 import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
+import { isMissingFeature } from "./plan/core-check";
 
 /**
  * An error of the generator itself, which fails the generation: not a clock that could not be made, so no maker's fallback
@@ -46,7 +47,7 @@ function sharedLaneCheckOf(judge: () => SharedLaneJudgement, label: string, logg
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.warn(`Clock "${label}": the lanes its copies share could not be checked: ${reason}`);
-        return { losses: [sharedLanesNotChecked(reason)], judgement: null };
+        return { losses: [sharedLanesNotChecked(reason, isMissingFeature(reason) ? "missing_feature" : undefined)], judgement: null };
     }
     if (judged.lanes.length > 0) {
         logger.log(`Clock "${label}": the shared lanes ${judged.lanes.join(", ")}: the refill arithmetic says ${judged.fast_check_passes ? "they refill in time" : "they may run short"}; `

@@ -1,6 +1,7 @@
 import { whyNotStable, whyNotStableClockOf } from 'clock-generator/light';
 import type { NotMadeClock, WhyNotStable, WhyNotStableCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
+import { laneCheckNotRunOf } from './clockSummary';
 
 /** The heading of the card's note on why no clock is stable, by its cause */
 export const WHY_NOT_STABLE_TITLE: Record<WhyNotStableCause, string> = {
@@ -14,6 +15,25 @@ export const WHY_NOT_STABLE_TITLE: Record<WhyNotStableCause, string> = {
     'no recovery': 'Why no clock is stable: it has no recovery',
     'nothing holds': 'Why no clock is stable: nothing holds the rate',
 };
+
+/** The heading in place of the cause's, where the recommended clock's only loss on a shared lane is that its lanes were not checked */
+export const WHY_NOT_STABLE_NO_LANE_CHECK_TITLE = {
+    missingFeature: 'Why no clock is stable: the generator cannot do the check of the shared lanes at this time',
+    stopped: 'Why no clock is stable: the check of the shared lanes gave no result',
+};
+
+/**
+ * The heading of the card's note on why no clock is stable: from the recommended clock's loss where its only loss on a shared
+ * lane is that the lanes were not checked (`laneCheckNotRunOf`), as no copy was found short there; else by the cause. The
+ * cause itself stays as the engine gives it.
+ */
+export function whyNotStableTitleOf(why: WhyNotStable, recommended: Pick<ClockAlternativeView, 'assessment'> | undefined): string {
+    const notRun = recommended === undefined ? undefined : laneCheckNotRunOf(recommended);
+    if (why.cause === 'shared lane short' && notRun) {
+        return notRun.missingFeature ? WHY_NOT_STABLE_NO_LANE_CHECK_TITLE.missingFeature : WHY_NOT_STABLE_NO_LANE_CHECK_TITLE.stopped;
+    }
+    return WHY_NOT_STABLE_TITLE[why.cause];
+}
 
 /**
  * Why the recommended clock of a generation does not meet goal 1, in the words the engine's result gives it

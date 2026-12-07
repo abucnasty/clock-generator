@@ -63,6 +63,7 @@ export type GlossaryId =
     | 'stable'
     | 'steady-state'
     | 'oscillates'
+    | 'no-lane-check'
     | 'signal';
 
 /**
@@ -308,6 +309,13 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
             + 'more than a hand off it. An output that repeats over a few window cycles, each within a hand, is a steady state '
             + 'and does not have this status.',
         insteadOf: 'Underproduces, for a clock that makes the setpoint on average',
+    },
+    {
+        id: 'no-lane-check',
+        term: 'No lane check',
+        definition: 'The status of a clock with no result from the check of the lanes its copies share. The copies were not run '
+            + 'together, so the clock is not stable. The reason is next to the status.',
+        insteadOf: 'Underproduces, for a clock whose shared lanes were not checked',
     },
     {
         id: 'strategy',

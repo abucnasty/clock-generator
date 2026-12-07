@@ -121,11 +121,22 @@ describe('the tests of a clock, from the result\'s data', () => {
         expect(said(views[AUTOMATION_240.selected_index])[2]).toBe(`error: No result | ${detail}`);
     });
 
-    it('a check of the shared lanes that stopped with an error, and a clock kept before the copies were run', () => {
+    it('a check of the shared lanes that gave no result is not run, and a clock kept before the copies were run', () => {
         const stable = clock('time_study_windows');
         const stopped = { ...stable, assessment: { ...stable.assessment, shared_lane_losses: [{ kind: 'not_checked', reason: 'the belt has no lanes', text: '' }] } } as unknown as ClockAlternativeView;
-        expect(said(stopped)[1]).toBe('error: No result | The lanes could not be checked: the belt has no lanes.');
+        expect(said(stopped)[1]).toBe('not-run: Not run | The lanes could not be checked: the belt has no lanes.');
         expect(said({ ...stable, checkedLanes: undefined })[1]).toBe('not-run: Not run | This clock was made before this test.');
+    });
+
+    it('a check of the shared lanes the generator cannot do yet, by the code of the loss: not run, and a missing feature', () => {
+        const stable = clock('time_study_windows');
+        const notChecked = (loss: object) => ({ ...stable, assessment: { ...stable.assessment, shared_lane_losses: [{ kind: 'not_checked', text: '', ...loss }] } }) as unknown as ClockAlternativeView;
+        // the code carries it, whatever the reason says
+        expect(said(notChecked({ reason: 'a run with a made-up entity', code: 'missing_feature' }))[1])
+            .toBe('not-run: Not run | The generator cannot do this check at this time: a run with a made-up entity.');
+        expect(said(notChecked({ reason: 'a run with a made-up entity' }))[1]).toBe('not-run: Not run | The lanes could not be checked: a run with a made-up entity.');
+        // a loss the check found stays failed
+        expect(said(clock('takt_batches_observed'))[1]).toBe('failed: Makes 234.07/s of 240/s | On the lanes the copies share.');
     });
 
     it('trials on the copies that could not be made: one copy recovers, and why', () => {

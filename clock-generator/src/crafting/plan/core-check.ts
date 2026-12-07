@@ -11,6 +11,14 @@ export class SimulatorExecutionError extends Error {
     }
 }
 
+/**
+ * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported". That is a feature
+ * the generator does not have, not a fault of the build.
+ */
+export function isMissingFeature(message: string): boolean {
+    return message.includes("not ported");
+}
+
 /** The core's prepare: each machine's crafts by id, in the registry's order, and the ticks it ran */
 export interface CorePrepared {
     crafts: [string, number][];

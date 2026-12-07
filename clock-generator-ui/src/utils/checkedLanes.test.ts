@@ -217,6 +217,15 @@ describe('the words of a row of a build of one copy', () => {
         expect(stateSentence(reasonRow({ code: 'check_stopped', data: { message: 'the belt has no lanes' } }))).toBe('The lanes its copies share could not be checked: the belt has no lanes.');
     });
 
+    it('words a lane the generator cannot check yet as a missing feature, from the code, and a stopped check as before', () => {
+        const reasonRow = (reason: LaneNotCheckedReason) => ({ state: { kind: 'not_checked', reason }, sentence: '' }) as unknown as CheckedLaneRow;
+        const missing: LaneNotCheckedReason = { code: 'missing_feature', data: { message: 'a run with a made-up entity' } };
+        expect(stateSentence(reasonRow(missing))).toBe('The generator cannot do a check of the lanes its copies share at this time: a run with a made-up entity.');
+        expect(stateSentence(reasonRow(missing), none)).toBe('The generator cannot do a check of the lanes several inserters take from at this time: a run with a made-up entity.');
+        expect(stateSentence(reasonRow({ code: 'check_stopped', data: { message: 'a run with a made-up entity' } })))
+            .toBe('The lanes its copies share could not be checked: a run with a made-up entity.');
+    });
+
     it('counts "not run together" in the heading', () => {
         expect(lanesCountText([STATES.not_run.row], true)).toBe('1 lane · not run together');
         expect(lanesCountText([STATES.not_run.row])).toBe('1 lane · not run with the copies');

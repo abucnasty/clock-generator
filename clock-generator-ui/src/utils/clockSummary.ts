@@ -28,6 +28,10 @@ export const SUMMARY_COPY = {
     noRecovery: 'No recovery',
     error: 'Error',
     startDependent: 'Start-dependent',
+    noLaneCheck: 'No lane check',
+    // beside No lane check: why the check of the shared lanes gave no result
+    noLaneCheckMissingFeature: 'the generator cannot do this check at this time',
+    noLaneCheckStopped: 'the lanes could not be checked',
     // beside Underproduces or Overproduces off the setpoint: the rate it makes
     makesOf: (rate: string, target: string, counts?: TargetCounts) => `${rateVerbs(counts).third} ${rate}/s of ${target}/s`,
     // beside Oscillates (oscillationWords): what the window cycles off the expected output make, and the repeat where it is proven
@@ -49,6 +53,7 @@ export const SUMMARY_COPY = {
         ['No recovery', 'It holds the setpoint, but it does not go back to its rate by itself after a supply stop or an output blockage.'],
         ['Error', 'The loss trials gave no answer. The line under the clock\'s name gives the reason.'],
         ['Start-dependent', 'It holds the setpoint from some start points and not from others.'],
+        ['No lane check', 'The check of the lanes its copies share gave no result. The clock is not counted as stable.'],
     ] as const,
     // under the statuses in the help of the Status column: how the clocks are checked
     statusChecks: (start: JudgedStart) => `The simulator checks the blueprint's enable windows from ${startNameOf(start)}, including clock-phase checks where available. `
@@ -88,6 +93,7 @@ export const SUMMARY_COPY = {
     differsUnderproduces: 'It underproduces.',
     differsOverproduces: 'It overproduces.',
     differsOscillates: 'Its output is uneven.',
+    differsNoLaneCheck: 'The lanes its copies share were not checked.',
     differsNothing: 'It is not the recommended clock.',
     // the compare table
     foldedMakes: (count: number, rate: string, counts?: TargetCounts) => `All ${count} clocks ${rateVerbs(counts).base} ${rate}/s.`,
@@ -122,9 +128,22 @@ const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.ro
 /** A clock the chips compare: it meets the target rate (by the selection's rule) */
 const isContender = (clock: SummaryClock) => clock.ranking.meets_target_rate;
 
+/**
+ * The loss of a clock whose shared lanes were not checked (kind `not_checked`), where it is its only loss on them: the
+ * reason the check stopped with, and whether that is a feature the generator does not have (code `missing_feature`);
+ * undefined for a clock with no such loss, or with a loss the check found
+ */
+export function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: string; missingFeature: boolean } | undefined {
+    const losses = clock.assessment.shared_lane_losses ?? [];
+    const loss = losses[0];
+    if (losses.length !== 1 || !('kind' in loss) || loss.kind !== 'not_checked') return undefined;
+    return { reason: loss.reason, missingFeature: loss.code === 'missing_feature' };
+}
+
 /** What a clock makes against the setpoint, in one word, and what is said beside it */
 interface OutputTerm {
-    term: typeof SUMMARY_COPY.stable | typeof SUMMARY_COPY.underproduces | typeof SUMMARY_COPY.overproduces | typeof SUMMARY_COPY.oscillates;
+    term: typeof SUMMARY_COPY.stable | typeof SUMMARY_COPY.underproduces | typeof SUMMARY_COPY.overproduces | typeof SUMMARY_COPY.oscillates
+        | typeof SUMMARY_COPY.noLaneCheck;
     /**
      * "makes 180/s of 240/s" off the setpoint; the words for the engine's reason code on a shared-lane loss, where it gives
      * one; the window cycles off the expected output beside Oscillates
@@ -156,7 +175,8 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
  * What a clock makes against the setpoint: the term its status reads (statusOf), and how a selected clock differs. A rounded clock the engine accepts as meeting
  * the target (`ranking.runs_fast`: at most 0.1% over it) is Stable. Off the setpoint, by its steady run's rate:
  * below, Underproduces; above, Overproduces; with the rate beside it. At the setpoint, a clock that is not unstable is
- * Stable; an unstable one with a loss on a lane its copies share Underproduces, with the words for the engine's reason;
+ * Stable; an unstable one whose lanes its copies share were not checked No lane check, with why (no rate was measured on
+ * them); an unstable one with a loss on a lane its copies share Underproduces, with the words for the engine's reason;
  * one whose long run makes the expected output on average with bins off it (the engine's reason `oscillation`) Oscillates,
  * with its numbers; any other unstable one by its judged output against the expected output: above, Overproduces; else
  * Underproduces.
@@ -168,6 +188,10 @@ export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | '
             detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts) };
     }
     if (clock.verdict !== 'unstable') return { term: SUMMARY_COPY.stable };
+    const notRun = laneCheckNotRunOf(clock);
+    if (notRun) {
+        return { term: SUMMARY_COPY.noLaneCheck, detail: notRun.missingFeature ? SUMMARY_COPY.noLaneCheckMissingFeature : SUMMARY_COPY.noLaneCheckStopped };
+    }
     if ((clock.assessment.shared_lane_losses?.length ?? 0) > 0) {
         const code = clock.checkedLanes?.cause?.reason?.code;
         return { term: SUMMARY_COPY.underproduces, ...(code !== undefined && { detail: REASON_WORDS[code] }) };
@@ -190,11 +214,11 @@ export function attemptResultOf(attempt: { holds: boolean; actual_output_items: 
 
 /** A clock's status, as one word: which one, its word, and what is said beside it */
 export interface ClockStatus {
-    kind: 'start-dependent' | 'underproduces' | 'overproduces' | 'oscillates' | 'no-recovery' | 'error' | 'stable';
+    kind: 'start-dependent' | 'underproduces' | 'overproduces' | 'oscillates' | 'no-lane-check' | 'no-recovery' | 'error' | 'stable';
     text: string;
     /**
      * Beside Underproduces or Overproduces: the rate, or the words for the engine's reason code (outputTermOf); beside
-     * Oscillates: its numbers; beside Error: its reason
+     * Oscillates: its numbers; beside No lane check: why the check gave no result; beside Error: its reason
      */
     detail?: string;
 }
@@ -204,6 +228,7 @@ const OUTPUT_KIND = {
     [SUMMARY_COPY.underproduces]: 'underproduces',
     [SUMMARY_COPY.overproduces]: 'overproduces',
     [SUMMARY_COPY.oscillates]: 'oscillates',
+    [SUMMARY_COPY.noLaneCheck]: 'no-lane-check',
 } as const satisfies Record<string, ClockStatus['kind']>;
 
 /** Why the loss trials of a clock were not run: the engine's message; undefined where they were run */
@@ -224,7 +249,7 @@ function errorReasonOf(clock: Pick<SummaryClock, 'assessment'>): string {
 
 /**
  * A clock's status: the one rule the card's chip, the compare table's Status and the full table's Status read. The first that
- * matches: it is start-dependent; its output term is Underproduces, Overproduces or Oscillates (outputTermOf, with what is said beside it);
+ * matches: it is start-dependent; its output term is Underproduces, Overproduces, Oscillates or No lane check (outputTermOf, with what is said beside it);
  * it has no recovery; its loss trials gave no answer (Error, with the reason); else it is Stable.
  */
 export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): ClockStatus {
@@ -417,7 +442,8 @@ export function differenceFromRecommended(selected: SummaryClock, recommended: S
         sentences.push('Recovery results are unavailable for this clock.');
     } else if (termDiffers) {
         sentences.push(selectedTerm === SUMMARY_COPY.overproduces ? SUMMARY_COPY.differsOverproduces
-            : selectedTerm === SUMMARY_COPY.oscillates ? SUMMARY_COPY.differsOscillates : SUMMARY_COPY.differsUnderproduces);
+            : selectedTerm === SUMMARY_COPY.oscillates ? SUMMARY_COPY.differsOscillates
+                : selectedTerm === SUMMARY_COPY.noLaneCheck ? SUMMARY_COPY.differsNoLaneCheck : SUMMARY_COPY.differsUnderproduces);
     }
     return sentences.length === 0 ? SUMMARY_COPY.differsNothing : sentences.slice(0, 2).join(' ');
 }
