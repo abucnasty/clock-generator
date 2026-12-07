@@ -1,4 +1,5 @@
 use super::*;
+use super::super::prepare::prepared;
 
 #[test]
 fn configured_controls_keep_the_own_clock_window_across_a_fractional_period() {
@@ -62,7 +63,7 @@ fn configured_controls_keep_the_own_clock_window_across_a_fractional_period() {
 #[test]
 fn configured_controls_install_the_drills_implicit_period_latency_and_order() {
     let mut value: Value = serde_json::from_str(include_str!(
-        "../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json"
+        "../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json"
     ))
     .unwrap();
     value.as_object_mut().unwrap().remove("format");
@@ -74,8 +75,8 @@ fn configured_controls_install_the_drills_implicit_period_latency_and_order() {
         "mode":"CLOCKED", "ranges":[{"start":0,"end":10000}], "latency_ticks":2, "decider_build_order":7
     }});
     let config = config::config_of_value(value).unwrap();
-    let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
-    let radius = RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    let radius = RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
     for cold_start in [false, true] {
         let options = RunOptions {
             cold_start: Some(cold_start),

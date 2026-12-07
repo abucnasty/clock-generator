@@ -1,0 +1,10 @@
+//! Preparation, clock runs, results and diagnostic traces.
+
+pub(crate) mod exports;
+pub(crate) mod history;
+pub(crate) mod loss;
+pub(crate) mod outcome;
+pub(crate) mod prepare;
+pub(crate) mod repeat;
+pub(crate) mod run;
+pub(crate) mod traces;

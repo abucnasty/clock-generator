@@ -89,7 +89,7 @@ impl Request {
 pub struct Members {
     /// The transfer history as recorded (`InventoryTransferHistory` before `finalHistoryOf`)
     pub transfers: bool,
-    /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (history.rs)
+    /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (execution/history.rs)
     pub final_history: bool,
     /// `state_transition_history`: the state transitions, sealed (recording/states.rs)
     pub transitions: bool,
@@ -111,10 +111,10 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
-    /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (plan_member.rs)
+    /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
     pub output_cycle_plan: bool,
     /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
-    /// needed counts (plan_member.rs `PlanMarks`)
+    /// needed counts (execution/outcome.rs `PlanMarks`)
     pub plan_marks: bool,
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; recording/drops.rs)

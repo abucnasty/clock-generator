@@ -182,7 +182,7 @@ pub struct Plan {
     pub recipe_lcm: f64,
     /// `unplannedInserterClocks` of the prepared build with no crafting shares (all 1), in its order; an `Err` is
     /// refused by name apart from the plan. No run reads it: a run makes its own from its config and the plan's
-    /// crafting shares (run.rs)
+    /// crafting shares (execution/run.rs)
     pub inserter_clocks: Res<Vec<InserterClock>>,
     /// The first output machine as `plannedOutputSwingCount`'s `endOf` finds it: the first output inserter's source, or
     /// its sink for a destroyed target

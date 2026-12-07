@@ -1,4 +1,7 @@
 //! Options decoded from run and prepare requests.
+pub(crate) mod output_block;
+pub(crate) mod phase_crossings;
+
 use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
@@ -52,7 +55,7 @@ pub struct RunOptions {
     /// The lanes' start phases by inserter id (`MovingPickupPhases`), the codec's `{"~map": [[id, [phase, ...]], ...]}`,
     /// seeded on both builds of the run (`config::seed_moving_phases`)
     pub moving_pickup_phases: Option<OrderedJsonValue>,
-    /// The loss trials after the run (`disturbanceTrialOf`, loss.rs), as the codec gave them: read by `TrialOptions::parse`
+    /// The loss trials after the run (`disturbanceTrialOf`, execution/loss.rs), as the codec gave them: read by `TrialOptions::parse`
     pub disturbance_trial: Option<OrderedJsonValue>,
     /// The later copies of a run of the copies (`{"later": [...]}`): the run is made only with its copies record
     /// (`RunInput.copies`), whose later copies these are

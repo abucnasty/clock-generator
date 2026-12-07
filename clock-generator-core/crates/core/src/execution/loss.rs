@@ -8,6 +8,7 @@ use crate::serialization::json_numbers::{serialize_number, serialize_numbers, se
 use crate::config::{Config, Labels};
 #[cfg(test)]
 use crate::config;
+use crate::copies::LaneRow;
 use crate::keys;
 use crate::numbers::{js_max, js_min};
 use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
@@ -94,6 +95,18 @@ pub struct SharedEntry {
     pub item: String,
 }
 
+/// The lanes a trial of the copies holds (`runOnSharedLanes`' `copies.lanes`, shared-lane-model.ts 458-459): per row in
+/// order, its belt and the item of the config belt's lane, beside the shared lane `install_shared_lanes` made of it
+pub fn trial_lanes(rows: &[LaneRow], config: &Config) -> Res<Vec<crate::loss::SharedEntry>> {
+    rows.iter()
+        .map(|row| {
+            let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
+            let lane = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
+            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone() })
+        })
+        .collect()
+}
+
 impl TrialOptions {
     pub fn parse(value: &crate::serialization::OrderedJsonValue) -> Res<TrialOptions> {
         let mut v = value.clone();
@@ -139,7 +152,7 @@ pub struct Args {
     pub start_tick: i64,
     /// The ids of the output inserters the trials count
     pub output_ids: Vec<String>,
-    /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (export.rs; the
+    /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (execution/exports.rs; the
     /// run puts them in, as they need the game data's item names)
     pub watched_exports: Vec<crate::export::Watched>,
 }
@@ -253,7 +266,7 @@ fn items_carried(b: &PlanBuild, a: &PlanInserter) -> Vec<String> {
 /// drops it there, none takes from them) refuse it. In a trial of the copies a supply loss closes the entry of each shared
 /// lane of its item instead, and the belts of those lanes (and their twins) neither withhold nor refuse; the entries
 /// close after the sets, as the TypeScript's cut orders them. `b` is the run's cold build (every copy's inserters).
-pub(crate) fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies: Option<&[SharedEntry]>) -> Vec<Gate> {
+pub(crate) fn switch_of(world: &World, labels: &Labels, b: &PlanBuild, loss: &Loss, copies: Option<&[SharedEntry]>) -> Vec<crate::loss::Gate> {
     let (supply, item) = match loss {
         Loss::Supply { item } => (true, item),
         Loss::Output { item } => (false, item),
@@ -1000,12 +1013,12 @@ mod tests {
     use serde_json::json;
 
     fn gear_loss(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
-        let mut request: Value = serde_json::from_str(include_str!("../tests/fixtures/fractional-loss.json")).unwrap();
+        let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
         change(&mut request["options"]);
         let config = config::parse_config(&request["config"].to_string()).unwrap();
         let options = RunOptions::parse(&request["options"].to_string()).unwrap();
-        let radius = config::RadiusTable::parse(include_str!("../../../data/pickup-radius.json")).unwrap();
-        let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let radius = config::RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
             loss_series: false, members: Members::default(), copies: None };
         clock_run(&input, Some(observe))

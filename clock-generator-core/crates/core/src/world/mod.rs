@@ -68,9 +68,9 @@ pub struct World {
     pub belts: Belts,
     /// Entry closes and opens of shared lanes, (tick, lane, open), applied after the tick they name
     pub disturb: Vec<(i64, usize, bool)>,
-    /// The pickups counted from the take, where a run counts them (run.rs)
+    /// The pickups counted from the take, where a run counts them (execution/run.rs)
     pub leads: Option<Leads>,
-    /// The transfers the run's history records, where a run counts them (run.rs)
+    /// The transfers the run's history records, where a run counts them (execution/run.rs)
     pub transfers: Option<Transfers>,
     /// The state transitions the run's history records, where the run asks for them (recording/states.rs)
     pub states: Option<crate::states::States>,

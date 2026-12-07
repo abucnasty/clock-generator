@@ -1,3 +1,4 @@
+use crate::execution::outcome::{OutputCyclePlanRead, PlanMarks};
 use crate::serialization::json_numbers::codec_number;
 use crate::serialization::undefined;
 use serde_json::{json, Value};
@@ -41,4 +42,46 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
         });
     }
     out
+}
+
+impl OutputCyclePlanRead {
+    /// The member as its codec value (an unset number or list as `{"~":"u"}`)
+    pub fn as_value(&self) -> Value {
+        let unset = || json!({"~": "u"});
+        let numbers = |v: &[f64]| Value::Array(v.iter().map(|&x| codec_number(x)).collect());
+        let mut o = serde_json::Map::new();
+        o.insert("total_duration_ticks".into(), numbers(&[self.total_duration_ticks.0, self.total_duration_ticks.1]));
+        o.insert("total_duration".into(), codec_number(self.total_duration));
+        o.insert("fractional_swings_enabled".into(), json!(self.fractional_swings_enabled));
+        o.insert("cycle_multiplier".into(), self.cycle_multiplier.map_or_else(unset, codec_number));
+        o.insert(
+            "swing_distribution".into(),
+            self.swing_distribution.as_ref().map_or_else(unset, |d| Value::Array(d.iter().map(|(id, s)| json!([id, numbers(s)])).collect())),
+        );
+        o.insert("terminal_swing_count_overridden".into(), json!(self.terminal_swing_count_overridden));
+        o.insert("target_item".into(), json!(self.target_item));
+        o.insert("counts".into(), json!(self.counts));
+        o.insert("output_machines".into(), json!(self.output_machines));
+        o.insert("output_inserters".into(), json!(self.output_inserters));
+        o.insert("all_output_inserters".into(), json!(self.all_output_inserters));
+        o.insert("window_cycle_ticks".into(), codec_number(self.window_cycle_ticks));
+        Value::Object(o)
+    }
+}
+
+impl PlanMarks {
+    /// The member as its codec value
+    pub fn as_value(&self) -> Value {
+        let unset = || json!({"~": "u"});
+        let pair = |p: &(f64, f64)| json!([codec_number(p.0), codec_number(p.1)]);
+        let mut o = serde_json::Map::new();
+        o.insert("fractional_start".into(), self.fractional_start.as_ref().map_or_else(unset, pair));
+        o.insert("planned_terminal_swing_count".into(), self.planned_terminal_swing_count.map_or_else(unset, codec_number));
+        o.insert("planned_with_fractional_swings".into(), json!(self.planned_with_fractional_swings));
+        o.insert(
+            "transfer_counts".into(),
+            Value::Array(self.transfer_counts.iter().map(|(id, total, needed)| json!([id, pair(total), needed.as_ref().map_or_else(unset, pair)])).collect()),
+        );
+        Value::Object(o)
+    }
 }

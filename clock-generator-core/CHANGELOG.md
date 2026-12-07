@@ -11,6 +11,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- core: grouped diagnostic options, world construction and selected plan results by responsibility
+- execution: grouped preparation, repeat checks, loss trials and run results in dedicated modules
 - world: grouped tick updates, belt behavior and recording in dedicated modules
 - core: grouped game data, build construction and planning in dedicated modules
 - core: group request and response contracts, serialization helpers, and session admission in dedicated modules

@@ -2,7 +2,7 @@
 //! (entities/belt/join/join-model.ts, the numbers of join-rules.ts). Positions and lengths are whole 1/256 tiles, held as
 //! integers here and as doubles in the TypeScript; every value stays a whole number far below 2^53, so both agree.
 //! The run is lazy as the TypeScript's: it moves only when a drop asks it (`has_room`, `put_down`), up to that tick.
-//! An end change (`shutInfiniteEnd`, `openInfiniteEnd`) comes only from a disturbance trial (loss.rs: an output loss
+//! An end change (`shutInfiniteEnd`, `openInfiniteEnd`) comes only from a disturbance trial (execution/loss.rs: an output loss
 //! of the item the belt takes away); the exporter refuses one pending, so a described build has none.
 #![forbid(unsafe_code)]
 
