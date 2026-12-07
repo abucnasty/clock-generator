@@ -18,6 +18,7 @@ import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, L
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
 import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
+import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
 import { beginPrefetchedRuns, historiesAskedAtOnce, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { SimulatorExecutionError } from "./plan/core-check";
@@ -167,6 +168,11 @@ export interface AsBuiltStabilityCheck {
     first_check_failed?: true;
     /** Number of clock start phases simulated (stops at the first failure) */
     start_phases_checked: number;
+    /**
+     * The check was asked for the hundred and twelve start phases and checked the dozen: the confirmation cut
+     * (confirmation-cut.ts, `GenerateClockOptions.confirmation_cut`). Absent on every other check.
+     */
+    confirmation_cut?: ConfirmationCut;
     /** Clock offset of the first failing start phase */
     failed_start_offset?: number;
     /** Additional ordinary moving-lane stock starts checked, one pickup at a time. */
@@ -1215,6 +1221,9 @@ export function runAsBuiltCheck(
         repeat_window_cycles: result.stability_check.repeat_window_cycles,
         repeat_output_items: result.stability_check.repeat_output_items,
     };
+    // a check of fewer phases than the hundred and twelve, handed a confirmation that was cut, rests on that cut (a maker
+    // that lists its clock from its own check of the dozen, as the shifted swings do)
+    if (start_phases !== FULL_CHECK_START_PHASES && passed?.run.check.confirmation_cut !== undefined) check.confirmation_cut = passed.run.check.confirmation_cut;
     report?.(1, total);
     if (!check.holds && result.stability_check.full_output_chests !== undefined) {
         check.full_output_chests = result.stability_check.full_output_chests;
@@ -1330,6 +1339,19 @@ export function runAsBuiltCheck(
     const wakeups = check.wake_ups?.wake_ups_per_minute;
     if (typeof through === "function" && passed === undefined && check.holds && stock !== undefined
         && wakeups !== undefined && Number.isFinite(wakeups) && through(wakeups)) return null;
+    // the confirmation cut (confirmation-cut.ts), open only where GenerateClockOptions.confirmation_cut asks: a final check of
+    // the hundred and twelve phases on a clock that costs more than a stable clock made before it checks the dozen
+    const cut = start_phases === FULL_CHECK_START_PHASES && long_run_ticks > 0 && check.holds && stock !== undefined
+        ? confirmationCutOf(wakeups, FULL_CHECK_START_PHASES, window_cycle_ticks, passed?.long_run_ticks === long_run_ticks ? "planned" : "confirm") : undefined;
+    if (cut !== undefined) {
+        start_phases = AS_BUILT_START_PHASES;
+        check.confirmation_cut = cut;
+        // a handed-over final check of the dozen that held, with this long run, stands as it is
+        if (passed !== undefined && passed.long_run_ticks === long_run_ticks && passed.run.check.holds
+            && passed.run.check.start_phases_checked === startPhaseTotalOf(window_cycle_ticks, counter, AS_BUILT_START_PHASES)) {
+            return { result, check: { ...passed.run.check, confirmation_cut: cut }, stock };
+        }
+    }
     const passed_ticks = passed?.long_run_ticks;
     // The quick check and its confirmation already share the unshifted result. Use that object only as the owner;
     // each shifted measurement still matches its own current inputs.

@@ -20,6 +20,7 @@ import { buildPlanOfConfig } from "../planner/plan-build";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { InserterClock, byProductOnlyInserters, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { fillsAreObserved } from "../fill-report";
+import type { ConfirmationCutEvent } from "../confirmation-cut";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { MovingPickupPhases } from "../moving-pickup-phase-starts";
 import { Duration, OpenRange } from "../../data-types";
@@ -416,6 +417,16 @@ export interface GenerateClockOptions {
      * false.
      */
     explore_strategies?: true;
+    /**
+     * The off switch of the confirmation cut (confirmation-cut.ts), which is on by default: a search's check of the hundred and
+     * twelve start phases on a clock whose long run counts more wake-ups a minute than a stable clock already made checks the
+     * dozen. False turns it off: every search's confirmation checks the hundred and twelve phases. The blast sets false from
+     * CLOCK_CONFIRM_CUT=0. Read by `generateClockAlternatives` only (Node generation: the blast and the CLI), never by a clock
+     * maker; the site's worker runs each maker as a task of its own (`runClockAlternativeTask`), which has no cut. Absent, never true.
+     */
+    confirmation_cut?: false;
+    /** Where the cut is on: called with each cut, for the cut log */
+    on_confirmation_cut?: (cut: ConfirmationCutEvent) => void;
     /**
      * Set by the swing backoff on the counts it tries after the first one, where it makes the planned clock
      * (generateClockWithSwingBackoff with generateClockForConfig), and read by the planned clock's generator only, which takes it off before it makes or checks anything: where the planning run of

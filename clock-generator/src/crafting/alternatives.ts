@@ -58,6 +58,7 @@ import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
+import { confirmationCutApplies, confirmationCutIncumbent, confirmationCutNote, madeUnderConfirmationCut } from "./confirmation-cut";
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOf, type RegionLayerInput } from "./region-layer-task";
 import { EntityRouteError } from "./enable-control-router";
 import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks } from "./checked-lanes";
@@ -753,6 +754,7 @@ function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expected_outp
         notes += ` In the clock-only check the build repeats every ${as_built.repeat_window_cycles} window cycles instead of every window cycle, `
             + `moving ${as_built.repeat_output_items} of ${expected} items over them.`;
     }
+    notes += confirmationCutNote(as_built.confirmation_cut, as_built.start_phases_checked);
     return notes;
 }
 
@@ -1795,11 +1797,33 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
     // listed in the order of the definitions, whichever are made first
     const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
+    // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock of the runs made before it
+    const may_cut = confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined);
+    const cutOf = (definition: AlternativeDefinition) => {
+        if (!may_cut || !onlyWhenNeeded(definition, config) || definition.fallback === true) return undefined;
+        const incumbent = confirmationCutIncumbent(runs, it => it.ranking);
+        return incumbent === undefined ? undefined : { maker: definition.id, incumbent, on_cut: options.on_confirmation_cut };
+    };
     const generate = (made: AlternativeDefinition[]) => {
         for (const definition of made) {
             current_step = definition.label;
             report();
-            const run = timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined, verification_cache, on_not_made, !plan.context.primary_stable));
+            // a run made again without the cut starts from the verifications made before the first
+            const verified_before = new Map(verification_cache);
+            let made_runs = 0;
+            const run = madeUnderConfirmationCut(cutOf(definition), () => {
+                if (made_runs++ > 0) {
+                    verification_cache.clear();
+                    verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
+                }
+                const held_not_made: NotMadeClock[] = [];
+                const { value, events } = heldMakerLog(() => timedMaker(definition.id, () => runAlternative(definition, config, logger, report, undefined,
+                    verification_cache, clock => { held_not_made.push(clock); }, !plan.context.primary_stable)));
+                return { run: value, keep: () => {
+                    events.forEach(event => emitMakerLog(() => event));
+                    held_not_made.forEach(on_not_made);
+                } };
+            });
             completed++;
             runs[1 + definitions.indexOf(definition)] = run;
         }
