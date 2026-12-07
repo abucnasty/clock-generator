@@ -582,6 +582,13 @@ the expected output, the clock does not have this status. A project technical no
 for the clock.
 _Avoid_: Underproduces (as the status of a clock that makes its setpoint on average)
 
+**No lane check**:
+The status of a clock with no result from the check of the lanes its copies share. The clock holds its setpoint on one
+copy. The copies were not run together, so no rate is known for them. Next to the status, the site gives the reason:
+the generator cannot do this check at this time (a missing feature), or the check stopped with an error. The clock is
+not stable. A project technical noun (STE rule 1.6).
+_Avoid_: Underproduces (as the status of a clock whose shared lanes were not checked)
+
 **No recovery**:
 The status of a clock that holds its setpoint at steady state. After one or more disturbance trials, the clock has no
 recovery. A project technical noun: STE has no entry for recovery.
