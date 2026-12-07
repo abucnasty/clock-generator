@@ -1,4 +1,5 @@
-use super::{placer_accepts, placer_insert, Container, Control, Inventory, Item, Machine, Target};
+use super::update::{placer_accepts, placer_insert};
+use super::{Container, Control, Inventory, Item, Machine, Target};
 use crate::numbers::js_min;
 
 /// DrillStatusCode (status-codes.ts 53-56)

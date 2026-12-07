@@ -176,4 +176,4 @@ export { wakeUps, wakeUpsOfStock } from "./crafting/wake-ups";
  * after any tick while its car had room, and no ore brought into it while a stack waited with its car full.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/machine.rs (Machine).
-// Native implementation: clock-generator-core/crates/core/src/world/mod.rs (World::place).
+// Native implementation: clock-generator-core/crates/core/src/world/update.rs (World::place).

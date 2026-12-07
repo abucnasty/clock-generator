@@ -76,7 +76,7 @@
 //! - `watch_arm {}`: the pickup arms' waits for their travel kept from here on (`Belts::arm_waits`); null.
 //!   `arm_waits {inserter}`: the ticks the inserter's arm waited, in order; a list
 //! - `observe {}`: the update list observed from here on (`Scheduling::events`, the TypeScript's `observing`); null.
-//!   `events {}`: the events told since the last `events`, each `[kind, inserter, cause]` (scheduling.rs `EVENT_NAMES`,
+//!   `events {}`: the events told since the last `events`, each `[kind, inserter, cause]` (world/scheduling.rs `EVENT_NAMES`,
 //!   `CAUSE_NAMES`); a list
 //!
 //! The answer: `{"ok": true, "kind": "part", "build": {"machines": [{id, inputs: [{item, limit}], fuel_limit}],

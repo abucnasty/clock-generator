@@ -796,7 +796,7 @@ pub fn hand_reason(ins: &Inserter, env: &Env, t: Transition) -> Option<Reason> {
 
 /// The state the game shows for an inserter (`factorioInserterState`, state/factorio-entity-state.ts 44-90), as a code
 /// of `FACTORIO_STATE_NAMES`: with no listing as the state tracker asks it, with where the update list has it
-/// (scheduling.rs `listing_of`) as the stock recorder asks it
+/// (world/scheduling.rs `listing_of`) as the stock recorder asks it
 pub fn shown_state(ins: &Inserter, machines: &[Machine], containers: &[Container], listing: Option<u8>) -> u8 {
     use crate::scheduling::{LISTED_ASLEEP_FOR_ITEMS, LISTED_UPDATE_LIST};
     use crate::states::{GAME_DISABLED, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WORKING};
@@ -912,6 +912,24 @@ fn shown_by(looks_ahead: bool, game_clock: bool, disabled: bool, mut ask: impl F
     } else {
         ask(0) && ask(1)
     }
+}
+
+/// `InserterArchetype.useControl`: the control, the phase IDLE, the hand's scratch set back (`HandScratch.reset`,
+/// `after_swap` = the hand's notification scheduling, which a hand has only once a World bound it:
+/// `Hand.useNotificationScheduling`; `first_world` is a swap before the context's first World)
+pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
+    ins.control = control;
+    ins.phase = InserterPhase::Idle;
+    ins.pickup_ticks = 0;
+    ins.window_opened = false;
+    ins.ticks_in_pickup = 0;
+    ins.belt_grab_decided = true;
+    ins.drop_ticks = 0;
+    ins.saw_sink_blocked = false;
+    ins.window_opens = false;
+    ins.swing_entered_tick = None;
+    ins.swing_from = None;
+    ins.after_swap = ins.notification_scheduling && !first_world;
 }
 
 #[cfg(test)]

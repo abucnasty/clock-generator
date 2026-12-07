@@ -1,0 +1,701 @@
+#[cfg(feature = "wakecount")]
+use super::ControlKind;
+use super::{
+    Container, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, Env, InserterPhase, Item, Machine, MachineStatus,
+    SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
+    shown_state, sleep_reason,
+};
+use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
+#[cfg(feature = "wakecheck")]
+use super::inserter::shown_enabled_unkept;
+use crate::numbers::{js_max, js_min};
+use crate::scheduling::WaitList;
+
+/// The wake list's table: per inserter the next tick at which its Wakes or its control's
+/// opening edge can change anything, kept lower than or at the true tick. A cache, not state: no key, record or
+/// description reads it; empty (or of the wrong length) it means every inserter is due.
+#[derive(Debug, Clone, Default)]
+pub struct WakeTable {
+    pub due: Vec<i64>,
+    pub min_due: i64,
+    /// Per machine, asleep: the write counts its visit read when it last wrote nothing; empty (or of
+    /// the wrong length) every machine is awake
+    pub machines: Vec<Option<MachineSeal>>,
+    /// Per machine, working: the write counts its visit read when that visit ended with the machine working; equal
+    /// again, its next visit reads the same inventories and may take the lean step of a craft going on
+    /// (`Machine::lean_step`); emptied with `machines`
+    pub crafting: Vec<Option<MachineSeal>>,
+}
+
+/// What a machine's visit reads that others write: the write counts of its three inventories, and of its result
+/// target's (a machine's inventory and self-kept ingredients, a container's inventory). Equal to a sleeper's seal, its
+/// visit reads what it read when it wrote nothing, and writes nothing again.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MachineSeal {
+    own: [u32; 3],
+    target: [u32; 2],
+}
+
+/// `target.accepts(item, waiting, PLACER)` of a placer's target: a machine's port up to the input's stop (none for an item
+/// it does not craft with), a container as far as it has room
+pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64, machines: &[Machine], containers: &[Container]) -> f64 {
+    match target {
+        Target::Machine { machine, inputs } => match inputs[k] {
+            None => 0.0,
+            Some((kind, stop)) => js_min(waiting, js_max(0.0, stop - machines[*machine].inv(kind).get(item))),
+        },
+        // a slot storage by the room its slots have for the item
+        Target::Container { container } => containers[*container].accepts_item(item, waiting),
+    }
+}
+
+/// `target.insert(item, amount)` of a placer's target: into the machine's input inventory bare (no notification), into a
+/// container's storage
+pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, machines: &mut [Machine], containers: &mut [Container]) -> Result<(), String> {
+    match target {
+        Target::Machine { machine, inputs } => {
+            let (kind, _) = inputs[k].expect("a placer input");
+            machines[*machine].inv_mut(kind).add(item, amount);
+        }
+        Target::Container { container } => containers[*container].insert(item, amount)?,
+    }
+    Ok(())
+}
+
+impl World {
+    /// Every control and status may have changed outside the tick (a swap, a reset of the clocks): every inserter is due
+    /// at the next tick. Called wherever the run writes a control.
+    pub fn controls_changed(&mut self) {
+        self.wakes.due.clear();
+        self.machines_changed();
+    }
+
+    /// A machine or a container may have changed outside the tick other than by an inventory's write (a gate of a
+    /// container): every machine wakes. Called wherever the run writes one so.
+    pub fn machines_changed(&mut self) {
+        self.wakes.machines.clear();
+        self.wakes.crafting.clear();
+    }
+
+    /// The write counts machine `m`'s visit reads (`MachineSeal`)
+    fn seal_of(&self, m: usize) -> MachineSeal {
+        let a = &self.machines[m];
+        let target = match &a.target {
+            Some(Target::Machine { machine, .. }) => [self.machines[*machine].inventory.writes, self.machines[*machine].self_inventory.writes],
+            Some(Target::Container { container }) => [self.containers[*container].inventory.writes, 0],
+            None => [0, 0],
+        };
+        MachineSeal { own: [a.inventory.writes, a.self_inventory.writes, a.fuel_inventory.writes], target }
+    }
+
+    /// The table sized to the inserters, every one due, where it is not
+    fn wakes_ready(&mut self) {
+        if self.wakes.due.len() != self.inserters.len() {
+            self.wakes.due.clear();
+            self.wakes.due.resize(self.inserters.len(), i64::MIN);
+            self.wakes.min_due = i64::MIN;
+        }
+    }
+
+    /// After the tick's last reader of the table: each inserter due now gets its next due tick
+    fn reschedule_wakes(&mut self) {
+        let now = self.tick;
+        let mut min = i64::MAX;
+        for (due, ins) in self.wakes.due.iter_mut().zip(self.inserters.iter_mut()) {
+            if *due <= now {
+                *due = next_due(&mut ins.control, now);
+            }
+            min = min.min(*due);
+        }
+        self.wakes.min_due = min;
+    }
+
+    /// `hand.drop.roomForStack?.()` of inserter `i` asked between ticks (the stock recorder's `drop_room`): none where it
+    /// drops on no belt; on a belt it brings the lane's traffic up to the tick that stands
+    pub fn drop_room_for_stack(&mut self, i: usize) -> Option<bool> {
+        let World { inserters, machines, containers, sched, tick, belts, .. } = self;
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+        drop_room_for_stack(&inserters[i], &mut env)
+    }
+
+    /// SharedLane.closeEntry / openEntry for the schedule's entries of the tick that stands
+    pub fn apply_disturbances(&mut self) {
+        for &(tick, lane, open) in &self.disturb {
+            if tick != self.tick {
+                continue;
+            }
+            let lane = &mut self.belts.shared_lanes[lane];
+            if open {
+                lane.open_entry(tick);
+            } else {
+                lane.close_entry(tick);
+            }
+        }
+    }
+
+    /// InserterScheduling.completeUpdate (nobody observes). `linesStill` and `roomForStack` advance lanes, so they are
+    /// asked only where the TypeScript's conditions reach them, in its order.
+    fn complete_update(&mut self, i: usize) {
+        let World { inserters, machines, containers, sched, tick, belts, .. } = self;
+        let ins = &mut inserters[i];
+        let member = sched.member_of[i];
+        let picked = sched.updating == Some(member) && ins.items_picked_up > sched.updating_pickups_before;
+        sched.updating = None;
+        if !ins.control.looks_ahead {
+            return;
+        }
+        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+        let reason = sleep_reason(ins, &env);
+        let Some(reason) = reason else {
+            env.sched.members[member].leaving = false;
+            return;
+        };
+        // both read the machines only, which nothing above changed: asked only where a reason is given
+        let takes_nothing = drop_takes_nothing(ins, &env);
+        let waits_for_items = pickup_waits_for_items(ins, &env);
+        // refusedOnMovingLines: an empty hand from a belt its machine refuses stays while a line it takes from moves
+        if reason == SleepReason::DestinationRefused
+            && env.sched.members[member].machine_source.is_none()
+            && ins.held.is_none()
+            && takes_nothing == Some(false)
+            && pickup_lines_still(ins, &mut env) == Some(false)
+        {
+            env.sched.members[member].leaving = false;
+            return;
+        }
+        let polling_sink = env.sched.members[member].polling_sink;
+        let source = env.sched.members[member].machine_source;
+        let leaves_now = !(env.sched.leaves_next_update && !env.sched.members[member].leaving);
+        // the partial take's test of the drop (its only lane-moving ask here), before the list is touched
+        if leaves_now && reason == SleepReason::SourceEmpty && source.is_some() && picked && polling_sink
+            && drop_room_for_stack(ins, &mut env) != Some(true)
+        {
+            env.sched.members[member].leaving = false;
+            return;
+        }
+        let sched = &mut *env.sched;
+        if sched.leaves_next_update && !sched.members[member].leaving {
+            let m = &sched.members[member];
+            let waits_with = match reason {
+                SleepReason::SourceEmpty => m.machine_source.is_some(),
+                SleepReason::DestinationRefused => m.machine_sink.is_some(),
+                SleepReason::ControlDisabled => true,
+                SleepReason::DestinationFull => false,
+            };
+            if waits_with {
+                sched.members[member].leaving = true;
+            }
+            return;
+        }
+        sched.members[member].leaving = false;
+        let sink = sched.members[member].machine_sink;
+        if reason == SleepReason::SourceEmpty && source.is_some() {
+            // a partial take into a polled sink sleeps only with room for a stack at its drop (asked above)
+            let list = if picked { WaitList::Both } else { WaitList::Source };
+            sched.register_entry_of(member, list);
+            sched.deactivate_node(member);
+        } else if reason == SleepReason::DestinationRefused && sink.is_some() {
+            let mut list = WaitList::Sink;
+            if source.is_some() && ins.held.is_none() && takes_nothing == Some(false) {
+                list = if waits_for_items == Some(true) { WaitList::Source } else { WaitList::Both };
+            }
+            sched.register_entry_of(member, list);
+            sched.deactivate_node(member);
+        } else if reason == SleepReason::ControlDisabled {
+            sched.clear_entry(member);
+            sched.deactivate_node(member);
+        }
+    }
+
+    /// InserterScheduling.finishControls (nobody observes), on the wake list: only the members whose control is due can
+    /// have an opening edge; the others are passed over as the loop passes over a member with no edge.
+    /// Then each member due now gets its next due tick.
+    fn finish_controls(&mut self) {
+        self.wakes_ready();
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::finish(self, self.wakes.min_due <= self.tick);
+        #[cfg(feature = "wakecheck")]
+        let full = self.opening_of(false);
+        if self.wakes.min_due > self.tick {
+            #[cfg(feature = "wakecheck")]
+            assert!(full.is_none(), "tick {}: an opening edge while no control is due: {full:?}", self.tick);
+            return;
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OPENING);
+        let opening = {
+            self.opening_of(true)
+        };
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
+        #[cfg(feature = "wakecheck")]
+        assert_eq!(full, opening, "tick {}: the wake list's opening edges differ from the full walk's", self.tick);
+        if let Some(opening) = opening {
+            for member in opening {
+                self.sched.alarm_by(member, crate::scheduling::CAUSE_CONTROL_EDGE);
+            }
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_DUE);
+        self.reschedule_wakes();
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
+    }
+
+    /// finishControls' members to alarm, in order (None for none): over the members whose control is due (`due_only`),
+    /// a clock answering from its kept stretches; or over every member, worked out without them (check mode)
+    fn opening_of(&mut self, due_only: bool) -> Option<Vec<usize>> {
+        let now = self.tick;
+        let mut opening: Vec<usize> = Vec::new();
+        let mut ordered = true;
+        #[cfg(feature = "wakecount")]
+        let mut visits = 0u64;
+        let World { sched, wakes, inserters, .. } = self;
+        for member in 0..sched.members.len() {
+            let m = &sched.members[member];
+            if due_only && wakes.due[m.inserter] > now {
+                continue;
+            }
+            #[cfg(feature = "wakecount")]
+            {
+                visits += 1;
+            }
+            let control = &mut inserters[m.inserter].control;
+            // observed, every member is stirred (`this.observing`): its Alarm changes nothing but is told
+            let stirred = sched.events.is_some() || !sched.nodes[member].active || m.waits_on_anything() || m.leaving;
+            let unordered = control.decider_build_order.is_none();
+            if !stirred && (!ordered || !unordered) {
+                continue;
+            }
+            let opens = control.looks_ahead
+                && if due_only {
+                    control.enabled_kept(now, 1) && !control.enabled_kept(now, 0)
+                } else {
+                    control.enabled_in(now, 1) && !control.enabled_in(now, 0)
+                };
+            if !opens {
+                continue;
+            }
+            if unordered {
+                ordered = false;
+            }
+            if stirred {
+                opening.push(member);
+            }
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::finish_visits(self, visits);
+        if opening.is_empty() {
+            return None;
+        }
+        if ordered {
+            // a stable sort, ascending by decider build order (a - b in the TypeScript)
+            let order = |member: &usize| self.inserters[self.sched.members[*member].inserter].control.decider_build_order.unwrap();
+            opening.sort_by(|a, b| {
+                let d = order(a) - order(b);
+                if d < 0.0 {
+                    std::cmp::Ordering::Less
+                } else if d > 0.0 {
+                    std::cmp::Ordering::Greater
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            });
+        }
+        Some(opening)
+    }
+
+    /// tick-phases.ts runTick: tick + 1, the update list (phase rule, phase step, completeUpdate), every inserter's
+    /// Wakes in the World's order, the machines in config order, then finishControls (no after-inserters hooks). The
+    /// drills first, in their order (runDrills): control rule, then mining, then their tick observers (the state history's
+    /// trackers, where the run asks for transitions).
+    pub fn run_tick(&mut self) -> Result<(), String> {
+        self.tick += 1;
+        {
+            for d in 0..self.drills.len() {
+                self.run_drill(d)?;
+            }
+        }
+        {
+            self.sched.begin_updates();
+        }
+        loop {
+            let next = {
+                self.sched.next_update_node()
+            };
+            let Some(member) = next else { break };
+            let i = self.sched.members[member].inserter;
+            let status_before = self.inserters[i].status;
+            #[cfg(feature = "wakecount")]
+            let counted = (self.inserters[i].phase, self.inserters[i].items_picked_up, self.inserters[i].items_dropped);
+            #[cfg(feature = "wakecount")]
+            let snapshot = (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone());
+            #[cfg(feature = "wakecount")]
+            let mid_swing = self.inserters[i].phase == InserterPhase::Swing
+                && self.inserters[i].swing_entered_tick.is_some_and(|e| self.tick - e < self.inserters[i].swing_ticks);
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_RULE);
+            self.sched.updating = Some(member);
+            self.sched.updating_pickups_before = self.inserters[i].items_picked_up;
+            // a hand mid-swing before its end tick, with no swap to clear and not leaving, writes nothing in its update
+            // but the two fields above: its rule stays (no status, no observer), its step has nothing to do in a swing,
+            // and completeUpdate gives no reason to sleep in a swing; it ends with nothing updating
+            let passes = {
+                let a = &self.inserters[i];
+                a.phase == InserterPhase::Swing
+                    && !a.after_swap
+                    && !self.sched.members[member].leaving
+                    && a.swing_entered_tick.is_some_and(|e| self.tick - e < a.swing_ticks)
+            };
+            #[cfg(not(feature = "wakecheck"))]
+            if passes {
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::passed_over();
+                self.sched.updating = None;
+                continue;
+            }
+            // check mode runs the whole update and asks that it wrote nothing
+            #[cfg(feature = "wakecheck")]
+            let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
+            {
+                let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, .. } = self;
+                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+                let read = std::cell::Cell::new(0);
+                env.rule_read = self.timetable.as_ref().map(|_| &read);
+                let told = phase_rule(&mut inserters[i], &mut env);
+                env.rule_read = None;
+                if let Some(records) = &mut self.timetable { records[i].read = read.get(); }
+                if let Some(t) = told {
+                    // the transfer tracker, which asks the pickup lead (inserter-transfer-tracker.ts 43-50)
+                    let lead = leads.as_mut().map_or(0, |leads| leads.told(i, t, *tick));
+                    if let Some(transfers) = transfers.as_mut() {
+                        transfers.told(i, t, *tick, lead);
+                    }
+                    // the state transition tracker, added after it; the reason is made only while the history records
+                    if let Some(states) = states.as_mut().filter(|s| s.recording) {
+                        match hand_reason(&inserters[i], &env, t) {
+                            Some(reason) => states.inserter_changed(i, *tick, t.from, t.to, reason),
+                            None => states.unexplained(i, *tick, t.from, t.to),
+                        }
+                    }
+                }
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::site(crate::wakecount::SITE_STEP);
+                phase_step(&mut inserters[i], &mut env)?;
+            }
+            {
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::site(crate::wakecount::SITE_COMPLETE);
+                self.complete_update(i);
+            }
+            #[cfg(feature = "wakecheck")]
+            if let Some(before) = passed {
+                assert!(
+                    self.inserters[i] == before.0
+                        && self.sched.members[member] == before.1
+                        && self.sched.nodes[member] == before.2
+                        && self.sched.updating.is_none(),
+                    "tick {}: inserter {i}, passed over mid-swing, wrote in its update",
+                    self.tick
+                );
+            }
+            #[cfg(feature = "wakecount")]
+            {
+                crate::wakecount::site(crate::wakecount::SITE_OTHER);
+                let a = &self.inserters[i];
+                let idle = a.phase == counted.0 && a.items_picked_up == counted.1 && a.items_dropped == counted.2;
+                crate::wakecount::update(self, idle, counted.0 as u8);
+                let control = match &snapshot.0.control.kind {
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) if snapshot.0.control.is_game_clock && snapshot.0.control.looks_ahead => 0,
+                    ControlKind::Clock { .. } | ControlKind::FloatClock(_) => 1,
+                    ControlKind::Always => 2,
+                    ControlKind::Never => 3,
+                    ControlKind::Latch { .. } => 4,
+                    ControlKind::Planned(_) => 5,
+                };
+                let same = *a == snapshot.0 && self.sched.members[member] == snapshot.1 && self.sched.nodes[member] == snapshot.2;
+                let wrote = if a.phase != counted.0 {
+                    1
+                } else if !same {
+                    2
+                } else if mid_swing {
+                    3
+                } else {
+                    0
+                };
+                crate::wakecount::update_class(counted.0 as u8, control, wrote);
+            }
+            // a change of status can change what its Wakes write only where it enters or leaves
+            // DISABLED under a control that is no look-ahead clock of the game (`shown_enabled` reads the status only so;
+            // the opening edge never): due now there, and the due tick it has stays good elsewhere
+            if self.inserters[i].status != status_before && self.wakes.due.len() == self.inserters.len() {
+                let (a, c) = (&self.inserters[i], &self.inserters[i].control);
+                let shown = (a.status == InserterPhase::Disabled) != (status_before == InserterPhase::Disabled) && !(c.looks_ahead && c.is_game_clock);
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::status_mark(self, self.wakes.due[i] > self.tick, shown);
+                if shown {
+                    self.wakes.due[i] = self.tick;
+                    self.wakes.min_due = self.wakes.min_due.min(self.tick);
+                }
+            }
+        }
+        {
+            self.sched.end_updates();
+        }
+        self.wakes_ready();
+        let game_states = self.states.as_ref().is_some_and(|s| s.game_states);
+        if game_states {
+            for k in 0..self.world_inserter_order.len() {
+                let i = self.world_inserter_order[k];
+                // the tick observers (the game's state, `FactorioStateTracker`), then the Wakes
+                let state = shown_state(&self.inserters[i], &self.machines, &self.containers, None);
+                self.states.as_mut().expect("states").inserter_state(i, self.tick, state);
+                inserter_end_of_tick(&mut self.inserters[i], self.tick);
+            }
+        } else {
+            // the Wakes on the wake list: only an inserter whose control or status is due can show another answer
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::wakes(self);
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_WAKES);
+            if self.wakes.min_due <= self.tick {
+                for k in 0..self.world_inserter_order.len() {
+                    let i = self.world_inserter_order[k];
+                    if self.wakes.due[i] <= self.tick {
+                        #[cfg(feature = "wakecount")]
+                        crate::wakecount::wakes_visit(self);
+                        inserter_end_of_tick(&mut self.inserters[i], self.tick);
+                    }
+                }
+            }
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::site(crate::wakecount::SITE_OTHER);
+        #[cfg(feature = "wakecheck")]
+        for &i in &self.world_inserter_order {
+            let full = shown_enabled_unkept(&self.inserters[i], self.tick);
+            assert_eq!(self.inserters[i].enabled, full, "tick {}: inserter {i}'s Wakes would have changed while asleep", self.tick);
+        }
+        // the context's `after_inserters` (the lanes verdict's recorders), where the run asks for them
+        if let Some(mut record) = self.copies_record.take() {
+            record.tick(self);
+            self.copies_record = Some(record);
+        }
+        if let Some(records) = &mut self.timetable {
+            for (record, hand) in records.iter_mut().zip(&self.inserters) { record.tick(hand, self.tick); }
+        }
+        if let Some(mut record) = self.drops_record.take() {
+            record.tick(self);
+            self.drops_record = Some(record);
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::machines(self);
+        if self.wakes.machines.len() != self.machines.len() || self.wakes.crafting.len() != self.machines.len() {
+            self.wakes.machines.clear();
+            self.wakes.machines.resize(self.machines.len(), None);
+            self.wakes.crafting.clear();
+            self.wakes.crafting.resize(self.machines.len(), None);
+        }
+        for m in 0..self.machines.len() {
+            if self.machines[m].status == MachineStatus::Working {
+                // a working machine whose inventories and target's were not written since its last visit, which ended
+                // working: a craft going on through the tick takes the lean step
+                if self.wakes.crafting[m] == Some(self.seal_of(m)) && self.machines[m].window_opening_take_decider.is_none() {
+                    #[cfg(not(feature = "wakecheck"))]
+                    if self.machines[m].lean_step() {
+                        #[cfg(feature = "wakecount")]
+                        crate::wakecount::machine_lean(self, true);
+                        self.machine_observed(m);
+                        continue;
+                    }
+                    // check mode: the lean step on a copy, the whole visit for real; both must leave the machine alike
+                    #[cfg(feature = "wakecheck")]
+                    {
+                        let mut lean = self.machines[m].clone();
+                        if lean.lean_step() {
+                            self.run_machine(m)?;
+                            assert!(self.machines[m] == lean, "tick {}: machine {m}'s lean step differs from its visit", self.tick);
+                            continue;
+                        }
+                    }
+                }
+                #[cfg(feature = "wakecount")]
+                crate::wakecount::machine_lean(self, false);
+                // a working machine does not sleep after this visit (it would have to stay not working): no sleep seal
+                #[cfg(not(feature = "wakecount"))]
+                {
+                    self.run_machine(m)?;
+                    self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+                    continue;
+                }
+            }
+            let seal = self.seal_of(m);
+            if self.wakes.machines[m] == Some(seal) && self.machines[m].window_opening_take_decider.is_none() {
+                // asleep: its visit would write nothing; what watches it each tick still does
+                #[cfg(not(feature = "wakecheck"))]
+                {
+                    self.machine_observed(m);
+                    continue;
+                }
+                #[cfg(feature = "wakecheck")]
+                {
+                    let before = self.machine_and_target(m);
+                    self.run_machine(m)?;
+                    assert!(self.machine_and_target(m) == before, "tick {}: machine {m}'s visit wrote while asleep", self.tick);
+                    continue;
+                }
+            }
+            let marks = self.visit_marks(m);
+            #[cfg(feature = "wakecount")]
+            let before = (self.machines[m].status, self.machines[m].results_placed, self.machines[m].craft_count);
+            #[cfg(feature = "wakecount")]
+            let still_before = self.machine_and_target(m);
+            self.run_machine(m)?;
+            #[cfg(feature = "wakecount")]
+            {
+                let a = &self.machines[m];
+                let idle = a.status == before.0 && a.status != MachineStatus::Working && a.results_placed == before.1 && a.craft_count == before.2;
+                crate::wakecount::machine_visit(self, idle);
+                if self.machine_and_target(m) == still_before {
+                    crate::wakecount::machine_still(self);
+                }
+            }
+            // it sleeps where this visit wrote nothing: not working, no inventory of its own or of its target written,
+            // nothing else a visit of a machine not working can write changed
+            let still = self.machines[m].status != MachineStatus::Working && self.seal_of(m) == seal && self.visit_marks(m) == marks;
+            self.wakes.machines[m] = still.then_some(seal);
+            self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+        }
+        self.finish_controls();
+        Ok(())
+    }
+
+    /// What a visit of a machine not working can write other than an inventory (the status; held products, finished
+    /// products, the bonus bar, crafted and placed totals; its Wakes), f64 by their bits
+    fn visit_marks(&self, m: usize) -> ([u64; 5], i64, i64, i64, MachineStatus, [bool; 4]) {
+        let a = &self.machines[m];
+        (
+            [a.pending_output.to_bits(), a.bonus_progress.to_bits(), a.total_crafted.to_bits(), a.results_placed.to_bits(), a.carry.first().map_or(0, |c| c.to_bits())],
+            a.products_finished,
+            a.crafts_seen,
+            a.starts_seen,
+            a.status,
+            [a.finished_craft_in_last_tick, a.started_craft_in_last_tick, a.output_blocked_after_last_tick, a.window_opening_take_decider.is_some()],
+        )
+    }
+
+    /// A copy of the machine and of its result target (measuring and checking builds: whether a visit wrote anything)
+    #[cfg(any(feature = "wakecount", feature = "wakecheck"))]
+    fn machine_and_target(&self, m: usize) -> (Machine, Option<Machine>, Option<Container>) {
+        let machine = self.machines[m].clone();
+        match &machine.target {
+            Some(Target::Machine { machine: t, .. }) => (machine.clone(), Some(self.machines[*t].clone()), None),
+            Some(Target::Container { container }) => (machine.clone(), None, Some(self.containers[*container].clone())),
+            None => (machine, None, None),
+        }
+    }
+
+    /// tick-phases.ts runMachines for one machine: place, held products to the output, status rule, status step, place
+    /// again (so a tick's crafts reach the target in that tick), the Wakes
+    pub(crate) fn run_machine(&mut self, m: usize) -> Result<(), String> {
+        self.place(m)?;
+        let from = self.machines[m].status;
+        let to = self.machines[m].status_change(&mut self.sched);
+        if to != from {
+            // the state transition tracker, told between the status rule and its step; the reason only while recording
+            if let Some(states) = self.states.as_mut().filter(|s| s.recording) {
+                let target = match &self.machines[m].target {
+                    Some(Target::Machine { machine, .. }) => Some((true, *machine)),
+                    Some(Target::Container { container }) => Some((false, *container)),
+                    None => None,
+                };
+                states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
+            }
+        }
+        self.machines[m].status_step(&mut self.sched);
+        self.place(m)?;
+        self.machines[m].wakes_end_of_tick();
+        self.machine_observed(m);
+        Ok(())
+    }
+
+    /// A machine's tick observers, after its Wakes: the pickups counted from the take, the game's state of it (where
+    /// tracked). They run for a sleeping machine too.
+    fn machine_observed(&mut self, m: usize) {
+        if let Some(leads) = self.leads.as_mut() {
+            leads.end_of_tick(m, self.machines[m].output_blocked_after_last_tick, self.tick);
+        }
+        if let Some(states) = self.states.as_mut().filter(|s| s.game_states) {
+            states.machine_state(m, self.tick, crate::states::machine_game_state(self.machines[m].status as u8));
+        }
+    }
+
+    /// runDrills for one drill at the tick that stands: control rule, then mining, then its tick observers
+    pub(crate) fn run_drill(&mut self, d: usize) -> Result<(), String> {
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick)?;
+        if let Some((from, to)) = changed {
+            self.drill_changed(d, from, to);
+        }
+        self.drill_observed(d);
+        Ok(())
+    }
+
+    /// A drill's change of status in its control rule, before it drops or mines (same-tick rule 17): what watches it is
+    /// told here (the state transition tracker, while the history records)
+    fn drill_changed(&mut self, d: usize, from: u8, to: u8) {
+        // the transfer tracker of a drill into a machine first (added first), then the state transition tracker
+        if let Some(transfers) = self.transfers.as_mut() {
+            transfers.drill_told(d, self.drills[d].item, from, to, self.tick);
+        }
+        if let Some(states) = self.states.as_mut().filter(|s| s.recording) {
+            states.drill_changed(d, self.tick, from, to);
+        }
+    }
+
+    /// A drill's tick observers, after its mining: the game's state of it (`DrillStateTracker`), where tracked
+    fn drill_observed(&mut self, d: usize) {
+        let Some(states) = self.states.as_mut().filter(|s| s.game_states) else { return };
+        let drill = &self.drills[d];
+        // `Placement.blocked`: it holds an item its target takes less of than it holds
+        let waiting = drill.held.get(drill.item);
+        let blocked = waiting > 0.0 && placer_accepts(&drill.target, 0, drill.item, waiting, &self.machines, &self.containers) < waiting;
+        let shown = if blocked { crate::states::GAME_WAITING_FOR_SPACE } else { crate::states::GAME_WORKING };
+        states.drill_tick(d, self.tick, drill.status == DRILL_DISABLED_BY_CONTROL_BEHAVIOR, shown);
+    }
+
+    /// Placement.place: each result waiting in the machine's output into its target, as far as the target takes it from
+    /// a placer (MachinePlacementPort: an ingredient up to its stop; a container: as far as it has room). The take goes
+    /// through the output port (it tells the machine's input subscribers); the put into the target tells nobody.
+    pub(super) fn place(&mut self, m: usize) -> Result<(), String> {
+        if self.machines[m].target.is_none() { return Ok(()) }
+        for k in 0..self.machines[m].results.len() {
+            let item = self.machines[m].results[k].0;
+            let waiting = self.machines[m].inventory.get(item);
+            if waiting <= 0.0 {
+                continue;
+            }
+            let target = self.machines[m].target.as_ref().unwrap();
+            let amount = placer_accepts(target, k, item, waiting, &self.machines, &self.containers);
+            if amount > 0.0 {
+                if let Target::Container { container } = target {
+                    self.containers[*container].check_insert(item, amount)?;
+                }
+                let target = self.machines[m].target.take().unwrap();
+                self.machines[m].take_output(item, amount, &mut self.sched);
+                let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers);
+                self.machines[m].target = Some(target);
+                put?;
+                self.machines[m].results_placed += amount;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One tick, then the entry closes and opens the build description schedules for the tick it reached (the disturbed
+/// variant of a copies world; a comparison applies the same schedule to the TypeScript after `runTick`)
+pub fn step(world: &mut World) -> Result<(), String> {
+    world.run_tick()?;
+    world.apply_disturbances();
+    Ok(())
+}

@@ -6,7 +6,7 @@ import { askCorePart, type PartStep } from "../core-part";
 /**
  * The container family's fill of tests/game/builds/container-clock-mechanics.test.ts ("the supplies fill the container")
  * asked of the core: a car, tank or cargo wagon between its supplies and a machine, run with no clock for 15000 ticks
- * (`tick`, world/mod.rs `World::run_tick`), what it holds of each cut input read each tick (`container`), and its slots at the
+ * (`tick`, world/update.rs `World::run_tick`), what it holds of each cut input read each tick (`container`), and its slots at the
  * end (`slots`). The supplies fill the container as far as its slots allow: the most it held of an item is what its free
  * slots and the slots filtered to the item hold (`SlotContainer.getCapacity`, from the config's slot filters). The
  * TypeScript ticked the build by hand (`TickByHand`: machines, then every inserter); the core ticks it in the shipped order.

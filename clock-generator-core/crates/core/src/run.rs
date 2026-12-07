@@ -10,7 +10,7 @@ use crate::serialization::{OrderedJsonValue,Object};
 use crate::numbers::{js_max, js_min};
 use crate::plan::{self, InserterClock};
 use crate::planning;
-use crate::world::{Base, ContainerKind, Control, ControlKind, Drop, Inserter, Item, Leads, Pickup, Target, Transfers, World, MachineStatus, InserterPhase};
+use crate::world::{Base, ContainerKind, Control, ControlKind, Drop, Item, Leads, Pickup, Target, Transfers, World, MachineStatus};
 pub use crate::contracts::options::{GoOnAt, Ratio, RunOptions};
 pub use crate::contracts::request::Members;
 use serde_json::Value;
@@ -26,7 +26,7 @@ const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
 const LCM_STABILITY_TOLERANCE: f64 = 1.0;
 
 impl RunOptions {
-    /// The timeline option read (timeline.rs `Options::parse`), or none
+    /// The timeline option read (recording/timeline.rs `Options::parse`), or none
     pub fn timeline(&self) -> Res<Option<crate::timeline::Options>> {
         self.timeline_recording.as_ref().map(crate::timeline::Options::parse).transpose()
     }
@@ -327,9 +327,9 @@ pub struct RunOutcome {
     pub transitions: Option<Res<crate::states::Sealed>>,
     /// `machine_stock`, where `Members::stock` asked for it and the run records one; an `Err` names what is not ported
     pub stock: Option<Res<crate::stock::Stock>>,
-    /// `fuel_levels`, where `Members::fuel_levels` and the option asked for it (fuel.rs)
+    /// `fuel_levels`, where `Members::fuel_levels` and the option asked for it (recording/fuel.rs)
     pub fuel_levels: Option<Vec<crate::fuel::Series>>,
-    /// `timeline_recording`'s values, where `Members::timeline_recording` and the option asked for it (timeline.rs
+    /// `timeline_recording`'s values, where `Members::timeline_recording` and the option asked for it (recording/timeline.rs
     /// `Timeline::value`)
     pub timeline_recording: Option<Value>,
     /// The warm-up's shadow, where `Members::shadow` asked for it (its row by `Shadow::row`)
@@ -342,7 +342,7 @@ pub struct RunOutcome {
     pub output_cycle_plan: Option<Res<crate::plan_member::OutputCyclePlanRead>>,
     /// The plan's side marks and each entity's counts (plan_member.rs `PlanMarks`), where `Members::plan_marks` asked
     pub plan_marks: Option<crate::plan_member::PlanMarks>,
-    /// What `runAlone`'s recorders give, in the member's shape (drops_record.rs), where `Members::drops` asked for it
+    /// What `runAlone`'s recorders give, in the member's shape (recording/drops.rs), where `Members::drops` asked for it
     pub drops: Option<serde_json::Value>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub reader_ticks: Option<(u64, i64)>,
@@ -982,7 +982,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         None | Some("built" | "reversed") => {}
         Some(d) => return Err(format!("run option decider_order {d}: neither built nor reversed")),
     }
-    // the timeline (timeline.rs): a run of one copy; its settle options as `recordSimulationTimeline` gives them
+    // the timeline (recording/timeline.rs): a run of one copy; its settle options as `recordSimulationTimeline` gives them
     if let Some(t) = o.timeline()? {
         if input.copies.is_some() {
             return Err("a run of the copies with timeline_recording (not ported)".into());
@@ -1883,23 +1883,7 @@ pub fn fill_start_of(cold_start: bool, judged_start_backpressure: bool, windows_
     cold_start && judged_start_backpressure && !windows_making
 }
 
-/// `InserterArchetype.useControl`: the control, the phase IDLE, the hand's scratch set back (`HandScratch.reset`,
-/// `after_swap` = the hand's notification scheduling, which a hand has only once a World bound it:
-/// `Hand.useNotificationScheduling`; `first_world` is a swap before the context's first World)
-pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
-    ins.control = control;
-    ins.phase = InserterPhase::Idle;
-    ins.pickup_ticks = 0;
-    ins.window_opened = false;
-    ins.ticks_in_pickup = 0;
-    ins.belt_grab_decided = true;
-    ins.drop_ticks = 0;
-    ins.saw_sink_blocked = false;
-    ins.window_opens = false;
-    ins.swing_entered_tick = None;
-    ins.swing_from = None;
-    ins.after_swap = ins.notification_scheduling && !first_world;
-}
+pub use crate::world::inserter::use_control;
 
 /// `PrepareStep.build`'s control of one inserter (prepare-step.ts 107-160, inserter-interceptor.ts)
 fn prepare_control_of(world: &World, k: usize) -> Res<Control> {

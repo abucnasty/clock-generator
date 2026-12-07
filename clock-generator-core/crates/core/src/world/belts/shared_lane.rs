@@ -1,5 +1,5 @@
 //! One lane of a belt with every taker of every copy on it (state/shared-lane.ts `SharedLane`), and a taker's reach on
-//! it as a pickup stock (`SharedLaneReach`, the `Stock::Reach` variant in belts.rs). Lazy: the lane stands at its own
+//! it as a pickup stock (`SharedLaneReach`, the `Stock::Reach` variant in world/belts/mod.rs). Lazy: the lane stands at its own
 //! tick and runs each missed tick when a reach asks (`advance_to`). Positions in 1/256 tile, whole numbers in doubles;
 //! every double operation in the TypeScript's order.
 #![forbid(unsafe_code)]

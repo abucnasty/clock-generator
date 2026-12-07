@@ -5,6 +5,10 @@
 //! belt-pickup-arm.ts; simulation/components/belt-lane.ts; simulation/archetypes/transport-belt.ts.
 #![forbid(unsafe_code)]
 
+pub(crate) mod output_belt;
+pub(crate) mod output_belt_hands;
+pub(crate) mod shared_lane;
+
 use crate::keys::{inventory_words, word};
 use crate::numbers::{js_max, js_min, js_round};
 use crate::output_belt::OutputBelt;
@@ -387,7 +391,7 @@ pub struct Belts {
     pub traffic_cap: usize,
     pub stock_caps: Vec<usize>,
     pub shared_caps: Vec<SharedCaps>,
-    /// The output belt run the OutputBeltDrops put on (output_belt.rs), if the build has one
+    /// The output belt run the OutputBeltDrops put on (world/belts/output_belt.rs), if the build has one
     pub output_belt: Option<OutputBelt>,
     /// The pickup arms' waits for their travel (the trace's `arm_travel` waits of BeltHandPickup.takeFromBelt), (inserter,
     /// tick) in the order made: kept only where a part request asks for them (part.rs `watch_arm`), never in a run
@@ -468,7 +472,7 @@ impl Belts {
         }
     }
 
-    /// `traffic_try_place` with the hand's bookkeeping of an OutputBeltDrop (output_belt_hands.rs): `held` the hand's
+    /// `traffic_try_place` with the hand's bookkeeping of an OutputBeltDrop (world/belts/output_belt_hands.rs): `held` the hand's
     /// quantity before the stack leaves it, `stack` the lane's stack size
     pub fn traffic_try_place_held(&mut self, traffic: usize, tick: i64, spot_ticks: f64, held: f64, stack: f64) -> bool {
         let Some(at) = self.traffics[traffic].output_drop else { return self.traffics[traffic].try_place(tick, spot_ticks) };

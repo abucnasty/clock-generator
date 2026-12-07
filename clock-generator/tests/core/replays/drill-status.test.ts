@@ -5,7 +5,7 @@ import { askCorePart, type PartDrill, type PartStep } from "../core-part";
 
 /**
  * The states recorded for a drill in tests/game/mechanics/drill-status/recordings.test.ts asked of the core: the drill's
- * own tick (`drill_tick`, world/mod.rs `World::run_drill`: the control rule, the mining, then its state tracker) with its
+ * own tick (`drill_tick`, world/update.rs `World::run_drill`: the control rule, the mining, then its state tracker) with its
  * control set each tick and the probe's chest writes between ticks (`container_add`, `container_take`), and the states
  * its tracker recorded (`drill_states`). A burner mining drill's fuel is supplied (its buffer only:
  * SuppliedBurnerEnergy). The groups that read the game's status alone stay in that file.

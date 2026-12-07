@@ -91,25 +91,25 @@ pub struct Members {
     pub transfers: bool,
     /// `final_history`: the recorded transfers as `finalHistoryOf` gives them (history.rs)
     pub final_history: bool,
-    /// `state_transition_history`: the state transitions, sealed (states.rs)
+    /// `state_transition_history`: the state transitions, sealed (recording/states.rs)
     pub transitions: bool,
-    /// `machine_stock`: the stock recording of a run that makes one (stock.rs)
+    /// `machine_stock`: the stock recording of a run that makes one (recording/stock.rs)
     pub stock: bool,
     /// The stock as run lists, read only with `stock`
     pub stock_runs: bool,
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
     pub stock_periods: bool,
-    /// `fuel_levels`: each burner machine's fuel over the span (fuel.rs), in a run with the option `fuel_levels`
+    /// `fuel_levels`: each burner machine's fuel over the span (recording/fuel.rs), in a run with the option `fuel_levels`
     pub fuel_levels: bool,
-    /// `timeline_recording`: each entity's signals and events over the span (timeline.rs), in a run with the option
+    /// `timeline_recording`: each entity's signals and events over the span (recording/timeline.rs), in a run with the option
     /// `timeline_recording`
     pub timeline_recording: bool,
-    /// The shadow of the warm-up and its ledger row (shadow.rs)
+    /// The shadow of the warm-up and its ledger row (recording/shadow.rs)
     pub shadow: bool,
     /// `recipe_lcm`, `computed_lcm` and `serializable_transfer_plan` of the run's plan
     pub transfer_plan: bool,
-    /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; copies_record.rs)
+    /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (plan_member.rs)
     pub output_cycle_plan: bool,
@@ -117,9 +117,9 @@ pub struct Members {
     /// needed counts (plan_member.rs `PlanMarks`)
     pub plan_marks: bool,
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
-    /// (`runAlone`'s `recordInserters`; drops_record.rs)
+    /// (`runAlone`'s `recordInserters`; recording/drops.rs)
     pub drops: bool,
-    /// `wake_activations`: the span's update list observed, each Activation it made with its cause (scheduling.rs
+    /// `wake_activations`: the span's update list observed, each Activation it made with its cause (world/scheduling.rs
     /// `Event`); observing changes no state, so the run is the same without it
     pub wake_activations: bool,
 }

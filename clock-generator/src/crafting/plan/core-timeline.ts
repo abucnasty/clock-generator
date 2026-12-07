@@ -1,4 +1,4 @@
-// The timeline recording of a run the core made (clock-generator-core/crates/core/src/timeline.rs): the frame of each
+// The timeline recording of a run the core made (clock-generator-core/crates/core/src/recording/timeline.rs): the frame of each
 // entity (what timeline-recording.ts `addEntity` names: type, items, ends, notes, each signal's label, group, unit, item and
 // limit) from the config's entities, and the values the core recorded, by entity id and signal id. The shapes, key
 // orders and words are those of `TimelineRecorder`, so a recording made here equals TypeScript's by value.

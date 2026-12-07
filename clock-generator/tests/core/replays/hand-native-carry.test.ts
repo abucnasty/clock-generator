@@ -6,7 +6,7 @@ import { askCorePart, type PartHand, type PartMachine, type PartStep } from "../
 
 /**
  * src/simulation/components/hand-native-carry.test.ts asked of the core: a stack inserter from an assembler of 32 copper
- * cables into a trunk of 48 slots, ticked whole (`tick`, world/mod.rs `World::run_tick`), its enable written before each tick
+ * cables into a trunk of 48 slots, ticked whole (`tick`, world/update.rs `World::run_tick`), its enable written before each tick
  * from the game's measured circuit stream (`control`, a game-clock control that looks no tick ahead, as the TypeScript
  * test's), and the trunk filled with iron plates after the first tick as the probe did (`container_add`). The trunk is a
  * car with its slots past 48 blocked, the 48 slots of the TypeScript test's container. Its first slot is filtered to

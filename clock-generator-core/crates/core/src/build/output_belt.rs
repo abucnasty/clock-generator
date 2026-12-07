@@ -1,4 +1,4 @@
-//! The output belt of a config (`output_belt`) to the run `output_belt.rs` moves: the geometry of
+//! The output belt of a config (`output_belt`) to the run `world/belts/output_belt.rs` moves: the geometry of
 //! config/output-belt.ts `outputBeltGeometry`, the lines of entities/belt/join/output-belt-join.ts `outputBeltJoinOf`, the
 //! JoinModel's constructor (join-model.ts 138-173, `movementOrder` 271-295), and the one-copy install of
 //! crafting/output-belt-run.ts (`oneCopyOutputBelt`, `putOutputBelt`). Line names are the TypeScript's strings: the build
@@ -677,7 +677,7 @@ fn side_load_point(entity: Layout, downstream: bool) -> Option<i64> {
     }
 }
 
-/// The JoinModel's constructor and `movementOrder` (join-model.ts 138-173, 271-295) as the run of output_belt.rs moves, at tick `now`,
+/// The JoinModel's constructor and `movementOrder` (join-model.ts 138-173, 271-295) as the run of world/belts/output_belt.rs moves, at tick `now`,
 /// with its loader lines (indices) and its lines' ids
 fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)> {
     let ids: Vec<String> = join.lines.iter().map(|l| l.id.clone()).collect();

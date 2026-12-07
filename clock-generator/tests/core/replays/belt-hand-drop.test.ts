@@ -6,7 +6,7 @@ import { compareOutputStock, type OutputClip } from "../../game/mechanics/belt-d
 
 /**
  * src/simulation/components/belt-hand-drop.test.ts asked of the core: a stack inserter from a chest of 32 plates onto a
- * belt, from a disabled start, ticked whole (`tick`, world/mod.rs `World::run_tick`), against the game's hand, source and lane
+ * belt, from a disabled start, ticked whole (`tick`, world/update.rs `World::run_tick`), against the game's hand, source and lane
  * packets each tick. The writes between ticks are those of tests/game/mechanics/belt-drop/output-stock-comparison.ts: the
  * inserter's own tick at tick 0 under a control that is off then (`control`, `update`), the chest set to 32
  * (`container_set`), the control on from then, and the observed packets seeded in the tick the clip names (`seed_drop`).

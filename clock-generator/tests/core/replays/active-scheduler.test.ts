@@ -7,7 +7,7 @@ import { askCorePart, type PartStep } from "../core-part";
 
 /**
  * src/simulation/active-scheduler-native.test.ts and active-scheduler-notifications.test.ts asked of the core: the
- * recorded alarms, wakes and sleeps replayed on the core's update list (`scheduler` steps, scheduling.rs), its update
+ * recorded alarms, wakes and sleeps replayed on the core's update list (`scheduler` steps, world/scheduling.rs), its update
  * order read back. The core's list tells no observer, so the events TypeScript's observer made are read off the steps'
  * answers: an Alarm a delivery, an Activation where `activate` changed the list, a Deactivation where `deactivate` did, an
  * Update each member `next_update` gave. The harness's own rejection of a false wake claim stays with TypeScript.

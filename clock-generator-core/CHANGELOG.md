@@ -11,6 +11,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- world: grouped tick updates, belt behavior and recording in dedicated modules
 - core: grouped game data, build construction and planning in dedicated modules
 - core: group request and response contracts, serialization helpers, and session admission in dedicated modules
 - world: gave inserter phases and machine statuses distinct one-byte types with their existing engine codes [#961](https://github.com/abucnasty/clock-generator/pull/961)
