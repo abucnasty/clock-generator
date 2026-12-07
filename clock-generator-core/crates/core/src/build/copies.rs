@@ -7,7 +7,6 @@
 use crate::belts::{SharedCaps, Stock};
 use crate::config::{Config, Labels};
 use crate::fraction::Fraction;
-use crate::numbers::js_round;
 use crate::shared_lane::{FeederArgs, Ratio, SharedLane, SharedLaneArgs};
 use crate::world::{Pickup, World};
 use serde::Deserialize;
@@ -363,8 +362,8 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
             let n: u64 = taker.inserter_id.strip_prefix("inserter:").and_then(|n| n.parse().ok()).ok_or(format!("a taker {}", taker.inserter_id))?;
             let id = format!("inserter:{}", taker.copy * COPY_NUMBER_STRIDE + n);
             // reachOf
-            let edge = js_round(taker.edge_tiles * 256.0);
-            let length = js_round(taker.length_tiles * 256.0);
+            let edge = (taker.edge_tiles * 256.0).round();
+            let length = (taker.length_tiles * 256.0).round();
             if !(edge - length >= 0.0 && edge <= lane.end) {
                 return Err(format!("A reach of {}-{} tiles is not on a lane of {} tiles", taker.edge_tiles - taker.length_tiles, taker.edge_tiles, lane.end / 256.0));
             }
@@ -506,8 +505,8 @@ pub fn line_ends_of(row: &LaneRow, entrances: Option<&[f64]>) -> Res<Option<Vec<
 /// The SharedLane constructor's check of its lines (shared-lane.ts 202-204), made before the constructor so a lane the
 /// TypeScript refuses is refused by name here, not a panic: each end rounded to 1/256 tiles, inside the lane, rising
 fn check_line_ends(cuts_tiles: &[f64], length_tiles: f64) -> Res<()> {
-    let end = js_round(length_tiles * 256.0);
-    let cuts: Vec<f64> = cuts_tiles.iter().map(|t| js_round(t * 256.0)).collect();
+    let end = (length_tiles * 256.0).round();
+    let cuts: Vec<f64> = cuts_tiles.iter().map(|t| (t * 256.0).round()).collect();
     if cuts.iter().enumerate().all(|(at, &cut)| cut > 0.0 && cut < end && (at == 0 || cut > cuts[at - 1])) {
         Ok(())
     } else {

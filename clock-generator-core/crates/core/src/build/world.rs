@@ -467,8 +467,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let lift_weight = s.silo.as_ref().expect("a rocket silo").lift_weight;
                 let stack_sizes = stack_sizes.clone()?;
                 let weights: Vec<Option<f64>> =
-                    items.iter().map(|i| data["item_weight"][*i].as_f64().map(|w| crate::numbers::js_round(w * 65536.0))).collect();
-                let lift = crate::numbers::js_round(lift_weight * 65536.0);
+                    items.iter().map(|i| data["item_weight"][*i].as_f64().map(|w| (w * 65536.0).round())).collect();
+                let lift = (lift_weight * 65536.0).round();
                 let gives: Vec<usize> = s.item_filters().into_iter().map(item).collect();
                 let slot_cap = crate::silo::WeightSlots::slot_cap_of(lift, &gives, &weights, &stack_sizes);
                 Ok(Container {
