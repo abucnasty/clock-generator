@@ -178,3 +178,18 @@ impl Stock {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bar's bounds are IEEE 754-2019 minimum and maximum: a NaN progress stays NaN, where `f64::min` and
+    /// `f64::max` would give 0
+    #[test]
+    fn a_nan_progress_gives_a_nan_bar() {
+        assert!(bar_of(f64::NAN).is_nan());
+        assert_eq!(bar_of(-0.2).to_bits(), 0f64.to_bits());
+        assert_eq!(bar_of(0.123456), 0.1235);
+        assert_eq!(bar_of(7.0), 1.0);
+    }
+}

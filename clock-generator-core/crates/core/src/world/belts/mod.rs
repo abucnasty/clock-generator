@@ -701,5 +701,24 @@ mod tests {
         assert!(arm.try_collect(101, 334.0, false));
         assert_eq!((arm.radius, arm.last_move_tick), (Some(334.0), 101.0));
     }
+
+    /// The arm's step is an IEEE 754-2019 minimum and maximum: with no extension the step towards a target ahead is
+    /// +0, which `f64::max` leaves unspecified against -0, so an arm parked at -0 holds +0 after the tick.
+    #[test]
+    fn arm_step_orders_negative_zero_below_positive_zero() {
+        let mut arm = Arm { extension: 0.0, radius: Some(-0.0), last_move_tick: 0.0 };
+        assert!(!arm.try_collect(1, 5.0, false));
+        assert!(arm.radius.is_some_and(|r| r == 0.0 && r.is_sign_positive()));
+    }
+
+    /// A spot rounds half away from zero (IEEE 754 roundToIntegralTiesToAway): -2.5 units is -3, and the largest
+    /// number below a half is 0
+    #[test]
+    fn spot_units_round_a_half_away_from_zero() {
+        let lane = traffic();
+        assert_eq!(lane.spot_units(-2.5 / 32.0), -3.0);
+        assert_eq!(lane.spot_units(2.5 / 32.0), 3.0);
+        assert_eq!(lane.spot_units(0.49999999999999994 / 32.0), 0.0);
+    }
 }
 
