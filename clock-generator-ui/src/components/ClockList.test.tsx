@@ -139,3 +139,28 @@ describe('the list of clocks while a run goes', () => {
         expect(rowsOf(views)).toEqual(order.map((index, at) => [`${at + 1}`, views[index].id]));
     });
 });
+
+describe('the mark of a clock whose shared lanes were not checked, in the list', () => {
+    const base = viewsOf(AUTOMATION_240);
+    const withLosses = (id: string, losses: unknown[]) => base.map(view => view.id !== id ? view
+        : { ...view, assessment: { ...view.assessment, shared_lane_losses: losses } } as ClockAlternativeView);
+    const markOf = (id: string) => document.querySelector<SVGElement>(`[data-clock-row="${id}"] [data-status-mark]`)!;
+
+    it.each([
+        ['a missing feature', { kind: 'not_checked', reason: 'a run with a made-up entity', text: '', code: 'missing_feature' }],
+        ['a check that stopped with an error', { kind: 'not_checked', reason: 'a run with a made-up entity', text: '' }],
+    ])('is the grey minus for %s, in place of the red failed mark', (_, loss) => {
+        const views = withLosses('euclidean_swings', [loss]);
+        list(views, AUTOMATION_240.selected_index);
+        expect(statusOf(views.find(view => view.id === 'euclidean_swings')!).kind).toBe('no-lane-check');
+        expect(markOf('euclidean_swings').getAttribute('data-status-mark')).toBe('no-lane-check');
+        expect(markOf('euclidean_swings').getAttribute('data-testid')).toBe('RemoveCircleOutlineIcon');
+    });
+
+    it('keeps the red failed mark for a clock with a real loss on a shared lane, and Underproduces', () => {
+        list(base, AUTOMATION_240.selected_index);
+        expect(statusOf(base.find(view => view.id === 'euclidean_swings')!).kind).toBe('underproduces');
+        expect(markOf('euclidean_swings').getAttribute('data-testid')).toBe('CancelIcon');
+        expect(markOf('time_study_windows').getAttribute('data-testid')).toBe('CheckCircleIcon');
+    });
+});

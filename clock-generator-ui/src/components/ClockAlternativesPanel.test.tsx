@@ -478,3 +478,40 @@ describe('the compare table over the page', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 });
+
+describe('the mark of a clock whose shared lanes were not checked, in the compare table', () => {
+    const base = viewsOf(AUTOMATION_240);
+    const id = 'euclidean_swings';
+    const withLosses = (losses: unknown[]) => base.map(view => view.id !== id ? view
+        : { ...view, assessment: { ...view.assessment, shared_lane_losses: losses } } as ClockAlternativeView);
+    const notChecked = (code?: 'missing_feature') => [{ kind: 'not_checked', reason: 'a run with a made-up entity', text: '', ...(code !== undefined && { code }) }];
+
+    it.each([['a missing feature', 'missing_feature' as const], ['a check that stopped with an error', undefined]])(
+        'is the grey minus in the Status column for %s, in place of the red failed mark', (_, code) => {
+            const views = withLosses(notChecked(code));
+            table(views, AUTOMATION_240.selected_index);
+            const mark = rowOf(id, views).row.querySelector('td[data-column="status"] [data-status-mark]')!;
+            expect(rowOf(id, views).cells.status).toBe('No lane check');
+            expect(mark.getAttribute('data-status-mark')).toBe('no-lane-check');
+            expect(mark.getAttribute('data-testid')).toBe('RemoveCircleOutlineIcon');
+        });
+
+    it.each([['a missing feature', 'missing_feature' as const], ['a check that stopped with an error', undefined]])(
+        'is the grey minus in the help of its name for %s', async (_, code) => {
+            const views = withLosses(notChecked(code));
+            const { user } = table(views, AUTOMATION_240.selected_index);
+            await user.click(screen.getByRole('button', { name: `About ${fullClockName(views.find(view => view.id === id)!)}` }));
+            const mark = (await screen.findByRole('dialog')).querySelector('[data-status-mark]')!;
+            expect(mark.getAttribute('data-status-mark')).toBe('no-lane-check');
+            expect(mark.getAttribute('data-testid')).toBe('RemoveCircleOutlineIcon');
+        });
+
+    it('keeps the red failed mark in the Status column and the help for a clock with a real loss on a shared lane', async () => {
+        const { user } = table(base, AUTOMATION_240.selected_index);
+        const { row, cells } = rowOf(id, base);
+        expect(cells.status).toBe('Underproduces');
+        expect(row.querySelector('td[data-column="status"] [data-status-mark]')!.getAttribute('data-testid')).toBe('CancelIcon');
+        await user.click(screen.getByRole('button', { name: `About ${fullClockName(base.find(view => view.id === id)!)}` }));
+        expect((await screen.findByRole('dialog')).querySelector('[data-status-mark]')!.getAttribute('data-testid')).toBe('CancelIcon');
+    });
+});
