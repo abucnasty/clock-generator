@@ -1017,7 +1017,7 @@ mod tests {
         change(&mut request["options"]);
         let config = config::parse_config(&request["config"].to_string()).unwrap();
         let options = RunOptions::parse(&request["options"].to_string()).unwrap();
-        let radius = config::RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
+        let radius = config::RadiusTable::builtin();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
             loss_series: false, members: Members::default(), copies: None };

@@ -325,11 +325,11 @@ pub fn world_from_json(json: &Json) -> World {
                     belt: ins.at("source").at("index").usize(),
                     stocks: indices(p.at("stocks")),
                     lane_order: indices(p.at("lane_order")),
-                    radius: if p.at("radius").is_null() {
+                    radius: crate::belts::PickupRadius::from_rows(if p.at("radius").is_null() {
                         vec![]
                     } else {
                         p.at("radius").array().iter().map(|lane| lane.array().iter().map(Json::f64).collect()).collect()
-                    },
+                    }),
                     side_straight: p.at("side_straight").bool(),
                     sink_is_chest: p.at("sink_is_chest").bool(),
                 },

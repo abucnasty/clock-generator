@@ -1,7 +1,6 @@
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
-import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { generationReference } from '../test/generationReference';
@@ -12,7 +11,7 @@ import type { CoreTaskCounts } from './coreTally';
 import type { CoreAssets } from './types';
 
 const module = coreModule;
-const core: CoreAssets = { module, radius };
+const core: CoreAssets = { module };
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -75,6 +74,6 @@ describe('generation through the WebAssembly simulator', () => {
     }, 900_000);
 
     it('reports a refused job without generating a clock', async () => {
-        await expect(generate(utility, { module, radius: 'not a table' })).rejects.toThrow('The simulator job did not open');
+        await expect(generate(utility, { module: new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)) })).rejects.toThrow('The simulator job did not open');
     }, 600_000);
 });

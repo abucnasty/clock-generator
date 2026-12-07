@@ -10,7 +10,7 @@
 //!   order. A panic of one run is caught on its thread and comes back as that run's refusal.
 //!
 //! The sharing is checked by the compiler: `std::thread::scope` borrows `&Session` into the threads, which needs `Session`
-//! (its game data, radius table, parsed configs and prepared worlds) to be `Sync`, and nothing is written while they run.
+//! (its game data, pickup geometry, parsed configs and prepared worlds) to be `Sync`, and nothing is written while they run.
 #![forbid(unsafe_code)]
 
 use std::panic::{catch_unwind, AssertUnwindSafe};

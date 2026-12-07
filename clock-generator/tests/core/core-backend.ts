@@ -7,7 +7,6 @@ const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
 
 /** The add-on: CLOCK_CORE_ADDON, else the one `npm run build:core-addon` builds */
 export const coreAddonFile = (): string => path.resolve(process.env.CLOCK_CORE_ADDON ?? path.join(CORE_WORKSPACE, 'target/engine-node.node'));
-const RADIUS_FILE = path.join(CORE_WORKSPACE, 'data/pickup-radius.json');
 
 /** Why the core cannot be installed here, or undefined. CLOCK_CORE_REQUIRED=1 makes a missing add-on an error. */
 export function coreMissing(): string | undefined {
@@ -102,7 +101,7 @@ export function watchNativeTicks() {
 
 /** Each test gets fresh counters on the same native job. */
 export function openCoreForTests(): { watch(): void; read(): TestOnCore; close(): void } {
-    const job = openCoreJob(loadCore(coreAddonFile()), RADIUS_FILE);
+    const job = openCoreJob(loadCore(coreAddonFile()));
     const backend: RunBackend = { core: job.call };
     open_call = job.call.run;
     installed = backend;

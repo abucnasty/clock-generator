@@ -2,7 +2,6 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
-import radius from '../../../clock-generator-core/data/pickup-radius.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import utilityCheck from '../test/worker-reference/utility-check.json';
@@ -50,7 +49,7 @@ describe('Check through the WebAssembly simulator', () => {
         const engine = await import('clock-generator/browser');
         engine.FactorioDataService.initialize(JSON.parse(factorioData));
         const config = example(sample);
-        const job = openCoreJob(module, factorioData, radius);
+        const job = openCoreJob(module, factorioData);
         const answers: { kind?: string; ok: boolean }[] = [];
         engine.installRunBackend({ core: { run: request => {
             const answer = job.run(request);
@@ -71,7 +70,7 @@ describe('Check through the WebAssembly simulator', () => {
         const config = example(utilitySample);
         const expected = [{ type: 'validated', requestId: 1, validation: utilityCheck }];
         const requests: string[] = [];
-        const send = await workerOf({ module, radius }, requests);
+        const send = await workerOf({ module }, requests);
         expect(await send({ type: 'validate', requestId: 1, config })).toEqual(expected);
         expect(requests.length).toBeGreaterThan(0);
         expect(requests.every(request => kindOf(request) === 'prepare_only')).toBe(true);
@@ -82,7 +81,7 @@ describe('Check through the WebAssembly simulator', () => {
 
     it('routes an actual lost WASM job to an internal Check error', async () => {
         const requests: string[] = [];
-        const send = await workerOf({ module, radius }, requests);
+        const send = await workerOf({ module }, requests);
         const session = await import('./coreSession');
         const open = session.openCoreJob;
         const spy = vi.spyOn(session, 'openCoreJob').mockImplementationOnce((...args) => {
@@ -100,7 +99,7 @@ describe('Check through the WebAssembly simulator', () => {
 
     it.each([
         [undefined, 'The simulator module was not supplied'],
-        [{ module, radius: 'not a table' }, 'The simulator job did not open'],
+        [{ module: new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)) }, 'The simulator job did not open'],
     ] as const)('returns an internal error for unavailable assets', async (given, message) => {
         const requests: string[] = [];
         const send = await workerOf(given, requests);

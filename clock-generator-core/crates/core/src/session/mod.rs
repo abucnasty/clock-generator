@@ -81,7 +81,7 @@ pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &Radius
     Ok((prepared, facts.unwrap_or_else(|why| json!({"refused": why}))))
 }
 
-/// One job's core: the game data and the radius table, every config text parsed once (with its world key), and the planned
+/// One job's core: the game data and pickup geometry, every config text parsed once (with its world key), and the planned
 /// build prepared once a world and the options that change it (`prepared_key`), kept for the job's later runs
 /// A run `Session::admit` took in: what `Session::run_admitted` ticks
 pub struct Admitted {
@@ -166,7 +166,7 @@ impl Session {
     }
 
     /// `run_unkept`, answered from the texts kept where the same request was asked before: a run's text is a function of
-    /// its key and of the session's game data and radius table, which never change (the other memories do not change a
+    /// its key and of the session's game data and pickup geometry, which never change (the other memories do not change a
     /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same value (`same_answer`). A
     /// batch (`admit` and `run_admitted`) neither reads nor keeps texts.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {

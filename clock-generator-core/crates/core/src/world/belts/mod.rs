@@ -8,6 +8,8 @@
 pub(crate) mod output_belt;
 pub(crate) mod output_belt_hands;
 pub(crate) mod shared_lane;
+mod pickup_geometry;
+pub use pickup_geometry::{PickupRadius, RadiusTable};
 
 use crate::keys::{inventory_words, word};
 use crate::numbers::{js_max, js_min, js_round};

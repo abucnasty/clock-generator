@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../config/loader';
 import { ConfigPaths } from '../../config/config-paths';
-import { ADDON_FILE, loadCore, openCoreJob, RADIUS_FILE } from '../../core-node';
+import { ADDON_FILE, loadCore, openCoreJob } from '../../core-node';
 import { installRunBackend } from './run-backend';
 import { prepareOnlyCounts, SimulatorExecutionError } from './core-check';
 import { validateConfig } from './validate-config';
@@ -15,7 +15,7 @@ afterEach(() => installRunBackend(undefined));
 describe('simulator preparation in Check', () => {
     it.each(['AUTOMATION_SCIENCE_240', 'ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED'] as const)(
         '%s retains the complete Check result from before the simulator cutover', async sample => {
-            const job = openCoreJob(loadCore(ADDON_FILE), RADIUS_FILE);
+            const job = openCoreJob(loadCore(ADDON_FILE));
             const answers: unknown[] = [];
             installRunBackend({ core: { run(request) {
                 const answer = job.call.run(request);
@@ -32,7 +32,7 @@ describe('simulator preparation in Check', () => {
     );
 
     it('reports a lost native job as a simulator failure', async () => {
-        const job = openCoreJob(loadCore(ADDON_FILE), RADIUS_FILE);
+        const job = openCoreJob(loadCore(ADDON_FILE));
         job.close();
         installRunBackend({ core: job.call });
         const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);

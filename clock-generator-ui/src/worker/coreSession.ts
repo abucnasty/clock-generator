@@ -1,8 +1,7 @@
 /**
  * The Rust core's session as WebAssembly: the loader of core/engine_wasm_session.wasm, the core's job session built for
  * WebAssembly in release and stripped (no path of the building machine in it) from clock-generator-core/crates/wasm-session
- * by `npm run build:core`. The module imports nothing and runs without Node. core/pickup-radius.json is the pickup radius
- * table it opens a job with (copied from clock-generator-core/data by the same build).
+ * by `npm run build:core`. The module imports nothing and runs without Node.
  *
  * Text goes in as UTF-8 written into a buffer the module hands out (`input_alloc`), and comes out as the bytes at
  * `out_ptr()`, decoded, then freed (`out_free`). Views of the memory are taken after every call (a call that grows the
@@ -21,6 +20,7 @@ interface CoreExports {
     out_ptr(): number;
     out_free(): void;
     take_panic(): number;
+    open_builtin_job(handle: number): number;
     open_job(dataLen: number, handle: number): number;
     run_job(handle: number): number;
     close_job(handle: number): number;
@@ -47,7 +47,7 @@ export interface CoreStats {
 
 /** The Node add-on's exports (scripts/blast/blast.core.ts CoreBinding), with the texts in place of the paths */
 interface CoreSession {
-    openJobText(dataText: string, radiusText: string): string;
+    openJobText(dataText: string, radiusText?: string): string;
     runJob(handle: number, request: string): string;
     closeJob(handle: number): boolean;
     jobSizes(handle: number): string;
@@ -61,7 +61,7 @@ const decoder = new TextDecoder();
 export function coreOf(module: WebAssembly.Module): CoreSession {
     let x!: CoreExports;
     let generation = 0;
-    const jobs = new Map<number, { bytes: Uint8Array; dataLen: number; generation: number }>();
+    const jobs = new Map<number, { bytes: Uint8Array; dataLen: number | undefined; generation: number }>();
     const stats = { instances: 0, traps: 0, panics: 0, reopened: 0, peakMemory: 0, calls: 0, largestAnswer: 0, answerBytes: 0, exportMs: 0, runMs: 0 };
     const clock = typeof performance === 'undefined' ? Date.now : () => performance.now();
 
@@ -117,9 +117,9 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
         return take(n);
     }
 
-    function openIn(bytes: Uint8Array, dataLen: number, handle: number): string {
+    function openIn(bytes: Uint8Array, dataLen: number | undefined, handle: number): string {
         put(bytes);
-        return guarded(() => x.open_job(dataLen, handle));
+        return guarded(() => dataLen === undefined ? x.open_builtin_job(handle) : x.open_job(dataLen, handle));
     }
 
     /** The job's session in this instance (opened again after a trap) */
@@ -135,13 +135,18 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
     return {
         openJobText(dataText, radiusText) {
             const data = encoder.encode(dataText);
-            const radius = encoder.encode(radiusText);
-            const bytes = new Uint8Array(data.length + radius.length);
-            bytes.set(data, 0);
-            bytes.set(radius, data.length);
-            const text = openIn(bytes, data.length, 0);
+            let bytes = data;
+            let dataLen: number | undefined;
+            if (radiusText !== undefined) {
+                const radius = encoder.encode(radiusText);
+                dataLen = data.length;
+                bytes = new Uint8Array(data.length + radius.length);
+                bytes.set(data);
+                bytes.set(radius, data.length);
+            }
+            const text = openIn(bytes, dataLen, 0);
             const answer = JSON.parse(text);
-            if (answer.ok === true) jobs.set(answer.handle, { bytes, dataLen: data.length, generation });
+            if (answer.ok === true) jobs.set(answer.handle, { bytes, dataLen, generation });
             return text;
         },
         runJob(handle, request) {
@@ -178,7 +183,7 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
     };
 }
 
-/** A job of the core, opened on the game data and the pickup radius table: the call the run backend makes, and its close */
+/** A job of the core, opened on the game data: the call the run backend makes, and its close */
 export interface CoreJob {
     run(request: string): string;
     close(): void;
@@ -186,7 +191,7 @@ export interface CoreJob {
 }
 
 /** Opens a job in a new instance of the module; throws where the core refuses the data */
-export function openCoreJob(module: WebAssembly.Module, dataText: string, radiusText: string): CoreJob {
+export function openCoreJob(module: WebAssembly.Module, dataText: string, radiusText?: string): CoreJob {
     const session = coreOf(module);
     const opened = JSON.parse(session.openJobText(dataText, radiusText));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);

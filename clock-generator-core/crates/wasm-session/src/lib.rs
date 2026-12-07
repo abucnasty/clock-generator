@@ -3,11 +3,12 @@
 //!
 //! Text crosses through two buffers in the module's memory, both owned here (no `unsafe`):
 //! - in: the host asks `input_alloc(len)` for a buffer of `len` bytes, writes the UTF-8 text at the address it returns, then
-//!   calls the function that reads it (`open_job`, `run_job`), which takes the buffer (it is empty after);
+//!   calls the function that reads it (`open_builtin_job`, `open_job`, `run_job`), which takes the buffer (it is empty after);
 //! - out: a function that answers returns the answer's length in bytes; the host reads them at `out_ptr()` and calls
 //!   `out_free()`, which gives the memory back to the allocator (the module's memory itself never shrinks).
 //!
 //! Exports (names as the add-on's, in snake case):
+//! - `open_builtin_job(handle)`: the input holds only the game data. The job computes its pickup distances.
 //! - `open_job(data_len, handle)`: the input holds the game data text (`data_len` bytes) and then the pickup radius table
 //!   text; the answer `{"ok":true,"handle":n}` or a refusal. The host reads the files (the add-on takes their paths).
 //! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `run_one` below); the answer text. A
@@ -97,10 +98,28 @@ pub extern "C" fn out_free() {
     OUT.with(|o| *o.borrow_mut() = String::new());
 }
 
-fn open(data_text: &str, radius_text: &str) -> Result<Session, String> {
+fn open(data_text: &str, radius_text: Option<&str>, handle: u32) -> Result<String, String> {
     let data: engine::config::FactorioGameData = serde_json::from_str(data_text).map_err(|e| format!("the game data: {e}"))?;
-    let radius = RadiusTable::parse(radius_text)?;
-    Ok(Session::new(data, radius))
+    let radius = match radius_text { Some(text) => RadiusTable::parse(text)?, None => RadiusTable::builtin() };
+    Ok(JOBS.with(|jobs| {
+        let mut jobs = jobs.borrow_mut();
+        let handle = if handle == 0 { jobs.last + 1 } else { handle };
+        jobs.last = jobs.last.max(handle);
+        jobs.open.insert(handle, Session::new(data, radius));
+        json!({"ok": true, "handle": handle}).to_string()
+    }))
+}
+
+/// Opens a job on just the game data in the input buffer.
+#[no_mangle]
+pub extern "C" fn open_builtin_job(handle: u32) -> usize {
+    hooked();
+    let input = take_input();
+    let text = match std::str::from_utf8(&input) {
+        Ok(data) => open(data, None, handle).unwrap_or_else(|why| refused(why, false)),
+        Err(_) => refused("open: a text is not UTF-8", false),
+    };
+    answer(text)
 }
 
 /// Opens a job: the input holds the game data text (its first `data_len` bytes) and then the radius table text. `handle`
@@ -115,16 +134,7 @@ pub extern "C" fn open_job(data_len: usize, handle: u32) -> usize {
     } else {
         let (data, radius) = input.split_at(data_len);
         match (std::str::from_utf8(data), std::str::from_utf8(radius)) {
-            (Ok(data), Ok(radius)) => match open(data, radius) {
-                Ok(session) => JOBS.with(|jobs| {
-                    let mut jobs = jobs.borrow_mut();
-                    let handle = if handle == 0 { jobs.last + 1 } else { handle };
-                    jobs.last = jobs.last.max(handle);
-                    jobs.open.insert(handle, session);
-                    json!({"ok": true, "handle": handle}).to_string()
-                }),
-                Err(why) => refused(why, false),
-            },
+            (Ok(data), Ok(radius)) => open(data, Some(radius), handle).unwrap_or_else(|why| refused(why, false)),
             _ => refused("open: a text is not UTF-8", false),
         }
     };

@@ -47,8 +47,8 @@ pub enum Pickup {
     Container { container: usize, offered: Vec<Item>, pick_order: Vec<usize>, mixed: bool },
     Machine { machine: usize, offered: Vec<Item> },
     /// BeltHandPickup: its reach on each lane of the belt (indices into the stocks), the lanes in the order it tries
-    /// them, the arm's target radius by lane and whole position (bits from TypeScript; empty without an arm)
-    Belt { belt: usize, stocks: Vec<usize>, lane_order: Vec<usize>, radius: Vec<Vec<f64>>, side_straight: bool, sink_is_chest: bool },
+    /// them, and computed or supplied target distances by lane and whole position (empty without an arm)
+    Belt { belt: usize, stocks: Vec<usize>, lane_order: Vec<usize>, radius: crate::belts::PickupRadius, side_straight: bool, sink_is_chest: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -330,9 +330,7 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         let stock = &mut all_stocks[stocks[index]];
         if let Some(arm) = ins.arm.as_mut() {
             let Some((position, _)) = stock.peek_with(tick, shared_lanes) else { continue };
-            let table = &radius[index];
-            assert!(position >= 0.0 && position.fract() == 0.0 && (position as usize) < table.len(), "a stack at {position}, outside the radius table");
-            if !arm.try_collect(tick, table[position as usize], ins.held.is_none()) {
+            if !arm.try_collect(tick, radius.target(index, position), ins.held.is_none()) {
                 // the trace's `arm_travel` wait, where a part request watches the arms
                 if let Some(waits) = arm_waits.as_mut() {
                     waits.push((ins.index, tick));

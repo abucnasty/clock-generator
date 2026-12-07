@@ -3,7 +3,7 @@ use super::controls::{always, control_of};
 use super::{lane_length, Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::fraction::Fraction;
-use crate::game_data::{FactorioGameData, RadiusTable};
+use crate::config::{FactorioGameData, RadiusTable};
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::serialization::OrderedJsonValue;
@@ -686,18 +686,18 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }
-                let mut rows = Vec::new();
-                if let Some(extension) = a.arm_extension {
+                let pickup_radius = if let Some(extension) = a.arm_extension {
                     arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY });
-                    for li in 0..b.lanes.len() {
-                        rows.push(radius.row(&src.layout, src.near_lane.unwrap_or(1), li, lane_length(&src.layout, li, src.length) * 256.0)?);
-                    }
-                }
+                    let lengths = (0..b.lanes.len()).map(|lane| lane_length(&src.layout, lane, src.length) * 256.0);
+                    radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
+                } else {
+                    crate::belts::PickupRadius::from_rows(Vec::new())
+                };
                 Pickup::Belt {
                     belt: bi,
                     stocks: pickup_stock[k].clone(),
                     lane_order: if src.near_lane == Some(2) { vec![1, 0] } else { vec![0, 1] },
-                    radius: rows,
+                    radius: pickup_radius,
                     side_straight: src.layout == "side-straight",
                     sink_is_chest,
                 }

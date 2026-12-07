@@ -101,7 +101,7 @@ pub(crate) mod tests {
         use crate::config::{build_of, config_of_value, world_of, RadiusTable};
         let config = config_of_value(config).unwrap();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        let radius = RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
+        let radius = RadiusTable::builtin();
         world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap().0
     }
 
@@ -174,7 +174,7 @@ pub(crate) mod tests {
                 "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
         })).unwrap();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        let radius = RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
+        let radius = RadiusTable::builtin();
         let build = build_of(&config, &data).unwrap();
         let mut w = world_of(&build, &data, &radius, false).unwrap().0;
         let gear = w.machines[0].output_item;

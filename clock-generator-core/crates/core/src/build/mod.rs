@@ -1194,7 +1194,7 @@ mod tests {
     use crate::world::World;
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
-    const RADIUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json");
+
 
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 
@@ -1233,7 +1233,7 @@ mod tests {
             "machines": [machine], "inserters": [], "belts": []
         })).unwrap();
         let data = game_data();
-        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let radius = RadiusTable::builtin();
         let build = build_of(&config, &data).unwrap();
         world_of(&build, &data, &radius, false).unwrap().0
     }
@@ -1286,7 +1286,7 @@ mod tests {
         sample.as_object_mut().unwrap().remove("format");
         let config = config_of_value(sample).unwrap();
         let data = game_data();
-        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).unwrap()).unwrap();
+        let radius = RadiusTable::builtin();
         let (mut world, labels) = world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap();
         let arm = labels.inserters.iter().position(|(_, n)| *n == 1).unwrap();
         let pack = world.items.iter().position(|i| i == "electromagnetic-science-pack").unwrap();
@@ -1393,7 +1393,7 @@ mod tests {
     /// The world of the furnace build: the fuel its furnace burns, or the refusal
     fn furnace_fuel(fuel: Option<&str>, stock: &[&str], filters: Option<&[&str]>) -> Res<String> {
         let data = game_data();
-        let radius = RadiusTable::parse(&std::fs::read_to_string(RADIUS).expect("the radius table"))?;
+        let radius = RadiusTable::builtin();
         let build = build_of(&furnace_config(fuel, stock, filters), &data)?;
         let burned = build.machines[0].1.burner.as_ref().expect("a burner").item.clone();
         world_of(&build, &data, &radius, false)?;

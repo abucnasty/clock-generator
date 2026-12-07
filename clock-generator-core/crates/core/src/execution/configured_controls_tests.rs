@@ -76,7 +76,7 @@ fn configured_controls_install_the_drills_implicit_period_latency_and_order() {
     }});
     let config = config::config_of_value(value).unwrap();
     let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-    let radius = RadiusTable::parse(include_str!("../../../../data/pickup-radius.json")).unwrap();
+    let radius = RadiusTable::builtin();
     for cold_start in [false, true] {
         let options = RunOptions {
             cold_start: Some(cold_start),

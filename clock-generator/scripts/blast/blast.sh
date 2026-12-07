@@ -133,7 +133,7 @@
 # 4.5 GiB at which a 5 GiB guard cap throttles; keep the machine's total in mind when other sessions run.
 #
 # Build the native simulator with npm run build:core-addon before a run. The cache key includes the Rust
-# sources, the add-on loaded by Node, and its pickup-radius table (key.py).
+# sources and the add-on loaded by Node (key.py).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 # the main checkout: the parent of the repository's common git folder, the same from every worktree
@@ -188,7 +188,7 @@ if e.get('env'):
 if e.get('core'):
     c = e['core']
     print(f"   core   {c['tree'][:12]} over {c['tree_files']} files without *.md,"
-          f" add-on {(c['addon_sha256'] or 'missing')[:12]}" + (f", radius {(c['radius_sha256'] or 'missing')[:12]}" if 'radius_sha256' in c else ''))
+          f" add-on {(c['addon_sha256'] or 'missing')[:12]}")
 print(f"   jobs   {j['jobs_sha256'][:12]} ({j['format']}: {j['count']} jobs, groups {','.join(j['groups'])}, skip {','.join(j['skip']) or 'none'})")
 EOF
 }

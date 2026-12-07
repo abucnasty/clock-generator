@@ -113,8 +113,7 @@ fn gear_planner_clock_runs_every_tick_of_the_unarmed_warmup() {
     use std::fs::read_to_string;
 
     let data = read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json")).unwrap();
-    let radius = read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pickup-radius.json")).unwrap();
-    let mut session = Session::new(serde_json::from_str(&data).unwrap(), RadiusTable::parse(&radius).unwrap());
+    let mut session = Session::new(serde_json::from_str(&data).unwrap(), RadiusTable::builtin());
     let config = include_str!("../../tests/fixtures/near-whole-gears.json");
     let members = Members { transitions: true, ..Default::default() };
     let run = session.run_unkept(config, "{}", None, members).unwrap();

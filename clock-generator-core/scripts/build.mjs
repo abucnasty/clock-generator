@@ -1,8 +1,7 @@
 // Builds the Rust core of this workspace for the generator. Run from anywhere:
 //
-//   node clock-generator-core/scripts/build.mjs wasm    the WebAssembly session the site loads, written with the pickup
-//                                                       radius table to clock-generator-ui/src/worker/core/ (both ignored
-//                                                       by git). The UI's `npm run build` runs it (`build:core`).
+//   node clock-generator-core/scripts/build.mjs wasm    the WebAssembly session the site loads, written to
+//                                                       clock-generator-ui/src/worker/core/ (ignored by git). The UI's `npm run build` runs it (`build:core`).
 //   node clock-generator-core/scripts/build.mjs addon   the Node add-on loaded by the generator and blast, written to
 //                                                       clock-generator-core/target/engine-node.node. The generator's
 //                                                       `npm run build:core-addon` runs it.
@@ -65,7 +64,6 @@ if (kind === 'wasm') {
         '--manifest-path', manifest, '--config', `target.wasm32-unknown-unknown.rustflags=${JSON.stringify(flags)}`]);
     const core = path.join(repository, 'clock-generator-ui', 'src', 'worker', 'core');
     copied(path.join(workspace, 'target', 'wasm32-unknown-unknown', 'release', 'engine_wasm_session.wasm'), path.join(core, 'engine_wasm_session.wasm'));
-    copied(path.join(workspace, 'data', 'pickup-radius.json'), path.join(core, 'pickup-radius.json'));
 } else {
     // the profile `addon` unwinds a panic, so that the add-on returns it as a refusal
     run(['build', '--profile', 'addon', '--locked', '-p', 'engine-node', '--manifest-path', manifest]);
