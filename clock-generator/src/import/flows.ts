@@ -620,14 +620,14 @@ export function flowsOf(
         /**
          * The fuel rule: the one fuel of the machines that the inserters from a fed line take nothing to from its dropped
          * lane, for the empty lane `l` beside it; null where the rule does not hold. An
-         * inserter's hand on the line is its whitelist, else its machine's ingredients, met with `other`, what the other lane
-         * holds where it is read. A fuel taker is an inserter into a machine whose recipe takes an item and whose burner
+         * inserter's hand on the line is its whitelist, else its machine's ingredients, met with what the other lane holds at
+         * the inserter's own pickup piece (an inserter above the drop meets nothing there). A fuel taker is an inserter into a machine whose recipe takes an item and whose burner
          * burns exactly one item that is no ingredient (`soleFuelOf`), with no circuit setting its filters. The rule holds
          * when every fuel taker's hand on the line is empty, at least one inserter's is, every inserter with an empty hand
          * is a fuel taker of the same fuel that its filters let through, each of their machines gets every item ingredient
          * by an inserter from elsewhere, and no feed the flows cannot read reaches lane `l`.
          */
-        const fuelRule = (line: BuildGeometry["lines"][number], l: 1 | 2, other: ReadonlySet<string>): string | null => {
+        const fuelRule = (line: BuildGeometry["lines"][number], l: 1 | 2): string | null => {
             const pieces = new Set(line.pieces);
             const fromLine = (ins: Inserter) => ins.source?.target === "belt" && pieces.has(ins.source.entity_number);
             const fuelOf = (ins: Inserter): string | null => {
@@ -645,6 +645,7 @@ export function flowsOf(
             let fuel: string | null = null;
             const takers: Inserter[] = [];
             for (const ins of inserters.filter(fromLine)) {
+                const other = lane.get(laneKey(ins.source!.entity_number, 3 - l)) ?? new Set<string>();
                 const wants = whitelist(ins.n) ?? sinkAccepts(ins);
                 const empty = (wants === null ? other : intersect(wants, other)).size === 0;
                 const f = fuelOf(ins);
@@ -744,8 +745,7 @@ export function flowsOf(
             // the empty lane beside a dropped lane holds the fuel its takers bring, where the fuel rule holds: filled, not
             // asked, and put on the line's pieces in the next run as a fill is
             for (const row of waiting ? [] : besideDrop) {
-                const other = lanes.find((x) => x.line === line.first && x.lane === 3 - row.lane)!;
-                const fuel = fuelRule(line, row.lane, new Set(other.items));
+                const fuel = fuelRule(line, row.lane);
                 if (fuel === null) continue;
                 row.items = [fuel];
                 row.source = "fuel";

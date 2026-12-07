@@ -994,6 +994,11 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             expect(lanesOf(flowsWith(changed(build(), 41, only("nutrients"))))).toEqual(FILLED);
         });
 
+        it("fills it where an inserter into a chest takes from the line below the seeds' drop, where its hand meets the seeds", () => {
+            const entities = [...build(), ent(62, "steel-chest", 18.5, 12.5), ent(63, "stack-inserter", 19.5, 12.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(FILLED);
+        });
+
         it("counts nutrients as what the takers take in a cut through the line, where the seeds fall on lane 1", () => {
             // the seeds come from a jellynut chamber on the west side (60), whose inserter (61) drops them on the far lane, lane 1
             const entities = [...without(build(), 44), ent(60, "biochamber", 17.5, 10.5, { recipe: "jellynut-processing" }), ent(61, "stack-inserter", 19.5, 11.5, { direction: 12, ...only("jellynut-seed") })];
@@ -1036,6 +1041,11 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
         });
 
+        it("where an inserter into a chest takes from the line above the seeds' drop, where its hand meets nothing (condition 2, each hand read at its own pickup piece)", () => {
+            const entities = [...build(), ent(62, "steel-chest", 18.5, 6.5), ent(63, "stack-inserter", 19.5, 6.5, { direction: 4 })];
+            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+        });
+
         it("where no other inserter brings chamber 1 its bioflux (condition 3)", () => {
             expect(lanesOf(flowsWith(changed(build(), 45, only("jelly"))))).toEqual(TODAY);
         });
@@ -1069,7 +1079,12 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         });
 
         it("where the only taker goes into a biochamber making pentapod eggs, which takes nutrients as an ingredient", () => {
-            const entities = [...without(build(), 41, 42, 43), ent(58, "biochamber", 17.5, 6.5, { recipe: "pentapod-egg" }), ent(59, "stack-inserter", 19.5, 6.5, { direction: 4 })];
+            // a chest (64) brings it its eggs and nutrients (65), so only nutrients being an ingredient stops the rule
+            const supply = { infinity: { filters: [{ item: "pentapod-egg", quality: "normal" }, { item: "nutrients", quality: "normal" }], remove_unfiltered_items: false } };
+            const entities = [
+                ...without(build(), 41, 42, 43), ent(58, "biochamber", 17.5, 6.5, { recipe: "pentapod-egg" }), ent(59, "stack-inserter", 19.5, 6.5, { direction: 4 }),
+                ent(64, "infinity-chest", 14.5, 6.5, supply), ent(65, "stack-inserter", 15.5, 6.5, { direction: 12 }),
+            ];
             expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
         });
     });
