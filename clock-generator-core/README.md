@@ -84,14 +84,14 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 
 ## Install Rust
 
-Install Rust 1.92.0 with the `wasm32-unknown-unknown` target. With rustup, `rust-toolchain.toml` in this folder selects
+Install Rust 1.100.1 with the `wasm32-unknown-unknown` target. With rustup, `rust-toolchain.toml` in this folder selects
 the version and the target:
 
 ```bash
-rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown
+rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
 ```
 
-Without rustup, use a Rust 1.92.0 that has the `wasm32-unknown-unknown` standard library. If that library is in a
+Without rustup, use a Rust 1.100.1 that has the `wasm32-unknown-unknown` standard library. If that library is in a
 separate sysroot folder, set `CLOCK_GENERATOR_CORE_SYSROOT` to that folder. The build gives it to rustc as `--sysroot` for
 the WebAssembly build only.
 
