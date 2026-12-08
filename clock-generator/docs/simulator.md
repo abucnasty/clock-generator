@@ -59,7 +59,7 @@ These are offsets from the first grab, not an arm-arrival or wakeup timing rule.
 entities from a direct engine input. There is no legacy calculation selected by omitting geometry.
 The UI defaults to a straight side pickup. Underground inputs require a specific `source.pickup_layout`: side
 entrance/exit, front entrance/exit, or over the exit hood. Layout supplies omitted length; conflicting length is
-rejected. Sidecar exports layout with model format 2; older underground captures require recapture. See the
+rejected. The blueprint import writes layout with model format 2; older underground captures require a new paste. See the
 [capture guide](belt-pickup/capture.md#physical-layout).
 
 Supply comes from the lane ends ([Lane ends](belt-pickup/lane-ends.md)). A lane that states no end has the end of its role: an
@@ -210,12 +210,12 @@ fuel inserter's own clock (see [experiments](belt-pickup/experiments.md#startup-
 
 [Pickup capture status](belt-pickup/capture.md) is saved on each imported source. Only an explicit supported model
 with matching geometry and lane data can drive generation. Unsupported and legacy unclassified pickups
-remain unverified after save/reload or version updates; update Sidecar and recapture when support is available.
+remain unverified after save/reload or version updates; paste the blueprint again when support is available.
 Manual configurations keep the straight-belt default. A newer engine does not reinterpret an old unsupported
 capture as a supported source.
 
 **Side-loaded pickup tiles, merges and splitters are out of scope.** A config that names `source.pickup_supply`
-or `source.pickup_merge` is refused, and so is a capture that Sidecar marks unsupported with the reason
+or `source.pickup_merge` is refused, and so is a capture that the import marks unsupported with the reason
 `side-loaded` or `splitter`. See the [experiment history](belt-pickup/experiments.md#side-loaded-pickups-and-merges).
 
 ### A stack inserter dropping onto a moving lane
@@ -639,7 +639,7 @@ or recovery runs. With only the original feeders and forced continuous draw, sup
 captures do not establish full moving supply. Startup, generated-clock throughput and recovery need native
 build controls as well. Other bend approaches and belt speeds are not inferred from this measurement.
 
-Sidecar captures this physical layout with model version 3. Old captures marked unsupported are not
+The blueprint import captures this physical layout with model version 3. Old captures marked unsupported are not
 promoted by updating the generator; they must be captured again. See [capture and configuration](belt-pickup/capture.md).
 
 ## Counting outputs through a buffer

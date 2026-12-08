@@ -12,7 +12,7 @@ the [glossary](../../../docs/maintainer/glossary.md).
 | --- | --- | --- |
 | Dead end | The lane stops. The items stay on it until a hand takes them. The lane is a standing queue. | `{"kind": "dead_end"}` |
 | Infinite end | The lane continues. All items that no hand takes go off the lane, as into an infinity chest. The end takes as many items as the lane carries. | `{"kind": "infinite"}` |
-| Unknown end | The configuration does not know the end. The generator checks the clock as a dead end and as an infinite end. The clock must hold under both. The Sidecar gives this end only when it cannot see the end of the lane. | `{"kind": "unknown"}` |
+| Unknown end | The configuration does not know the lane end. The generator checks the clock as a dead end and as an infinite end. The clock must hold under both. A pasted blueprint gives an unknown end only when the import cannot tell the lane end. | `{"kind": "unknown"}` |
 
 A lane end is a fact of the build. It does not change while the build runs. Backpressure and moving are different.
 Each one is the state of one lane at one tick.
