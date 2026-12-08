@@ -26,7 +26,7 @@ export const OUT_OF_SCOPE_PICKUPS: Readonly<Record<OutOfScopePickup, { label: st
 /** Why no update of Sidecar or recapture makes an out-of-scope pickup supported, and what to build instead */
 export const OUT_OF_SCOPE_PICKUP_SCOPE = 'Splitters and side-loaded belt tiles are out of scope.'
     + ' Use a supported straight belt, bend or underground pickup.'
-    + ' Rebuild the pickup as one of these, then recapture it with Sidecar.';
+    + ' Rebuild the pickup as one of these, then paste the blueprint again.';
 
 /**
  * The out-of-scope pickup an imported capture records, or null. Only the reasons that the engine refuses as out of

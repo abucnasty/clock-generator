@@ -48,7 +48,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
 | `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
 | `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe that the machine makes, for labels only. |
-| `machines[].position` | object | no | Where the machine is in the game, in tiles, from the sidecar. |
+| `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |
 | `machines[].result_target` | one of 2 objects, by `type`: `chest`, `machine` | no | The machine or chest into which a machine that puts its own results, such as a recycler, puts them. |
@@ -108,7 +108,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.latch` | object | no | Keeps the entity enabled after its rule set is true, until the release rule set is true. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.latch.release` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that disables the entity again when it is true. |
 | `drills.configs[].overrides.extra_window_ticks` | integer ≥ 0 | no | Extra ticks at the start of each enable window that the generator makes for a drill into a chest. |
-| `drills.configs[].position` | object | no | Where the drill is in the game, in tiles, from the sidecar. |
+| `drills.configs[].position` | object | no | Where the drill is in the game, in tiles, from the blueprint. |
 | `drills.configs[].position.x` | number | yes | The x coordinate, in tiles. |
 | `drills.configs[].position.y` | number | yes | The y coordinate, in tiles. |
 | `drills.configs[].direction` | integer 0 to 15 | no | The direction that the drill faces: 0 north, 4 east, 8 south, 12 west. |
@@ -126,16 +126,16 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_merge` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
-| `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the sidecar recorded about the belt at the pickup; a manual configuration does not have it. |
-| `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The sidecar supports this pickup. |
+| `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it. |
+| `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The generator supports this pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model` | `belt` | yes | The model of the pickup: belt. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` | yes | The version of the pickup model. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_type` | one of `transport-belt`, `underground-belt` | yes | The type of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_name` | string | no | The prototype name of the belt at the pickup. |
-| `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The sidecar does not support this pickup, or did not classify it. |
+| `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The generator does not support this pickup, or the capture did not classify it. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_type` | string | no | The type of the entity at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.entity_name` | string | no | The prototype name of the entity at the pickup. |
-| `inserters[].source{type=belt}.pickup_capture{2}.reason` | string | yes | Why the sidecar does not support the pickup. |
+| `inserters[].source{type=belt}.pickup_capture{2}.reason` | string | yes | Why the generator does not support the pickup. |
 | `inserters[].source{type=belt}.drop` | object | no | Not used on a source: the generator refuses it, because a drop belongs on the sink. |
 | `inserters[].source{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
 | `inserters[].source{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
@@ -146,7 +146,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].sink{type=belt}.drop` | object | no | Where the inserter drops on a shared lane; give it to all inserters that drop on the belt, or to none. |
 | `inserters[].sink{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
 | `inserters[].sink{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
-| `inserters[].sink{type=belt}.drop_capture` | object | no | A note from the sidecar that the drop side-loads onto another belt; it does not change the clock. |
+| `inserters[].sink{type=belt}.drop_capture` | object | no | A note from the blueprint import that the drop side-loads onto another belt; it does not change the clock. |
 | `inserters[].sink{type=belt}.drop_capture.status` | `side-loaded` | yes | The items that the inserter drops side-load onto another belt. |
 | `inserters[].sink{type=belt}.drop_capture.tiles` | integer > 0 | yes | The number of belt tiles from the drop tile to the belt that the items side-load onto. |
 | `inserters[].sink{type=belt}.belt_direction` | integer 0 to 15 | no | The direction in which the belt moves at the drop tile. |
@@ -170,7 +170,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that enables the entity when it is true. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.latch` | object | no | Keeps the entity enabled after its rule set is true, until the release rule set is true. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.latch.release` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that disables the entity again when it is true. |
-| `inserters[].position` | object | no | Where the inserter is in the game, in tiles, from the sidecar. |
+| `inserters[].position` | object | no | Where the inserter is in the game, in tiles, from the blueprint. |
 | `inserters[].position.x` | number | yes | The x coordinate, in tiles. |
 | `inserters[].position.y` | number | yes | The y coordinate, in tiles. |
 | `inserters[].direction` | integer 0 to 15 | no | The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west. |
@@ -232,7 +232,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=buffer-chest}.storage_size` | integer > 0 | yes | The number of slots of the chest. |
 | `chests[]{type=buffer-chest}.item_filter` | string | yes | The name of the one item that the chest holds. |
 | `chests[]{type=buffer-chest}.prototype` | string | no | The prototype name of the chest in the game data, for example "steel-chest". |
-| `chests[]{type=buffer-chest}.position` | object | no | Where the chest is in the game, in tiles, from the sidecar. |
+| `chests[]{type=buffer-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=buffer-chest}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=buffer-chest}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=infinity-chest}.id` | integer > 0 | yes | The number that identifies the chest in the configuration. |
@@ -240,7 +240,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=infinity-chest}.item_filter[].item_name` | string, not empty | yes | The name of the item that the chest supplies. |
 | `chests[]{type=infinity-chest}.item_filter[].request_count` | integer ≥ 0 | yes | The number of items that the chest keeps. |
 | `chests[]{type=infinity-chest}.remove_unfiltered_items` | boolean | no | Whether the chest removes the items that are not in its filters. |
-| `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the sidecar. |
+| `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=infinity-chest}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=infinity-chest}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=car}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
@@ -256,7 +256,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=car}.contents[].item` | string, not empty | yes | The name of the item in the slot. |
 | `chests[]{type=car}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=car}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
-| `chests[]{type=car}.position` | object | no | Where the entity is in the game, in tiles, from the sidecar. |
+| `chests[]{type=car}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=car}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=car}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=tank}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
@@ -272,7 +272,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=tank}.contents[].item` | string, not empty | yes | The name of the item in the slot. |
 | `chests[]{type=tank}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=tank}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
-| `chests[]{type=tank}.position` | object | no | Where the entity is in the game, in tiles, from the sidecar. |
+| `chests[]{type=tank}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=tank}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=tank}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=cargo-wagon}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
@@ -288,7 +288,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=cargo-wagon}.contents[].item` | string, not empty | yes | The name of the item in the slot. |
 | `chests[]{type=cargo-wagon}.contents[].count` | integer > 0 | yes | The number of items in the slot, at most one stack. |
 | `chests[]{type=cargo-wagon}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
-| `chests[]{type=cargo-wagon}.position` | object | no | Where the entity is in the game, in tiles, from the sidecar. |
+| `chests[]{type=cargo-wagon}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=cargo-wagon}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=cargo-wagon}.position.y` | number | yes | The y coordinate, in tiles. |
 | `chests[]{type=cargo-wagon}.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the wagon, which sets its slots; the default is "normal". |
@@ -300,7 +300,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `chests[]{type=rocket-silo}.contents[].item` | string, not empty | yes | The name of the item. |
 | `chests[]{type=rocket-silo}.contents[].count` | integer > 0 | yes | The number of items. |
 | `chests[]{type=rocket-silo}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
-| `chests[]{type=rocket-silo}.position` | object | no | Where the rocket silo is in the game, in tiles, from the sidecar. |
+| `chests[]{type=rocket-silo}.position` | object | no | Where the rocket silo is in the game, in tiles, from the blueprint. |
 | `chests[]{type=rocket-silo}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=rocket-silo}.position.y` | number | yes | The y coordinate, in tiles. |
 
@@ -326,19 +326,19 @@ after the engine reads the file: a field with a default is required, but a confi
 | `output_belt` | object | no | The output belt: the side belt that each copy's output inserter drops on, and the stretches of belt from the copies to the infinite end, in tiles. The run of the copies moves the output on it, and an output blockage shuts its infinite end. |
 | `output_belt.side_belt` | object | no | The side belt that each copy's output inserter drops on, the same for every copy that has one. An output inserter that `side_belts` names has the side belt of its entry instead. |
 | `output_belt.side_belt.lane` | one of `left`, `right` | yes | The lane of the side belt that the output inserter drops on: "left" or "right" in the direction of travel. |
-| `output_belt.side_belt.tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto, as the sidecar's walk counts them. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
+| `output_belt.side_belt.tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
 | `output_belt.side_belt.left_curves` | integer ≥ 0 | no | The left curves of the side belt after its drop tile. |
 | `output_belt.side_belt.right_curves` | integer ≥ 0 | no | The right curves of the side belt after its drop tile. |
 | `output_belt.side_belts` | array (at least 1) of objects | no | Side belts of some output inserters, each by their numbers, for a copy whose output inserters do not drop on side belts of one shape. An output inserter that no entry names has `side_belt`. |
 | `output_belt.side_belts[].lane` | one of `left`, `right` | yes | The lane of the side belt that the output inserter drops on: "left" or "right" in the direction of travel. |
-| `output_belt.side_belts[].tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto, as the sidecar's walk counts them. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
+| `output_belt.side_belts[].tiles` | integer > 0 | yes | The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2. |
 | `output_belt.side_belts[].left_curves` | integer ≥ 0 | no | The left curves of the side belt after its drop tile. |
 | `output_belt.side_belts[].right_curves` | integer ≥ 0 | no | The right curves of the side belt after its drop tile. |
 | `output_belt.side_belts[].outputs` | array (at least 1) of integer > 0 | yes | The numbers of the output inserters that drop on this side belt (see `drop`). Each number is in one entry. |
 | `output_belt.stretch_groups` | array (at least 1) of array (at least 1) of integer > 0 | no | The groups of stretches that join: a side load of a stretch or the splitter joins stretches of one group only. Each group has exactly one infinite end. State it where the output belt has several infinite ends that do not join. Without it, all stretches are one group, with one infinite end. |
 | `output_belt.stretches` | array (at least 1) of objects | yes | The stretches of the output belt, each from where items first come onto it to where it ends. Stretch 1 is the first. |
 | `output_belt.stretches[].points` | array (at least 1) of objects | yes | The points of the stretch, upstream first. |
-| `output_belt.stretches[].points[].tiles` | integer > 0 | no | The steps from the previous point to this point, as the sidecar's walk counts them. Each belt entity is one step. An underground pair is the tiles between its ends. The tile that a stretch side-loads onto, the splitter and the infinite end are one step each. After a point that lists copies, count from the last copy of the list. The first point of a stretch has no tiles. |
+| `output_belt.stretches[].points[].tiles` | integer > 0 | no | The steps from the previous point to this point. Each belt entity is one step. An underground pair is the tiles between its ends. The tile that a stretch side-loads onto, the splitter and the infinite end are one step each. After a point that lists copies, count from the last copy of the list. The first point of a stretch has no tiles. |
 | `output_belt.stretches[].points[].left_curves` | integer ≥ 0 | no | The left curves between the previous point and this point. |
 | `output_belt.stretches[].points[].right_curves` | integer ≥ 0 | no | The right curves between the previous point and this point. |
 | `output_belt.stretches[].points[].side_load` | array (at least 1) of integer > 0 or object | no | What side-loads onto this point: a list of copies, or another stretch. A side load is stated once, at the point that takes it. The first copy of a list side-loads at this point, and each next copy `setpoint.copy_offset` further along the stretch. |

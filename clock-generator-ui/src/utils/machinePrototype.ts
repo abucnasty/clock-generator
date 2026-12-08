@@ -85,7 +85,7 @@ export function qualityLabel(quality: MachineQuality): string {
 /** What the Quality field's help says: a label, never a speed */
 export const MACHINE_QUALITY_HELP = 'Quality is a label only: it draws the quality on the machine\'s icon, as the game does. '
     + 'The Crafting Speed and Productivity fields are what the clock is made from, and changing the quality changes neither '
-    + 'of them, nor the clock. Set both to the machine\'s values in the game (Sidecar copies them).';
+    + 'of them, nor the clock. Set both to the machine\'s values in the game.';
 
 /** What a machine's icon stands for: "Cryogenic plant (Legendary), from Sidecar" */
 export function machineIconText(machine: Pick<MachineFormData, 'prototype' | 'quality' | '_prototype_source'>,

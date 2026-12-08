@@ -169,8 +169,9 @@ _Avoid_: outlet, free outlet, passthrough
 **Unknown end**:
 The lane end of a lane when the configuration does not know its end. In the configuration:
 `"lane_end": {"kind": "unknown"}`. The generator checks the clock as a dead end and as an infinite end. The clock must
-hold under both. Only the Sidecar gives it, when it cannot see the end of a lane. It helps you find a problem. It is
-never a default: a lane that states no end gets a dead end or an infinite end. The samples state the end of each lane. STE: UNKNOWN (adj) and END (n), approved.
+hold under both. Only a pasted blueprint gives it, when the import cannot tell the end of a lane. It helps you find a
+problem. It is never a default: a lane that states no end gets a dead end or an infinite end. The samples state the end
+of each lane. STE: UNKNOWN (adj) and END (n), approved.
 
 **Lane sharing**:
 Whether all copies take from one lane, or each copy has a lane of its own. **Shared**: the inserters of every copy
@@ -240,11 +241,11 @@ A group of entities saved by the game as a string. A blueprint of the build goes
 _Avoid_: export
 
 **Sidecar**:
-The Factorio mod that reads a build from the game for the generator.
+The Factorio mod that reads a build from the game. It is deprecated, and the site no longer reads its exports.
 
 **Export**:
-What the sidecar does: it copies a build out of the game for the generator. Never the way into the game, which is a
-blueprint. The game's word (**Export blueprint**).
+What the Sidecar mod does: it copies a build out of the game. The site no longer reads an export of the mod. Never the
+way into the game, which is a blueprint. The game's word (**Export blueprint**).
 
 **Recorder**:
 A development Factorio mod that records every tick of a running build. Users never see it.

@@ -147,7 +147,7 @@ it('keeps the existing Sidecar simplification refusal wording', async () => {
         reason: { code: 'unsupported-boundary', message: 'Export belts have fixed external demand and cannot be converted automatically.' } });
     render(<ImportSimplification config={source} onSimplify={() => {}} onRestore={() => {}} onRepeated={() => {}} />);
     expect(await screen.findByText('Imported as one build')).toBeDefined();
-    expect(screen.getByText(/This export holds 4 identical copies of a build/)).toBeDefined();
+    expect(screen.getByText(/This blueprint holds 4 identical copies of a build/)).toBeDefined();
     expect(screen.queryByText(/Plan as/)).toBeNull();
 });
 

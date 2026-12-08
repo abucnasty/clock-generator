@@ -5,17 +5,17 @@ import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
 export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
     z.object({
-        status: z.literal("supported").describe("The sidecar supports this pickup."),
+        status: z.literal("supported").describe("The generator supports this pickup."),
         model: z.literal("belt").describe("The model of the pickup: belt."),
         model_version: z.union([z.literal(1), z.literal(2), z.literal(3)]).describe("The version of the pickup model."),
         entity_type: z.enum(["transport-belt", "underground-belt"]).describe("The type of the belt at the pickup."),
         entity_name: z.string().optional().describe("The prototype name of the belt at the pickup."),
     }),
     z.object({
-        status: z.enum(["unsupported", "unclassified"]).describe("The sidecar does not support this pickup, or did not classify it."),
+        status: z.enum(["unsupported", "unclassified"]).describe("The generator does not support this pickup, or the capture did not classify it."),
         entity_type: z.string().optional().describe("The type of the entity at the pickup."),
         entity_name: z.string().optional().describe("The prototype name of the entity at the pickup."),
-        reason: z.string().describe("Why the sidecar does not support the pickup."),
+        reason: z.string().describe("Why the generator does not support the pickup."),
     }),
 ]);
 
@@ -68,10 +68,10 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
         const out_of_scope = Object.prototype.hasOwnProperty.call(OUT_OF_SCOPE_CAPTURES, capture.reason) ? OUT_OF_SCOPE_CAPTURES[capture.reason] : undefined;
         // what is out of scope stays refused: no capture or update of the mod makes it supported
         if (out_of_scope !== undefined) return `${captured}: ${out_of_scope}.`;
-        return `${captured}. A supported model and a new Sidecar capture are required before generation. Updating the mod does not update this saved capture.`;
+        return `${captured}. A supported model and a new capture are required before generation. Rebuild the pickup as a supported one in Factorio, then paste the blueprint again.`;
     }
     if (capture.status !== "supported") {
-        return "Pickup classification was not captured. Update Sidecar and recapture this input before generation; geometry defaults cannot establish support.";
+        return "Pickup classification was not captured. Paste the blueprint of the build again before generation; geometry defaults cannot establish support.";
     }
     // a two-stream capture of a development Sidecar: the merge it modelled is out of scope, not awaiting an update
     if ((capture.model as string) === "turbo-two-stream") return sideLoadedPickupRefusal("pickup_capture.model");
@@ -79,22 +79,22 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
         return "This pickup capture model is not supported by this engine. Update the generator before importing it.";
     }
     if (capture.model_version === 1 && capture.entity_type === "underground-belt") {
-        return "Pickup layout was not captured. Update Sidecar and recapture this underground input before generation.";
+        return "Pickup layout was not captured. Paste the blueprint of the build again before generation.";
     }
     if (source.pickup_layout === "bend-right-upstream" && capture.model_version !== 3) {
-        return "Bend pickup geometry needs a new Sidecar capture.";
+        return "Bend pickup geometry needs a new capture: paste the blueprint of the build again.";
     }
     if (capture.model_version === 3 && (source.pickup_layout !== "bend-right-upstream" || capture.entity_type !== "transport-belt")) {
         return "Bend pickup capture needs a right bend with an upstream pickup.";
     }
-    if (capture.model_version >= 2 && !source.pickup_layout) return "Supported pickup capture needs an explicit layout. Recapture this input.";
+    if (capture.model_version >= 2 && !source.pickup_layout) return "Supported pickup capture needs an explicit layout. Paste the blueprint of the build again.";
     const layoutProblem = pickupLayoutProblem(source);
     if (layoutProblem) return layoutProblem;
     const length = source.pickup_length ?? (source.pickup_layout ? pickupLengthForLayout(source.pickup_layout) : 1);
     if ((capture.entity_type !== "transport-belt" && capture.entity_type !== "underground-belt")
         || length !== (capture.entity_type === "underground-belt" ? 0.5 : 1)
         || (source.near_lane !== 1 && source.near_lane !== 2)) {
-        return "Supported pickup capture needs matching physical geometry and an explicit preferred lane. Recapture this input.";
+        return "Supported pickup capture needs matching physical geometry and an explicit preferred lane. Paste the blueprint of the build again.";
     }
     return null;
 }

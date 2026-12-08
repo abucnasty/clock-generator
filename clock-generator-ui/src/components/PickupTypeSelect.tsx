@@ -15,9 +15,9 @@ export function PickupTypeSelect({ source, onChange, entityLabel, compact = fals
     return <TextField select size="small" label="Picks up from" data-pickup-type=""
         value={pickupTypeOf(source)} disabled={pickupTypeOf(source) === 'unverified'} fullWidth={!compact} sx={compact ? { width: 250, flexShrink: 0 } : undefined}
         helperText={outOfScope ? `This imported pickup is not supported. ${OUT_OF_SCOPE_PICKUPS[outOfScope].detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`
-            : pickupTypeOf(source) === 'unverified' ? 'This imported pickup is unverified. A supported Sidecar capture is required; choosing a default cannot classify it.'
+            : pickupTypeOf(source) === 'unverified' ? 'This imported pickup is unverified. A supported capture is required; choosing a default cannot classify it.'
             : compact ? undefined
-            : 'Straight belt is the default. Choose the belt shape and pickup approach. Sidecar captures supported pickups automatically.'}
+            : 'Straight belt is the default. Choose the belt shape and pickup approach. A pasted blueprint sets supported pickups for you.'}
         slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Picks up from, ${entityLabel}`, 'aria-labelledby': undefined } } }}
         onChange={event => onChange(withPickupType(source, event.target.value as PickupType))}>
         {pickupTypeOf(source) === 'unverified' && <MenuItem value="unverified">{outOfScope ? `Not supported: ${OUT_OF_SCOPE_PICKUPS[outOfScope].label}` : 'Unverified capture'}</MenuItem>}

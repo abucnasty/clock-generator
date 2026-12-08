@@ -40,7 +40,7 @@ test("manual half-tile geometry needs a layout choice, including direct engine i
 test("older positive underground captures require recapture", () => {
     expect(() => ConfigSchema.parse(config({pickup_length: 0.5, near_lane: 1, pickup_capture: {
         status: "supported", model: "belt", model_version: 1, entity_type: "underground-belt",
-    }}))).toThrow("Update Sidecar and recapture");
+    }}))).toThrow("Paste the blueprint of the build again");
 });
 
 test("capture model 2 needs explicit layout and consistent geometry", () => {

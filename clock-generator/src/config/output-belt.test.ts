@@ -207,7 +207,7 @@ describe("the shape checks the derivation needs", () => {
         delete belt.stretches[1].points[1].tiles;
         belt.stretches[2].points[0].tiles = 1;
         expect(problems(belt)).toEqual([
-            "output_belt.stretches.1.points.1: State `tiles` on this point: the steps from the previous point, as the sidecar's walk counts them.",
+            "output_belt.stretches.1.points.1: State `tiles` on this point: the steps from the previous point. Count one step for each belt entity, and the tiles between its ends for an underground pair.",
             "output_belt.stretches.2.points.0: The first point of a stretch is where it starts: state `tiles` and curves on the later points only.",
         ]);
     });

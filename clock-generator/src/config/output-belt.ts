@@ -62,8 +62,8 @@ const priorityError = (which: string) => `State the splitter's ${which} priority
 
 const SideBeltSchema = z.strictObject({
     lane: laneSchema("The lane of the side belt that the output inserter drops on"),
-    tiles: z.number().int().positive().describe("The steps from the drop tile to the tile that the side belt side-loads onto, as the sidecar's walk "
-        + "counts them. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2."),
+    tiles: z.number().int().positive().describe("The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, "
+        + "and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2."),
     left_curves: curvesSchema().optional().describe("The left curves of the side belt after its drop tile."),
     right_curves: curvesSchema().optional().describe("The right curves of the side belt after its drop tile."),
 });
@@ -77,7 +77,7 @@ const DropTileSchema = z.strictObject({
 export type DropTile = z.infer<typeof DropTileSchema>;
 
 const PointSchema = z.strictObject({
-    tiles: z.number().int().positive().optional().describe("The steps from the previous point to this point, as the sidecar's walk counts them. "
+    tiles: z.number().int().positive().optional().describe("The steps from the previous point to this point. "
         + "Each belt entity is one step. An underground pair is the tiles between its ends. "
         + "The tile that a stretch side-loads onto, the splitter and the infinite end are one step each. "
         + "After a point that lists copies, count from the last copy of the list. The first point of a stretch has no tiles."),
@@ -510,7 +510,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                 shape.push({ path, message: "The first point of a stretch is where it starts: state `tiles` and curves on the later points only." });
             }
             if (p > 0 && point.tiles === undefined) {
-                shape.push({ path, message: "State `tiles` on this point: the steps from the previous point, as the sidecar's walk counts them." });
+                shape.push({ path, message: "State `tiles` on this point: the steps from the previous point. Count one step for each belt entity, and the tiles between its ends for an underground pair." });
             }
             if (kinds.length > 1) {
                 shape.push({ path, message: `A point states one of \`side_load\`, \`drop\`, \`splitter_input\`, \`splitter_output\` and \`lane_end\`; `

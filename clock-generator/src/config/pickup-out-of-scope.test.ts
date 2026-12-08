@@ -102,7 +102,7 @@ describe("a Sidecar capture of an out-of-scope pickup", () => {
 
     it("does not promise support after an update of the mod for what is out of scope", () => {
         const config = ConfigSchema.parse(captured(base(), "side-loaded"));
-        expect(() => createEntityRegistryFromConfig(config)).not.toThrow(/new Sidecar capture/);
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow(/a new capture are required/);
         expect(() => createEntityRegistryFromConfig(config)).toThrow(/out of scope/);
     });
 });

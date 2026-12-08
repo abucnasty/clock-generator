@@ -34,8 +34,7 @@ export function inserterStackSizeHelp(inserter: Pick<InserterFormData, 'prototyp
         : 'Automatic capacity is unavailable for this inserter type. Check the build for details.';
 }
 
-export const INSERTER_TIMING_ASSUMPTION = 'When missing, type defaults to Stack inserter and quality to Legendary. '
-    + 'Sidecar exports omit these details and use this timing assumption.';
+export const INSERTER_TIMING_ASSUMPTION = 'When missing, type defaults to Stack inserter and quality to Legendary.';
 
 export const DROP_ROUTE_READ_ONLY = 'Imported geometry: route read-only. Edit and reopen the configuration file to change it.';
 export const DROP_BELT_READ_ONLY = 'Imported drop positions: belt type and lane layout are read-only. Edit and reopen the configuration file to change them.';

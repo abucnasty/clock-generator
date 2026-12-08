@@ -41,9 +41,9 @@ describe('inserterDetailLines', () => {
         ]);
     });
     it('says what the export left out and the generator assumed, and an enable rule set by hand', () => {
-        expect(inserterDetailLines([{ id: 1 }], label)).toEqual(['Inserter 1: Legendary stack inserter (type and quality not in the export; assumed), 16 items at a time (assumes all inserter capacity research), no filter.']);
+        expect(inserterDetailLines([{ id: 1 }], label)).toEqual(['Inserter 1: Legendary stack inserter (type and quality not in the blueprint; assumed), 16 items at a time (assumes all inserter capacity research), no filter.']);
         expect(inserterDetailLines([{ ...stack(2), quality: undefined, overrides: { enable_control: { mode: 'ALWAYS' } } }], label))
-            .toEqual(['Inserter 2: Legendary stack inserter (quality not in the export; assumed), 16 items at a time, no filter, enable rule ALWAYS.']);
+            .toEqual(['Inserter 2: Legendary stack inserter (quality not in the blueprint; assumed), 16 items at a time, no filter, enable rule ALWAYS.']);
         expect(inserterDetailLines([stack(3, { overrides: { enable_control: { mode: 'AUTO' } } })], label)[0]).not.toContain('enable rule');
         expect(inserterDetailLines([stack(4, { filters: ['a', 'b'], filter_mode: 'blacklist' })], label)[0]).toContain('a blacklist, which is not supported');
         expect(inserterDetailLines([stack(5, { prototype: 'not-an-inserter', stack_size: undefined })], label)[0]).toContain('capacity not known for this type');
@@ -59,8 +59,8 @@ describe('importedAsOneUnitText', () => {
     const proof = (code: string, message: string, repeatedGroups = 2) => ({ stage: 'proof' as const, reason: { code, message }, repeatedGroups });
     it('names the container a drill drops into, and what to do', () => {
         expect(importedAsOneUnitText(proof('unsupported-boundary', 'A drill into a chest is not supported in a repeated unit.'), config)).toEqual({
-            what: 'This export holds 2 identical copies of a build. They can\'t be split into copies yet because a drill drops into a car, so it comes in as one build.',
-            next: 'It is clocked as one build. For fewer entities to calculate, select one complete group in Factorio, export it again, and set Copies to 2.',
+            what: 'This blueprint holds 2 identical copies of a build. They can\'t be split into copies yet because a drill drops into a car, so it comes in as one build.',
+            next: 'It is clocked as one build. For fewer entities to calculate, select one complete group in Factorio, paste a blueprint of it, and set Copies to 2.',
         });
         const silo = { ...config, chests: [{ id: 2, type: 'infinity-chest' }] } as unknown as Config;
         expect(importedAsOneUnitText(proof('unsupported-boundary', 'x'), silo).what).toContain('because a drill drops into an infinity chest,');
@@ -68,10 +68,10 @@ describe('importedAsOneUnitText', () => {
     it('gives the engine\'s reason for any other refusal, and says groups that only look alike could not be proved the same', () => {
         const none = {} as Config;
         expect(importedAsOneUnitText(proof('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete unit.', 3), none).what)
-            .toBe('This export holds 3 identical copies of a build. They can\'t be split into copies yet because an unreferenced belt or infinity chest cannot be assigned to a complete unit, so it comes in as one build.');
+            .toBe('This blueprint holds 3 identical copies of a build. They can\'t be split into copies yet because an unreferenced belt or infinity chest cannot be assigned to a complete unit, so it comes in as one build.');
         expect(importedAsOneUnitText(proof('nonuniform-units', 'x'), none).what)
-            .toBe('This export holds 2 groups that look alike. We couldn\'t prove they are identical, so it comes in as one build.');
+            .toBe('This blueprint holds 2 groups that look alike. We couldn\'t prove they are identical, so it comes in as one build.');
         expect(importedAsOneUnitText({ stage: 'check', reason: { code: 'candidate-check-failed', message: 'The copy cannot meet the target.' }, repeatedGroups: 4 }, none).what)
-            .toBe('This export holds 4 identical copies of a build. They can\'t be split into copies yet because one copy would not pass Check (The copy cannot meet the target), so it comes in as one build.');
+            .toBe('This blueprint holds 4 identical copies of a build. They can\'t be split into copies yet because one copy would not pass Check (The copy cannot meet the target), so it comes in as one build.');
     });
 });
