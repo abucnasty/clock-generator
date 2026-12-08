@@ -179,8 +179,8 @@ jobs:
           node-version: 24
 
       # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target the site's build needs
-      - name: Rust 1.92.0
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+      - name: Rust 1.100.1
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -712,8 +712,8 @@ jobs:
 
       # the Rust core's module, which `npm run build` makes from clock-generator-core (`build:core`): the version of its
       # rust-toolchain.toml, with the WebAssembly target. A failed compile fails the build
-      - name: Rust 1.92.0
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+      - name: Rust 1.100.1
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -810,8 +810,8 @@ jobs:
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       # core.samples.test.ts generates with the Rust core's module: built here, as the UI build makes it
-      - name: Rust 1.92.0
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+      - name: Rust 1.100.1
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -884,8 +884,8 @@ jobs:
         run: npx playwright install --only-shell chromium
 
       # the Rust core's module, which `npm run build` makes (`build:core`)
-      - name: Rust 1.92.0
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+      - name: Rust 1.100.1
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4

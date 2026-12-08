@@ -211,8 +211,8 @@ jobs:
 
       # the Rust core's module, which the UI's `npm run build` compiles from clock-generator-core: a failed compile fails
       # the build, so nothing is deployed without it. Needs no file of the tag: a tag from before the core builds no module
-      - name: Rust 1.92.0
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+      - name: Rust 1.100.1
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Build and deploy
         env:
@@ -272,9 +272,9 @@ jobs:
       # the Rust core's module, which `npm run build` compiles from clock-generator-core: a failed compile fails the build,
       # so no preview goes up without it. The cache key is that of the UI jobs of test.yml: an entry saved on master is one
       # that pull requests can restore
-      - name: Rust 1.92.0
+      - name: Rust 1.100.1
         if: steps.cloudflare.outputs.ready == 'true'
-        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.92.0
+        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
 
       - name: Cargo registry and target folder
         if: steps.cloudflare.outputs.ready == 'true'
