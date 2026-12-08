@@ -177,7 +177,7 @@ fn lane_for_drop(env: &Env, lanes: &[usize], item: Item) -> usize {
 /// `drop.roomForStack?.()`: a belt's lane has room for a stack at the drop spot in this tick (it advances the traffic)
 pub(super) fn drop_room_for_stack(ins: &Inserter, env: &mut Env) -> Option<bool> {
     let Drop::Belt { lanes, traffics, spot_ticks, at_spot, .. } = &ins.drop else { return None };
-    let index = if *at_spot || ins.held.is_none() { 0 } else { lane_for_drop(env, lanes, ins.held.unwrap().0) };
+    let index = match ins.held { Some((item, _)) if !*at_spot => lane_for_drop(env, lanes, item), _ => 0 };
     Some(env.belts.traffic_has_room(traffics[index], env.tick, *spot_ticks))
 }
 
