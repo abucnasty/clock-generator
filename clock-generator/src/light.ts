@@ -46,7 +46,8 @@ export type {
 
 export { StatusCategory, statusToCategory } from "./state/status-category";
 
-export { combineClockAlternativeRuns, searchesAreNeeded, searchesToRun, signalsKey } from "./crafting/rank";
+export { combineClockAlternativeRuns, searchesAreNeeded, searchesToRun, signalsKey, stableClockOnOffer } from "./crafting/rank";
+export type { StableClockOnOffer } from "./crafting/rank";
 
 export { coordinatedSourcesInputOf } from "./crafting/candidates/coordinated-sources-parts";
 

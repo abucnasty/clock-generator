@@ -102,8 +102,9 @@ describe("the fractional swings task", () => {
         expect(plan.context.fractional_is_primary).toBe(true);
         expect(ids(plan)).not.toContain("fractional");
         const made = runClockAlternativeTask(config, { ...plan.context, fractional_is_primary: undefined }, "fractional", options, [signature]);
-        // merged into the primary's run: it lists nothing, and still carries the clocks it made as parts of the per-branch clock
-        expect({ ...made, parts: undefined }).toEqual({ signature, alternatives: [], parts: undefined });
+        // merged into the primary's run: it lists nothing, says its own check holds, and still carries the clocks it made as parts
+        // of the per-branch clock
+        expect({ ...made, parts: undefined }).toEqual({ signature, alternatives: [], merged_away: { holds: true }, parts: undefined });
     });
 
     it("is made where a swing of the first plan is fractional", async () => {

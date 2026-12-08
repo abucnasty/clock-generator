@@ -164,6 +164,9 @@ export {
     AlwaysOnReasons,
 } from './crafting/generate-blueprint';
 
+export type { ConfirmationCutEvent, TaskConfirmationCut } from './crafting/confirmation-cut';
+export type { StableClockOnOffer } from './crafting/rank';
+
 export { combinatorLetters, CombinatorLetter, CombinatorGroups } from './crafting/combinator-letters';
 
 export {

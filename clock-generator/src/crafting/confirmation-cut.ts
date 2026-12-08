@@ -1,11 +1,10 @@
 import type { Config } from "../config";
-import type { ClockAlternativeRun } from "./alternatives";
-import { ClockRanking, clockCost, combineClockAlternativeRuns, costKey, selectableAsStable } from "./rank";
+import { costKey, type StableClockOnOffer } from "./rank";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
 
 /**
- * The confirmation cut, on by default; `GenerateClockOptions.confirmation_cut` false turns it off (the site never sets it).
+ * The confirmation cut, on by default; `GenerateClockOptions.confirmation_cut` false turns it off.
  *
  * A search's confirmation is the clock-only check from a hundred and twelve start phases with the long run. Once a stable
  * clock (tier 0) is on offer, a search's clock whose long run counts strictly more wake-ups a minute than that clock ranks
@@ -14,6 +13,9 @@ import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
  * every clock made without a search is checked from: the unshifted run, the pickup phase starts, the long run and the other
  * taker orders run as before. Only on a build ranked by its long-run figure (none with a stock the clock does not set,
  * whose ranking is the mean over starts), never inside a region group's own generation, and never on explored runs.
+ * The stable clock is the one on offer when the stage of searches starts (`stableClockOnOffer`), never one a search of the same
+ * stage made: Node's generation runs the stage's searches one after another, the site's coordinator sends them to its workers
+ * together (`runClockAlternativeTask` with a `TaskConfirmationCut`), and both cut the same checks.
  * A maker whose cut run lists a clock that is not stable runs again without the cut (`madeUnderConfirmationCut`), so its
  * clocks are the ones it makes with the switch off. A check of the dozen handed a cut confirmation carries the cut too.
  */
@@ -41,8 +43,18 @@ export interface ConfirmationCutEvent extends ConfirmationCut {
 /** The stable clock a maker's checks are compared with, and where its cuts are reported */
 export interface ConfirmationCutContext {
     maker: string;
-    incumbent: { id: string; label: string; wake_ups_per_minute: number };
+    incumbent: StableClockOnOffer;
     on_cut?: (event: ConfirmationCutEvent) => void;
+}
+
+/**
+ * What the site's coordinator sends a search task with (`runClockAlternativeTask`): the stable clock on offer when the stage of
+ * searches started, and of the clocks assessed before the task, the signatures of those whose runs list only stable clocks
+ * (a task that makes one of those again lists nothing: see `madeUnderConfirmationCut`)
+ */
+export interface TaskConfirmationCut {
+    incumbent: StableClockOnOffer;
+    stable_signatures: readonly string[];
 }
 
 let current: ConfirmationCutContext | undefined;
@@ -66,25 +78,37 @@ export interface HeldMakerRun<R> {
 
 /** A maker's clocks as the redo reads them */
 interface ListedRun {
+    signature?: string;
     alternatives: readonly { verdict: string }[];
     also?: readonly ListedRun[];
+    /** Set where the run made a clock another run assessed, and so lists nothing: whether that clock's own check held */
+    merged_away?: { holds: boolean };
 }
 
-/** A run that lists nothing, or lists a clock (its copies made with shared windows included) that is not stable */
-function listsNothingOrNotStable(run: ListedRun | null): boolean {
-    return run === null || run.alternatives.length === 0 || [run, ...(run.also ?? [])].some(it => it.alternatives.some(alternative => alternative.verdict !== "stable"));
+/**
+ * A run that lists nothing, or lists a clock (its copies made with shared windows included) that is not stable. A run merged
+ * away as a clock assessed before it (a site task's) counts as listing that clock, stable, where that clock's run lists only
+ * stable clocks (`stable_signatures`) and its own check held: Node, which passes no assessed clocks, lists the clock again
+ * and judges it by its own check and the verdicts it shares by signature.
+ */
+function listsNothingOrNotStable(run: ListedRun | null, stable_signatures: ReadonlySet<string>): boolean {
+    if (run === null) return true;
+    const listed_elsewhere = run.merged_away?.holds === true && run.signature !== undefined && stable_signatures.has(run.signature);
+    return (run.alternatives.length === 0 && !listed_elsewhere)
+        || [run, ...(run.also ?? [])].some(it => it.alternatives.some(alternative => alternative.verdict !== "stable"));
 }
 
 /**
  * A maker run with the cut of `context`. Where a check of that run was cut and the run lists nothing, or lists a clock
  * that is not stable, the cut may have hidden what the hundred and twelve phases would find: the maker runs again with no
  * cut, as it runs with the switch off, and only that run is kept. Its cuts are reported with `redone`. Else the run made
- * with the cut is kept. `make` holds its effects until `keep`.
+ * with the cut is kept. `make` holds its effects until `keep`. `stable_signatures`: see `listsNothingOrNotStable`.
  */
-export function madeUnderConfirmationCut<R extends ListedRun | null>(context: ConfirmationCutContext | undefined, make: () => HeldMakerRun<R>): R {
+export function madeUnderConfirmationCut<R extends ListedRun | null>(context: ConfirmationCutContext | undefined, make: () => HeldMakerRun<R>,
+    stable_signatures: ReadonlySet<string> = new Set()): R {
     const cuts: ConfirmationCutEvent[] = [];
     const first = withConfirmationCut(context === undefined ? undefined : { ...context, on_cut: event => { cuts.push(event); } }, make);
-    if (cuts.length === 0 || !listsNothingOrNotStable(first.run)) {
+    if (cuts.length === 0 || !listsNothingOrNotStable(first.run, stable_signatures)) {
         first.keep();
         cuts.forEach(event => context?.on_cut?.(event));
         return first.run;
@@ -101,23 +125,6 @@ export function madeUnderConfirmationCut<R extends ListedRun | null>(context: Co
  */
 export function confirmationCutApplies(config: Config, option: false | undefined, in_region_group: boolean): boolean {
     return option !== false && !in_region_group && !hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
-}
-
-/**
- * The stable clock of the runs made so far: the clock the selection ends on, where it can be selected as stable and its
- * wake-ups were counted. Undefined otherwise: then no cut is sound.
- */
-export function confirmationCutIncumbent<T extends { id: string; label: string }>(
-    runs: (ClockAlternativeRun<T> | null)[],
-    rankingOf: (alternative: T) => ClockRanking,
-): ConfirmationCutContext["incumbent"] | undefined {
-    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, rankingOf);
-    const selected = alternatives[selected_index];
-    if (selected === undefined) return undefined;
-    const ranking = rankingOf(selected);
-    const cost = clockCost(ranking);
-    if (!selectableAsStable(ranking) || cost === null || !Number.isFinite(cost)) return undefined;
-    return { id: selected.id, label: selected.label, wake_ups_per_minute: cost };
 }
 
 /**

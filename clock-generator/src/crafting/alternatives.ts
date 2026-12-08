@@ -41,7 +41,7 @@ import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, reasonOf, reasonOfError, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded } from "./rank";
+import { clockCost, ClockRanking, combineClockAlternativeRuns, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withSettledOutput } from "./trial";
@@ -58,7 +58,7 @@ import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
-import { confirmationCutApplies, confirmationCutIncumbent, confirmationCutNote, madeUnderConfirmationCut } from "./confirmation-cut";
+import { confirmationCutApplies, confirmationCutNote, madeUnderConfirmationCut, type TaskConfirmationCut } from "./confirmation-cut";
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOf, type RegionLayerInput } from "./region-layer-task";
 import { EntityRouteError } from "./enable-control-router";
 import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks } from "./checked-lanes";
@@ -162,6 +162,11 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
      * ways of the constructions it ran. Absent on a run that made none.
      */
     parts?: CoordinatedSourcesPart[];
+    /**
+     * Set on a run that made a clock another run assesses, and so lists nothing (`assessed` of `runAlternativeOf`): whether
+     * that clock's own check held. The confirmation cut's redo reads it (`madeUnderConfirmationCut`).
+     */
+    merged_away?: { holds: boolean };
 }
 
 /** What the remaining alternatives need from the first (batched swings) run */
@@ -988,7 +993,7 @@ function runAlternativeOf(
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
     if (assessed?.has(signature)) {
         // listed behind the run that assessed it, which combineClockAlternativeRuns keeps in its place
-        return { signature, alternatives: [] };
+        return { signature, alternatives: [], merged_away: { holds: holds(result) } };
     }
     const entity_registry = createEntityRegistryFromConfig(config);
     // the planning simulation drives inserters from inventory levels and can over- or undershoot
@@ -1471,10 +1476,16 @@ export function runClockAlternativeTask(
     options: GenerateClockOptions = {},
     /** Signatures of clocks other runs assess, as the primary alternative's (see planClockAlternatives) */
     assessed_signatures: readonly string[] = [],
+    /**
+     * For a search of the stage of searches: the stable clock on offer when the stage started, which its confirmations are cut
+     * against as Node's generation cuts them (confirmation-cut.ts). A task that is no such search, or a build that may not cut,
+     * ignores it.
+     */
+    cut?: TaskConfirmationCut,
 ): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
-        return withBuildRegions(context.regions ?? buildRegionsOf(build), () => runTask(build, context, task_id, options, assessed_signatures));
+        return withBuildRegions(context.regions ?? buildRegionsOf(build), () => runTask(build, context, task_id, options, assessed_signatures, cut));
     }));
 }
 
@@ -1484,12 +1495,27 @@ function runTask(
     task_id: string,
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
+    cut: TaskConfirmationCut | undefined,
 ): ClockAlternativeRun | null {
     const logger = options.logger ?? defaultLogger;
     const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.on_progress_detail)), options)
         .find(it => it.id === task_id);
     assert(definition !== undefined, `Unknown clock task "${task_id}"`);
-    return runAlternative(definition, config, logger, options.on_progress_detail, new Set(assessed_signatures), undefined, options.on_not_made, !context.primary_stable);
+    const assessed = new Set(assessed_signatures);
+    // a search, as Node's generation cuts it (cutOf in generateAllAlternatives): its clocks not made are held until the run that is kept
+    const cut_context = cut !== undefined && onlyWhenNeeded(definition, config) && definition.fallback !== true
+        && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
+        ? { maker: definition.id, incumbent: cut.incumbent, on_cut: options.on_confirmation_cut } : undefined;
+    return madeUnderConfirmationCut(cut_context, () => {
+        const held_not_made: NotMadeClock[] = [];
+        const on_not_made = options.on_not_made === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
+        const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.on_progress_detail, assessed, undefined, on_not_made,
+            !context.primary_stable));
+        return { run: value, keep: () => {
+            events.forEach(event => emitMakerLog(() => event));
+            held_not_made.forEach(clock => options.on_not_made?.(clock));
+        } };
+    }, new Set(cut?.stable_signatures ?? []));
 }
 
 /** The id of the per-branch clock (DESIGN D7) */
@@ -1797,21 +1823,21 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
     // listed in the order of the definitions, whichever are made first
     const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
-    // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock of the runs made before it
+    // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock on
+    // offer when the stage of searches started, never one a search of the same stage made, as the site's coordinator sends it
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined);
-    const cutOf = (definition: AlternativeDefinition) => {
-        if (!may_cut || !onlyWhenNeeded(definition, config) || definition.fallback === true) return undefined;
-        const incumbent = confirmationCutIncumbent(runs, it => it.ranking);
-        return incumbent === undefined ? undefined : { maker: definition.id, incumbent, on_cut: options.on_confirmation_cut };
+    const cutOf = (definition: AlternativeDefinition, incumbent: StableClockOnOffer | undefined) => {
+        if (incumbent === undefined || !may_cut || !onlyWhenNeeded(definition, config) || definition.fallback === true) return undefined;
+        return { maker: definition.id, incumbent, on_cut: options.on_confirmation_cut };
     };
-    const generate = (made: AlternativeDefinition[]) => {
+    const generate = (made: AlternativeDefinition[], incumbent?: StableClockOnOffer) => {
         for (const definition of made) {
             current_step = definition.label;
             report();
             // a run made again without the cut starts from the verifications made before the first
             const verified_before = new Map(verification_cache);
             let made_runs = 0;
-            const run = madeUnderConfirmationCut(cutOf(definition), () => {
+            const run = madeUnderConfirmationCut(cutOf(definition, incumbent), () => {
                 if (made_runs++ > 0) {
                     verification_cache.clear();
                     verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
@@ -1838,7 +1864,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const searched = searches.length === 0 ? [] : searchesToRun(runs, it => it.ranking, searches, plan.context.window_cycle_ticks);
     const not_searched = searches.filter(it => !searched.includes(it));
     total += searched.length;
-    generate(searched);
+    generate(searched, stableClockOnOffer(runs, it => it.ranking));
     if (not_searched.length > 0) {
         logger.log(`Not searched (${not_searched.map(it => it.label).join(", ")}): a clock made without a search is stable. `
             + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");

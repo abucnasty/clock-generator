@@ -239,6 +239,32 @@ export function searchesToRun<T, S extends { id: string }>(
     return searches.filter(search => SEARCHES_THAT_CAN_IMPROVE.includes(search.id));
 }
 
+/** A stable clock on offer: what the confirmation cut of a search compares its clocks with (confirmation-cut.ts) */
+export interface StableClockOnOffer {
+    id: string;
+    label: string;
+    wake_ups_per_minute: number;
+}
+
+/**
+ * The stable clock on offer in `runs`: the clock the selection ends on, where it can be selected as stable and its wake-ups
+ * were counted. Undefined otherwise: then no cut is sound. Taken once, when a stage of searches starts (Node's generation and
+ * the site's coordinator alike), so that what a search is compared with does not depend on the order its stage runs in, nor on
+ * how many workers run it.
+ */
+export function stableClockOnOffer<T extends { id: string; label: string }>(
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+): StableClockOnOffer | undefined {
+    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, rankingOf);
+    const selected = alternatives[selected_index];
+    if (selected === undefined) return undefined;
+    const ranking = rankingOf(selected);
+    const cost = clockCost(ranking);
+    if (!selectableAsStable(ranking) || cost === null || !Number.isFinite(cost)) return undefined;
+    return { id: selected.id, label: selected.label, wake_ups_per_minute: cost };
+}
+
 /**
  * The windows an alternative is ranked by, between clocks equal on the keys before them: those it has without the windows of
  * the inserters of a loop, which only reduce idle checks and must never count against a clock, so its windows rank as

@@ -421,11 +421,11 @@ export interface GenerateClockOptions {
      * The off switch of the confirmation cut (confirmation-cut.ts), which is on by default: a search's check of the hundred and
      * twelve start phases on a clock whose long run counts more wake-ups a minute than a stable clock already made checks the
      * dozen. False turns it off: every search's confirmation checks the hundred and twelve phases. The blast sets false from
-     * CLOCK_CONFIRM_CUT=0. Read by `generateClockAlternatives` only (Node generation: the blast and the CLI), never by a clock
-     * maker; the site's worker runs each maker as a task of its own (`runClockAlternativeTask`), which has no cut. Absent, never true.
+     * CLOCK_CONFIRM_CUT=0. Read by `generateClockAlternatives` (Node generation: the blast and the CLI) and by a search task the
+     * site's coordinator sends the stable clock on offer (`runClockAlternativeTask`), never by a clock maker. Absent, never true.
      */
     confirmation_cut?: false;
-    /** Where the cut is on: called with each cut, for the cut log */
+    /** Where the cut is on: called with each cut, for the cut log, and for a site task asked for its cuts (the worker's `reportCuts`) */
     on_confirmation_cut?: (cut: ConfirmationCutEvent) => void;
     /**
      * Set by the swing backoff on the counts it tries after the first one, where it makes the planned clock
