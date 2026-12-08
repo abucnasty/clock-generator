@@ -89,7 +89,7 @@ export const MachineConfigurationSchema = z.object({
     /** The quality of the recipe the machine is set to; kept for labels. Sidecar 0.12.0 exports it. */
     recipe_quality: MachineQualitySchema.optional().describe("The quality of the recipe that the machine makes, for labels only."),
     /** Where the machine stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
-    position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     /**
      * The machine or container a machine that places its results itself (a recycler, by its prototype's game data) puts them
      * into: the one that stands at its result spot, as a drill's `target`. Each tick the machine puts what waits in its
@@ -399,7 +399,7 @@ export const MiningDrillConfigSchema = z.object({
     target: DrillTargetConfigSchema.describe("The machine or chest into which the drill puts its items."),
     overrides: MiningDrillOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this drill."),
     /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
-    position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the drill faces: 0 north, 4 east, 8 south, 12 west."),
 });
 
@@ -460,7 +460,7 @@ const InserterBeltSourceConfigSchema = z.object({
     /** Refused: side-loaded pickups, by one stream or two merging, are out of scope */
     pickup_merge: sideLoadedPickupField("pickup_merge").describe("Not supported: the generator refuses a side-loaded pickup."),
     /** Persistent capture provenance; absent on manual configurations. */
-    pickup_capture: BeltPickupCaptureSchema.optional().describe("What the sidecar recorded about the belt at the pickup; a manual configuration does not have it."),
+    pickup_capture: BeltPickupCaptureSchema.optional().describe("What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it."),
     /** Refused: only an inserter's sink has a drop spot (see the checks of ConfigSchema) */
     drop: InserterBeltDropConfigSchema.optional().describe("Not used on a source: the generator refuses it, because a drop belongs on the sink.")
 });
@@ -483,7 +483,7 @@ const InserterBeltSinkConfigSchema = z.object({
      * Sidecar 0.13.0 marks a drop whose stream side-loads onto a belt that is fed from behind, `tiles` along the belt
      * from the drop. It is a note for the result and changes nothing in the clock (docs/game-data-and-scope.md).
      */
-    drop_capture: SideLoadedDropCaptureSchema.optional().describe("A note from the sidecar that the drop side-loads onto another belt; it does not change the clock."),
+    drop_capture: SideLoadedDropCaptureSchema.optional().describe("A note from the blueprint import that the drop side-loads onto another belt; it does not change the clock."),
     /**
      * The way the belt runs at the drop tile (DirectionSchema, the cardinal ones), which Sidecar 0.14.0 exports. It
      * orders the drops along the belt in the check of config/drop-spacing.ts and changes nothing in the clock.
@@ -553,7 +553,7 @@ export const InserterConfigSchema = z.object({
     filter_mode: z.enum(["whitelist", "blacklist"]).optional().describe("How the game reads the filters: \"whitelist\" (default); the generator refuses \"blacklist\"."),
     overrides: InserterOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this inserter."),
     /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
-    position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west."),
 });
 
@@ -683,7 +683,7 @@ export const BufferChestConfigSchema = z.object({
     /** The chest's prototype name in the game data ("steel-chest"), which the clock's descriptions show as its icon; without it they name it by its id. Sidecar 0.12.0 exports it. */
     prototype: z.string().optional().describe("The prototype name of the chest in the game data, for example \"steel-chest\"."),
     /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
-    position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
 });
 
 export type BufferChestConfig = z.infer<typeof BufferChestConfigSchema>;
@@ -715,7 +715,7 @@ export const InfinityChestConfigSchema = z.object({
     /** Remove incoming items that are not configured supplies. Omitted in legacy builds. */
     remove_unfiltered_items: z.boolean().optional().describe("Whether the chest removes the items that are not in its filters."),
     /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
-    position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
 });
 
 export type InfinityChestConfig = z.infer<typeof InfinityChestConfigSchema>;
@@ -766,7 +766,7 @@ const slotContainerFields = {
     contents: z.array(SlotContentConfigSchema).optional().describe("The items that the entity holds when the build starts."),
     storage_size: storageSizeRefused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
-    position: MapPositionSchema.optional().describe("Where the entity is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the entity is in the game, in tiles, from the blueprint."),
 };
 
 /** A car as a chest: the slots of its trunk, from the game data */
@@ -811,7 +811,7 @@ export const RocketSiloConfigSchema = z.object({
     contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts."),
     storage_size: storageSizeRefused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
-    position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the sidecar."),
+    position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
 });
 
 export type RocketSiloConfig = z.infer<typeof RocketSiloConfigSchema>;

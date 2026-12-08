@@ -121,7 +121,7 @@ function MachinesFormComponent({
                             All {machines.length} machines: {common.join(' · ')}. Each machine's values remain editable.
                         </Typography>}
                         <Typography variant="body2" sx={{ mb: 1 }}>
-                            Without it, hover over a machine in Factorio and run this command. A /c command turns off
+                            To read a machine's crafting speed in Factorio, hover over it and run this command. A /c command turns off
                             achievements for that save.
                         </Typography>
                         <HelpCommand command={CRAFTING_SPEED_COMMAND} />

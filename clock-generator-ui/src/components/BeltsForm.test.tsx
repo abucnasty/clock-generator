@@ -187,8 +187,8 @@ describe('the Lane end field', () => {
         await openLanes(user, 1);
         const field = combo('Lane end, Belt 1, lane 1')!;
         expect(field.textContent).toBe('Unknown: set the end');
-        expect(screen.getByText('The Sidecar could not tell this lane\'s end.')).toBeDefined();
-        expect(field.getAttribute('aria-describedby')).toBe(screen.getByText('The Sidecar could not tell this lane\'s end.').id);
+        expect(screen.getByText('The blueprint did not tell this lane\'s end.')).toBeDefined();
+        expect(field.getAttribute('aria-describedby')).toBe(screen.getByText('The blueprint did not tell this lane\'s end.').id);
         expect(screen.getByText('Input lanes').parentElement!.textContent).toContain('1 dead end · 0 infinite · 1 unknown');
         await user.click(field);
         expect(screen.getByRole('option', { name: 'Unknown: set the end' }).getAttribute('aria-disabled')).toBe('true');

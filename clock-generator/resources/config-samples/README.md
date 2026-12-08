@@ -45,7 +45,7 @@ Conventions:
   size of each inserter, and which of two items on its belt an inserter takes first (`near_lane` in the config, the
   lane nearest to it in the build). A config that differs is reported before anything else, since a clock made for
   it is not a clock for the build.
-- Crafting speeds and productivity come from the sidecar mod in the Factorio version the scaffold is for (2.1 rounds
+- Crafting speeds and productivity come from the blueprint import of the scaffold, in the Factorio version the scaffold is for (2.1 rounds
   beacon bonuses differently from 2.0).
 - A config can state its output belt in `output_belt`: the belt that each copy's output inserter drops on, and the
   stretches of belt from the copies to the infinite end, in tiles ([Output belt](../../README.md#output-belt)). The tiles are

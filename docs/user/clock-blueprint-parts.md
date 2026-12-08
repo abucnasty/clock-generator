@@ -38,4 +38,4 @@ can be one tick longer or shorter.
 
 ## Related information
 
-- [Export a build from Factorio](export-a-build.md)
+- [Paste a blueprint of your build](paste-a-blueprint.md)

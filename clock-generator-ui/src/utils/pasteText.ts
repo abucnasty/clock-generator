@@ -66,7 +66,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const quality = (inserter.quality ?? 'legendary').replaceAll('-', ' ');
     const name = itemLabel(type).toLowerCase();
     const missing = [inserter.prototype === undefined && 'type', inserter.quality === undefined && 'quality'].filter(Boolean);
-    const assumed = missing.length ? ` (${missing.join(' and ')} not in the export; assumed)` : '';
+    const assumed = missing.length ? ` (${missing.join(' and ')} not in the blueprint; assumed)` : '';
     const capacity = effectiveInserterStackSize(inserter);
     const capacityText = !Number.isFinite(capacity) ? 'capacity not known for this type'
         : `${capacity} items at a time${inserter.stack_size === undefined ? ' (assumes all inserter capacity research)' : ''}`;
@@ -122,8 +122,8 @@ export function importedAsOneUnitText(checked: UnavailableConversion, config: Co
     const because = cannotSplitBecause(checked, config);
     return {
         what: because === null
-            ? `This export holds ${checked.repeatedGroups} groups that look alike. We couldn't prove they are identical, so it comes in as one build.`
-            : `This export holds ${checked.repeatedGroups} identical copies of a build. They can't be split into copies yet ${because}, so it comes in as one build.`,
-        next: `It is clocked as one build. For fewer entities to calculate, select one complete group in Factorio, export it again, and set Copies to ${checked.repeatedGroups}.`,
+            ? `This blueprint holds ${checked.repeatedGroups} groups that look alike. We couldn't prove they are identical, so it comes in as one build.`
+            : `This blueprint holds ${checked.repeatedGroups} identical copies of a build. They can't be split into copies yet ${because}, so it comes in as one build.`,
+        next: `It is clocked as one build. For fewer entities to calculate, select one complete group in Factorio, paste a blueprint of it, and set Copies to ${checked.repeatedGroups}.`,
     };
 }

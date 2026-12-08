@@ -68,6 +68,16 @@ The package has three entries (`exports` in `package.json`):
 A file of your own under `src/` that imports modules directly, not through `index.ts`, imports
 `./data/factorio-data-file` itself, as `verify-recording.ts` and `record-in-factorio.ts` do.
 
+The entries also read a pasted blueprint of a build. `importBlueprint(text, inputs, data)` (`src/import/`) returns the
+five lists of a configuration (machines, mining drills, inserters, belts and chests) with its `research` block, the
+questions that the blueprint cannot answer, and the notes on what rests on no read of the game; or it returns why the
+text gives no build. Its steps run in this order: `decode.ts` reads the string; `world.ts` places each entity;
+`geometry.ts` reads what each inserter takes from and drops into, and how each belt line ends; `flows.ts` finds the items
+on each lane and the questions; `speeds.ts` works out the crafting speed and productivity of each machine; `ids.ts`
+numbers the entities; `assemble.ts` writes the lists and puts the research of a profile on their values
+(`apply-research.ts`). It is pure: the same text, inputs and game data give the same outcome, and a text it cannot read
+is a problem, not an error. The site calls it again after each answer.
+
 ### Refreshing the game data
 
 `resources/data-filtered.json` is cut from a data dump of the game by `resources/filter-raw.js`, and
@@ -154,12 +164,26 @@ itself is still whole, with identical units, no inserter between them and shared
 fraction, so it must be a whole number or a short decimal (a reduced denominator of at most 1000); 0.3333333333333333 is
 refused.
 
+A configuration starts with the key `"format": 1`. Every writer of a configuration puts it first: the site's saved builds,
+build files and share links, and the files of this repository. A configuration without it was made before 0.33.0 and is
+refused. A configuration with a `format` above 1 was made by a newer version and is refused too. The command line's file
+reader and the site's doors for a file, a share link and a saved build make the check (`configFormatProblem` in
+`src/config/format.ts` gives `old` or `newer`). The schema does not declare `format`, so a parsed configuration carries
+none. A later breaking change to the configuration raises the number.
+
+A configuration made from a pasted blueprint also holds a `research` block: the research that the values of the build
+were made with. It holds the name of the research profile, as a label; the numbers of the profile (`bonuses`); and the
+values of the entities without research (`base`, by entity number), so that the site can put another profile on the build
+without its blueprint. Generation does not read it. Its fields are in
+[configuration-file-fields.md](../docs/maintainer/configuration-file-fields.md).
+
 ### Configuration Example (JSON)
 
-Here is a complete configuration for a utility science pack build. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`, or from the sidecar mod.
+Here is a complete configuration for a utility science pack build. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.
 
 ```json
 {
+  "format": 1,
   "belts": [
     {
       "id": 1,
@@ -307,8 +331,8 @@ timing, which is not checked for the others. The simulator also gives every inse
 full hand, which the other prototypes do not have in the game.
 
 `filters` are the items the inserter moves, a whitelist. An optional `filter_mode` says so with `"whitelist"`; a
-`"blacklist"`, naming the items to leave, is refused when there are filters. The Clock Generator Sidecar exports the
-prototype, the quality and a blacklist from 0.11.0 on.
+`"blacklist"`, naming the items to leave, is refused when there are filters. The blueprint import writes the
+prototype, the quality and a blacklist.
 
 ```json
 {
@@ -402,7 +426,7 @@ source, 1 or 2 by its place in the belt's `lanes`:
 }
 ```
 
-The sidecar mod exports it for an inserter beside a straight belt, and the inserter's panel in the UI has a
+The blueprint import writes it for an inserter that takes from a belt, and the inserter's panel in the UI has a
 field for it. Without it the items are taken in the order of the inserter's `filters`, or of the machine's
 ingredients when it has none.
 
@@ -434,8 +458,8 @@ A point is a tile where something occurs. It states one of these:
 - `lane_end: {"kind": "infinite"}`: the infinite end, on the last point of its stretch.
 - Only `tiles` and curves: the last point of a stretch that side-loads onto another stretch. A `side_load` names it.
 
-`tiles` is the number of steps from the previous point to this point. Count the steps as the sidecar counts them for
-`drop_capture.tiles`:
+`tiles` is the number of steps from the previous point to this point. `drop_capture.tiles` counts the same way. Count
+the steps like this:
 
 - One step for each belt entity: a belt, a curve or an end of an underground pair.
 - The tiles between the two ends of an underground pair.

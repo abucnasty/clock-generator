@@ -98,7 +98,7 @@ export const LANE_FACT_COPY = {
     /** What a control shows for a fact the lane does not state (a placeholder until the words are settled) */
     notStated: 'Not stated',
     unknownChoice: 'Unknown: set the end',
-    unknownNote: 'The Sidecar could not tell this lane\'s end.',
+    unknownNote: 'The blueprint did not tell this lane\'s end.',
     countLabel: 'Input lanes',
     outputBeltLabel: 'Output belt:',
     outputBeltStated: 'stated in the file.',

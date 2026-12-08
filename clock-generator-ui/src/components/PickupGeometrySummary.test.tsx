@@ -103,15 +103,14 @@ it.each([
 it('keeps an unverified imported pickup apart from an out-of-scope one', () => {
     const { unmount } = showPickers(unsupported('bend'));
     const shown = 'Unverified capture';
-    expect(lockedPickers('This imported pickup is unverified. A supported Sidecar capture is required; choosing a default cannot classify it.'))
+    expect(lockedPickers('This imported pickup is unverified. A supported capture is required; choosing a default cannot classify it.'))
         .toEqual([[shown, 'true'], [shown, 'true']]);
     expect(screen.queryByText(/out of scope/)).toBeNull();
     unmount();
     show(<PickupGeometrySummary build={{ inserters: [inserter(4, { source: unsupported('bend') }), inserter(5, { source: unsupported('side-loaded') })] }} backedUp={null} />);
     expect(screen.getByText('2 belt pickups need a supported capture before generation. Recorded unsupported or unclassified pickups are retained when this build is saved.')).toBeDefined();
     expect(screen.getByText(`Not supported: Inserter 5 (${OUT_OF_SCOPE_PICKUPS['side-loaded'].label}). ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toBeDefined();
-    expect(screen.getByText('Unverified: Inserter 4 (transport-belt). Update Sidecar and recapture when the geometry is supported.'
-        + ' Updating the mod alone does not update this saved capture.')).toBeDefined();
+    expect(screen.getByText('Unverified: Inserter 4 (transport-belt). Paste the blueprint again when the geometry is supported.')).toBeDefined();
 });
 
 it('explains the fixed lane of a measured right bend in either editor', () => {

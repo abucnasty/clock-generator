@@ -37,8 +37,7 @@ export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = 
             Not supported: Inserter {detailsOf(geometry.unsupported).join(', ')}. {OUT_OF_SCOPE_PICKUP_SCOPE}
         </Typography>}
         {unverifiedOnly.length > 0 && <Typography variant="body2" color="text.secondary">
-            Unverified: Inserter {detailsOf(unverifiedOnly).join(', ')}. Update Sidecar and recapture when the geometry is supported.
-            {' '}Updating the mod alone does not update this saved capture.
+            Unverified: Inserter {detailsOf(unverifiedOnly).join(', ')}. Paste the blueprint again when the geometry is supported.
         </Typography>}
         {geometry.missing.length > 0 && (savedRun || build.inserters.some(i => i.source.pickup_length === 0.5 && !i.source.pickup_layout)) && <>
             <Typography variant="body2" color="text.secondary">

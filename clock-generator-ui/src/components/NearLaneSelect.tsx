@@ -6,7 +6,7 @@ import { nearLaneItems, withNearLane } from '../utils/nearLane';
 import { FactorioIcon } from './FactorioIcon';
 
 const LABEL = 'Nearest lane of the belt';
-const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. The sidecar mod exports it; not set, the order of the filters is used.';
+const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';
 const NOT_SET = 'Not set';
 const BEND_HELP = 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.';
 

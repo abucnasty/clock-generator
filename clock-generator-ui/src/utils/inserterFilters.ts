@@ -9,7 +9,7 @@ export function usesBlacklist(inserter: { filters?: string[]; filter_mode?: stri
 }
 
 /** What to do about a captured blacklist; Automatic filters drop its mode with its items */
-export const BLACKLIST_NOTE = 'Blacklist · Not supported: use automatic filters, or set a whitelist in the game and recapture';
+export const BLACKLIST_NOTE = 'Blacklist · Not supported: use automatic filters, or set a whitelist in the game and paste the blueprint again';
 
 /**
  * How a view names an inserter's filters, given its own words for Automatic and for filters set by hand. A captured

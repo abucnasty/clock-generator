@@ -30,6 +30,23 @@ Install with `npm install`. The dev server needs the engine built first (`npm ru
 One word per idea in every string a user reads. The terms, what they mean and the words they replace are in
 `src/utils/glossary.ts`, which also feeds the Terms popover (⋮ > Terms); new copy uses them.
 
+## Pasting a blueprint
+
+A pasted text that is not JSON is a blueprint of a build. `ConfigImportExport` sends it to the simulation worker as the
+query `pasted-blueprint`, which runs the engine's `importBlueprint` (`clock-generator/src/import/`). The answer is a
+problem, or the build with its questions. The dialog asks again after each answer, each change of the setpoint's item or
+copies, each pick of a section and each change of the research profile. Two more queries serve the research line under the
+setpoint: `apply-research` puts another research profile on a build, from the base that its `research` block holds, and
+`research-differences` finds the values that were changed by hand since. The words of the path are in
+`src/utils/blueprintPaste.ts` and `src/utils/wayIn.ts`.
+
+## Research profiles
+
+The research numbers of the user's game are kept as named research profiles in this browser. `src/utils/researchProfiles.ts`
+writes them to local storage under the key `PROFILES_KEY` (`clock-generator-research-profiles`), with a backup copy beside
+it. A share link and a configuration file carry the numbers and the name of the profile, as a label, in the build's
+`research` block, not the profile itself: another browser has its own profiles.
+
 ## Maintaining the UI
 
 The simulation worker owns engine runtime imports. Other UI modules use engine types from `clock-generator/browser`,

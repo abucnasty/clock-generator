@@ -35,6 +35,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a configuration made before 0.33.0 no longer opens: paste a blueprint of the build instead
 - ui: the paste dialog of a build with many machines responds faster to each choice
 - ui: the introduction card no longer holds a guide; the paste dialog has the steps
+- ui: help and messages tell you to paste a blueprint, not use the mod
 
 ### Removed
 - ui: developer logs no longer offer step-by-step simulation details
