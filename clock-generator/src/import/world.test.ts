@@ -490,6 +490,32 @@ describe("side loads", () => {
     });
 });
 
+describe("side loads facing east: a receiver running east, a belt running south onto its left (the game's reads in four facings)", () => {
+    it("lands onto an exit on its left lane, only the sender's lane over the exit's open half passing, with no mark", () => {
+        const world = worldOf([
+            entity(1, "turbo-underground-belt", 1.5, 0.5, 4, { type: "input" }),
+            entity(2, "turbo-underground-belt", 4.5, 0.5, 4, { type: "output" }),
+            belt(3, 5.5, 0.5, 4),
+            belt(4, 4.5, -0.5, 8),
+            belt(5, 4.5, -1.5, 8),
+        ], DATA);
+        expect(piece(world, 2).partner).toBe(1);
+        expect(piece(world, 4).side_loads).toEqual([{ receiver: 2, lane: 1, passing: [1], mark: null }]);
+    });
+
+    it("lands onto a straight belt with a belt behind it on its left lane, both lanes passing, with no mark", () => {
+        const world = worldOf([
+            belt(1, 3.5, 0.5, 4),
+            belt(2, 4.5, 0.5, 4),
+            belt(3, 5.5, 0.5, 4),
+            belt(4, 4.5, -0.5, 8),
+            belt(5, 4.5, -1.5, 8),
+        ], DATA);
+        expect(piece(world, 2).shape).toBe("straight");
+        expect(piece(world, 4).side_loads).toEqual([{ receiver: 2, lane: 1, passing: [1, 2], mark: null }]);
+    });
+});
+
 describe("splitters and loaders", () => {
     it("tells the halves of a splitter apart, left and right looking the way it faces, and what feeds and leaves each", () => {
         // a splitter facing east at x 1, its halves at y 0 (left, north) and y 1 (right, south)

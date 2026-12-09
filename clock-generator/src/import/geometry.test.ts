@@ -479,6 +479,67 @@ describe("drop lanes, side loads, lane ends and flow against the game's reads of
     });
 });
 
+const facings = built(path.join(FIXTURES, "side-load-facings.scaffold"));
+const facingRows = table(path.join(FIXTURES, "side-load-facings-expected.tsv"));
+
+describe("side loads in four facings against the game's reads (measured, game 2.1.24): rows R001 to R006 and F001 to F024", () => {
+    /** The side load of a sender row's belt, with the receiver's direction and the side the sender comes from, seen from the receiver */
+    function sideLoadOf(world: BuildWorld, row: Row) {
+        const sender = world.piece(Number(row.entity))!;
+        const load = sender.side_loads[0];
+        const receiver = load === undefined ? undefined : world.piece(load.receiver);
+        const side = receiver === undefined ? "none" : sender.direction === (receiver.direction + 4) % 16 ? "left" : "right";
+        return { load, receiver, side };
+    }
+    const laneOf = (row: Row): 1 | 2 => (row.field === "sender_lane_1_landing" ? 1 : 2);
+    const kept = [
+        ...reportingRows.filter((r) => r.row === "side-loads").map((row) => ({ row, world: reporting.world })),
+        ...facingRows.map((row) => ({ row, world: facings.world })),
+    ];
+
+    it("keeps rows R001 to R006 and F001 to F024, every one read in the game and agreeing", () => {
+        expect(kept.map(({ row }) => row.cell).filter((c, i, all) => all.indexOf(c) === i)).toEqual([
+            ...Array.from({ length: 6 }, (_, i) => `R00${i + 1}`),
+            ...Array.from({ length: 24 }, (_, i) => `F${String(i + 1).padStart(3, "0")}`),
+        ]);
+        for (const { row } of kept) expect([row.read, row.check], row.cell).toEqual(["game", "agree"]);
+    });
+
+    it("gives the lane each sender lane lands on, or blocked, as the game's first landing does, on all 60 rows", () => {
+        const differ: string[] = [];
+        for (const { row, world } of kept) {
+            const { load } = sideLoadOf(world, row);
+            const port = load === undefined ? "nil" : load.passing.includes(laneOf(row)) ? String(load.lane) : "blocked";
+            if (port !== row.expected) differ.push(`${row.cell} ${row.layout} facing ${row.facing} ${row.field}: expected ${row.expected}, port ${port}`);
+        }
+        expect(differ).toEqual([]);
+    });
+
+    it("puts no mark on a side load whose case and facing a kept row holds", () => {
+        const marked: string[] = [];
+        for (const { row, world } of kept) {
+            const { load } = sideLoadOf(world, row);
+            expect(load, `${row.cell}: no side load`).toBeDefined();
+            if (load!.mark !== null) marked.push(`${row.cell} ${row.layout} facing ${row.facing} lane ${load!.lane}: ${load!.mark}`);
+        }
+        expect(marked).toEqual([]);
+    });
+
+    it("holds exactly one row for each receiver layout, side, facing and sender lane: all 48", () => {
+        const count = new Map<string, number>();
+        for (const row of facingRows) {
+            const { receiver, side } = sideLoadOf(facings.world, row);
+            expect(receiver?.direction, `${row.cell}: the receiver turns with the facing`).toBe(Number(row.facing));
+            const key = `${row.layout} ${side} ${row.facing} ${laneOf(row)}`;
+            count.set(key, (count.get(key) ?? 0) + 1);
+        }
+        const all = ["onto-belt", "onto-exit", "onto-entrance"].flatMap((layout) => ["left", "right"].flatMap((side) =>
+            ["0", "4", "8", "12"].flatMap((facing) => [1, 2].map((lane) => `${layout} ${side} ${facing} ${lane}`))));
+        expect([...count.keys()].sort()).toEqual(all.sort());
+        expect([...count.values()].every((n) => n === 1)).toBe(true);
+    });
+});
+
 describe("drops, belt direction, lane ends and physical lines against the Sidecar reads of the sample builds (measured)", () => {
     /** The two drops whose blueprint walk runs past the export's selection to a side load (registered): build, inserter, tiles */
     const SELECTION = [["logistic-240", 67, 28], ["electromagnetic-240", 61, 7]];
