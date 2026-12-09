@@ -21,3 +21,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 fraction = { version = "0.17", default-features = false, features = ["with-bigint", "with-dynaint"] }
 # IEEE 754-2019 minimum and maximum (NaN wins, -0 below +0), the same on native and WebAssembly; std's are not stable
 libm = "0.2.16"
+
+[dev-dependencies]
+# The belt join replay's fixtures are zstd-compressed: a pure-Rust decoder, for tests only
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
