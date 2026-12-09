@@ -268,11 +268,13 @@ const SINK_REASONS = {
     removes: {
         route: ', an infinity chest that removes unfiltered items',
         rule: 'A belt pickup can drop into an infinity chest only when the chest keeps the items, so this build cannot be clocked.',
+        mixed: 'A belt pickup can drop into an infinity chest only when the chest keeps the items.',
         fix: (chests: string) => `Turn off "Remove unfiltered items" on ${chests}.`,
     },
     filters: {
         route: ', an infinity chest with filters',
         rule: 'A belt pickup can drop into an infinity chest only when the chest has no filters, so this build cannot be clocked.',
+        mixed: 'A belt pickup can drop into an infinity chest only when the chest has no filters.',
         fix: (chests: string) => `Clear the filters of ${chests}.`,
     },
 } as const;
@@ -304,6 +306,9 @@ export class BeltPickupSinkError extends Error {
         const ruleOf = (all: BeltPickupSinkInserter[]) => all.every(it => it.sink.type === 'belt')
             ? 'Taking from a belt onto a belt is not supported, so this build cannot be clocked.'
             : 'A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build cannot be clocked.';
+        // the rules of a list with a reason, each a sentence of its own, and the verdict said once after them
+        const mixedRuleOf = (all: BeltPickupSinkInserter[]) => all.every(it => it.sink.type === 'belt')
+            ? 'Taking from a belt onto a belt is not supported.' : 'A belt pickup can drop into a machine or into a plain chest.';
         const fix = 'drop into a machine or into a plain chest.';
         const ids = (all: BeltPickupSinkInserter[]) => listed(all.map(it => String(it.inserter_id)));
         const opening = (onto_belts: boolean) => `Inserters ${ids(inserters)} take from a belt and `
@@ -315,22 +320,27 @@ export class BeltPickupSinkError extends Error {
             }
             return `${opening(inserters.every(it => it.sink.type === 'belt'))} ${ruleOf(inserters)} Make each of them ${fix}`;
         }
-        // with a reason: each rule once, in the order chest or belt, removes, filters, then the fixes in the same order
+        // with a reason: one inserter keeps its reason's sentence; a list states each rule once, in the order chest or belt,
+        // removes, filters, says once that the build cannot be clocked, then gives the fixes in the same order
+        const single = inserters.length === 1 ? inserters[0].reason : undefined;
+        if (single !== undefined) {
+            const chest = nameOf(inserters[0].sink);
+            return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${SINK_REASONS[single].rule} ${SINK_REASONS[single].fix(chest)}`;
+        }
         const rules: string[] = [];
         const fixes: string[] = [];
         const plain = inserters.filter(it => it.reason === undefined);
         if (plain.length > 0) {
-            rules.push(ruleOf(plain));
+            rules.push(mixedRuleOf(plain));
             fixes.push(`Make ${plain.length === 1 ? 'Inserter' : 'Inserters'} ${ids(plain)} ${fix}`);
         }
         for (const reason of ['removes', 'filters'] as const) {
             const named = inserters.filter(it => it.reason === reason);
             if (named.length === 0) continue;
-            rules.push(SINK_REASONS[reason].rule);
+            rules.push(SINK_REASONS[reason].mixed);
             fixes.push(SINK_REASONS[reason].fix(listed([...new Set(named.map(it => nameOf(it.sink)))])));
         }
-        const opened = inserters.length === 1 ? `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}.` : opening(false);
-        return `${opened} ${rules.join(' ')} ${fixes.join(' ')}`;
+        return `${opening(false)} ${rules.join(' ')} This build cannot be clocked. ${fixes.join(' ')}`;
     }
 }
 

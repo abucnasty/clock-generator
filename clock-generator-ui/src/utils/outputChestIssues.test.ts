@@ -93,3 +93,19 @@ describe('an empty infinity chest that a belt pickup fills', () => {
         expect(formDataToConfig(form).chests![0]).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [] });
     });
 });
+
+describe('an infinity chest that a belt pickup fills and the scope check refuses', () => {
+    const lanes = (a: string, b: string): BeltFormData => ({ id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt',
+        lanes: [{ ingredient: a, stack_size: 4 }, { ingredient: b, stack_size: 4 }] });
+    const arm: InserterFormData = { id: 1, _uuid: 'inserter-1', stack_size: 16, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 4 } };
+
+    it('gets no fill-up warning with a filter row of zero stock', () => {
+        const zero: ChestFormData = { id: 4, _uuid: 'chest-4', type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: 'copper-plate', request_count: 0 }], remove_unfiltered_items: false };
+        expect(outputChestIssues([zero], [arm], [lanes('iron-plate', 'iron-plate')])).toEqual([]);
+    });
+
+    it('gets no fill-up warning, and no removal warning, when two items reach it', () => {
+        const empty: ChestFormData = { id: 4, _uuid: 'chest-4', type: ChestType.INFINITY_CHEST, item_filter: [], remove_unfiltered_items: false };
+        expect(outputChestIssues([empty], [arm], [lanes('iron-plate', 'copper-plate')])).toEqual([]);
+    });
+});

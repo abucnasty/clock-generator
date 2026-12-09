@@ -1,5 +1,5 @@
 import type { InserterCoverageIssue } from 'clock-generator/browser';
-import { beltBufferItemsOf } from 'clock-generator/light';
+import { infinityBeltVerdict } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
 import { isBufferChest, isContainerChest, isInfinityChest, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 
@@ -19,11 +19,12 @@ export function outputChestIssues(chests: ChestFormData[], inserters: InserterFo
     const supplies = new Set(inserters.filter(inserter => inserter.source.type === 'chest').map(inserter => inserter.source.id));
     return chests.flatMap((chest, index): OutputChestIssue[] => {
         if (!receives.has(chest.id)) return [];
-        const beltFilled = isInfinityChest(chest) && beltBufferItemsOf({ inserters, belts }, chest.id).length > 0;
-        // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-filled infinity chest that nothing takes from fills up
-        if ((isBufferChest(chest) || isContainerChest(chest) || (beltFilled && !chest.remove_unfiltered_items)) && !supplies.has(chest.id))
+        // an infinity chest a belt pickup moves an item into: a chest of that item, or refused by the scope check (its own error)
+        const verdict = isInfinityChest(chest) ? infinityBeltVerdict({ inserters, belts }, chest) : null;
+        // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-fed infinity chest buffer that nothing takes from fills up
+        if ((isBufferChest(chest) || isContainerChest(chest) || verdict?.kind === 'buffer') && !supplies.has(chest.id))
             return [{ kind: 'finite', chest, index }];
-        if (isInfinityChest(chest) && !beltFilled && !chest.remove_unfiltered_items && !(chest.item_filter ?? []).some(filter => filter.item_name))
+        if (isInfinityChest(chest) && verdict === null && !chest.remove_unfiltered_items && !(chest.item_filter ?? []).some(filter => filter.item_name))
             return [{ kind: 'removal-disabled', chest, index }];
         return [];
     });

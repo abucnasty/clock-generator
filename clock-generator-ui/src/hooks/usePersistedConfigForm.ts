@@ -60,8 +60,8 @@ function chestRows(chests: unknown[]): ChestFormData[] {
         const uuid = c._uuid ?? crypto.randomUUID();
         // If already has a valid type, return as-is (with uuid)
         if (c.type === ChestType.INFINITY_CHEST) {
-            // a build saved without filters (an older paste) has none
-            return { ...(c as InfinityChestFormData), item_filter: Array.isArray(c.item_filter) ? c.item_filter : [], _uuid: uuid };
+            // a build saved without filters (an older paste) has none; a value that is there is kept for the check to judge
+            return { ...(c as InfinityChestFormData), ...(c.item_filter === undefined && { item_filter: [] }), _uuid: uuid };
         }
         // a car, a tank, a cargo wagon or a rocket silo is kept as it is
         if (c.type !== undefined && (CONTAINER_CHEST_TYPES as string[]).includes(c.type)) {

@@ -343,6 +343,19 @@ describe('a captured inserter kind, quality and filter mode', () => {
 });
 
 describe('an infinity chest that a belt pickup fills', () => {
+    it('reopens from a saved build without item filters, and refuses a saved item filter that is no list, as before', async () => {
+        const saved = (chest: object) => JSON.stringify({ format: 1,
+            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+            inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
+            belts: [], chests: [{ type: 'infinity-chest', id: 1, remove_unfiltered_items: true, ...chest }],
+        });
+        const absent = await ask({ kind: 'saved-config', config: readSavedBuild(saved({})) });
+        expect(absent.problem).toBeNull();
+        const malformed = await ask({ kind: 'saved-config', config: readSavedBuild(saved({ item_filter: 'iron-plate' })) });
+        expect(malformed.problem).not.toBeNull();
+    });
+
     const lane = { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'dead_end' } };
     const legendary = { prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 };
     const build = (remove_unfiltered_items: boolean) => ({

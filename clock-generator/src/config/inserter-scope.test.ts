@@ -424,10 +424,9 @@ describe("a belt pickup into a chest", () => {
                 { inserters: [armInto(5, 1, 4)], chests: [{ id: 4, ...removes }] });
             expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 1 and 5 take from a belt and drop into something a belt pickup "
                 + "cannot drop into: Inserter 1 takes from Belt 1 and drops into Chest 1; Inserter 5 takes from Belt 1 and drops into "
-                + "Chest 4, an infinity chest that removes unfiltered items. A belt pickup can drop into a machine or into a plain chest, "
-                + "and nowhere else, so this build cannot be clocked. A belt pickup can drop into an infinity chest only when the chest "
-                + "keeps the items, so this build cannot be clocked. Make Inserter 1 drop into a machine or into a plain chest. "
-                + "Turn off \"Remove unfiltered items\" on Chest 4.");
+                + "Chest 4, an infinity chest that removes unfiltered items. A belt pickup can drop into a machine or into a plain chest. "
+                + "A belt pickup can drop into an infinity chest only when the chest keeps the items. This build cannot be clocked. "
+                + "Make Inserter 1 drop into a machine or into a plain chest. Turn off \"Remove unfiltered items\" on Chest 4.");
         });
 
         it("lifts a belt arm beside a machine's output into one chest, and the coverage check refuses the machine's output", () => {
