@@ -99,7 +99,7 @@ Changelogs and pull requests say "user", never "player".
   - `blast/record.py` (through `blast.sh record write|check`): the record in `clock-generator/record/`, one small JSON per blast job (the selected clock and every other clock it weighed), written from a blast run and checked against one in CI. See [`record/README.md`](clock-generator/record/README.md).
   - `replay/replay.sh`: the replay check of a change that must keep results identical: every blast job's selected clock run with no search (the as-built run, the planning run, a speed run and, with `--losses`, the supply losses), what every entity holds and shows hashed per window cycle, and laid against a base recorded once on the parent commit (`record`, `check`, `explain`).
   - `native/run-lane.sh`: one Factorio lane over a list of game test cases, at most four harness Factorio processes on the machine; `native/expected-from-blast.py` and `native/check.cjs` check a capture's clocks against the blast's.
-  - `docs/`: the documentation generators and checks (`npm run docs:portal`, `docs:fields`, `docs:game-labels`; see
+  - `docs/`: the documentation generators and checks (`npm run docs:fields`, `docs:game-labels`; see
     [docs/README.md](docs/README.md#checks)).
   - `worktree/setup.sh` gives a worktree its own `node_modules`; `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
 
@@ -111,7 +111,7 @@ Run commands from the package they belong to. Engine commands below run from `cl
 
 | Change | Verification | Blast |
 | --- | --- | --- |
-| Documentation only | Check changed links and command paths; `npm run test:docs`, and `npm run docs:portal` after a change to an export topic ([docs checks](docs/README.md#checks)). Simulation and game runs are unnecessary. | not needed |
+| Documentation only | Check changed links and command paths; `npm run test:docs` ([docs checks](docs/README.md#checks)). Simulation and game runs are unnecessary. | not needed |
 | File moves, import paths, fixture catalog, test/build configuration | `npm run test:typecheck`, `npm run build`, `npm run lint`, `npm run knip`, and `npx vitest list --config vitest.game.config.ts --filesOnly`. Run affected simulator tests. | engine files or import paths: yes, zero-change expected; catalog or configuration only: not needed |
 | Shared Lua capture or a probe | Type-check, run helper unit tests and affected mechanic game tests. Preserve observation/intervention ordering and capture windows. | not needed |
 | Simulator mechanic | Affected unit tests and a targeted game comparison when Factorio is available. Include generation tests when clock selection or windows change. | yes |
@@ -265,7 +265,7 @@ is never loosened because a job fails it.
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the 87 jobs, joined, compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
-| `Docs checks` | PORTAL.md and the configuration file fields topic are current, and the bold labels of the user topics are strings of the site, the sidecar or the game ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Docs checks` | The configuration file fields topic is current, and the bold labels of the user topics are strings of the site, the sidecar or the game ([docs/README.md](docs/README.md#checks)) | every pull request |
 
 **Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 23, so the heavy suites (the generation shards and the
 record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
