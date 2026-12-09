@@ -1,0 +1,229 @@
+//! The kept copies of the belt join family (clock-generator/tests/game/mechanics/belt-join), replayed on this model tick
+//! for tick against the game's rows. Each copy's fixture (written by that folder's core-fixtures.ts) holds its layout,
+//! its put-ons and end changes, and every stack's line and position in every tick of the game's recording.
+//!
+//! The replay builds the `OutputBelt` from the layout as join-model.ts's constructor does, and runs `model_tick` from
+//! tick 0. In tick t: the end changes recorded in t are its cuts (they act from t + 1); a script's insert is put on before
+//! the movement; an inserter's drop goes into `put` after it, as a drop of tick t does, and is on its line from the start
+//! of t + 1 before anything moves. The row of tick t is every stack on the lines and in `put`.
+use super::*;
+use serde::Deserialize;
+use std::collections::HashMap;
+
+#[derive(Deserialize)]
+struct Line {
+    id: String,
+    length: i64,
+    feeds: Option<String>,
+    end: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SideLoad {
+    sender: String,
+    receiver: String,
+    /// join-rules.ts `SIDE_LOAD_POINT`, None where the hood shuts the lane
+    point: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Sides {
+    left: [String; 2],
+    right: [String; 2],
+}
+
+#[derive(Deserialize)]
+struct Splitter {
+    inputs: Sides,
+    outputs: Sides,
+    input_priority: String,
+    output_priority: String,
+}
+
+#[derive(Deserialize)]
+struct Fixture {
+    name: String,
+    lines: Vec<Line>,
+    side_loads: Vec<SideLoad>,
+    splitters: Vec<Splitter>,
+    /// (tick, line, position, "before-movement" or "after-movement")
+    put_ons: Vec<(i64, String, i64, String)>,
+    /// (tick, line, "shut" or "loader")
+    ends: Vec<(i64, String, String)>,
+    /// For each tick, the stacks as line index and position, flat, sorted by line and position
+    rows: Vec<Vec<i64>>,
+}
+
+const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/tests/game/mechanics/belt-join/core-fixtures");
+
+fn end_of(word: &str) -> End {
+    match word {
+        "loader" => End::Loader,
+        "shut" => End::Shut,
+        other => panic!("an end {other}"),
+    }
+}
+
+fn side_of(word: &str) -> usize {
+    match word {
+        "left" => 0,
+        "right" => 1,
+        other => panic!("a splitter priority {other}: the model knows left and right only"),
+    }
+}
+
+/// join-model.ts's constructor and `movementOrder`: the lines in the layout's order, their ways on, and the order they move in
+fn belt_of(f: &Fixture) -> OutputBelt {
+    let index: HashMap<&str, usize> = f.lines.iter().enumerate().map(|(k, l)| (l.id.as_str(), k)).collect();
+    let at = |id: &str| *index.get(id).unwrap_or_else(|| panic!("{}: line {id} is not in the layout", f.name));
+    let mut lines: Vec<JoinLine> = f
+        .lines
+        .iter()
+        .map(|l| JoinLine {
+            length: l.length,
+            feeds: l.feeds.as_deref().map(at),
+            end: l.end.as_deref().map_or(End::None, end_of),
+            side: None,
+            splitter_input: None,
+            ups: vec![],
+            senders: vec![],
+            stacks: vec![],
+            cap: ((l.length as f64) / 64.0).ceil() as usize + 2,
+        })
+        .collect();
+    for load in &f.side_loads {
+        let sender = at(&load.sender);
+        assert!(lines[sender].feeds.is_none() && lines[sender].end == End::None, "{}: sender {} has a way on", f.name, load.sender);
+        match load.point {
+            None => lines[sender].end = End::Shut,
+            Some(point) => lines[sender].side = Some((at(&load.receiver), point)),
+        }
+    }
+    let pair = |ids: &[String; 2]| [at(&ids[0]), at(&ids[1])];
+    let splitters: Vec<JoinSplitter> = f
+        .splitters
+        .iter()
+        .map(|s| JoinSplitter {
+            inputs: [pair(&s.inputs.left), pair(&s.inputs.right)],
+            outputs: [pair(&s.outputs.left), pair(&s.outputs.right)],
+            input_priority: side_of(&s.input_priority),
+            output_priority: side_of(&s.output_priority),
+        })
+        .collect();
+    for (k, s) in splitters.iter().enumerate() {
+        for side in 0..2 {
+            for lane in 0..2 {
+                lines[s.inputs[side][lane]].splitter_input = Some((k, lane));
+            }
+        }
+    }
+    for k in 0..lines.len() {
+        if let Some(next) = lines[k].feeds {
+            lines[next].ups.push(k);
+        }
+        if let Some((receiver, _)) = lines[k].side {
+            lines[receiver].senders.push(k);
+        }
+    }
+    fn visit(lines: &[JoinLine], l: usize, seen: &mut [bool], order: &mut Vec<usize>) {
+        assert!(!seen[l], "line {l} is reached twice");
+        seen[l] = true;
+        order.push(l);
+        for &up in &lines[l].ups {
+            visit(lines, up, seen, order);
+        }
+        for &sender in &lines[l].senders {
+            visit(lines, sender, seen, order);
+        }
+    }
+    let mut seen = vec![false; lines.len()];
+    let mut order = Vec::new();
+    for k in 0..lines.len() {
+        if lines[k].feeds.is_none() && lines[k].side.is_none() && lines[k].splitter_input.is_none() {
+            visit(&lines, k, &mut seen, &mut order);
+        }
+    }
+    // join-model.ts takes the splitters whose outputs are all reached, in rounds
+    let mut waiting: Vec<&JoinSplitter> = splitters.iter().collect();
+    while !waiting.is_empty() {
+        let (ready, rest): (Vec<&JoinSplitter>, Vec<&JoinSplitter>) =
+            waiting.into_iter().partition(|s| s.outputs.iter().flatten().all(|&l| seen[l]));
+        assert!(!ready.is_empty(), "{}: a splitter's output is reached from no end", f.name);
+        for s in ready {
+            for side in [s.input_priority, 1 - s.input_priority] {
+                for &l in &s.inputs[side] {
+                    visit(&lines, l, &mut seen, &mut order);
+                }
+            }
+        }
+        waiting = rest;
+    }
+    assert!(seen.iter().all(|&s| s), "{}: a line is reached from no end", f.name);
+    OutputBelt { done: 0, next_id: 1, put: vec![], put_cap: 1, order, lines, splitters, drops: vec![], ends: Ends::default(), hands: Default::default() }
+}
+
+/// The stacks of a row as `line@position`
+fn named(f: &Fixture, row: &[(usize, i64)]) -> Vec<String> {
+    row.iter().map(|&(l, p)| format!("{}@{p}", f.lines[l].id)).collect()
+}
+
+/// The first tick where the model's row is not the game's: the tick, the game's row and the model's, and the stacks only
+/// the game has and only the model has
+fn first_difference(f: &Fixture) -> Option<String> {
+    let index: HashMap<&str, usize> = f.lines.iter().enumerate().map(|(k, l)| (l.id.as_str(), k)).collect();
+    let mut belt = belt_of(f);
+    for (t, game) in f.rows.iter().enumerate() {
+        let t = t as i64;
+        belt.ends.cuts = f.ends.iter().filter(|e| e.0 == t).map(|e| (index[e.1.as_str()], end_of(&e.2))).collect();
+        let puts = |time: &str| -> Vec<(usize, i64)> {
+            f.put_ons.iter().filter(|p| p.0 == t && p.3 == time).map(|p| (index[p.1.as_str()], p.2)).collect()
+        };
+        belt.put.extend(puts("before-movement"));
+        belt.model_tick();
+        belt.done += 1;
+        for (line, position) in puts("after-movement") {
+            // join-model.ts puts these on before an opening loader takes its front stacks; on a line with no end that
+            // cleanup cannot reach them, so putting them on at the start of the next tick is the same
+            assert_eq!(belt.lines[line].end, End::None, "{}: a drop onto line {} with an end", f.name, f.lines[line].id);
+            assert!(position >= 0 && position < belt.lines[line].length, "{}: a drop at {position} is not on line {}", f.name, f.lines[line].id);
+            belt.put.push((line, position));
+        }
+        let mut model: Vec<(usize, i64)> =
+            belt.lines.iter().enumerate().flat_map(|(l, line)| line.stacks.iter().map(move |s| (l, s.position))).collect();
+        model.extend(belt.put.iter().copied());
+        model.sort_unstable();
+        assert!(game.len() % 2 == 0, "{}: an odd row at tick {t}", f.name);
+        let game: Vec<(usize, i64)> = game.chunks(2).map(|c| (c[0] as usize, c[1])).collect();
+        if model != game {
+            let (g, m) = (named(f, &game), named(f, &model));
+            let only = |a: &[String], b: &[String]| a.iter().filter(|s| !b.contains(s)).cloned().collect::<Vec<_>>().join(" ");
+            return Some(format!(
+                "{} tick {t}\n  game only:  {}\n  model only: {}\n  game row:  {}\n  model row: {}",
+                f.name,
+                only(&g, &m),
+                only(&m, &g),
+                g.join(" "),
+                m.join(" ")
+            ));
+        }
+    }
+    None
+}
+
+/// Every kept copy, every tick: the model's stacks are the game's, line and position
+#[test]
+fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
+    let mut files: Vec<_> = std::fs::read_dir(DIR).expect("the core fixtures").map(|e| e.unwrap().path()).collect();
+    files.sort();
+    assert_eq!(files.len(), 34, "the kept copies' fixtures in {DIR}");
+    let mut differences = vec![];
+    for file in files {
+        let f: Fixture = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(f.rows.len(), 721, "{}: ticks 0 to 720", f.name);
+        assert!(!f.put_ons.is_empty(), "{}: no put-ons", f.name);
+        if let Some(difference) = first_difference(&f) {
+            differences.push(difference);
+        }
+    }
+    assert!(differences.is_empty(), "{} of 34 copies differ from the game:\n{}", differences.len(), differences.join("\n"));
+}
