@@ -1,0 +1,243 @@
+{
+ "about": "What the import gives of blueprint.json (belt stacks of 4): its belts, inserters and notes; the inserter ids' entity numbers; and the config belt, lane and transport line of each line that the output lines end on (a drain's under its source line)",
+ "belts": [
+  {
+   "id": 1,
+   "type": "turbo-transport-belt",
+   "lanes": [
+    {
+     "ingredient": "iron-plate",
+     "stack_size": 4
+    },
+    {
+     "ingredient": "iron-plate",
+     "stack_size": 4
+    }
+   ]
+  }
+ ],
+ "inserters": [
+  {
+   "id": 1,
+   "source": {
+    "type": "chest",
+    "id": 2
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 8
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 3.5,
+    "y": -0.5
+   },
+   "direction": 12,
+   "stack_size": 5
+  },
+  {
+   "id": 2,
+   "source": {
+    "type": "chest",
+    "id": 3
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 0
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 3.5,
+    "y": 1.5
+   },
+   "direction": 12,
+   "stack_size": 5
+  },
+  {
+   "id": 3,
+   "source": {
+    "type": "chest",
+    "id": 4
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 8
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 7.5,
+    "y": -0.5
+   },
+   "direction": 12,
+   "stack_size": 5
+  },
+  {
+   "id": 4,
+   "source": {
+    "type": "chest",
+    "id": 5
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 0
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 7.5,
+    "y": 1.5
+   },
+   "direction": 12,
+   "stack_size": 5
+  },
+  {
+   "id": 5,
+   "source": {
+    "type": "chest",
+    "id": 6
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 8
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 13.5,
+    "y": -0.5
+   },
+   "direction": 4,
+   "stack_size": 5
+  },
+  {
+   "id": 6,
+   "source": {
+    "type": "chest",
+    "id": 7
+   },
+   "sink": {
+    "type": "belt",
+    "id": 1,
+    "drop_capture": {
+     "status": "side-loaded",
+     "tiles": 1
+    },
+    "belt_direction": 0
+   },
+   "prototype": "stack-inserter",
+   "quality": "normal",
+   "position": {
+    "x": 13.5,
+    "y": 1.5
+   },
+   "direction": 4,
+   "stack_size": 5
+  }
+ ],
+ "notes": [
+  {
+   "code": "chest:untouched",
+   "entity_number": 14,
+   "please_check": false
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 17,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "unread:side-load-tiles",
+   "entity_number": 17,
+   "please_check": true
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 19,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 23,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "unread:side-load-tiles",
+   "entity_number": 23,
+   "please_check": true
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 25,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 29,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "drop:side-loaded",
+   "entity_number": 31,
+   "value": 1,
+   "please_check": false
+  },
+  {
+   "code": "unread:side-load-tiles",
+   "entity_number": 31,
+   "please_check": true
+  }
+ ],
+ "inserter_entities": {
+  "1": 17,
+  "2": 19,
+  "3": 23,
+  "4": 25,
+  "5": 29,
+  "6": 31
+ },
+ "terminal_sources": {
+  "13/1": {
+   "belt": 1,
+   "lane": 1,
+   "physical": 1
+  },
+  "13/2": {
+   "belt": 1,
+   "lane": 2,
+   "physical": 2
+  }
+ }
+}

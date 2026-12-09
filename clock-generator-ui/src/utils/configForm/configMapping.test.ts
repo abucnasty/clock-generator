@@ -115,6 +115,57 @@ describe('canonical repeated-unit form application', () => {
     });
 });
 
+describe('a config that states the output lines the import read', () => {
+    // the site has no editor for the section: it keeps it as it was stated, and the side-load mark on the inserter with it
+    const mark = { status: 'side-loaded', tiles: 1 };
+    const output_lines = {
+        lines: [
+            { id: '10/1', length: 256, feeds: '11/1', entity: 10, line: 1 },
+            { id: '10/2', length: 256, end: 'shut', entity: 10, line: 2 },
+            { id: '11/1', length: 128, end: 'loader', entity: 11, line: 1 },
+            { id: '12/1', length: 256, entity: 12, line: 1 },
+            { id: '12/2', length: 256, end: 'shut', entity: 12, line: 2 },
+        ],
+        side_loads: [{ sender: '12/1', receiver: '10/1', side: 'downstream', onto: 'belt' }],
+        splitters: [],
+        drops: [{ inserter: 5, copy: 1, entity: 30, line: '12/1', spot: 128 }],
+        terminal_lanes: [
+            { line: '10/2', belt: 2, physical: 2 },
+            { line: '11/1', belt: 2, lane: 1, physical: 1 },
+            { line: '12/2', belt: 2, physical: 2 },
+        ],
+        copies: 1,
+        fallbacks: [{ inserter: 5, copy: 2, entity: 30, rule: 'graph-refused', reason: 'The lines are refused.' }],
+    };
+    const fallbacks = { fallbacks: [{ inserter: 5, copy: 1, entity: null, rule: 'drop-no-rule', reason: 'No rule places this drop.' }] };
+    // the second inserter drops electronic circuits onto belt 2, with the mark the import gives a side-loading drop
+    const withLines = (section: object) => importedWith({
+        output_lines: section,
+        machines: imported.machines.map(({ id, recipe, productivity, crafting_speed }) => ({ id, recipe, productivity, crafting_speed })),
+        inserters: [imported.inserters[0], { ...imported.inserters[1], source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 2, drop_capture: mark } }],
+    });
+
+    it.each([['the full form', output_lines], ['fallbacks alone', fallbacks]] as const)('keeps %s through the engine\'s checks, the form, a saved build and a share link', async (_, section) => {
+        const config = withLines(section);
+        const parsed = ConfigSchema.safeParse(config);
+        expect(parsed.error?.issues ?? []).toEqual([]);
+        expect(parsed.data!.output_lines).toStrictEqual(section);
+        const form = configToFormData(config);
+        expect(form.output_lines).toStrictEqual(section);
+        expect(formDataToConfig(form).output_lines).toStrictEqual(section);
+        expect(formDataToConfig(form).inserters[1].sink).toMatchObject({ drop_capture: mark });
+        expect(formDataToConfig(readSavedConfig(JSON.stringify(form))!).output_lines).toStrictEqual(section);
+        const link = await encodeShareLink({ name: null, config: formDataToConfig(form) }, 'https://example.test/');
+        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
+        expect(shared.kind === 'build' && (shared.config as Config).output_lines).toStrictEqual(section);
+    });
+
+    it('leaves a config without it without it', () => {
+        expect('output_lines' in configToFormData(imported)).toBe(false);
+        expect('output_lines' in formDataToConfig(configToFormData(imported))).toBe(false);
+    });
+});
+
 describe('a config that states its output belt', () => {
     // the site has no editor for the section: it keeps it as it was stated, as it keeps a car or a silo
     const output_belt = {

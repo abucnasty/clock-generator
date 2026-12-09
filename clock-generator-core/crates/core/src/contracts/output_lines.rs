@@ -96,8 +96,8 @@ pub struct OutputDrop {
 pub struct TerminalLane {
     pub line: String,
     pub belt: u64,
-    /// From 1: the entry of the belt's `lanes`
-    pub lane: u64,
+    /// From 1: the entry of the belt's `lanes`; none where they have no entry for this transport line
+    pub lane: Option<u64>,
     /// The transport line, 1 or 2
     pub physical: u8,
 }
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(lines.side_loads[0].onto, ReceivingEntity::UndergroundExit);
         assert_eq!(lines.splitters[0].input_priority, SplitterPriority::None);
         assert_eq!(lines.drops[0], OutputDrop { inserter: 2, copy: 1, entity: None, line: "10/1".into(), spot: 128 });
-        assert_eq!(lines.terminal_lanes[0], TerminalLane { line: "drain/20/1".into(), belt: 2, lane: 1, physical: 1 });
+        assert_eq!(lines.terminal_lanes[0], TerminalLane { line: "drain/20/1".into(), belt: 2, lane: Some(1), physical: 1 });
         assert_eq!(lines.fallbacks[0].rule, FallbackRule::SplitterPriorityNone);
         assert_eq!(lines.copies, 1);
     }

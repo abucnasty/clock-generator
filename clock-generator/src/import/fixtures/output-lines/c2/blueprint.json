@@ -1,0 +1,87 @@
+{
+ "blueprint": {
+  "item": "blueprint",
+  "label": "c2: an inserter in line with the belt drops onto an underground entrance from upstream",
+  "version": 562954250027018,
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 2,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 4.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "output"
+   },
+   {
+    "entity_number": 3,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 5.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 4,
+    "name": "turbo-loader",
+    "position": {
+     "x": 7.0,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 5,
+    "name": "infinity-chest",
+    "position": {
+     "x": 8.5,
+     "y": 0.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": true
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "stack-inserter",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 7,
+    "name": "infinity-chest",
+    "position": {
+     "x": -0.5,
+     "y": 0.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

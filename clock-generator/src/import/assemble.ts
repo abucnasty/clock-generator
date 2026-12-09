@@ -6,9 +6,11 @@
  *
  * It writes the fields that the Sidecar's export wrote, by the export's rules, with three changes: no `sidecar_version`,
  * no `pickup_warnings` (a refused pickup is its unsupported capture and a note), and no `sink.drop` or `output_belt`.
+ * `writeOutputLines` writes the `output_lines` section from the output lines that a walk of the belts gives; no step calls it yet.
  */
 import * as O from "fp-ts/Option";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config/schema";
+import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter, OutputLinesTerminalLane } from "../config/output-lines";
 import type { ResearchBase } from "../config/research-block";
 import { suggestedTargetOf } from "../config/suggested-target";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -727,4 +729,104 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     };
     if (cut === undefined) Object.assign(build, partsOf(build, world, geometry, flows));
     return build;
+}
+
+// ---------------------------------------------------------------- the output lines
+
+/** The output lines as a walk of the belts gives them, in any order: the drops without their entities, no terminal lane */
+export interface OutputLinesWalk {
+    lines: OutputLinesLine[];
+    side_loads: OutputLinesSideLoad[];
+    splitters: OutputLinesSplitter[];
+    drops: { inserter: number; copy: number; line: string; spot: number }[];
+    /** The copies the lines hold: 1 for a whole paste */
+    copies: number;
+    fallbacks: OutputLinesFallback[];
+}
+
+/** The config belt, lane and transport line that a line of the output lines ends on */
+export type OutputLineSource = Omit<OutputLinesTerminalLane, "line">;
+
+export interface OutputLinesWriterInputs {
+    /** The import's belts and inserters, before a setpoint is chosen */
+    belts: BeltConfig[];
+    inserters: InserterConfig[];
+    /** No line and no fallback: no section */
+    graph: OutputLinesWalk;
+    notes: ImportNote[];
+    /** By inserter id: the inserter's entity number in the blueprint */
+    inserter_entities: ReadonlyMap<number, number>;
+    /** By line id: the config belt, lane and transport line it ends on. A drain takes its source line's. */
+    terminal_sources: ReadonlyMap<string, OutputLineSource>;
+}
+
+export interface OutputLinesWritten {
+    inserters: InserterConfig[];
+    belts: BeltConfig[];
+    /** After `belts`; absent where the graph has no line and no fallback */
+    output_lines?: OutputLines;
+    /** The notes, less the side-loaded drop of each inserter that the section holds a drop of */
+    notes: ImportNote[];
+}
+
+const DRAIN = "drain/";
+const UPSTREAM_FIRST = (load: OutputLinesSideLoad) => load.side === "upstream" ? 0 : 1;
+
+/**
+ * The order of the output lines (the merge order, config/output-lines.ts): the lines of the blueprint by entity number and
+ * transport line, then for each receiving line the places its senders hold taken again by those senders upstream first
+ * (a tie keeps their order); then the drains, in the order of the lines they drain; then any other line as given. The side
+ * loads by their receiver's place, then their sender's.
+ */
+function mergeOrder(graph: OutputLinesWalk): { lines: OutputLinesLine[]; side_loads: OutputLinesSideLoad[] } {
+    const physical = graph.lines.filter(line => line.entity !== undefined && line.line !== undefined)
+        .sort((a, b) => a.entity! - b.entity! || a.line! - b.line!);
+    const place = (ids: OutputLinesLine[]) => new Map(ids.map((line, at) => [line.id, at]));
+    const receivers = new Map<string, OutputLinesSideLoad[]>();
+    for (const load of graph.side_loads) receivers.set(load.receiver, [...(receivers.get(load.receiver) ?? []), load]);
+    for (const loads of receivers.values()) {
+        const at = place(physical);
+        const senders = loads.filter(load => at.has(load.sender)).sort((a, b) => at.get(a.sender)! - at.get(b.sender)!);
+        const slots = senders.map(load => at.get(load.sender)!);
+        const lines = senders.map(load => physical[at.get(load.sender)!]);
+        const upstreamFirst = senders.map((load, k) => ({ load, line: lines[k] })).sort((a, b) => UPSTREAM_FIRST(a.load) - UPSTREAM_FIRST(b.load));
+        slots.forEach((slot, k) => { physical[slot] = upstreamFirst[k].line; });
+    }
+    const physicalAt = place(physical);
+    const rest = graph.lines.filter(line => !physicalAt.has(line.id));
+    const sourceAt = (line: OutputLinesLine) => line.id.startsWith(DRAIN) ? physicalAt.get(line.id.slice(DRAIN.length)) : undefined;
+    const drains = rest.filter(line => sourceAt(line) !== undefined).sort((a, b) => sourceAt(a)! - sourceAt(b)!);
+    const lines = [...physical, ...drains, ...rest.filter(line => sourceAt(line) === undefined)];
+    const at = place(lines);
+    const order = (id: string) => at.get(id) ?? Number.MAX_SAFE_INTEGER;
+    const side_loads = [...graph.side_loads].sort((a, b) => order(a.receiver) - order(b.receiver) || order(a.sender) - order(b.sender));
+    return { lines, side_loads };
+}
+
+/**
+ * The `output_lines` section of the import, from the lines a walk of the belts gives: in the merge order, the drops by
+ * inserter and copy with their entity numbers, a terminal lane for each line with an end (a drain's is its source line's),
+ * and the fallbacks by inserter and copy. Lines of fallbacks alone are written as `{ fallbacks }`. The belts and inserters
+ * are returned as given: each inserter keeps its side-load mark. The `drop:side-loaded` note of each inserter that has a drop
+ * in the section is removed from the notes.
+ */
+export function writeOutputLines(inputs: OutputLinesWriterInputs): OutputLinesWritten {
+    const { belts, inserters, graph } = inputs;
+    const fallbacks = [...graph.fallbacks].sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
+    if (graph.lines.length === 0) {
+        return { inserters, belts, ...(fallbacks.length > 0 && { output_lines: { fallbacks } }), notes: inputs.notes };
+    }
+    const { lines, side_loads } = mergeOrder(graph);
+    const terminal_lanes = lines.filter(line => line.end !== undefined).map((line): OutputLinesTerminalLane => {
+        const source = inputs.terminal_sources.get(line.id)
+            ?? (line.id.startsWith(DRAIN) ? inputs.terminal_sources.get(line.id.slice(DRAIN.length)) : undefined);
+        if (source === undefined) throw new Error(`Output line "${line.id}" has an end and no config belt it ends on`);
+        return { line: line.id, ...source };
+    });
+    const drops = [...graph.drops].sort((a, b) => a.inserter - b.inserter || a.copy - b.copy)
+        .map(drop => ({ inserter: drop.inserter, copy: drop.copy, entity: inputs.inserter_entities.get(drop.inserter) ?? null, line: drop.line, spot: drop.spot }));
+    const output_lines: OutputLinesGraph = { lines, side_loads, splitters: graph.splitters, drops, terminal_lanes, copies: graph.copies, fallbacks };
+    const written = new Set(drops.flatMap(drop => drop.entity === null ? [] : [drop.entity]));
+    const notes = inputs.notes.filter(note => !(note.code === "drop:side-loaded" && written.has(note.entity_number)));
+    return { inserters, belts, output_lines, notes };
 }

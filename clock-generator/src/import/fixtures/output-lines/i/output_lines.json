@@ -1,0 +1,871 @@
+{
+ "lines": [
+  {
+   "id": "1/1",
+   "length": 128,
+   "feeds": "2/1",
+   "entity": 1,
+   "line": 1
+  },
+  {
+   "id": "1/2",
+   "length": 128,
+   "feeds": "2/2",
+   "entity": 1,
+   "line": 2
+  },
+  {
+   "id": "2/1",
+   "length": 256,
+   "feeds": "3/1",
+   "entity": 2,
+   "line": 1
+  },
+  {
+   "id": "2/2",
+   "length": 256,
+   "feeds": "3/2",
+   "entity": 2,
+   "line": 2
+  },
+  {
+   "id": "3/1",
+   "length": 256,
+   "feeds": "4/1",
+   "entity": 3,
+   "line": 1
+  },
+  {
+   "id": "3/2",
+   "length": 256,
+   "feeds": "4/2",
+   "entity": 3,
+   "line": 2
+  },
+  {
+   "id": "4/1",
+   "length": 256,
+   "feeds": "5/1",
+   "entity": 4,
+   "line": 1
+  },
+  {
+   "id": "4/2",
+   "length": 256,
+   "feeds": "5/2",
+   "entity": 4,
+   "line": 2
+  },
+  {
+   "id": "5/1",
+   "length": 128,
+   "feeds": "5/3",
+   "entity": 5,
+   "line": 1
+  },
+  {
+   "id": "5/2",
+   "length": 128,
+   "feeds": "5/4",
+   "entity": 5,
+   "line": 2
+  },
+  {
+   "id": "5/3",
+   "length": 1280,
+   "feeds": "6/1",
+   "entity": 5,
+   "line": 3
+  },
+  {
+   "id": "5/4",
+   "length": 1280,
+   "feeds": "6/2",
+   "entity": 5,
+   "line": 4
+  },
+  {
+   "id": "6/1",
+   "length": 128,
+   "feeds": "7/1",
+   "entity": 6,
+   "line": 1
+  },
+  {
+   "id": "6/2",
+   "length": 128,
+   "feeds": "7/2",
+   "entity": 6,
+   "line": 2
+  },
+  {
+   "id": "7/1",
+   "length": 256,
+   "feeds": "8/1",
+   "entity": 7,
+   "line": 1
+  },
+  {
+   "id": "7/2",
+   "length": 256,
+   "feeds": "8/2",
+   "entity": 7,
+   "line": 2
+  },
+  {
+   "id": "8/1",
+   "length": 256,
+   "feeds": "9/1",
+   "entity": 8,
+   "line": 1
+  },
+  {
+   "id": "8/2",
+   "length": 256,
+   "feeds": "9/2",
+   "entity": 8,
+   "line": 2
+  },
+  {
+   "id": "9/1",
+   "length": 256,
+   "feeds": "10/1",
+   "entity": 9,
+   "line": 1
+  },
+  {
+   "id": "9/2",
+   "length": 256,
+   "feeds": "10/2",
+   "entity": 9,
+   "line": 2
+  },
+  {
+   "id": "10/1",
+   "length": 128,
+   "feeds": "10/3",
+   "entity": 10,
+   "line": 1
+  },
+  {
+   "id": "10/2",
+   "length": 128,
+   "feeds": "10/4",
+   "entity": 10,
+   "line": 2
+  },
+  {
+   "id": "10/3",
+   "length": 1280,
+   "feeds": "11/1",
+   "entity": 10,
+   "line": 3
+  },
+  {
+   "id": "10/4",
+   "length": 1280,
+   "feeds": "11/2",
+   "entity": 10,
+   "line": 4
+  },
+  {
+   "id": "11/1",
+   "length": 128,
+   "feeds": "12/1",
+   "entity": 11,
+   "line": 1
+  },
+  {
+   "id": "11/2",
+   "length": 128,
+   "feeds": "12/2",
+   "entity": 11,
+   "line": 2
+  },
+  {
+   "id": "12/1",
+   "length": 256,
+   "feeds": "13/1",
+   "entity": 12,
+   "line": 1
+  },
+  {
+   "id": "12/2",
+   "length": 256,
+   "feeds": "13/2",
+   "entity": 12,
+   "line": 2
+  },
+  {
+   "id": "13/1",
+   "length": 256,
+   "feeds": "14/1",
+   "entity": 13,
+   "line": 1
+  },
+  {
+   "id": "13/2",
+   "length": 256,
+   "feeds": "14/2",
+   "entity": 13,
+   "line": 2
+  },
+  {
+   "id": "14/1",
+   "length": 256,
+   "feeds": "15/1",
+   "entity": 14,
+   "line": 1
+  },
+  {
+   "id": "14/2",
+   "length": 256,
+   "feeds": "15/2",
+   "entity": 14,
+   "line": 2
+  },
+  {
+   "id": "15/1",
+   "length": 128,
+   "feeds": "15/3",
+   "entity": 15,
+   "line": 1
+  },
+  {
+   "id": "15/2",
+   "length": 128,
+   "feeds": "15/4",
+   "entity": 15,
+   "line": 2
+  },
+  {
+   "id": "15/3",
+   "length": 1280,
+   "feeds": "16/1",
+   "entity": 15,
+   "line": 3
+  },
+  {
+   "id": "15/4",
+   "length": 1280,
+   "feeds": "16/2",
+   "entity": 15,
+   "line": 4
+  },
+  {
+   "id": "16/1",
+   "length": 128,
+   "feeds": "17/1",
+   "entity": 16,
+   "line": 1
+  },
+  {
+   "id": "16/2",
+   "length": 128,
+   "feeds": "17/2",
+   "entity": 16,
+   "line": 2
+  },
+  {
+   "id": "17/1",
+   "length": 256,
+   "feeds": "18/1",
+   "entity": 17,
+   "line": 1
+  },
+  {
+   "id": "17/2",
+   "length": 256,
+   "feeds": "18/2",
+   "entity": 17,
+   "line": 2
+  },
+  {
+   "id": "18/1",
+   "length": 256,
+   "feeds": "19/1",
+   "entity": 18,
+   "line": 1
+  },
+  {
+   "id": "18/2",
+   "length": 256,
+   "feeds": "19/2",
+   "entity": 18,
+   "line": 2
+  },
+  {
+   "id": "19/2",
+   "length": 256,
+   "entity": 19,
+   "line": 2
+  },
+  {
+   "id": "19/1",
+   "length": 256,
+   "entity": 19,
+   "line": 1
+  },
+  {
+   "id": "20/1",
+   "length": 256,
+   "feeds": "21/1",
+   "entity": 20,
+   "line": 1
+  },
+  {
+   "id": "20/2",
+   "length": 256,
+   "feeds": "21/2",
+   "entity": 20,
+   "line": 2
+  },
+  {
+   "id": "21/1",
+   "length": 256,
+   "feeds": "22/1",
+   "entity": 21,
+   "line": 1
+  },
+  {
+   "id": "21/2",
+   "length": 256,
+   "feeds": "22/2",
+   "entity": 21,
+   "line": 2
+  },
+  {
+   "id": "22/1",
+   "length": 256,
+   "feeds": "23/1",
+   "entity": 22,
+   "line": 1
+  },
+  {
+   "id": "22/2",
+   "length": 256,
+   "feeds": "23/2",
+   "entity": 22,
+   "line": 2
+  },
+  {
+   "id": "23/1",
+   "length": 256,
+   "feeds": "24/1",
+   "entity": 23,
+   "line": 1
+  },
+  {
+   "id": "23/2",
+   "length": 256,
+   "feeds": "24/2",
+   "entity": 23,
+   "line": 2
+  },
+  {
+   "id": "24/1",
+   "length": 256,
+   "feeds": "25/1",
+   "entity": 24,
+   "line": 1
+  },
+  {
+   "id": "24/2",
+   "length": 256,
+   "feeds": "25/2",
+   "entity": 24,
+   "line": 2
+  },
+  {
+   "id": "25/1",
+   "length": 256,
+   "feeds": "26/1",
+   "entity": 25,
+   "line": 1
+  },
+  {
+   "id": "25/2",
+   "length": 256,
+   "feeds": "26/2",
+   "entity": 25,
+   "line": 2
+  },
+  {
+   "id": "26/1",
+   "length": 256,
+   "feeds": "27/1",
+   "entity": 26,
+   "line": 1
+  },
+  {
+   "id": "26/2",
+   "length": 256,
+   "feeds": "27/2",
+   "entity": 26,
+   "line": 2
+  },
+  {
+   "id": "27/1",
+   "length": 256,
+   "feeds": "28/1",
+   "entity": 27,
+   "line": 1
+  },
+  {
+   "id": "27/2",
+   "length": 256,
+   "feeds": "28/2",
+   "entity": 27,
+   "line": 2
+  },
+  {
+   "id": "28/1",
+   "length": 256,
+   "feeds": "29/1",
+   "entity": 28,
+   "line": 1
+  },
+  {
+   "id": "28/2",
+   "length": 256,
+   "feeds": "29/2",
+   "entity": 28,
+   "line": 2
+  },
+  {
+   "id": "29/1",
+   "length": 256,
+   "feeds": "30/1",
+   "entity": 29,
+   "line": 1
+  },
+  {
+   "id": "29/2",
+   "length": 256,
+   "feeds": "30/2",
+   "entity": 29,
+   "line": 2
+  },
+  {
+   "id": "30/1",
+   "length": 256,
+   "feeds": "31/1",
+   "entity": 30,
+   "line": 1
+  },
+  {
+   "id": "30/2",
+   "length": 256,
+   "feeds": "31/2",
+   "entity": 30,
+   "line": 2
+  },
+  {
+   "id": "31/1",
+   "length": 256,
+   "feeds": "32/1",
+   "entity": 31,
+   "line": 1
+  },
+  {
+   "id": "31/2",
+   "length": 256,
+   "feeds": "32/2",
+   "entity": 31,
+   "line": 2
+  },
+  {
+   "id": "32/1",
+   "length": 256,
+   "feeds": "33/1",
+   "entity": 32,
+   "line": 1
+  },
+  {
+   "id": "32/2",
+   "length": 256,
+   "feeds": "33/2",
+   "entity": 32,
+   "line": 2
+  },
+  {
+   "id": "33/1",
+   "length": 256,
+   "feeds": "34/1",
+   "entity": 33,
+   "line": 1
+  },
+  {
+   "id": "33/2",
+   "length": 256,
+   "feeds": "34/2",
+   "entity": 33,
+   "line": 2
+  },
+  {
+   "id": "34/1",
+   "length": 256,
+   "feeds": "35/1",
+   "entity": 34,
+   "line": 1
+  },
+  {
+   "id": "34/2",
+   "length": 256,
+   "feeds": "35/2",
+   "entity": 34,
+   "line": 2
+  },
+  {
+   "id": "35/1",
+   "length": 128,
+   "end": "loader",
+   "entity": 35,
+   "line": 1
+  },
+  {
+   "id": "35/2",
+   "length": 128,
+   "end": "loader",
+   "entity": 35,
+   "line": 2
+  },
+  {
+   "id": "37/1",
+   "length": 256,
+   "feeds": "38/1",
+   "entity": 37,
+   "line": 1
+  },
+  {
+   "id": "37/2",
+   "length": 256,
+   "feeds": "38/2",
+   "entity": 37,
+   "line": 2
+  },
+  {
+   "id": "38/1",
+   "length": 295,
+   "entity": 38,
+   "line": 1
+  },
+  {
+   "id": "38/2",
+   "length": 106,
+   "entity": 38,
+   "line": 2
+  },
+  {
+   "id": "41/1",
+   "length": 256,
+   "feeds": "42/1",
+   "entity": 41,
+   "line": 1
+  },
+  {
+   "id": "41/2",
+   "length": 256,
+   "feeds": "42/2",
+   "entity": 41,
+   "line": 2
+  },
+  {
+   "id": "42/1",
+   "length": 295,
+   "entity": 42,
+   "line": 1
+  },
+  {
+   "id": "42/2",
+   "length": 106,
+   "entity": 42,
+   "line": 2
+  },
+  {
+   "id": "45/1",
+   "length": 256,
+   "feeds": "46/1",
+   "entity": 45,
+   "line": 1
+  },
+  {
+   "id": "45/2",
+   "length": 256,
+   "feeds": "46/2",
+   "entity": 45,
+   "line": 2
+  },
+  {
+   "id": "46/1",
+   "length": 295,
+   "entity": 46,
+   "line": 1
+  },
+  {
+   "id": "46/2",
+   "length": 106,
+   "entity": 46,
+   "line": 2
+  },
+  {
+   "id": "49/1",
+   "length": 256,
+   "feeds": "50/1",
+   "entity": 49,
+   "line": 1
+  },
+  {
+   "id": "49/2",
+   "length": 256,
+   "feeds": "50/2",
+   "entity": 49,
+   "line": 2
+  },
+  {
+   "id": "50/1",
+   "length": 295,
+   "entity": 50,
+   "line": 1
+  },
+  {
+   "id": "50/2",
+   "length": 106,
+   "entity": 50,
+   "line": 2
+  },
+  {
+   "id": "53/1",
+   "length": 256,
+   "entity": 53,
+   "line": 1
+  },
+  {
+   "id": "53/2",
+   "length": 256,
+   "entity": 53,
+   "line": 2
+  },
+  {
+   "id": "56/1",
+   "length": 256,
+   "entity": 56,
+   "line": 1
+  },
+  {
+   "id": "56/2",
+   "length": 256,
+   "entity": 56,
+   "line": 2
+  },
+  {
+   "id": "59/1",
+   "length": 256,
+   "entity": 59,
+   "line": 1
+  },
+  {
+   "id": "59/2",
+   "length": 256,
+   "entity": 59,
+   "line": 2
+  },
+  {
+   "id": "62/1",
+   "length": 256,
+   "entity": 62,
+   "line": 1
+  },
+  {
+   "id": "62/2",
+   "length": 256,
+   "entity": 62,
+   "line": 2
+  }
+ ],
+ "side_loads": [
+  {
+   "sender": "38/1",
+   "receiver": "1/2",
+   "side": "upstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "38/2",
+   "receiver": "1/2",
+   "side": "downstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "42/1",
+   "receiver": "6/2",
+   "side": "upstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "42/2",
+   "receiver": "6/2",
+   "side": "downstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "46/1",
+   "receiver": "11/2",
+   "side": "upstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "46/2",
+   "receiver": "11/2",
+   "side": "downstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "50/1",
+   "receiver": "16/2",
+   "side": "upstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "50/2",
+   "receiver": "16/2",
+   "side": "downstream",
+   "onto": "underground-exit"
+  },
+  {
+   "sender": "19/2",
+   "receiver": "21/1",
+   "side": "upstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "19/1",
+   "receiver": "21/1",
+   "side": "downstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "53/1",
+   "receiver": "23/2",
+   "side": "upstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "53/2",
+   "receiver": "23/2",
+   "side": "downstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "56/1",
+   "receiver": "26/2",
+   "side": "upstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "56/2",
+   "receiver": "26/2",
+   "side": "downstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "59/1",
+   "receiver": "29/2",
+   "side": "upstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "59/2",
+   "receiver": "29/2",
+   "side": "downstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "62/1",
+   "receiver": "32/2",
+   "side": "upstream",
+   "onto": "belt"
+  },
+  {
+   "sender": "62/2",
+   "receiver": "32/2",
+   "side": "downstream",
+   "onto": "belt"
+  }
+ ],
+ "splitters": [],
+ "drops": [
+  {
+   "inserter": 1,
+   "copy": 1,
+   "entity": 39,
+   "line": "37/2",
+   "spot": 128
+  },
+  {
+   "inserter": 2,
+   "copy": 1,
+   "entity": 43,
+   "line": "41/2",
+   "spot": 128
+  },
+  {
+   "inserter": 3,
+   "copy": 1,
+   "entity": 47,
+   "line": "45/2",
+   "spot": 128
+  },
+  {
+   "inserter": 4,
+   "copy": 1,
+   "entity": 51,
+   "line": "49/2",
+   "spot": 128
+  },
+  {
+   "inserter": 5,
+   "copy": 1,
+   "entity": 54,
+   "line": "53/1",
+   "spot": 128
+  },
+  {
+   "inserter": 6,
+   "copy": 1,
+   "entity": 57,
+   "line": "56/1",
+   "spot": 128
+  },
+  {
+   "inserter": 7,
+   "copy": 1,
+   "entity": 60,
+   "line": "59/1",
+   "spot": 128
+  },
+  {
+   "inserter": 8,
+   "copy": 1,
+   "entity": 63,
+   "line": "62/1",
+   "spot": 128
+  }
+ ],
+ "terminal_lanes": [
+  {
+   "line": "35/1",
+   "belt": 1,
+   "lane": 1,
+   "physical": 1
+  },
+  {
+   "line": "35/2",
+   "belt": 1,
+   "lane": 2,
+   "physical": 2
+  }
+ ],
+ "copies": 1,
+ "fallbacks": []
+}

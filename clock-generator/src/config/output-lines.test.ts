@@ -178,6 +178,8 @@ describe("the checks of output lines", () => {
             "The terminal lane of \"21/2\" is lane 3 of belt 2, which has 2 lanes."]);
         expect(changed(it => { it.terminal_lanes[1].belt = 1; })).toEqual([
             "The terminal lane of \"21/2\" is lane 2 of belt 1, which has 1 lane."]);
+        // a transport line that the belt's lanes have no entry for has no lane
+        expect(changed(it => { delete it.terminal_lanes[1].lane; })).toEqual([]);
         expect(changed(it => { it.terminal_lanes[1].belt = 5; })).toEqual([
             "The terminal lane of \"21/2\" is on belt 5, which is not in the config."]);
     });
@@ -216,12 +218,16 @@ describe("a config with output lines", () => {
     const output_lines = { ...graph(), terminal_lanes: [{ line: "21/1", belt: 2, lane: 1, physical: 1 }, { line: "21/2", belt: 2, lane: 1, physical: 2 }] };
     const { output_belt, ...without } = sample;
 
-    it("keeps the section through the schema", () => {
-        const parsed = ConfigSchema.safeParse({ ...without, output_lines });
+    it("keeps the section and the side-load mark of the inserter through the schema", () => {
+        // the mark stays on the inserter row whatever the section holds
+        const mark = { status: "side-loaded", tiles: 2 };
+        const inserters = without.inserters.map((inserter: { sink: object }, at: number) => at === 1 ? { ...inserter, sink: { ...inserter.sink, drop_capture: mark } } : inserter);
+        const parsed = ConfigSchema.safeParse({ ...without, inserters, output_lines });
         expect(parsed.error?.issues ?? []).toEqual([]);
         expect(parsed.data!.output_lines).toEqual(output_lines);
+        expect(parsed.data!.inserters[1].sink).toMatchObject({ drop_capture: mark });
         const fallbacks = { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: "graph-refused", reason: "The lines are refused." }] };
-        expect(ConfigSchema.safeParse({ ...without, output_lines: fallbacks }).data!.output_lines).toEqual(fallbacks);
+        expect(ConfigSchema.safeParse({ ...without, output_lines: fallbacks }).data!.output_lines).toStrictEqual(fallbacks);
     });
 
     it("is refused where it also states output_belt", () => {

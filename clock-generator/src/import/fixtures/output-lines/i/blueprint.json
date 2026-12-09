@@ -1,0 +1,675 @@
+{
+ "blueprint": {
+  "item": "blueprint",
+  "label": "i: a row of four buffers onto underground exits nine tiles apart, the first a lone exit; a lane change; a second row of four onto the freed lane; a loader into a voiding chest",
+  "version": 562954250027018,
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "output"
+   },
+   {
+    "entity_number": 2,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 3,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 4,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 3.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 5,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 4.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 6,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 9.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "output"
+   },
+   {
+    "entity_number": 7,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 10.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 8,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 11.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 9,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 12.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 10,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 13.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 11,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 18.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "output"
+   },
+   {
+    "entity_number": 12,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 19.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 13,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 20.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 14,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 21.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 15,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 22.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 16,
+    "name": "turbo-underground-belt",
+    "position": {
+     "x": 27.5,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "output"
+   },
+   {
+    "entity_number": 17,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 28.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 18,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 29.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 19,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 30.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 20,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 21,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": 0.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 22,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -0.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 23,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 24,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -2.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 25,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -3.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 26,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -4.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 27,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -5.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 28,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -6.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 29,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -7.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 30,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -8.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 31,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -9.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 32,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -10.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 33,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -11.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 34,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 31.5,
+     "y": -12.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 35,
+    "name": "turbo-loader",
+    "position": {
+     "x": 31.5,
+     "y": -14.0
+    },
+    "direction": 0,
+    "type": "input"
+   },
+   {
+    "entity_number": 36,
+    "name": "infinity-chest",
+    "position": {
+     "x": 31.5,
+     "y": -15.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": true
+    }
+   },
+   {
+    "entity_number": 37,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 38,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 39,
+    "name": "stack-inserter",
+    "position": {
+     "x": 1.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 40,
+    "name": "infinity-chest",
+    "position": {
+     "x": 1.5,
+     "y": 3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 41,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 10.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 42,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 9.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 43,
+    "name": "stack-inserter",
+    "position": {
+     "x": 10.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 44,
+    "name": "infinity-chest",
+    "position": {
+     "x": 10.5,
+     "y": 3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 45,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 19.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 46,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 18.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 47,
+    "name": "stack-inserter",
+    "position": {
+     "x": 19.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 48,
+    "name": "infinity-chest",
+    "position": {
+     "x": 19.5,
+     "y": 3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 49,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 28.5,
+     "y": 1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 50,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 27.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 51,
+    "name": "stack-inserter",
+    "position": {
+     "x": 28.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 52,
+    "name": "infinity-chest",
+    "position": {
+     "x": 28.5,
+     "y": 3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 53,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 32.5,
+     "y": -1.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 54,
+    "name": "stack-inserter",
+    "position": {
+     "x": 32.5,
+     "y": -2.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 55,
+    "name": "infinity-chest",
+    "position": {
+     "x": 32.5,
+     "y": -3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 56,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 32.5,
+     "y": -4.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 57,
+    "name": "stack-inserter",
+    "position": {
+     "x": 32.5,
+     "y": -5.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 58,
+    "name": "infinity-chest",
+    "position": {
+     "x": 32.5,
+     "y": -6.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 59,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 32.5,
+     "y": -7.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 60,
+    "name": "stack-inserter",
+    "position": {
+     "x": 32.5,
+     "y": -8.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 61,
+    "name": "infinity-chest",
+    "position": {
+     "x": 32.5,
+     "y": -9.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   },
+   {
+    "entity_number": 62,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 32.5,
+     "y": -10.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 63,
+    "name": "stack-inserter",
+    "position": {
+     "x": 32.5,
+     "y": -11.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 64,
+    "name": "infinity-chest",
+    "position": {
+     "x": 32.5,
+     "y": -12.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
