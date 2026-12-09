@@ -12,7 +12,7 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 const BUILD = "stone-brick-120";
 const RECORD = "config-STONE_BRICK_120_DRILL_DIRECT_INSERT";
 const UNITS = 1;
-const LEFT_OUT: LeftOut = {"chest": [1]};
+const LEFT_OUT: LeftOut = {};
 
 type Tier1Build = { name: string; blueprint: string; read: string; read_kind: string; frame: { translation: Point }; research: ImportInputs["research"] };
 const build = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds.find((b) => b.name === BUILD)!;

@@ -234,15 +234,19 @@ export type Pairing = {
 
 /** The ids of the import's entities that stand outside the compared build (a supply or a sink of the scaffold), by kind */
 export type LeftOut = Partial<Record<Kind, number[]>>;
+/** The ids of the positioned file's entities (the sample's are the same) that the import leaves out on purpose, by kind: a chest no inserter touches */
+export type Dropped = Partial<Record<Kind, number[]>>;
 
 /**
  * Pairs the import's machines, drills, inserters and chests with a sample's, in two steps. Step 1: each import entity with
  * the entity of the positioned file that stands at its place under the frame, one to one. Step 2: each such entity with the
  * sample's of the same id, the same type and, for an inserter, the same ends (type and id of source and sink). An import
  * entity that the caller lists in `leftOut` must have no entity of the positioned file at its place: it is then left out of the
- * pairing; a listed entity that the file holds, or that the import does not make, fails.
+ * pairing; a listed entity that the file holds, or that the import does not make, fails. An entity of the positioned file
+ * that the caller lists in `dropped` must have no import entity at its place: it and the sample's entity of its id are then
+ * left out of the pairing; a listed entity that the file does not hold, or that the import makes, fails.
  */
-export function pairWithSample(build: ImportBuild, translation: Point, positioned: ReadFile, sample: ReadFile, leftOut: LeftOut = {}): Pairing {
+export function pairWithSample(build: ImportBuild, translation: Point, positioned: ReadFile, sample: ReadFile, leftOut: LeftOut = {}, dropped: Dropped = {}): Pairing {
     const imported: Record<Kind, Row[]> = {
         machine: build.machines as unknown as Row[],
         drill: build.drills as unknown as Row[],
@@ -272,7 +276,13 @@ export function pairWithSample(build: ImportBuild, translation: Point, positione
                 onFile.set(row, found);
             }
         }
-        for (const r of file[kind]) if (!taken.has(r)) failures.push({ kind, id: (r.id as number | undefined) ?? null, step: 1, reason: r.position === undefined ? "the positioned file gives no position" : "no import entity at its place" });
+        const gone = dropped[kind] ?? [];
+        for (const id of gone) if (!file[kind].some((r) => r.id === id)) failures.push({ kind, id, step: 1, reason: "listed as dropped, but the positioned file holds no entity of this id" });
+        for (const r of file[kind]) {
+            const isGone = gone.includes(r.id as number);
+            if (isGone && taken.has(r)) failures.push({ kind, id: r.id as number, step: 1, reason: "listed as dropped, but the import makes an entity at its place" });
+            else if (!taken.has(r) && !isGone) failures.push({ kind, id: (r.id as number | undefined) ?? null, step: 1, reason: r.position === undefined ? "the positioned file gives no position" : "no import entity at its place" });
+        }
         const used = new Set<Row>();
         for (const [row, found] of onFile) {
             const other = mine[kind].find((s) => s.id === found.id);
@@ -288,7 +298,7 @@ export function pairWithSample(build: ImportBuild, translation: Point, positione
                 paired[kind] += 1;
             }
         }
-        for (const s of mine[kind]) if (!used.has(s) && !failures.some((f) => f.kind === kind && f.step === 2 && f.id === s.id)) failures.push({ kind, id: (s.id as number | undefined) ?? null, step: 2, reason: "no entity of the positioned file of this id" });
+        for (const s of mine[kind]) if (!used.has(s) && !gone.includes(s.id as number) && !failures.some((f) => f.kind === kind && f.step === 2 && f.id === s.id)) failures.push({ kind, id: (s.id as number | undefined) ?? null, step: 2, reason: "no entity of the positioned file of this id" });
     }
     return { comparable: failures.length === 0, failures, ids, paired, leftOut: outside };
 }
@@ -490,6 +500,8 @@ export type PasteClockInput = {
     /** How many units of the sample the blueprint holds */
     units: number;
     leftOut?: LeftOut;
+    /** The positioned file's entities that the import leaves out on purpose (pairing by position only) */
+    dropped?: Dropped;
     /** Answers to the import's questions that the file cannot give, by question key; they win over the file's */
     answers?: Readonly<Record<string, string>>;
     /** Where the sample's ids are not the file's: the id map that pairs the import with the sample, instead of the pairing by position */
@@ -528,7 +540,7 @@ export async function pasteClock(input: PasteClockInput): Promise<PasteClockRun>
         ...(input.answers !== undefined && { answers: input.answers }),
     });
     const pairing = input.idMap === undefined
-        ? pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.leftOut)
+        ? pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.leftOut, input.dropped)
         : pairByIdMap(settled.outcome, sample, input.idMap, input.leftOut);
     const unitsFound = unitsOf(settled.outcome.machines.length, (sample.machines ?? []).length);
     const run: PasteClockRun = { settled, unitsFound, setpoint: null, pairing, error: null, summary: null, comparison: null, direction: null, seconds: 0 };

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { NOTE_CODES, type ImportProblem, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
+import { NOTE_CODES, type ImportNote, type ImportProblem, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, noteText, notReadText, numbersUsedText, productivityText, questionText,
-    readText, SHARING_ANSWER_TEXT, speedText,
+    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, noteText, notReadText, numbersUsedText, productivityText,
+    questionText, readText, SHARING_ANSWER_TEXT, speedText,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
 
@@ -55,9 +55,12 @@ describe('the blueprint paste\'s words', () => {
     });
 
     it('names in the not-read line a machine left out because a circuit wire sets its recipe, with the reason', () => {
-        const wired = [{ name: 'foundry', count: 2 }];
+        const note = (entity_number: number): ImportNote => ({ code: 'circuit:wired-recipe', entity_number, please_check: false });
+        const entities = [{ entity_number: 1, name: 'foundry' }, { entity_number: 2, name: 'foundry' }];
+        const wired = leftOutRows([note(1), note(2)], entities);
+        expect(wired).toEqual([{ name: 'foundry', count: 2, reason: 'a circuit wire sets its recipe' }]);
         expect(notReadText([{ name: 'constant-combinator', count: 14 }], name, wired)).toBe('Not read: 14 × Constant combinator, 2 × foundry (a circuit wire sets its recipe).');
-        expect(notReadText([], name, [{ name: 'foundry', count: 1 }])).toBe('Not read: 1 × foundry (a circuit wire sets its recipe).');
+        expect(notReadText([], name, leftOutRows([note(1)], entities))).toBe('Not read: 1 × foundry (a circuit wire sets its recipe).');
         expect(noteText({ code: 'circuit:wired-recipe' })).toBe('not read: a circuit wire sets its recipe, so the site cannot tell what it makes.');
         expect(noteText({ code: 'circuit:recipe' })).toBe('it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.');
     });
@@ -66,6 +69,18 @@ describe('the blueprint paste\'s words', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
+    });
+
+    it('names in the not-read line a chest that no inserter touches, with the reason', () => {
+        const note = (code: ImportNote['code'], entity_number: number): ImportNote => ({ code, entity_number, please_check: false });
+        const notes = [note('chest:untouched', 5), note('world:off-grid', 6), note('chest:untouched', 15)];
+        const entities = [{ entity_number: 5, name: 'infinity-chest' }, { entity_number: 6, name: 'beacon' }, { entity_number: 15, name: 'infinity-chest' }];
+        const leftOut = leftOutRows(notes, entities);
+        expect(leftOut).toEqual([{ name: 'infinity-chest', count: 2, reason: 'no inserter takes from it or drops into it' }]);
+        expect(notReadText([{ name: 'constant-combinator', count: 2 }], name, leftOut)).toBe('Not read: 2 × Constant combinator, 2 × infinity-chest (no inserter takes from it or drops into it).');
+        expect(notReadText([], name, leftOut)).toBe('Not read: 2 × infinity-chest (no inserter takes from it or drops into it).');
+        expect(notReadText([], name, leftOutRows([note('world:off-grid', 6)], entities))).toBeNull();
+        expect(noteText({ code: 'chest:untouched' })).toBe('left out: no inserter takes from it or drops into it.');
     });
 
     it('shows a speed with its beacons and modules, and a productivity as base, modules and research', () => {
