@@ -11,46 +11,43 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-09
+
 ### Added
-- ui: a pasted blueprint starts on the All research profile until you choose another
-- ui: paste a blueprint of your build to fill its machines, inserters, belts and chests
-- ui: the paste's questions show your build's layout, where you pick each belt lane's item
-- ui: change the research profile of a build made from a blueprint
+- ui: paste blueprints from factorio
+- ui: new research profiles (defaults to all research)
+- ui: blueprint import wizard
 - ui: keep your research numbers as named profiles in this browser, started from two templates
 - ui: choose how many repeated units to plan together when pasting a blueprint
 - ui: pick one section of a large pasted blueprint to clock, cut at its belts
-- ui: draw a box on the paste's layout to take the units whose machines lie in it
+- ui: draw a box on the paste's layout to take the units inside it
 - ui: state how many items a second feed each belt where a section is cut
 - ui: click a machine or inserter in the Layout view to edit it
 
 ### Changed
+- generation: faster rust based simulator. Runs using WASM in the browser.
 - generation: some builds with a stable clock take less time to generate
 - generation: large builds take less time to count wake-ups and inserter swings
 - simulation: game data now comes from Factorio 2.1.24
 - generation: builds whose copies share lanes take less time to generate
 - generation: builds with an output belt take less time to generate
-- generation: builds whose clock checks need only a stable or unstable verdict take less time to generate
 - generation: builds whose lower output swing counts cannot hold reach their clocks sooner
 - generation: other output swing counts are offered up to 3 above the count a back-off holds
 - ui: while a clock generates, the progress line counts the steps of its longest checks
 - ui: a configuration made before 0.33.0 no longer opens: paste a blueprint of the build instead
-- ui: the paste dialog of a build with many machines responds faster to each choice
 - ui: the introduction card no longer holds a guide; the paste dialog has the steps
 - ui: help and messages tell you to paste a blueprint, not use the mod
 
 ### Removed
 - ui: developer logs no longer offer step-by-step simulation details
 - ui: the site no longer reads exports of the Clock Generator Sidecar mod
-- generation: a configuration that states backed_up_belts or non_moving_belts is refused: state the end of each lane instead
+- generation: a configuration with backed_up_belts or non_moving_belts is refused: state the end of each lane
 
 ### Fixed
-- generation: clocks for copies with inserters that bring only fuel get their shared lanes checked
-- generation: builds can combine automatic inserters with always-enabled arms and clocked drills
 - generation: furnaces with no fuel set are clocked on the fuel their inserters bring
 - ui: Machine Facts shows the supplied fuel for burners without a named fuel
-- ui: the note on drops landing on each other follows output belts and partial copies, and says only what it checked
+- ui: the note on drops landing on each other follows output belts and partial copies
 - generation: builds with shared output lanes can get clocks with fewer wake-ups
-- ui: a pasted blueprint fills in the nutrients lane its biochambers' inserters take as fuel
 - ui: opening a belt's edit dialog after a machine's or an inserter's no longer crashes the page
 
 ## [0.32.0] - 2026-11-26
