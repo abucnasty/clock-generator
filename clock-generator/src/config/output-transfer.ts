@@ -4,6 +4,7 @@ import { expectedAmount } from '../entities/machine/recipe/recipe-metadata';
 import { machinePlacesResults } from './machine-prototype';
 import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
+import { chestAsModelled } from './modelled-chest';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {
@@ -46,7 +47,7 @@ type Topology = Pick<Config, 'machines' | 'belts' | 'chests' | 'inserters' | 'dr
 function targetAcceptsItem(target: OutputTransferTarget, item: string, config: Topology, direct: boolean): boolean | undefined {
     if (target.type === 'chest') {
         const chest = config.chests?.find(chest => chest.id === target.id);
-        return chest === undefined ? undefined : configuredChestAcceptance(chest, item);
+        return chest === undefined ? undefined : configuredChestAcceptance(chestAsModelled(config, chest), item);
     }
     if (target.type === 'belt') {
         const belt = config.belts.find(belt => belt.id === target.id);

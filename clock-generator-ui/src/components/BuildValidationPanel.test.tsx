@@ -18,7 +18,7 @@ const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, ite
 const filtered = [inserter(3, { filters: ['advanced-circuit'], source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })];
 
 function issuesOf(chests: ChestFormData[], inserters: InserterFormData[], coverage: InserterCoverageIssue[] = []) {
-    const chestIssues = outputChestIssues(chests, inserters);
+    const chestIssues = outputChestIssues(chests, inserters, []);
     return { chestIssues, issues: buildValidationIssues({ fieldProblems: [], coverage, chests, inserters, machines: [{ id: 7 }], chestIssues,
         coverageText: () => 'Missing output route' }) };
 }
@@ -238,7 +238,7 @@ describe('an advisory as one line with a detail window', () => {
         const finite = [bufferChest(7, { item_filter: 'iron-gear-wheel' })];
         const route = [inserter(2, { stack_size: 1, source: { type: 'machine', id: 3 }, sink: { type: 'chest', id: 7 } })];
         const issues = buildValidationIssues({ ...none, chests: finite, inserters: route,
-            chestIssues: outputChestIssues(finite, route), scopeRefusal: 'Refused', sideLoadedDrops: sideLoaded });
+            chestIssues: outputChestIssues(finite, route, []), scopeRefusal: 'Refused', sideLoadedDrops: sideLoaded });
         show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={finite} inserters={route}
             onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />);
         const panel = screen.getByRole('region', { name: 'Build check' });

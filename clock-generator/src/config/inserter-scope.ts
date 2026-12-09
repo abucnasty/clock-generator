@@ -3,6 +3,7 @@ import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/met
 import { BeltPickupSinkError, BeltPickupSinkInserter, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
+import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
 
@@ -79,33 +80,44 @@ function carriesFromBeltIntoChest(config: BeltPickupSinkConfig, inserter: Scoped
 }
 
 /**
- * Whether a belt pickup may drop into the chest: a plain chest of one item, judged by its slots alone. It names no
- * prototype, or a plain or logistic chest of the game data whose slots hold whole stacks. The prototype sets no upper
- * bound on the slots: a chest of better quality has more (a legendary steel chest has 120), and the quality is not known
- * here. Its belt pickup and its drop were compared with the game on a steel chest of 48 slots.
+ * Whether a belt pickup may drop into the chest: a chest of N slots, judged by its slots alone. A chest of one item that
+ * names no prototype, or a plain, logistic or infinity chest of the game data whose slots hold whole stacks; or an
+ * infinity chest that keeps the one item the belt pickups give it, read as a chest of that item (belt-buffer.ts). The
+ * prototype sets no upper bound on the slots: a chest of better quality has more (a legendary steel chest has 120), and
+ * the quality is not known here. Its belt pickup and its drop were compared with the game on a steel chest of 48 slots.
  */
-function beltPickupDropsInto(chest: ChestConfig | undefined): boolean {
-    if (chest === undefined || chest.type !== "buffer-chest" || chest.storage_size < 1) return false;
+function beltPickupDropsInto(config: BeltPickupSinkConfig, chest: ChestConfig | undefined): boolean {
+    if (chest === undefined) return false;
+    if (chest.type === "infinity-chest") return isBeltBuffer(config, chest);
+    if (chest.type !== "buffer-chest" || chest.storage_size < 1) return false;
     if (chest.prototype === undefined) return true;
     const prototype = FactorioDataService.findChest(chest.prototype);
-    return prototype !== null && (prototype.type === "container" || prototype.type === "logistic-container")
+    return prototype !== null && (prototype.type === "container" || prototype.type === "logistic-container" || prototype.type === "infinity-container")
         && prototype.inventory_type !== "with_custom_stack_size";
 }
 
 /**
- * The refusal of the inserters that take from a belt and drop where a belt pickup cannot (onto a belt, or into a chest
- * other than a plain chest), all of them named by their ids, or null when there are none. The simulator's belt pickup
- * drops into a machine or into a plain chest only. An inserter from a belt into a chest that carries nothing is
- * left alone; one from a belt onto a belt is always refused, as the simulator never builds it.
+ * The refusal of the inserters that take from a belt and drop where a belt pickup cannot (onto a belt, into an infinity
+ * chest that removes unfiltered items or has filters, or into a chest that is no chest of N slots), all of them named by
+ * their ids, or null when there are none. The simulator's belt pickup drops into a machine or into a chest of N slots
+ * only. An inserter from a belt into a chest that carries nothing is left alone; one from a belt onto a belt is always
+ * refused, as the simulator never builds it.
  */
 export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupSinkError | null {
     const found: BeltPickupSinkInserter[] = [];
     config.inserters.forEach((inserter, index) => {
         if (inserter.source.type !== "belt" || inserter.sink.type === "machine") return;
-        if (inserter.sink.type === "chest" && beltPickupDropsInto(config.chests?.find(it => it.id === inserter.sink.id))) return;
-        if (inserter.sink.type !== "belt" && !carriesFromBeltIntoChest(config, inserter)) return;
+        const chest = inserter.sink.type === "chest" ? config.chests?.find(it => it.id === inserter.sink.id) : undefined;
+        if (inserter.sink.type === "chest" && beltPickupDropsInto(config, chest)) return;
+        let reason: BeltPickupSinkInserter["reason"];
+        if (chest?.type === "infinity-chest") {
+            // an infinity chest takes what the belt moves past the inserter's filters: an arm that moves nothing is left alone
+            if (beltPickupItemsOf(config, inserter).length === 0) return;
+            const verdict = infinityBeltVerdict(config, chest);
+            if (verdict?.kind === "removes" || verdict?.kind === "filters") reason = verdict.kind;
+        } else if (inserter.sink.type !== "belt" && !carriesFromBeltIntoChest(config, inserter)) return;
         found.push({ inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
-            sink: { type: inserter.sink.type === "belt" ? "belt" : "chest", id: inserter.sink.id } });
+            sink: { type: inserter.sink.type === "belt" ? "belt" : "chest", id: inserter.sink.id }, ...(reason && { reason }) });
     });
     return found.length === 0 ? null : new BeltPickupSinkError(found, config.chests);
 }

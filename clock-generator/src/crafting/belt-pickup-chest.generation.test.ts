@@ -23,3 +23,20 @@ describe("the belt-to-chest circuit sample through a wooden chest", () => {
         expect(result.alternatives[result.selected_index]).toBeDefined();
     });
 });
+
+// an infinity chest that keeps what it is given is a chest of 48 slots of the one item the belt pickup moves: the same
+// sample with its steel chest changed to such an infinity chest generates a clock
+describe("the belt-to-chest circuit sample through an infinity chest that keeps its items", () => {
+    test("generates a clock", async () => {
+        const sample = await loadConfigFromFile(ConfigPaths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
+        const config = ConfigSchema.parse({
+            ...sample,
+            chests: sample.chests!.map(chest => chest.id === 1
+                ? { type: "infinity-chest", id: 1, item_filter: [], remove_unfiltered_items: false, ...(chest.position && { position: chest.position }) }
+                : chest),
+        });
+        expect(config.chests!.find(chest => chest.id === 1)).toMatchObject({ type: "infinity-chest", item_filter: [], remove_unfiltered_items: false });
+        const result = generateClockAlternatives(config, { logger: quiet });
+        expect(result.alternatives[result.selected_index]).toBeDefined();
+    });
+});

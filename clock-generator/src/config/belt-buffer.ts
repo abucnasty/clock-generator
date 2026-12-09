@@ -1,0 +1,82 @@
+import { filtersExclude } from "./inserter-filters";
+
+/**
+ * An infinity chest that a belt pickup drops into, read as a chest of the one item the pickup moves. This module holds
+ * the one verdict that every reader shares: the scope check, the parse, the model's chest readers, the core handoff and
+ * the page. It reads neither zod, the schema nor the game data, so the page can use it on its main thread.
+ */
+
+/** What the verdict reads of an inserter, of a config or of the form */
+export interface BeltBufferInserter {
+    source: { type: string; id: number };
+    sink: { type: string; id: number };
+    filters?: readonly string[];
+    filter_mode?: string;
+}
+
+/** What the verdict reads of a config or of the form: its inserters and its belts' lanes */
+export interface BeltBufferConfig {
+    inserters: readonly BeltBufferInserter[];
+    belts?: readonly { id: number; lanes: readonly { ingredient: string }[] }[];
+}
+
+/** What the verdict reads of a chest; the filter rows of an infinity chest may be left out (an older paste) or blank (the form) */
+export interface BeltBufferChest {
+    type: string;
+    id: number;
+    item_filter?: unknown;
+    remove_unfiltered_items?: boolean;
+}
+
+/**
+ * What an infinity chest that a belt pickup drops into is: one that removes unfiltered items, one with filter rows, one
+ * that two or more items reach, or a buffer of the one item the pickups move
+ */
+export type InfinityBeltVerdict =
+    | { kind: "removes" }
+    | { kind: "filters" }
+    | { kind: "several"; items: string[] }
+    | { kind: "buffer"; item: string };
+
+/** The items a belt pickup moves: the lane items of its belt that its filters leave in; a lane with no item moves nothing */
+export function beltPickupItemsOf(config: BeltBufferConfig, inserter: BeltBufferInserter): string[] {
+    if (inserter.source.type !== "belt") return [];
+    const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const filters = { filters: inserter.filters ? [...inserter.filters] : undefined, filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined };
+    const items = (belt?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== "" && !filtersExclude(filters, item));
+    return [...new Set(items)];
+}
+
+/** The items the belt pickups into a chest move, each once */
+export function beltBufferItemsOf(config: BeltBufferConfig, chest_id: number): string[] {
+    const items = config.inserters.filter(inserter => inserter.sink.type === "chest" && inserter.sink.id === chest_id)
+        .flatMap(inserter => beltPickupItemsOf(config, inserter));
+    return [...new Set(items)];
+}
+
+/** The filter rows that name an item: a missing list is none, and a blank row of the form is left out */
+function namedRows(chest: BeltBufferChest): unknown[] {
+    if (!Array.isArray(chest.item_filter)) return [];
+    return chest.item_filter.filter(row => typeof (row as { item_name?: unknown })?.item_name !== "string"
+        || (row as { item_name: string }).item_name.trim() !== "");
+}
+
+/**
+ * The verdict on an infinity chest that a belt pickup moving an item drops into; null for any other chest, and for one
+ * that no such pickup drops into. The first that holds: it removes unfiltered items, it has a filter row of any item and
+ * any count, two or more items reach it, or it is a buffer of the one item.
+ */
+export function infinityBeltVerdict(config: BeltBufferConfig, chest: BeltBufferChest): InfinityBeltVerdict | null {
+    if (chest.type !== "infinity-chest") return null;
+    const items = beltBufferItemsOf(config, chest.id);
+    if (items.length === 0) return null;
+    if (chest.remove_unfiltered_items === true) return { kind: "removes" };
+    if (namedRows(chest).length > 0) return { kind: "filters" };
+    if (items.length > 1) return { kind: "several", items };
+    return { kind: "buffer", item: items[0] };
+}
+
+/** Whether the chest is an infinity chest that keeps the one item a belt pickup gives it: a chest of that item */
+export function isBeltBuffer(config: BeltBufferConfig, chest: BeltBufferChest): boolean {
+    return infinityBeltVerdict(config, chest)?.kind === "buffer";
+}

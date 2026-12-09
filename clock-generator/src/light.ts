@@ -57,6 +57,9 @@ export { withOtherClocks } from "./crafting/other-clocks";
 
 export { everyInputLaneIsDeadEnd, withEveryLaneEnd, withUnstatedLaneEnds } from "./entities/traits/lane-ends";
 export { beltLaneFactsOf } from "./entities/traits/lane-facts";
+
+export { beltBufferItemsOf, infinityBeltVerdict } from "./config/belt-buffer";
+export type { InfinityBeltVerdict } from "./config/belt-buffer";
 export type { BeltLaneFacts, FlowDirection, LaneEnd, LaneSharing } from "./entities/traits/lane-facts";
 export { laneRolesOf } from "./entities/traits/lane-role";
 export type { CarriedItemsOf, LaneRole, LaneRolesOfBuild } from "./entities/traits/lane-role";

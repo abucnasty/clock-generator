@@ -1,5 +1,5 @@
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { Config, ConfigSchema } from '../config/schema';
 import { loadConfigFromFile } from '../config/loader';
@@ -125,4 +125,37 @@ it('invalidates cached connection coverage when the removal switch changes', asy
     const disabled: Config = { ...config, chests: [{ type: 'infinity-chest', id: 1, item_filter: [], remove_unfiltered_items: false }] };
     expect(validate(disabled).filter(issue => issue.kind === 'missing_output_inserter')).toHaveLength(1);
     expect(validate(config).filter(issue => issue.kind === 'missing_output_inserter')).toHaveLength(0);
+});
+
+describe('an empty infinity chest that keeps what a belt pickup gives it', () => {
+    const lane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: 'dead_end' } });
+    const fedBy = (lanes: string[], filters?: string[]) => ({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes.map(lane) }],
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 },
+                prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...(filters ? { filters } : {}) },
+            { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
+            { id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
+        ],
+        chests: [{ type: 'infinity-chest', id: 1, item_filter: [], remove_unfiltered_items: false },
+            { type: 'infinity-chest', id: 2, item_filter: [], remove_unfiltered_items: true }],
+    });
+
+    it('parses when a belt pickup that moves an item feeds it, and keeps it an infinity chest', () => {
+        const parsed = ConfigSchema.safeParse(fedBy(['iron-plate', 'iron-plate']));
+        expect(parsed.success ? null : parsed.error.issues[0].message).toBeNull();
+        if (parsed.success) expect(parsed.data.chests![0]).toEqual({ type: 'infinity-chest', id: 1, item_filter: [], remove_unfiltered_items: false });
+    });
+
+    it('still asks for removal when only a machine output, or a belt arm that moves nothing, feeds it', () => {
+        const machineFed = fedBy(['iron-plate', 'iron-plate']);
+        machineFed.inserters = [machineFed.inserters[1], { ...machineFed.inserters[2], sink: { type: 'chest', id: 1 } }];
+        for (const config of [machineFed, fedBy(['iron-plate', 'iron-plate'], ['copper-plate']), fedBy(['', ''])]) {
+            const parsed = ConfigSchema.safeParse(config);
+            expect(parsed.success).toBe(false);
+            if (!parsed.success) expect(parsed.error.issues[0].message).toBe('Chest 1: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.');
+        }
+    });
 });

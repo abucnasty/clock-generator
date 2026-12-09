@@ -342,6 +342,42 @@ describe('a captured inserter kind, quality and filter mode', () => {
     });
 });
 
+describe('an infinity chest that a belt pickup fills', () => {
+    const lane = { ingredient: 'iron-plate', stack_size: 4, lane_end: { kind: 'dead_end' } };
+    const legendary = { prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 };
+    const build = (remove_unfiltered_items: boolean) => ({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane, lane] }],
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 }, ...legendary },
+            { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...legendary },
+            { id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, ...legendary },
+        ],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items },
+            { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+    } as unknown as Config);
+    const removes = 'Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest that removes unfiltered items. A belt pickup '
+        + 'can drop into an infinity chest only when the chest keeps the items, so this build cannot be clocked. '
+        + 'Turn off "Remove unfiltered items" on Chest 1.';
+
+    it('is refused live while it removes unfiltered items, and is a chest of the belt\'s item once removal is off', async () => {
+        expect(await coverageOf(build(true))).toMatchObject({ refusal: removes, refusal_inserters: [1] });
+        const kept = await coverageOf(build(false));
+        expect(kept.refusal).toBeNull();
+        expect(kept.issues.filter(issue => issue.item_name === 'iron-plate')).toEqual([]);
+    });
+
+    it('is recorded in a plan and in a clock', async () => {
+        const config = build(false);
+        const plan = await send({ type: 'query', requestId: 41, query: { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } } });
+        expect(plan).toMatchObject({ type: 'answer', requestId: 41, answer: { mode: 'plan' } });
+        const windows = { 'inserter:1': [{ start: 0, end: 59 }], 'inserter:2': [{ start: 60, end: 119 }], 'inserter:3': [{ start: 120, end: 179 }] };
+        const clock = await send({ type: 'query', requestId: 42, query: { kind: 'timeline-recording', request: { config, mode: 'clock', window_cycle_ticks: 240, terminal_swing_count: 1, windows } } });
+        expect(clock).toMatchObject({ type: 'answer', requestId: 42, answer: { mode: 'clock' } });
+    });
+});
+
 describe('inserters that take from a belt into chests (#650)', () => {
     // the shape of the build in the issue: belts fill two chests by inserter (3 and 5), and a machine takes from one of them
     const config = {
@@ -361,8 +397,8 @@ describe('inserters that take from a belt into chests (#650)', () => {
         ],
         chests: [
             { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-            { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: 'steel-plate', prototype: 'infinity-chest' },
-            { id: 3, type: 'buffer-chest', storage_size: 1, item_filter: 'stone', prototype: 'infinity-chest' },
+            { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: 'steel-plate', prototype: 'linked-chest' },
+            { id: 3, type: 'buffer-chest', storage_size: 1, item_filter: 'stone', prototype: 'linked-chest' },
         ],
     } as unknown as Config;
     const says = 'Inserters 3 and 5 take from a belt and drop into something a belt pickup cannot drop into: '

@@ -192,8 +192,8 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
             ],
             chests: [
                 ...config.chests,
-                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: "steel-plate", prototype: "infinity-chest" },
-                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "stone", prototype: "infinity-chest" },
+                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: "steel-plate", prototype: "linked-chest" },
+                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "stone", prototype: "linked-chest" },
             ],
         });
     };
@@ -304,14 +304,16 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
 
 describe("a belt pickup into a chest", () => {
     const lane = { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
-    /** A machine fed from a belt through chest 1, which is `chest` */
-    const throughChest = (chest: object, extra: { inserters?: object[]; belts?: object[]; chests?: object[] } = {}): Config => ConfigSchema.parse({
+    type Extra = { inserters?: object[]; belts?: object[]; chests?: object[]; lanes?: object[]; filters?: string[] | null };
+    /** A machine fed from a belt through chest 1, which is `chest`, as written (not parsed) */
+    const rawThroughChest = (chest: object, extra: Extra = {}) => ({
         setpoint: { item: "electronic-circuit", items_per_second: 2, copies: 1 },
         machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
-        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane, lane] }, ...(extra.belts ?? [])],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: extra.lanes ?? [lane, lane] }, ...(extra.belts ?? [])],
         inserters: [
             { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" },
-                sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16, filters: ["iron-plate"] },
+                sink: { type: "chest", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
+                ...(extra.filters === null ? {} : { filters: extra.filters ?? ["iron-plate"] }) },
             { id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 },
             { id: 3, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter", quality: "legendary",
                 stack_size: 6, filters: ["copper-cable"] },
@@ -326,7 +328,123 @@ describe("a belt pickup into a chest", () => {
             ...(extra.chests ?? []),
         ],
     });
+    const throughChest = (chest: object, extra: Extra = {}): Config => ConfigSchema.parse(rawThroughChest(chest, extra));
     const steel48 = { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate", prototype: "steel-chest" };
+    /**
+     * The build parsed with a plain steel chest at chest 1, then `chest` put in its place: an empty infinity chest fed by a
+     * belt pickup does not pass the parse of an older build, so a reader is reached only this way there
+     */
+    const beltFed = (chest: object, extra: Extra = {}): Config => {
+        const parsed = throughChest(steel48, extra);
+        return { ...parsed, chests: parsed.chests!.map(it => it.id === 1 ? { id: 1, ...chest } as typeof it : it) };
+    };
+    const raw = (chest: object, extra: Extra = {}) => rawThroughChest(chest, extra) as unknown as Config;
+    const emptyLane = { ingredient: "", stack_size: 4, lane_end: { kind: "dead_end" } };
+    const idleBelt = { id: 2, type: "turbo-transport-belt", lanes: [emptyLane, emptyLane] };
+    const armInto = (id: number, belt: number, chest: number) => ({ id, source: { type: "belt", id: belt, near_lane: 1, pickup_length: 1,
+        pickup_layout: "side-straight" }, sink: { type: "chest", id: chest }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 });
+    const empty = { type: "infinity-chest", item_filter: [] };
+    const removes = { type: "infinity-chest", item_filter: [], remove_unfiltered_items: true };
+    const textA = (inserter = 1, chest = 1) => `Inserter ${inserter} takes from Belt 1 and drops into Chest ${chest}, an infinity chest that removes `
+        + "unfiltered items. A belt pickup can drop into an infinity chest only when the chest keeps the items, so this build cannot "
+        + `be clocked. Turn off "Remove unfiltered items" on Chest ${chest}.`;
+    const textB = "Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest with filters. A belt pickup can drop into "
+        + "an infinity chest only when the chest has no filters, so this build cannot be clocked. Clear the filters of Chest 1.";
+
+    describe("into an infinity chest that keeps what it is given", () => {
+        it.each([
+            { name: "removal absent", chest: empty },
+            { name: "removal off", chest: { ...empty, remove_unfiltered_items: false } },
+            { name: "no item_filter member", chest: { type: "infinity-chest" } },
+            { name: "removal off, an item filter left out", chest: { type: "infinity-chest", remove_unfiltered_items: false } },
+        ])("the scope checks leave it alone on the rows as written: $name", ({ chest }) => {
+            expect(beltPickupSinkRefusal(raw(chest))).toBeNull();
+            expect(insertersScopeProblem(raw(chest))).toBeNull();
+        });
+
+        it.each([
+            { name: "removal absent", chest: empty, extra: {} },
+            { name: "removal off", chest: { ...empty, remove_unfiltered_items: false }, extra: {} },
+            { name: "a belt of iron plate and an empty lane", chest: empty, extra: { lanes: [lane, emptyLane] } },
+            { name: "two belt arms of iron plate", chest: empty, extra: { inserters: [armInto(5, 1, 1)] } },
+            { name: "a carrying arm and an idle arm on its own empty belt", chest: empty, extra: { inserters: [armInto(5, 2, 1)], belts: [idleBelt] } },
+        ])("is clocked as a chest of 48 slots: $name", ({ chest, extra }) => {
+            const config = beltFed(chest, extra);
+            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(insertersScopeProblem(config)).toBeNull();
+            expect(() => validateConfig(config)).not.toThrow();
+        });
+
+        it("is clocked into a chest of 48 slots whose prototype is an infinity chest", () => {
+            const config = throughChest({ ...steel48, prototype: "infinity-chest" });
+            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(insertersScopeProblem(config)).toBeNull();
+            expect(() => validateConfig(config)).not.toThrow();
+        });
+
+        it.each([
+            { name: "removes unfiltered items", chest: removes },
+            { name: "removes unfiltered items and makes another item", chest: { ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] } },
+        ])("refuses one that $name, saying to turn removal off", ({ chest }) => {
+            expect(beltPickupSinkRefusal(throughChest(chest))?.message).toBe(textA());
+            expect(insertersScopeProblem(throughChest(chest))).toBe(textA());
+            expect(() => validateConfig(throughChest(chest))).toThrow(textA());
+        });
+
+        it("names only the carrying arm when an idle arm drops into the same chest that removes", () => {
+            const config = throughChest(removes, { inserters: [armInto(5, 2, 1)], belts: [idleBelt] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: textA() });
+        });
+
+        it.each([
+            { name: "makes 100 of its item", filter: { item_name: "iron-plate", request_count: 100 } },
+            { name: "keeps 0 of its item", filter: { item_name: "iron-plate", request_count: 0 } },
+            { name: "keeps 0 of another item", filter: { item_name: "copper-plate", request_count: 0 } },
+            { name: "makes another item", filter: { item_name: "copper-plate", request_count: 10 } },
+        ])("refuses an infinity chest whose filter $name, saying to clear its filters", ({ filter }) => {
+            const config = beltFed({ type: "infinity-chest", item_filter: [filter] });
+            expect(beltPickupSinkRefusal(config)?.message).toBe(textB);
+            expect(insertersScopeProblem(config)).toBe(textB);
+            expect(() => validateConfig(config)).toThrow(textB);
+        });
+
+        it("leaves one that removes alone when the arm moves nothing of the belt", () => {
+            const config = throughChest(removes, { filters: ["copper-plate"] });
+            expect(beltPickupSinkRefusal(config)).toBeNull();
+        });
+
+        it("refuses one that two items reach from the belt with the chest text", () => {
+            const copper = { ingredient: "copper-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
+            const config = beltFed(empty, { lanes: [lane, copper], filters: null });
+            expect(beltPickupSinkRefusal(config)?.message).toBe(chestText("Chest 1"));
+        });
+
+        it("lists a linked chest and an infinity chest that removes with each rule and fix once", () => {
+            const config = throughChest({ ...steel48, prototype: "linked-chest", storage_size: 16 },
+                { inserters: [armInto(5, 1, 4)], chests: [{ id: 4, ...removes }] });
+            expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 1 and 5 take from a belt and drop into something a belt pickup "
+                + "cannot drop into: Inserter 1 takes from Belt 1 and drops into Chest 1; Inserter 5 takes from Belt 1 and drops into "
+                + "Chest 4, an infinity chest that removes unfiltered items. A belt pickup can drop into a machine or into a plain chest, "
+                + "and nowhere else, so this build cannot be clocked. A belt pickup can drop into an infinity chest only when the chest "
+                + "keeps the items, so this build cannot be clocked. Make Inserter 1 drop into a machine or into a plain chest. "
+                + "Turn off \"Remove unfiltered items\" on Chest 4.");
+        });
+
+        it("lifts a belt arm beside a machine's output into one chest, and the coverage check refuses the machine's output", () => {
+            const parsed = throughChest(steel48);
+            const config: Config = {
+                ...parsed,
+                inserters: parsed.inserters.map(it => it.id === 4 ? { ...it, sink: { type: "chest", id: 1 } } as typeof it : it),
+                chests: parsed.chests!.map(it => it.id === 1 ? { id: 1, ...empty } as typeof it : it),
+            };
+            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(insertersScopeProblem(config)).toBeNull();
+            let thrown: unknown;
+            try { validateConfig(config); } catch (error) { thrown = error; }
+            expect(String(thrown)).toMatch(/missing output inserter for 'electronic-circuit'/);
+            expect(String(thrown)).not.toMatch(/'iron-plate'/);
+        });
+    });
     const chestText = (into: string) => `Inserter 1 takes from Belt 1 and drops into ${into}. A belt pickup can drop into a machine or `
         + "into a plain chest, and nowhere else, so this build cannot be clocked. "
         + "Make that inserter drop into a machine or into a plain chest.";
@@ -351,10 +469,9 @@ describe("a belt pickup into a chest", () => {
     });
 
     it.each([
-        { name: "a chest of 48 slots whose prototype is an infinity chest", chest: { ...steel48, prototype: "infinity-chest" }, into: "Chest 1" },
+        { name: "a chest whose prototype is a linked chest", chest: { ...steel48, prototype: "linked-chest", storage_size: 16 }, into: "Chest 1" },
         { name: "a chest whose prototype is no chest of the game data", chest: { ...steel48, prototype: "no-such-chest", storage_size: 16 }, into: "Chest 1" },
         { name: "a bottomless chest", chest: { ...steel48, prototype: "bottomless-chest", storage_size: 1 }, into: "Chest 1" },
-        { name: "an infinity chest", chest: { type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, into: "Chest 1" },
         { name: "a car", chest: { type: "car" }, into: "Car 1" },
         { name: "a tank", chest: { type: "tank" }, into: "Tank 1" },
         { name: "a cargo wagon", chest: { type: "cargo-wagon" }, into: "Cargo wagon 1" },
@@ -364,11 +481,6 @@ describe("a belt pickup into a chest", () => {
         expect(beltPickupSinkRefusal(config)?.message).toBe(chestText(into));
         expect(() => validateConfig(config)).toThrow(BeltPickupSinkError);
         expect(() => validateConfig(config)).toThrow(chestText(into));
-    });
-
-    it("leaves an infinity chest that takes none of the belt's items alone, as before", () => {
-        const config = throughChest({ type: "infinity-chest", item_filter: [{ item_name: "copper-plate", request_count: 10 }] });
-        expect(beltPickupSinkRefusal(config)).toBeNull();
     });
 
     describe("keeps a belt onto a belt refused", () => {
@@ -398,7 +510,7 @@ describe("a belt pickup into a chest", () => {
             const config = throughChest(steel, {
                 belts: [belt(2), belt(3)],
                 inserters: [ontoBelt(5, 2, 3), { id: 6, source: { type: "belt", id: 3 }, sink: { type: "chest", id: 4 }, stack_size: 16 }],
-                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: "iron-plate", prototype: "infinity-chest" }],
+                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: "iron-plate", prototype: "linked-chest" }],
             });
             expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 5 and 6 take from a belt and drop into something a belt "
                 + "pickup cannot drop into: Inserter 5 takes from Belt 2 and drops onto Belt 3; Inserter 6 takes from Belt 3 and drops "

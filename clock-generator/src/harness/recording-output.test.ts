@@ -75,6 +75,23 @@ describe("outputInserters through a container", () => {
     it("keeps the machine's inserters where they put the product into an infinity chest", () => {
         expect(outputInserters(hub({ type: "infinity-chest", id: 1 }), ["steel-plate"]).map(inserter => inserter.id)).toEqual([1]);
     });
+
+    it("picks the taker out of an empty infinity chest that a belt pickup also fills, a chest of the belt's item", () => {
+        const recording = parseRecording({
+            format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 0,
+            config: {
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "steel-plate", stack_size: 4 }] }],
+                inserters: [{ id: 4, source: { type: "belt", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 }],
+                chests: [{ type: "infinity-chest", id: 1, item_filter: [] }],
+            },
+            machines: [{ id: 1, name: "electric-furnace", recipe: "steel-plate", samples: EMPTY_MACHINE_SAMPLES }],
+            inserters: [
+                { id: 1, name: "stack-inserter", source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, samples },
+                { id: 2, name: "stack-inserter", source: { type: "chest", id: 1 }, sink: { type: "belt", id: 2 }, stack_size: 16, samples },
+            ],
+        });
+        expect(outputInserters(recording, ["steel-plate"]).map(inserter => inserter.id)).toEqual([2]);
+    });
 });
 
 describe("outputPerWindowCycle", () => {

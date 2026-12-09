@@ -6,6 +6,8 @@ import { filtersExclude } from './inserter-filters';
 import { assertInsertersInScope } from './inserter-scope';
 import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem } from './output-transfer';
 import { fuelReachesMachine, machineFuelOf } from './supplied-fuel';
+import { infinityBeltVerdict } from './belt-buffer';
+import { chestAsModelled } from './modelled-chest';
 export { chestAcceptsItem } from './output-transfer';
 export { filtersExclude } from './inserter-filters';
 
@@ -107,7 +109,7 @@ function inserterCoversOutputItem(
     // Keep ordinary-source compatibility in this slice; its legacy machine/belt sink check is a separate concern.
     if (inserter.sink.type !== 'chest') return true;
     const chest = config.chests?.find(chest => chest.id === inserter.sink.id);
-    return chest !== undefined && chestAcceptsItem(chest, itemName);
+    return chest !== undefined && chestAcceptsItem(chestAsModelled(config, chest), itemName);
 }
 
 // ============================================================================
@@ -131,7 +133,8 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
 
     const issues: InserterCoverageIssue[] = [];
     const belts = config.belts;
-    const chests = config.chests ?? [];
+    // an infinity chest that keeps what a belt pickup gives it is a chest of that item (modelled-chest.ts)
+    const chests = (config.chests ?? []).map(chest => chestAsModelled(config, chest));
     const machines = config.machines;
     const outputTransfers = new Map(deriveOutputTransfers(config).filter(summary => summary.source.type === 'machine').map(summary => [summary.source.id, summary]));
 
@@ -297,7 +300,7 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
             }),
             belts: config.belts.map(({ id, lanes }) => [id, lanes.map(lane => [lane.ingredient, lane.stack_size])]),
             chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality : undefined, chest.type === 'buffer-chest' ? chest.item_filter
-                : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0])]
+                : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0]), infinityBeltVerdict(config, chest)]
                     : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : []]]),
         });
         if (catalog !== nextCatalog) { cached.clear(); catalog = nextCatalog; }

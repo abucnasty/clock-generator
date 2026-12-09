@@ -101,3 +101,14 @@ describe('beltRoleLine', () => {
         expect(beltRoleLine(lanes, copies)).toBe(line);
     });
 });
+
+describe('the key of the lane roles', () => {
+    it('changes with an inserter\'s filter mode alone: a blacklist and a whitelist of the same items move different items', () => {
+        const build = (filter_mode: 'blacklist' | 'whitelist') => ({
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'copper-plate', stack_size: 4 }] }],
+            machines: [], chests: [{ id: 1, type: 'infinity-chest', item_filter: [] }], drills: undefined,
+            inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16, filters: ['copper-plate'], filter_mode }],
+        }) as unknown as Config;
+        expect(laneRolesKeyOf(build('whitelist'))).not.toBe(laneRolesKeyOf(build('blacklist')));
+    });
+});

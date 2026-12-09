@@ -200,3 +200,21 @@ describe('a belt edited from the diagram', () => {
         expect(draftLaneFactsOf(belt, [belt], roles, undefined)!.of(1, 1)).toMatchObject({ role: 'input', end: 'dead_end' });
     });
 });
+
+describe('EntityEditDialog of an infinity chest that a belt pickup fills', () => {
+    it('offers no Enable removal once removal is turned off', async () => {
+        const belt: BeltFormData = { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }] };
+        const { user } = Render({
+            entityType: 'chest', entityId: 1, belts: [belt],
+            chests: [{ id: 1, _uuid: 'chest-1', type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            inserters: [
+                { id: 1, _uuid: 'inserter-1', stack_size: 16, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 } },
+                { id: 2, _uuid: 'inserter-2', stack_size: 16, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
+            ],
+        } as Partial<Props>);
+        await user.click(screen.getByRole('checkbox', { name: 'Also remove unfiltered items' }));
+        expect((screen.getByRole('checkbox', { name: 'Also remove unfiltered items' }) as HTMLInputElement).checked).toBe(false);
+        expect(screen.queryByRole('button', { name: /Enable Remove unfiltered items/ })).toBeNull();
+        expect(screen.queryByRole('group', { name: /needs output removal enabled/ })).toBeNull();
+    });
+});

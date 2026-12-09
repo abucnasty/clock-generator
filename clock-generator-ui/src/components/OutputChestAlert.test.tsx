@@ -2,15 +2,15 @@
 import { screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
-import { bufferChest, containerChest, infinityChest, inserter, names, show } from '../test/fixtures';
+import { belt, bufferChest, containerChest, infinityChest, inserter, names, show } from '../test/fixtures';
 import { validationIssueElementId } from '../utils/buildValidation';
-import type { ChestFormData, InserterFormData } from '../utils/configForm/formData';
+import type { BeltFormData, ChestFormData, InserterFormData } from '../utils/configForm/formData';
 import { OutputChestAlert } from './OutputChestAlert';
 
 const into = inserter(1, { sink: { type: 'chest', id: 7 } });
 const out = inserter(2, { source: { type: 'chest', id: 7 }, sink: { type: 'machine', id: 2 } });
-const alert = (chest: ChestFormData, inserters: InserterFormData[], { onSwitchType = vi.fn(), onEnableRemoval = vi.fn() } = {}) =>
-    <OutputChestAlert chests={[chest]} inserters={inserters} onSwitchType={onSwitchType} onEnableRemoval={onEnableRemoval} />;
+const alert = (chest: ChestFormData, inserters: InserterFormData[], { onSwitchType = vi.fn(), onEnableRemoval = vi.fn(), belts = [] as BeltFormData[] } = {}) =>
+    <OutputChestAlert chests={[chest]} inserters={inserters} belts={belts} onSwitchType={onSwitchType} onEnableRemoval={onEnableRemoval} />;
 const ironPlate = names({ 'iron-plate': 'Iron plate' });
 const pictures = (scope: HTMLElement) => within(scope).getAllByRole('presentation', { hidden: true }).map(picture => picture.getAttribute('src'));
 
@@ -54,5 +54,17 @@ it('offers an enable-removal fix on the existing infinity chest with its own ico
     expect(onEnableRemoval).toHaveBeenCalledExactlyOnceWith(0);
 
     rerender(alert({ ...chest, remove_unfiltered_items: true }, [into]));
+    expect(container.firstChild).toBeNull();
+});
+
+it('warns that an infinity chest a belt pickup fills can fill up, and offers no removal', () => {
+    const chest = infinityChest(7, { remove_unfiltered_items: false });
+    const fromBelt = inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 7 } });
+    const { container, rerender } = show(alert(chest, [fromBelt], { belts: [belt(1)] }), { names: ironPlate });
+    const issue = screen.getByRole('group', { name: 'Chest 7 can fill up and block output' });
+    expect(within(issue).getByText(content => content.includes('No inserter takes iron plate out of this infinity chest.'))).toBeDefined();
+    expect(within(issue).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Chest 7 needs output removal enabled' })).toBeNull();
+    rerender(alert(chest, [fromBelt, out], { belts: [belt(1)] }));
     expect(container.firstChild).toBeNull();
 });

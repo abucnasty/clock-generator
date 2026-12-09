@@ -12,7 +12,7 @@ const output: InserterCoverageIssue = { kind: 'missing_output_inserter', machine
 /** Nothing to report on machine 3 */
 const none = { fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 3 }], chestIssues: [], coverageText: () => '' };
 const collect = (chests: ChestFormData[] = [empty], coverage: InserterCoverageIssue[] = [], failure?: Parameters<typeof buildValidationIssues>[0]['failure']) => buildValidationIssues({
-    ...none, coverage, chests, inserters: [route], chestIssues: outputChestIssues(chests, [route]),
+    ...none, coverage, chests, inserters: [route], chestIssues: outputChestIssues(chests, [route], []),
     coverageText: issue => `Machine ${issue.machine_id} missing ${issue.item_name}`, failure,
 });
 /** The default build's field problems: no target recipe, and machine 1 without one */

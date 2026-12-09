@@ -256,7 +256,26 @@ export interface BeltPickupSinkInserter {
     belt_id: number;
     /** What the inserter drops into: a chest, or a belt */
     sink: { type: 'chest' | 'belt'; id: number };
+    /**
+     * Why an infinity chest is refused, where a setting of the chest is the reason: it removes unfiltered items, or it has
+     * filters. Left out for any other sink.
+     */
+    reason?: 'removes' | 'filters';
 }
+
+/** The words each reason adds to an inserter's route, its rule and the fix of its chests */
+const SINK_REASONS = {
+    removes: {
+        route: ', an infinity chest that removes unfiltered items',
+        rule: 'A belt pickup can drop into an infinity chest only when the chest keeps the items, so this build cannot be clocked.',
+        fix: (chests: string) => `Turn off "Remove unfiltered items" on ${chests}.`,
+    },
+    filters: {
+        route: ', an infinity chest with filters',
+        rule: 'A belt pickup can drop into an infinity chest only when the chest has no filters, so this build cannot be clocked.',
+        fix: (chests: string) => `Clear the filters of ${chests}.`,
+    },
+} as const;
 
 /**
  * A build has an inserter that takes from a belt and drops where a belt pickup cannot (onto a belt, or into a chest other
@@ -277,22 +296,41 @@ export class BeltPickupSinkError extends Error {
     }
 
     private static formatMessage(inserters: BeltPickupSinkInserter[], chests: readonly { id: number; type: ChestType }[]): string {
-        const route = ({ belt_id, sink }: BeltPickupSinkInserter) => {
-            const drop = sink.type === 'belt' ? `onto Belt ${sink.id}` : `into ${chestName(chests.find(chest => chest.id === sink.id)?.type, sink.id)}`;
-            return `takes from Belt ${belt_id} and drops ${drop}`;
+        const nameOf = (sink: BeltPickupSinkInserter['sink']) => chestName(chests.find(chest => chest.id === sink.id)?.type, sink.id);
+        const route = ({ belt_id, sink, reason }: BeltPickupSinkInserter) => {
+            const drop = sink.type === 'belt' ? `onto Belt ${sink.id}` : `into ${nameOf(sink)}`;
+            return `takes from Belt ${belt_id} and drops ${drop}${reason ? SINK_REASONS[reason].route : ''}`;
         };
-        const onto_belts = inserters.every(it => it.sink.type === 'belt');
-        const rule = onto_belts
+        const ruleOf = (all: BeltPickupSinkInserter[]) => all.every(it => it.sink.type === 'belt')
             ? 'Taking from a belt onto a belt is not supported, so this build cannot be clocked.'
             : 'A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build cannot be clocked.';
         const fix = 'drop into a machine or into a plain chest.';
-        if (inserters.length === 1) {
-            return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${rule} Make that inserter ${fix}`;
+        const ids = (all: BeltPickupSinkInserter[]) => listed(all.map(it => String(it.inserter_id)));
+        const opening = (onto_belts: boolean) => `Inserters ${ids(inserters)} take from a belt and `
+            + `${onto_belts ? 'drop onto a belt' : 'drop into something a belt pickup cannot drop into'}: `
+            + `${inserters.map(it => `Inserter ${it.inserter_id} ${route(it)}`).join('; ')}.`;
+        if (inserters.every(it => it.reason === undefined)) {
+            if (inserters.length === 1) {
+                return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${ruleOf(inserters)} Make that inserter ${fix}`;
+            }
+            return `${opening(inserters.every(it => it.sink.type === 'belt'))} ${ruleOf(inserters)} Make each of them ${fix}`;
         }
-        const ids = inserters.map(it => String(it.inserter_id));
-        const list = `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
-        return `Inserters ${list} take from a belt and ${onto_belts ? 'drop onto a belt' : 'drop into something a belt pickup cannot drop into'}: `
-            + `${inserters.map(it => `Inserter ${it.inserter_id} ${route(it)}`).join('; ')}. ${rule} Make each of them ${fix}`;
+        // with a reason: each rule once, in the order chest or belt, removes, filters, then the fixes in the same order
+        const rules: string[] = [];
+        const fixes: string[] = [];
+        const plain = inserters.filter(it => it.reason === undefined);
+        if (plain.length > 0) {
+            rules.push(ruleOf(plain));
+            fixes.push(`Make ${plain.length === 1 ? 'Inserter' : 'Inserters'} ${ids(plain)} ${fix}`);
+        }
+        for (const reason of ['removes', 'filters'] as const) {
+            const named = inserters.filter(it => it.reason === reason);
+            if (named.length === 0) continue;
+            rules.push(SINK_REASONS[reason].rule);
+            fixes.push(SINK_REASONS[reason].fix(listed([...new Set(named.map(it => nameOf(it.sink)))])));
+        }
+        const opened = inserters.length === 1 ? `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}.` : opening(false);
+        return `${opened} ${rules.join(' ')} ${fixes.join(' ')}`;
     }
 }
 

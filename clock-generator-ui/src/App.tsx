@@ -361,7 +361,7 @@ function App() {
     // the header's height, so that what is focused and scrolled to is not left under it
     const headerRef = useRef<HTMLElement>(null);
     useStickyHeaderHeight(headerRef);
-    const chestIssues = useMemo(() => outputChestIssues(config.chests, config.inserters), [config.chests, config.inserters]);
+    const chestIssues = useMemo(() => outputChestIssues(config.chests, config.inserters, config.belts), [config.chests, config.inserters, config.belts]);
 
     // Initialize worker on mount
     useEffect(() => {

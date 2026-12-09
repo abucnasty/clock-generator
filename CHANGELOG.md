@@ -12,7 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Changed
-- generation: an inserter can take from a belt into any plain chest
+- generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 
 ## [0.33.0] - 2026-12-09
 

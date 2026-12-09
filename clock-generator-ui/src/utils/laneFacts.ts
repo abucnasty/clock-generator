@@ -5,13 +5,13 @@ import type { LaneRoleOfLane } from '../worker/types';
 /**
  * The fields of a config that the roles of its lanes come from, as the engine's own store of roles keys them
  * (build-traits.ts `laneRolesOfConfig`): the belts' items, the machines, chests and drills, and each inserter's ends and
- * filters. Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
+ * filters and filter mode. Two configs with the same key have the same roles, so an edit of a lane's end or supply rate asks nothing new.
  */
 export function laneRolesKeyOf(config: Pick<Config, 'belts' | 'machines' | 'chests' | 'drills' | 'inserters'>): string {
     return JSON.stringify([
         config.belts.map(belt => [belt.id, (belt.lanes as readonly { ingredient: string }[]).map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
-        config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null]),
+        config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
     ]);
 }
 

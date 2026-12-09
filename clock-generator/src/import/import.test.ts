@@ -918,7 +918,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(unchanged([...beltRow(), arm(10, 5, 1), chestAt(11, 5, 1, "infinity-chest", { remove_unfiltered_items: false })])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 lane 1 to chest 1",
-                "chest 1: infinity-chest removes false at 5.5,-1.5",
+                "chest 1: infinity-chest removes false filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
@@ -930,7 +930,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(unchanged([...beltRow(), ...throttle(10, 5, 1), { entity_number: 30, name: "stack-inserter", position: { x: 6.5, y: -1.5 }, direction: 12 }, { entity_number: 31, name: "steel-chest", position: { x: 7.5, y: -1.5 } }])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 lane 1 to chest 1",
-                "chest 1: infinity-chest removes true at 5.5,-1.5",
+                "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
@@ -944,7 +944,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
               [
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "inserter 2: machine 1 to chest 1",
-                "chest 1: infinity-chest removes true at 5.5,-1.5",
+                "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
@@ -956,7 +956,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(unchanged([...beltRow(), arm(10, 5, 1, { use_filters: true, filters: FILTER }), chestAt(11, 5, 1)])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 lane 1 to chest 1 filters iron-plate",
-                "chest 1: infinity-chest removes true at 5.5,-1.5",
+                "chest 1: infinity-chest removes true filter [] at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
@@ -968,7 +968,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(unchanged([...beltRow(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 to chest 1",
-                "chest 1: infinity-chest removes true at 7.5,0.5",
+                "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
@@ -982,7 +982,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
               [
                 "inserter 1: belt 1 lane 1 to chest 1",
                 "inserter 2: belt 1 lane 1 to chest 2",
-                "chest 1: infinity-chest removes true at 3.5,-1.5",
+                "chest 1: infinity-chest removes true filter [] at 3.5,-1.5",
                 "chest 2: buffer-chest at 5.5,-1.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note default:lane-end 1 lane 1",
