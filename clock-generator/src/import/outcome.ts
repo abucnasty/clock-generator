@@ -62,6 +62,8 @@ export const NOTE_CODES = [
     "circuit:recipe", "circuit:filters",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
+    // a furnace with no recipe whose output inserters do not show what it makes
+    "furnace:no-product",
     // the speeds: values with no game read, and its problems
     "speeds:beacon-mix", "speeds:quality", "speeds:rounding-tie", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
     "speeds:module-request", "speeds:consumption-not-read",

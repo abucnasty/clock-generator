@@ -67,9 +67,18 @@ export type LaneFlow = {
 /** The items that the fixed point puts on one lane of one belt piece */
 export type PieceLane = { piece: number; lane: 1 | 2; items: string[] };
 
-export type RecipeHow = "blueprint" | "ore" | "input";
+/**
+ * How a furnace's or recycler's recipe was found. `output`: a furnace (not a recycler) with no recipe from what reaches it,
+ * whose output inserters all drop into machines with a recipe or into chests with filters, and one recipe of its
+ * categories with one item ingredient makes an item that each of them takes (the machine's ingredients, or the chest's
+ * filter items, met with the inserter's whitelist)
+ */
+export type RecipeHow = "blueprint" | "ore" | "input" | "output";
 
-/** A furnace's or recycler's recipe, and how it was found (`via` is the ore or the item it took the recipe from) */
+/**
+ * A furnace's or recycler's recipe, and how it was found (`via` is the ore or the item it took the recipe from; for
+ * `output`, the item it makes that its output inserters take)
+ */
 export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: string };
 
 export type ChestFlow = { entity_number: number; items: string[] };
@@ -132,6 +141,12 @@ export type BuildFlows = {
     unread: UnreadFlow[];
     /** By type, entity number, lane */
     questions: FlowQuestion[];
+    /**
+     * The furnaces (not recyclers) with no recipe whose output says nothing either: no output inserter, an output inserter
+     * into what takes any item (a belt, a chest with no filter, a machine with no recipe), or no recipe that fits; by
+     * entity number. A furnace that several recipes fit is not one of them: its input lane is asked with their ingredients
+     */
+    no_product: number[];
 };
 
 // ---------------------------------------------------------------- small helpers
@@ -251,6 +266,10 @@ export function flowsOf(
         }
         return found;
     };
+
+    /** A furnace that places its results itself (a recycler) */
+    const isRecycler = (name: string) => own(data.crafting_machines, name)?.vector_to_place_result !== undefined;
+    const smelters = world.entities.filter((e) => e.kind === "machine" && e.prototype === "furnace" && !isRecycler(e.name));
 
     // ------------------------------------------------------------ inserters and their ends
     type Inserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
@@ -528,6 +547,40 @@ export function flowsOf(
             return candidates;
         };
 
+        /**
+         * The output rule of a furnace with no recipe: the recipes of its categories with one item ingredient that make an
+         * item each of its output inserters takes, by name, each with the first such item; null where it has no output
+         * inserter or one drops into what takes any item. What an inserter takes: the ingredients of a machine with a
+         * recipe, or the filter items of a chest, met with its whitelist
+         */
+        const outputFits = (furnace: PlacedEntity): { recipe: string; via: string }[] | null => {
+            const takes: Set<string>[] = [];
+            for (const ins of inserters) {
+                if (ins.source?.target !== "machine" || ins.source.entity_number !== furnace.entity_number) continue;
+                const sink = ins.sink;
+                let accepts: Set<string> | null = null;
+                if (sink?.target === "machine") accepts = ingredients(sink.entity_number);
+                else if (sink?.target === "chest") {
+                    const filters = slotFilters(sink.entity_number);
+                    accepts = filters.size > 0 ? filters : null;
+                }
+                if (accepts === null) return null;
+                const wl = whitelist(ins.n);
+                takes.push(wl ? intersect(accepts, wl) : accepts);
+            }
+            if (takes.length === 0) return null;
+            const categories = categoriesOf(furnace.name);
+            const fits: { recipe: string; via: string }[] = [];
+            for (const name of Object.keys(data.recipes).sort(compareText)) {
+                const row = data.recipes[name];
+                if (!listOf(row.categories).some((c) => categories.has(c))) continue;
+                if (listOf(row.ingredients).filter(isItem).length !== 1) continue;
+                const made = sortedOf(itemsOf(name, "results")).filter((x) => takes.every((set) => set.has(x)));
+                if (made.length > 0) fits.push({ recipe: name, via: made[0] });
+            }
+            return fits;
+        };
+
         /** Puts items on a lane of a piece and on every lane that lane runs onto */
         const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null, seen: Set<string>) =>
             walkLane(piece, l, seen, (key) => {
@@ -584,7 +637,31 @@ export function flowsOf(
                     else if (accepts && accepts.size === 1) grow(chestSet(source.entity_number), accepts);
                 }
             }
+            // once nothing that reaches a furnace gives more, the output rule: each furnace that one recipe fits makes it
+            if (changes === before) {
+                for (const furnace of smelters) {
+                    if (recipe.has(furnace.entity_number)) continue;
+                    const fits = outputFits(furnace);
+                    if (fits === null || fits.length !== 1) continue;
+                    recipe.set(furnace.entity_number, { how: "output", recipe: fits[0].recipe, via: fits[0].via });
+                    changes += 1;
+                }
+            }
             if (changes === before) break;
+        }
+
+        // the furnaces with no recipe: those that several recipes fit offer their ingredients to the lanes they take from;
+        // those that none fits, or whose output says nothing, are named
+        const fitIngredients = new Map<number, Set<string>>();
+        const noProduct: number[] = [];
+        for (const furnace of smelters) {
+            if (recipe.has(furnace.entity_number)) continue;
+            const fits = outputFits(furnace);
+            if (fits !== null && fits.length > 1) {
+                const set = new Set<string>();
+                for (const fit of fits) for (const x of itemsOf(fit.recipe, "ingredients")) set.add(x);
+                fitIngredients.set(furnace.entity_number, set);
+            } else noProduct.push(furnace.entity_number);
         }
 
         // ------------------------------------------------------ reading the lanes
@@ -679,7 +756,7 @@ export function flowsOf(
             const takers = new Set<string>();
             for (const ins of inserters) {
                 if (ins.source?.target !== "belt" || !own2.has(ins.source.entity_number)) continue;
-                const c = whitelist(ins.n) ?? sinkAccepts(ins);
+                const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
                 if (c) for (const x of c) takers.add(x);
             }
             // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
@@ -803,6 +880,7 @@ export function flowsOf(
             circuit_set: circuitSet,
             unread,
             questions,
+            no_product: noProduct.sort((a, b) => a - b),
         };
         return { flows, asked: new Set(questions.map((q) => q.key)), fills };
     }

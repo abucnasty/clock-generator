@@ -589,6 +589,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     for (const c of flows.circuit_set) notes.add(CIRCUIT_NOTES[c.sets], c.entity_number);
     for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);
+    for (const n of flows.no_product) notes.add("furnace:no-product", n);
     for (const row of speeds.rows) for (const u of row.unread) notes.add(SPEED_UNREAD_NOTES[u.reason], row.entity_number, { field: u.field });
     for (const p of speeds.problems) notes.add(SPEED_PROBLEM_NOTES[p.problem], p.entity_number);
     for (const d of ids.differences) notes.add(ID_DIFFERENCE_NOTES[d.code], d.entity_number, d.lane === undefined ? {} : { lane: d.lane });
