@@ -10,6 +10,7 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed} from "../../helpers/belt-speed-fixtures";
 
 import {compareOutputStock, outputClip, OutputReport} from "./output-stock-comparison";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 interface Stack {id: number; at: number; count: number; item: string}
 interface Line {length: number; stacks: Stack[] | Record<string, never>}
@@ -75,7 +76,7 @@ for (const speed of BELT_SPEEDS) for (const stackSize of [1, 2, 3, 4] as BeltSta
                 offsets: hand.map(drop => drop.tick - hand[0].tick), amounts: hand.map(drop => drop.amount)})),
         }, null, 2) + "\n");
         expect(completed).toHaveLength(2);
-        const expectedHands = JSON.parse(fs.readFileSync(path.join(fixture, "speed-expectations.json"), "utf8"));
+        const expectedHands = readCommittedJson<any>(path.join(fixture, "speed-expectations.json.zst"));
         expect(completed.map(hand => ({start: hand[0].tick,
             offsets: hand.map(drop => drop.tick - hand[0].tick), amounts: hand.map(drop => drop.amount)})))
             .toEqual(expectedHands[`${speed.name}/${stackSize}`]);

@@ -1,7 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
@@ -9,10 +8,11 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {DRILL_RUNS} from "./cases";
 import {parseRecording} from "./recording";
+import {writeCommitted} from "../../../committed-data.cjs";
 
 /**
  * Mining drills that stop, logged every tick with the status the game shows (probe.lua). Each run's recording is written to
- * DRILL_STATUS_CAPTURE_DIR/<run>/<run>.json.gz when it is named; recordings/ holds the ones the offline checks
+ * DRILL_STATUS_CAPTURE_DIR/<run>/<run>.json.zst when it is named; recordings/ holds the ones the offline checks
  * (recordings.test.ts) read. See README.md.
  */
 for (const run of DRILL_RUNS) test(`drill status: ${run.name}`, async context => {
@@ -34,6 +34,6 @@ for (const run of DRILL_RUNS) test(`drill status: ${run.name}`, async context =>
         expect(fs.existsSync(output), "the probe wrote its log").toBe(true);
         const recording = parseRecording(fs.readFileSync(output, "utf8"));
         for (const scenario of run.scenarios) expect(recording.runs[scenario.name].length, scenario.name).toBe(run.ticks + 1);
-        if (retained) fs.writeFileSync(path.join(scratch, `${run.name}.json.gz`), zlib.gzipSync(fs.readFileSync(output), {level: 9}));
+        if (retained) writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 1_000_000);

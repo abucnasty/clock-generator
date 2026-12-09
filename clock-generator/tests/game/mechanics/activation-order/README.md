@@ -22,7 +22,7 @@ in the [partial-hand](fixtures/partial-hand/README.md) and [condition-assignment
 cases do not upgrade those older intervals.
 
 The fixtures retain exact role/update order, visible inventories and held quantities, the declared tick origin and
-comparison limits. Transfers in actual tick k appear in visible row k+1. SHA256SUMS seals the public fixture bytes.
+comparison limits. Transfers in actual tick k appear in visible row k+1. SHA256SUMS seals the public fixture bytes. For a `.json.zst` file the seal is of the JSON text it holds.
 The scheduling events are separate from priced wake counters. These short observations do not establish a universal
 subscriber or worker order, complete initial state, every eligibility cause, control replacement equivalence or a
 full agricultural production fix. No quantity, recovery requirement or native clock pin is changed.

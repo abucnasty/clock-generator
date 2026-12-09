@@ -1060,3 +1060,37 @@ describe("a belt whose inserters take nothing from its dropped lane but bring bi
         expect(build.notes.filter((n) => n.code === "unread:lane-item").map((n) => [n.entity_number, n.lane])).toEqual([[line.first, 1]]);
     });
 });
+
+describe("an inserter that drops onto a belt that side-loads onto a belt running east (the game's reads in four facings)", () => {
+    /** A stack inserter west of the side belt's first tile, taking iron plates from a wooden chest and dropping onto the belt's lane 1 */
+    const arm: Raw[] = [
+        { entity_number: 6, name: "stack-inserter", position: { x: 3.5, y: -1.5 }, direction: 12, use_filters: true, filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] },
+        { entity_number: 7, name: "wooden-chest", position: { x: 2.5, y: -1.5 } },
+    ];
+    /** The side belt: two tiles running south onto the receiver's left at x 4.5 */
+    const side: Raw[] = [
+        { entity_number: 4, name: "turbo-transport-belt", position: { x: 4.5, y: -0.5 }, direction: 8 },
+        { entity_number: 5, name: "turbo-transport-belt", position: { x: 4.5, y: -1.5 }, direction: 8 },
+    ];
+    const outcomeOf = (receiver: Raw[]) => importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...receiver, ...side, ...arm] } }), NO_RESEARCH, DATA);
+    const notes = (receiver: Raw[]) => {
+        const build = buildOf(outcomeOf(receiver), "side load");
+        return { side: notesOf(build, "drop:side-loaded"), unread: notesOf(build, "unread:side-load-tiles") };
+    };
+
+    it("onto an underground exit with its entrance: notes the side-loaded drop and no unread side-load tiles", () => {
+        const exit: Raw[] = [
+            { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
+            { entity_number: 2, name: "turbo-underground-belt", position: { x: 4.5, y: 0.5 }, direction: 4, type: "output" },
+        ];
+        expect(notes(exit)).toEqual({ side: [6], unread: [] });
+    });
+
+    it("onto a straight belt with a belt behind it: notes the side-loaded drop and no unread side-load tiles", () => {
+        const straight: Raw[] = [
+            { entity_number: 1, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
+        ];
+        expect(notes(straight)).toEqual({ side: [6], unread: [] });
+    });
+});

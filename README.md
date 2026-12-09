@@ -84,10 +84,8 @@ The `clock-generator-sidecar` mod has a version of its own. Bump its `info.json`
 `changelog.txt`; a test fails if those two drift apart. A release or hotfix merge publishes a version the Factorio mod portal does not have yet
 (`.github/workflows/publish-sidecar.yml`, which release.yml calls and which needs the `FACTORIO_MOD_API_KEY` secret). A
 merge to the mod's folder that is not a release or a hotfix publishes nothing. A failed upload can be tried again with
-"Run workflow" on the branch of the merge. The upload sends only the zip: the long description on
-the mod's portal page is `clock-generator-sidecar/PORTAL.md`, pasted there by hand (Edit) after a release. PORTAL.md is
-generated from the user topics `docs/user/export-a-build.md` and `docs/user/sidecar-export-contents.md`: edit those, then
-run `npm run docs:portal` in `clock-generator/` (CI fails when PORTAL.md is not current).
+"Run workflow" on the branch of the merge. The upload sends only the zip. The long description on the mod's portal page
+is the hand-written `clock-generator-sidecar/PORTAL.md`; after a release, paste it into the portal by hand (Edit). Paste the `description` from `clock-generator-sidecar/info.json` into the portal's short summary.
 
 The `clock-generator-recorder` mod is a development tool. It keeps its own version by hand and is not published. It
 carries its own copy of the Lua that describes a build (`scripts/describe/`) and needs no sidecar.

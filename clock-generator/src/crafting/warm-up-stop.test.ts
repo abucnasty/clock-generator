@@ -11,7 +11,7 @@ import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { StockRecording } from "./machine-stock";
 import { runBuild, unclockedRun } from "./plan/unclocked-run";
-import { gunzipSync } from "node:zlib";
+import { decompressed } from "../../tests/committed-data.cjs";
 import { decodeCorpus } from "./plan/run-corpus";
 import { askingMembers } from "../../tests/core/core-backend";
 import { buildAsBuiltConfig } from "./trial";
@@ -20,7 +20,7 @@ import { buildAsBuiltConfig } from "./trial";
 interface FullWarmup {
     built: Config; window_cycle_ticks: number; warmup: number; full: number; stock: StockRecording; check: object;
 }
-const historical = decodeCorpus(gunzipSync(readFileSync(path.join(__dirname, "fixtures/historical-full-warmup.json.gz"))).toString()) as {
+const historical = decodeCorpus(decompressed(path.join(__dirname, "fixtures/historical-full-warmup.json.zst"))) as {
     source: string; projections: Record<string, FullWarmup> & {planning: {config: Config; full: {ran: number; plan: object}}};
 };
 /** The metallurgic science clock of 640/3 ticks as built (fixture): it repeats in 640 whole ticks, 3 window cycles */

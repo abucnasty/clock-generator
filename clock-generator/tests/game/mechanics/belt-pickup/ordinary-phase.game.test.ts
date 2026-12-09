@@ -11,6 +11,7 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {useAccumulatorsOnBothLanes} from "./belt-pickup-fixtures";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
 import {assessSameItemPickups, SameItemPickupProbe} from "./same-item-pickup-probe";
+import { readCommittedJson } from "../../../committed-data.cjs";
 
 interface Stack {at: number; count: number; item: string}
 interface Sample {
@@ -130,7 +131,7 @@ for (const speed of BELT_SPEEDS) {
                         if (!retained) fs.writeFileSync(path.join(capture.directory, "phase-findings.json"), JSON.stringify(summary, null, 2) + "\n");
                         // Native timings are fixed observations. Differences explicitly retain known model gaps;
                         // a future timing fix should update those comparison results, not rewrite native evidence.
-                        const expected = JSON.parse(fs.readFileSync(path.join(fixture, "phase-expectations.json"), "utf8"));
+                        const expected = readCommittedJson<any>(path.join(fixture, "phase-expectations.json.zst"));
                         expect(summary).toEqual(expected[name]);
                     } finally {capture.cleanup();}
                 }, 240_000);
@@ -141,7 +142,7 @@ for (const speed of BELT_SPEEDS) {
 
 /** Count measured phases at first pickup, rather than assuming named release delays cover them. */
 test("ordinary phase coverage spans every measured first-grab phase", () => {
-    const expected = JSON.parse(fs.readFileSync(path.join(GameFixturePaths.DIFFERENT_ITEMS, "phase-expectations.json"), "utf8")) as
+    const expected = readCommittedJson(path.join(GameFixturePaths.DIFFERENT_ITEMS, "phase-expectations.json.zst")) as
         Record<string, {gate_phases: number[]; first_grab_phases: number[]}>;
     for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"])
         for (const ingredient of ["accumulator", "supercapacitor", "same-item"]) {

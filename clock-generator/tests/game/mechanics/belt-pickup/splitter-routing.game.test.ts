@@ -10,6 +10,7 @@ import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {verifySplitterSpeedReport} from "./splitter-speed-research";
+import { readCommittedJson } from "../../../committed-data.cjs";
 
 interface Stack {id: number; at: number; count: number; item: string}
 interface Line {length: number; stacks: Stack[] | Record<string, never>}
@@ -93,7 +94,7 @@ for (const speed of BELT_SPEEDS) for (const variant of [
                 hands.at(-1)!.ticks.push(sample.tick);
             }
         }
-        const expectations = JSON.parse(fs.readFileSync(path.join(fixture, "routing-expectations.json"), "utf8"));
+        const expectations = readCommittedJson<any>(path.join(fixture, "routing-expectations.json.zst"));
         expect(hands).toEqual(expectations[variant.name].hands);
         const initialStock = report.initial.lines.map(line => stacks(line).map(s => ({item: s.item, count: s.count, at: s.at})));
         expect(initialStock).toEqual(expectations[variant.name].initial_stock);

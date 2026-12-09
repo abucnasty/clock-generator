@@ -1,6 +1,6 @@
-import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { readCommittedJson } from "../../committed-data.cjs";
 import { askCorePart, type PartStep } from "../core-part";
 
 /**
@@ -34,7 +34,7 @@ describe("BeltLineMotion on the core", () => {
 
 /**
  * The two lines of the turbo belt under backpressure of the sample metallurgic science build, recorded in Factorio 2.1.24
- * (crafting/fixtures/wake-ups-capture-metallurgic-science-2.1.24.json): the ticks the game moved each, against the takes of
+ * (crafting/fixtures/wake-ups-capture-metallurgic-science-2.1.24.json.zst): the ticks the game moved each, against the takes of
  * the inserters that take from it, read off their hands (stacks of four: a rise of four is a stack emptied)
  */
 describe("BeltLineMotion on the core against the game", () => {
@@ -43,7 +43,7 @@ describe("BeltLineMotion on the core against the game", () => {
         inserters: Record<string, { held: [number, number][] }>;
         belt_lines_moved: Record<string, { observed_from: number; moved: [number, number][] }>;
     }
-    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../src/crafting/fixtures/wake-ups-capture-metallurgic-science-2.1.24.json"), "utf8")) as Fixture;
+    const fixture = readCommittedJson<Fixture>(path.join(__dirname, "../../../src/crafting/fixtures/wake-ups-capture-metallurgic-science-2.1.24.json.zst"));
     const held = (id: string): number[] => {
         const values: number[] = [];
         let at = 0;

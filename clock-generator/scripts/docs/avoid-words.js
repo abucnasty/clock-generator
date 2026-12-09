@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, "..", "..", "..");
 const GLOSSARY = "docs/maintainer/glossary.md";
 const ALLOW = "docs/avoid-words-allow.tsv";
 // the glossary lists the words; the generated files repeat their sources (docs/user, the engine's ConfigSchema)
-const SKIPPED = new Set([GLOSSARY, "clock-generator-sidecar/PORTAL.md", "docs/maintainer/configuration-file-fields.md"]);
+const SKIPPED = new Set([GLOSSARY, "docs/maintainer/configuration-file-fields.md"]);
 
 /** Each Avoid word of the glossary, with the term that replaces it and whether it has a qualifier */
 function avoidWords(glossary) {

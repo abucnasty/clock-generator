@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 
 interface Stack {id: number; at: number; count: number; item: string}
@@ -36,7 +37,7 @@ export function splitterSpeedSummary(report: Report) {
 export function verifySplitterSpeedReport(report: Report, fixture: string, scratch: string, key: string, config: {inserters: {source: Record<string, unknown>; sink: {type: string}}[]; pickup_warnings?: unknown}, entityName: string) {
     const summary = splitterSpeedSummary(report);
     if (!process.env.SPLITTER_REPLAY_DIR) fs.writeFileSync(path.join(scratch, "timing.json"), JSON.stringify(summary, null, 2) + "\n");
-    const expected = JSON.parse(fs.readFileSync(path.join(fixture, "speed-expectations.json"), "utf8"));
+    const expected = readCommittedJson<any>(path.join(fixture, "speed-expectations.json.zst"));
     const targets = config.inserters.map((inserter, index) => ({inserter, index}))
         .filter(({inserter}) => inserter.source.type === "belt" && inserter.sink.type === "machine");
     expect(targets).toHaveLength(report.samples[0].hands?.length ?? 1);

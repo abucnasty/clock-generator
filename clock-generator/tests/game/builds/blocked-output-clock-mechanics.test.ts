@@ -26,7 +26,7 @@ const controls = readControls<RunControls>("blocked-output-clock-controls.json")
 const cases = blockedOutputClockCases();
 
 interface RecordedHand {start: number; offsets: number[]; amounts: number[]}
-const drops = readFixtureFigures<RecordedHand[]>(GameFixturePaths.TURBO_BELT_DROP, "speed-expectations.json");
+const drops = readFixtureFigures<RecordedHand[]>(GameFixturePaths.TURBO_BELT_DROP, "speed-expectations.json.zst");
 const firstHandOf = (variant: BlockedOutputClockCase) => drops[`${variant.speed.name}/${variant.stackSize}`][0];
 
 /**

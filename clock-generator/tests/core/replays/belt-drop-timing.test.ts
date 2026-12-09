@@ -1,10 +1,10 @@
-import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
 import { ALL_RUNS, type DropCase, type DropRun } from "../../game/mechanics/belt-drop-timing/cases";
 import { loadRecording, type TrimmedRecording } from "../../game/mechanics/belt-drop-timing/recording";
 import { askCorePart, handOf, type PartStep } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * The belt drop timing recordings of tests/game/mechanics/belt-drop-timing (a turbo line's inserter: when each hand is picked
@@ -150,7 +150,7 @@ function compareRun(drop_run: DropRun, recorded: TrimmedRecording): (Comparison 
 }
 
 describe("the probe reproduces the calibrated case (turbo, a side drop, an empty lane, belt stack sizes 1 to 4)", () => {
-    const expectations = JSON.parse(fs.readFileSync(path.join(DIR, "../belt-drop/fixtures/turbo-stacks/speed-expectations.json"), "utf8")) as
+    const expectations = readCommittedJson(path.join(DIR, "../belt-drop/fixtures/turbo-stacks/speed-expectations.json.zst")) as
         Record<string, { start: number; offsets: number[]; amounts: number[] }[]>;
     const SCENARIO = name("left", "empty");
 

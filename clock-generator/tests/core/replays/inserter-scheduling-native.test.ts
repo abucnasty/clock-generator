@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartEvent, type PartHand, type PartMachine, type PartStep } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * src/simulation/inserter-scheduling-native.test.ts asked of the core: three copper cable cells (an assembling machine 3,
@@ -32,7 +32,7 @@ const CONFIG = {
 const CELLS = [1, 2, 3];
 
 test("Mechanics: the core's production source transfers derive RI5 partial sleep, activation and top-up outcomes", () => {
-    const native: NativePartial = JSON.parse(fs.readFileSync(path.join(GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS, "observations.json"), "utf8"));
+    const native: NativePartial = readCommittedJson(path.join(GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS, "observations.json.zst"));
     const steps: PartStep[] = [
         ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: "copper-cable", quantity: [0, 8, 16][k] } })),
         { observe: {} },

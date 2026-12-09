@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { ConfigPaths } from "../../../src/config/config-paths";
@@ -6,6 +5,7 @@ import { otherTakerOrdersOf } from "../../../src/crafting/trial";
 import { DEFAULT_TAKER_ORDER } from "../../../src/crafting/taker-order";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * src/simulation/independent-takers.test.ts asked of the core: the build in each taker order the robustness check tries
@@ -19,7 +19,7 @@ interface NativeAllocation {
     machines_before: { id: number; input: Record<string, number>; output: Record<string, number>; progress: number; bonus: number }[];
     hands_before: { id: number; held: number }[];
 }
-const native: NativeAllocation = JSON.parse(fs.readFileSync(GameFixturePaths.INDEPENDENT_SOURCE_ALLOCATIONS, "utf8"));
+const native = readCommittedJson<NativeAllocation>(GameFixturePaths.INDEPENDENT_SOURCE_ALLOCATIONS);
 
 test("Mechanics: the core's taker orders cover the independently mixed native shared-source allocation", async () => {
     const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);

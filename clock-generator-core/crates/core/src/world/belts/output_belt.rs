@@ -392,6 +392,10 @@ impl OutputBelt {
 }
 
 #[cfg(test)]
+#[path = "output_belt_join_replay.rs"]
+mod join_replay;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

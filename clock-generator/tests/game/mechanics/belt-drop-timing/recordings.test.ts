@@ -1,4 +1,3 @@
-import fs from "fs";
 import path from "path";
 import {describe, expect, test} from "vitest";
 import {Belt, BeltSpeed} from "../../../../src/entities/belt/belt";
@@ -7,6 +6,7 @@ import {Hand, scenarioOf, summarise} from "./analysis";
 import {ALL_RUNS, DropRun, KIND_RUNS, STACK_RUNS, VALIDATION_RUNS} from "./cases";
 import {loadRecording, TrimmedRecording} from "./recording";
 import {runFigures} from "./summary";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 /**
  * The retained recordings of the belt drop timing runs (timing.game.test.ts, probe.lua), read offline: when each hand of a turbo line's
@@ -60,7 +60,7 @@ describe("the runs are what cases.ts says", () => {
 });
 
 describe("the probe reproduces the calibrated case (turbo, a side drop, an empty lane, belt stack sizes 1 to 4)", () => {
-    const expectations = JSON.parse(fs.readFileSync(path.join(__dirname, "../belt-drop/fixtures/turbo-stacks/speed-expectations.json"), "utf8")) as
+    const expectations = readCommittedJson(path.join(__dirname, "../belt-drop/fixtures/turbo-stacks/speed-expectations.json.zst")) as
         Record<string, {start: number; offsets: number[]; amounts: number[]}[]>;
     const SCENARIO = name("left", "empty");
 

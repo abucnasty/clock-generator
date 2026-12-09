@@ -221,3 +221,13 @@ JOIN_CAPTURE_DIR=.scratch/belt-join/run-01 npm run test:game -- tests/game/mecha
 
 The game test fails when a kept copy differs from the model. When the game still agrees, copy the files of the kept
 copies (`kept: true` in cases.ts) from the directory into recordings/.
+
+The Rust core replays the same kept copies (`cargo test`, `output_belt_join_replay.rs` in clock-generator-core) from
+the fixtures in core-fixtures/: each copy's layout, put-ons, loaders shut and opened, and rows, as
+[core-fixtures.ts](core-fixtures.ts) writes them, one `.json.zst` file per copy (zstd level 19, as recordings/).
+[core-fixtures.test.ts](core-fixtures.test.ts), in `npm test`, fails when their decompressed text is not what the
+recordings and `layoutOf` give. After a change to either, write them again:
+
+```bash
+JOIN_CORE_FIXTURES_WRITE=1 npx vitest run --project unit tests/game/mechanics/belt-join/core-fixtures.test.ts
+```

@@ -1,7 +1,7 @@
-import fs from "fs";
 import path from "path";
 import { expect, test } from "vitest";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * src/state/bend-pickup.test.ts asked of the core: the right-bend pickup's lane lengths and arm radius as the core builds
@@ -12,7 +12,7 @@ import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartSto
 type Clip = { game_tick: number; item: string; lane: number; stock: [number, number][][];
     frames: { tick: number; held: number; hand: [number, number] }[] };
 const BEND = path.join(__dirname, "../../game/mechanics/belt-bend");
-const native = JSON.parse(fs.readFileSync(path.join(BEND, "right-upstream-hands.json"), "utf8")) as { line_lengths: number[]; clips: Clip[] };
+const native = readCommittedJson(path.join(BEND, "right-upstream-hands.json.zst")) as { line_lengths: number[]; clips: Clip[] };
 const INSERTER = "inserter:1";
 
 function config(item: string) {
@@ -76,7 +76,7 @@ test("the core's curved pickup matches all 170 native hands from observed full s
 });
 
 test("the core's curved pickup matches 1,039 full-moving native hands with their observed initial phases", () => {
-    const moving = JSON.parse(fs.readFileSync(path.join(BEND, "right-upstream-moving-hands.json"), "utf8")) as {
+    const moving = readCommittedJson(path.join(BEND, "right-upstream-moving-hands.json.zst")) as {
         clips: (Clip & { occurrences: number })[]; motion: Record<string, { moving_stack_ticks: number; stationary_stack_ticks: number }>;
     };
     expect(moving.clips.reduce((count, clip) => count + clip.occurrences, 0)).toBe(1039);

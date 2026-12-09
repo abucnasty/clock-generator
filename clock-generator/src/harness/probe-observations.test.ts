@@ -3,14 +3,17 @@ import path from "node:path";
 import crypto from "node:crypto";
 import {expect, test} from "vitest";
 import {GameFixturePaths} from "../../tests/game/helpers/fixture-paths";
+import {decompressedBytes, readCommittedJson} from "../../tests/committed-data.cjs";
 import {observedEventCounts, normalizeProbeOrigin, roleSequences} from "./probe-observations";
 
+/** A sealed fixture: each SHA256SUMS line hashes a file's bytes, or for a `.zst` file the JSON text it holds */
 function load<T>(folder: string, name: string): T {
     for (const line of fs.readFileSync(path.join(folder, "SHA256SUMS"), "utf8").trim().split("\n")) {
         const [hash, file] = line.split(/\s+/);
-        expect(crypto.createHash("sha256").update(fs.readFileSync(path.join(folder, file))).digest("hex")).toBe(hash);
+        const bytes = file.endsWith(".zst") ? decompressedBytes(path.join(folder, file)) : fs.readFileSync(path.join(folder, file));
+        expect(crypto.createHash("sha256").update(bytes).digest("hex")).toBe(hash);
     }
-    return JSON.parse(fs.readFileSync(path.join(folder, name), "utf8"));
+    return readCommittedJson<T>(path.join(folder, name));
 }
 
 test("probe origin normalization preserves phase and every unrelated field", () => {
@@ -27,7 +30,7 @@ interface CircuitEvent {tick: number; phase: string; event: string; stage: strin
     condition?: number; result?: boolean; awake?: boolean; origin: "game" | "observation"}
 
 test("per-role circuit observations preserve short circuit and exclude observation-induced checks", () => {
-    const fixture = load<{events: CircuitEvent[]}>(GameFixturePaths.CIRCUIT_EVALUATION, "events.json");
+    const fixture = load<{events: CircuitEvent[]}>(GameFixturePaths.CIRCUIT_EVALUATION, "events.json.zst");
     const events = fixture.events;
     const pending = new Map<string, CircuitEvent[]>();
     for (const event of events) {
@@ -56,7 +59,7 @@ test("per-role circuit observations preserve short circuit and exclude observati
         expect(events.filter(e => e.role === role && e.phase === "end" && e.stage === "condition").map(e => e.result)).toEqual(results);
     }
     const validation = load<{controls: {role: string; prototype: string; updates: number; condition_checks: number; output_computations: number}[]}>(
-        GameFixturePaths.CIRCUIT_EVALUATION, "validation.json");
+        GameFixturePaths.CIRCUIT_EVALUATION, "validation.json.zst");
     expect(validation.controls).toHaveLength(18);
     for (const c of validation.controls.filter(c => c.role.startsWith("fixed_") || c.role.startsWith("changing_"))) {
         expect(c.updates).toBe(20);
@@ -85,7 +88,7 @@ test("bounded busy-input comparisons keep updates, alarms, wakes, sleeps and obs
     interface BusyEvent {tick: number; phase: string; event: string; stage: string; role: string; target: string; result?: boolean}
     interface Case {events: BusyEvent[]; selected_inputs: string[]; stats: {ticks: number; updates: number; alarms: number; wakes: number; sleeps: number;
         observation_target_full_checks_excluded: number; target_full_results: Record<string, number>; pickup_filter_checks: number; pickup_accept_results: Record<string, number>}}
-    const fixture = load<{cases: Record<string, Case>}>(path.dirname(GameFixturePaths.BUSY_INPUT_OBSERVATIONS), "observations.json");
+    const fixture = load<{cases: Record<string, Case>}>(path.dirname(GameFixturePaths.BUSY_INPUT_OBSERVATIONS), "observations.json.zst");
     for (const c of Object.values(fixture.cases)) {
         expect(c.stats.ticks).toBe(2);
         expect(c.stats.updates).toBe(c.selected_inputs.length * 2);

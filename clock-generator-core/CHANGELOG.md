@@ -7,6 +7,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Added
 
 - contracts: a config decodes `output_lines`, in full or as fallbacks alone, and is refused beside `output_belt`
+- belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
 - batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)

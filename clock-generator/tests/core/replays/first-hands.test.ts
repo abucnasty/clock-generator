@@ -16,7 +16,7 @@ import { firstHandPatterns } from "../../game/helpers/pickup-trace";
 const sorted = (hands: Set<string>) => [...hands].sort();
 
 describe("belt pickup family: the core's first hand at each tier and geometry against the game's recorded hands", () => {
-    const recorded = readFixtureFigures<{ patterns: string[] }>(GameFixturePaths.DIFFERENT_ITEMS, "speed-expectations.json");
+    const recorded = readFixtureFigures<{ patterns: string[] }>(GameFixturePaths.DIFFERENT_ITEMS, "speed-expectations.json.zst");
     const backedFirstHand = (tier: string, geometry: string) =>
         geometry === "straight-belt" || tier === "turbo" || tier === "express" ? "0,1,2,3" : tier === "fast" ? "0,1,2,5" : "0,1,2,9";
     for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of PICKUP_GEOMETRIES) for (const backed of [false, true]) {
@@ -82,7 +82,7 @@ describe("front family: the core's first hand at each tier against the recorded 
 });
 
 describe("over-the-hood family: the core's first hand against the game's recorded first hands", () => {
-    const recorded = readFixtureFigures<{ offsets: number[] }>(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json");
+    const recorded = readFixtureFigures<{ offsets: number[] }>(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json.zst");
     const cases = (["different-items", "same-item"] as const).flatMap(family => overHoodClockCases(family));
     const caseNamed = (name: string) => cases.find(variant => variant.name === name)!;
     const figureOf = (variant: OverHoodClockCase) =>
