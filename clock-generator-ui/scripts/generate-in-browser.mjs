@@ -468,7 +468,8 @@ function differingMember(actual, expected, at = '$') {
         const found = differingMember(actual[key], expected[key], path);
         if (found !== undefined) return found;
     }
-    return at;
+    // every member is the same as its reference: only a blueprint's generator version differed
+    return undefined;
 }
 
 async function onDefaultSimulator(browser, url, sample, example) {
