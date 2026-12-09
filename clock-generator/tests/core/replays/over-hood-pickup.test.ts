@@ -1,4 +1,3 @@
-import fs from "fs";
 import path from "path";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
@@ -7,6 +6,7 @@ import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
 import { BELT_SPEEDS, configAtSpeed } from "../../game/helpers/belt-speed-fixtures";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * The clips of the over-the-hood pickup at an underground exit asked of the core: the pickup of inserter 2 (`pickup`,
@@ -20,7 +20,7 @@ interface Clip {
     name: string; belt_speed: number; near_lane: 1 | 2; backed: boolean; recipe: string; crafting_speed: number;
     item: string; lane_items: string[]; frames: [held: number, lane1: [number, number][], lane2: [number, number][]][];
 }
-const fixture = JSON.parse(fs.readFileSync(path.join(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "pickup-clips.json"), "utf8")) as { seed_tick: number; clips: Clip[] };
+const fixture = readCommittedJson(path.join(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "pickup-clips.json.zst")) as { seed_tick: number; clips: Clip[] };
 const INSERTER = "inserter:2";
 /** The moving clips' stream: stacks of 4, a lane half a tile long (the recording's) */
 const MOVING_STACK = 4;

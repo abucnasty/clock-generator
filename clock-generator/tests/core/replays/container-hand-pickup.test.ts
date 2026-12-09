@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * src/simulation/components/container-hand-pickup.native.test.ts asked of the core: a stack inserter's pickup from the
@@ -15,7 +15,7 @@ import { askCorePart, type PartHand, type PartStep } from "../core-part";
 interface Slot { slot: number; name: string; count: number }
 interface Cell { cell: number; state: string; many: boolean; destination_input: Slot[]; destination_output: Slot[] }
 interface Event { tick: number; role: string; event: string; stage: string; result?: boolean }
-const fixture = JSON.parse(fs.readFileSync(path.join(GameFixturePaths.SOURCE_SEARCH, "observations.json"), "utf8")) as {
+const fixture = readCommittedJson(path.join(GameFixturePaths.SOURCE_SEARCH, "observations.json.zst")) as {
     initial: Cell[]; interventions: { stocks?: { cell: number; slots: Slot[] }[] }[]; events: Event[]; observation_target_full_checks_excluded_each: number;
 };
 const INSERTER = "inserter:3", CAR = "chest:1", MACHINE = "machine:2";

@@ -13,7 +13,7 @@ the ore that came out. The mining productivity research is put at 0.
 | `stops` | 1,500 | each drill into a steel chest: disabled by a circuit condition (a constant combinator, off from tick 100 to 300 and from 320 to 500), disabled by script at the same ticks, the chest filled at tick 300 and 100 ore taken at tick 800, and a chest with room for two ore |
 | `machine` | 5,000 | a big drill into a stone furnace that cannot craft: it stops at its own limit |
 
-`recordings/` keeps the logs as gzip. `recordings.test.ts` reads them without Factorio and asserts the statuses and the
+`recordings/` keeps the logs as zstd (`<run>.json.zst`). `recordings.test.ts` reads them without Factorio and asserts the statuses and the
 ticks they change at, then runs a drill through the simulator with the same windows, takes and chest, and compares the state
 it records (`DrillStateTracker`) with the game's row by row. The game's first update of every drill moves no bar; the
 simulator's electric and big drill move it in their first tick, so their tick j is the recording's row j + 1, while its
@@ -40,6 +40,6 @@ DRILL_STATUS_CAPTURE_DIR=.scratch/drill-status-run \
   npm run test:game -- tests/game/mechanics/drill-status/drill-status.game.test.ts
 ```
 
-Copy `<run>/<run>.json.gz` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
+Copy `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
 the staging save's surface. The first tick of an electric drill shows `no_power` and of a wired one
 `disabled_by_control_behavior` (the network's first tick); the checks start at tick 5.

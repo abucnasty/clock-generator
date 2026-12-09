@@ -14,6 +14,7 @@ import {reflectOrdinaryPickup} from "./ordinary-reflection-fixtures";
 import {compareContinuousSimulator} from "./ordinary-pickup-comparison";
 import {assessSameItemPickups, SameItemPickupProbe} from "./same-item-pickup-probe";
 import {JammedPickupReport, replayJammedPickups} from "./jammed-pickup-replay";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 // These controls change the physical near side, not inserter mirroring. Both lanes supply accumulators.
 for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"])
@@ -114,7 +115,7 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                     jammed_replay_first_difference: jammed?.differences[0] ?? null};
                 fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify(summary, null, 2) + "\n");
                 if (process.env.BELT_SPEED_DISCOVERY !== "1") {
-                    const baseline = JSON.parse(fs.readFileSync(path.join(fixture, "reflected-speed-expectations.json"), "utf8"));
+                    const baseline = readCommittedJson<any>(path.join(fixture, "reflected-speed-expectations.json.zst"));
                     expect(summary).toEqual(baseline[name]);
                 }
             } finally {capture.cleanup();}

@@ -8,10 +8,11 @@
 // `npx playwright install --only-shell chromium`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { gunzipSync, inflateSync } from 'node:zlib';
+import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
+import { readCommittedJson } from '../../clock-generator/tests/committed-data.cjs';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
 // (automation science's does not reach it)
@@ -529,7 +530,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
         await page.waitForFunction(() => window.__generationFinished);
         const results = await page.evaluate(() => window.__generated);
-        const reference = JSON.parse(gunzipSync(readFileSync(new URL(`../src/test/worker-reference/${sample}.json.gz`, import.meta.url))));
+        const reference = readCommittedJson(new URL(`../src/test/worker-reference/${sample}.json.zst`, import.meta.url));
         // The last reference entry is the combination of the posted messages (tested in core.samples.test.ts).
         const expected = reference.slice(0, -1);
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);

@@ -1,10 +1,10 @@
-import fs from "fs";
 import path from "path";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * The arm travel clips of src/state/belt-pickup-arm.test.ts asked of the core: the legendary stack inserter 2 takes
@@ -17,7 +17,7 @@ import { askCorePart, type PartHand, type PartStep, type PartStock } from "../co
  */
 type Frame = [tick: number, held: number, handX: number, handY: number,
     near: [id: number, position: number, count: number][], far: [id: number, position: number, count: number][]];
-const fixture = JSON.parse(fs.readFileSync(path.join(GameFixturePaths.DIFFERENT_ITEMS, "arm-travel-clips.json"), "utf8")) as {
+const fixture = readCommittedJson(path.join(GameFixturePaths.DIFFERENT_ITEMS, "arm-travel-clips.json.zst")) as {
     clips: { release_delay: number; first_grab: number; frames: Frame[] }[];
 };
 const HAND = 16;

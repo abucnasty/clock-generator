@@ -21,5 +21,6 @@ items, visible in row 11. Initially full hands already delivered before disable,
 for a full carried hand across that edge.
 
 Both repeats retain the complete 24-row reference and the exact selected event order, without an absolute-origin
-shift. Actual tick k transfers appear in visible k+1. SHA256SUMS seals the fixture and scaffold. The local replay
+shift. Actual tick k transfers appear in visible k+1. SHA256SUMS seals the fixture and scaffold;
+for the `.json.zst` fixture the seal is of the JSON text it holds. The local replay
 supplies observed phase/wake/sleep outcomes; it does not predict their physical causes or hidden pending state.

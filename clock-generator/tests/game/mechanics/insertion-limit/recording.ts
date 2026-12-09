@@ -1,6 +1,5 @@
-import fs from "fs";
 import path from "path";
-import zlib from "zlib";
+import {decompressed} from "../../../committed-data.cjs";
 
 /** What probe.lua writes: the machines' facts, a row a tick for each and the result of each trial */
 export interface LimitRecording {
@@ -56,5 +55,5 @@ export function parseRecording(text: string): LimitRecording {
 }
 
 export function loadRecording(run: string): LimitRecording {
-    return parseRecording(zlib.gunzipSync(fs.readFileSync(path.join(RECORDINGS_DIR, `${run}.json.gz`))).toString("utf8"));
+    return parseRecording(decompressed(path.join(RECORDINGS_DIR, `${run}.json.zst`)));
 }

@@ -1,7 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
@@ -10,10 +9,11 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {ALL_RUNS} from "./cases";
 import {loadRecording, parseRecording, RECORDINGS_DIR} from "./recording";
 import {runFigures, trimRecording} from "./summary";
+import {writeCommitted} from "../../../committed-data.cjs";
 
 /**
  * Inserters dropping full hands onto turbo lines, logged every tick (probe.lua). Each run's recording is written to
- * DROP_TIMING_CAPTURE_DIR/<run>/<run>.json.gz when that is named; recordings/ holds the ones the offline checks
+ * DROP_TIMING_CAPTURE_DIR/<run>/<run>.json.zst when that is named; recordings/ holds the ones the offline checks
  * (recordings.test.ts) read, and a fresh run must give the figures of the one kept there. DROP_TIMING_RUNS names the runs to make
  * (comma separated; default all). See README.md.
  */
@@ -39,9 +39,9 @@ for (const run of ALL_RUNS.filter(run => !wanted || wanted.includes(run.name))) 
         const recording = parseRecording(fs.readFileSync(output, "utf8"));
         expect(recording.info.research_unchanged).toBe(true);
         for (const scenario of run.scenarios) expect(recording.runs[scenario.name].length, scenario.name).toBe(run.ticks + 3);
-        if (retained) fs.writeFileSync(path.join(scratch, `${run.name}.json.gz`), zlib.gzipSync(fs.readFileSync(output), {level: 9}));
+        if (retained) writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
         // the control: the game still gives, for every scenario, the ticks, sizes, lanes and landings of the recording kept in recordings/
-        if (fs.existsSync(path.join(RECORDINGS_DIR, `${run.name}.json.gz`))) {
+        if (fs.existsSync(path.join(RECORDINGS_DIR, `${run.name}.json.zst`))) {
             expect(runFigures(trimRecording(recording)), "figures of the retained recording").toEqual(runFigures(loadRecording(run.name)));
         }
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}

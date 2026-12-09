@@ -1,6 +1,5 @@
-import fs from "fs";
 import path from "path";
-import zlib from "zlib";
+import {decompressed} from "../../../committed-data.cjs";
 
 /** What probe.lua writes: the drills' facts and a row a tick for each */
 export interface DrillRecording {
@@ -42,7 +41,7 @@ export function parseRecording(text: string): DrillRecording {
 }
 
 export function loadRecording(run: string): DrillRecording {
-    return parseRecording(zlib.gunzipSync(fs.readFileSync(path.join(RECORDINGS_DIR, `${run}.json.gz`))).toString("utf8"));
+    return parseRecording(decompressed(path.join(RECORDINGS_DIR, `${run}.json.zst`)));
 }
 
 export function rowsOf(recording: DrillRecording, name: string): DrillRow[] {
