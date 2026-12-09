@@ -142,6 +142,7 @@ const flowsWith = (part: FlowsPart = {}): BuildFlows => ({
     circuit_set: [],
     unread: [],
     questions: [],
+    no_product: [],
     ...part,
 });
 

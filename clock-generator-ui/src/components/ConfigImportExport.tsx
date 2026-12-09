@@ -93,6 +93,43 @@ function isSidecarExportText(text: string): boolean {
     }
 }
 
+/** The entity number of each pasted machine, by its row id in the paste */
+const machineNumbersOf = (pasted: PastedBlueprint): Map<number, number> =>
+    new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, entity.entity_number] as const] : []));
+
+/** A unit plan's candidate with the values typed over its machines; the plan's own candidate where none was typed */
+function withUnitOverrides(candidate: Config, keptOf: ReadonlyMap<number, number>, numberOf: ReadonlyMap<number, number>, overrides: MachineOverrides): Config {
+    if (Object.keys(overrides).length === 0) return candidate;
+    return { ...candidate, machines: candidate.machines.map(machine => {
+        const source = keptOf.get(machine.id);
+        const typed = source === undefined ? undefined : overrides[numberOf.get(source) ?? -1];
+        return typed ? { ...machine, ...typed } : machine;
+    }) };
+}
+
+/**
+ * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
+ * same recipes in the same order), by entity number
+ */
+function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe?: string }[],
+    numberOf: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
+    const recipeOf = new Map(machines.map(machine => [machine.id, machine.recipe]));
+    const idOf = new Map([...numberOf].map(([id, number]) => [number, id]));
+    const kindOf = (unit: { machines: number[] }) => JSON.stringify(unit.machines.map(id => recipeOf.get(id) ?? null));
+    const out: Record<number, MachineOverrides[number]> = {};
+    for (const [number, values] of Object.entries(typed)) {
+        const id = idOf.get(Number(number));
+        const unit = plan.units.find(candidate => id !== undefined && candidate.machines.includes(id));
+        if (id === undefined || unit === undefined) continue;
+        const place = unit.machines.indexOf(id);
+        for (const twin of plan.units.filter(other => kindOf(other) === kindOf(unit))) {
+            const twinNumber = numberOf.get(twin.machines[place]);
+            if (twinNumber !== undefined) out[twinNumber] = { ...out[twinNumber], ...values };
+        }
+    }
+    return out;
+}
+
 /** Describe the destination of this exact preview without suggesting a silent rebind or renumber. */
 function crossingText(warning: PasteReferenceWarning): string {
     const imported = warning.direction === 'incoming-to-retained';
@@ -221,7 +258,8 @@ export function ConfigImportExport({
     // State for the import confirmation modal
     const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
     const [importSelections, setImportSelections] = useState<ImportSelections>(freshImportSelections);
-    const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan } | null>(null);
+    // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps
+    const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides } | null>(null);
 
     // Consent belongs to this exact preview. Identity checks invalidate it in the same render as any change.
     const [acknowledged, setAcknowledged] = useState<{
@@ -265,7 +303,10 @@ export function ConfigImportExport({
     const selectedPlan = planned?.source === pendingImport && simplificationConfig && planAs?.kind === 'available'
         && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
         && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
-    const candidate = selectedPlan?.candidate;
+    // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
+    const keptOf = selectedPlan && pendingImport ? new Map(selectedPlan.retained.machines.map(it => [it.resultId, it.sourceId ?? pendingImport.machines[it.sourceIndex].id])) : null;
+    const candidate = selectedPlan && pendingImport?.blueprint ? withUnitOverrides(selectedPlan.candidate, keptOf!, machineNumbersOf(pendingImport.blueprint.pasted), planned!.overrides)
+        : selectedPlan?.candidate;
     const selectedIncoming = candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
         belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
         fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
@@ -409,7 +450,7 @@ export function ConfigImportExport({
     /** What the confirm dialog shows of a pasted blueprint: its lists, with the values the user typed over */
     const pendingOf = useCallback((session: BlueprintSession): PendingImport => {
         const { pasted } = session;
-        const numberOf = new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, entity.entity_number] as const] : []));
+        const numberOf = machineNumbersOf(pasted);
         const machines = pasted.machines.map(machine => {
             const typed = session.overrides[numberOf.get(machine.id) ?? -1];
             return typed ? { ...machine, ...typed } : machine;
@@ -623,7 +664,6 @@ export function ConfigImportExport({
 
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
-        const candidate = selectedPlan?.candidate;
         const incoming = candidate ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
             belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
             fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
@@ -649,7 +689,7 @@ export function ConfigImportExport({
         onUndoable(describePaste(parts));
         onApplyPaste(next);
         onBuildReplaced();
-    }, [pendingImport, selectedPlan, importSelections, currentForm, acknowledgedCurrent, blueprintAskOut, onApplyPaste, onBuildReplaced, onUndoable, resetPasteFlow]);
+    }, [pendingImport, selectedPlan, candidate, importSelections, currentForm, acknowledgedCurrent, blueprintAskOut, onApplyPaste, onBuildReplaced, onUndoable, resetPasteFlow]);
 
     const handleCancelImport = resetPasteFlow;
 
@@ -895,7 +935,16 @@ export function ConfigImportExport({
                 )(pendingImport.guidance)}
 
                 {pendingImport?.blueprint && simplificationConfig && planAs && <PlanAs config={simplificationConfig} checked={planAs} selected={selectedPlan}
-                    onSelect={plan => setPlanned(plan ? { source: pendingImport, plan } : null)} />}
+                    onSelect={plan => {
+                        // back to Whole build, a value typed under the plan goes to that machine in every copy; any other change of the plan drops it
+                        if (plan === null && selectedPlan && planned && Object.keys(planned.overrides).length > 0 && pendingImport.blueprint) {
+                            const current = pendingImport.blueprint.overrides;
+                            const carried = overridesInEveryCopy(selectedPlan, planned.overrides, pendingImport.machines, machineNumbersOf(pendingImport.blueprint.pasted));
+                            changeBlueprint({ overrides: { ...current, ...Object.fromEntries(Object.entries(carried).map(([number, values]) =>
+                                [number, { ...current[Number(number)], ...values }])) } });
+                        }
+                        setPlanned(plan ? { source: pendingImport, plan, overrides: {} } : null);
+                    }} />}
                 {pendingImport && !pendingImport.blueprint && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
                     onRepeated={sourceKey => {
                         if (simplificationConfig && sourceKey === JSON.stringify(canonicalRate(simplificationConfig)) && pendingImport.repeatedSourceKey !== sourceKey)
@@ -1000,10 +1049,15 @@ export function ConfigImportExport({
                                         {consequence}
                                     </Typography>
                                     {row.category === 'machines' && row.replacing && pendingImport.blueprint
-                                        && <>{candidate && <Typography variant="body2" color="text.secondary">Values in the pasted build. Changing a value returns to Whole build.</Typography>}
-                                            <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={pendingImport.machines}
-                                            onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pendingImport.blueprint!.overrides,
-                                                [number]: { ...pendingImport.blueprint!.overrides[number], [field]: value } } })} /></>}
+                                        && <>{candidate && <Typography variant="body2" color="text.secondary">Values of the kept unit, numbered as after import. A change applies to that machine in every copy.</Typography>}
+                                            {candidate && keptOf
+                                                // a unit plan's value is the unit's: it stays with the plan and imports on that machine, which every copy repeats
+                                                ? <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={candidate.machines} kept={keptOf}
+                                                    onOverride={(number, field, value) => setPlanned(current => current && { ...current, overrides: { ...current.overrides,
+                                                        [number]: { ...current.overrides[number], [field]: value } } })} />
+                                                : <BlueprintMachineValues pasted={pendingImport.blueprint.pasted} machines={pendingImport.machines}
+                                                    onOverride={(number, field, value) => changeBlueprint({ overrides: { ...pendingImport.blueprint!.overrides,
+                                                        [number]: { ...pendingImport.blueprint!.overrides[number], [field]: value } } })} />}</>}
                                 </Box>
                             );
                         })}

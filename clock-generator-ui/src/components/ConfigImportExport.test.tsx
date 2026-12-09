@@ -121,6 +121,30 @@ describe('a pasted blueprint', () => {
     }
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
+    /**
+     * A blueprint of copies of one unit of two machines, written as the game's JSON. A copy, top to bottom: an infinity chest
+     * of copper plates, an assembler of copper cable, an assembler of electronic circuits that takes the cable and iron plates
+     * from an infinity chest beside it, and a chest for the circuits.
+     */
+    function circuitCopies(copies: number): string {
+        const entities: object[] = [];
+        const add = (name: string, x: number, y: number, more: object = {}) => entities.push({ entity_number: entities.length + 1, name, position: { x, y }, ...more });
+        const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } });
+        for (let copy = 0; copy < copies; copy++) {
+            const x = 0.5 + 7 * copy;
+            // an inserter's direction is the side it picks up from: 0 north, 4 east
+            add('infinity-chest', x, -1.5, plates('copper-plate'));
+            add('fast-inserter', x, -0.5, { direction: 0 });
+            add('assembling-machine-2', x, 1.5, { recipe: 'copper-cable' });
+            add('fast-inserter', x, 3.5, { direction: 0 });
+            add('assembling-machine-2', x, 5.5, { recipe: 'electronic-circuit' });
+            add('fast-inserter', x + 2, 5.5, { direction: 4 });
+            add('infinity-chest', x + 3, 5.5, plates('iron-plate'));
+            add('fast-inserter', x, 7.5, { direction: 0 });
+            add('steel-chest', x, 8.5);
+        }
+        return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never);
+    }
     function answerWithSplits(splits = [3, 9]) {
         validate.mockImplementation(async (query: EngineQuery) => {
             if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
@@ -1150,21 +1174,100 @@ describe('a pasted blueprint', () => {
         const speedFields = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Machine values' })).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / });
         /** The machine name a row's fields carry after "Speed, " or "Productivity, " */
         const rowOf = (field: string) => field.replace(/^(Speed|Productivity), /, '');
+        const UNIT_VALUES_NOTE = 'Values of the kept unit, numbered as after import. A change applies to that machine in every copy.';
 
-        it('draw no row when a split is chosen, which keeps the paste and its machines', async () => {
+        it('list only the kept unit\'s machines when a split is chosen, and the whole build\'s again on Whole build', async () => {
             answerWithSplits([2]);
             const { user } = Render();
             await pasteText(twoUnitScaffold.trim());
             const dialog = await dialogOpen();
-            await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
-            const before = speedFields(dialog);
-            expect(before).toHaveLength(2);
-            machineFieldRenders.length = 0;
+            const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+            expect(speedFields(dialog)).toHaveLength(2);
             await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
             expect(dialog.textContent).toContain('Copies 1 → 2.');
-            // the rows are still there, the same fields
-            expect(speedFields(dialog)).toEqual(before);
-            expect(machineFieldRenders).toEqual([]);
+            expect(speedFields(dialog).map(field => field.getAttribute('aria-label'))).toEqual(['Speed, Machine 1']);
+            expect(dialog.textContent).toContain(UNIT_VALUES_NOTE);
+            await user.click(whole);
+            expect(speedFields(dialog)).toHaveLength(2);
+            expect(dialog.textContent).not.toContain(UNIT_VALUES_NOTE);
+        });
+
+        describe('of two copies of a unit of two machines', () => {
+            const unitPlan = '1 unit × 2 copies: 2 machines';
+
+            it('list the 2 machines of the kept unit, numbered as the List numbers them after import', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                await pasteText(circuitCopies(2));
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
+                expect(speedFields(dialog)).toHaveLength(4);
+                await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
+                const labels = speedFields(dialog).map(field => rowOf(field.getAttribute('aria-label')!));
+                expect(labels).toHaveLength(2);
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.machines.map(machine => machine.recipe)).toEqual(['copper-cable', 'electronic-circuit']);
+                expect(labels).toEqual(next.machines.map(machine => `Machine ${machine.id}`));
+            });
+
+            it('keep the unit plan when a value is changed, and import it on that machine only', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                await pasteText(circuitCopies(2));
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
+                await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
+                const values = within(dialog).getByRole('group', { name: 'Machine values' });
+                const before = within(values).getAllByRole<HTMLInputElement>('textbox', { name: /^Speed, / }).map(field => Number(field.value));
+                await typeInto(user, within(values).getByRole('textbox', { name: 'Speed, Machine 2' }), '2.5');
+                // the plan stays chosen and the list stays the unit's, with the value typed
+                expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: unitPlan }).checked).toBe(true);
+                expect(speedFields(dialog)).toHaveLength(2);
+                expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Speed, Machine 2' }).value).toBe('2.5');
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.setpoint.copies).toBe(2);
+                expect(next.machines.map(machine => machine.crafting_speed)).toEqual([before[0], 2.5]);
+            });
+
+            /** Pastes the mock, chooses the unit plan and types a speed over its Machine 2; gives the whole build's speeds before */
+            async function typedUnderThePlan(user: ReturnType<typeof userEvent.setup>) {
+                await pasteText(circuitCopies(2));
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
+                const whole = speedFields(dialog).map(field => Number(field.value));
+                await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
+                await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 2' }), '2.5');
+                return { dialog, whole };
+            }
+
+            it('write a value typed under the plan to that machine in every copy when Whole build is chosen', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                const { dialog, whole } = await typedUnderThePlan(user);
+                await user.click(within(dialog).getByRole('radio', { name: 'Whole build: 4 machines' }));
+                // machine 2 of the unit is machine 2 of the first copy and machine 4 of the second
+                await vi.waitFor(() => expect(speedFields(dialog).map(field => Number(field.value))).toEqual([whole[0], 2.5, whole[2], 2.5]));
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.setpoint.copies).toBe(1);
+                expect(next.machines.map(machine => machine.crafting_speed)).toEqual([whole[0], 2.5, whole[2], 2.5]);
+            });
+
+            it('drop a value typed under the plan when another change clears the plan', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                const { dialog, whole } = await typedUnderThePlan(user);
+                // a category checkbox clears the plan, as every change of what is imported does
+                await user.click(within(dialog).getByRole('checkbox', { name: /^Inserters \(/ }));
+                await user.click(within(dialog).getByRole('checkbox', { name: /^Inserters \(/ }));
+                // the plan is checked again for the changed preview: it comes back on Whole build
+                expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 4 machines' })).checked).toBe(true);
+                expect(speedFields(dialog).map(field => Number(field.value))).toEqual(whole);
+                await user.click(apply());
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines.map(machine => machine.crafting_speed)).toEqual(whole);
+            });
         });
 
         it('draw only the row whose value is edited', async () => {
@@ -1196,7 +1299,7 @@ describe('a pasted blueprint', () => {
             expect(next.machines.map(machine => machine.crafting_speed).sort()).toEqual([7.5, 8.5]);
         });
 
-        it('return the dialog to Whole build when a value is edited after a split is chosen', async () => {
+        it('keep the split when a value is edited after it is chosen, and import the unit with that value', async () => {
             answerWithSplits([2]);
             const { user } = Render();
             await pasteText(twoUnitScaffold.trim());
@@ -1205,16 +1308,19 @@ describe('a pasted blueprint', () => {
             const split = within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 1 machines' });
             await user.click(split);
             expect([whole.checked, split.checked]).toEqual([false, true]);
-            // the same speed in both units, so that the edited paste still repeats and its choice comes back
-            const [first, second] = speedFields(dialog);
-            await typeInto(user, first, '7.5');
-            await typeInto(user, second, '7.5');
-            await vi.waitFor(() => expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' }).checked).toBe(true));
-            expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: '1 unit × 2 copies: 1 machines' }).checked).toBe(false);
+            const [only] = speedFields(dialog);
+            const asks = asked('pasted-blueprint').length;
+            await typeInto(user, only, '7.5');
+            expect(only.value).toBe('7.5');
+            const radio = (name: string) => within(dialog).getByRole<HTMLInputElement>('radio', { name }).checked;
+            expect([radio('Whole build: 2 machines'), radio('1 unit × 2 copies: 1 machines')]).toEqual([false, true]);
+            // no new ask of the paste: the change is the unit's
+            expect(asked('pasted-blueprint')).toHaveLength(asks);
             await user.click(apply());
             const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-            expect(next.machines.map(machine => machine.crafting_speed)).toEqual([7.5, 7.5]);
-            expect(next.inserters).toHaveLength(10);
+            expect(next.machines.map(machine => machine.crafting_speed)).toEqual([7.5]);
+            expect(next.inserters).toHaveLength(3);
+            expect(next.setpoint.copies).toBe(2);
         });
     });
 });

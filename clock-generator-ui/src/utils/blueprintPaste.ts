@@ -217,6 +217,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'recycler:no-target': 'its results go into nothing the site reads.',
     'recycler:two-targets': 'its results go where two entities stand.',
     'recycler:no-data': 'the site has no data for where its results go.',
+    'furnace:no-product': 'what it makes is not read from what reaches it or from where its output goes.',
     'speeds:beacon-mix': 'beacons of different kinds reach it: its speed is not checked in the game yet.',
     'speeds:quality': 'a quality between normal and legendary: its value is not checked in the game yet.',
     'speeds:rounding-tie': 'its speed is on a rounding step: the last digit can differ from the game\'s.',

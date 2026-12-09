@@ -193,11 +193,13 @@ interface BlueprintMachineValuesProps {
     pasted: PastedBlueprint;
     /** The machines as they will be imported, with the values typed over */
     machines: PastedBlueprint['machines'];
+    /** A unit plan's machines: the pasted machine each listed one keeps, by the listed machine's id after import. The rows are then numbered as imported */
+    kept?: ReadonlyMap<number, number>;
     onOverride: (entity_number: number, field: 'crafting_speed' | 'productivity', value: number) => void;
 }
 
 /** Under the Machines row: each machine's speed and productivity with what they are made of, and the fields to type over them */
-export function BlueprintMachineValues({ pasted, machines, onOverride }: BlueprintMachineValuesProps) {
+export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: BlueprintMachineValuesProps) {
     // what each row reads of the paste, worked out once per paste
     const numberOf = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
     const speedOf = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
@@ -211,10 +213,12 @@ export function BlueprintMachineValues({ pasted, machines, onOverride }: Bluepri
     if (machines.length === 0) return null;
     return <Box role="group" aria-label="Machine values" sx={{ display: 'flex', flexDirection: 'column', gap: 1, ml: 4, mt: 1 }}>
         {machines.map(machine => {
-            const number = numberOf.get(`machines:${machine.id}`);
+            // the row of the paste the machine comes from: its own, or the one the unit plan keeps
+            const source = kept ? kept.get(machine.id) : machine.id;
+            const number = source === undefined ? undefined : numberOf.get(`machines:${source}`);
             return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} speed={machine.crafting_speed} productivity={machine.productivity}
-                row={speedOf.get(`machines:${machine.id}`)} label={entityLabel('machine', wholeIdOf.get(machine.id) ?? machine.id)} check={number !== undefined && checked.has(number)}
-                number={number} onOverride={override} />;
+                row={source === undefined ? undefined : speedOf.get(`machines:${source}`)} check={number !== undefined && checked.has(number)}
+                label={entityLabel('machine', kept ? machine.id : wholeIdOf.get(machine.id) ?? machine.id)} number={number} onOverride={override} />;
         })}
     </Box>;
 }
