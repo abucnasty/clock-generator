@@ -1,7 +1,7 @@
 {
  "blueprint": {
   "item": "blueprint",
-  "label": "j: a splitter with no priority, with a drop before it and one onto each of its outputs: the lines state it and the run takes no model of it",
+  "label": "j: a splitter with no priority, with a drop before it and one onto each of its outputs: the lines state it and the run takes no model of it. The drops on the outputs give each output belt a belt row of the import; an output with none would end on no belt, and the writer would refuse the splitter's lines (graph-refused)",
   "version": 562954250027018,
   "entities": [
    {

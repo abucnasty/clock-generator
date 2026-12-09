@@ -400,7 +400,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `output_lines{1}.terminal_lanes` | array of objects | yes | The config belt and lane of each line with an end. |
 | `output_lines{1}.terminal_lanes[].line` | string, not empty | yes | A line with an end. |
 | `output_lines{1}.terminal_lanes[].belt` | integer > 0 | yes | The id of the config belt that the line is a lane of. |
-| `output_lines{1}.terminal_lanes[].lane` | integer > 0 | no | The entry of that belt's `lanes`, from 1, whose item the line carries. Left out where the belt's lanes have no entry for this transport line: a drop that ends on it is not run on the lines. |
+| `output_lines{1}.terminal_lanes[].lane` | integer > 0 | yes | The entry of that belt's `lanes`, from 1, whose item the line carries. |
 | `output_lines{1}.terminal_lanes[].physical` | one of `1`, `2` | yes | The transport line of the belt, 1 or 2. |
 | `output_lines{1}.copies` | integer > 0 | yes | The copies that the lines hold. |
 | `output_lines{1}.fallbacks` | array of objects | yes | The inserters whose drops are not on the lines, each with its rule. |

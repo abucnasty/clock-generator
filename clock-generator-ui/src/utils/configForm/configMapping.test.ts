@@ -130,9 +130,9 @@ describe('a config that states the output lines the import read', () => {
         splitters: [],
         drops: [{ inserter: 5, copy: 1, entity: 30, line: '12/1', spot: 128 }],
         terminal_lanes: [
-            { line: '10/2', belt: 2, physical: 2 },
+            { line: '10/2', belt: 2, lane: 1, physical: 2 },
             { line: '11/1', belt: 2, lane: 1, physical: 1 },
-            { line: '12/2', belt: 2, physical: 2 },
+            { line: '12/2', belt: 2, lane: 1, physical: 2 },
         ],
         copies: 1,
         fallbacks: [{ inserter: 5, copy: 2, entity: 30, rule: 'graph-refused', reason: 'The lines are refused.' }],

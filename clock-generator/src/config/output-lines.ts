@@ -17,8 +17,8 @@ import { SIDE_LOAD_POINT } from "../entities/belt/join/join-rules";
  *   and line, its loader drains after them, and the senders of each receiver upstream first; this file checks only that
  *   `side_loads` agree with `lines`.
  * - A **drop** is where an inserter of the config puts its stacks down on a line: by the inserter's id and its copy.
- * - A **terminal lane** names the config belt and lane that each line with an end stands for. Its lane is left out where
- *   the belt's `lanes` have no entry for that transport line.
+ * - A **terminal lane** names the config belt and lane that each line with an end stands for. Where the import has no belt
+ *   row or no lane for a line with an end, the lines joined to it are not written: their drops are fallbacks.
  * - A **fallback** is an inserter and copy that the import could not put on the lines, with the rule that stopped it.
  *   A paste whose every drop falls back is written as `{ fallbacks }` alone.
  */
@@ -80,8 +80,7 @@ const DropSchema = z.strictObject({
 const TerminalLaneSchema = z.strictObject({
     line: lineId("A line with an end."),
     belt: z.number().int().positive().describe("The id of the config belt that the line is a lane of."),
-    lane: z.number().int().positive().optional().describe("The entry of that belt's `lanes`, from 1, whose item the line carries. "
-        + "Left out where the belt's lanes have no entry for this transport line: a drop that ends on it is not run on the lines."),
+    lane: z.number().int().positive().describe("The entry of that belt's `lanes`, from 1, whose item the line carries."),
     physical: z.literal([1, 2]).describe("The transport line of the belt, 1 or 2."),
 });
 
@@ -274,7 +273,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
         stated.add(entry.line);
         const belt = belts.get(entry.belt);
         if (belt === undefined) problem([...path, "belt"], `The terminal lane of ${quoted(entry.line)} is on belt ${entry.belt}, which is not in the config.`);
-        else if (entry.lane !== undefined && (!positiveWhole(entry.lane) || entry.lane > belt.lanes.length)) {
+        else if (!positiveWhole(entry.lane) || entry.lane > belt.lanes.length) {
             problem([...path, "lane"], `The terminal lane of ${quoted(entry.line)} is lane ${entry.lane} of belt ${entry.belt}, which has ${belt.lanes.length} lane${belt.lanes.length === 1 ? "" : "s"}.`);
         }
         if (entry.physical !== 1 && entry.physical !== 2) problem([...path, "physical"], `The terminal lane of ${quoted(entry.line)} is on transport line ${entry.physical}: it is 1 or 2.`);

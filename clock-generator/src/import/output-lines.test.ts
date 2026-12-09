@@ -37,7 +37,10 @@ interface Lists {
 }
 const read = <T>(shape: string, file: string): T => JSON.parse(fs.readFileSync(path.join(FIXTURES, shape, file), "utf8")) as T;
 const SHAPES = fs.readdirSync(FIXTURES).sort();
-/** The shapes the join model runs: all but the splitter with no priority */
+/**
+ * The shapes the join model runs: all but the splitter with no priority (j). j has a drop onto each splitter output for the
+ * round trip: an output that no inserter touches has no belt row in the import, so its lines would be written as fallbacks
+ */
 const RUNNABLE = SHAPES.filter(shape => shape !== "j");
 
 const RUN: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
@@ -99,7 +102,9 @@ describe.each(SHAPES)("the output-lines fixture %s", shape => {
             expect(lengthsOf(e, line.line!, entities), line.id).toContain(line.length);
             if (e.name === "turbo-loader") expect(line.end).toBe("loader");
             if (e.name === "turbo-transport-belt") {
-                const other = lines.get(`${line.entity}/${3 - line.line!}`)!;
+                // the other transport line is left out where its lines were refused (no lane for its end)
+                const other = lines.get(`${line.entity}/${3 - line.line!}`);
+                if (other === undefined) continue;
                 expect([line.length, other.length].sort(), line.id).toSatisfy(([a, b]: number[]) => (a === 256 && b === 256) || (a === 106 && b === 295));
             }
         }
@@ -190,5 +195,43 @@ describe("the writer of output lines", () => {
         const section = read<OutputLinesGraph>("a", "output_lines.json");
         expect(() => writeOutputLines({ belts: lists.belts, inserters: lists.inserters, notes: [], inserter_entities: new Map(), terminal_sources: new Map(),
             graph: { ...section, drops: [] } })).toThrow("Output line \"4/1\" has an end and no config belt it ends on");
+    });
+
+    /** The walk of a fixture's section: its lines and drops as the writer takes them */
+    const walkOf = (section: OutputLinesGraph): OutputLinesWalk => ({ lines: section.lines, side_loads: section.side_loads, splitters: section.splitters,
+        drops: section.drops.map(({ entity: _, ...drop }) => drop), copies: section.copies, fallbacks: section.fallbacks });
+
+    it("writes the drops of lines that end on a transport line with no lane as fallbacks (graph-refused), and leaves those lines out", () => {
+        // fixture a with the buffer onto transport line 1 of the straight belt, whose row lists only transport line 2 (lanes [2])
+        const section = read<OutputLinesGraph>("a", "output_lines.json");
+        const graph = walkOf({ ...section, side_loads: section.side_loads.map(load => ({ ...load, receiver: "2/1" })) });
+        const written = writeOutputLines({ belts: lists.belts, inserters: lists.inserters, graph, notes: lists.notes, inserter_entities: new Map([[1, 8]]),
+            terminal_sources: new Map<string, OutputLineSource>([["4/1", { belt: 1, lane: null, physical: 1 }], ["4/2", { belt: 1, lane: 1, physical: 2 }]]) });
+        expect(written.output_lines).toEqual({
+            lines: section.lines.filter(line => ["1/2", "2/2", "3/2", "4/2"].includes(line.id)),
+            side_loads: [], splitters: [], drops: [],
+            terminal_lanes: [{ line: "4/2", belt: 1, lane: 1, physical: 2 }],
+            copies: 1,
+            fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: "graph-refused", reason: "Output line \"4/1\" ends on transport line 1 of belt 1, which has no lane for it." }],
+        });
+        // the drop is not on the lines, so its side-loaded note stays
+        expect(written.notes).toEqual(lists.notes);
+    });
+
+    it("writes every drop as a fallback (graph-refused) where a splitter output that no inserter touches ends on no belt row", () => {
+        // fixture j without the drop onto the top output: the import gives that output belt and its loader no belt row
+        const j = read<Lists>("j", "lists.json");
+        const section = read<OutputLinesGraph>("j", "output_lines.json");
+        const terminal_sources = new Map(Object.entries(j.terminal_sources));
+        for (const id of ["7/1", "7/2"]) terminal_sources.set(id, { ...terminal_sources.get(id)!, belt: null, lane: null });
+        const written = writeOutputLines({ belts: j.belts, inserters: j.inserters, notes: j.notes, terminal_sources,
+            inserter_entities: new Map(Object.entries(j.inserter_entities).map(([id, n]) => [Number(id), n])),
+            graph: walkOf({ ...section, drops: section.drops.filter(drop => drop.inserter !== 2) }) });
+        const reason = "Output line \"7/1\" ends on no belt of the config.";
+        expect(written.output_lines).toStrictEqual({ fallbacks: [
+            { inserter: 1, copy: 1, entity: 12, rule: "graph-refused", reason },
+            { inserter: 3, copy: 1, entity: 16, rule: "graph-refused", reason },
+        ] });
+        expect(written.notes).toEqual(j.notes);
     });
 });

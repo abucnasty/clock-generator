@@ -178,8 +178,6 @@ describe("the checks of output lines", () => {
             "The terminal lane of \"21/2\" is lane 3 of belt 2, which has 2 lanes."]);
         expect(changed(it => { it.terminal_lanes[1].belt = 1; })).toEqual([
             "The terminal lane of \"21/2\" is lane 2 of belt 1, which has 1 lane."]);
-        // a transport line that the belt's lanes have no entry for has no lane
-        expect(changed(it => { delete it.terminal_lanes[1].lane; })).toEqual([]);
         expect(changed(it => { it.terminal_lanes[1].belt = 5; })).toEqual([
             "The terminal lane of \"21/2\" is on belt 5, which is not in the config."]);
     });
@@ -245,5 +243,13 @@ describe("a config with output lines", () => {
     it("is refused with a field the section does not know, or a part of the full form with fallbacks", () => {
         expect(ConfigSchema.safeParse({ ...without, output_lines: { ...output_lines, extra: 1 } }).success).toBe(false);
         expect(ConfigSchema.safeParse({ ...without, output_lines: { fallbacks: output_lines.fallbacks, copies: 1 } }).success).toBe(false);
+    });
+
+    it("is refused with a terminal lane that states no lane", () => {
+        // a line with an end on a transport line that the belt's lanes have no entry for is not written: its drops fall back
+        const { lane: _, ...laneless } = output_lines.terminal_lanes[0];
+        const parsed = ConfigSchema.safeParse({ ...without, output_lines: { ...output_lines, terminal_lanes: [laneless, output_lines.terminal_lanes[1]] } });
+        expect(parsed.error?.issues.map(issue => issue.path)).toEqual([["output_lines"]]);
+        expect(ConfigSchema.safeParse({ ...without, output_lines }).success).toBe(true);
     });
 });

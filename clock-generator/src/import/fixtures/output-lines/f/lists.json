@@ -112,6 +112,7 @@
  "terminal_sources": {
   "4/1": {
    "belt": 1,
+   "lane": null,
    "physical": 1
   },
   "4/2": {
