@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import zlib from "zlib";
+import {decompressed, readCommittedJson} from "../../../committed-data.cjs";
 
 /** What probe.lua writes: the scenarios' facts and, for each, a row a tick */
 export interface DropRecording {
@@ -68,13 +68,12 @@ export function parseRecording(text: string): DropRecording {
     return recording;
 }
 
-/** A full recording, as the game wrote it (gzip or not) */
+/** A full recording, as the game wrote it (zstd or plain) */
 export function loadFullRecording(file: string): DropRecording {
-    const bytes = fs.readFileSync(file);
-    return parseRecording((file.endsWith(".gz") ? zlib.gunzipSync(bytes) : bytes).toString("utf8"));
+    return parseRecording(file.endsWith(".zst") ? decompressed(file) : fs.readFileSync(file, "utf8"));
 }
 
 /** The kept recording of a run */
 export function loadRecording(run: string): TrimmedRecording {
-    return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(RECORDINGS_DIR, `${run}.json.gz`))).toString("utf8")) as TrimmedRecording;
+    return readCommittedJson<TrimmedRecording>(path.join(RECORDINGS_DIR, `${run}.json.zst`));
 }

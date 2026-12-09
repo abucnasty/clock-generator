@@ -1,6 +1,5 @@
-import fs from "fs";
 import path from "path";
-import zlib from "zlib";
+import {decompressed} from "../../../committed-data.cjs";
 
 /** What probe.lua writes: per cell, its columns and a row a tick */
 export interface LatencyRecording {
@@ -18,7 +17,7 @@ export function parseRecording(text: string): LatencyRecording {
 }
 
 export function loadRecording(name = "control-latency"): LatencyRecording {
-    return parseRecording(zlib.gunzipSync(fs.readFileSync(path.join(RECORDINGS_DIR, `${name}.json.gz`))).toString("utf8"));
+    return parseRecording(decompressed(path.join(RECORDINGS_DIR, `${name}.json.zst`)));
 }
 
 /** The rows of a cell as records keyed by column name */

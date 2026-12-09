@@ -56,7 +56,7 @@ The same layout is transformed consistently to express, fast or normal belts and
 combination runs in a separate save, with identical warm-up, gate release, hand override and finite source stock.
 The probe now retains 360 ticks so even two normal-belt hands reach the chest. It verifies unchanged research,
 the actual transport prototypes, every stack decrement and movement, and conservation of all 32 items.
-[Native timing baselines](speed-expectations.json) contain both hands for all 16 combinations.
+[Native timing baselines](speed-expectations.json.zst) contain both hands for all 16 combinations.
 
 | Speed | Stack 1: first-hand offsets | Stack 2 | Stack 3 (15-item hand) | Stack 4 |
 | --- | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ not a stack-size research change. Runtime now retains this output stock between 
 remains a reference for the first hand. The production comparison checks both hands without observed hand arrivals
 or deposit ticks as inputs. It starts disabled with the same finite 32-item source.
 
-The raw captures (#245) were not kept; the committed timing baseline ([speed-expectations.json](speed-expectations.json))
+The raw captures (#245) were not kept; the committed timing baseline ([speed-expectations.json.zst](speed-expectations.json.zst))
 is portable and is their record. Publishing remains on hold.
 
 ## Occupied output and admission cutoff
@@ -85,7 +85,7 @@ retains the actual post-insertion position: `insert_at` shifts the requested coo
 The total changes once from 32 to 36 items; iron and copper sink counts preserve conservation.
 
 Sixteen coarse controls at express/normal speed and twelve cutoff controls at all four speeds produced the
-[portable production clips](output-clips.json), alongside the original sixteen speed/stack-size runs. The cutoff
+[portable production clips](output-clips.json.zst), alongside the original sixteen speed/stack-size runs. The cutoff
 controls request positions `128 + 2 × speed`, plus/minus one 1/256-tile unit. Each runs in an independent save.
 All 44 clips match the production inserter on every held quantity, finite source quantity and receiving-tile
 packet position (9,120 ticks). Only the one observed copper seed is supplied; later pickups and deposits are predicted.

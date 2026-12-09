@@ -21,7 +21,7 @@ over it or two over it in the tick the inserter holds its hand (a drop that foll
 is also given a chest of 2 items in `hand-large`. A stack inserter waits for a full hand from a chest, so a smaller
 hand for it comes only from the bonuses.
 
-`recordings/` keeps the logs as gzip (`<run>.json.gz`). `recordings.test.ts` reads them without Factorio and asserts
+`recordings/` keeps the logs as zstd (`<run>.json.zst`). `recordings.test.ts` reads them without Factorio and asserts
 the limit of 15 machine and recipe pairs (assembling machines 1 to 3 with and without speed modules, a stone, steel and
 electric furnace), that an inserter does not pick up at a stock at or over the limit, that under it the whole hand goes
 in, that a hand already held goes in whole at any stock, and that the simulator's limit, pickup gate and drop agree.
@@ -32,7 +32,7 @@ LIMIT_CAPTURE_DIR=.scratch/limit-run \
   npm run test:game -- tests/game/mechanics/insertion-limit/limit.game.test.ts
 ```
 
-Copy `<run>/<run>.json.gz` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
+Copy `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
 the staging save's surface, plain `inserter` and `stack-inserter` of normal quality powered by an electric energy
 interface, items from a steel chest. Not recorded: inserters from a belt or a machine (a partial hand), fuel, fluids,
 a machine that is crafting while it is filled.

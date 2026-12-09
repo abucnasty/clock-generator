@@ -1,5 +1,5 @@
-import fs from "fs";
 import path from "path";
+import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
 import { ghostWakeUps, returnTicksOf, wakeUps, WatchedMachine, WatchingInserter } from "./wake-ups";
 
@@ -210,19 +210,19 @@ function expanded<T>(changes: [number, T][], ticks: number): T[] {
 /**
  * One window cycle recorded in Factorio 2.1.24, with the ticks in which the game delivered a wake-up by the plant to each
  * inserter, read in the running game:
- * - FRONT_EXIT (fixtures/wake-ups-capture-2.1.24.json): an electromagnetic plant, the stack inserter that takes its
+ * - FRONT_EXIT (fixtures/wake-ups-capture-2.1.24.json.zst): an electromagnetic plant, the stack inserter that takes its
  *   science packs to a belt (inserter:1) and the one that feeds it from a belt (inserter:2);
- * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-2.1.24.json, the sample electromagnetic science build): the
+ * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-2.1.24.json.zst, the sample electromagnetic science build): the
  *   inserter that feeds the plant from a belt (inserter:1) and two that take its science packs into a chest each
  *   (inserter:2 and inserter:3, the one the game updates first).
  */
-const FRONT_EXIT = "wake-ups-capture-2.1.24.json";
-const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json";
+const FRONT_EXIT = "wake-ups-capture-2.1.24.json.zst";
+const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
 
 function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; woken: Map<string, number[]> } {
     interface Series { source: string; sink: string; states: [number, string][]; held: number[]; held_item: [number, string][];
         hand_size: number; return_ticks: number; drop_room?: [number, boolean][]; woken_by_machine: number[] }
-    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", file), "utf8")) as {
+    const fixture = readCommittedJson(path.join(__dirname, "fixtures", file)) as {
         machine: { products_finished: number[]; true_starts: [number, boolean][]; outputs: Record<string, number[]> };
         inserters: Record<string, Series>;
     };
@@ -273,18 +273,18 @@ describe("the rule \"kept-lists\" against a period of the game", () => {
 
 /**
  * Ten window cycles of the sample agricultural science build recorded in Factorio 2.1.24 (fixtures/wake-ups-capture-agricultural-
- * science-2.1.24.json, five biochambers and twelve inserters, clock 3450755e), with the ticks the game woke each inserter
+ * science-2.1.24.json.zst, five biochambers and twelve inserters, clock 3450755e), with the ticks the game woke each inserter
  * from a machine's list and why, read in the running game. Counted from `count_from`; the window cycle before lets the lists
  * settle.
  */
-const AGRICULTURAL = "wake-ups-capture-agricultural-science-2.1.24.json";
+const AGRICULTURAL = "wake-ups-capture-agricultural-science-2.1.24.json.zst";
 
 function agriculturalCapture(): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; from: number; woken: Map<string, [number, string][]> } {
     interface Series { source: string; sink: string; states: [number, string][]; held: [number, number][]; held_item: [number, string][];
         hand_size: number; return_ticks: number; woken_by_machine: [number, string][] }
     interface Machine { products_finished: [number, number][]; true_starts: number[]; fuel_taken: number[]; fuel_put_in: number[];
         outputs: Record<string, [number, number][]> }
-    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", AGRICULTURAL), "utf8")) as {
+    const fixture = readCommittedJson(path.join(__dirname, "fixtures", AGRICULTURAL)) as {
         ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
     };
     const { ticks } = fixture;
@@ -381,18 +381,18 @@ describe("the rule \"kept-lists\"", () => {
 
 /**
  * Ten settled window cycles of the sample metallurgic science build recorded in Factorio 2.1.24 (fixtures/wake-ups-capture-
- * metallurgic-science-2.1.24.json, four machines and eight inserters, clock cec15038; four window cycles before them let the
+ * metallurgic-science-2.1.24.json.zst, four machines and eight inserters, clock cec15038; four window cycles before them let the
  * lists settle), with the ticks the game woke each inserter from a machine's list and why, read in the running game.
  * Inserters 4 and 5 take tungsten ore from a backed-up turbo belt that inserter 7 takes from too; their machine refuses
  * the ore at its insertion limit, and they go to sleep on its input list only while both lines of the belt are still.
  */
-const METALLURGIC = "wake-ups-capture-metallurgic-science-2.1.24.json";
+const METALLURGIC = "wake-ups-capture-metallurgic-science-2.1.24.json.zst";
 
 function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; from: number; woken: Map<string, [number, string][]> } {
     interface Series { source: string; sink: string; states: [number, string][]; held: [number, number][]; held_item: [number, string][];
         hand_size: number; return_ticks: number; belt_lines?: WatchingInserter["belt_lines"]; woken_by_machine: [number, string][] }
     interface Machine { products_finished: [number, number][]; true_starts: number[]; outputs: Record<string, [number, number][]> }
-    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", METALLURGIC), "utf8")) as {
+    const fixture = readCommittedJson(path.join(__dirname, "fixtures", METALLURGIC)) as {
         ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
     };
     const { ticks } = fixture;

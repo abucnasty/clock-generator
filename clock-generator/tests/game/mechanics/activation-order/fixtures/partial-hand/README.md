@@ -18,7 +18,8 @@ do not establish a universal subscriber order.
 The first reference has exact 24-row equality. A repeat starts one absolute game tick earlier: absolute equality is
 false, while equality after the declared installation-origin subtraction is true. Do not fit a phase to outputs.
 Transfers in actual tick k appear in visible row k+1. The complete visible rows and initial inventory/topology remain.
-SHA256SUMS seals the fixture and scaffold. Replay supplies observed notification/outcome data to the scheduler;
+SHA256SUMS seals the fixture and scaffold; for the `.json.zst` fixture the seal is of the JSON text it holds.
+Replay supplies observed notification/outcome data to the scheduler;
 it is not a hand-physics prediction or a whole-factory cure.
 
 

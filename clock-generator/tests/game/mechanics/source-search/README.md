@@ -18,7 +18,7 @@ slots. All 106 observation-induced target-full checks are excluded from the sele
 The nearby simulator test supplies inventories and a pickup opportunity, then derives real pickup/drop, hand quantity
 and source depletion. The ordinary game test checks all six held quantities and final source quantities independently.
 Zero selected checks do not prove there is no alternative source work. This bounded case establishes no whole-factory
-rate, pricing result or universal scheduling order. SHA256SUMS seals the public observations, scaffold and ordinary probe.
+rate, pricing result or universal scheduling order. SHA256SUMS seals the public observations, scaffold and ordinary probe. For a `.json.zst` file the seal is of the JSON text it holds.
 
 ```bash
 npm test -- src/simulation/components/container-hand-pickup.native.test.ts

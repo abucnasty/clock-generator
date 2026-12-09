@@ -1,6 +1,6 @@
-import fs from "fs";
 import path from "path";
 import { expect, test } from "vitest";
+import { readCommittedJson } from "../../committed-data.cjs";
 import type { Config } from "../../../src/config";
 import { simulateClockOnly, type SerializableClockWindows } from "../../../src/crafting/generate-blueprint";
 import { inserterEnds } from "../../../src/crafting/inserter-counters";
@@ -26,7 +26,7 @@ interface Fixture {
     inserters: Record<string, { states: [number, string][]; woken_by_machine: number[] }>;
 }
 
-const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(FIXTURES, file), "utf8")) as T;
+const read = <T>(file: string): T => readCommittedJson<T>(path.join(FIXTURES, file));
 
 /** Each inserter's ticks from `from` on where its states show it switched on: disabled after the tick before, not after it */
 function switchOnsOfStock(stock: StockRecording, from: number, on: (inserter_id: string, tick: number) => void): void {
@@ -58,8 +58,8 @@ function observingUpdates<T>(observe: (tick: number, id: string, cause: string) 
 }
 
 test.each([
-    ["front exit onto a belt", "wake-ups-capture-2.1.24.json"],
-    ["two takers into chests", "wake-ups-capture-electromagnetic-science-2.1.24.json"],
+    ["front exit onto a belt", "wake-ups-capture-2.1.24.json.zst"],
+    ["two takers into chests", "wake-ups-capture-electromagnetic-science-2.1.24.json.zst"],
 ])("the rule on the run's states wakes the inserters of the recorded period where the game does, and the switch-ons fall where the game's do: %s", (_, file) => {
     const fixture = read<Fixture>(file);
     const { config, windows, period } = fixture.clock;
@@ -100,7 +100,7 @@ test("the rule on the run's states wakes the inserters of agricultural science w
         count_from: number; ticks: number; inserters: Record<string, { woken_by_machine: [number, string][] }>;
         machines: Record<string, { fuel_taken: number[] }>;
         clock: Fixture["clock"] & { sample_offset: number; first_sample: number };
-    }>("wake-ups-capture-agricultural-science-2.1.24.json");
+    }>("wake-ups-capture-agricultural-science-2.1.24.json.zst");
     const { config, windows, period, sample_offset, first_sample } = fixture.clock;
     // the simulator's tick t is the fixture's tick t + sample_offset - first_sample
     const fixtureTick = (tick: number) => tick + sample_offset - first_sample;
@@ -139,7 +139,7 @@ test("the rule on the run's states wakes the inserters of agricultural science w
 });
 
 /**
- * Ten settled window cycles of metallurgic science recorded in Factorio 2.1.24 (wake-ups-capture-metallurgic-science-2.1.24.json,
+ * Ten settled window cycles of metallurgic science recorded in Factorio 2.1.24 (wake-ups-capture-metallurgic-science-2.1.24.json.zst,
  * the clock cec15038), run on the core from the game's machines and hands at the first counted sample, its update list
  * observed (the member `wake_activations`, asked by name): the Activations its machines made, not a control's opening edge
  * nor a hand's transfer. Inserters 4 and 5 take ore from a backed-up turbo belt into a machine that refuses it at its
@@ -153,7 +153,7 @@ test("the core's own update lists wake the belt-fed inserters of metallurgic sci
         ticks: number; count_from: number; inserters: Record<string, { woken_by_machine: [number, string][] }>;
         clock: { windows: SerializableClockWindows; period: number };
         seed: { sample: number; start_stock: never; start_hands: never; main_clock_shift: number };
-    }>("wake-ups-capture-metallurgic-science-2.1.24.json");
+    }>("wake-ups-capture-metallurgic-science-2.1.24.json.zst");
     const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
     const { windows, period } = fixture.clock;
     const { sample, start_stock, start_hands, main_clock_shift } = fixture.seed;

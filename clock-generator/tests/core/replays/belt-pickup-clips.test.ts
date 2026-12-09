@@ -1,5 +1,4 @@
 import { replayJammedPickups } from "../../game/mechanics/belt-pickup/jammed-pickup-replay";
-import fs from "fs";
 import path from "path";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
@@ -7,6 +6,7 @@ import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
 import { askCorePart, handOf, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
  * The pickup of a hand from a backed-up belt, clip by clip against the game, asked of the core: the hand of inserter 2
@@ -22,9 +22,9 @@ interface Clip {
     lane_items: string[]; frames: [number, [number, number][], [number, number][]][];
 }
 interface Clips { seed_tick: number; last_tick: number; clips: Clip[] }
-const read = (name: string) => JSON.parse(fs.readFileSync(path.join(GameFixturePaths.DIFFERENT_ITEMS, name), "utf8")) as Clips;
-const jammed = read("jammed-pickup-clips.json");
-const ends = read("front-pickup-end-clips.json");
+const read = (name: string) => readCommittedJson<Clips>(path.join(GameFixturePaths.DIFFERENT_ITEMS, name));
+const jammed = read("jammed-pickup-clips.json.zst");
+const ends = read("front-pickup-end-clips.json.zst");
 const INSERTER = "inserter:2";
 const BELT_TYPES = { "0.125": "turbo-transport-belt", "0.09375": "express-transport-belt", "0.0625": "fast-transport-belt", "0.03125": "transport-belt" } as const;
 

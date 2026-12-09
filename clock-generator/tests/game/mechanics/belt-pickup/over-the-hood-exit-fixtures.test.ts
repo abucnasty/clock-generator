@@ -5,6 +5,7 @@ import {expect, test} from "vitest";
 import {BELT_SPEEDS} from "../../helpers/belt-speed-fixtures";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {overTheHoodExitAtSpeed, overTheHoodReplayRoot} from "./over-the-hood-exit-fixtures";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 test("the documented compact over-the-hood scaffold matches the captured normal control", () => {
     const fixture = GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT;
@@ -17,8 +18,8 @@ test("the documented compact over-the-hood scaffold matches the captured normal 
 
 interface NativePhase {first_grab_phases: [number, number]; preferred: 1 | 2}
 const evidence = GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT;
-const base = JSON.parse(fs.readFileSync(path.join(evidence, "expectations.json"), "utf8")) as Record<string, NativePhase>;
-const shifted = JSON.parse(fs.readFileSync(path.join(evidence, "phase-expectations.json"), "utf8")) as Record<string, NativePhase>;
+const base = readCommittedJson<Record<string, NativePhase>>(path.join(evidence, "expectations.json.zst"));
+const shifted = readCommittedJson<Record<string, NativePhase>>(path.join(evidence, "phase-expectations.json.zst"));
 
 for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const mirrored of [false, true])
     for (const content of ["original", "swapped", "same-item"] as const) {

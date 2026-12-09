@@ -1,7 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
@@ -10,10 +9,11 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {ledger} from "./checks";
 import {FUEL_RUNS} from "./cases";
 import {parseRecording, rowsOf} from "./recording";
+import {writeCommitted} from "../../../committed-data.cjs";
 
 /**
  * Burner machines and drills, many to a game run, logged every tick (probe.lua). Each run's recording is written to
- * FUEL_CAPTURE_DIR/<run>.json when it is named; recordings/ holds the ones the offline checks (recordings.test.ts) read.
+ * FUEL_CAPTURE_DIR/<run>/<run>.json.zst when it is named; recordings/ holds the ones the offline checks (recordings.test.ts) read.
  * See README.md.
  */
 for (const run of FUEL_RUNS) test(`burners: ${run.name}`, async context => {
@@ -41,8 +41,7 @@ for (const run of FUEL_RUNS) test(`burners: ${run.name}`, async context => {
             expect(ledger(rowsOf(recording, scenario.name), scenario.energy_usage, scenario.heat_capacity, scenario.fuel_value), scenario.name).toEqual([]);
         }
         if (retained) {
-            fs.copyFileSync(output, path.join(scratch, `${run.name}.json`));
-            fs.writeFileSync(path.join(scratch, `${run.name}.json.gz`), zlib.gzipSync(fs.readFileSync(output), {level: 9}));
+            writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
         }
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 1_000_000);

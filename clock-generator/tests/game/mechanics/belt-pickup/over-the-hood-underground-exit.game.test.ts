@@ -12,6 +12,7 @@ import {composeProbeSource} from "../../helpers/probe-source";
 import {assessSameItemPickups} from "./same-item-pickup-probe";
 import {replayJammedPickups} from "./jammed-pickup-replay";
 import {overTheHoodExitAtSpeed, overTheHoodReleaseDelays, overTheHoodReplayRoot} from "./over-the-hood-exit-fixtures";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 interface Identity {name: string; type: string; direction: number; position: {x: number; y: number}; endpoint?: string}
 interface Stack {at: number; count: number; item: string; id: number}
@@ -161,7 +162,7 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                     moving_differences: moving?.differences ?? [], jammed_differences: jammed?.differences ?? []};
                 fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify(summary, null, 2) + "\n");
                 if (process.env.OVER_HOOD_DISCOVERY !== "1") {
-                    const expected = JSON.parse(fs.readFileSync(path.join(fixture, releaseDelay ? "phase-expectations.json" : "expectations.json"), "utf8"));
+                    const expected = readCommittedJson<any>(path.join(fixture, releaseDelay ? "phase-expectations.json.zst" : "expectations.json.zst"));
                     expect(summary).toEqual(expected[name]);
                 }
             } finally {capture.cleanup();}

@@ -18,7 +18,7 @@ backed-up discrepancies and also matches their exposed stock. The measured behav
   stock-only reference predicts `0,1,2,3`. At the delayed tick the hand is visibly travelling between lanes.
   The production radial-reach model now reproduces that delay without a universal lane-switch penalty.
 
-[Compact measured expectations](speed-expectations.json) retain actual hand patterns, counts, simulator
+[Compact measured expectations](speed-expectations.json.zst) retain actual hand patterns, counts, simulator
 mismatch counts/first differences and independent-replay results. Production collection now agrees; generated-clock parity is a separate check. Comparing every depleted hand to
 fresh full stock would also be invalid: the production comparison instead seeds observed full stock once and
 retains its holes between hands, supplying only observed arm-arrival/drop boundaries.
@@ -32,14 +32,14 @@ and items agree exactly. Native arm-arrival/drop boundaries are inputs to this r
 placement, with no arrival given, reproduces these captures as well, every hand included (#273,
 [startup](../../../../../../docs/belt-pickup/experiments.md#startup-from-placement)). The replay uses the same bounded queue as the generator.
 
-Ten short [native clips](jammed-pickup-clips.json) retain all four speeds and full-/half-tile reach plus normal
+Ten short [native clips](jammed-pickup-clips.json.zst) retain all four speeds and full-/half-tile reach plus normal
 same-item fallback. They run offline with:
 
 ```bash
 npm test -- src/state/backpressure-pickup-lane.test.ts tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts
 ```
 
-Five [clips](front-pickup-end-clips.json), recorded in Factorio 2.1.24, hold the same pickup where a full turbo belt
+Five [clips](front-pickup-end-clips.json.zst), recorded in Factorio 2.1.24, hold the same pickup where a full turbo belt
 stops and is kept fed: in line with the belt, unmirrored and mirrored, one item or two, and beside the last tile.
 `src/state/front-pickup-belt-end.test.ts` replays them.
 
@@ -58,10 +58,11 @@ BELT_SPEED_CAPTURE_DIR=.scratch/belt-speed-coverage/new-demand npm run test:game
 Use `BELT_SPEED_REPLAY_DIR` instead of `BELT_SPEED_CAPTURE_DIR` to check existing reports without launching
 Factorio. Each case retains its exact blueprint/config, recorder output and compact findings. Updating a
 baseline requires intentional discovery with `BELT_SPEED_DISCOVERY=1`, review of the native reports and a
-normal regression replay afterward. Full raw data goes to the ignored `clock-generator/.scratch/`.
+normal regression replay afterward. A new baseline is written to its `.json.zst` file with `writeCommitted` of
+[committed-data.cjs](../../../../../committed-data.cjs). Full raw data goes to the ignored `clock-generator/.scratch/`.
 
 Evidence: the 72 staged controls and the 12 demand controls were captured for #245; the 72 are pinned in
-[speed-expectations.json](speed-expectations.json), and the raw captures were not kept. Incorrect setup/gate smoke runs
+[speed-expectations.json.zst](speed-expectations.json.zst), and the raw captures were not kept. Incorrect setup/gate smoke runs
 are excluded from these findings. Absolute arm-arrival timing is not independently
 calibrated by the production comparison.
 
@@ -217,12 +218,12 @@ far-lane stock exists while the hand moves between lanes during the extra tick. 
 matches all 198 phase/scenario combinations. The stock-only reference replay deliberately retains its four
 counterexamples, demonstrating why stack availability alone cannot establish pickup timing.
 
-Five small [native arm-travel clips](arm-travel-clips.json) preserve the delayed phases and one agreeing control,
+Five small [native arm-travel clips](arm-travel-clips.json.zst) preserve the delayed phases and one agreeing control,
 including hand coordinates and stack IDs. Production tests check held quantities, both lanes and control
 replacement with `npm test -- src/state/belt-pickup-arm.test.ts`. The separate stock-only reference test retains
 the earlier discrepancy as evidence.
 
-The [compact baseline](phase-expectations.json) preserves native patterns, corrected production comparisons and four stock-only reference
+The [compact baseline](phase-expectations.json.zst) preserves native patterns, corrected production comparisons and four stock-only reference
 counterexamples. Native first-grab time conditions the comparison; the simulator is seeded once from gated stock,
 without fitting later grabs or resynchronizing lane stock. Only production comparison results changed; measured native timing remains unchanged. The 199 replay checks (198 controls plus the coverage assertion) pass.
 
@@ -234,7 +235,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/belt-speed-coverage/new-phase npm run test:game 
 ORDINARY_PHASE_BASELINE_DIR=.scratch/belt-speed-coverage/new-run ORDINARY_PHASE_REPLAY_DIR=.scratch/belt-speed-coverage/new-phase npm run test:game -- tests/game/mechanics/belt-pickup/ordinary-phase.game.test.ts
 ```
 
-[phase-expectations.json](phase-expectations.json) is the record of the sweep (#245); its raw reports were not kept.
+[phase-expectations.json.zst](phase-expectations.json.zst) is the record of the sweep (#245); its raw reports were not kept.
 Failed setup pilots are excluded from findings. No production
 simulator change or publication is included in this phase sweep.
 
@@ -247,7 +248,7 @@ verify full four-item stacks and actual moving or backed-up stock. Sidecar expor
 
 All **24 native controls** passed at four speeds × three side-pickup geometries × moving/backed-up supply,
 covering **2,485 complete hands**. Every control has the same native pattern set, hand count and model-difference
-count as its original lane-1 counterpart. The [frozen baseline](reflected-speed-expectations.json) keeps these
+count as its original lane-1 counterpart. The [frozen baseline](reflected-speed-expectations.json.zst) keeps these
 measurements separate from model agreement:
 
 - Moving stock replay agrees in 11/12 captures. Normal underground entrance again takes `0,1,3,4` on the first
@@ -258,7 +259,7 @@ measurements separate from model agreement:
   that is **48 captures / 4,568 hand starts / 59,328 transitions**. Starts include final unfinished hands; this is
   observation-conditioned production replay, rather than proof of absolute arm-arrival timing.
 
-[reflected-speed-expectations.json](reflected-speed-expectations.json) is their record (#245); the raw captures were
+[reflected-speed-expectations.json.zst](reflected-speed-expectations.json.zst) is their record (#245); the raw captures were
 not kept. These controls use aligned
 lanes and one gate release; they do not backfill every reflected release phase or historical interrupted window.
 

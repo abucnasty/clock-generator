@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
+import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { expect, it, vi } from "vitest";
 import { currentRunBackend } from "./plan/run-backend";
 import { encodeCorpus } from "./plan/run-corpus";
@@ -47,7 +46,7 @@ it("keeps the exact period for every candidate, trial and installed clock before
             && choice.pair.denominator === exact.denominator)).toBe(true);
         const row = automationRow({ machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second: 2 });
         const { under, layouts } = sharedLaneRunsOf(row).readings[0];
-        const expected = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "fixtures/historical-exact-copy-takes.json.gz"))).toString("utf8"));
+        const expected = readCommittedJson(path.join(__dirname, "fixtures/historical-exact-copy-takes.json.zst"));
         const native = currentRunBackend()!;
         const calls = vi.spyOn(native.core, "run");
         try {

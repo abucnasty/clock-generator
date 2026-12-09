@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
+import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -43,12 +43,11 @@ it("updates the recorded inventory limits when the same recipe data is initializ
 
 // Historical public generation at 35a53566, on this cold config, supplied the ordered values and work below.
 it("runs every public retry on the caller's current recipe data, including after reinitializing the same object", async () => {
-    const [dataText, configText, fixture] = await Promise.all([
+    const [dataText, configText] = await Promise.all([
         readFile(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8"),
         readFile(ConfigPaths.ELECTRIC_FURNACE_20, "utf8"),
-        readFile(path.join(__dirname, "fixtures/historical-public-furnace-data.json.gz")),
     ]);
-    const expected = JSON.parse(gunzipSync(fixture).toString("utf8"));
+    const expected = readCommittedJson<any>(path.join(__dirname, "fixtures/historical-public-furnace-data.json.zst"));
     const data: FactorioData = JSON.parse(dataText);
     const recipe = data.recipe["electric-furnace"];
     const energy = recipe.energy_required;

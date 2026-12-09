@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { expect, test } from "vitest";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { decompressedBytes } from "../../committed-data.cjs";
 import { askCorePart, type PartStep } from "../core-part";
 
 /**
@@ -75,10 +76,13 @@ const seals = new Map(fs.readFileSync(path.join(GameFixturePaths.ACTIVATION_ORDE
         return [filename, digest];
     }));
 
+/** A sealed file's bytes: for a `.zst` file the JSON text it holds, which its SHA256SUMS line hashes */
+const sealedBytes = (file: string): Uint8Array => file.endsWith(".zst") ? decompressedBytes(file) : fs.readFileSync(file);
+
 function loadProjection(name: string): Projection {
-    const raw = fs.readFileSync(path.join(GameFixturePaths.ACTIVATION_ORDER, name));
+    const raw = sealedBytes(path.join(GameFixturePaths.ACTIVATION_ORDER, name));
     expect(crypto.createHash("sha256").update(raw).digest("hex")).toBe(seals.get(name));
-    return JSON.parse(raw.toString("utf8"));
+    return JSON.parse(Buffer.from(raw).toString("utf8"));
 }
 const sameBound = (a: Bound, b: Bound) => a.tick === b.tick && a.order === b.order;
 const rolesOf = (initial: string[], events: { role: string }[]) => [...new Set([...initial, ...events.map(event => event.role)])];
@@ -129,7 +133,7 @@ function replayProjection(fixture: Projection): Event[] {
     return replay.run();
 }
 
-test.each(["agricultural.json", "agricultural-belt.json", "lds-diagnostic.json"])(
+test.each(["agricultural.json.zst", "agricultural-belt.json.zst", "lds-diagnostic.json.zst"])(
     "Mechanics: the core's update list reproduces observed update order in %s", name => {
         const fixture = loadProjection(name);
         expect(fixture.comparison).toEqual({ visible_reference_differences: 0, observed_ticks: 20 });
@@ -163,9 +167,9 @@ interface Notifications {
 function load(folder: string): Notifications {
     for (const line of fs.readFileSync(path.join(folder, "SHA256SUMS"), "utf8").trim().split("\n")) {
         const [hash, filename] = line.split(/\s+/);
-        expect(crypto.createHash("sha256").update(fs.readFileSync(path.join(folder, filename))).digest("hex")).toBe(hash);
+        expect(crypto.createHash("sha256").update(sealedBytes(path.join(folder, filename))).digest("hex")).toBe(hash);
     }
-    return JSON.parse(fs.readFileSync(path.join(folder, "observations.json"), "utf8"));
+    return JSON.parse(Buffer.from(sealedBytes(path.join(folder, "observations.json.zst"))).toString("utf8"));
 }
 
 /** The observed notifications replayed, as active-scheduler-notifications.test.ts replays them */

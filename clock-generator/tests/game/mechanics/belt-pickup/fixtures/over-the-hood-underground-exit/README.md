@@ -77,7 +77,7 @@ New Sidecar captures export **supported / belt model 2**, `pickup_layout: "over-
 lane 1 unmirrored / lane 2 mirrored. Old captures keep their original **unsupported / inline** marker and require
 recapture. Production pickup-port comparisons now match held items, quantities and both exposed lanes in all
 258 retained first hands; later observations are never fed back into the model.
-The [base expectations](expectations.json) and [shifted-phase expectations](phase-expectations.json) keep native
+The [base expectations](expectations.json.zst) and [shifted-phase expectations](phase-expectations.json.zst) keep native
 timing, physical lane selection and replay results separate from that support boundary. Portable tests assert
 actual first-grab phase coverage in both lanes, preventing duplicate phases from silently shrinking coverage.
 These are isolated first hands. Separate [operating-clock checks](../../../../builds/README.md#over-the-hood-operating-clocks)
@@ -85,8 +85,8 @@ test repeated throughput and interruptions; a turbo recovery counterexample expo
 
 ## Evidence and reproduction
 
-The final base evidence and the 174 shifted controls (#245) are pinned in [expectations.json](expectations.json) and
-[phase-expectations.json](phase-expectations.json); their raw captures, the two setup pilots and the original ungated
+The final base evidence and the 174 shifted controls (#245) are pinned in [expectations.json.zst](expectations.json.zst) and
+[phase-expectations.json.zst](phase-expectations.json.zst); their raw captures, the two setup pilots and the original ungated
 orientation pilot were not kept. The first native
 matrix pass had 12 host-assertion failures in express moving cases: an incoming stack entered the exposed
 window and was grabbed in the same tick, while the prior visible tail remained. The observer now tracks both
@@ -110,7 +110,7 @@ In replay mode, a missing root for any selected case fails explicitly instead of
 
 ## Portable production regressions
 
-The [48 compact native clips](pickup-clips.json) retain the freshly captured first hands across all four
+The [48 compact native clips](pickup-clips.json.zst) retain the freshly captured first hands across all four
 speeds, both mirroring states, moving/backed-up supply and original/swapped/same-item ingredients. They start
 from observed full stock at tick 64 and supply only the native first-arrival boundary. Production predicts
 later held items/quantities and exposed stock through the shared ordinary-pickup comparator.
