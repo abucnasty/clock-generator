@@ -24,10 +24,12 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     for (const c of build.chests) if (c.type !== "infinity-chest") add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
     for (const d of build.drills) add(`drill:${d.id}`, "drills", numberOf.get(`drills:${d.id}`));
     for (const d of build.layout.held_back.drills) add(`held-drill:${d.id}`, "drills", numberOf.get(`held-drill:${d.id}`));
-    // An unresolved machine or buffer can have no config row yet. Physical ends still put it in its unit.
+    // An unresolved machine or buffer can have no config row yet. Physical ends still put it in its unit. A machine whose
+    // recipe a wired circuit sets is left out of the paste, and so of every unit.
     const nodeAt = new Map([...nodes].map(([key, node]) => [node.number, key]));
+    const leftOut = new Set(flows.circuit_set.filter(c => c.sets === "recipe" && c.wired).map(c => c.entity_number));
     for (const entity of world.entities) {
-        if (nodeAt.has(entity.entity_number)) continue;
+        if (nodeAt.has(entity.entity_number) || leftOut.has(entity.entity_number)) continue;
         const kind = ["assembling-machine", "furnace"].includes(entity.prototype ?? "") ? "machines"
             : entity.prototype === "mining-drill" ? "drills"
                 : ["container", "logistic-container", "linked-container"].includes(entity.prototype ?? "") ? "chests" : null;

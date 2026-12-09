@@ -51,6 +51,21 @@ describe('the blueprint paste\'s words', () => {
         expect(readText([{ name: 'machine', count: 9 }, { name: 'inserter', count: 1 }, { name: 'beacon', count: 50 }])).toBe('Read: 9 machines, 1 inserter, 50 beacons.');
         expect(notReadText([{ name: 'constant-combinator', count: 14 }], name)).toBe('Not read: 14 × Constant combinator.');
         expect(notReadText([], name)).toBeNull();
+        expect(notReadText([], name, [])).toBeNull();
+    });
+
+    it('names in the not-read line a machine left out because a circuit wire sets its recipe, with the reason', () => {
+        const note = (entity_number: number): ImportNote => ({ code: 'circuit:wired-recipe', entity_number, please_check: false });
+        const entities = [{ entity_number: 1, name: 'foundry' }, { entity_number: 2, name: 'foundry' }];
+        const wired = leftOutRows([note(1), note(2)], entities);
+        expect(wired).toEqual([{ name: 'foundry', count: 2, reason: 'a circuit wire sets its recipe' }]);
+        expect(notReadText([{ name: 'constant-combinator', count: 14 }], name, wired)).toBe('Not read: 14 × Constant combinator, 2 × foundry (a circuit wire sets its recipe).');
+        expect(notReadText([], name, leftOutRows([note(1)], entities))).toBe('Not read: 1 × foundry (a circuit wire sets its recipe).');
+        expect(noteText({ code: 'circuit:wired-recipe' })).toBe('not read: a circuit wire sets its recipe, so the site cannot tell what it makes.');
+        expect(noteText({ code: 'circuit:recipe' })).toBe('it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.');
+    });
+
+    it('names an entity by its row', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');

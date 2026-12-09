@@ -103,6 +103,7 @@ export function readText(read: readonly { name: string; count: number }[]): stri
 /** The notes of an entity the import leaves out that the line of what is not read names, with the reason it gives */
 const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
     'chest:untouched': 'no inserter takes from it or drops into it',
+    'circuit:wired-recipe': 'a circuit wire sets its recipe',
 };
 
 /** The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name */
@@ -205,7 +206,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'flows:mirrored-recycler': 'a mirrored recycler: where each result goes is not checked in the game yet.',
     'flows:infinity-loader': 'a loader at an infinity chest: what it carries is not checked in the game yet.',
     'flows:drop-lane-outside-pin': 'a drop on a curve or an underground end: its lane is not checked in the game yet.',
-    'circuit:recipe': 'a circuit sets its recipe. The site uses the recipe the blueprint holds.',
+    'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
+    'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',

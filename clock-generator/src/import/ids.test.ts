@@ -157,7 +157,8 @@ const question = (lineFirst: number, lane: 1 | 2, candidates: string[]): BuildFl
 const withWorld = (list: WorldEntity[]) => worldOf(list, UNIT_ROWS);
 
 describe("machines", () => {
-    // 10 assembling machine with a recipe, 4 furnace with a recipe (from the flows), 12 lab, 13 spawner, 14 crusher, 15 biochamber, 16 assembling machine with no recipe, 17 furnace with no recipe, 18 assembling machine whose recipe a circuit sets
+    // 10 assembling machine with a recipe, 4 furnace with a recipe (from the flows), 12 lab, 13 spawner, 14 crusher, 15 biochamber, 16 assembling machine with no recipe, 17 furnace with no recipe,
+    // 18 assembling machine whose recipe a circuit with no wire sets (the blueprint's recipe holds), 19 one whose recipe a circuit wire sets
     const list = [
         spot(10, "assembling-machine-2", 1.5, 1.5),
         spot(4, "electric-furnace", 5.5, 1.5),
@@ -168,6 +169,7 @@ describe("machines", () => {
         spot(16, "assembling-machine-2", 25.5, 1.5),
         spot(17, "electric-furnace", 29.5, 1.5),
         spot(18, "assembling-machine-2", 33.5, 1.5),
+        spot(19, "assembling-machine-2", 37.5, 1.5),
     ];
     const world = withWorld(list);
     const entities = reads([
@@ -178,27 +180,29 @@ describe("machines", () => {
         { n: 15, name: "biochamber", recipe: "nutrients-from-spoilage" },
         { n: 16, name: "assembling-machine-2" },
         { n: 18, name: "assembling-machine-2", recipe: "copper-cable" },
+        { n: 19, name: "assembling-machine-2", recipe: "copper-cable" },
     ]);
     const flows = flowsWith({
         machines: [
             { entity_number: 4, recipe: "iron-plate", how: "input" },
             { entity_number: 17, recipe: null, how: null },
         ],
-        circuit_set: [{ entity_number: 18, sets: "recipe" }],
+        circuit_set: [{ entity_number: 18, sets: "recipe", wired: false }, { entity_number: 19, sets: "recipe", wired: true }],
     });
     const ids = idsOf(world, entities, geometryWith([]), flows, IDS_DATA);
 
-    it("numbers an assembling machine with a recipe and a furnace with a recipe from the flows, by entity number", () => {
+    it("numbers an assembling machine with a recipe, one whose recipe a circuit with no wire sets, and a furnace with a recipe from the flows, by entity number", () => {
         expect(ids.machines.map((m) => [m.id, m.entity_number])).toEqual([
             [1, 4],
             [2, 10],
             [3, 15],
+            [4, 18],
         ]);
     });
 
-    it("numbers none for a machine with no recipe, a recipe a circuit sets, a furnace with no recipe, a lab, a spawner and a crusher", () => {
+    it("numbers none for a machine with no recipe, a recipe a circuit wire sets, a furnace with no recipe, a lab, a spawner and a crusher", () => {
         const numbered = ids.machines.map((m) => m.entity_number);
-        for (const n of [16, 18, 17, 12, 13, 14]) expect(numbered).not.toContain(n);
+        for (const n of [16, 19, 17, 12, 13, 14]) expect(numbered).not.toContain(n);
         expect(ids.problems).toEqual([]);
     });
 
@@ -575,11 +579,13 @@ describe("differences from the export", () => {
         expect(result.left_out_inserters).toEqual([{ entity_number: 5, end: "drop" }]);
     });
 
-    it("gives a machine whose recipe a circuit sets none, and a build with none an empty list", () => {
-        const flows = flowsWith({ circuit_set: [{ entity_number: 2, sets: "recipe" }] });
-        const result = idsOf(world, reads([{ n: 2, name: "assembling-machine-2", recipe: "iron-gear-wheel" }]), geometryWith([]), flows, IDS_DATA);
-        expect(result.machines).toEqual([]);
-        expect(result.differences).toEqual([]);
+    it("gives a machine whose recipe a circuit wire sets none, one whose circuit has no wire the blueprint's recipe, and a build with none an empty list", () => {
+        const entities = reads([{ n: 2, name: "assembling-machine-2", recipe: "iron-gear-wheel" }]);
+        const wired = idsOf(world, entities, geometryWith([]), flowsWith({ circuit_set: [{ entity_number: 2, sets: "recipe", wired: true }] }), IDS_DATA);
+        expect(wired.machines).toEqual([]);
+        expect(wired.differences).toEqual([]);
+        const unwired = idsOf(world, entities, geometryWith([]), flowsWith({ circuit_set: [{ entity_number: 2, sets: "recipe", wired: false }] }), IDS_DATA);
+        expect(unwired.machines.map((m) => m.entity_number)).toEqual([2]);
         expect(idsOf(world, [], geometryWith([]), flowsWith(), IDS_DATA).differences).toEqual([]);
     });
 });

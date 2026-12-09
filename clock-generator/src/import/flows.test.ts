@@ -622,14 +622,20 @@ describe("answers and filters", () => {
         });
     });
 
-    it("counts a machine whose circuit sets its recipe, and an inserter whose circuit sets its filters, as having neither, and lists them (unmeasured: no sample holds one)", () => {
-        const recipe = oreOf([drill(), machine(2, "grenade", "assembling-machine-3", { control_behavior: { set_recipe: true } })]);
-        expect(recipe.ore).toBeNull();
-        expect(recipe.flows.circuit_set).toEqual([{ entity_number: 2, sets: "recipe" }]);
+    it("counts a machine whose circuit sets its recipe as having the blueprint's recipe where no wire reaches it, and none where a wire does, and lists both (unmeasured: no sample holds one)", () => {
+        const unwired = oreOf([drill(), machine(2, "grenade", "assembling-machine-3", { control_behavior: { set_recipe: true } })]);
+        expect(unwired.ore).toBe("coal");
+        expect(unwired.flows.circuit_set).toEqual([{ entity_number: 2, sets: "recipe", wired: false }]);
+        const wired = oreOf([drill(), machine(2, "grenade", "assembling-machine-3", { control_behavior: { set_recipe: true }, wired: true })]);
+        expect(wired.ore).toBeNull();
+        expect(wired.flows.circuit_set).toEqual([{ entity_number: 2, sets: "recipe", wired: true }]);
+    });
+
+    it("counts an inserter whose circuit sets its filters as having none, and lists it (unmeasured: no sample holds one)", () => {
         const taker = ent(3, "stack-inserter", 2.5, 4.5, { direction: 12, use_filters: true, filters: [filter("iron-ore")], control_behavior: { circuit_set_filters: true } });
         const filters = oreOf([drill(), ent(2, "steel-chest", 1.5, 4.5), taker, ent(4, "steel-chest", 4.5, 4.5)]);
         expect(filters.ore).toBeNull();
-        expect(filters.flows.circuit_set).toEqual([{ entity_number: 3, sets: "filters" }]);
+        expect(filters.flows.circuit_set).toEqual([{ entity_number: 3, sets: "filters", wired: false }]);
     });
 });
 
