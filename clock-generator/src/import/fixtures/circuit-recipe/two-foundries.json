@@ -1,0 +1,28 @@
+{
+ "blueprint": {
+  "item": "blueprint",
+  "version": 562954250027018,
+  "entities": [
+   {"entity_number": 1, "name": "foundry", "position": {"x": 2.5, "y": -3.5}, "recipe": "casting-iron-gear-wheel", "control_behavior": {"set_recipe": true}},
+   {"entity_number": 2, "name": "foundry", "position": {"x": 7.5, "y": -3.5}, "recipe": "casting-steel", "control_behavior": {"set_recipe": true}},
+   {"entity_number": 3, "name": "stack-inserter", "position": {"x": 2.5, "y": -0.5}},
+   {"entity_number": 4, "name": "stack-inserter", "position": {"x": 7.5, "y": -0.5}},
+   {"entity_number": 10, "name": "transport-belt", "position": {"x": 0.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 11, "name": "transport-belt", "position": {"x": 1.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 12, "name": "transport-belt", "position": {"x": 2.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 13, "name": "transport-belt", "position": {"x": 3.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 14, "name": "transport-belt", "position": {"x": 4.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 15, "name": "transport-belt", "position": {"x": 5.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 16, "name": "transport-belt", "position": {"x": 6.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 17, "name": "transport-belt", "position": {"x": 7.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 18, "name": "transport-belt", "position": {"x": 8.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 19, "name": "transport-belt", "position": {"x": 9.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 20, "name": "transport-belt", "position": {"x": 10.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 21, "name": "transport-belt", "position": {"x": 11.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 22, "name": "transport-belt", "position": {"x": 12.5, "y": 0.5}, "direction": 4},
+   {"entity_number": 30, "name": "stack-inserter", "position": {"x": 11.5, "y": 1.5}},
+   {"entity_number": 31, "name": "assembling-machine-3", "position": {"x": 11.5, "y": 3.5}, "recipe": "engine-unit"},
+   {"entity_number": 40, "name": "constant-combinator", "position": {"x": 12.5, "y": -2.5}}
+  ]
+ }
+}
