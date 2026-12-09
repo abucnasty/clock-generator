@@ -1,0 +1,48 @@
+{
+ "lines": [
+  {"id":"1/1","length":256,"feeds":"2/1","entity":1,"line":1},
+  {"id":"1/2","length":256,"feeds":"2/2","entity":1,"line":2},
+  {"id":"2/1","length":256,"feeds":"3/1","entity":2,"line":1},
+  {"id":"2/2","length":256,"feeds":"3/2","entity":2,"line":2},
+  {"id":"3/1","length":256,"feeds":"4/1","entity":3,"line":1},
+  {"id":"3/2","length":256,"feeds":"4/2","entity":3,"line":2},
+  {"id":"4/1","length":179,"entity":4,"line":1},
+  {"id":"4/2","length":179,"entity":4,"line":2},
+  {"id":"4/3","length":179,"entity":4,"line":3},
+  {"id":"4/4","length":179,"entity":4,"line":4},
+  {"id":"4/5","length":128,"feeds":"5/1","entity":4,"line":5},
+  {"id":"4/6","length":128,"feeds":"5/2","entity":4,"line":6},
+  {"id":"4/7","length":128,"feeds":"6/1","entity":4,"line":7},
+  {"id":"4/8","length":128,"feeds":"6/2","entity":4,"line":8},
+  {"id":"5/1","length":256,"feeds":"7/1","entity":5,"line":1},
+  {"id":"5/2","length":256,"feeds":"7/2","entity":5,"line":2},
+  {"id":"6/1","length":256,"feeds":"9/1","entity":6,"line":1},
+  {"id":"6/2","length":256,"feeds":"9/2","entity":6,"line":2},
+  {"id":"7/1","length":128,"end":"loader","entity":7,"line":1},
+  {"id":"7/2","length":128,"end":"loader","entity":7,"line":2},
+  {"id":"9/1","length":128,"end":"loader","entity":9,"line":1},
+  {"id":"9/2","length":128,"end":"loader","entity":9,"line":2},
+  {"id":"11/2","length":256,"entity":11,"line":2},
+  {"id":"11/1","length":256,"entity":11,"line":1}
+ ],
+ "side_loads": [
+  {"sender":"11/2","receiver":"2/1","side":"upstream","onto":"belt"},
+  {"sender":"11/1","receiver":"2/1","side":"downstream","onto":"belt"}
+ ],
+ "splitters": [
+  {"inputs":{"left":["4/1","4/2"],"right":["4/3","4/4"]},"outputs":{"left":["4/5","4/6"],"right":["4/7","4/8"]},"input_priority":"none","output_priority":"none"}
+ ],
+ "drops": [
+  {"inserter":1,"copy":1,"entity":12,"line":"11/1","spot":128},
+  {"inserter":2,"copy":1,"entity":14,"line":"5/2","spot":128},
+  {"inserter":3,"copy":1,"entity":16,"line":"6/1","spot":128}
+ ],
+ "terminal_lanes": [
+  {"line":"7/1","belt":2,"lane":1,"physical":1},
+  {"line":"7/2","belt":2,"lane":2,"physical":2},
+  {"line":"9/1","belt":3,"lane":1,"physical":1},
+  {"line":"9/2","belt":3,"lane":2,"physical":2}
+ ],
+ "copies": 1,
+ "fallbacks": []
+}

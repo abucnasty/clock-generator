@@ -20,6 +20,7 @@ import { refusalOfSetpoint } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
+import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
 import { ResearchBlockSchema } from "./research-block";
 import { withoutOutletWords } from "./infinite-end";
 import { beltBufferItemsOf } from "./belt-buffer";
@@ -953,6 +954,13 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
      */
     output_belt: OutputBeltSchema.optional().describe("The output belt: the side belt that each copy's output inserter drops on, and the stretches "
         + "of belt from the copies to the infinite end, in tiles. The run of the copies moves the output on it, and an output blockage shuts its infinite end."),
+    /**
+     * The output lines that the import reads from the blueprint: the join model's layout written out as data, with the drops of
+     * the output inserters on it (config/output-lines.ts). The import writes it; a hand config states `output_belt` instead.
+     */
+    output_lines: OutputLinesSchema.optional().describe("The output lines: the belt lines from the output inserters to where the items leave the build, "
+        + "as the import reads them from the blueprint. The import writes this section; a config written by hand states output_belt instead. "
+        + "A config states output_belt or output_lines, not both."),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
 }).superRefine((config, context) => {
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
@@ -969,6 +977,14 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
             belt.id === inserter.sink.id && belt.lanes.some(lane => lane.ingredient === config.setpoint.item))).length;
         for (const problem of outputBeltProblems(config.output_belt, config.setpoint.copy_offset, outputs)) {
             context.addIssue({ code: "custom", path: ["output_belt", ...problem.path], message: problem.message });
+        }
+    }
+    if (config.output_belt !== undefined && config.output_lines !== undefined) {
+        context.addIssue({ code: "custom", path: ["output_lines"], message: "The config states output_belt and output_lines. A config states one of them: "
+            + "output_lines is what the import reads from the blueprint, output_belt is written by hand. Remove one." });
+    } else if (config.output_lines !== undefined) {
+        for (const problem of outputLinesProblems(config.output_lines, config)) {
+            context.addIssue({ code: "custom", path: ["output_lines", ...problem.path], message: problem.message });
         }
     }
     config.inserters.forEach((inserter, index) => {

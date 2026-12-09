@@ -1,0 +1,103 @@
+{
+ "blueprint": {
+  "item": "blueprint",
+  "label": "a: a buffer of a drop tile and a curve, one inserter, onto a straight belt that ends in a loader",
+  "version": 562954250027018,
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 2,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 3,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 4,
+    "name": "turbo-loader",
+    "position": {
+     "x": 4.0,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 5,
+    "name": "infinity-chest",
+    "position": {
+     "x": 5.5,
+     "y": 0.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": true
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 1.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 7,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 1.5
+    },
+    "direction": 0
+   },
+   {
+    "entity_number": 8,
+    "name": "stack-inserter",
+    "position": {
+     "x": 0.5,
+     "y": 2.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 9,
+    "name": "infinity-chest",
+    "position": {
+     "x": 0.5,
+     "y": 3.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

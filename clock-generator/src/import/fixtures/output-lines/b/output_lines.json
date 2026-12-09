@@ -1,0 +1,51 @@
+{
+ "lines": [
+  {"id":"1/2","length":256,"feeds":"2/2","entity":1,"line":2},
+  {"id":"2/2","length":256,"feeds":"3/2","entity":2,"line":2},
+  {"id":"3/2","length":256,"feeds":"4/2","entity":3,"line":2},
+  {"id":"4/2","length":128,"end":"loader","entity":4,"line":2},
+  {"id":"6/1","length":256,"feeds":"7/1","entity":6,"line":1},
+  {"id":"6/2","length":256,"feeds":"7/2","entity":6,"line":2},
+  {"id":"7/1","length":256,"feeds":"8/1","entity":7,"line":1},
+  {"id":"7/2","length":256,"feeds":"8/2","entity":7,"line":2},
+  {"id":"8/1","length":256,"feeds":"9/1","entity":8,"line":1},
+  {"id":"8/2","length":256,"feeds":"9/2","entity":8,"line":2},
+  {"id":"9/1","length":256,"feeds":"10/1","entity":9,"line":1},
+  {"id":"9/2","length":256,"feeds":"10/2","entity":9,"line":2},
+  {"id":"10/1","length":256,"feeds":"11/1","entity":10,"line":1},
+  {"id":"10/2","length":256,"feeds":"11/2","entity":10,"line":2},
+  {"id":"11/1","length":256,"feeds":"12/1","entity":11,"line":1},
+  {"id":"11/2","length":256,"feeds":"12/2","entity":11,"line":2},
+  {"id":"12/1","length":256,"feeds":"13/1","entity":12,"line":1},
+  {"id":"12/2","length":256,"feeds":"13/2","entity":12,"line":2},
+  {"id":"13/1","length":256,"feeds":"14/1","entity":13,"line":1},
+  {"id":"13/2","length":256,"feeds":"14/2","entity":13,"line":2},
+  {"id":"14/1","length":256,"feeds":"15/1","entity":14,"line":1},
+  {"id":"14/2","length":256,"feeds":"15/2","entity":14,"line":2},
+  {"id":"15/1","length":256,"feeds":"16/1","entity":15,"line":1},
+  {"id":"15/2","length":256,"feeds":"16/2","entity":15,"line":2},
+  {"id":"16/1","length":256,"feeds":"17/1","entity":16,"line":1},
+  {"id":"16/2","length":256,"feeds":"17/2","entity":16,"line":2},
+  {"id":"17/1","length":256,"feeds":"18/1","entity":17,"line":1},
+  {"id":"17/2","length":256,"feeds":"18/2","entity":17,"line":2},
+  {"id":"18/1","length":256,"feeds":"19/1","entity":18,"line":1},
+  {"id":"18/2","length":256,"feeds":"19/2","entity":18,"line":2},
+  {"id":"19/1","length":256,"entity":19,"line":1},
+  {"id":"19/2","length":256,"entity":19,"line":2}
+ ],
+ "side_loads": [
+  {"sender":"19/1","receiver":"2/2","side":"upstream","onto":"belt"},
+  {"sender":"19/2","receiver":"2/2","side":"downstream","onto":"belt"}
+ ],
+ "splitters": [],
+ "drops": [
+  {"inserter":1,"copy":1,"entity":20,"line":"6/2","spot":128},
+  {"inserter":2,"copy":1,"entity":22,"line":"11/2","spot":128},
+  {"inserter":3,"copy":1,"entity":24,"line":"17/2","spot":128}
+ ],
+ "terminal_lanes": [
+  {"line":"4/2","belt":1,"lane":1,"physical":2}
+ ],
+ "copies": 1,
+ "fallbacks": []
+}

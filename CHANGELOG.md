@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Added
+- ui: a config can hold the output belt lines of a pasted blueprint
+
 ### Changed
 - generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load

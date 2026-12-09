@@ -1,0 +1,33 @@
+{
+ "about": "What the import gives of blueprint.json (belt stacks of 4): its belts, inserters and notes; the inserter ids' entity numbers; and the config belt, lane and transport line of each line that the output lines end on (a drain's under its source line)",
+ "belts": [
+  {"id":1,"type":"turbo-transport-belt","lanes":[{"ingredient":"iron-plate","stack_size":4},{"ingredient":"iron-plate","stack_size":4}]}
+ ],
+ "inserters": [
+  {"id":1,"source":{"type":"chest","id":2},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":33},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":1.5,"y":2.5},"direction":8,"stack_size":5},
+  {"id":2,"source":{"type":"chest","id":3},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":2},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":10.5,"y":2.5},"direction":8,"stack_size":5},
+  {"id":3,"source":{"type":"chest","id":4},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":2},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":19.5,"y":2.5},"direction":8,"stack_size":5},
+  {"id":4,"source":{"type":"chest","id":5},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":2},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":28.5,"y":2.5},"direction":8,"stack_size":5},
+  {"id":5,"source":{"type":"chest","id":6},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":1},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":32.5,"y":-2.5},"direction":0,"stack_size":5},
+  {"id":6,"source":{"type":"chest","id":7},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":1},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":32.5,"y":-5.5},"direction":0,"stack_size":5},
+  {"id":7,"source":{"type":"chest","id":8},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":1},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":32.5,"y":-8.5},"direction":0,"stack_size":5},
+  {"id":8,"source":{"type":"chest","id":9},"sink":{"type":"belt","id":1,"drop_capture":{"status":"side-loaded","tiles":1},"belt_direction":12},"prototype":"stack-inserter","quality":"normal","position":{"x":32.5,"y":-11.5},"direction":0,"stack_size":5}
+ ],
+ "notes": [
+  {"code":"chest:untouched","entity_number":36,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":39,"value":33,"please_check":false},
+  {"code":"unread:side-load-tiles","entity_number":39,"please_check":true},
+  {"code":"drop:side-loaded","entity_number":43,"value":2,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":47,"value":2,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":51,"value":2,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":54,"value":1,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":57,"value":1,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":60,"value":1,"please_check":false},
+  {"code":"drop:side-loaded","entity_number":63,"value":1,"please_check":false}
+ ],
+ "inserter_entities": {"1":39,"2":43,"3":47,"4":51,"5":54,"6":57,"7":60,"8":63},
+ "terminal_sources": {
+  "35/1": {"belt":1,"lane":1,"physical":1},
+  "35/2": {"belt":1,"lane":2,"physical":2}
+ }
+}

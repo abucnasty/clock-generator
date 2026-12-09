@@ -13,6 +13,10 @@ pub use crate::contracts::config::{
     DropSpot, EnableControl, End, InserterConfig, InserterOverrides, LaneConfig, LaneEndConfig, MachineConfig, Range,
 };
 pub(crate) use crate::contracts::config::{config_input, config_of_input};
+pub use crate::contracts::output_lines::{
+    Fallback, FallbackRule, LineEnd, OutputDrop, OutputLine, OutputLines, OutputLinesGraph, OutputSideLoad, OutputSplitter,
+    ReceivingEntity, SideLoadSide, SplitterPriority, SplitterSides, TerminalLane,
+};
 #[cfg(test)]
 pub use crate::contracts::config::config_of_value;
 

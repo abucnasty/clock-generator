@@ -1,0 +1,94 @@
+{
+ "blueprint": {
+  "item": "blueprint",
+  "label": "k: both lanes of one sender onto one receiving lane: the sender's line 2 is upstream and stands first",
+  "version": 562954250027018,
+  "entities": [
+   {
+    "entity_number": 1,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 0.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 2,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 3,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 2.5,
+     "y": 0.5
+    },
+    "direction": 4
+   },
+   {
+    "entity_number": 4,
+    "name": "turbo-loader",
+    "position": {
+     "x": 4.0,
+     "y": 0.5
+    },
+    "direction": 4,
+    "type": "input"
+   },
+   {
+    "entity_number": 5,
+    "name": "infinity-chest",
+    "position": {
+     "x": 5.5,
+     "y": 0.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": true
+    }
+   },
+   {
+    "entity_number": 6,
+    "name": "turbo-transport-belt",
+    "position": {
+     "x": 1.5,
+     "y": -0.5
+    },
+    "direction": 8
+   },
+   {
+    "entity_number": 7,
+    "name": "stack-inserter",
+    "position": {
+     "x": 0.5,
+     "y": -0.5
+    },
+    "direction": 12
+   },
+   {
+    "entity_number": 8,
+    "name": "infinity-chest",
+    "position": {
+     "x": -0.5,
+     "y": -0.5
+    },
+    "infinity_settings": {
+     "remove_unfiltered_items": false,
+     "filters": [
+      {
+       "index": 1,
+       "name": "iron-plate",
+       "count": 50,
+       "mode": "exactly"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

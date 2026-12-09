@@ -357,6 +357,65 @@ after the engine reads the file: a field with a default is required, but a confi
 | `output_belt.splitter.input_priority` | one of `left`, `right` | yes | The input priority of the splitter: "left" or "right". The generator does not accept "none". |
 | `output_belt.splitter.output_priority` | one of `left`, `right` | yes | The output priority of the splitter: "left" or "right". The generator does not accept "none". |
 
+## output_lines
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `output_lines` | one of 2 objects | no | The output lines: the belt lines from the output inserters to where the items leave the build, as the import reads them from the blueprint. The import writes this section; a config written by hand states output_belt instead. A config states output_belt or output_lines, not both. |
+| `output_lines{1}.lines` | array of objects | yes | The lines, each one transport line of one belt entity. |
+| `output_lines{1}.lines[].id` | string, not empty | yes | The id of the line. The import writes `<entity number>/<transport line index>`; a drain it adds is `drain/<entity number>/<transport line index>`. |
+| `output_lines{1}.lines[].length` | integer > 0 | yes | The length of the line, in 1/256 tile, as the game has it: 256 for a straight belt. |
+| `output_lines{1}.lines[].feeds` | string, not empty | no | The line that this line feeds in-line. |
+| `output_lines{1}.lines[].end` | one of `shut`, `loader` | no | The end of the line: shut (a dead end, which holds the items) or loader (a loader that takes the items off the belt). |
+| `output_lines{1}.lines[].entity` | integer > 0 | no | The entity number of the belt piece in the blueprint. |
+| `output_lines{1}.lines[].line` | integer > 0 | no | The index of the transport line on that belt piece. |
+| `output_lines{1}.side_loads` | array of objects | yes | The side loads: a sender lane that goes onto a receiving lane from the side. |
+| `output_lines{1}.side_loads[].sender` | string, not empty | yes | The last line of the sender lane. |
+| `output_lines{1}.side_loads[].receiver` | string, not empty | yes | The line of the receiving lane that the sender lane goes onto. |
+| `output_lines{1}.side_loads[].side` | one of `downstream`, `upstream` | yes | The side of the receiving belt that the sender lane comes from: downstream or upstream. |
+| `output_lines{1}.side_loads[].onto` | one of `belt`, `underground-exit`, `underground-entrance` | yes | The belt entity of the receiving lane: belt, underground-exit or underground-entrance. |
+| `output_lines{1}.splitters` | array of objects | yes | The splitters, by their lines. |
+| `output_lines{1}.splitters[].inputs` | object | yes | The input lines of the splitter. |
+| `output_lines{1}.splitters[].inputs.left` | array of exactly 2 | yes | The left input. |
+| `output_lines{1}.splitters[].inputs.left[0]` | string, not empty | yes | The line of lane 1. |
+| `output_lines{1}.splitters[].inputs.left[1]` | string, not empty | yes | The line of lane 2. |
+| `output_lines{1}.splitters[].inputs.right` | array of exactly 2 | yes | The right input. |
+| `output_lines{1}.splitters[].inputs.right[0]` | string, not empty | yes | The line of lane 1. |
+| `output_lines{1}.splitters[].inputs.right[1]` | string, not empty | yes | The line of lane 2. |
+| `output_lines{1}.splitters[].outputs` | object | yes | The output lines of the splitter. |
+| `output_lines{1}.splitters[].outputs.left` | array of exactly 2 | yes | The left output. |
+| `output_lines{1}.splitters[].outputs.left[0]` | string, not empty | yes | The line of lane 1. |
+| `output_lines{1}.splitters[].outputs.left[1]` | string, not empty | yes | The line of lane 2. |
+| `output_lines{1}.splitters[].outputs.right` | array of exactly 2 | yes | The right output. |
+| `output_lines{1}.splitters[].outputs.right[0]` | string, not empty | yes | The line of lane 1. |
+| `output_lines{1}.splitters[].outputs.right[1]` | string, not empty | yes | The line of lane 2. |
+| `output_lines{1}.splitters[].input_priority` | one of `left`, `right`, `none` | yes | The input priority, as it is set in the game: left, right or none. |
+| `output_lines{1}.splitters[].output_priority` | one of `left`, `right`, `none` | yes | The output priority, as it is set in the game: left, right or none. |
+| `output_lines{1}.drops` | array of objects | yes | Where each output inserter of each copy drops onto the lines. |
+| `output_lines{1}.drops[].inserter` | integer > 0 | yes | The id of the inserter in the config (its place in `inserters`, from 1, where it has no id). |
+| `output_lines{1}.drops[].copy` | integer > 0 | yes | The copy of the inserter, from 1. |
+| `output_lines{1}.drops[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
+| `output_lines{1}.drops[].line` | string, not empty | yes | The line that the inserter drops on. |
+| `output_lines{1}.drops[].spot` | integer ≥ 0 | yes | Where the inserter puts its stacks down, in 1/256 tile from the end of the line. |
+| `output_lines{1}.terminal_lanes` | array of objects | yes | The config belt and lane of each line with an end. |
+| `output_lines{1}.terminal_lanes[].line` | string, not empty | yes | A line with an end. |
+| `output_lines{1}.terminal_lanes[].belt` | integer > 0 | yes | The id of the config belt that the line is a lane of. |
+| `output_lines{1}.terminal_lanes[].lane` | integer > 0 | yes | The entry of that belt's `lanes`, from 1, whose item the line carries. |
+| `output_lines{1}.terminal_lanes[].physical` | one of `1`, `2` | yes | The transport line of the belt, 1 or 2. |
+| `output_lines{1}.copies` | integer > 0 | yes | The copies that the lines hold. |
+| `output_lines{1}.fallbacks` | array of objects | yes | The inserters whose drops are not on the lines, each with its rule. |
+| `output_lines{1}.fallbacks[].inserter` | integer > 0 | yes | The id of the inserter in the config. |
+| `output_lines{1}.fallbacks[].copy` | integer > 0 | yes | The copy of the inserter, from 1. |
+| `output_lines{1}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
+| `output_lines{1}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
+| `output_lines{1}.fallbacks[].reason` | string | yes | The words of the note. |
+| `output_lines{2}.fallbacks` | array of objects | yes | The inserters whose drops are not on the lines, each with its rule. |
+| `output_lines{2}.fallbacks[].inserter` | integer > 0 | yes | The id of the inserter in the config. |
+| `output_lines{2}.fallbacks[].copy` | integer > 0 | yes | The copy of the inserter, from 1. |
+| `output_lines{2}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
+| `output_lines{2}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
+| `output_lines{2}.fallbacks[].reason` | string | yes | The words of the note. |
+
 ## research
 
 | Field | Type | Required | Description |

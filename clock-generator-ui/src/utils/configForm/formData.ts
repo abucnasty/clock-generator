@@ -313,6 +313,8 @@ export interface ConfigFormData {
     overrides?: Config['overrides'];
     /** The output belt as the config states it: the site keeps it and has no editor for it */
     output_belt?: Config['output_belt'];
+    /** The output lines the import read from the blueprint, as the config states them: the site keeps them and has no editor for them */
+    output_lines?: Config['output_lines'];
     /** The research the values were made with, as the config states it: the site keeps it and has no editor for it */
     research?: Config['research'];
 }
