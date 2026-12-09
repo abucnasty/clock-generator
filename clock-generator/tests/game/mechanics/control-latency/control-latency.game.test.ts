@@ -1,7 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
@@ -9,10 +8,11 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {LATENCY_CASES, LATENCY_TICKS} from "./cases";
 import {parseRecording} from "./recording";
+import {writeCommitted} from "../../../committed-data.cjs";
 
 /**
  * Inserters switched by a decider at chosen ticks, logged every tick (probe.lua). The recording is written to
- * CONTROL_LATENCY_CAPTURE_DIR/control-latency.json.gz when it is named; recordings/ holds the one the offline checks
+ * CONTROL_LATENCY_CAPTURE_DIR/control-latency.json.zst when it is named; recordings/ holds the one the offline checks
  * (recordings.test.ts) read. See README.md.
  */
 test("control latency: every cell logged every tick", async context => {
@@ -34,6 +34,6 @@ test("control latency: every cell logged every tick", async context => {
         expect(fs.existsSync(output), "the probe wrote its log").toBe(true);
         const recording = parseRecording(fs.readFileSync(output, "utf8"));
         for (const cell of LATENCY_CASES) expect(recording.runs[cell.name].length, cell.name).toBe(LATENCY_TICKS + 1);
-        if (retained) fs.writeFileSync(path.join(scratch, "control-latency.json.gz"), zlib.gzipSync(fs.readFileSync(output), {level: 9}));
+        if (retained) writeCommitted(path.join(scratch, "control-latency.json.zst"), fs.readFileSync(output));
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 1_000_000);

@@ -9,7 +9,7 @@ The layout is the scaffold of the [utility science 480 build](../../../../resour
 
 ## Recorded observation
 
-[fixtures/independent-source-allocations.json](fixtures/independent-source-allocations.json) is a selected state cut
+[fixtures/independent-source-allocations.json.zst](fixtures/independent-source-allocations.json.zst) is a selected state cut
 from `thaeln-output-cut-drops.json` on Factorio 2.1.21, with Space Age, legendary stack inserters and fully researched
 hand capacity. The JSON retains source-recording and priority-derivation SHA-256 hashes, game tick 147865
 (recording tick 4206), exact machine inventories/progress, and selected hands before and after pickup.

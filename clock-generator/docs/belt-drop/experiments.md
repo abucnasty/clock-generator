@@ -31,7 +31,7 @@ inserter). A drop onto a belt is not refused for any of them. The pickup refusal
 Before any new case counted, the probe ran the calibrated case alone (`validation-1` to `-4`): turbo, one orientation (east), the side the
 scaffold's inserter stands on (`left`), an empty lane, belt stack sizes 1 to 4. It reproduces `Belt.amountToDropAtTick`'s ticks (offsets
 `0,1,2,4,6,…`), the amounts (1, 2, 3, 4 and the 15-item hand at 3), the landings at 3/8, 1/2, 5/8 and 5/8 tile from the end, and the
-earlier calibration's own baseline file (`speed-expectations.json`, turbo): both hands at every size, and the time between hands (36, 20,
+earlier calibration's own baseline file (`speed-expectations.json.zst`, turbo): both hands at every size, and the time between hands (36, 20,
 14, 12 ticks). The same scenario in the run of the whole matrix gives identical figures. The earlier test
 (`belt-drop/turbo-stacks.game.test.ts`) still passes on 2.1.24 for all four turbo sizes, so the game did not move between 2.1.21 and 2.1.24 on this.
 

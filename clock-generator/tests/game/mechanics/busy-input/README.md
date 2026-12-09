@@ -2,7 +2,7 @@
 
 These Factorio 2.1.21 observations compare only the first two common ticks of two unmatched real and control layouts.
 They are not a controlled minimal pair. No new scaffold, substitute screenshot, whole-window-cycle denominator or throughput
-claim is introduced. GameFixturePaths.BUSY_INPUT_OBSERVATIONS catalogs the sealed [observations](fixtures/observations.json).
+claim is introduced. GameFixturePaths.BUSY_INPUT_OBSERVATIONS catalogs the sealed [observations](fixtures/observations.json.zst).
 
 All eight selected real input inserters and twelve control input inserters update once per tick: 16/24 updates.
 The four refusing hands in each layout each update twice, with eight observed wakes and eight sleeps in each case.

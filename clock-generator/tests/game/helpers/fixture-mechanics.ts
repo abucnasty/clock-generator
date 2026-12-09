@@ -1,4 +1,3 @@
-import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
@@ -7,6 +6,7 @@ import {withEveryLaneEnd} from "../../../src/entities/traits/lane-ends";
 import {GameFixturePaths} from "./fixture-paths";
 import {configAtSpeed, FixtureBeltSpeed} from "./belt-speed-fixtures";
 import {KnownDifferences, NativeRunSummary, runHolds} from "../builds/clock-controls";
+import {readCommittedJson} from "../../committed-data.cjs";
 
 /**
  * Helpers for the unit tests of the fixture families: the documented mechanic of a family, run in the simulator on the
@@ -19,9 +19,9 @@ export const PICKUP_GEOMETRIES: readonly PickupGeometry[] = ["straight-belt", "u
 export type PickupIngredient = "accumulator" | "supercapacitor" | "same-item";
 export const PICKUP_INGREDIENTS: readonly PickupIngredient[] = ["accumulator", "supercapacitor", "same-item"];
 
-/** The recorded figures of a fixture folder (`speed-expectations.json`, `phase-expectations.json`, ...), by case name */
+/** The recorded figures of a fixture folder (`speed-expectations.json.zst`, `phase-expectations.json.zst`, ...), by case name */
 export function readFixtureFigures<T>(fixtureDir: string, file: string): Record<string, T> {
-    return JSON.parse(fs.readFileSync(path.join(fixtureDir, file), "utf8"));
+    return readCommittedJson<Record<string, T>>(path.join(fixtureDir, file));
 }
 
 /**

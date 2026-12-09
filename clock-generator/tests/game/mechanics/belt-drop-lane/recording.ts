@@ -1,6 +1,5 @@
-import fs from "fs";
 import path from "path";
-import zlib from "zlib";
+import {decompressed} from "../../../committed-data.cjs";
 
 /** What probe.lua writes: the scenarios' facts and a row a tick for each */
 export interface LaneRecording {
@@ -44,7 +43,7 @@ export function parseRecording(text: string): LaneRecording {
 }
 
 export function loadRecording(run: string): LaneRecording {
-    return parseRecording(zlib.gunzipSync(fs.readFileSync(path.join(RECORDINGS_DIR, `${run}.json.gz`))).toString("utf8"));
+    return parseRecording(decompressed(path.join(RECORDINGS_DIR, `${run}.json.zst`)));
 }
 
 export function rowsOf(recording: LaneRecording, name: string): LaneRow[] {

@@ -12,12 +12,11 @@ import { createEntityRegistryFromConfig } from "./config-registry";
 import { decodeCorpus } from "../plan/run-corpus";
 import type { Config } from "../../config";
 import { isDeepStrictEqual } from "node:util";
-import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
+import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import path, { basename } from "node:path";
 import type { CompactStateTransitionHistory } from "./compact-history";
 
-const reference = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "../fixtures/historical-transition-values.json.gz"))).toString()) as {
+const reference = readCommittedJson(path.join(__dirname, "../fixtures/historical-transition-values.json.zst")) as {
     source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
 };
 const read_back = {unknown: false, drill: false};

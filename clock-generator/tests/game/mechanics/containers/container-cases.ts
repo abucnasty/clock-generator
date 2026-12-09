@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
-import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "../../../../src/config";
 import type { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { askCorePart, type PartHand, type PartStep } from "../../../core/core-part";
+import { readCommittedJson } from "../../../committed-data.cjs";
 
 /**
  * Containers as chests in the game against the simulator, inserter by inserter: the hands each inserter carried, what
@@ -198,7 +198,7 @@ export const usesHistoricalSilo = (name: string) => historicalNames.has(name);
 
 /** Source 35a53566's fixed comparison for the three silo configurations beyond native support. */
 export function historicalSilo(input: ReturnType<typeof containerProbeInput>): Observed {
-    const source = JSON.parse(fs.readFileSync(path.join(__dirname, "historical-silo-observations.json"), "utf8"));
+    const source = readCommittedJson<{source: string; cases: Record<string, {input: unknown; observed: Observed} | undefined>}>(path.join(__dirname, "historical-silo-observations.json.zst"));
     assert.equal(source.source, "35a53566ed59862627622ba24fae5f9d9e3e568c");
     const fixed = source.cases[input.name];
     assert.ok(fixed && usesHistoricalSilo(input.name), `No historical silo observation for ${input.name}`);

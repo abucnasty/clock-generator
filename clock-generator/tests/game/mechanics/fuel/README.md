@@ -21,7 +21,7 @@ chosen ticks, and stops a machine's work at chosen ticks by taking its ingredien
 A run builds up to 20 machines in rows of ten, nine tiles apart; a furnace that takes a drill's ore stands where the
 drill drops (`at_drop_of`).
 
-`recordings/` keeps the five runs' logs as gzip (`<run>.json.gz`, about 1.3 MB in all). `recordings.test.ts` reads them
+`recordings/` keeps the five runs' logs as zstd (`<run>.json.zst`, about 0.6 MB in all). `recordings.test.ts` reads them
 without Factorio and asserts what they show (`simulation.test.ts` runs the simulator on the same scenarios and holds it to them tick by tick): the usage and buffer of each prototype, the buffer-and-top-up
 rule in every tick of every machine, the swap of the burning item, stops and restarts, running out of fuel, and the
 inserter's fill. A game run writes a new log with `FUEL_CAPTURE_DIR`, an empty directory:
@@ -31,7 +31,7 @@ FUEL_CAPTURE_DIR=.scratch/fuel-run \
   npm run test:game -- tests/game/mechanics/fuel/fuel.game.test.ts
 ```
 
-Each run takes a few seconds. Copy a run's `<run>.json.gz` from the capture into `recordings/` to replace a log.
+Each run takes a few seconds. Copy a run's `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log.
 
 Measured conditions: Factorio 2.1.21 (build 87673), the staging save's surface, a plain `inserter`, `fast-inserter` and
 `stack-inserter` powered by an electric energy interface. Not recorded: modules or beacons on a burner (none of the

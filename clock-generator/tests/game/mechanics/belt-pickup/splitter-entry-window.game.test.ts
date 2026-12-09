@@ -8,6 +8,7 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {GameFixturePaths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 interface EntryVariant {
     head: number;
@@ -155,7 +156,7 @@ for (const speed of BELT_SPEEDS) for (const variant of ([
             });
             const observed = {stock, initial, changes, last_tick: report.samples.at(-1)!.tick};
             if (!replay) fs.writeFileSync(path.join(scratch, "transitions.json"), JSON.stringify(observed) + "\n");
-            const expected = JSON.parse(fs.readFileSync(path.join(fixture, "entry-speed-expectations.json"), "utf8"));
+            const expected = readCommittedJson<any>(path.join(fixture, "entry-speed-expectations.json.zst"));
             expect(observed).toEqual(expected[`${speed.name}/${directory}`]);
         } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
     }, 240_000);

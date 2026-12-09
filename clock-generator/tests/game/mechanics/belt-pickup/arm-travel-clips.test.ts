@@ -1,13 +1,13 @@
-import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
 import {assessSameItemPickups, SameItemPickupProbe} from "./same-item-pickup-probe";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 type NativeStack = [id: number, position: number, count: number];
 type Frame = [tick: number, held: number, handX: number, handY: number, near: NativeStack[], far: NativeStack[]];
 interface Clip {release_delay: number; first_grab: number; frames: Frame[]}
-const fixture = JSON.parse(fs.readFileSync(path.join(__dirname,
-    "fixtures/different-items/arm-travel-clips.json"), "utf8")) as {
+const fixture = readCommittedJson(path.join(__dirname,
+    "fixtures/different-items/arm-travel-clips.json.zst")) as {
     endpoint: string; stack_size: number; item: string; lane_length: number; clips: Clip[];
 };
 

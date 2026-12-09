@@ -21,7 +21,8 @@
     "src/**/*.ts",
     "scripts/**/*.js",
     "resources/*.js",
-    "tests/**/*.{ts,js}"
+    "tests/**/*.{ts,js}",
+    "tests/committed-data.cjs"
   ],
   "ignoreExportsUsedInFile": true
 }

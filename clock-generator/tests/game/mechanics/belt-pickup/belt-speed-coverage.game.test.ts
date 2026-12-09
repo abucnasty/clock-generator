@@ -15,6 +15,7 @@ import {makeInputBeltBackedUp, useAccumulatorsOnBothLanes} from "./belt-pickup-f
 import {assessSameItemPickups, SameItemPickupProbe} from "./same-item-pickup-probe";
 
 import {JammedPickupReport, replayJammedPickups} from "./jammed-pickup-replay";
+import { readCommittedJson } from "../../../committed-data.cjs";
 
 
 for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"])
@@ -104,7 +105,7 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                     simulator_differences: differences, independent_replay_differences: assessment?.differences ?? []};
                 fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify(summary, null, 2) + "\n");
                 if (process.env.BELT_SPEED_DISCOVERY !== "1") {
-                    const baseline = JSON.parse(fs.readFileSync(path.join(fixture, "speed-expectations.json"), "utf8"));
+                    const baseline = readCommittedJson<any>(path.join(fixture, "speed-expectations.json.zst"));
                     expect({patterns: summary.native_patterns, simulator_agrees: differences.length === 0,
                         replay_agrees: !assessment?.differences.length, hands: completedHands,
                         model_difference_count: differences.length, model_first_difference: differences[0] ?? null,

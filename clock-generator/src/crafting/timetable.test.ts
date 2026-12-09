@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
+import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { Logger } from "../common/logger";
@@ -148,6 +147,6 @@ it("matches every recorded timetable tick and hand of the explicit-supply gear b
         factorio_states: false, machine_stock: true, stock_detail: "hands"}).machine_stock!;
     const captured = {line: lineOf(config, windows), records: records.map(r => ({id: r.inserter_id, first: r.first_tick, last:r.last_tick,
         rows:Array.from({length:r.last_tick-r.first_tick+1},(_,n) => {const t=n+r.first_tick;return [r.at(t),r.heldAt(t),r.positionAt(t)];})})), stock};
-    const expected = JSON.parse(gunzipSync(readFileSync(path.join(__dirname, "fixtures/explicit-supply-gear-timetable.json.gz"))).toString());
+    const expected = readCommittedJson(path.join(__dirname, "fixtures/explicit-supply-gear-timetable.json.zst"));
     expect(JSON.parse(JSON.stringify(captured))).toEqual(expected);
 });

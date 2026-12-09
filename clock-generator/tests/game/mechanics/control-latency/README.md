@@ -5,7 +5,7 @@ decider gives E = 1 while A > 0, and each inserter is enabled while E > 0. Recor
 inserters, one cell per state of the inserter when the switch comes ([cases](cases.ts), [probe](probe.lua)). The probe
 logs every tick, at one point of the tick: the decider's input and output, each inserter's circuit signal, its disabled
 flag, its status, its hand (count and position) and what its source or machine holds. The recording is
-[recordings/control-latency.json.gz](recordings/); [recordings.test.ts](recordings.test.ts) reads it offline.
+[recordings/control-latency.json.zst](recordings/); [recordings.test.ts](recordings.test.ts) reads it offline.
 
 Counted from the first sample in which the decider's input shows the change:
 

@@ -17,7 +17,7 @@ travel, `back` (behind the first tile, dropping along the belt) and `front` (ahe
 Each combination of direction, side and inserter is recorded with iron plates and with copper plates (64 scenarios a run).
 The drop position of these inserters cannot be named (`allow_custom_vectors` is false), so no scenario sets one.
 
-`recordings/` keeps the logs as gzip. `recordings.test.ts` reads them without Factorio, asserts the lane, the size of the
+`recordings/` keeps the logs as zstd (`<run>.json.zst`). `recordings.test.ts` reads them without Factorio, asserts the lane, the size of the
 groups the items arrive in and the drop positions, and shows the simulator's two choices. A game run writes a new log with
 `LANE_CAPTURE_DIR`, an empty directory:
 
@@ -26,6 +26,6 @@ LANE_CAPTURE_DIR=.scratch/lane-run \
   npm run test:game -- tests/game/mechanics/belt-drop-lane/lane.game.test.ts
 ```
 
-Copy `<run>/<run>.json.gz` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
+Copy `<run>/<run>.json.zst` from the capture into `recordings/` to replace a log. Measured conditions: Factorio 2.1.21,
 the staging save's surface, a yellow belt, plain `inserter` and `stack-inserter` of normal quality from a steel chest.
 Not recorded: belts that turn, belts that move into another belt, underground belts, splitters, a belt with items on it.

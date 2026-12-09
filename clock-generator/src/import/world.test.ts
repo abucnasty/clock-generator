@@ -10,7 +10,6 @@ import {
     Point,
     PrototypeVector,
     PrototypeRow,
-    SIDE_LOAD_MARK,
     WorldData,
     WorldEntity,
     WorldProblem,
@@ -475,18 +474,40 @@ describe("side loads", () => {
         expect(sideLoad(entrance, fromLeft)).toEqual([{ receiver: 1, lane: 1, passing: [2], mark: null }]);
     });
 
-    it("lands from the left onto a straight belt on its left lane, both lanes passing, marked outside the pin (a game check, reads not kept)", () => {
-        expect(sideLoad(straight, fromLeft, [behindReceiver])).toEqual([{ receiver: 1, lane: 1, passing: [1, 2], mark: SIDE_LOAD_MARK }]);
+    it("lands from the left onto a straight belt on its left lane, both lanes passing (in the game's reads, all four facings)", () => {
+        expect(sideLoad(straight, fromLeft, [behindReceiver])).toEqual([{ receiver: 1, lane: 1, passing: [1, 2], mark: null }]);
     });
-    it("lands from the left onto an exit on its left lane, only the left lane passing, marked outside the pin (a game check, reads not kept)", () => {
-        expect(sideLoad(exit, fromLeft)).toEqual([{ receiver: 1, lane: 1, passing: [1], mark: SIDE_LOAD_MARK }]);
+    it("lands from the left onto an exit on its left lane, only the left lane passing (in the game's reads, all four facings)", () => {
+        expect(sideLoad(exit, fromLeft)).toEqual([{ receiver: 1, lane: 1, passing: [1], mark: null }]);
     });
-    it("lands from the right onto an entrance on its right lane, only the left lane passing, marked outside the pin (a game check, reads not kept)", () => {
-        expect(sideLoad(entrance, fromRight)).toEqual([{ receiver: 1, lane: 2, passing: [1], mark: SIDE_LOAD_MARK }]);
+    it("lands from the right onto an entrance on its right lane, only the left lane passing (in the game's reads, all four facings)", () => {
+        expect(sideLoad(entrance, fromRight)).toEqual([{ receiver: 1, lane: 2, passing: [1], mark: null }]);
+    });
+});
+
+describe("side loads facing east: a receiver running east, a belt running south onto its left (the game's reads in four facings)", () => {
+    it("lands onto an exit on its left lane, only the sender's lane over the exit's open half passing, with no mark", () => {
+        const world = worldOf([
+            entity(1, "turbo-underground-belt", 1.5, 0.5, 4, { type: "input" }),
+            entity(2, "turbo-underground-belt", 4.5, 0.5, 4, { type: "output" }),
+            belt(3, 5.5, 0.5, 4),
+            belt(4, 4.5, -0.5, 8),
+            belt(5, 4.5, -1.5, 8),
+        ], DATA);
+        expect(piece(world, 2).partner).toBe(1);
+        expect(piece(world, 4).side_loads).toEqual([{ receiver: 2, lane: 1, passing: [1], mark: null }]);
     });
 
-    it("says in the words of its rule what the mark of a side load means", () => {
-        expect(SIDE_LOAD_MARK).toBe("outside the 596-read pin; a game check agrees, its reads not kept, game version not stated");
+    it("lands onto a straight belt with a belt behind it on its left lane, both lanes passing, with no mark", () => {
+        const world = worldOf([
+            belt(1, 3.5, 0.5, 4),
+            belt(2, 4.5, 0.5, 4),
+            belt(3, 5.5, 0.5, 4),
+            belt(4, 4.5, -0.5, 8),
+            belt(5, 4.5, -1.5, 8),
+        ], DATA);
+        expect(piece(world, 2).shape).toBe("straight");
+        expect(piece(world, 4).side_loads).toEqual([{ receiver: 2, lane: 1, passing: [1, 2], mark: null }]);
     });
 });
 

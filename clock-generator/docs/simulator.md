@@ -628,12 +628,12 @@ pivot, rather than from a straight-belt radius. Preferred lane 1 is fixed for th
 The supplied electromagnetic science build provided 170 measured full hands from backed-up/full-lane
 starts on four-item belt stacks: 85 outer-lane hands fill in four consecutive grabs, and 85 inner-lane hands
 fill in five ticks for four grabs.
-The native-derived fixture in `tests/game/mechanics/belt-bend/right-upstream-hands.json` records the
+The native-derived fixture in `tests/game/mechanics/belt-bend/right-upstream-hands.json.zst` records the
 initial stock and hand positions. Replay begins at the first already-arrived grab; it measures collection,
 not absolute arm arrival from placement. A second control on the same physical cell explicitly supplements
 four-item stacks upstream and drains downstream to isolate full moving supply. Its 1,039 hands give four-tick
 outer-lane fills and seven-tick inner-lane fills; the production pickup model reproduces every hand from the
-observed phase and first arm arrival (`right-upstream-moving-hands.json`). The native/model radial difference
+observed phase and first arm arrival (`right-upstream-moving-hands.json.zst`). The native/model radial difference
 stays within 2/256 tile. This controlled supply is calibration only: it is not used in original-scaffold throughput
 or recovery runs. With only the original feeders and forced continuous draw, supply is sparse and those separate
 captures do not establish full moving supply. Startup, generated-clock throughput and recovery need native

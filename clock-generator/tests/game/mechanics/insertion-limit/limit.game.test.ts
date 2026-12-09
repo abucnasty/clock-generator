@@ -1,7 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
@@ -9,10 +8,11 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {LIMIT_RUNS} from "./cases";
 import {parseRecording} from "./recording";
+import {writeCommitted} from "../../../committed-data.cjs";
 
 /**
  * Inserters dropping into machines that cannot craft, from a chosen stock (probe.lua). Each run's recording is written to
- * LIMIT_CAPTURE_DIR/<run>.json.gz when it is named; recordings/ holds the ones the offline checks (recordings.test.ts) read.
+ * LIMIT_CAPTURE_DIR/<run>.json.zst when it is named; recordings/ holds the ones the offline checks (recordings.test.ts) read.
  * See README.md.
  */
 for (const run of LIMIT_RUNS) test(`insertion limit: ${run.name}`, async context => {
@@ -39,6 +39,6 @@ for (const run of LIMIT_RUNS) test(`insertion limit: ${run.name}`, async context
         for (const scenario of run.scenarios) {
             expect(recording.trials[scenario.name].length, scenario.name).toBe(scenario.hands.length * (scenario.stocks.length + (scenario.bumps?.length ?? 0)));
         }
-        if (retained) fs.writeFileSync(path.join(scratch, `${run.name}.json.gz`), zlib.gzipSync(fs.readFileSync(output), {level: 9}));
+        if (retained) writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}
 }, 2_000_000);

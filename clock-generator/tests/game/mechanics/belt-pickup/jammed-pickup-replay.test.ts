@@ -1,14 +1,14 @@
-import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
 import {JammedPickupReport} from "./jammed-pickup-replay";
+import {readCommittedJson} from "../../../committed-data.cjs";
 
 interface Clip {
     name: string; item: string; belt_speed: number; stack_size: number; lane_length: number;
     lane_items: string[]; frames: [number, [number, number][], [number, number][]][];
 }
-const fixture = JSON.parse(fs.readFileSync(path.join(__dirname,
-    "fixtures/different-items/jammed-pickup-clips.json"), "utf8")) as {seed_tick: number; last_tick: number; clips: Clip[]};
+const fixture = readCommittedJson(path.join(__dirname,
+    "fixtures/different-items/jammed-pickup-clips.json.zst")) as {seed_tick: number; last_tick: number; clips: Clip[]};
 
 function reportOf(clip: Clip): JammedPickupReport {
     return {...clip, samples: clip.frames.map(([held, ...lanes], index) => ({

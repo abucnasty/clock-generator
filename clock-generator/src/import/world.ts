@@ -76,7 +76,7 @@ export type SideLoad = {
     receiver: number;
     lane: 1 | 2;
     passing: (1 | 2)[];
-    /** null when the game's reads of the output side hold the case; else what is not held */
+    /** Always null: the game's reads hold every side-load case in all four facings */
     mark: string | null;
 };
 
@@ -165,8 +165,6 @@ export type BuildWorld = {
 // The pin is the set of 596 comparisons of this world with the game's reads of the output side of the automation
 // science 240 sample (see the test of this file).
 
-/** The mark of a side load whose case the game's reads of the output side do not hold */
-export const SIDE_LOAD_MARK = "outside the 596-read pin; a game check agrees, its reads not kept, game version not stated";
 /** The mark of a drop onto a curve or onto the end of an underground belt */
 export const OUTSIDE_THE_PIN = "outside the 596-read pin";
 
@@ -477,10 +475,6 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
 
     // the finished pieces
     const numbers = (set: Set<Work>) => [...set].map((w) => w.entity.entity_number).sort((a, b) => a - b);
-    const marked = (receiver: Work, lane: 1 | 2): string | null => {
-        const unheld = (receiver.kind === "belt" && lane === 1) || (receiver.kind === "underground" && receiver.end === "output" && lane === 1) || (receiver.kind === "underground" && receiver.end === "input" && lane === 2);
-        return unheld ? SIDE_LOAD_MARK : null;
-    };
     const pieces: BeltPiece[] = works.map((p) => {
         const number = p.entity.entity_number;
         let splitter: SplitterSides | null = null;
@@ -509,7 +503,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             inputs: numbers(p.inputs),
             outputs: numbers(p.outputs),
             side_loads: p.sideLoads
-                .map((s) => ({ receiver: s.receiver.entity.entity_number, lane: s.lane, passing: s.passing, mark: marked(s.receiver, s.lane) }))
+                .map((s) => ({ receiver: s.receiver.entity.entity_number, lane: s.lane, passing: s.passing, mark: null }))
                 .sort((a, b) => a.receiver - b.receiver || a.lane - b.lane),
             splitter,
             loader,

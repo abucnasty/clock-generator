@@ -24,7 +24,7 @@ are not. Ordinary visible outputs alone do not establish condition-check counts.
 
 The source-near hand test supplies only the observed enable stream and physical intervention, then derives pickup,
 carry and refusal. It does not supply expected hand outcomes or scheduler membership. The ordinary game test retains
-the same visible quantities, condition outputs, intervention and all period-8 values. SHA256SUMS seals the public files.
+the same visible quantities, condition outputs, intervention and all period-8 values. SHA256SUMS seals the public files. For a `.json.zst` file the seal is of the JSON text it holds.
 
 ```bash
 npm test -- src/harness/probe-observations.test.ts src/simulation/components/hand-native-carry.test.ts
