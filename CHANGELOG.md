@@ -21,6 +21,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pick one section of a large pasted blueprint to clock, cut at its belts
 - ui: draw a box on the paste's layout to take the units whose machines lie in it
 - ui: state how many items a second feed each belt where a section is cut
+- ui: click a machine or inserter in the Layout view to edit it
 
 ### Changed
 - generation: some builds with a stable clock take less time to generate
