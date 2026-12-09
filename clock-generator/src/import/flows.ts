@@ -271,6 +271,9 @@ export function flowsOf(
         mirror: world.entity(end.inserter)?.mirror ?? false,
     }));
     const dropBasis = new Map(geometry.drops.map((d) => [d.inserter, d.line.basis]));
+    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
+    const wiredArms = new Set(geometry.ends.filter((end) => atCircuitRecipe(end.source)).map((end) => end.inserter));
+    const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
 
     // ------------------------------------------------------------ where a drill and a recycler put what they make
     const sinksAt = (point: Point): { sinks: number[]; belt: boolean } => {
@@ -746,7 +749,8 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1) {
+                const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
+                if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1 && !wiredLane) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
             }

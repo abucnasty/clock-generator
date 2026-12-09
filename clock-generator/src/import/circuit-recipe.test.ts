@@ -29,6 +29,12 @@ const withWires = (text: string, wires: number[][]): string => {
     file.blueprint.wires = [...(file.blueprint.wires ?? []), ...wires];
     return "0" + Buffer.from(pako.deflate(JSON.stringify(file))).toString("base64");
 };
+/** The paste with more entities, as the game writes them */
+const withEntities = (text: string, entities: object[]): string => {
+    const file = JSON.parse(pako.inflate(Buffer.from(text.slice(1), "base64"), { to: "string" })) as { blueprint: { entities: object[] } };
+    file.blueprint.entities = [...file.blueprint.entities, ...entities];
+    return "0" + Buffer.from(pako.deflate(JSON.stringify(file))).toString("base64");
+};
 const CIRCUIT_SET = [437, 439, 538, 681, 819, 969, 1109, 1259];
 const rowOf = (build: ImportBuild, n: number) => build.entities.find(e => e.entity_number === n)?.row;
 const notedAs = (build: ImportBuild, code: string) => build.notes.filter(n => n.code === code).map(n => n.entity_number);
@@ -66,6 +72,16 @@ describe("a machine whose recipe a circuit wire sets", () => {
     });
     it("asks no question about the lanes only it drops onto", () => {
         expect(run(WIRED).questions).toEqual([]);
+    });
+    it("asks no question about a lane it alone feeds, though its taker takes more than one item", () => {
+        // an engine unit assembler (steel, gears and pipes) takes from belt 449 through arm 901
+        const text = withEntities(WIRED, [
+            { entity_number: 900, name: "assembling-machine-3", position: { x: -580.5, y: -454.5 }, recipe: "engine-unit" },
+            { entity_number: 901, name: "stack-inserter", position: { x: -582.5, y: -454.5 }, direction: 12 },
+        ]);
+        const build = run(text);
+        expect(build.machines.map(m => m.recipe)).toEqual(["engine-unit"]);
+        expect(build.questions.filter(q => q.kind === "lane-item").map(q => q.key)).toEqual([]);
     });
 
     describe("beside one with no wire, in the whole paste (foundry 437 wired, 439 not)", () => {
