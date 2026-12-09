@@ -14,10 +14,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [0.33.0] - 2026-12-09
 
 ### Added
-- ui: a pasted blueprint starts on the All research profile until you choose another
-- ui: paste a blueprint of your build to fill its machines, inserters, belts and chests
-- ui: the paste's questions show your build's layout, where you pick each belt lane's item
-- ui: change the research profile of a build made from a blueprint
+- ui: paste blueprints from factorio
+- ui: new research profiles (defaults to all research)
+- ui: blueprint import wizard
 - ui: keep your research numbers as named profiles in this browser, started from two templates
 - ui: choose how many repeated units to plan together when pasting a blueprint
 - ui: pick one section of a large pasted blueprint to clock, cut at its belts
