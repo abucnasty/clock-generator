@@ -248,6 +248,9 @@ describe("the rows as built, with each build's setpoint item", () => {
             [2, true, []],
         ]);
         expect(flows.machines.filter((m) => m.recipe !== null)).toEqual([]);
+        // until the drill's ore is answered, the two furnaces it feeds are named: their output shows nothing either
+        expect(flows.no_product).toEqual([15, 16]);
+        expect(flowsOfBuild("iron", { "drill-ore:1": "iron-ore" }).no_product).toEqual([]);
     });
 
     it("gives each row the source of its value", () => {
@@ -1093,5 +1096,114 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             ];
             expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
         });
+    });
+});
+
+describe("a furnace's recipe read from where its output inserters drop", () => {
+    /**
+     * An electric furnace (2) at (23.5, 5.5) with an inserter (12) into it from a belt column at x 20.5 that nothing feeds,
+     * and the entities given: an inserter at (25.5, y) facing west takes from the furnace into what stands at x 27.5
+     */
+    const smelter = (...rest: BlueprintEntityRead[]) => [
+        ent(10, "turbo-transport-belt", 20.5, 5.5, { direction: 8 }),
+        ent(11, "turbo-transport-belt", 20.5, 6.5, { direction: 8 }),
+        ent(12, "stack-inserter", 21.5, 5.5, { direction: 12 }),
+        ent(2, "electric-furnace", 23.5, 5.5),
+        ...rest,
+    ];
+    const output = (n: number, extra: Partial<BlueprintEntityRead> = {}) => ent(n, "stack-inserter", 25.5, 5.5, { direction: 12, ...extra });
+    const into = (n: number, recipe: string) => ent(n, "assembling-machine-3", 27.5, 5.5, { recipe });
+    /** A second output inserter, north of the furnace, into what stands on the tile at (23.5, 2.5) */
+    const north = (n: number) => ent(n, "stack-inserter", 23.5, 3.5, { direction: 8 });
+    const furnace = (flows: BuildFlows) => flows.machines.find((m) => m.entity_number === 2);
+    const asked = (flows: BuildFlows) => flows.questions.map((q) => [q.key, q.candidates]);
+
+    it("one recipe fits: the furnace makes it, and its input lane holds that recipe's ingredient, not asked", () => {
+        const flows = flowsFor(smelter(output(3), into(4, "iron-gear-wheel")));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: "iron-plate", how: "output", via: "iron-plate" });
+        expect(flows.lanes.map((l) => [l.line, l.lane, l.items])).toEqual([
+            [10, 1, ["iron-ore"]],
+            [10, 2, ["iron-ore"]],
+        ]);
+        expect(flows.questions).toEqual([]);
+        expect(flows.no_product).toEqual([]);
+    });
+
+    it("several recipes fit: no recipe, and their ingredients are the input lane's candidates", () => {
+        // a heat pipe takes steel plate and copper plate: steel plate from iron plate, copper plate from copper ore
+        const flows = flowsFor(smelter(output(3), into(4, "heat-pipe")));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: null, how: null });
+        expect(asked(flows)).toEqual([
+            ["lane-item:10:1", ["copper-ore", "iron-plate"]],
+            ["lane-item:10:2", ["copper-ore", "iron-plate"]],
+        ]);
+        expect(flows.no_product).toEqual([]);
+    });
+
+    it("several fit, then the lane is answered: the answer gives the recipe", () => {
+        const flows = flowsFor(smelter(output(3), into(4, "heat-pipe")), { answers: { "lane-item:10:1": "iron-plate", "lane-item:10:2": "iron-plate" } });
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: "steel-plate", how: "input", via: "iron-plate" });
+        expect(flows.questions).toEqual([]);
+    });
+
+    it("a filtered output inserter: its whitelist meets the machine's ingredients", () => {
+        const flows = flowsFor(smelter(output(3, { use_filters: true, filters: [filter("copper-plate")] }), into(4, "heat-pipe")));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: "copper-plate", how: "output", via: "copper-plate" });
+        expect(flows.questions).toEqual([]);
+    });
+
+    it("a filtered chest: its slot filters say what it takes", () => {
+        const wagon = ent(5, "cargo-wagon", 23.5, 0.5, { orientation: 0, inventory: { filters: [filter("copper-plate")] } });
+        const flows = flowsFor(smelter(north(3), wagon));
+        expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", how: "output" });
+    });
+
+    it("no recipe fits: today's question with no candidates, and the furnace is named", () => {
+        // an advanced circuit takes no item that a furnace makes
+        const flows = flowsFor(smelter(output(3), into(4, "advanced-circuit")));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: null, how: null });
+        expect(asked(flows)).toEqual([
+            ["lane-item:10:1", []],
+            ["lane-item:10:2", []],
+        ]);
+        expect(flows.no_product).toEqual([2]);
+    });
+
+    it("no output inserter: the furnace is named", () => {
+        expect(flowsFor(smelter()).no_product).toEqual([2]);
+    });
+
+    it.each<[string, BlueprintEntityRead]>([
+        ["an unfiltered chest", ent(5, "steel-chest", 23.5, 2.5)],
+        ["a belt", ent(5, "turbo-transport-belt", 23.5, 2.5, { direction: 4 })],
+        ["a machine with no recipe", ent(5, "assembling-machine-3", 23.5, 1.5)],
+    ])("one output into a machine, another into %s, which takes any item: no recipe, and the furnace is named", (_, sink) => {
+        const flows = flowsFor(smelter(output(3), into(4, "iron-gear-wheel"), north(6), sink));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: null, how: null });
+        expect(flows.no_product).toEqual([2]);
+    });
+
+    it("the second output reaches its machine: with a recipe, that machine's ingredients count", () => {
+        const flows = flowsFor(smelter(output(3), into(4, "iron-gear-wheel"), north(6), ent(5, "assembling-machine-3", 23.5, 1.5, { recipe: "iron-chest" })));
+        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", how: "output" });
+    });
+
+    it("two outputs into machines: the recipe fits both", () => {
+        // heat pipe alone leaves two; automation science pack takes copper plate, so copper plate is left
+        const flows = flowsFor(smelter(output(3), into(4, "heat-pipe"), north(6), ent(7, "assembling-machine-3", 23.5, 1.5, { recipe: "automation-science-pack" })));
+        expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", how: "output" });
+    });
+
+    it("an item that reaches the furnace wins over its output", () => {
+        // an infinity chest makes copper ore, which an inserter brings to the furnace; its output goes to a gear machine
+        const chest = ent(8, "infinity-chest", 23.5, 8.5, { infinity: { filters: [{ index: 1, item: "copper-ore", quality: "normal", count: 50, mode: "at-least" }], remove_unfiltered_items: false } });
+        const flows = flowsFor(smelter(output(3), into(4, "iron-gear-wheel"), ent(9, "stack-inserter", 23.5, 7.5, { direction: 8 }), chest));
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: "copper-plate", how: "input", via: "copper-ore" });
+    });
+
+    it("leaves a recycler out of the rule", () => {
+        const flows = flowsFor([ent(2, "recycler", 23, 5.5, { direction: 4 })]);
+        expect(furnace(flows)).toEqual({ entity_number: 2, recipe: null, how: null });
+        expect(flows.no_product).toEqual([]);
     });
 });
