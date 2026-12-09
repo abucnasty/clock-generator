@@ -26,8 +26,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { EntityEditDialog } from './EntityEditDialog';
-import type { EntityEditDialogProps } from './EntityEditDialog';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../hooks/useEntityEditDialog';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabel, entityLabelIn } from '../utils/entityLabel';
@@ -74,8 +73,8 @@ const REFIT_WINDOW_MS = 2000;
 
 /** What screen readers say after a node's or an edge's name (React Flow's own words mention delete and dragging, both off) */
 const ARIA_LABEL_CONFIG = {
-    'node.a11yDescription.default': 'Press Enter to edit it.',
-    'node.a11yDescription.keyboardDisabled': 'Press Enter to edit it.',
+    'node.a11yDescription.default': ENTER_TO_EDIT,
+    'node.a11yDescription.keyboardDisabled': ENTER_TO_EDIT,
     'edge.a11yDescription.default': 'A link from an entity to an inserter or from an inserter to an entity. Press Enter or Space to select it.',
 };
 
@@ -102,7 +101,7 @@ function isValidFlowConnection(src: FlowNodeEntity | null, tgt: FlowNodeEntity |
 export type EntityClickType = 'machine' | 'belt' | 'chest' | 'inserter' | 'drill';
 
 // Editing props derived from the dialog — diagram manages open/close/entityType/entityId internally
-type ConfigFlowDiagramProps = Omit<EntityEditDialogProps, 'open' | 'onClose' | 'entityType' | 'entityId'> & {
+type ConfigFlowDiagramProps = EntityDialogProps & {
     onAddMachine?: () => void;
     onAddInserter?: () => void;
     onAddBelt?: () => void;
@@ -481,28 +480,11 @@ function ConfigFlowDiagramComponent({
     ...dialogProps
 }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [selectedType, setSelectedType] = useState<EntityClickType | null>(null);
-    const [selectedId, setSelectedId] = useState<number | null>(null);
-
-    const handleNodeSelect = (type: EntityClickType, id: number) => {
-        onSelectionChange({ kind: type, id });
-        setSelectedType(type);
-        setSelectedId(id);
-        setDialogOpen(true);
-    };
-
-    // a delete renumbers the kind, so while the dialog fades out its id would name the next entity
-    const deselectOnDelete = (onDelete?: (index: number) => void) =>
-        onDelete && ((index: number) => {
-            setSelectedId(null);
-            onSelectionChange(null);
-            onDelete(index);
-        });
+    const editing = useEntityEditDialog(onSelectionChange);
 
     return (
         <>
-            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(dialogProps.chests, selection.kind, selection.id)}. Open it to edit.</Typography>}
+            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(dialogProps.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
             <Box
                 sx={{
                     height,
@@ -562,7 +544,7 @@ function ConfigFlowDiagramComponent({
                         drills={dialogProps.drills ?? []}
                         outputTransfers={dialogProps.outputTransfers}
                         getRecipeInfo={dialogProps.getRecipeInfo}
-                        onNodeSelect={handleNodeSelect}
+                        onNodeSelect={editing.open}
                         onUpdateInserter={dialogProps.onUpdateInserter}
                         onAddMachine={onAddMachine}
                         onAddInserter={onAddInserter}
@@ -574,18 +556,7 @@ function ConfigFlowDiagramComponent({
                 </ReactFlowProvider>
             </Box>
 
-            <EntityEditDialog
-                {...dialogProps}
-                onDeleteMachine={deselectOnDelete(dialogProps.onDeleteMachine)}
-                onDeleteInserter={deselectOnDelete(dialogProps.onDeleteInserter)}
-                onDeleteBelt={deselectOnDelete(dialogProps.onDeleteBelt)}
-                onDeleteChest={deselectOnDelete(dialogProps.onDeleteChest)}
-                onDeleteDrill={deselectOnDelete(dialogProps.onDeleteDrill)}
-                open={dialogOpen}
-                onClose={() => setDialogOpen(false)}
-                entityType={selectedType}
-                entityId={selectedId}
-            />
+            {editing.dialog(dialogProps)}
         </>
     );
 }
