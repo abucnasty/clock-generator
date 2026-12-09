@@ -50,7 +50,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the note on drops landing on each other follows output belts and partial copies, and says only what it checked
 - generation: builds with shared output lanes can get clocks with fewer wake-ups
 - ui: a pasted blueprint fills in the nutrients lane its biochambers' inserters take as fuel
-- ui: a pasted machine with a circuit-set recipe and no wire keeps its recipe
 
 ## [0.32.0] - 2026-11-26
 
