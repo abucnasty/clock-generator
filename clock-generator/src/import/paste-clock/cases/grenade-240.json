@@ -43,11 +43,7 @@
   },
   "chest": {}
  },
- "left_out": {
-  "chest": [
-   1
-  ]
- },
+ "left_out": {},
  "read": {
   "belts": [
    {

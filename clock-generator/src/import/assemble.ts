@@ -462,7 +462,16 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         if (atNoSlots(i.sink)) notes.add(LEFT_OUT_INSERTER_NOTES.drop, i.entity_number);
         return !atNoSlots(i.source) && !atNoSlots(i.sink) && !throttleInserters.has(i.entity_number);
     });
-    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number));
+    // a chest that no inserter touches (a sink that a loader fills, say), nor a drill or a machine's own results fill: the clock has no use for it
+    const touched = new Set(geometry.ends.flatMap((e) => [e.source, e.sink]).filter((end) => end?.target === "chest").map((end) => end!.entity_number));
+    const filledIds = new Set([...ids.drills.map((d) => d.target), ...ids.machines.map((m) => m.result_target)].filter((t) => t?.type === "chest").map((t) => t!.id));
+    const filled = new Set(ids.chests.filter((c) => filledIds.has(c.id)).map((c) => c.entity_number));
+    // a chest already left out keeps its one note
+    const leftOut = new Set([...ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number), ...throttleChests]);
+    const untouched = new Set(world.entities.filter((e) => CHEST_TYPES.includes(e.prototype ?? "") && !touched.has(e.entity_number) && !filled.has(e.entity_number)
+        && !leftOut.has(e.entity_number)).map((e) => e.entity_number));
+    for (const n of untouched) notes.add("chest:untouched", n);
+    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number) && !untouched.has(c.entity_number));
 
     // ------------------------------------------------ inserters (b, e)
     const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
@@ -629,6 +638,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const wiredRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
     for (const e of world.entities) {
         if (wiredRecipe.has(e.entity_number)) continue;
+        // a chest left out as no inserter touches it: its note names it in the line of what is not read
+        if (untouched.has(e.entity_number)) continue;
         const kind = readKindOf(e.prototype);
         if (kind !== null) counts.set(kind, (counts.get(kind) ?? 0) + 1);
         else if (e.prototype === null || !BELT_TYPES.includes(e.prototype)) ignored.set(e.name, (ignored.get(e.name) ?? 0) + 1);

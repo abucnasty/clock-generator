@@ -3,7 +3,7 @@ import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, 
 import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
@@ -65,13 +65,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
-    // the machines left out because a circuit wire sets their recipe, counted by name
-    const wiredRecipe = new Map<string, number>();
-    for (const note of pasted.notes) {
-        const name = note.code === 'circuit:wired-recipe' ? entityOf.get(note.entity_number)?.name : undefined;
-        if (name !== undefined) wiredRecipe.set(name, (wiredRecipe.get(name) ?? 0) + 1);
-    }
-    const notRead = notReadText(pasted.ignored, itemLabel, [...wiredRecipe].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, count]) => ({ name, count })));
+    const notRead = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
