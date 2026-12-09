@@ -1,11 +1,11 @@
 {
     "name": "clock-generator-sidecar",
-    "version": "0.16.0",
+    "version": "0.16.1",
     "title": "Clock Generator Sidecar",
     "author": "abucnasty",
     "contact": "https://github.com/abucnasty/clock-generator",
     "homepage": "https://clock.abucnasty.dev",
-    "description": "Export a build's machines, inserters, belts, chests, mining drills, cars, wagons and rocket silos as text for the Clock Generator website (clock.abucnasty.dev), which makes a circuit clock that switches your inserters and mining drills on only when needed.",
+    "description": "Deprecated and no longer supported. Paste a blueprint on https://clock.abucnasty.dev.",
     "factorio_version": "2.1",
     "dependencies": []
 }

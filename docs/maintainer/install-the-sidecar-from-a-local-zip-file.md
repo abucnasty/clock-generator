@@ -42,7 +42,3 @@ the zip file in Factorio.
 ## Result
 
 Factorio uses the sidecar of your copy of the repository.
-
-## Related information
-
-- [Export a build from Factorio](../user/export-a-build.md)
