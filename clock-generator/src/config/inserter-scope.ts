@@ -1,6 +1,7 @@
 import { assertSupportedInserterKind, beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, OUT_OF_SCOPE } from "./errors";
+import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
@@ -78,18 +79,23 @@ function carriesFromBeltIntoChest(config: BeltPickupSinkConfig, inserter: Scoped
 }
 
 /**
- * Whether a belt pickup may drop into the chest: a steel chest of one item, its slots limited to at most the 48 it has, as
- * the game limits them. Its belt pickup and its drop were compared with the game on a steel chest of 48 slots. A chest
- * that names no prototype is not known to be a steel chest.
+ * Whether a belt pickup may drop into the chest: a plain chest of one item, judged by its slots alone. It names no
+ * prototype, or a plain or logistic chest of the game data whose slots hold whole stacks. The prototype sets no upper
+ * bound on the slots: a chest of better quality has more (a legendary steel chest has 120), and the quality is not known
+ * here. Its belt pickup and its drop were compared with the game on a steel chest of 48 slots.
  */
 function beltPickupDropsInto(chest: ChestConfig | undefined): boolean {
-    return chest !== undefined && chest.type === "buffer-chest" && chest.prototype === "steel-chest" && chest.storage_size <= 48;
+    if (chest === undefined || chest.type !== "buffer-chest" || chest.storage_size < 1) return false;
+    if (chest.prototype === undefined) return true;
+    const prototype = FactorioDataService.findChest(chest.prototype);
+    return prototype !== null && (prototype.type === "container" || prototype.type === "logistic-container")
+        && prototype.inventory_type !== "with_custom_stack_size";
 }
 
 /**
  * The refusal of the inserters that take from a belt and drop where a belt pickup cannot (onto a belt, or into a chest
- * other than a steel chest), all of them named by their ids, or null when there are none. The simulator's belt pickup
- * drops into a machine or into a steel chest only. An inserter from a belt into a chest that carries nothing is
+ * other than a plain chest), all of them named by their ids, or null when there are none. The simulator's belt pickup
+ * drops into a machine or into a plain chest only. An inserter from a belt into a chest that carries nothing is
  * left alone; one from a belt onto a belt is always refused, as the simulator never builds it.
  */
 export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupSinkError | null {

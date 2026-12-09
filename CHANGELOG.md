@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Changed
+- generation: an inserter can take from a belt into any plain chest
+
 ## [0.33.0] - 2026-12-09
 
 ### Added

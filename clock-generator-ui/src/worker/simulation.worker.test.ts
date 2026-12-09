@@ -361,14 +361,14 @@ describe('inserters that take from a belt into chests (#650)', () => {
         ],
         chests: [
             { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-            { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: 'steel-plate', prototype: 'wooden-chest' },
-            { id: 3, type: 'buffer-chest', storage_size: 1, item_filter: 'stone', prototype: 'wooden-chest' },
+            { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: 'steel-plate', prototype: 'infinity-chest' },
+            { id: 3, type: 'buffer-chest', storage_size: 1, item_filter: 'stone', prototype: 'infinity-chest' },
         ],
     } as unknown as Config;
     const says = 'Inserters 3 and 5 take from a belt and drop into something a belt pickup cannot drop into: '
         + 'Inserter 3 takes from Belt 2 and drops into Chest 2; Inserter 5 takes from Belt 3 and drops into Chest 3. '
-        + 'A belt pickup can drop into a machine or into a steel chest, and nowhere else, so this build cannot be clocked. '
-        + 'Make each of them drop into a machine or into a steel chest.';
+        + 'A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build cannot be clocked. '
+        + 'Make each of them drop into a machine or into a plain chest.';
 
     it('names inserters 3 and 5 live, in the one error the Build validation lists', async () => {
         const response = await send({ type: 'query', requestId: 55, query: { kind: 'inserter-coverage', config } });

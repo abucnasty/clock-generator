@@ -250,7 +250,7 @@ export class InserterCoverageError extends Error {
 // Belt pickup into something it cannot drop into
 // ============================================================================
 
-/** One inserter that takes from a belt and drops where a belt pickup cannot: onto a belt, or into a chest other than a steel chest */
+/** One inserter that takes from a belt and drops where a belt pickup cannot: onto a belt, or into a chest other than a plain chest */
 export interface BeltPickupSinkInserter {
     inserter_id: number;
     belt_id: number;
@@ -260,7 +260,7 @@ export interface BeltPickupSinkInserter {
 
 /**
  * A build has an inserter that takes from a belt and drops where a belt pickup cannot (onto a belt, or into a chest other
- * than a steel chest), which the generator does not clock. Thrown before any simulation (config/inserter-scope.ts) and
+ * than a plain chest), which the generator does not clock. Thrown before any simulation (config/inserter-scope.ts) and
  * names every such inserter by its id. Inserters that all drop onto a belt get the belt's text; any other list gets the
  * text of what a belt pickup can drop into.
  */
@@ -284,8 +284,8 @@ export class BeltPickupSinkError extends Error {
         const onto_belts = inserters.every(it => it.sink.type === 'belt');
         const rule = onto_belts
             ? 'Taking from a belt onto a belt is not supported, so this build cannot be clocked.'
-            : 'A belt pickup can drop into a machine or into a steel chest, and nowhere else, so this build cannot be clocked.';
-        const fix = 'drop into a machine or into a steel chest.';
+            : 'A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build cannot be clocked.';
+        const fix = 'drop into a machine or into a plain chest.';
         if (inserters.length === 1) {
             return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${rule} Make that inserter ${fix}`;
         }

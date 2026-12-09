@@ -192,15 +192,15 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
             ],
             chests: [
                 ...config.chests,
-                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: "steel-plate", prototype: "wooden-chest" },
-                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "stone", prototype: "wooden-chest" },
+                { id: 2, type: "buffer-chest", storage_size: 1, item_filter: "steel-plate", prototype: "infinity-chest" },
+                { id: 3, type: "buffer-chest", storage_size: 1, item_filter: "stone", prototype: "infinity-chest" },
             ],
         });
     };
     const both = "Inserters 3 and 5 take from a belt and drop into something a belt pickup cannot drop into: "
         + "Inserter 3 takes from Belt 2 and drops into Chest 2; Inserter 5 takes from Belt 3 and drops into Chest 3. "
-        + "A belt pickup can drop into a machine or into a steel chest, and nowhere else, so this build cannot be clocked. "
-        + "Make each of them drop into a machine or into a steel chest.";
+        + "A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build cannot be clocked. "
+        + "Make each of them drop into a machine or into a plain chest.";
 
     it("is refused before any simulation, naming every such inserter by its id", () => {
         const config = beltIntoChests();
@@ -234,8 +234,8 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
         expect(beltPickupSinkRefusal(one)).toMatchObject({
             inserter_ids: [3],
             inserters: [{ inserter_id: 3, belt_id: 2, sink: { type: "chest", id: 2 } }],
-            message: "Inserter 3 takes from Belt 2 and drops into Chest 2. A belt pickup can drop into a machine or into a steel chest, "
-                + "and nowhere else, so this build cannot be clocked. Make that inserter drop into a machine or into a steel chest.",
+            message: "Inserter 3 takes from Belt 2 and drops into Chest 2. A belt pickup can drop into a machine or into a plain chest, "
+                + "and nowhere else, so this build cannot be clocked. Make that inserter drop into a machine or into a plain chest.",
         });
     });
 
@@ -249,7 +249,7 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
             inserter_ids: [4],
             inserters: [{ inserter_id: 4, belt_id: 2, sink: { type: "belt", id: 3 } }],
             message: "Inserter 4 takes from Belt 2 and drops onto Belt 3. Taking from a belt onto a belt is not supported, "
-                + "so this build cannot be clocked. Make that inserter drop into a machine or into a steel chest.",
+                + "so this build cannot be clocked. Make that inserter drop into a machine or into a plain chest.",
         });
     });
 
@@ -263,8 +263,8 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
         const refusal = beltPickupSinkRefusal(wagon)!;
         expect(refusal.inserters).toEqual([{ inserter_id: 3, belt_id: 2, sink: { type: "chest", id: 2 } }]);
         expect(refusal.inserter_ids).toEqual([3]);
-        const ending = " A belt pickup can drop into a machine or into a steel chest, and nowhere else, so this build "
-            + "cannot be clocked. Make that inserter drop into a machine or into a steel chest.";
+        const ending = " A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this build "
+            + "cannot be clocked. Make that inserter drop into a machine or into a plain chest.";
         expect(refusal.message).toBe("Inserter 3 takes from Belt 2 and drops into Cargo wagon 2." + ending);
         expect(new BeltPickupSinkError(refusal.inserters).message).toBe("Inserter 3 takes from Belt 2 and drops into Chest 2." + ending);
     });
@@ -302,7 +302,7 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
     });
 });
 
-describe("a belt pickup into a steel chest", () => {
+describe("a belt pickup into a chest", () => {
     const lane = { ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "dead_end" } };
     /** A machine fed from a belt through chest 1, which is `chest` */
     const throughChest = (chest: object, extra: { inserters?: object[]; belts?: object[]; chests?: object[] } = {}): Config => ConfigSchema.parse({
@@ -328,12 +328,21 @@ describe("a belt pickup into a steel chest", () => {
     });
     const steel48 = { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate", prototype: "steel-chest" };
     const chestText = (into: string) => `Inserter 1 takes from Belt 1 and drops into ${into}. A belt pickup can drop into a machine or `
-        + "into a steel chest, and nowhere else, so this build cannot be clocked. "
-        + "Make that inserter drop into a machine or into a steel chest.";
+        + "into a plain chest, and nowhere else, so this build cannot be clocked. "
+        + "Make that inserter drop into a machine or into a plain chest.";
 
     it.each([
+        { name: "a wooden chest of 16 slots", chest: { ...steel48, prototype: "wooden-chest", storage_size: 16 } },
+        { name: "an iron chest of 32 slots", chest: { ...steel48, prototype: "iron-chest", storage_size: 32 } },
         { name: "a steel chest of 48 slots", chest: steel48 },
+        { name: "a chest of 48 slots that names no prototype", chest: { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate" } },
         { name: "a steel chest limited to 10 slots", chest: { ...steel48, storage_size: 10 } },
+        { name: "a passive provider chest of 48 slots", chest: { ...steel48, prototype: "passive-provider-chest" } },
+        // the prototype sets no upper bound: a chest of better quality has more slots (a legendary steel chest has 120)
+        { name: "a wooden chest of 17 slots", chest: { ...steel48, prototype: "wooden-chest", storage_size: 17 } },
+        { name: "a steel chest of 120 slots", chest: { ...steel48, storage_size: 120 } },
+        { name: "a wooden chest of 48 slots", chest: { ...steel48, prototype: "wooden-chest" } },
+        { name: "a steel chest of 49 slots", chest: { ...steel48, storage_size: 49 } },
     ])("is not refused into $name", ({ chest }) => {
         const config = throughChest(chest);
         expect(beltPickupSinkRefusal(config)).toBeNull();
@@ -342,9 +351,9 @@ describe("a belt pickup into a steel chest", () => {
     });
 
     it.each([
-        { name: "a chest of 48 slots that names no prototype", chest: { type: "buffer-chest", storage_size: 48, item_filter: "iron-plate" }, into: "Chest 1" },
-        { name: "a chest of 48 slots of another prototype", chest: { ...steel48, prototype: "wooden-chest" }, into: "Chest 1" },
-        { name: "a steel chest of 49 slots", chest: { ...steel48, storage_size: 49 }, into: "Chest 1" },
+        { name: "a chest of 48 slots whose prototype is an infinity chest", chest: { ...steel48, prototype: "infinity-chest" }, into: "Chest 1" },
+        { name: "a chest whose prototype is no chest of the game data", chest: { ...steel48, prototype: "no-such-chest", storage_size: 16 }, into: "Chest 1" },
+        { name: "a bottomless chest", chest: { ...steel48, prototype: "bottomless-chest", storage_size: 1 }, into: "Chest 1" },
         { name: "an infinity chest", chest: { type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, into: "Chest 1" },
         { name: "a car", chest: { type: "car" }, into: "Car 1" },
         { name: "a tank", chest: { type: "tank" }, into: "Tank 1" },
@@ -372,7 +381,7 @@ describe("a belt pickup into a steel chest", () => {
             expect(beltPickupSinkRefusal(config)).toMatchObject({
                 inserter_ids: [5],
                 message: "Inserter 5 takes from Belt 2 and drops onto Belt 3. Taking from a belt onto a belt is not supported, so this "
-                    + "build cannot be clocked. Make that inserter drop into a machine or into a steel chest.",
+                    + "build cannot be clocked. Make that inserter drop into a machine or into a plain chest.",
             });
             expect(() => validateConfig(config)).toThrow(BeltPickupSinkError);
         });
@@ -382,19 +391,19 @@ describe("a belt pickup into a steel chest", () => {
             expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 5 and 6 take from a belt and drop onto a belt: "
                 + "Inserter 5 takes from Belt 2 and drops onto Belt 3; Inserter 6 takes from Belt 3 and drops onto Belt 5. "
                 + "Taking from a belt onto a belt is not supported, so this build cannot be clocked. "
-                + "Make each of them drop into a machine or into a steel chest.");
+                + "Make each of them drop into a machine or into a plain chest.");
         });
 
         it("with a chest a belt pickup cannot drop into", () => {
             const config = throughChest(steel, {
                 belts: [belt(2), belt(3)],
                 inserters: [ontoBelt(5, 2, 3), { id: 6, source: { type: "belt", id: 3 }, sink: { type: "chest", id: 4 }, stack_size: 16 }],
-                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: "iron-plate", prototype: "wooden-chest" }],
+                chests: [{ id: 4, type: "buffer-chest", storage_size: 16, item_filter: "iron-plate", prototype: "infinity-chest" }],
             });
             expect(beltPickupSinkRefusal(config)?.message).toBe("Inserters 5 and 6 take from a belt and drop into something a belt "
                 + "pickup cannot drop into: Inserter 5 takes from Belt 2 and drops onto Belt 3; Inserter 6 takes from Belt 3 and drops "
-                + "into Chest 4. A belt pickup can drop into a machine or into a steel chest, and nowhere else, so this "
-                + "build cannot be clocked. Make each of them drop into a machine or into a steel chest.");
+                + "into Chest 4. A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this "
+                + "build cannot be clocked. Make each of them drop into a machine or into a plain chest.");
         });
     });
 });
