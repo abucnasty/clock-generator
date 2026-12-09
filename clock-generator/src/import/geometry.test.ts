@@ -1102,7 +1102,7 @@ const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> =
     "pickups.supply_problem": { bases: ["game", "unread"], rule: "game: read for a pickup with no problem; else the pickup's basis", witness: "the pickup rules against the game's reads of 218 cells (supply_problem rows)" },
     "drops.line": { bases: ["game", "unread"], rule: "game: a straight belt, or a curve, underground end or splitter drop whose case the game check read; unread: another case", witness: "drop lanes against the game's reads of 88 cells; the basis of a drop's line (12 cases); the splitter drop in four facings" },
     "drops.belt_direction": { bases: ["game"], rule: "game: the piece's direction", witness: "drops against the Sidecar reads of the sample builds (belt_direction)" },
-    "drops.side_load_tiles": { bases: ["game", "unread"], rule: "game: no side load, or one the world puts no mark on; unread: a side load the world marks", witness: "the pickup rules' side-loaded tile row; drops against the Sidecar reads (drop_capture.tiles)" },
+    "drops.side_load_tiles": { bases: ["game"], rule: "game: no side load, or a side load, every case read in all four facings", witness: "the side loads of drop-and-lane-reads (R001 to R006) and side-load-facings (F001 to F024); the pickup rules' side-loaded tile row; drops against the Sidecar reads (drop_capture.tiles)" },
     "lines.belt_type": { bases: ["game"], rule: "game: the line's belt name", witness: "the belt type of 13 read belts of the samples and the utility sample's express and turbo belts" },
     "lines.pickups.lane_ends": { bases: ["game", "unread", "default"], rule: "default: a lane that stops at the blueprint's edge (a last piece, an entrance with no exit); game: a loop, a merge, a side load, the hood or a splitter (the game check's cases); unread: a loader, a fork, another case", witness: "the lane-end game test as entities; the 88 cells' lane-end rows; the sample lane ends" },
     "lines.pickups.pickup_way": { bases: ["game"], rule: "game: the piece's direction where the line does not turn after it", witness: "the copy-spacing and sample-flow game tests as entities" },
@@ -1116,6 +1116,7 @@ describe("the basis of every value the geometry gives (derived)", () => {
         const all = [
             built(path.join(FIXTURES, "pickup-rules.scaffold")),
             reporting,
+            facings,
             ...sampleBuilt.values(),
             ...samples.copies.map((c) => built(path.join(SAMPLES, c.blueprint))),
         ];
