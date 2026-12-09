@@ -8,7 +8,7 @@
 // `npx playwright install --only-shell chromium`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
@@ -452,8 +452,14 @@ const CORE_EXAMPLES = [
 const CORE_LOG_PREFIX = 'clock-generator core:';
 
 /** First unequal member of a captured portable worker message. Property order has no significance. */
+/** A blueprint string's JSON text without the generator's version: the references keep the version they were made at */
+const versionFreeBlueprint = blueprint => inflateSync(Buffer.from(blueprint.slice(1), 'base64')).toString()
+    .replace(/(Clock Generator\\?",\\?"version\\?":\\?"|Clock Generator )\d+\.\d+\.\d+/g, '$1<version>');
+
 function differingMember(actual, expected, at = '$') {
     if (isDeepStrictEqual(actual, expected)) return undefined;
+    if (at.endsWith('.blueprintString') && typeof actual === 'string' && typeof expected === 'string')
+        return versionFreeBlueprint(actual) === versionFreeBlueprint(expected) ? undefined : at;
     if (!actual || !expected || typeof actual !== 'object' || typeof expected !== 'object'
         || Array.isArray(actual) !== Array.isArray(expected)) return at;
     for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
