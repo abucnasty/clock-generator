@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Added
+- ui: a config can hold the output belt lines of a pasted blueprint
+
 ## [0.33.0] - 2026-12-09
 
 ### Added

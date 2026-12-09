@@ -37,7 +37,6 @@ export const OUTPUT_LINE_FALLBACK_RULES = [
     "graph-refused",
     "runtime-refused",
 ] as const;
-export type OutputLineFallbackRule = typeof OUTPUT_LINE_FALLBACK_RULES[number];
 
 const SIDES = ["downstream", "upstream"] as const;
 const ONTO = ["belt", "underground-exit", "underground-entrance"] as const;
