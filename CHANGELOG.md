@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Changed
+- ui: pasting a blueprint no longer asks you to check belt tiles before a side load
+
 ## [0.33.0] - 2026-12-09
 
 ### Added
