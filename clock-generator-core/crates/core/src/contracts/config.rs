@@ -1,4 +1,5 @@
 //! The configuration as supplied by the caller.
+use crate::contracts::output_lines::OutputLines;
 use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
@@ -19,6 +20,9 @@ pub struct Config {
     pub setpoint: Value,
     /// The output belt (`OutputBeltSchema`): fromConfig does not read it; a run puts it in (build/output_belt.rs)
     pub output_belt: Option<OrderedJsonValue>,
+    /// The output lines the import reads from the blueprint (`OutputLinesSchema`, contracts/output_lines.rs): decoded and
+    /// refused beside `output_belt`; no run reads it yet
+    pub output_lines: Option<OutputLines>,
 }
 
 #[derive(Deserialize)]
@@ -219,7 +223,16 @@ pub(crate) fn config_input(text: &str) -> Res<OrderedJsonValue> {
 
 pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
     check_conditions(&input.clone().value())?;
-    input.decode().map_err(|e| format!("config member: {e}"))
+    let config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
+    if let Some(lines) = &config.output_lines {
+        if config.output_belt.is_some() {
+            return Err("The config states output_belt and output_lines. A config states one of them: output_lines is what the import reads from \
+                the blueprint, output_belt is written by hand. Remove one."
+                .into());
+        }
+        lines.decoded()?;
+    }
+    Ok(config)
 }
 
 #[cfg(test)]

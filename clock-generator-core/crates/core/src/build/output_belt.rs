@@ -916,3 +916,7 @@ fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs
     labels.output_belt_lines = ids.clone();
     Ok(Installed { loaders, ids })
 }
+
+#[cfg(test)]
+#[path = "output_belt_form_tests.rs"]
+mod form_tests;
