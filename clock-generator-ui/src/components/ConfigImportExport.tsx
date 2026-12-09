@@ -107,6 +107,29 @@ function withUnitOverrides(candidate: Config, keptOf: ReadonlyMap<number, number
     }) };
 }
 
+/**
+ * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
+ * same recipes in the same order), by entity number
+ */
+function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe?: string }[],
+    numberOf: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
+    const recipeOf = new Map(machines.map(machine => [machine.id, machine.recipe]));
+    const idOf = new Map([...numberOf].map(([id, number]) => [number, id]));
+    const kindOf = (unit: { machines: number[] }) => JSON.stringify(unit.machines.map(id => recipeOf.get(id) ?? null));
+    const out: Record<number, MachineOverrides[number]> = {};
+    for (const [number, values] of Object.entries(typed)) {
+        const id = idOf.get(Number(number));
+        const unit = plan.units.find(candidate => id !== undefined && candidate.machines.includes(id));
+        if (id === undefined || unit === undefined) continue;
+        const place = unit.machines.indexOf(id);
+        for (const twin of plan.units.filter(other => kindOf(other) === kindOf(unit))) {
+            const twinNumber = numberOf.get(twin.machines[place]);
+            if (twinNumber !== undefined) out[twinNumber] = { ...out[twinNumber], ...values };
+        }
+    }
+    return out;
+}
+
 /** Describe the destination of this exact preview without suggesting a silent rebind or renumber. */
 function crossingText(warning: PasteReferenceWarning): string {
     const imported = warning.direction === 'incoming-to-retained';
@@ -912,7 +935,16 @@ export function ConfigImportExport({
                 )(pendingImport.guidance)}
 
                 {pendingImport?.blueprint && simplificationConfig && planAs && <PlanAs config={simplificationConfig} checked={planAs} selected={selectedPlan}
-                    onSelect={plan => setPlanned(plan ? { source: pendingImport, plan, overrides: {} } : null)} />}
+                    onSelect={plan => {
+                        // back to Whole build, a value typed under the plan goes to that machine in every copy; any other change of the plan drops it
+                        if (plan === null && selectedPlan && planned && Object.keys(planned.overrides).length > 0 && pendingImport.blueprint) {
+                            const current = pendingImport.blueprint.overrides;
+                            const carried = overridesInEveryCopy(selectedPlan, planned.overrides, pendingImport.machines, machineNumbersOf(pendingImport.blueprint.pasted));
+                            changeBlueprint({ overrides: { ...current, ...Object.fromEntries(Object.entries(carried).map(([number, values]) =>
+                                [number, { ...current[Number(number)], ...values }])) } });
+                        }
+                        setPlanned(plan ? { source: pendingImport, plan, overrides: {} } : null);
+                    }} />}
                 {pendingImport && !pendingImport.blueprint && <ImportSimplification config={simplificationConfig} applied={pendingImport.reduction}
                     onRepeated={sourceKey => {
                         if (simplificationConfig && sourceKey === JSON.stringify(canonicalRate(simplificationConfig)) && pendingImport.repeatedSourceKey !== sourceKey)

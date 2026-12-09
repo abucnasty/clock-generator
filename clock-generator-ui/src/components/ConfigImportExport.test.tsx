@@ -1229,6 +1229,44 @@ describe('a pasted blueprint', () => {
                 expect(next.setpoint.copies).toBe(2);
                 expect(next.machines.map(machine => machine.crafting_speed)).toEqual([before[0], 2.5]);
             });
+
+            /** Pastes the mock, chooses the unit plan and types a speed over its Machine 2; gives the whole build's speeds before */
+            async function typedUnderThePlan(user: ReturnType<typeof userEvent.setup>) {
+                await pasteText(circuitCopies(2));
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radio', { name: 'Whole build: 4 machines' });
+                const whole = speedFields(dialog).map(field => Number(field.value));
+                await user.click(within(dialog).getByRole('radio', { name: unitPlan }));
+                await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 2' }), '2.5');
+                return { dialog, whole };
+            }
+
+            it('write a value typed under the plan to that machine in every copy when Whole build is chosen', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                const { dialog, whole } = await typedUnderThePlan(user);
+                await user.click(within(dialog).getByRole('radio', { name: 'Whole build: 4 machines' }));
+                // machine 2 of the unit is machine 2 of the first copy and machine 4 of the second
+                await vi.waitFor(() => expect(speedFields(dialog).map(field => Number(field.value))).toEqual([whole[0], 2.5, whole[2], 2.5]));
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.setpoint.copies).toBe(1);
+                expect(next.machines.map(machine => machine.crafting_speed)).toEqual([whole[0], 2.5, whole[2], 2.5]);
+            });
+
+            it('drop a value typed under the plan when another change clears the plan', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                const { dialog, whole } = await typedUnderThePlan(user);
+                // a category checkbox clears the plan, as every change of what is imported does
+                await user.click(within(dialog).getByRole('checkbox', { name: /^Inserters \(/ }));
+                await user.click(within(dialog).getByRole('checkbox', { name: /^Inserters \(/ }));
+                // the plan is checked again for the changed preview: it comes back on Whole build
+                expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 4 machines' })).checked).toBe(true);
+                expect(speedFields(dialog).map(field => Number(field.value))).toEqual(whole);
+                await user.click(apply());
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines.map(machine => machine.crafting_speed)).toEqual(whole);
+            });
         });
 
         it('draw only the row whose value is edited', async () => {
