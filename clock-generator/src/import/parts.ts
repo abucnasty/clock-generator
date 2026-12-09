@@ -6,6 +6,7 @@ import type { BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
 import type { BuildWorld } from "./world";
+import { isBeltBuffer } from "../config/belt-buffer";
 
 const sorted = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 const members = (unit: ImportUnit) => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
@@ -21,7 +22,8 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
         if (number !== undefined) nodes.set(key, { number, kind, recipe });
     };
     for (const m of build.machines) add(`machine:${m.id}`, "machines", numberOf.get(`machines:${m.id}`), m.recipe);
-    for (const c of build.chests) if (c.type !== "infinity-chest") add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
+    // an infinity chest is a supply or a sink outside the units, unless it keeps what a belt pickup gives it (config/belt-buffer.ts)
+    for (const c of build.chests) if (c.type !== "infinity-chest" || isBeltBuffer(build, c)) add(`chest:${c.id}`, "chests", numberOf.get(`chests:${c.id}`));
     for (const d of build.drills) add(`drill:${d.id}`, "drills", numberOf.get(`drills:${d.id}`));
     for (const d of build.layout.held_back.drills) add(`held-drill:${d.id}`, "drills", numberOf.get(`held-drill:${d.id}`));
     // An unresolved machine or buffer can have no config row yet. Physical ends still put it in its unit. A machine whose

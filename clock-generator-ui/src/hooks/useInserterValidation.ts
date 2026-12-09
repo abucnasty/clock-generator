@@ -7,7 +7,8 @@ import type { LiveCoverage } from '../worker/types';
  * Only routes, carried items, recipes and fuel can change connection coverage; an inserter's kind and filter mode can put
  * it out of scope; a lane's and an inserter's stack size can put a belt pickup outside its calibration; the target,
  * productivity, a belt's type and a drop's lane change what a lane is asked for against what it carries; a machine's
- * prototype, against its recipe, is warned about.
+ * prototype, against its recipe, is warned about. A buffer chest's prototype and slots decide whether a belt pickup may drop
+ * into it.
  */
 function coverageKey(config: Config): string {
     return JSON.stringify({
@@ -16,7 +17,7 @@ function coverageKey(config: Config): string {
             result_target?.type ?? null, result_target?.id ?? null]),
         belts: config.belts.map(({ id, type, lanes }) => [id, type, lanes.map(lane => [lane.ingredient, lane.stack_size,
             'consumption_per_second' in lane ? lane.consumption_per_second : null])]),
-        chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality ?? null : null, chest.type === 'buffer-chest' ? chest.item_filter
+        chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality ?? null : null, chest.type === 'buffer-chest' ? [chest.item_filter, chest.prototype ?? null, chest.storage_size]
             : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0])]
                 : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : []]]),
         inserters: config.inserters.map(({ id, source, sink, filters, filter_mode, prototype, quality, stack_size }) =>

@@ -69,8 +69,10 @@ function ChestsFormComponent({
                             <Typography variant="body2" sx={{ mb: 1 }}>
                                 <strong>Also remove unfiltered items</strong> removes incoming items without a filter.
                                 With no filters, it removes all incoming items and supplies none. This matches the
-                                “Remove unfiltered items” checkbox in Factorio. With this setting off, the simulator
-                                only accepts filtered items.
+                                “Remove unfiltered items” checkbox in Factorio. A belt pickup can feed an infinity chest
+                                with removal off and no filters. The simulator treats that chest as a 48-slot buffer for
+                                the one item the pickup brings. Other infinity chests with removal off accept only
+                                filtered items.
                             </Typography>
                             <Typography variant="body2" sx={{ mb: 1 }}>
                                 <strong>Cars, tanks and cargo wagons</strong> hold mixed items, a stack a slot, and can fill

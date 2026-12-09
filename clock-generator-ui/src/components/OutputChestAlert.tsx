@@ -1,8 +1,8 @@
 import { AlertTitle, Box, Button, Typography } from '@mui/material';
-import { ChestType } from 'clock-generator/light';
-import type { ChestFormData, InserterFormData } from '../hooks/useConfigForm';
+import { beltBufferItemsOf, ChestType } from 'clock-generator/light';
+import type { BeltFormData, ChestFormData, InserterFormData } from '../hooks/useConfigForm';
 import { outputChestIssues, outputChestIssueTitle, type OutputChestIssue } from '../utils/outputChestIssues';
-import { CHEST_TYPE_LABELS, chestTypeIcon, isBufferChest, isRocketSilo, type ContainerChestFormData } from '../utils/configForm/formData';
+import { CHEST_TYPE_LABELS, chestTypeIcon, isBufferChest, isInfinityChest, isRocketSilo, type ContainerChestFormData } from '../utils/configForm/formData';
 import { chestLabel } from '../utils/entityLabel';
 import { EntityBadge } from './EntityBadge';
 import { FactorioIcon } from './FactorioIcon';
@@ -13,6 +13,7 @@ import { ValidationPanel } from './ValidationPanel';
 interface Props {
     chests: ChestFormData[];
     inserters: InserterFormData[];
+    belts: BeltFormData[];
     onSwitchType: (index: number, type: ChestType, disposal?: boolean) => void;
     onEnableRemoval: (index: number) => void;
     focusTargets?: boolean;
@@ -29,9 +30,10 @@ function containerText(chest: ContainerChestFormData): string {
 }
 
 /** The same warning and repair in list, diagram, fullscreen, and chest drafts. */
-export function OutputChestAlert({ chests, inserters, onSwitchType, onEnableRemoval, focusTargets = true, embedded = false }: Props) {
+export function OutputChestAlert({ chests, inserters, belts, onSwitchType, onEnableRemoval, focusTargets = true, embedded = false }: Props) {
     const { itemLabel } = useGameNames();
-    const issues = outputChestIssues(chests, inserters);
+    const issues = outputChestIssues(chests, inserters, belts);
+    const beltItem = (id: number) => beltBufferItemsOf({ inserters, belts }, id)[0];
     const renderIssue = (issue: OutputChestIssue) => {
         const { chest, index, kind } = issue;
         const content = <>
@@ -43,14 +45,17 @@ export function OutputChestAlert({ chests, inserters, onSwitchType, onEnableRemo
             </AlertTitle>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ flex: '1 1 280px' }}>
-                    {kind === 'finite' && !isBufferChest(chest) ? containerText(chest as ContainerChestFormData) : isBufferChest(chest)
+                    {kind === 'finite' && isInfinityChest(chest)
+                        // a chest a belt pickup fills: removing items would refuse the pickup, so the fix is a taker
+                        ? `No inserter takes ${beltItem(chest.id) ? itemLabel(beltItem(chest.id)!).toLowerCase() : 'items'} out of this infinity chest. A belt pickup fills it, and the simulator does not empty it, so once it fills up, production can stop. Add an inserter that takes items out of it.`
+                        : kind === 'finite' && !isBufferChest(chest) ? containerText(chest as ContainerChestFormData) : isBufferChest(chest)
                         ? `No inserter takes ${chest.item_filter ? itemLabel(chest.item_filter).toLowerCase() : 'items'} out of this buffer chest. The simulator does not empty it, so once it fills up, production can stop. Use an infinity chest with Remove unfiltered items enabled to model output being taken away continuously.`
                         : 'An inserter already delivers to this infinity chest, but it has no filters and Remove unfiltered items is off. Enable it to remove all incoming items and accept output through the existing connection.'}
                 </Typography>
-                <Button size="small" color="inherit" variant="outlined" aria-label={`${kind === 'finite' ? 'Use infinity chest' : 'Enable Remove unfiltered items'} for ${chestLabel(chest)}`}
+                {!(kind === 'finite' && isInfinityChest(chest)) && <Button size="small" color="inherit" variant="outlined" aria-label={`${kind === 'finite' ? 'Use infinity chest' : 'Enable Remove unfiltered items'} for ${chestLabel(chest)}`}
                     onClick={() => kind === 'finite' ? onSwitchType(index, ChestType.INFINITY_CHEST, true) : onEnableRemoval(index)}>
                     {kind === 'finite' ? 'Use infinity chest' : 'Enable removal'}
-                </Button>
+                </Button>}
             </Box>
         </>;
         return <Box key={chest.id}>{content}</Box>;

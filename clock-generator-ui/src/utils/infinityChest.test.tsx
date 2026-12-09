@@ -37,7 +37,9 @@ it('retains empty disposal filters and the removal switch through import, saved 
 });
 
 it('keeps an unchecked empty chest as an editable saved draft while strict simulation validation explains how to fix it', () => {
-    const draft = { ...config, chests: [{ ...config.chests![0], remove_unfiltered_items: false }] };
+    // fed by a machine's output: a belt pickup that moves an item into it would make it a chest of that item, which parses
+    const draft = { ...config, inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 4 }],
+        chests: [{ ...config.chests![0], remove_unfiltered_items: false }] } as Config;
     expect(ConfigSchema.safeParse(draft).success).toBe(false);
     expect(parseFormConfig(ConfigSchema, draft).success).toBe(true);
     const form = configToFormData(draft);

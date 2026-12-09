@@ -1,6 +1,7 @@
 import { RecordedInserter, Recording } from "../verification/recording";
 import { Config } from "../config";
 import { Machine } from "../entities";
+import { isBeltBuffer, type BeltBufferConfig } from "../config/belt-buffer";
 
 /** One complete window cycle of a recording: the samples from start (inclusive) to end (exclusive) */
 export interface WindowCycleRange {
@@ -59,8 +60,11 @@ export function outputInserters(recording: Recording, recipes: Iterable<string>)
     const making = new Set(recording.machines.filter(machine => names.has(machine.recipe)).map(machine => machine.id));
     const feeders = recording.inserters.filter(inserter =>
         inserter.source.type === "machine" && making.has(inserter.source.id) && inserter.sink.type !== "machine");
-    const chests = Object.values((recording.config as { chests?: Record<string, { id: number; type: string }> | { id: number; type: string }[] }).chests ?? {});
-    const infinity = new Set(chests.filter(chest => chest.type === "infinity-chest").map(chest => chest.id));
+    const config = recording.config as { chests?: Record<string, { id: number; type: string }> | { id: number; type: string }[] } & Partial<BeltBufferConfig>;
+    const chests = Object.values(config.chests ?? {});
+    // an infinity chest that keeps what a belt pickup gives it is a container, not a sink (config/belt-buffer.ts)
+    const feeds: BeltBufferConfig = { inserters: config.inserters ?? [], belts: config.belts ?? [] };
+    const infinity = new Set(chests.filter(chest => chest.type === "infinity-chest" && !isBeltBuffer(feeds, chest)).map(chest => chest.id));
     const containers = new Set(feeders.filter(inserter => inserter.sink.type === "chest" && !infinity.has(inserter.sink.id)).map(inserter => inserter.sink.id));
     const takers = recording.inserters.filter(inserter =>
         inserter.source.type === "chest" && containers.has(inserter.source.id) && inserter.sink.type !== "machine");

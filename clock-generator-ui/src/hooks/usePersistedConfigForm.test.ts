@@ -6,6 +6,8 @@ import * as edits from '../utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { backupKey } from '../utils/buildLibrary';
 import { backUpSavedConfig, readSavedConfig, serializeConfig } from './usePersistedConfigForm';
+import { outputChestIssues } from '../utils/outputChestIssues';
+import { beltPickupSinkRefusal } from 'clock-generator/browser';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -54,6 +56,27 @@ describe('readSavedConfig', () => {
         };
         expect(readSavedConfig(JSON.stringify(build))?.chests[0]).toMatchObject({ slot_filters });
         expect(configToFormData(build as unknown as Config).chests[0]).toMatchObject({ slot_filters });
+    });
+
+    it('reopens an infinity chest saved without item filters as an empty one, which a belt pickup can fill', () => {
+        const lane = { ingredient: 'iron-plate', stack_size: 4 };
+        const saved = JSON.stringify({
+            setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0, crafting_speed: 1.25, prototype: 'assembling-machine-3' }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane, lane] }],
+            inserters: [
+                { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 },
+                    stack_size: 16, prototype: 'stack-inserter', quality: 'legendary' },
+                { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
+            ],
+            chests: [{ type: ChestType.INFINITY_CHEST, id: 1, remove_unfiltered_items: false }],
+        });
+        const form = readSavedConfig(saved)!;
+        expect(form.chests[0]).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [] });
+        let config: Config | undefined;
+        expect(() => { config = formDataToConfig(form); }).not.toThrow();
+        expect(outputChestIssues(form.chests, form.inserters, form.belts)).toEqual([]);
+        expect(beltPickupSinkRefusal(config!)).toBeNull();
     });
 
     it('gives null for what is not the form state', () => {

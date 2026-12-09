@@ -1,6 +1,7 @@
 import { machinePlacesResults } from "../../config/machine-prototype";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { withBurnedFuels } from "../../config/supplied-fuel";
+import { chestAsModelled } from "../../config/modelled-chest";
 import { BeltConfig, ChestConfig, Config, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../../config/schema";
 import { FactorioDataService } from "../../data";
 import { BeltSpeed, Lane, lanesOf } from "../belt/belt";
@@ -216,7 +217,7 @@ function endsOf(config: Config) {
     (config.chests ?? []).forEach((chest_config: ChestConfig) => {
         const items_put_in = itemsPutInto(config, chest_config.id, put_into);
         items_put_into.set(chest_config.id, items_put_in);
-        chests.set(chest_config.id, Chest.fromConfig(chest_config, items_put_in));
+        chests.set(chest_config.id, Chest.fromConfig(chestAsModelled(config, chest_config), items_put_in));
     });
 
     const view: InserterEndView = {
@@ -249,7 +250,7 @@ function laneRolesOfConfig(config: Config): LaneRolesOfBuild {
     const key = JSON.stringify([
         config.belts.map(belt => [belt.id, (belt.lanes as readonly { ingredient: string }[]).map(lane => lane.ingredient)]),
         config.machines, config.chests ?? null, config.drills ?? null,
-        config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null]),
+        config.inserters.map(inserter => [inserter.source.type, inserter.source.id, inserter.sink.type, inserter.sink.id, inserter.filters ?? null, inserter.filter_mode ?? null]),
     ]);
     const kept = roles_by_fields.get(key);
     if (kept !== undefined) return kept;

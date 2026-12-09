@@ -4,6 +4,7 @@ import { itemsPutInto } from "../entities/chest/items-put-into";
 import { BurnerEnergySource } from "../entities/machine/fuel/energy-source";
 import { modelledBurnerOf } from "../entities/traits/energy";
 import { filtersExclude } from "./inserter-filters";
+import { chestAsModelled } from "./modelled-chest";
 import type { Config, InserterConfig, MachineConfiguration } from "./schema";
 
 /** What the rule reads of a config: the entities that can bring a machine an item */
@@ -43,8 +44,9 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
         if (source.type === "belt") return beltItems(source.id).includes(item);
         if (source.type === "machine") return machineOutputs(source.id).includes(item);
 
-        const chest = config.chests?.find(c => c.id === source.id);
-        if (!chest || visited.has(chest.id)) return false;
+        const found = config.chests?.find(c => c.id === source.id);
+        if (!found || visited.has(found.id)) return false;
+        const chest = chestAsModelled(config, found);
         if (chest.type === "infinity-chest") return chest.item_filter.some(f => f.item_name === item && f.request_count > 0);
         if (chest.type === "buffer-chest") {
             if (chest.item_filter !== item) return false;

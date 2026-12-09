@@ -22,6 +22,7 @@ const blacklisting = (fields: object = {}): Config => ({
 const refused: LiveCoverage = { issues: [], refusal: 'Inserter 2: `filter_mode` "blacklist" is refused', refusal_inserters: [], pickupsNotTested: [], laneSharedByCopies: null, laneSharedByCopiesInserters: [], sideLoadedDrops: [], lanesExactlyFull: null, lanesExactlyFullInserters: [], copyGapNeeded: null, dropRoom: null, machinePrototypes: [] };
 const targeting = { ...blacklisting(), machines: [{ ...blacklisting().machines[0], result_target: { type: 'machine', id: 8 } as const }] } as Config;
 const wagon = { ...blacklisting(), chests: [{ id: 1, type: 'cargo-wagon', quality: 'normal' }] } as unknown as Config;
+const linked = { ...blacklisting(), chests: [{ id: 1, type: 'buffer-chest', storage_size: 16, item_filter: 'iron-gear-wheel', prototype: 'linked-chest' }] } as Config;
 const retarget = (target: Config['machines'][number]['result_target']) => (config: Config) => ({ ...config, machines: [{ ...config.machines[0], result_target: target }] });
 
 /** Renders the hook and lets its debounced engine question go out */
@@ -54,6 +55,9 @@ describe('the live connection check', () => {
         { change: 'a direct target being selected', from: blacklisting(), edit: retarget({ type: 'machine', id: 8 }) },
         { change: 'a direct target being cleared', from: targeting, edit: retarget(undefined) },
         { change: 'the direct target kind and ID', from: targeting, edit: retarget({ type: 'chest', id: 9 }) },
+        // a belt pickup may drop into the one and not the other
+        { change: 'a buffer chest\'s prototype', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], prototype: 'infinity-chest' }] }) },
+        { change: 'a buffer chest\'s slots', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], storage_size: 0 }] }) },
         { change: 'a cargo wagon quality', from: wagon, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], quality: 'legendary' }] }) },
         // and so what a lane is asked for against what it carries
         { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },

@@ -7,6 +7,7 @@ import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import { Logger } from "../../common/logger";
+import { chestAsModelled } from "../../config/modelled-chest";
 import { positionStep, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
 import { BlueprintGenerationResult, GenerateClockOptions, TrialRun, alwaysEnabledByConfig, clockOfPlan, clockOnlyRunOf, exportClock, unclockedRun, windowsFromHistory } from "../plan/unclocked-run";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
@@ -65,7 +66,7 @@ export function chestFeedWindowsOf(
     window_cycle: WindowCycle,
     logger: Logger,
 ): Map<string, OpenRange[]> {
-    const buffer_chests = new Set((config.chests ?? []).filter(chest => chest.type === ChestType.BUFFER_CHEST).map(chest => chest.id));
+    const buffer_chests = new Set((config.chests ?? []).filter(chest => chestAsModelled(config, chest).type === ChestType.BUFFER_CHEST).map(chest => chest.id));
     const belt_filled = new Set(config.inserters.flatMap(inserter =>
         inserter.source.type === "belt" && inserter.sink.type === "chest" && buffer_chests.has(inserter.sink.id) ? [inserter.sink.id] : []));
     if (belt_filled.size === 0) {

@@ -538,7 +538,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         const e = entityOf.get(c.entity_number)!;
         if (c.chest_type === "infinity-chest") {
             const filters = [...(e.infinity?.filters ?? [])].map((f) => ({ item_name: f.item, request_count: f.count ?? 0 })).sort((a, b) => compareText(a.item_name, b.item_name));
-            return { type: "infinity-chest", id: c.id, ...(filters.length > 0 && { item_filter: filters }), remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
+            return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
         if (c.chest_type === "rocket-silo") {
             const row = speedOf.get(c.entity_number);

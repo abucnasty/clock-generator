@@ -5,6 +5,7 @@ import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserte
 import type { Logger } from "../common/logger";
 import { chestAcceptsItem, filtersExclude } from "./inserter-coverage-validator";
 import { Config, InserterConfig } from "./schema";
+import { chestAsModelled } from "./modelled-chest";
 import { buildToNameOf } from "../crafting/build-names";
 import { beltNameInText, capitalized, inserterNameInText, NO_BUILD, textWords, theName, type BuildToName } from "../crafting/entity-name";
 
@@ -35,7 +36,7 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: string): bool
     }
     if (sink.type === "chest") {
         const chest = config.chests?.find(it => it.id === sink.id);
-        return chest !== undefined && chestAcceptsItem(chest, item);
+        return chest !== undefined && chestAcceptsItem(chestAsModelled(config, chest), item);
     }
     return false;
 }

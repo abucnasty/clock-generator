@@ -37,6 +37,13 @@ describe("the game data of Factorio 2.1.24", () => {
         expect(casting.fluid_ingredients.map(it => it.name)).toEqual(["molten-iron"]);
         expect(casting.results.map(it => it.name)).toEqual(["iron-plate"]);
     });
+
+    it("gives a chest's slots, and no chest for a name the chest table lacks", () => {
+        expect(FactorioDataService.findChest("wooden-chest")?.inventory_size).toBe(16);
+        expect(FactorioDataService.findChest("iron-chest")?.inventory_size).toBe(32);
+        expect(FactorioDataService.findChest("steel-chest")?.inventory_size).toBe(48);
+        expect(FactorioDataService.findChest("no-such-chest")).toBeNull();
+    });
 });
 
 describe("an item's name in a sentence", () => {

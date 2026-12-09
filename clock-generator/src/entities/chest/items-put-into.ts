@@ -1,5 +1,6 @@
 import { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
+import { chestAsModelled } from "../../config/modelled-chest";
 
 /** The products of the machines and the lanes' items of the belts of a config, by id; empty for an id it has none of */
 export interface PutIntoView {
@@ -15,7 +16,7 @@ export interface PutIntoView {
  * products and the belts' lanes are read through `view`: the registry's entities (simulation-context.ts), or the
  * traits (entities/traits).
  */
-export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills">, chest_id: number, view: PutIntoView): string[] {
+export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills" | "belts">, chest_id: number, view: PutIntoView): string[] {
     const items = new Set<string>();
     for (const inserter of config.inserters) {
         if (inserter.sink.type !== "chest" || inserter.sink.id !== chest_id) continue;
@@ -29,7 +30,8 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
         } else if (source.type === "belt") {
             view.beltItems(source.id).forEach(item => items.add(item));
         } else if (source.type === "chest") {
-            const chest = config.chests?.find(it => it.id === source.id);
+            const found = config.chests?.find(it => it.id === source.id);
+            const chest = found === undefined ? undefined : chestAsModelled(config, found);
             if (chest?.type === "buffer-chest") items.add(chest.item_filter);
             else if (chest?.type === "infinity-chest") chest.item_filter.forEach(filter => items.add(filter.item_name));
             else if (chest !== undefined) (chest.contents ?? []).forEach(content => items.add(content.item));

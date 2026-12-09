@@ -3,6 +3,7 @@ import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
+import { chestAsModelled } from './modelled-chest';
 import { fraction, gcdNumberSigned } from '../data-types/fraction';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 
@@ -120,7 +121,7 @@ function analyze(config: Config): Analysis {
     config.inserters.forEach(ins => { checkEnd(ins.source); checkEnd(ins.sink); });
     const parent = new Map<string, string>();
     config.machines.forEach(row => parent.set(keyOf('machine', row.id), keyOf('machine', row.id)));
-    config.chests?.filter(row => row.type === 'buffer-chest').forEach(row => parent.set(keyOf('chest', row.id), keyOf('chest', row.id)));
+    config.chests?.filter(row => chestAsModelled(config, row).type === 'buffer-chest').forEach(row => parent.set(keyOf('chest', row.id), keyOf('chest', row.id)));
     config.drills?.configs.forEach(row => parent.set(keyOf('drill', row.id), keyOf('drill', row.id)));
     const find = (key: string): string => {
         const next = parent.get(key)!;
@@ -171,7 +172,7 @@ function analyze(config: Config): Analysis {
     components.forEach((component, index) => component.nodes.forEach(key => componentOf.set(key, index)));
     const users = new Map<string, Set<number>>();
     config.belts.forEach(row => users.set(keyOf('belt', row.id), new Set()));
-    config.chests?.filter(row => row.type === 'infinity-chest').forEach(row => users.set(keyOf('chest', row.id), new Set()));
+    config.chests?.filter(row => chestAsModelled(config, row).type === 'infinity-chest').forEach(row => users.set(keyOf('chest', row.id), new Set()));
     // an infinity chest that inserters of one unit alone drop into, and that nothing takes from, is that unit's sink: it goes with
     // the unit as a resource of its own. One that two units drop into, or that an inserter takes from, is part of the build's flow
     const sinkOf = new Map<string, Set<number>>();

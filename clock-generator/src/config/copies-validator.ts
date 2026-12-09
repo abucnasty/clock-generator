@@ -4,6 +4,7 @@ import { assertInsertersInScope } from './inserter-scope';
 import { machineRuleOf } from './machine-prototype';
 import { unitsMakeTheirShare } from './speed-as-capacity';
 import { gcdNumberSigned } from '../data-types/fraction';
+import { chestAsModelled } from './modelled-chest';
 
 // ============================================================================
 // Units of a build
@@ -128,8 +129,10 @@ function unitsOf(config: Config, with_speed = true): { nodes: UnitNode[]; edges:
         const key = nodeKey('machine', machine.id);
         nodes.set(key, { key, kind: 'machine', id: machine.id, spec: machineSpec(machine, with_speed) });
     }
-    for (const chest of config.chests ?? []) {
-        // a chest that holds what it holds is part of a unit; an infinity chest is a supply or a sink outside it
+    for (const given of config.chests ?? []) {
+        // a chest that holds what it holds is part of a unit; an infinity chest is a supply or a sink outside it, unless it
+        // keeps what a belt pickup gives it (modelled-chest.ts)
+        const chest = chestAsModelled(config, given);
         if (chest.type !== 'infinity-chest') {
             const key = nodeKey('chest', chest.id);
             nodes.set(key, { key, kind: 'chest', id: chest.id, spec: chestSpec(chest) });

@@ -1,4 +1,4 @@
-import { ContainerPrototype, CraftingMachinePrototype, FactorioData, Ingredient, InserterPrototype, InserterResearch, Item, ItemName, ItemPrototypeFields, MiningDrillSpec, QualityName, QualitySpec, Recipe, Resource, ResourceName, RocketSiloPrototype, TransportBeltPrototype } from "./factorio-data-types";
+import { ChestPrototype, ContainerPrototype, CraftingMachinePrototype, FactorioData, Ingredient, InserterPrototype, InserterResearch, Item, ItemName, ItemPrototypeFields, MiningDrillSpec, QualityName, QualitySpec, Recipe, Resource, ResourceName, RocketSiloPrototype, TransportBeltPrototype } from "./factorio-data-types";
 import { MiningDrillType } from "../entities/drill/mining-drill";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
@@ -273,6 +273,12 @@ export class FactorioDataService {
             throw new Error(`${name} is not a quality of the game data`);
         }
         return qualities[name];
+    }
+
+    /** The chest prototype of that name (a plain, logistic, infinity or linked chest); null when the data has none (own keys only) */
+    public static findChest(name: string): ChestPrototype | null {
+        const chests = this.getData().chest;
+        return Object.prototype.hasOwnProperty.call(chests, name) ? chests[name] : null;
     }
 
     /** The container prototype of that name (a car, a tank, a cargo wagon); an unknown name is refused */

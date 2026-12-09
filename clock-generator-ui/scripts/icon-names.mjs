@@ -48,11 +48,12 @@ function minedNames(data) {
     return names;
 }
 
-/** The names of the game the page's source spells out, like the belt and drill types and the inserter it draws */
+/** The names of the game the page's source (not its tests) spells out, like the belt and drill types and the inserter it draws */
 function sourceNames(known) {
     const names = new Set();
     for (const file of readdirSync(SOURCE_DIR, { recursive: true })) {
-        if (!/\.tsx?$/.test(file)) {
+        // tests are not drawn: a name only a test spells (a refused chest's prototype, say) needs no icon
+        if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) {
             continue;
         }
         const source = readFileSync(path.join(SOURCE_DIR, file), 'utf8');

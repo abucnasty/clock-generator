@@ -1,6 +1,7 @@
 import type { InserterCoverageIssue } from 'clock-generator/browser';
+import { infinityBeltVerdict } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
-import { isBufferChest, isContainerChest, isInfinityChest, type ChestFormData, type InserterFormData } from './configForm/formData';
+import { isBufferChest, isContainerChest, isInfinityChest, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 
 export interface OutputChestIssue {
     kind: 'finite' | 'removal-disabled';
@@ -8,15 +9,22 @@ export interface OutputChestIssue {
     index: number;
 }
 
-/** Output needs either a drain for finite storage or acceptance enabled on an empty infinity chest. */
-export function outputChestIssues(chests: ChestFormData[], inserters: InserterFormData[]): OutputChestIssue[] {
+/**
+ * Output needs either a drain for finite storage or acceptance enabled on an empty infinity chest. An empty infinity chest
+ * with removal off that a belt pickup moves an item into is a chest of that item (the engine's belt-buffer.ts): it needs a
+ * drain, not removal, which would refuse the belt pickup.
+ */
+export function outputChestIssues(chests: ChestFormData[], inserters: InserterFormData[], belts: readonly Pick<BeltFormData, 'id' | 'lanes'>[]): OutputChestIssue[] {
     const receives = new Set(inserters.filter(inserter => inserter.sink.type === 'chest').map(inserter => inserter.sink.id));
     const supplies = new Set(inserters.filter(inserter => inserter.source.type === 'chest').map(inserter => inserter.source.id));
     return chests.flatMap((chest, index): OutputChestIssue[] => {
         if (!receives.has(chest.id)) return [];
-        // a buffer chest, a car, a tank, a cargo wagon or a rocket silo that nothing takes from fills up
-        if ((isBufferChest(chest) || isContainerChest(chest)) && !supplies.has(chest.id)) return [{ kind: 'finite', chest, index }];
-        if (isInfinityChest(chest) && !chest.remove_unfiltered_items && !chest.item_filter.some(filter => filter.item_name))
+        // an infinity chest a belt pickup moves an item into: a chest of that item, or refused by the scope check (its own error)
+        const verdict = isInfinityChest(chest) ? infinityBeltVerdict({ inserters, belts }, chest) : null;
+        // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-fed infinity chest buffer that nothing takes from fills up
+        if ((isBufferChest(chest) || isContainerChest(chest) || verdict?.kind === 'buffer') && !supplies.has(chest.id))
+            return [{ kind: 'finite', chest, index }];
+        if (isInfinityChest(chest) && verdict === null && !chest.remove_unfiltered_items && !(chest.item_filter ?? []).some(filter => filter.item_name))
             return [{ kind: 'removal-disabled', chest, index }];
         return [];
     });
