@@ -84,6 +84,9 @@ function settle(build: Tier1Build): Run {
 
 /** The class of a closed-list row where the read's export gave one belt id to two or more physical lines */
 const JOINED_BY_EXPORT = "joined by the Sidecar export";
+/** The class and field of a row that lets a read chest have no import entity: the import leaves out a chest no inserter touches */
+const LEFT_OUT_BY_IMPORT = "left out by the import";
+const WHOLE_ENTITY = "(the entity)";
 
 /** The physical lines (first pieces) whose pieces the import gives each belt id */
 function beltLinesOf(run: Pick<Run, "text" | "outcome">): Map<number, number[]> {
@@ -200,7 +203,10 @@ function compare(run: Run): Compared {
         for (const r of readList) {
             const mine = importAt(importList as unknown as Raw[], r.position);
             if (!mine) {
-                differences.push(`${build.name} ${kind} ${r.id}: no import entity at its place`);
+                // a read chest that the import leaves out on purpose, on a row of the closed list of class "left out by the import"
+                const row = kind === "chest" ? allowed({ kind, entity_number: entityAt(r.position, `${kind} ${r.id}`)?.entity_number ?? -1 }, WHOLE_ENTITY) : undefined;
+                if (row?.class === LEFT_OUT_BY_IMPORT) allowedUsed.push(`${build.name} ${kind} ${r.id} ${WHOLE_ENTITY}: ${row.source}`);
+                else differences.push(`${build.name} ${kind} ${r.id}: no import entity at its place`);
                 continue;
             }
             pairs[kind] += 1;

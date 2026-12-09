@@ -75,8 +75,9 @@ export const NOTE_CODES = [
     "drop:side-loaded",
     // a filter row the blueprint holds with no item: an inserter's or a loader's filters, a wagon's or car's slots, a splitter's filter
     "filter-no-item:filters", "filter-no-item:inventory", "filter-no-item:splitter",
-    // a chest whose limit leaves it no slot: it is left out, with the inserters at it; a voiding chest that only throttles drop into: left out with them
-    "chest:no-slots", "chest:throttle",
+    // a chest whose limit leaves it no slot: it is left out, with the inserters at it; a voiding chest that only throttles drop into: left out with them;
+    // a chest that no inserter touches, nor a drill or a machine's own results fill: left out, and not counted as read
+    "chest:no-slots", "chest:throttle", "chest:untouched",
 ] as const;
 export type NoteCode = (typeof NOTE_CODES)[number];
 

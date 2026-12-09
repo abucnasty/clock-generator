@@ -3,7 +3,7 @@ import * as path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
 import type { ImportInputs } from "../index";
-import { pasteClock, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile } from "./paste-clock-helpers";
+import { pasteClock, type Dropped, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile } from "./paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const FIXTURES = path.join(ENGINE, "src", "import", "fixtures", "assemble");
@@ -13,6 +13,8 @@ const BUILD = "lithium";
 const RECORD = "config-LITHIUM_PLATE_80_SILO_CHEST";
 const UNITS = 1;
 const LEFT_OUT: LeftOut = {};
+/** The infinity chest that a loader fills at the end of the output belt: no inserter touches it, so the import leaves it out */
+const DROPPED: Dropped = { chest: [4] };
 
 type Tier1Build = { name: string; blueprint: string; read: string; read_kind: string; frame: { translation: Point }; research: ImportInputs["research"] };
 const build = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds.find((b) => b.name === BUILD)!;
@@ -35,6 +37,7 @@ describe("a pasted blueprint of the lithium plate 80 sample", () => {
             sample: JSON.parse(read(sampleFile)) as SampleFile,
             units: UNITS,
             leftOut: LEFT_OUT,
+            dropped: DROPPED,
             record: JSON.parse(read(path.join(ENGINE, "record", `${RECORD}.json`))) as RecordedClock,
         });
     });

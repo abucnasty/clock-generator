@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { NOTE_CODES, type ImportProblem, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
+import { NOTE_CODES, type ImportNote, type ImportProblem, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, noteText, notReadText, numbersUsedText, productivityText, questionText,
-    readText, SHARING_ANSWER_TEXT, speedText,
+    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, noteText, notReadText, numbersUsedText, productivityText,
+    questionText, readText, SHARING_ANSWER_TEXT, speedText,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
 
@@ -54,6 +54,18 @@ describe('the blueprint paste\'s words', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
+    });
+
+    it('names in the not-read line a chest that no inserter touches, with the reason', () => {
+        const note = (code: ImportNote['code'], entity_number: number): ImportNote => ({ code, entity_number, please_check: false });
+        const notes = [note('chest:untouched', 5), note('world:off-grid', 6), note('chest:untouched', 15)];
+        const entities = [{ entity_number: 5, name: 'infinity-chest' }, { entity_number: 6, name: 'beacon' }, { entity_number: 15, name: 'infinity-chest' }];
+        const leftOut = leftOutRows(notes, entities);
+        expect(leftOut).toEqual([{ name: 'infinity-chest', count: 2, reason: 'no inserter takes from it or drops into it' }]);
+        expect(notReadText([{ name: 'constant-combinator', count: 2 }], name, leftOut)).toBe('Not read: 2 × Constant combinator, 2 × infinity-chest (no inserter takes from it or drops into it).');
+        expect(notReadText([], name, leftOut)).toBe('Not read: 2 × infinity-chest (no inserter takes from it or drops into it).');
+        expect(notReadText([], name, leftOutRows([note('world:off-grid', 6)], entities))).toBeNull();
+        expect(noteText({ code: 'chest:untouched' })).toBe('left out: no inserter takes from it or drops into it.');
     });
 
     it('shows a speed with its beacons and modules, and a productivity as base, modules and research', () => {

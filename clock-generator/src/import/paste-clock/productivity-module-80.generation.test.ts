@@ -12,7 +12,7 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 const BUILD = "productivity-module-80";
 const RECORD = "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN";
 const UNITS = 1;
-const LEFT_OUT: LeftOut = {"inserter": [1], "chest": [1, 5]};
+const LEFT_OUT: LeftOut = {"inserter": [1], "chest": [1]};
 
 type Tier1Build = { name: string; blueprint: string; read: string; read_kind: string; frame: { translation: Point }; research: ImportInputs["research"] };
 const build = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds.find((b) => b.name === BUILD)!;

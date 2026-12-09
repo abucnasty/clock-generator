@@ -3,7 +3,7 @@ import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, 
 import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
@@ -65,7 +65,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
-    const notRead = notReadText(pasted.ignored, itemLabel);
+    const notRead = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart

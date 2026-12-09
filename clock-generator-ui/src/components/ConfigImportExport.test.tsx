@@ -18,7 +18,7 @@ import twoUnitScaffold from '../../../clock-generator/resources/config-samples/s
 import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import logisticScaffold from '../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
-import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '../utils/blueprintPaste';
+import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, leftOutRows, notReadText } from '../utils/blueprintPaste';
 import { targetToFill } from '../utils/pasteTarget';
 import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/wayIn';
@@ -187,7 +187,7 @@ describe('a pasted blueprint', () => {
         expect(next.setpoint.items_per_second).toEqual(targetToFill(original.suggested_target.value).items_per_second);
     });
 
-    it('restores the original paste, including unused chests, when Whole build is chosen again', async () => {
+    it('restores the original paste, with the chests the unit leaves out, when Whole build is chosen again', async () => {
         answerWithSplits([2]);
         const { user } = Render();
         await pasteText(twoUnitScaffold.trim());
@@ -195,7 +195,7 @@ describe('a pasted blueprint', () => {
         const whole = await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
         await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
         await user.click(whole);
-        expect(dialog.textContent).toContain('Copies 1 → 1. Machines 2 → 2. Inserters 10 → 10. Belts 3 → 3. Chests 5 → 5.');
+        expect(dialog.textContent).toContain('Copies 1 → 1. Machines 2 → 2. Inserters 10 → 10. Belts 3 → 3. Chests 4 → 4.');
         await user.click(apply());
         const original = blueprintAnswer(lastBlueprintQuery());
         if (original.kind !== 'build') throw new Error('no build');
@@ -203,7 +203,7 @@ describe('a pasted blueprint', () => {
         expect(next.machines).toHaveLength(2);
         expect(next.inserters).toHaveLength(10);
         expect(next.chests.map(chest => chest.id)).toEqual(original.chests.map(chest => chest.id));
-        expect(next.chests).toHaveLength(5);
+        expect(next.chests).toHaveLength(4);
         expect(next.setpoint.copies).toBe(1);
     });
 
@@ -211,23 +211,24 @@ describe('a pasted blueprint', () => {
         await answerWithRealWorker();
         props.currentForm.chests = [{ id: 75, _uuid: 'previous', type: 'buffer-chest', item_filter: 'iron-plate', storage_size: 16 }];
         const { user } = Render();
-        await pasteText(accumulatorScaffold.trim());
+        // the whole paste has chests and the unit none: a paste with no chest at all keeps the build's own
+        await pasteText(twoUnitScaffold.trim());
         const dialog = await dialogOpen();
-        await user.click(await within(dialog).findByRole('radio', { name: '3 units × 3 copies: 18 machines' }));
-        expect(dialog.textContent).toContain('Chests 2 → 0.');
-        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(3);
-        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="false"]')).toHaveLength(6);
-        expect.soft(dialog.querySelector('#paste-machines-counts')?.textContent).toContain('18 after import.');
-        expect.soft(dialog.querySelector('#paste-inserters-counts')?.textContent).toContain('30 after import.');
+        await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+        expect(dialog.textContent).toContain('Chests 4 → 0.');
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(1);
+        expect(dialog.querySelectorAll('[data-unit-frame][data-kept="false"]')).toHaveLength(1);
+        expect.soft(dialog.querySelector('#paste-machines-counts')?.textContent).toContain('1 after import.');
+        expect.soft(dialog.querySelector('#paste-inserters-counts')?.textContent).toContain('3 after import.');
         expect.soft(dialog.querySelector('#paste-chests-counts')?.textContent).toContain('0 after import.');
-        expect.soft(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('3');
+        expect.soft(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Copies' }).value).toBe('2');
         expect.soft(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
         await user.click(apply());
         const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
-        expect(accepted.machines).toHaveLength(18);
-        expect(accepted.inserters).toHaveLength(30);
+        expect(accepted.machines).toHaveLength(1);
+        expect(accepted.inserters).toHaveLength(3);
         expect(accepted.chests).toEqual([]);
-        expect(accepted.setpoint.copy_offset).toEqual({ x: 48, y: 0 });
+        expect(accepted.setpoint.copy_offset).toEqual({ x: 9, y: 0 });
     });
 
     it('remaps all ten retained inserters and their saved research from sparse source IDs', async () => {
@@ -339,7 +340,7 @@ describe('a pasted blueprint', () => {
         const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
         expect(next.machines).toHaveLength(_name === 'copies' ? 1 : 2);
         expect(next.inserters).toHaveLength(_name === 'copies' ? 3 : 10);
-        expect(next.chests).toHaveLength(_name === 'copies' ? 0 : 5);
+        expect(next.chests).toHaveLength(_name === 'copies' ? 0 : 4);
         expect(next.setpoint.copies).toBe(_name === 'copies' ? 6 : lastBlueprintQuery().inputs.setpoint?.copies);
     });
 
@@ -424,7 +425,7 @@ describe('a pasted blueprint', () => {
         expect(dialog.textContent).toMatch(/Read: \d+ machines?, .*\d+ inserters?/);
         const direct = importBlueprint(iron, lastBlueprintQuery().inputs, data);
         if (direct.kind !== 'build') throw new Error('no build');
-        expect(dialog.textContent?.includes('Not read: ')).toBe(direct.ignored.length > 0);
+        expect(dialog.textContent?.includes('Not read: ')).toBe(notReadText(direct.ignored, id => id, leftOutRows(direct.notes, direct.entities)) !== null);
         expect(within(dialog).getByRole('combobox', { name: 'Drill 1 mines' })).toBeDefined();
         // the candidates as item icons, each an answer
         expect(within(dialog).getByRole('button', { name: /iron.ore/i })).toBeDefined();

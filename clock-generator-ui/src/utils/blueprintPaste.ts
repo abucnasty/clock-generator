@@ -100,9 +100,32 @@ export function readText(read: readonly { name: string; count: number }[]): stri
     return read.length === 0 ? 'Read: nothing.' : `Read: ${read.map(row => counted(row.count, READ_NAMES[row.name] ?? [row.name, row.name])).join(', ')}.`;
 }
 
-/** "Not read: 14 constant combinators, 6 medium electric poles." With the game's names; null when all was read */
-export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string): string | null {
-    return ignored.length === 0 ? null : `Not read: ${ignored.map(row => `${row.count} × ${nameOf(row.name)}`).join(', ')}.`;
+/** The notes of an entity the import leaves out that the line of what is not read names, with the reason it gives */
+const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
+    'chest:untouched': 'no inserter takes from it or drops into it',
+};
+
+/** The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name */
+export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name'>[]): { name: string; count: number; reason: string }[] {
+    const nameOf = new Map(entities.map(entity => [entity.entity_number, entity.name]));
+    const counts = new Map<string, { name: string; count: number; reason: string }>();
+    for (const note of notes) {
+        const reason = NOT_READ_REASONS[note.code];
+        const name = nameOf.get(note.entity_number);
+        if (reason === undefined || name === undefined) continue;
+        const row = counts.get(`${name}\n${reason}`) ?? { name, count: 0, reason };
+        counts.set(`${name}\n${reason}`, { ...row, count: row.count + 1 });
+    }
+    return [...counts.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+}
+
+/**
+ * "Not read: 14 × Constant combinator, 2 × Infinity chest (no inserter takes from it or drops into it)." With the game's
+ * names: what the import does not read, then what it leaves out with a reason (`leftOutRows`); null when all was read
+ */
+export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string, leftOut: readonly { name: string; count: number; reason: string }[] = []): string | null {
+    const rows = [...ignored.map(row => `${row.count} × ${nameOf(row.name)}`), ...leftOut.map(row => `${row.count} × ${nameOf(row.name)} (${row.reason})`)];
+    return rows.length === 0 ? null : `Not read: ${rows.join(', ')}.`;
 }
 
 // ---- the research numbers
@@ -225,6 +248,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'filter-no-item:splitter': 'a filter with no item is left out.',
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',
+    'chest:untouched': 'left out: no inserter takes from it or drops into it.',
 };
 
 /** The words of a note, after the name of its entity */
