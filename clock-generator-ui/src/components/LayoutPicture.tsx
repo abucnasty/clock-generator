@@ -37,6 +37,8 @@ interface LayoutPictureProps {
     taken?: ReadonlyMap<string, number> | null;
     selection: { kind: EntityClickType; id: number } | null;
     onSelect(kind: EntityClickType, id: number): void;
+    /** What screen readers say after each entity's name: what a pick of it does beyond selecting it. None: it only selects */
+    description?: string;
     /**
      * The combinators of a clock that is current for the build, by "inserter:5" or "drill:2": each carries its tag after the
      * number, and the one the selection is in joins its entities by a line. Null: no tag, and the inserters carry the matching
@@ -58,14 +60,14 @@ interface LaneDrawing {
 }
 
 /** An entity of the picture that a click or Enter selects */
-function Pickable({ label, selected, onPick, anchorRef, children }: { label: string; selected: boolean; onPick(): void; anchorRef?: Ref<SVGGElement>; children: ReactNode }) {
+function Pickable({ label, description, selected, onPick, anchorRef, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchorRef?: Ref<SVGGElement>; children: ReactNode }) {
     const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(); }
     };
     // a ring for a keyboard user only: a pointer click focuses the entity too, and the selection shows that
     const [focused, setFocused] = useState(false);
     return (
-        <g ref={anchorRef} role="button" tabIndex={0} aria-label={label} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
+        <g ref={anchorRef} role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
             onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
             data-focused={focused ? '' : undefined}
             style={{ cursor: 'pointer', outline: focused ? `3px solid ${FOCUS}` : 'none', outlineOffset: 3 }}>
@@ -208,12 +210,12 @@ function BeltLanes({ belt, direction }: { belt: LaneEditorBelt; direction: numbe
     );
 }
 
-function BeltTile({ tile, onPick, selected, lanes, anchorRef }: { tile: LayoutBeltTile; onPick(): void; selected: boolean; lanes?: LaneEditorBelt; anchorRef?: Ref<SVGGElement> }) {
+function BeltTile({ tile, onPick, description, selected, lanes, anchorRef }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchorRef?: Ref<SVGGElement> }) {
     const colour = beltColour(tile.beltId);
     // a tile is drawn with its lanes where the mode knows the way the belt runs there
     const direction = lanes === undefined ? null : (lanes.directions.get(tileKey(tile.x, tile.y)) ?? tile.direction);
     return (
-        <Pickable label={entityLabel('belt', tile.beltId)} selected={selected} onPick={onPick} anchorRef={anchorRef}>
+        <Pickable label={entityLabel('belt', tile.beltId)} description={description} selected={selected} onPick={onPick} anchorRef={anchorRef}>
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={selected ? SELECTED : RIM} strokeWidth={selected ? 3.5 : 1.5} />
             {lanes !== undefined && direction !== null ? (
                 <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><BeltLanes belt={lanes} direction={direction} /></g>
@@ -292,7 +294,7 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ layout, names, tints, outline = null, taken = null, selection, onSelect, combinators = null, lanes = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ layout, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null }: LayoutPictureProps) {
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
@@ -314,7 +316,7 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, taken = 
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
                 return (
-                    <Pickable key={key} label={name.title} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)}>
+                    <Pickable key={key} label={name.title} description={description} selected={isSelected(box.kind, box.id)} onPick={() => onSelect(box.kind, box.id)}>
                         <title>{name.detail ? `${name.title}: ${name.detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} />
@@ -323,11 +325,11 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, taken = 
                 );
             })}
             {layout.beltTiles.map(tile => (
-                <BeltTile key={`${tile.beltId}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.beltId)} onPick={() => onSelect('belt', tile.beltId)}
+                <BeltTile key={`${tile.beltId}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.beltId)} onPick={() => onSelect('belt', tile.beltId)} description={description}
                     lanes={lanes?.belts.get(tile.beltId)} anchorRef={tile === anchorTile ? lanes?.onAnchor : undefined} />
             ))}
             {layout.inserters.map((inserter, index) => (
-                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)}>
+                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)}>
                     <rect x={px(inserter.x) - PX * 0.5} y={px(inserter.y) - PX * 0.5} width={PX} height={PX} fill="transparent" />
                     <InserterBody inserter={inserter} />
                     {marked(inserter.samePlace) && <Rect x={inserter.x} y={inserter.y} width={1} height={1} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}

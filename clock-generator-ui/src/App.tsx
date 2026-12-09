@@ -844,12 +844,8 @@ function App() {
         [config.machines, drillConfigs, config.inserters, config.belts, config.chests]);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
 
-    // Shared by the inline and fullscreen diagrams
-    const flowDiagramProps = {
-        selection: buildContext.entity,
-        onSelectionChange: (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: contextFormKey }),
-        detailedMode: buildContext.diagramDetailed,
-        onDetailedModeChange: (diagramDetailed: boolean) => patchContext({ diagramDetailed }),
+    // The edit dialog of an entity, which the diagrams and the Layout view open
+    const entityDialogProps = {
         machines: config.machines,
         inserters: config.inserters,
         belts: config.belts,
@@ -874,14 +870,22 @@ function App() {
         onDeleteBelt: undoable.removeBelt,
         onDeleteChest: undoable.removeChest,
         onDeleteDrill: undoable.removeDrill,
+        // the dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
+        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, laneRoles, config.overrides),
+        copies: config.setpoint.copies,
+    };
+    // Shared by the inline and fullscreen diagrams
+    const flowDiagramProps = {
+        selection: buildContext.entity,
+        onSelectionChange: (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: contextFormKey }),
+        detailedMode: buildContext.diagramDetailed,
+        onDetailedModeChange: (diagramDetailed: boolean) => patchContext({ diagramDetailed }),
+        ...entityDialogProps,
         onAddMachine: addMachine,
         onAddInserter: addInserter,
         onAddBelt: addBelt,
         onAddChest: addChest,
         onAddDrill: addDrill,
-        // the dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
-        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, laneRoles, config.overrides),
-        copies: config.setpoint.copies,
     };
     const handleExcludeChange = useCallback((items: string[]) => {
         // an out-of-date plan numbers the inserters as they were, which a delete or reorder has since moved
@@ -1387,6 +1391,7 @@ function App() {
                                         selection={flowDiagramProps.selection}
                                         onSelectionChange={flowDiagramProps.onSelectionChange}
                                         install={staleFor === null ? selectedClock?.install ?? null : null}
+                                        edit={entityDialogProps}
                                     />
                                 ) : (
                                     <Box sx={{ mb: 3 }}>

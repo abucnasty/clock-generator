@@ -21,6 +21,7 @@ import { FactorioIcon } from './FactorioIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../hooks/useEntityEditDialog';
 
 /** What a build with no position at all says, in place of a picture */
 const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';
@@ -63,6 +64,11 @@ interface LayoutViewProps {
     box?: { onPreview(machines: readonly number[] | null): void; onCommit(machines: readonly number[]): void };
     /** The entities of the units the selection takes, by picture key, each with its unit's key: each unit is drawn with a stroke round it */
     taken?: ReadonlyMap<string, number> | null;
+    /**
+     * Where this is given, choosing an entity of the picture (a click, Enter) also opens the Diagram's edit dialog for it,
+     * with these props, and the view says so. A combinator's line in the legend only selects. Absent: a pick only selects
+     */
+    edit?: EntityDialogProps;
 }
 
 interface Transform { x: number; y: number; zoom: number }
@@ -114,9 +120,11 @@ interface LegendProps {
     combinators: readonly LayoutCombinator[];
     selectedCombinator: LayoutCombinator | undefined;
     onSelectCombinator(combinator: LayoutCombinator): void;
+    /** A pick opens the edit dialog: the help says how */
+    editable: boolean;
 }
 
-function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator }: LegendProps) {
+function Legend({ unitOutline, partTints = null, layout, regions, belts, combinators, selectedCombinator, onSelectCombinator, editable }: LegendProps) {
     const regionNumbers = regions === null ? [] : unitOutline ? unitOutline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -151,6 +159,7 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
             <Typography variant="caption" sx={{ flexBasis: '100%' }}>
                 Number: the inserter's number, as in the List. The number of a machine, drill or chest is in the dark corner of its box. Each inserter is drawn from the side it picks from (dot) to the side it drops on (arrow).
                 A belt tile is one an inserter reaches; the arrow on it is the way the belt runs at a drop.
+                {editable && ' Click an entity, or press Enter on it, to edit it.'}
             </Typography>
         </Box>
     );
@@ -158,9 +167,10 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
 
 /**
  * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
- * numbers of its inserters and the belts they reach. It only reads: a click selects, as in the diagram, and nothing is edited.
+ * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
+ * the diagram's edit dialog, and the view itself changes nothing.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests }, tileSizeOf), [machines, drills, inserters, belts, chests]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
@@ -235,7 +245,9 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
         return () => frame.removeEventListener('wheel', onWheel);
     }, [frame, setTransform]);
 
-    const onSelect = useCallback((kind: EntityClickType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
+    const editing = useEntityEditDialog(onSelectionChange);
+    const selectOnly = useCallback((kind: EntityClickType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
+    const onSelect = edit ? editing.open : selectOnly;
     const zoomBy = (factor: number) => setTransform(before => {
         const zoom = clampZoom(before.zoom * factor);
         const centre = { x: (size.width || 800) / 2, y: (size.height || height) / 2 };
@@ -316,7 +328,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
         <Box sx={{ mb: 3 }}>
             {selection && (
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    Selected: {labelOf(chests, selection)}.{selectedCombinator !== undefined && ` Combinator ${selectedCombinator.letter.letter}: ${switchesText(selectedCombinator)}.`}
+                    Selected: {labelOf(chests, selection)}.{edit && ` ${OPEN_TO_EDIT}`}{selectedCombinator !== undefined && ` Combinator ${selectedCombinator.letter.letter}: ${switchesText(selectedCombinator)}.`}
                 </Typography>
             )}
             <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
@@ -327,7 +339,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
                     onClickCapture={event => { if (drag.current?.moved || swallowClick.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} combinators={combinators} lanes={lanes} />
+                        <LayoutPicture layout={layout} names={names} tints={fill} outline={unitOutline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} />
                     </g>
                     {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
                         stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
@@ -344,8 +356,9 @@ export function LayoutView({ machines, inserters, belts, chests, drills, orbits,
                 <LayoutLanePopover beltId={editedBelt} belt={editedLanes} editor={laneEditor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
             )}
             <Legend unitOutline={unitOutline} partTints={partTints} layout={layout} regions={tints} belts={belts} combinators={combinatorList} selectedCombinator={selectedCombinator}
-                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} />
+                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={edit !== undefined} />
             <Notes layout={layout} chests={chests} />
+            {edit && editing.dialog(edit)}
         </Box>
     );
 }
