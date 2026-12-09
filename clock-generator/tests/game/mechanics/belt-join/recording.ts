@@ -112,12 +112,18 @@ export function keptCopy(copy: JoinCopy, info: JoinInfo, rows: CopyRows): KeptCo
     };
 }
 
+/** The form this family commits its files in: zstd at level 19, through Node's zlib */
+export const compressed = (text: string): Buffer =>
+    zlib.zstdCompressSync(Buffer.from(text), { params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 } });
+
+/** The text of a file written by `compressed` */
+export const decompressed = (file: string): string => zlib.zstdDecompressSync(fs.readFileSync(file)).toString("utf8");
+
 export const writeKept = (dir: string, kept: KeptCopy) =>
-    fs.writeFileSync(path.join(dir, `${kept.name}.json.zst`), zlib.zstdCompressSync(Buffer.from(JSON.stringify(kept)),
-        { params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 } }));
+    fs.writeFileSync(path.join(dir, `${kept.name}.json.zst`), compressed(JSON.stringify(kept)));
 
 export const loadKept = (name: string, dir = RECORDINGS_DIR): KeptCopy =>
-    JSON.parse(zlib.zstdDecompressSync(fs.readFileSync(path.join(dir, `${name}.json.zst`))).toString("utf8")) as KeptCopy;
+    JSON.parse(decompressed(path.join(dir, `${name}.json.zst`))) as KeptCopy;
 
 /** The model's inputs of a copy, tick by tick, from its put-ons and end changes */
 export function inputsOf(put_ons: KeptCopy["put_ons"], ends: KeptCopy["ends"]): Map<number, TickInput> {

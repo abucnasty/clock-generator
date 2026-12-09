@@ -1,6 +1,7 @@
 //! The kept copies of the belt join family (clock-generator/tests/game/mechanics/belt-join), replayed on this model tick
-//! for tick against the game's rows. Each copy's fixture (written by that folder's core-fixtures.ts) holds its layout,
-//! its put-ons and end changes, and every stack's line and position in every tick of the game's recording.
+//! for tick against the game's rows. Each copy's fixture (written by that folder's core-fixtures.ts, zstd-compressed as
+//! `<name>.json.zst`) holds its layout, its put-ons and end changes, and every stack's line and position in every tick
+//! of the game's recording.
 //!
 //! The replay builds the `OutputBelt` from the layout as join-model.ts's constructor does, and runs `model_tick` from
 //! tick 0. In tick t: the end changes recorded in t are its cuts (they act from t + 1); a script's insert is put on before
@@ -9,6 +10,7 @@
 use super::*;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::io::Read;
 
 #[derive(Deserialize)]
 struct Line {
@@ -218,7 +220,13 @@ fn the_model_gives_the_game_rows_of_every_kept_belt_join_copy() {
     assert_eq!(files.len(), 34, "the kept copies' fixtures in {DIR}");
     let mut differences = vec![];
     for file in files {
-        let f: Fixture = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert!(file.to_string_lossy().ends_with(".json.zst"), "{} is not a .json.zst fixture", file.display());
+        let mut text = String::new();
+        ruzstd::decoding::StreamingDecoder::new(std::fs::File::open(&file).unwrap())
+            .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+            .read_to_string(&mut text)
+            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let f: Fixture = serde_json::from_str(&text).unwrap();
         assert_eq!(f.rows.len(), 721, "{}: ticks 0 to 720", f.name);
         assert!(!f.put_ons.is_empty(), "{}: no put-ons", f.name);
         if let Some(difference) = first_difference(&f) {

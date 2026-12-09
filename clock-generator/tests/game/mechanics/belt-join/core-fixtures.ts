@@ -5,12 +5,13 @@ import { KeptCopy } from "./recording";
 
 /**
  * The kept copies written for the Rust core's replay (clock-generator-core, world/belts/output_belt.rs), which reads them
- * without Node: one JSON file per kept copy in core-fixtures/, written only by core-fixtures.test.ts (see its header).
+ * without Node: one zstd-compressed JSON file per kept copy in core-fixtures/ (`<name>.json.zst`, compressed as
+ * recordings/ is), written only by core-fixtures.test.ts (see its header).
  *
  * A fixture holds the copy's layout as `layoutOf` gives it, with its splitter's priorities and each side load's point
  * (join-rules.ts `SIDE_LOAD_POINT`, null where the hood shuts the lane), its put-ons and end changes from recordings/, and
  * the game's rows: for each tick, every stack as a line's index into `lines` and its position, flat and sorted by line
- * and position. The rows are one tick to a line of the file.
+ * and position. The rows are one tick to a line of the text.
  */
 export const CORE_FIXTURES_DIR = path.join(__dirname, "core-fixtures");
 
