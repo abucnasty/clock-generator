@@ -221,11 +221,27 @@ function readVersion(value: unknown): GameVersion {
     };
 }
 
+/**
+ * The entities at either end of the blueprint's wires, each row `[entity, connector, entity, connector]` as the game
+ * writes it. A row the import cannot read is passed over, and so is a `wires` that is no list: a wire never refuses a paste.
+ */
+function wiredOf(wires: unknown): Set<number> {
+    const wired = new Set<number>();
+    if (!Array.isArray(wires)) return wired;
+    for (const row of wires) {
+        if (!Array.isArray(row) || row.length !== 4 || typeof row[0] !== "number" || typeof row[2] !== "number") continue;
+        wired.add(row[0]);
+        wired.add(row[2]);
+    }
+    return wired;
+}
+
 function readBlueprint(blueprint: Json): DecodeOutcome {
     const version = optional(blueprint, "version", readVersion) ?? null;
     if (version !== null && version.major < 2) return { kind: "problem", problem: "game-version" };
     const raw = optional(blueprint, "entities", requireList) ?? [];
-    const entities = raw.map(readEntity).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
+    const wired = wiredOf(field(blueprint, "wires"));
+    const entities = raw.map(readEntity).map((e) => (wired.has(e.entity_number) ? { ...e, wired: true as const } : e)).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
     if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
     return { kind: "blueprint", version, entities };
 }

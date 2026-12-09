@@ -781,6 +781,23 @@ describe("an entity of a blueprint", () => {
         ]);
     });
 
+    it("is wired where a wire of the blueprint has it at either end, and has no such key where none does", () => {
+        const at = (n: number) => ({ ...ENTITY, entity_number: n });
+        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2), at(3), at(4)], wires: [[1, 1, 2, 2], [2, 5, 2, 5]] });
+        expect(read(text).entities.map(e => [e.entity_number, e.wired])).toStrictEqual([[1, true], [2, true], [3, undefined], [4, undefined]]);
+        expect(Object.keys(read(text).entities[2])).not.toContain("wired");
+    });
+
+    it("passes over a wire row it cannot read, and reads the blueprint", () => {
+        const at = (n: number) => ({ ...ENTITY, entity_number: n });
+        for (const wires of [5, null, "x", [null], [[1]], [["1", 1, 2, 1]], [{ a: 1 }]]) {
+            const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2)], wires });
+            expect(read(text).entities.map(e => e.wired)).toStrictEqual([undefined, undefined]);
+        }
+        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2)], wires: [[null], [1, 1, 2, 1]] });
+        expect(read(text).entities.map(e => e.wired)).toStrictEqual([true, true]);
+    });
+
     it("comes in the order of its entity number", () => {
         const at = (n: number) => ({ ...ENTITY, entity_number: n });
         const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(3), at(1), at(10), at(2)] });

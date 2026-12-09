@@ -65,7 +65,13 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
-    const notRead = notReadText(pasted.ignored, itemLabel);
+    // the machines left out because a circuit wire sets their recipe, counted by name
+    const wiredRecipe = new Map<string, number>();
+    for (const note of pasted.notes) {
+        const name = note.code === 'circuit:wired-recipe' ? entityOf.get(note.entity_number)?.name : undefined;
+        if (name !== undefined) wiredRecipe.set(name, (wiredRecipe.get(name) ?? 0) + 1);
+    }
+    const notRead = notReadText(pasted.ignored, itemLabel, [...wiredRecipe].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, count]) => ({ name, count })));
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
