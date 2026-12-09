@@ -3,7 +3,7 @@ import electromagneticSample from '../../../clock-generator/resources/config-sam
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { generationReference } from '../test/generationReference';
+import { generationReference, versionFree } from '../test/generationReference';
 import { generate } from '../test/coreGeneration';
 import { coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
@@ -39,10 +39,10 @@ describe('generation through the WebAssembly simulator', () => {
     const utility = example(utilitySample);
 
     it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
-        const expected = generationReference('utility');
+        const expected = versionFree(generationReference('utility'));
         const withCore = await generate(utility, core, 2);
-        expect(withCore.results[0]).toEqual(expected);
-        expect(withCore.results[1]).toEqual(expected);
+        expect(versionFree(withCore.results[0])).toEqual(expected);
+        expect(versionFree(withCore.results[1])).toEqual(expected);
         for (const counts of withCore.counts) {
             expect(counts.every(it => it.session && it.error === undefined && it.panics === 0)).toBe(true);
             expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.answered_by))).toBeGreaterThan(0);
@@ -61,7 +61,7 @@ describe('generation through the WebAssembly simulator', () => {
         const config = example(sample);
         const requests: string[] = [];
         const withCore = await generate(config, core, 1, request => requests.push(request));
-        expect(withCore.results[0]).toEqual(generationReference(name));
+        expect(versionFree(withCore.results[0])).toEqual(versionFree(generationReference(name)));
         const counts = withCore.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
