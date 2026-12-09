@@ -245,7 +245,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     for (const e of entities) {
         if (e !== null && typeof e === "object" && isNumber(e.entity_number) && typeof e.recipe === "string" && e.recipe !== "" && !recipeOf.has(e.entity_number)) recipeOf.set(e.entity_number, e.recipe);
     }
-    const circuitRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe").map((c) => c.entity_number));
+    // a machine whose recipe a wired circuit sets gets no row; with no wire, the blueprint's recipe holds
+    const circuitRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired === true).map((c) => c.entity_number));
     const furnaceRecipe = new Map<number, string>();
     for (const m of flows.machines) if (typeof m.recipe === "string" && m.recipe !== "") furnaceRecipe.set(m.entity_number, m.recipe);
 

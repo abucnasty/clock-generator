@@ -99,7 +99,8 @@ export type RecyclerFlow = {
     reason: "no-target" | "two-targets" | "no-data" | null;
 };
 
-export type CircuitSet = { entity_number: number; sets: "recipe" | "filters" };
+/** What a circuit sets on an entity, and whether a wire reaches it: with no wire, no signal does and the blueprint's value holds */
+export type CircuitSet = { entity_number: number; sets: "recipe" | "filters"; wired: boolean };
 
 /** A value with no read of the game behind it; the words are for the dialog */
 export type UnreadCode = "mirrored-recycler" | "infinity-loader" | "drop-lane-outside-pin";
@@ -126,7 +127,10 @@ export type BuildFlows = {
     drills: DrillFlow[];
     left_out_drills: LeftOutDrill[];
     recyclers: RecyclerFlow[];
-    /** The entities whose recipe or filters a circuit sets (counted as having neither) */
+    /**
+     * The entities whose recipe or filters a circuit sets. A machine whose recipe a wired circuit sets has no recipe, and
+     * its arms are not read; with no wire, it has the blueprint's recipe. An inserter whose filters a circuit sets has none.
+     */
     circuit_set: CircuitSet[];
     /** By entity number, code, lane */
     unread: UnreadFlow[];
@@ -212,10 +216,12 @@ export function flowsOf(
     // ------------------------------------------------------------ circuits, filters and recipes in the blueprint
     const circuitSet: CircuitSet[] = [];
     for (const e of [...reads.values()].sort((a, b) => a.entity_number - b.entity_number)) {
-        if (e.control_behavior?.set_recipe === true) circuitSet.push({ entity_number: e.entity_number, sets: "recipe" });
-        if (e.control_behavior?.circuit_set_filters === true) circuitSet.push({ entity_number: e.entity_number, sets: "filters" });
+        const wired = e.wired === true;
+        if (e.control_behavior?.set_recipe === true) circuitSet.push({ entity_number: e.entity_number, sets: "recipe", wired });
+        if (e.control_behavior?.circuit_set_filters === true) circuitSet.push({ entity_number: e.entity_number, sets: "filters", wired });
     }
-    const circuitRecipe = new Set(circuitSet.filter((c) => c.sets === "recipe").map((c) => c.entity_number));
+    // a machine whose recipe a wired circuit sets: what it makes is the circuit's, which the blueprint cannot show
+    const circuitRecipe = new Set(circuitSet.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
     const circuitFilters = new Set(circuitSet.filter((c) => c.sets === "filters").map((c) => c.entity_number));
 
     /** An inserter's whitelist; none without `use_filters`, with a blacklist, with no row or where a circuit sets the filters */
@@ -254,7 +260,9 @@ export function flowsOf(
 
     // ------------------------------------------------------------ inserters and their ends
     type Inserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
-    const inserters: Inserter[] = geometry.ends.map((end) => ({
+    // an arm at a machine whose recipe a wired circuit sets is not read: the lines it alone touches are not read, and no question asks about them
+    const atCircuitRecipe = (end: InserterEnds["source"]) => end !== null && end.target === "machine" && circuitRecipe.has(end.entity_number);
+    const inserters: Inserter[] = geometry.ends.filter((end) => !atCircuitRecipe(end.source) && !atCircuitRecipe(end.sink)).map((end) => ({
         n: end.inserter,
         pickup: end.pickup,
         drop: end.drop,
@@ -263,6 +271,9 @@ export function flowsOf(
         mirror: world.entity(end.inserter)?.mirror ?? false,
     }));
     const dropBasis = new Map(geometry.drops.map((d) => [d.inserter, d.line.basis]));
+    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
+    const wiredArms = new Set(geometry.ends.filter((end) => atCircuitRecipe(end.source)).map((end) => end.inserter));
+    const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
 
     // ------------------------------------------------------------ where a drill and a recycler put what they make
     const sinksAt = (point: Point): { sinks: number[]; belt: boolean } => {
@@ -738,7 +749,8 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1) {
+                const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
+                if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1 && !wiredLane) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
             }

@@ -586,7 +586,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     for (const u of flows.unread) notes.add(FLOWS_UNREAD_NOTES[u.code], u.entity_number, u.lane === undefined ? {} : { lane: u.lane });
     // a lane the fuel rule filled: what it holds rests on that rule, not on a read of the game
     for (const l of flows.lanes) if (l.source === "fuel") notes.add("unread:lane-item", l.line, { lane: l.lane });
-    for (const c of flows.circuit_set) notes.add(CIRCUIT_NOTES[c.sets], c.entity_number);
+    for (const c of flows.circuit_set) notes.add(c.sets === "recipe" && c.wired ? "circuit:wired-recipe" : CIRCUIT_NOTES[c.sets], c.entity_number);
     for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);
     for (const row of speeds.rows) for (const u of row.unread) notes.add(SPEED_UNREAD_NOTES[u.reason], row.entity_number, { field: u.field });
@@ -624,7 +624,10 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     // ------------------------------------------------ what is read and what is not
     const counts = new Map<ReadKind, number>();
     const ignored = new Map<string, number>();
+    // a machine whose recipe a wired circuit sets is not read: its note names it in the line of what is not
+    const wiredRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
     for (const e of world.entities) {
+        if (wiredRecipe.has(e.entity_number)) continue;
         const kind = readKindOf(e.prototype);
         if (kind !== null) counts.set(kind, (counts.get(kind) ?? 0) + 1);
         else if (e.prototype === null || !BELT_TYPES.includes(e.prototype)) ignored.set(e.name, (ignored.get(e.name) ?? 0) + 1);

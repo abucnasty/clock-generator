@@ -100,9 +100,16 @@ export function readText(read: readonly { name: string; count: number }[]): stri
     return read.length === 0 ? 'Read: nothing.' : `Read: ${read.map(row => counted(row.count, READ_NAMES[row.name] ?? [row.name, row.name])).join(', ')}.`;
 }
 
-/** "Not read: 14 constant combinators, 6 medium electric poles." With the game's names; null when all was read */
-export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string): string | null {
-    return ignored.length === 0 ? null : `Not read: ${ignored.map(row => `${row.count} × ${nameOf(row.name)}`).join(', ')}.`;
+/**
+ * "Not read: 14 × Constant combinator, 2 × Foundry (a circuit wire sets its recipe)." With the game's names: what the
+ * import does not read, then the machines it leaves out because a circuit wire sets their recipe; null when all was read
+ */
+export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string, wiredRecipe: readonly { name: string; count: number }[] = []): string | null {
+    const rows = [
+        ...ignored.map(row => `${row.count} × ${nameOf(row.name)}`),
+        ...wiredRecipe.map(row => `${row.count} × ${nameOf(row.name)} (a circuit wire sets its recipe)`),
+    ];
+    return rows.length === 0 ? null : `Not read: ${rows.join(', ')}.`;
 }
 
 // ---- the research numbers
@@ -182,7 +189,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'flows:mirrored-recycler': 'a mirrored recycler: where each result goes is not checked in the game yet.',
     'flows:infinity-loader': 'a loader at an infinity chest: what it carries is not checked in the game yet.',
     'flows:drop-lane-outside-pin': 'a drop on a curve or an underground end: its lane is not checked in the game yet.',
-    'circuit:recipe': 'a circuit sets its recipe. The site uses the recipe the blueprint holds.',
+    'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
+    'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',

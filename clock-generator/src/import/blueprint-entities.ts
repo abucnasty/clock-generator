@@ -83,4 +83,6 @@ export type BlueprintEntityRead = {
     filter?: SplitterFilterRead;
     /** Kept as the blueprint gives it, for the circuit notes */
     control_behavior?: Record<string, unknown>;
+    /** True where one of the blueprint's wires has the entity at either end; no key where none does */
+    wired?: true;
 };
