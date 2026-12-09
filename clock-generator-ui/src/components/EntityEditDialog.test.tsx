@@ -186,6 +186,13 @@ describe('a belt edited from the diagram', () => {
         expect(within(dialog).getByRole('combobox', { name: 'Flow direction (the way items pass the copies), Belt 1' })).toBeDefined();
     });
 
+    it('opens on the belt after the dialog showed a machine, never reading the machine\'s draft as the belt', async () => {
+        const { close, rerender } = Render({ belts: [belt], laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
+        await close();
+        rerender({ open: true, entityType: 'belt', entityId: 1 });
+        expect(screen.getByRole('dialog', { name: 'Belt 1' })).toBeDefined();
+    });
+
     it('shows only what the draft states once its items differ from the belt\'s, as the roles are of the items', () => {
         const draft = { ...belt, lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, belt.lanes[1]!] as BeltFormData['lanes'] };
         const facts = draftLaneFactsOf(draft, [belt], roles, undefined)!;

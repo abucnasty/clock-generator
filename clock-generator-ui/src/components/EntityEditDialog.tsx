@@ -241,7 +241,10 @@ export function EntityEditDialog({
 
     // Each opening starts from the current saved entity.
     const [inserterDirty, setInserterDirty] = useState(false);
-    const [draft, setDraft] = useState(entity);
+    const [savedDraft, setDraft] = useState(entity);
+    // the render that opens the dialog runs to its end before the reset below takes effect: it reads the entity it opens,
+    // never the last opening's draft (a machine's draft read as a belt's has no lanes)
+    let draft = savedDraft;
     const craftingMachines = useCraftingMachines();
     const machineRecipes = useMachineRecipeOptions(entityType === 'machine' ? (draft as MachineFormData | null)?.prototype : undefined, recipeNames);
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -259,6 +262,7 @@ export function EntityEditDialog({
         if (open) {
             setOpenCount((count) => count + 1);
             setDraft(entity);
+            draft = entity;
             setInserterDirty(false);
             setConfirmOpen(false);
             setSaveProblem(null);
