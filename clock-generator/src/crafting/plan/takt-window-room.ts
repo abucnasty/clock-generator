@@ -322,8 +322,8 @@ export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOp
     const transform = "hand_rest" as const;
     emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
         outcome: outcome.code, ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
-    plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, `
-        + `steady window cycle ${outcome.steady_cycle ?? "none"}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
+    plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, count ${count ?? "none"}, `
+        + `steady window cycle ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
     if (outcome.kept !== null && outcome.steady_cycle !== null) {
         noteTaktStep(outcome.kept.clock_windows, { attempt, count, steady_cycle: outcome.steady_cycle, transform });
     }

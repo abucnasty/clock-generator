@@ -268,7 +268,7 @@ describe("a Takt clock the window room step checks and does not keep", () => {
         const as_built = fallback.stability_check.as_built;
         const outcome = taktWindowRoomClock(plan, options, { call: "primary" });
         expect(outcome.kept).toBeNull();
-        expect(lines.filter(line => line.startsWith("Takt window room:"))).toEqual(["Takt window room: primary, steady window cycle 0, not kept: the clock does not hold as built"]);
+        expect(lines.filter(line => line.startsWith("Takt window room:"))).toEqual(["Takt window room: primary, count none, steady window cycle 0, transform hand_rest, not kept: the clock does not hold as built"]);
         expect(JSON.stringify({ windows: fallback.clock_windows, holds: fallback.stability_check.holds, as_built: fallback.stability_check.as_built,
             actual_output_items: fallback.stability_check.actual_output_items })).toBe(before);
         // the very check it was made with, not another check's that reads the same
@@ -479,8 +479,8 @@ describe("the window room step where a window cycle's exports cannot be measured
         }
         expect(refused).toBeGreaterThan(0);
         expect(thrown).toBeUndefined();
-        expect(events.filter(event => event.event === "takt_step")).toMatchObject([{ kept: false, outcome: "final_history_refused" }]);
-        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, steady window cycle none, not kept: "
+        expect(events.filter(event => event.event === "takt_step")).toMatchObject([{ kept: false, outcome: "final_history_refused", count: 1, transform: "hand_rest" }]);   // the line names the same count and transform
+        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, count 1, steady window cycle none, transform hand_rest, not kept: "
             + "the core refused a final history of the step's runs: final_history refused: inserter:1 is left always enabled under a destroyed target"]);
         expect(made === undefined ? undefined : fields(made)).toBe(fallback);
     }, 600_000);
