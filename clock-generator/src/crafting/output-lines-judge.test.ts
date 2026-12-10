@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import type { Config } from "../config/schema";
 import type { OutputLines } from "../config/output-lines";
@@ -7,7 +7,62 @@ import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
 import { outputLinesEvidenceOf, queuedHandsOf } from "./plan/core-result";
 import { copiesSpanOf, copyLaneTakes, deliveredRunOf, judgedWithLines, judgeSharedLanes, ladderInputsOf, ladderRunOf, linesJudgedIn, runAlone, sharedLaneRunsOf,
-    shortfallsSpanOf, type JudgedLoss, type RunOfCopies, type TargetRates } from "./shared-lane-verdict";
+    shortfallsSpanOf, targetRatesOf, type CopyMade, type JudgedLoss, type RunOfCopies, type TargetRates } from "./shared-lane-verdict";
+import type * as RunBackend from "./plan/run-backend";
+
+/**
+ * The runs of the copies the judge asks of the run seam, made here from hands given by the test (`seam.runs`); with none
+ * given, the runs as they are. `lines`: the run with the config's output lines, else without them; each run is read over
+ * the second half of its window cycles, [from, to).
+ */
+interface SeamRuns {
+    made(lines: boolean, window_cycles: number, from: number, to: number): CopyMade[];
+    member(window_cycles: number, from: number, to: number): unknown;
+}
+const seam = vi.hoisted(() => ({ runs: undefined as SeamRuns | undefined }));
+const SEAM_CYCLE = 72;
+/** The ticks of a run of `window_cycles` window cycles of 72 ticks that the judge reads: its last tick and the judged span */
+const seamTicks = (window_cycles: number) => ({ last_tick: window_cycles * SEAM_CYCLE, from: window_cycles / 2 * SEAM_CYCLE, to: window_cycles * SEAM_CYCLE });
+vi.mock("./plan/run-backend", async importOriginal => {
+    const actual = await importOriginal<typeof RunBackend>();
+    const linesIn = (input: RunBackend.CopiesSeamInput) => actual.statesOutputLines(input.record_config as { output_lines?: unknown });
+    const takenOf = (runs: SeamRuns, lines: boolean, window_cycles: number) => {
+        const { last_tick, from, to } = seamTicks(window_cycles);
+        return { takes: [], made: runs.made(lines, window_cycles, from, to), last_tick, stops: [], taker_hands: new Map(),
+            ...(lines && { output_lines: runs.member(window_cycles, from, to) }) };
+    };
+    return {
+        ...actual,
+        copiesSpanRun: ((input, read) => {
+            const runs = seam.runs;
+            if (runs === undefined) return actual.copiesSpanRun(input, read);
+            const window_cycles = Number(input.options.simulate_window_cycles), lines = linesIn(input);
+            const { last_tick, from, to } = seamTicks(window_cycles);
+            return read(runs.made(lines, window_cycles, from, to) as never, last_tick, undefined, lines ? runs.member(window_cycles, from, to) : undefined);
+        }) as typeof actual.copiesSpanRun,
+        copiesTakesRun: ((input) => {
+            const runs = seam.runs;
+            if (runs === undefined) return actual.copiesTakesRun(input);
+            return takenOf(runs, linesIn(input), Number(input.options.simulate_window_cycles)) as never;
+        }) as typeof actual.copiesTakesRun,
+        aloneLaneRun: ((input) => seam.runs === undefined ? actual.aloneLaneRun(input)
+            : { recorders: new Map(), last_tick: 1e9, handOf: () => 1 } as never) as typeof actual.aloneLaneRun,
+        // the ladder as the core runs it: each end read and judged in turn, and the run of four times the first end's window
+        // cycles where the judge goes on at both
+        ladderLaneRun: ((parts, judge) => {
+            const runs = seam.runs;
+            if (runs === undefined) return actual.ladderLaneRun(parts, judge);
+            const spans = [];
+            for (const window_cycles of parts.window_cycles) {
+                const { last_tick, from, to } = seamTicks(window_cycles);
+                const span = parts.spanOf(runs.made(true, window_cycles, from, to) as never, last_tick, undefined, runs.member(window_cycles, from, to));
+                spans.push(span);
+                if (!judge(span, window_cycles)) return { spans };
+            }
+            return { spans, four: parts.fourOf(takenOf(runs, true, 2 * parts.window_cycles[1]) as never) };
+        }) as typeof actual.ladderLaneRun,
+    };
+});
 
 /**
  * Two copies of a row of three automation science assemblers, 28 tiles apart, at 160 a second (80 each, the sample's
@@ -336,5 +391,119 @@ describe("the delivered count of a run of the copies the core made", () => {
             expect(hand.puts.filter(put => !counted.includes(put))).toEqual([]);
         }
         expect(deliveredRunOf(run).made).not.toEqual(run.made);
+    });
+});
+
+describe("a copy whose output inserter furthest behind is behind for another cause than the lines (round 4, finding 1)", () => {
+    // one copy: inserters 2 (A) and 4 (B) drop on the buffer, which side-loads onto the line into a loader
+    const section: OutputLines = {
+        lines: [{ id: "buffer", length: 512 }, { id: "line", length: 256, feeds: "drain" }, { id: "drain", length: 128, end: "loader" }],
+        side_loads: [{ sender: "buffer", receiver: "line", side: "downstream", onto: "belt" }],
+        splitters: [],
+        drops: [2, 4].map(inserter => ({ inserter, copy: 1, entity: null, line: "buffer", spot: 448 })),
+        terminal_lanes: [{ line: "drain", belt: 7, lane: 1, physical: 1 }],
+        copies: 1,
+        fallbacks: [],
+    };
+    const config = { setpoint: { item: "iron-plate", copies: 1 }, inserters: [2, 4].map(id => ({ id, sink: { type: "belt", id: 7 } })),
+        belts: [{ id: 7, lanes: [{ ingredient: "iron-plate" }] }], output_lines: section } as unknown as Config;
+    const join = { kind: "side_load", sender: "buffer", receiver: "line" } as const;
+    // 4 items a second in hands of 4 each: ten hands over the 600 ticks. A puts down six (four hands short) in both runs; B puts
+    // down ten in both, but its last three stand held at the merge past the window's end with the lines: three hands short
+    const rates: TargetRates = { crafts_per_second: new Map(), output_inserters: new Map([2, 4].map(id => [id, { items_per_second: 4, hand: 4 }])), takers: new Map() };
+    const puts = (count: number) => Array.from({ length: count }, (_, k) => 60 * k);
+    const made = [{ copy: 0, kind: "output_inserter" as const, id: 2, counts: puts(6).map(tick => ({ tick, amount: 4 })) },
+        { copy: 0, kind: "output_inserter" as const, id: 4, counts: puts(10).map(tick => ({ tick, amount: 4 })) }];
+    const hands = puts(10).slice(7).map(tick => ({ inserter: 4, copy: 1, line: "buffer", arrival: tick, stacks: [{ put: tick, merged: null, terminal: null }], last: tick,
+        blocked: null, free_cadence: false, queued: null, held: tick + 10, join, crossed: null }));
+    const member = { statuses: [2, 4].map(inserter => ({ inserter, copy: 1, status: "graph" })), window: [0, 600], hands };
+    const reference: RunOfCopies = { shortfalls: [], made, from: 0, to: 600, window_cycles: 1, holds: [] };
+    const run: RunOfCopies = { ...reference, output_lines: outputLinesEvidenceOf(member, [0, 600]), lines_member: member };
+
+    it("names the copy's loss by B, the furthest behind of those the lines hold back, and attributes B's miss", () => {
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60, true);
+        expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id])).toEqual([[1, true, 4]]);
+        expect(lines?.misses?.map(it => [it.inserter, it.copy])).toEqual([[4, 1]]);
+    });
+
+    it("gives a copy that already has a loss no graph loss of its own", () => {
+        const input_loss = { loss: { copy: 1, belt_id: 1, lane: 1, on_output_belt: false }, facts: {} } as unknown as JudgedLoss;
+        const { losses } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
+        expect(losses).toEqual([input_loss]);
+    });
+});
+
+describe("the judge's runs of the copies made of hands given through the run seam", () => {
+    afterEach(() => {
+        seam.runs = undefined;
+    });
+    const OUTPUTS = OUTPUT_INSERTERS;
+    /**
+     * The runs of `config`: each output inserter of each copy puts down whole hands evenly over the judged span, as many as
+     * its target less `placed` hands behind (by copy and inserter, "copy/inserter"; else on target). With the lines, the last
+     * `queued(window_cycles)` hands of copy 1's inserter 4 stand held at its merge past the span's end. The run without the
+     * lines puts down `reference` hands behind.
+     */
+    const seamRunsOf = (config: Config, spec: { placed?: Record<string, number>; reference?: Record<string, number>; queued: (window_cycles: number) => number }): SeamRuns => {
+        const rates = targetRatesOf(config, ladderInputsOf(config, windows, WINDOW_CYCLE).ends!)!;
+        const putsOf = (copy: number, id: number, behind: number, from: number, to: number) => {
+            const { items_per_second, hand } = rates.output_inserters.get(id)!;
+            const count = Math.round(items_per_second * (to - from) / 60 / hand - behind);
+            return Array.from({ length: count }, (_, k) => from + Math.floor(k * (to - from) / count));
+        };
+        const made = (lines: boolean, _window_cycles: number, from: number, to: number): CopyMade[] => [0, 1].flatMap(copy => OUTPUTS.map(id => {
+            const behind = (lines ? spec.placed : spec.reference)?.[`${copy + 1}/${id}`] ?? 0;
+            return { copy, kind: "output_inserter" as const, id, counts: putsOf(copy, id, behind, from, to).map(tick => ({ tick, amount: rates.output_inserters.get(id)!.hand })) };
+        }));
+        const member = (window_cycles: number, from: number, to: number) => {
+            const queued = putsOf(0, 4, spec.placed?.["1/4"] ?? 0, from, to).slice(-spec.queued(window_cycles));
+            const hands = spec.queued(window_cycles) === 0 ? [] : queued.map(tick => ({ inserter: 4, copy: 1, line: "buffer of copy 1", arrival: tick,
+                stacks: [{ put: tick, merged: null, terminal: null }], last: tick, blocked: null, free_cadence: false, queued: null, held: tick + 1,
+                join: { kind: "side_load", sender: "buffer of copy 1", receiver: "output line at copy 1" }, crossed: null }));
+            const statuses = outputLines.drops.map(drop => ({ inserter: drop.inserter, copy: drop.copy, status: "graph" }));
+            return { statuses, window: [0, to + 1], hands };
+        };
+        return { made, member };
+    };
+
+    it("the output belt judge, copies that share no lane: A four hands short in both runs, B three short only with the lines, names copy 1's loss by B", () => {
+        const config = twoCopies(false);
+        expect(modelLanesOf(config)).toEqual([]);
+        seam.runs = seamRunsOf(config, { placed: { "1/2": 4 }, reference: { "1/2": 4 }, queued: () => 3 });
+        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: false });
+        expect(judgement.losses.map(loss => [loss.copy, loss.on_output_belt === true, loss.inserter_id])).toEqual([[1, true, 4]]);
+        expect(judgement.output_lines?.misses?.map(miss => [miss.inserter, miss.copy])).toEqual([[4, 1]]);
+    });
+
+    // the rate judge: every output inserter puts down its target's hands; with the lines, copy 1's inserter 4 delivers fewer,
+    // its last hands standing at its merge past each end. Placement alone never goes on; the deliveries go on where more than
+    // one hand of copy 1 stands at an end.
+    const config = twoCopies(true);
+    const { window_cycles } = ladderInputsOf(config, windows, WINDOW_CYCLE);
+    const judged = (queued: (window_cycles: number) => number, placed?: Record<string, number>) => {
+        seam.runs = seamRunsOf(config, { queued, ...(placed !== undefined && { placed }) });
+        return judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
+    };
+    const missesOf = (judgement: ReturnType<typeof judgeSharedLanes>) => judgement.output_lines?.misses?.map(miss => [miss.inserter, miss.copy]);
+
+    it("stops at the first end where the copy's deliveries are within one hand there: inserter 2 a hand ahead, 4 two hands short", () => {
+        const judgement = judged(() => 2, { "1/2": -1 });
+        expect(judgement.by_rate).toEqual({ spans: [window_cycles] });
+        expect(missesOf(judgement)).toEqual([[4, 1]]);
+        expect(judgement.losses).toEqual([]);
+    });
+
+    it("goes on where placement is on target and deliveries fall three hands short, and stops at twice as many where they grew no further", () => {
+        const judgement = judged(() => 3);
+        expect(judgement.by_rate).toEqual({ spans: [window_cycles, 2 * window_cycles] });
+        expect(missesOf(judgement)).toEqual([[4, 1]]);
+        expect(judgement.losses).toEqual([]);
+    });
+
+    it("goes on to four times as many where the shortfall grew, and names no loss where it grew no further there", () => {
+        const judgement = judged(count => count === window_cycles ? 3 : 6);
+        expect(judgement.by_rate).toEqual({ spans: [window_cycles, 2 * window_cycles, 4 * window_cycles] });
+        expect(missesOf(judgement)).toEqual([[4, 1]]);
+        expect(judgement.losses).toEqual([]);
     });
 });

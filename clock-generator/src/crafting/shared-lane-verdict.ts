@@ -1196,7 +1196,7 @@ export interface TargetRates {
  * over what one of its crafts makes of its main product, and each output inserter's from the output cycle's transfers of the
  * target's item. Null where the planner cannot work them out.
  */
-function targetRatesOf(config: Config, ends: OutputEnds): TargetRates | null {
+export function targetRatesOf(config: Config, ends: OutputEnds): TargetRates | null {
     try {
         const traits = traitsOf(config);
         const crafts_per_second = new Map(computeMachineTargetRates(config).map(rate => [rate.machine_id,

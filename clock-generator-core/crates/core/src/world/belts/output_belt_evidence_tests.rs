@@ -327,3 +327,113 @@ fn a_put_refused_at_a_line_start_by_another_stack_is_no_free_cadence() {
     assert_eq!((hand.blocked, hand.free_cadence), (Some(1), false));
     assert_eq!(hand.queued, Some(1));
 }
+
+/// Round 4, finding 2, case a, the put: on a line with no feed, a drop at STEP with a stack at STEP + 1. The landing a step
+/// before the spot is the line's start, where the stack rests in the next tick, 33 from the other where a gap is required:
+/// the put is refused (a landing a gap behind the other is a gap or more past the spot)
+#[test]
+fn a_put_a_step_from_the_start_of_a_line_with_no_feed_keeps_a_gap_from_the_stack_behind_it() {
+    let lines = vec![line(512, None, End::Shut)];
+    let mut belt = belt_of(lines, &[(0, &[STEP + 1])], vec![], vec![0], (1, 0, STEP));
+    assert!(!belt.put_down(1, 0), "put down 33 from a stack: {:?}", belt.put);
+    assert!(belt.put.is_empty());
+}
+
+/// Round 4, finding 2, case a, every spot near the start of a line with no feed: with one other stack anywhere near it, a
+/// put is refused, or one tick later every two stacks stand a gap apart
+#[test]
+fn a_put_near_the_start_of_a_line_with_no_feed_is_refused_or_leaves_the_stacks_a_gap_apart() {
+    let mut bad = vec![];
+    for spot in 0..=4 * STEP {
+        for other in 0..=8 * STEP {
+            let mut belt = belt_of(vec![line(512, None, End::Shut)], &[(0, &[other])], vec![], vec![0], (1, 0, spot));
+            if !belt.put_down(1, 0) {
+                continue;
+            }
+            belt.advance_to(1);
+            let positions: Vec<i64> = belt.lines[0].stacks.iter().map(|s| s.position).collect();
+            if positions.windows(2).any(|w| w[1] - w[0] < GAP) {
+                bad.push((spot, other, positions));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} puts leave two stacks less than a gap apart, the first: {:?}", bad.len(), bad.first());
+}
+
+/// Round 4, finding 2, case a, free cadence: the hand's own free stack at the line's start refuses the put; set aside, the
+/// landing at the start would rest 33 from the other stack, so the put is still refused, and that is no free cadence
+#[test]
+fn a_put_a_step_from_a_line_start_still_refused_without_the_own_stack_is_no_free_cadence() {
+    let lines = vec![line(512, None, End::Shut)];
+    let mut belt = belt_of(lines, &[], vec![], vec![0], (1, 0, STEP));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
+    belt.advance_to(1);
+    // the hand's stack set free at the start, and another stack at STEP + 1
+    let own = belt.lines[0].stacks[0].id;
+    belt.lines[0].stacks[0].position = 0;
+    belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
+    let other = belt.next_id;
+    belt.next_id += 1;
+    belt.lines[0].stacks.push(JoinStack { id: other, position: STEP + 1 });
+    assert!(!belt.try_place_held(TRAFFIC, 1, 1, 4.0, 4.0));
+    let hand = the_hand(&mut belt, 1);
+    assert_eq!((hand.blocked, hand.free_cadence), (Some(1), false));
+    assert_eq!(hand.queued, Some(1));
+}
+
+/// Round 4, finding 2, case b, the put: a drop at the back of a line with no line behind it, a stack one unit from the back.
+/// The landing a gap behind that stack is past the line, where no line holds it: refused
+#[test]
+fn a_put_at_the_back_of_a_line_with_no_line_behind_pushed_past_it_is_refused() {
+    let lines = vec![line(256, None, End::Shut)];
+    let mut belt = belt_of(lines, &[(0, &[255])], vec![], vec![0], (1, 0, 256));
+    assert!(!belt.put_down(1, 0), "put down past the line: {:?}", belt.put);
+    assert!(belt.put.is_empty());
+}
+
+/// Round 4, finding 2, case b, free cadence: the same put with the hand's own free stack elsewhere on the line. Set aside, the
+/// put is still pushed past the line by the stack at the back: refused, and that is no free cadence
+#[test]
+fn a_put_pushed_past_its_line_without_the_own_stack_is_no_free_cadence() {
+    let lines = vec![line(256, None, End::Shut)];
+    let mut belt = belt_of(lines, &[], vec![], vec![0], (1, 0, 256));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
+    belt.advance_to(1);
+    // the hand's stack free at 100, and another stack one unit from the back
+    let own = belt.lines[0].stacks[0].id;
+    belt.lines[0].stacks[0].position = 100;
+    belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
+    let other = belt.next_id;
+    belt.next_id += 1;
+    belt.lines[0].stacks.push(JoinStack { id: other, position: 255 });
+    assert!(!belt.try_place_held(TRAFFIC, 1, 1, 4.0, 4.0));
+    let hand = the_hand(&mut belt, 1);
+    assert_eq!((hand.blocked, hand.free_cadence), (Some(1), false));
+    assert_eq!(hand.queued, Some(1));
+}
+
+/// Round 4, should-fix: the pruning with stacks the evidence marks slowed. A hand's four stacks stand held behind a shut end;
+/// the end opens (opening, then a loader) and takes them: the evidence keeps none of them, slowed or owned
+#[test]
+fn the_evidence_drops_the_slowed_stacks_a_loader_takes() {
+    let lines = vec![line(512, Some(1), End::None), line(128, None, End::Shut)];
+    let mut belt = belt_of(lines, &[], vec![], vec![1, 0], (1, 0, 448));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    drop_a_hand(&mut belt, 0, 16.0, -1, &[], 60);
+    belt.advance_to(60);
+    {
+        let e = belt.hands.evidence.as_ref().expect("recorded");
+        assert_eq!(e.stack_of.len(), 4);
+        assert!(!e.slowed.is_empty(), "no stack held behind the shut end");
+    }
+    belt.lines[1].end = End::Opening;
+    belt.advance_to(400);
+    assert!(belt.lines.iter().all(|l| l.stacks.is_empty()));
+    let e = belt.hands.evidence.as_ref().expect("recorded");
+    assert_eq!((e.stack_of.len(), e.slowed.len()), (0, 0));
+}
