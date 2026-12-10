@@ -343,8 +343,8 @@ impl OutputBelt {
     /// line that holds the landing and the position on it, or None where the put is refused. The one decision of a put and of
     /// its free cadence (`refused_at_free_cadence`).
     /// - `landing_among`.
-    /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line holds
-    ///   its stacks, stands there after its next step (a landing past it stands there now). Every other stack is then behind
+    /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
+    ///   hold its stacks, stands there after its next step (a landing past it stands there now). Every other stack is then behind
     ///   the spot (a stack at or before the spot puts the landing a gap behind it), so one within a gap of the start refuses
     ///   the put: a landing a gap behind it is a gap or more past the spot. The way is walked only for a landing less than a
     ///   step into its line: the start of the way is never after the line's own.
@@ -375,7 +375,8 @@ impl OutputBelt {
     }
 
     /// The start of the last line on `line`'s way on along its feeds, in `line`'s positions (0 where it feeds none), and
-    /// whether that line holds its stacks at its start: no loader takes them there, and no side load or splitter takes its head
+    /// whether that line can hold its stacks at its start: no loader takes them there. A side load or a splitter at its start
+    /// holds its head there where the merge refuses it, which is not known at the put.
     fn start_of_way(&self, line: usize) -> (i64, bool) {
         let (mut l, mut offset) = (line, 0);
         for _ in 0..self.lines.len() {
@@ -384,7 +385,7 @@ impl OutputBelt {
             l = next;
         }
         let last = &self.lines[l];
-        (offset, matches!(last.end, End::None | End::Shut) && last.side.is_none() && last.splitter_input.is_none())
+        (offset, matches!(last.end, End::None | End::Shut))
     }
 
     /// The line and spot of number `at`'s drop
