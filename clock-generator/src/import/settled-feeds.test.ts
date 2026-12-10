@@ -103,6 +103,22 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
         expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.lane, l.item, l.empty])).toEqual([[2, "", true]]);
     });
 
+    /** Steel chest 32 at the east of belt 1, from which inserter 33 drops onto lane 2 of belt 1, the near lane of pickup 68 */
+    const PLAIN_NEAR = [{ entity_number: 32, name: "steel-chest", position: { x: 2.5, y: 0.5 } }, arm(33, 1.5, 0.5, 4)];
+    /** Electric mining drill 31 puts its ore into chest 32 */
+    const DRILL = { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: 2.5 } };
+
+    it("does not mark the near lane empty while the drill whose ore reaches it is asked", () => {
+        const build = paste([...LINE, ...COPPER_FAR, ...IN_CHEST, ...PLAIN_NEAR, DRILL], {}, { selection: [67], wires: [] });
+        expect(keys(build)).toContain("drill-ore:31");
+        expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.lane, l.item, l.empty])).toEqual([[2, "", undefined]]);
+    });
+
+    it("does not mark the near lane empty where a chest of unknown items feeds it", () => {
+        const build = paste([...LINE, ...COPPER_FAR, ...IN_CHEST, ...PLAIN_NEAR], {}, { selection: [67], wires: [] });
+        expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.lane, l.item, l.empty])).toEqual([[2, "", undefined]]);
+    });
+
     it("does not mark the takes lane empty while lane 1 is asked (control)", () => {
         const build = paste(nearLane, {}, { selection: [67] });
         expect(keys(build)).toEqual(["lane-item:1:1"]);

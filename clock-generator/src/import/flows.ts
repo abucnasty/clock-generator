@@ -64,6 +64,11 @@ export type LaneFlow = {
     read_at: "pickup-pieces" | "whole-line";
     /** Present, and true, where a drop of an arm at a wired circuit-recipe machine reaches the lane: what it drops is not read */
     unread_drop?: true;
+    /**
+     * Present, and true, on a lane read as empty beside a drop that is not settled: its line waits for a drill, or a feed
+     * that the flows cannot read reaches it
+     */
+    unsettled?: true;
 };
 
 /** The items that the fixed point puts on one lane of one belt piece */
@@ -174,12 +179,12 @@ export function knownLaneItem(flows: BuildFlows, line: number, lane: number): st
 }
 
 /**
- * Whether a lane is settled empty: read as holding nothing beside a drop or an answered lane, with no question for it and
- * no wired circuit-recipe drop reaching it
+ * Whether a lane is settled empty: read as holding nothing beside a drop or an answered lane, with no question for it, no
+ * wired circuit-recipe drop or other feed the flows cannot read reaching it, and no drill its line waits for
  */
 export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number): boolean {
     const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
-    if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true) return false;
+    if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true || flow.unsettled === true) return false;
     return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
 }
 
@@ -488,7 +493,8 @@ export function flowsOf(
         }
     };
 
-    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
+    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them, except one that a known drop
+    // shares (askWired below)
     const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
     // every lane such a drop runs onto through splitters and side loads, and those of them on another line than the drop's:
     // such a lane is not read as empty, also where a wired drop on its own line hides that line's lane
@@ -1046,7 +1052,9 @@ export function flowsOf(
                         wait = waiting;
                     }
                 }
-                const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }) };
+                const unsettled = source === "other-lane" && (waiting || line.pieces.some((p) => unreadFed.has(laneKey(p, l))));
+                const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
+                    ...(unsettled && { unsettled: true as const }) };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
                 if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || askWired) && (!wiredLane || askWired)) {
