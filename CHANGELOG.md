@@ -17,6 +17,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Changed
 - generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
+- generation: a belt-to-chest inserter moving any item but the chest's item is refused, naming the fix
 - ui: an infinity chest filled from a belt shows the item it holds
 - ui: a pasted blueprint reads furnace recipes and pickup lanes through a chest of one item
 - ui: pasting a blueprint asks for a belt lane that a circuit-set machine feeds further up
