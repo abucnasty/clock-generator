@@ -210,8 +210,10 @@ export interface ImportCutLane {
     place: number;
     /** The transport line, 1 or 2, as the dialog numbers it */
     lane: 1 | 2;
-    /** The item of the lane; "" while that lane's item is asked or depends on an answer */
+    /** The item of the lane; "" while that lane's item is asked or depends on an answer, and for an empty lane */
     item: string;
+    /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
+    empty?: true;
     role: "takes" | "drops";
     /** The items a second of that lane at its belt type and the research */
     capacity: number;

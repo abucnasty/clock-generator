@@ -19,7 +19,7 @@ import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
-import { flowsOf, knownLaneItem, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { flowsOf, knownLaneItem, laneSettledEmpty, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
@@ -727,6 +727,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
                 place: beltPlaces.get(l.line)!,
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
                 ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
+                ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
                 target: l.role === "drops" && l.item !== "" && l.item === cut.target,
             })),
         },

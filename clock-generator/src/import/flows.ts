@@ -173,6 +173,16 @@ export function knownLaneItem(flows: BuildFlows, line: number, lane: number): st
     return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? "" : flow.items[0];
 }
 
+/**
+ * Whether a lane is settled empty: read as holding nothing beside a drop or an answered lane, with no question for it and
+ * no wired circuit-recipe drop reaching it
+ */
+export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number): boolean {
+    const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
+    if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true) return false;
+    return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
+}
+
 // ---------------------------------------------------------------- small helpers
 
 const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
@@ -989,6 +999,9 @@ export function flowsOf(
                 // a lane that a wired drop reaches from another line, or that an inserter whose filters a circuit sets drops on
                 const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)) || circuitReach.has(laneKey(p, l)));
                 const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
+                // asked as a wired lane: one that wiredFrom names, or one that a wired drop on its own line reaches beside a
+                // known drop, whose item is not known until the answer either
+                let askWired = wiredFrom;
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
@@ -1004,10 +1017,11 @@ export function flowsOf(
                         for (const p of readPieces) for (const t of tags.get(laneKey(p, l)) ?? []) marks.add(t);
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
                     }
-                    if (wiredFrom) {
-                        // what a wired circuit-recipe machine drops on another line reaches this lane: it is not read as
-                        // empty or as the known drops on it, and it is asked, also with one candidate, once its line waits
-                        // for no drill
+                    askWired = wiredFrom || (unreadDrop && found.size > 0);
+                    if (askWired) {
+                        // what a wired circuit-recipe machine drops on another line reaches this lane, or a wired drop
+                        // shares it with known drops: it is not read as empty or as the known drops on it, and it is
+                        // asked, also with one candidate, once its line waits for no drill
                         items = new Set([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
@@ -1035,7 +1049,7 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }) };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || wiredFrom) && (!wiredLane || wiredFrom)) {
+                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || askWired) && (!wiredLane || askWired)) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
             }

@@ -116,6 +116,21 @@ describe('the part picker', () => {
         expect(onAnswer).toHaveBeenLastCalledWith(lane.supply_key, String(lane.capacity));
     });
 
+    it('shows a settled empty lane as empty, and says only of a lane whose item is not settled that it is asked below', () => {
+        const unit = madeBuild({ selection: [100] });
+        const { line, place, role, capacity, target } = unit.selection!.lanes.find(row => row.role === 'takes')!;
+        const taken = { line, place, role, capacity, target };
+        const lanes = [{ ...taken, lane: 1 as const, item: '', empty: true as const }, { ...taken, lane: 2 as const, item: '' }];
+        const { container } = draw({ ...unit, selection: { ...unit.selection!, lanes } });
+        const settled = container.querySelector<HTMLElement>(`[data-cut-lane="drops:${taken.line}:1"]`)!;
+        expect(settled.textContent).toContain(`Takes from Belt ${taken.place}, lane 1`);
+        expect(within(settled).getByText('empty')).toBeDefined();
+        expect(settled.textContent).not.toContain('asked below');
+        const open = container.querySelector<HTMLElement>(`[data-cut-lane="drops:${taken.line}:2"]`)!;
+        expect(open.textContent).toContain('its item is asked below');
+        expect(within(open).queryByText('empty')).toBeNull();
+    });
+
     it('says a dropped lane is the setpoint of the part when it carries the target, and shows no row for an internal lane', () => {
         const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: 'advanced-circuit' } }));
         const drops = part.container.querySelector<HTMLElement>('[data-cut-lane^="drops:"]')!;
