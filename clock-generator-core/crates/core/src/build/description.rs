@@ -617,7 +617,7 @@ fn belts_of(json: &Json, items: usize) -> Belts {
     let stock_caps = json.at("stocks").array().iter().map(|s| s.at("cap").usize()).collect();
     let (shared_lanes, shared_caps) = json.get("shared_lanes").map(|l| l.array().iter().map(shared_lane_of).unzip()).unwrap_or_default();
     let output_belt = json.get("output_belt").and_then(|o| if o.is_null() { None } else { Some(output_belt_of(o)) });
-    Belts { belts, lanes, traffics, stocks, shared_lanes, traffic_cap, stock_caps, shared_caps, output_belt, arm_waits: None }
+    Belts { belts, lanes, traffics, stocks, shared_lanes, traffic_cap, stock_caps, shared_caps, output_belt, arm_waits: None, drop_log: None }
 }
 
 /// The output belt run and its join model (the exporter's `outputBeltOf`)

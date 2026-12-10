@@ -41,6 +41,15 @@ npx esbuild tests/game/mechanics/belt-drop-timing/trim-recordings.ts --bundle --
 node .scratch/trim-recordings.cjs <directory of full recordings> "$PWD/tests/game/mechanics/belt-drop-timing/recordings"
 ```
 
+`recordings/side-drops.json.zst` holds the side-drop cells: one inserter, quality, hand, belt and belt stack size dropping
+from the side onto an empty moving lane, seven hands each, with the feed schedule and the sample window in its manifest.
+`cut-side-drops.ts` makes it from the recorder's runs, one directory a run with its `*-meta.json` and `*.jsonl.zst`:
+
+```bash
+npx esbuild tests/game/mechanics/belt-drop-timing/cut-side-drops.ts --bundle --platform=node --format=cjs --outfile=.scratch/cut-side-drops.cjs
+node .scratch/cut-side-drops.cjs <run directory>... --out "$PWD/tests/game/mechanics/belt-drop-timing/recordings/side-drops.json.zst"
+```
+
 A full log kept as gzip by an older run is converted to one zstd frame before the trimmer reads it, so `run.json.gz`
 becomes `run.json.zst`:
 

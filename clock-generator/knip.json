@@ -16,7 +16,8 @@
     "resources/dump-item-weights.js",
     "tests/**/*.test.ts",
     "tests/game/mechanics/belt-drop-timing/trim-recordings.ts",
-    "tests/game/mechanics/belt-pickup/fixtures/kinds/record-belt-pickups.js"
+    "tests/game/mechanics/belt-pickup/fixtures/kinds/record-belt-pickups.js",
+    "tests/game/mechanics/belt-drop-timing/cut-side-drops.ts"
   ],
   "project": [
     "src/**/*.ts",

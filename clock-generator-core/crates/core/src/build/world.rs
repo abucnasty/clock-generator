@@ -839,7 +839,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             stock_caps,
             shared_caps: vec![],
             output_belt: None,
-            arm_waits: None,
+            arm_waits: None, drop_log: None,
         },
         disturb: vec![],
         leads: None,

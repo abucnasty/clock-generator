@@ -201,7 +201,18 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
             let (traffic, lane) = (traffics[index], lanes[index]);
             if env.belts.traffic_try_place_held(traffic, env.tick, spot_ticks, ins.held.map_or(0.0, |h| h.1), env.belts.lanes[lane].stack_size) {
                 let stack = env.belts.lanes[lane].stack_size;
+                let held = ins.held.map_or(0.0, |h| h.1);
                 drop_from_hand(ins, env, stack);
+                if env.belts.drop_log.is_some() {
+                    let put = crate::world::belts::DropPut {
+                        inserter: ins.index,
+                        tick: env.tick,
+                        lane: env.belts.belts[belt].lanes.iter().position(|&l| l == lane).map_or(0, |k| k + 1),
+                        landing: if env.belts.traffics[traffic].output_drop.is_none() { env.belts.traffics[traffic].positions.last().copied() } else { None },
+                        count: held - ins.held.map_or(0.0, |h| h.1),
+                    };
+                    env.belts.drop_log.as_mut().expect("asked").push(put);
+                }
             }
         }
         &Drop::Container { container } => {

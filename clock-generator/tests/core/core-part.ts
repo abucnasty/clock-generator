@@ -86,11 +86,16 @@ export type PartStep =
     // recorders, asked by name: a request that asks none keeps none
     | { watch_arm: Record<string, never> }
     | { arm_waits: { inserter: string } }
+    | { watch_drops: Record<string, never> }
+    | { drops: { inserter: string } }
     | { observe: Record<string, never> }
     | { events: Record<string, never> };
 
 /** An update list's event as `events` answers it: its kind, the inserter, the Alarm's cause */
 export type PartEvent = ['Alarm' | 'Activation' | 'Deactivation' | 'Update', string, string];
+
+/** A stack an inserter put down on a belt, as `drops` answers it: the tick, the lane from 1, where it landed (1/256 tile along the lane's own traffic; null on an output belt run), its count */
+export type PartDrop = [tick: number, lane: number, landing: number | null, count: number];
 
 /** An inserter's hand as `pickup` and `update` answer it */
 export interface PartHand { item: string | null; quantity: number; phase?: number; picked?: number; dropped?: number; /** with `swing`: the tick the hand entered its swing to the sink, null in any other state */ swing_entered?: number | null }
@@ -108,7 +113,8 @@ export interface PartMachine { status: number; progress: number; buffer: number 
 export interface PartBuild {
     machines: { id: string; inputs: { item: string; limit: number }[]; fuel_limit: number | null }[];
     /** `belt_pickup`: a belt pickup's lanes as built, each stock's length (1/256 tile) and the arm's target radius by whole position (empty without an arm) */
-    inserters: { id: string; swing_ticks: number; swings_part_hands: boolean; hands: { item: string; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
+    /** `plan_drop_ticks`: the ticks the planner gives the inserter's drop, from the plan's build (null where it gives none) */
+    inserters: { id: string; swing_ticks: number; swings_part_hands: boolean; plan_drop_ticks: number | null; hands: { item: string; hand: number }[]; belt_pickup: { lengths: number[]; radius: number[][] } | null }[];
     /** The inserters' ids in the World's order (`World.of`), which the request's taker order sets */
     world_order: string[];
 }
