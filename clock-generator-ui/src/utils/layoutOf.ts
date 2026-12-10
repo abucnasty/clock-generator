@@ -23,6 +23,34 @@ export interface LayoutLists {
     }[];
     belts: readonly { id: number }[];
     chests: readonly { id: number; type: string; position?: Point }[];
+    /** The machines of a pasted blueprint that are not clocked: drawn with a mark, and in no list */
+    notClocked?: readonly NotClockedRow[];
+}
+
+/** A machine of a pasted blueprint that gets no row: as the blueprint places it, with the words of its reason */
+export interface NotClockedRow {
+    entity_number: number;
+    /** The prototype */
+    name: string;
+    position: Point;
+    /** 0 north, 4 east, 8 south, 12 west */
+    direction: number;
+    /** "not clocked: it has no recipe.": the box's accessible name and hover text */
+    words: string;
+}
+
+/** The box of a machine that is not clocked: no entity of the lists, so nothing selects or counts it */
+export interface LayoutNotClocked {
+    entity_number: number;
+    name: string;
+    /** The centre */
+    x: number;
+    y: number;
+    /** The size of the prototype as it faces; one tile where the view has none */
+    width: number;
+    height: number;
+    unsized: boolean;
+    words: string;
 }
 
 /** The size of a machine prototype, a drill type or a chest type, or null where the view has none */
@@ -103,6 +131,7 @@ export interface Layout {
     /** Each belt of the build and the number of tiles the picture holds of it */
     belts: { id: number; tiles: number }[];
     leftOut: LayoutLeftOut[];
+    notClocked: LayoutNotClocked[];
 }
 
 const VECTOR: Record<number, Point> = { 0: { x: 0, y: -1 }, 4: { x: 1, y: 0 }, 8: { x: 0, y: 1 }, 12: { x: -1, y: 0 } };
@@ -191,8 +220,15 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
         };
     });
     const beltTiles = [...tiles.values()];
+    // a machine that faces east or west has its sides turned
+    const notClocked = (lists.notClocked ?? []).map((row): LayoutNotClocked => {
+        const size = sizeOf(row.name);
+        const turned = row.direction === 4 || row.direction === 12;
+        const [width, height] = size === null ? [1, 1] : turned ? [size[1], size[0]] : [size[0], size[1]];
+        return { entity_number: row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
+    });
     return {
-        boxes, inserters, beltTiles, leftOut,
+        boxes, inserters, beltTiles, leftOut, notClocked,
         belts: lists.belts.map(belt => ({ id: belt.id, tiles: beltTiles.filter(tile => tile.beltId === belt.id).length })),
     };
 }

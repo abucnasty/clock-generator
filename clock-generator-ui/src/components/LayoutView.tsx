@@ -8,7 +8,7 @@ import { machineIconName, chestTypeIcon } from '../utils/configForm/formData';
 import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
-import { layoutOf, type EntityRef, type Layout } from '../utils/layoutOf';
+import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
 import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
@@ -36,6 +36,8 @@ interface LayoutViewProps {
     belts: BeltFormData[];
     chests: ChestFormData[];
     drills: DrillFormData[];
+    /** The machines of a pasted blueprint that are not clocked: each is drawn as a marked box that nothing selects */
+    notClocked?: readonly NotClockedRow[];
     /** What the engine found of the copied regions: null while it loads, where there is none and where it could not tell */
     orbits: FoundOrbit[] | null;
     selection: { kind: EntityClickType; id: number } | null;
@@ -170,9 +172,9 @@ function Legend({ unitOutline, partTints = null, layout, regions, belts, combina
  * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
  * the diagram's edit dialog, and the view itself changes nothing.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit }: LayoutViewProps) {
+export function LayoutView({ machines, inserters, belts, chests, drills, notClocked, orbits, selection, onSelectionChange, install = null, height = 640, laneEditor = null, unitOutline = null, partTints = null, box, taken = null, edit }: LayoutViewProps) {
     const { recipeLabel, itemLabel } = useGameNames();
-    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests }, tileSizeOf), [machines, drills, inserters, belts, chests]);
+    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, notClocked }, tileSizeOf), [machines, drills, inserters, belts, chests, notClocked]);
     const tints = useMemo(() => unitOutline ?? regionTintsOf(orbits), [orbits, unitOutline]);
     // the fill is the part's where parts are given, else the tints' own
     const fill = partTints ?? tints;

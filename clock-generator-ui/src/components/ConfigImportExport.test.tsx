@@ -487,7 +487,10 @@ describe('a pasted blueprint', () => {
         const dialog = await dialogOpen();
         expect(within(dialog).getByRole('combobox', { name: 'Research profile' })).toBeDefined();
         expect(dialog.textContent).toMatch(/Numbers used: mining \+0 %, stack inserter 5, bulk inserter 1, inserter 1, belt stacks 1/);
-        expect(dialog.textContent).toMatch(/Read: \d+ machines?, .*\d+ inserters?/);
+        // while the drill's ore is asked, the furnaces have no recipe: they are not clocked, so the Read line names no machine
+        const readLine = () => /Read: [^.]*\./.exec(dialog.textContent ?? '')?.[0] ?? '';
+        expect(readLine()).not.toMatch(/machine/);
+        expect(readLine()).toMatch(/\d+ inserters?/);
         const direct = importBlueprint(iron, lastBlueprintQuery().inputs, data);
         if (direct.kind !== 'build') throw new Error('no build');
         expect(dialog.textContent?.includes('Not read: ')).toBe(notReadText(direct.ignored, id => id, leftOutRows(direct.notes, direct.entities)) !== null);
@@ -502,6 +505,7 @@ describe('a pasted blueprint', () => {
 
         await user.click(within(dialog).getByRole('button', { name: /iron.ore/i }));
         await screen.findByRole('checkbox', { name: /^Drills \(1\)/ });
+        expect(readLine()).toMatch(/\b2 machines\b/);
         // the machines wait on the ore their recipe comes from; once answered, each shows what its values are made of
         const values = within(dialog).getByRole('group', { name: 'Machine values' });
         expect(values.textContent).toMatch(/speed [\d.]+ \(\d+ beacons?, \d+ modules?\); productivity [\d.]+ % = base [\d.]+ \+ modules [\d.]+ \+ research [\d.]+, at most \d+/);

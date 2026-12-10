@@ -1,5 +1,5 @@
 import { memo, useId, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
-import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter } from '../utils/layoutOf';
+import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX as PX } from '../utils/layoutBounds';
 import { badgeBox, layoutMarks, MARK_HEIGHT, px, type Box } from '../utils/layoutMarks';
@@ -24,6 +24,9 @@ const TAKEN = '#4fc3f7';
 /** An outline that shows on the dark ground */
 const RIM = '#e4e4e4';
 const BOX_COLOURS = { machine: '#8fbf8f', drill: '#c9b48a', chest: '#b9b9c9' } as const;
+/** The grey and its hatch of a machine that is not clocked */
+const NOT_CLOCKED = '#8a8a8a';
+const NOT_CLOCKED_HATCH = '#5c5c5c';
 const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 interface LayoutPictureProps {
@@ -142,6 +145,30 @@ function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | und
             {halo}
             <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={BOX_COLOURS[box.kind]} {...outline} />
         </>
+    );
+}
+
+/**
+ * A machine of the paste that is not clocked: a grey hatched box at its place and size, labelled "not clocked", with the
+ * reason as its name and hover text. It is no entity of the lists, so it cannot be picked.
+ */
+function NotClockedBox({ box }: { box: LayoutNotClocked }) {
+    const hatch = useId();
+    const span = Math.min(box.width, box.height);
+    return (
+        <g role="img" aria-label={box.words} data-not-clocked={box.entity_number}>
+            <title>{box.words}</title>
+            <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={`url(#${hatch})`} stroke={RIM} strokeWidth={1.5} strokeDasharray="4 3" />
+            <defs>
+                <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <path d="M0 0H8V8H0Z" fill={NOT_CLOCKED} />
+                    <path d="M0 0V8" stroke={NOT_CLOCKED_HATCH} strokeWidth={3} />
+                </pattern>
+            </defs>
+            <text x={px(box.x)} y={px(box.y)} textAnchor="middle" dominantBaseline="middle" fontSize={span >= 3 ? 10 : 7} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
+                not clocked
+            </text>
+        </g>
     );
 }
 
@@ -312,6 +339,7 @@ function LayoutPictureComponent({ layout, names, tints, outline = null, taken = 
                 const tint = tintOf('inserter', inserter.id);
                 return tint === undefined ? null : <Rect key={`halo-${index}`} x={inserter.x} y={inserter.y} width={1.5} height={1.5} fill={regionColour(tint)} rx={6} />;
             })}
+            {layout.notClocked.map(box => <NotClockedBox key={`not-clocked-${box.entity_number}`} box={box} />)}
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };

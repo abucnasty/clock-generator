@@ -4,18 +4,21 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import type { PastedBlueprint, PastedWhole } from '../worker/types';
 import { createDefaultConfig } from './configForm/formData';
 import { tileKey, type LaneEditorBelt, type LaneEditorLane } from './layoutLanes';
+import { notClockedText } from './blueprintPaste';
+import type { NotClockedRow } from './layoutOf';
 import { applyPaste } from './pastePreview';
 
 /** What the picture is drawn from: the whole paste's lists and layout, whatever the selection is. */
 export const pictureOf = (pasted: PastedBlueprint): PastedWhole => pasted.whole ?? pasted;
 
-/** The five lists that the layout view draws */
+/** The five lists that the layout view draws, and the machines it marks as not clocked */
 interface LayoutFeed {
     machines: MachineFormData[];
     inserters: InserterFormData[];
     belts: BeltFormData[];
     chests: ChestFormData[];
     drills: DrillFormData[];
+    notClocked: NotClockedRow[];
 }
 
 /** What the feed reads of a pasted blueprint */
@@ -58,7 +61,8 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
         guidance: O.none,
         suggested_target: O.none,
     }, EVERY_LIST);
-    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: made.drills?.configs ?? [] };
+    const notClocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
+    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: made.drills?.configs ?? [], notClocked };
 }
 
 /** What the lanes read of a question */

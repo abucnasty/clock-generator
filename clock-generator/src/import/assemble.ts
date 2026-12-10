@@ -22,8 +22,8 @@ import { decodeBlueprint } from "./decode";
 import { flowsOf, knownLaneItem, laneSettledEmpty, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
-import { isPleaseCheck, READ_KINDS, SHARING_ANSWERS } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
+import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
@@ -146,7 +146,7 @@ export const CIRCUIT_NOTES: Record<BuildFlows["circuit_set"][number]["sets"], No
 export const LEFT_OUT_DRILL_NOTES: Record<BuildFlows["left_out_drills"][number]["reason"], NoteCode> = {
     "no-target": "drill:no-target", "two-targets": "drill:two-targets", "onto-belt": "drill:onto-belt", "no-ore-item": "drill:no-ore-item", "no-data": "drill:no-data",
 };
-export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number]["reason"]>, NoteCode> = {
+export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number]["reason"]>, NotClockedCode> = {
     "no-target": "recycler:no-target", "two-targets": "recycler:two-targets", "no-data": "recycler:no-data",
 };
 export const SPEED_UNREAD_NOTES: Record<SpeedUnreadReason, NoteCode> = {
@@ -201,6 +201,37 @@ function readKindOf(type: string | null): Exclude<ReadKind, "belt"> | null {
 }
 
 const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y });
+
+/**
+ * The crafting machines of the ids' types that get no row, by entity number, each with the first reason that holds, in the
+ * order of the ids' loop: no data row, a recipe a wired circuit sets, no recipe (a recycler whose results go nowhere the
+ * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
+ * else any machine).
+ */
+function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+    const read = new Set(entities.map((e) => e.entity_number));
+    // as the ids read it: an entity of the number with a recipe, where two entities share a number
+    const withRecipe = new Set(entities.filter((e) => typeof e.recipe === "string" && e.recipe !== "").map((e) => e.entity_number));
+    const rows = new Set(ids.machines.map((m) => m.entity_number));
+    const noData = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
+    const wired = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
+    const recycler = new Map(flows.recyclers.flatMap((r) => r.reason === null ? [] : [[r.entity_number, RECYCLER_NOTES[r.reason]] as const]));
+    const noProduct = new Set(flows.no_product);
+    const furnaceRecipe = new Set(flows.machines.filter((m) => typeof m.recipe === "string" && m.recipe !== "").map((m) => m.entity_number));
+    const crushers = new Set(ids.differences.filter((d) => d.code === "crusher").map((d) => d.entity_number));
+    const reasonOf = (n: number, type: string): NotClockedCode => {
+        if (noData.has(n)) return "ids-problem:no-machine-data";
+        if (wired.has(n)) return "circuit:wired-recipe";
+        const hasRecipe = type === "furnace" ? furnaceRecipe.has(n) : withRecipe.has(n);
+        if (!hasRecipe) return recycler.get(n) ?? (noProduct.has(n) ? "furnace:no-product" : "machine:no-recipe");
+        return crushers.has(n) ? "ids:crusher" : "machine:no-clock";
+    };
+    return [...world.entities]
+        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && read.has(e.entity_number))
+        .sort((a, b) => a.entity_number - b.entity_number)
+        // the name, place and direction of the entity the world keeps, the first of its number
+        .map((e) => ({ entity_number: e.entity_number, name: e.name, position: { x: e.position.x, y: e.position.y }, direction: e.direction, code: reasonOf(e.entity_number, e.prototype!) }));
+}
 
 /** Collects notes once each, and sorts them by entity number, code, lane and field */
 class Notes {
@@ -656,6 +687,13 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         for (const d of ids.left_out_drills) notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
     }
 
+    // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
+    const notClocked = notClockedOf(world, entities, flows, ids);
+    for (const { entity_number, code } of notClocked) {
+        for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);
+        notes.add(code, entity_number);
+    }
+
     // ------------------------------------------------ research (h): the base, then the profile's numbers on it
     const base: ResearchBase = {
         machines: machines.map((m) => ({ id: m.id, recipe: m.recipe, productivity: m.productivity })),
@@ -718,10 +756,11 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     // ------------------------------------------------ what is read and what is not
     const counts = new Map<ReadKind, number>();
     const ignored = new Map<string, number>();
-    // a machine whose recipe a wired circuit sets is not read: its note names it in the line of what is not
+    // a machine whose recipe a wired circuit sets, and any crafting machine that gets no row, is not read: its note names it in the line of what is not
     const wiredRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
+    const notClockedNumbers = new Set(notClocked.map((m) => m.entity_number));
     for (const e of world.entities) {
-        if (wiredRecipe.has(e.entity_number)) continue;
+        if (wiredRecipe.has(e.entity_number) || notClockedNumbers.has(e.entity_number)) continue;
         // a chest left out as no inserter touches it: its note names it in the line of what is not read
         if (untouched.has(e.entity_number)) continue;
         const kind = readKindOf(e.prototype);
@@ -794,7 +833,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         notes: notes.list(),
         read: READ_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0).map((name) => ({ name, count: counts.get(name)! })),
         ignored: [...ignored.entries()].sort((a, b) => compareText(a[0], b[0])).map(([name, count]) => ({ name, count })),
-        layout: { drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills, inserter_lines: numbered.inserter_lines, held_back },
+        layout: { drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills, inserter_lines: numbered.inserter_lines, held_back, not_clocked: notClocked },
         entities: importEntities,
         speeds: importSpeeds,
         units: [],

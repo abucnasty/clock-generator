@@ -43,6 +43,7 @@ const paste = (): FeedSource => ({
             inserters: [inserter(4, { type: 'belt', id: 1 }, { type: 'machine', id: 1 })],
             drills: [drill(1, '')],
         },
+        not_clocked: [],
     } as unknown as FeedSource['layout'],
 });
 

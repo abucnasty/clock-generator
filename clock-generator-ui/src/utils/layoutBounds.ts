@@ -16,6 +16,7 @@ export function boundsOf(layout: Layout, margin = 1.5): LayoutBounds | null {
         }),
         ...layout.inserters.map(it => ({ minX: it.x - 0.5, maxX: it.x + 0.5, minY: it.y - 0.5, maxY: it.y + 0.5 })),
         ...layout.beltTiles.map(tile => ({ minX: tile.x - 0.5, maxX: tile.x + 0.5, minY: tile.y - 0.5, maxY: tile.y + 0.5 })),
+        ...layout.notClocked.map(box => ({ minX: box.x - box.width / 2, maxX: box.x + box.width / 2, minY: box.y - box.height / 2, maxY: box.y + box.height / 2 })),
     ];
     if (extents.length === 0) return null;
     return {

@@ -70,7 +70,9 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     const wholeId = (number: number) => picture.entities.find(entity => entity.entity_number === number)?.row?.id ?? number;
     const machineOf = (number: number) => picture.machines.find(machine => machine.id === wholeId(number));
     const unitsOf = (part: ImportPart): ImportUnit[] => units.filter(unit => part.units.includes(unit.key)).sort((a, b) => a.key - b.key);
-    const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + unit.machines.length, 0);
+    // a machine of a unit that is in no list (it is not clocked) is not counted
+    const inLists = (number: number) => picture.entities.find(entity => entity.entity_number === number)?.row?.list === 'machines';
+    const machineCount = (keys: readonly number[]) => units.filter(unit => keys.includes(unit.key)).reduce((sum, unit) => sum + unit.machines.filter(inLists).length, 0);
     const total = machineCount(units.map(unit => unit.key));
     const taken = selection?.units ?? [];
     const pickedPart = selection === null ? undefined : parts.findIndex(part => sameSet(part.units, taken));

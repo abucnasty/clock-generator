@@ -3,7 +3,7 @@ import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, 
 import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
@@ -44,7 +44,8 @@ interface BlueprintImportPanelProps {
     onSelectUnits?: (units: readonly number[]) => void;
 }
 
-const entitiesOf = (pasted: PastedBlueprint) => new Map(pasted.entities.map(entity => [entity.entity_number, entity]));
+const DUPLICATE_NUMBER_NOTE = 'world:duplicate-number';
+const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
 
 /** What the layout has selected: a belt or a drill, by the number its question calls it by */
 type Selected = { kind: 'belt' | 'drill'; id: number };
@@ -147,7 +148,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+        {(shown.size > 0 || showLayout || picking || feed.notClocked.length > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} orbits={null}
             selection={selection} onSelectionChange={next => {
                 if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
@@ -261,10 +262,18 @@ export function BlueprintNotes({ pasted }: { pasted: PastedBlueprint }) {
     const entityOf = entitiesOf(pasted);
     const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE);
     if (notes.length === 0) return null;
+    // a duplicate-number note is about an entity the import leaves out: the later entities of that number, in paste order
+    const leftOut = new Map<number, ImportEntity[]>();
+    for (const entity of pasted.entities) {
+        if (entityOf.get(entity.entity_number) !== entity) leftOut.set(entity.entity_number, [...leftOut.get(entity.entity_number) ?? [], entity]);
+    }
+    const entityOfNote = (note: ImportNote) => note.code === DUPLICATE_NUMBER_NOTE
+        ? leftOut.get(note.entity_number)?.shift() ?? entityOf.get(note.entity_number)
+        : entityOf.get(note.entity_number);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {notes.map(note => <NoteLine key={`${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOf.get(note.entity_number)} />)}
+            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOfNote(note)} />)}
         </Box>
     </Alert>;
 }

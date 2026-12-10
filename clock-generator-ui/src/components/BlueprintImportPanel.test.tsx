@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ImportQuestion } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
-import { BlueprintImportPanel, BlueprintMachineValues } from './BlueprintImportPanel';
-import { madeBuild, settledMadeBuild } from '../test/madeBuild';
+import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
+import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
 import { pictureOf } from '../utils/questionLayoutFeed';
 
@@ -55,6 +55,7 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
                 inserters: [...(written ? [] : [takerAt(1, one, 0)]), takerAt(2, two, 10)],
                 drills: drill ? [{ id: 2, type: 'electric-mining-drill', mined_item_name: '', speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 }, position: { x: 20, y: 0 }, direction: 0 }] : [],
             },
+            not_clocked: [],
         },
     } as unknown as PastedBlueprint;
 }
@@ -469,5 +470,89 @@ describe('a paste cut into parts', () => {
             const editor = view.container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
             expect(within(editor).getByRole<HTMLInputElement>('textbox', { name: 'Items a second for lane 2' }).value).toBe('5');
         });
+    });
+});
+
+describe('the machines that are not clocked', () => {
+    /** One assembling machine with no recipe, fed by an inserter from a chest, and nothing else */
+    const NO_RECIPE = [
+        { entity_number: 1, name: 'wooden-chest', position: { x: 1.5, y: 0.5 } },
+        { entity_number: 2, name: 'inserter', position: { x: 1.5, y: 1.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-2', position: { x: 1.5, y: 3.5 } },
+    ];
+    /** Machine 1 has a recipe, and an inserter takes from it into machine 3, which has none: one unit. Machine 4 is a second part */
+    const MIXED_UNIT = [
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 2, name: 'inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-2', position: { x: 1.5, y: 5.5 } },
+        { entity_number: 4, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'copper-cable' },
+    ];
+
+    it('shows the layout with the box of a machine that has no recipe, with no question and no plan', () => {
+        const { container } = draw(workerAnswerOfEntities(NO_RECIPE));
+        expect(within(container).queryByRole('img', { name: /not clocked: it has no recipe/ })).not.toBeNull();
+        expect(view(container)).not.toBeNull();
+    });
+
+    it('takes no machine of the lists where a box holds only a machine that is not clocked, and a click on it picks no part', () => {
+        const onSelectUnits = vi.fn();
+        const shown = show(<BlueprintImportPanel pasted={workerAnswerOfEntities(MIXED_UNIT)} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+        const mark = within(shown.container).getByRole('img', { name: /not clocked: it has no recipe/ });
+        fireEvent.click(mark);
+        expect(onSelectUnits).not.toHaveBeenCalled();
+        const svg = shown.container.querySelector<SVGSVGElement>('svg[aria-label="The layout of the build"]')!;
+        svg.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400, x: 0, y: 0, toJSON: () => ({}) });
+        Object.assign(svg, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
+        const [x, y, zoom] = /translate\((-?[\d.e+-]+) (-?[\d.e+-]+)\) scale\((-?[\d.e+-]+)\)/.exec(shown.container.querySelector('svg g[transform^="translate"]')!.getAttribute('transform')!)!.slice(1).map(Number);
+        const rect = mark.querySelector('rect')!;
+        const at = { x: x + (Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2) * zoom, y: y + (Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2) * zoom };
+        fireEvent.click(within(shown.container).getByRole('button', { name: 'Draw a box' }));
+        const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', to: { x: number; y: number }) => fireEvent[type](svg, { clientX: to.x, clientY: to.y, pointerId: 3, button: 0 });
+        pointer('pointerDown', { x: at.x - 6, y: at.y - 6 });
+        pointer('pointerMove', { x: at.x + 6, y: at.y + 6 });
+        expect(shown.container.querySelector('[data-box-count]')!.textContent).toBe('');
+        pointer('pointerUp', { x: at.x + 6, y: at.y + 6 });
+        expect(onSelectUnits).not.toHaveBeenCalled();
+    });
+
+    it('gives a recycler the import leaves out its recycler note as its one reason, in its box and in what is not read', () => {
+        const { container } = draw(workerAnswerOfEntities([{ entity_number: 1, name: 'recycler', position: { x: 1, y: 2 } }]));
+        expect(within(container).queryByRole('img', { name: 'not clocked: its results go into nothing the site reads.' })).not.toBeNull();
+        expect(container.textContent).toContain('(its results go into nothing the site reads)');
+        expect(container.textContent).not.toContain('it has no recipe');
+    });
+
+    it('names a machine whose recipe a wired circuit sets "not clocked" with its reason, and no "not read" in front of it', () => {
+        const { container } = draw(workerAnswerOfEntities([
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable', control_behavior: { set_recipe: true } },
+            { entity_number: 2, name: 'constant-combinator', position: { x: 1.5, y: 4.5 } },
+        ], [[1, 1, 2, 1]]));
+        expect(within(container).queryByRole('img', { name: 'not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.' })).not.toBeNull();
+        expect(within(container).queryByRole('img', { name: /not read/ })).toBeNull();
+    });
+
+    /** The checker's probe: a chest shares the machine's entity number, and the world keeps the first entity of a number, the machine */
+    const SHARED_NUMBER = [
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 1, name: 'wooden-chest', position: { x: 20.5, y: 20.5 }, direction: 4 },
+    ];
+
+    it('names the machine the world keeps where a chest shares its entity number, in its box and in what is not read', () => {
+        const { container } = draw(workerAnswerOfEntities(SHARED_NUMBER));
+        expect(within(container).queryByRole('img', { name: /not clocked: it has no recipe/ })).not.toBeNull();
+        const notRead = /Not read: 1 × ([^(]*) \(it has no recipe\)/.exec(container.textContent ?? '');
+        expect(notRead?.[1]).toMatch(/^assembling.machine.2$/i);
+    });
+
+    it('names the machine the world keeps where a chest shares its entity number, in its note', () => {
+        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(SHARED_NUMBER)} />);
+        expect(container.querySelector('[data-note="machine:no-recipe"]')?.textContent).toMatch(/^assembling.machine.2: not clocked: it has no recipe\.$/i);
+        expect(container.querySelector('[data-note="world:duplicate-number"]')?.textContent).toMatch(/^wooden.chest: not read: another entity of the blueprint has its number\.$/i);
+    });
+
+    it('draws the same machines as before where every machine is clocked, and no mark', () => {
+        const { container } = show(<BlueprintImportPanel pasted={settledMadeBuild()} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={() => {}} />);
+        expect(within(container).getAllByRole('button', { name: /^Machine \d+$/ })).toHaveLength(7);
+        expect(within(container).queryAllByRole('img', { name: /not clocked/ })).toEqual([]);
     });
 });

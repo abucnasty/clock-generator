@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { madeBuild, settledMadeBuild } from '../test/madeBuild';
+import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
 import { PartPicker } from './PartPicker';
@@ -139,5 +139,22 @@ describe('the part picker', () => {
         // units 73 and 78 with unit 100: belt 2 lane 2 keeps droppers and a taker, so it is internal and has no row
         const across = draw(settledMadeBuild({ selection: [73, 78, 100] }));
         expect(across.container.textContent).not.toContain('Belt 2, lane 2');
+    });
+});
+
+describe('a unit with a machine that is not clocked', () => {
+    // machine 1 has a recipe, and an inserter takes from it into machine 3, which has none: one unit; machine 4 is the second part
+    const pasted = workerAnswerOfEntities([
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 2, name: 'inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-2', position: { x: 1.5, y: 5.5 } },
+        { entity_number: 4, name: 'assembling-machine-2', position: { x: 6.5, y: 1.5 }, recipe: 'copper-cable' },
+    ]);
+
+    it('counts only the machines of the lists, in the box line and for the whole paste', () => {
+        const { container } = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} counted={[1]} />, { names: NAMES });
+        expect(container.querySelector('[data-box-count]')?.textContent).toBe('The selection takes 1 of 2 machines (1 unit)');
+        expect(radios(container)[0].closest('label')?.textContent).toBe('The whole paste (2 machines)');
+        expect(within(container).getByRole('status').textContent).toBe('The whole paste: 2 machines');
     });
 });

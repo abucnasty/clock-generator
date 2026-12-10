@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, noteText, notReadText, numbersUsedText, productivityText,
+    BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
+import { workerAnswerOfEntities } from '../test/madeBuild';
 
 const name = (id: string) => ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
 
@@ -34,6 +35,35 @@ describe('the blueprint paste\'s words', () => {
         }
         expect(noteText({ code: 'drop:side-loaded', value: 3 })).toMatch(/3 tile belt buffer/);
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
+    });
+
+    it('gives each machine that is not clocked the words "not clocked: " and its note\'s words, with no "not read: " in front', () => {
+        const words = (code: string) => notClockedText(code as NoteCode);
+        expect(words('circuit:wired-recipe')).toBe('not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.');
+        expect(words('ids-problem:no-machine-data')).toBe('not clocked: the site has no data for this machine.');
+        expect(words('furnace:no-product')).toBe('not clocked: what it makes is not read from what reaches it or from where its output goes.');
+        expect(words('machine:no-recipe')).toBe('not clocked: it has no recipe.');
+        expect(words('ids:crusher')).toBe('not clocked: a crusher: left out, as the site makes no clock for it.');
+        expect(words('machine:no-clock')).toBe('not clocked: the site makes no clock for this machine.');
+        expect(words('recycler:no-target')).toBe('not clocked: its results go into nothing the site reads.');
+        expect(words('recycler:two-targets')).toBe('not clocked: its results go where two entities stand.');
+        expect(words('recycler:no-data')).toBe('not clocked: the site has no data for where its results go.');
+    });
+
+    it('names in what is not read a recycler that is not clocked by its recycler note, and not one that has a row', () => {
+        const entities = [{ entity_number: 1, name: 'recycler' }, { entity_number: 2, name: 'recycler', row: { list: 'machines' as const, id: 1 } }];
+        const notes = [{ code: 'recycler:no-target' as NoteCode, entity_number: 1 }, { code: 'recycler:no-target' as NoteCode, entity_number: 2 }];
+        expect(notReadText([], name, leftOutRows(notes, entities))).toBe('Not read: 1 × recycler (its results go into nothing the site reads).');
+    });
+
+    it('names in what is not read the machine the world keeps where a chest shares its entity number, as its box does', () => {
+        // the checker's probe: the world keeps the first entity of a number, the machine, and draws its box
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } },
+            { entity_number: 1, name: 'wooden-chest', position: { x: 20.5, y: 20.5 }, direction: 4 },
+        ]);
+        expect(pasted.layout.not_clocked.map(box => box.name)).toEqual(['assembling-machine-2']);
+        expect(notReadText(pasted.ignored, name, leftOutRows(pasted.notes, pasted.entities))).toBe('Not read: 1 × assembling-machine-2 (it has no recipe).');
     });
 
     it('says an inserter takes spoiled items first, and that the clock does not model spoiling', () => {
