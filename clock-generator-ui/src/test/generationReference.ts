@@ -57,6 +57,18 @@ function blueprintText(blueprint: string): string {
  * value it could not read back: -0, NaN, an infinity, an array with a hole or with a member that is not an index, a `Map`, a `Set`, another typed array or any
  * other object that is not plain, and a plain object with a `$type` member
  */
+/** Throws where a Check (the plain JSON of an answer) holds undefined in an array, which JSON would write as null */
+export function checkJsonProblem(value: unknown, at = '$'): void {
+    if (Array.isArray(value)) {
+        value.forEach((member, index) => {
+            if (member === undefined) throw new Error(`${at}[${index}]: a Check cannot hold undefined in an array`);
+            checkJsonProblem(member, `${at}[${index}]`);
+        });
+    } else if (typeof value === 'object' && value !== null) {
+        for (const [key, member] of Object.entries(value)) checkJsonProblem(member, `${at}.${key}`);
+    }
+}
+
 export function frozen(value: unknown, at = '$'): unknown {
     if (value === undefined) return { $type: 'undefined' };
     if (typeof value === 'number') {
@@ -67,7 +79,8 @@ export function frozen(value: unknown, at = '$'): unknown {
     if (typeof value !== 'object') throw new Error(`${at}: the reference cannot hold a ${typeof value}`);
     if (Array.isArray(value)) {
         // JSON writes a hole as null, and `restore` would read null back
-        const hole = Array.from(value.keys()).find(index => !Object.hasOwn(value, index));
+        // an index that is not own and enumerable is a hole to the reference too
+        const hole = Array.from(value.keys()).find(index => !Object.prototype.propertyIsEnumerable.call(value, index));
         if (hole !== undefined) throw new Error(`${at}[${hole}]: the reference cannot hold an array with a hole`);
         // its own enumerable keys must be exactly its indices: JSON drops any other member, and structured clone keeps a
         // string-keyed one
@@ -195,6 +208,7 @@ export function refreshReferenceFiles(folder: string, fresh: FreshReference[], w
         // a Check file holds the JSON of the answer: a member whose value is undefined is not written. The answer must
         // hold nothing else that JSON would change (a hole, an array member that is not an index, -0, NaN, ...)
         frozen(check);
+        checkJsonProblem(check);
         const freshCheck: unknown = JSON.parse(JSON.stringify(check));
         const found = referenceDifferences(oldCheck, freshCheck);
         printed.push(...report(`${name}-check.json`, found));

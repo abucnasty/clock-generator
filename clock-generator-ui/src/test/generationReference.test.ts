@@ -244,6 +244,17 @@ describe('frozen arrays', () => {
         expect(() => reference.frozen(value)).toThrow('the reference cannot hold an array member that is not an index');
     });
 
+    it('rejects an array whose index is not enumerable, so its own enumerable keys are not its indices', () => {
+        const value = Object.defineProperty([1], '0', { enumerable: false });
+        expect(Object.keys(value)).toEqual([]);
+        expect(() => reference.frozen(value)).toThrow('$[0]: the reference cannot hold an array with a hole');
+    });
+
+    it('rejects, for a Check, an array member that is undefined, which JSON writes as null', () => {
+        expect(() => reference.checkJsonProblem({ values: [undefined] })).toThrow('$.values[0]: a Check cannot hold undefined in an array');
+        expect(() => reference.checkJsonProblem({ values: [1], left: undefined })).not.toThrow();
+    });
+
     it('takes a dense array whose only own members are its indices', () => {
         expect(reference.frozen).toBeTypeOf('function');
         expect(reference.frozen([1, undefined, 'a'])).toEqual([1, { $type: 'undefined' }, 'a']);
