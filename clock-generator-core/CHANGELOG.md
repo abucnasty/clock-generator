@@ -32,4 +32,4 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
-- belts: a basic, long-handed, fast or bulk inserter puts down one item a drop
+- belts: inserters other than the stack inserter place one item a drop at the belt's ticks
