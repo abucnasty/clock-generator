@@ -70,6 +70,8 @@ export const NOTE_CODES = [
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
     // a furnace with no recipe whose output inserters do not show what it makes
     "furnace:no-product",
+    // a crafting machine that gets no row: it has no recipe, or the numbering rule leaves it out (other than the crusher)
+    "machine:no-recipe", "machine:no-clock",
     // the speeds: values with no game read, and its problems
     "speeds:beacon-mix", "speeds:quality", "speeds:rounding-tie", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
     "speeds:module-request", "speeds:consumption-not-read",
@@ -149,6 +151,18 @@ export interface LayoutHeldBack {
     drills: MiningDrillConfig[];
 }
 
+/** The codes of the one reason a crafting machine gets no row, in the order they are tested */
+export const NOT_CLOCKED_CODES = [
+    "ids-problem:no-machine-data", "circuit:wired-recipe", "furnace:no-product", "machine:no-recipe", "ids:crusher", "machine:no-clock",
+] as const satisfies readonly NoteCode[];
+export type NotClockedCode = (typeof NOT_CLOCKED_CODES)[number];
+
+/**
+ * A crafting machine of the blueprint that gets no row, so it is not clocked: as the blueprint places it, with the code of
+ * the one note that gives the reason
+ */
+export type LayoutNotClocked = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: NotClockedCode };
+
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
     /** By inserter */
@@ -164,6 +178,8 @@ export interface ImportLayout {
     /** By id */
     inserter_lines: LayoutInserterLines[];
     held_back: LayoutHeldBack;
+    /** By entity number: every crafting machine that gets no row */
+    not_clocked: LayoutNotClocked[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */

@@ -68,3 +68,28 @@ describe('the layout of a build with positions', () => {
         expect(placed.reduce((sum, count) => sum + count, 0)).toBe(105);
     });
 });
+
+describe('the machines that are not clocked', () => {
+    it('are drawn at their place, at the size of their prototype turned by their direction, and as a one-tile marker where it has none', () => {
+        const lists = {
+            machines: [], drills: [], inserters: [], belts: [], chests: [],
+            notClocked: [
+                { entity_number: 2, name: 'assembling-machine-2', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'not clocked: it has no recipe.' },
+                { entity_number: 3, name: 'crusher', position: { x: 10.5, y: 2 }, direction: 4, words: 'w' },
+                { entity_number: 4, name: 'unknown-machine', position: { x: 20.5, y: 1.5 }, direction: 0, words: 'w' },
+            ],
+        };
+        expect(layoutOf(lists, tileSizeOf)).toMatchObject({ notClocked: [
+            { entity_number: 2, x: 5.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'not clocked: it has no recipe.' },
+            { entity_number: 3, x: 10.5, y: 2, width: 3, height: 2, unsized: false },
+            { entity_number: 4, x: 20.5, y: 1.5, width: 1, height: 1, unsized: true },
+        ] });
+    });
+
+    it('add no box, so a paste with none draws the same boxes as before', () => {
+        const lists = { machines: [{ id: 1, prototype: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } }], drills: [], inserters: [], belts: [], chests: [] };
+        expect(layoutOf(lists, tileSizeOf).boxes).toEqual([
+            { kind: 'machine', id: 1, name: 'assembling-machine-2', x: 1.5, y: 1.5, width: 3, height: 3, unsized: false, freeFacing: false, samePlace: [] },
+        ]);
+    });
+});

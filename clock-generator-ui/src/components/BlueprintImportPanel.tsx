@@ -147,7 +147,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout || picking) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} orbits={null}
+        {(shown.size > 0 || showLayout || picking || feed.notClocked.length > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} orbits={null}
             selection={selection} onSelectionChange={next => {
                 if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);

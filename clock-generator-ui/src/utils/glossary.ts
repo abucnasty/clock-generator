@@ -44,6 +44,7 @@ export type GlossaryId =
     | 'configuration'
     | 'your-configurations'
     | 'layout'
+    | 'not-clocked'
     | 'region'
     | 'share-link'
     | 'clock'
@@ -167,6 +168,14 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters '
             + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram.',
         insteadOf: 'map, floor plan, plan view',
+    },
+    {
+        id: 'not-clocked',
+        term: 'not clocked',
+        definition: 'A machine of a pasted blueprint that the import gives no row. The Layout draws it at its place, '
+            + 'as a grey hatched box with its reason.',
+        insteadOf: 'unclocked for a machine (the unclocked run is another thing)',
+        provisional: true,
     },
     {
         id: 'region',

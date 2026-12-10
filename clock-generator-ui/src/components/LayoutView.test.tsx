@@ -375,3 +375,20 @@ describe('the box mode of the Layout view', () => {
         expect(view.box!.onCommit).toHaveBeenCalledWith([1, 2]);
     });
 });
+
+describe('a machine that is not clocked', () => {
+    it('is drawn at its place and size, marked, with the reason as its name, and a click on it selects nothing', () => {
+        const onSelectionChange = vi.fn();
+        const props = { notClocked: [{ entity_number: 7, name: 'assembling-machine-2', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'not clocked: it has no recipe.' }] };
+        const { container } = show(<LayoutView machines={[]} inserters={[]} belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={onSelectionChange} {...props} />);
+        const mark = within(container).queryByRole('img', { name: /not clocked: it has no recipe/ });
+        expect(mark).not.toBeNull();
+        const rect = mark?.querySelector('rect');
+        expect([rect?.getAttribute('x'), rect?.getAttribute('y'), rect?.getAttribute('width'), rect?.getAttribute('height')].map(Number))
+            .toEqual([4 * LAYOUT_TILE_PX, 0, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]);
+        expect(mark?.textContent).toContain('not clocked');
+        expect(within(container).queryAllByRole('button', { name: /^Machine/ })).toEqual([]);
+        if (mark) fireEvent.click(mark);
+        expect(onSelectionChange).not.toHaveBeenCalled();
+    });
+});

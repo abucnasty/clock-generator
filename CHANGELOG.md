@@ -15,8 +15,10 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a config can hold the output belt lines of a pasted blueprint
 - ui: pasting a blueprint reads the output belt lines its inserters drop onto
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first
+- ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
 
 ### Changed
+- ui: a pasted blueprint's Read line and section counts leave out machines it cannot clock
 - generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
 - generation: a belt-to-chest inserter moving any item but the chest's item is refused, naming the fix

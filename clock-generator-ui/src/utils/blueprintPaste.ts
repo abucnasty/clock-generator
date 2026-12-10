@@ -108,6 +108,12 @@ export function readText(read: readonly { name: string; count: number }[]): stri
 const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
     'chest:untouched': 'no inserter takes from it or drops into it',
     'circuit:wired-recipe': 'a circuit wire sets its recipe',
+    // a crafting machine that gets no row: it is not clocked, and its box says why
+    'ids-problem:no-machine-data': 'the site has no data for it',
+    'furnace:no-product': 'what it makes is not known',
+    'machine:no-recipe': 'it has no recipe',
+    'ids:crusher': 'the site makes no clock for it',
+    'machine:no-clock': 'the site makes no clock for it',
 };
 
 /** The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name */
@@ -222,6 +228,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'recycler:two-targets': 'its results go where two entities stand.',
     'recycler:no-data': 'the site has no data for where its results go.',
     'furnace:no-product': 'what it makes is not read from what reaches it or from where its output goes.',
+    'machine:no-recipe': 'not clocked: it has no recipe.',
+    'machine:no-clock': 'not clocked: the site makes no clock for this machine.',
     'speeds:beacon-mix': 'beacons of different kinds reach it: its speed is not checked in the game yet.',
     'speeds:quality': 'a quality between normal and legendary: its value is not checked in the game yet.',
     'speeds:rounding-tie': 'its speed is on a rounding step: the last digit can differ from the game\'s.',
@@ -278,6 +286,12 @@ export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'rea
             : `${field}${lane}: the blueprint cannot show it, so the site took the usual value.`;
     }
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
+}
+
+/** The words of the box of a machine that is not clocked: its note's words, which say "not clocked" */
+export function notClockedText(code: NoteCode): string {
+    const words = noteText({ code });
+    return words.startsWith('not clocked') ? words : `not clocked: ${words}`;
 }
 
 /** The notes the dialog groups in one line: the entities the site has no data for */

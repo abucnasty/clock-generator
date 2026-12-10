@@ -87,6 +87,12 @@ numbers, and the belts the inserters reach. The third view of the **Build** card
 uses the word in "Button layout". A noun only.
 _Avoid_: map, floor plan, plan view
 
+**Not clocked** (provisional):
+A machine of a pasted blueprint that the import gives no row: it has no recipe, a circuit wire sets its recipe, the site
+has no data for it, or the site makes no clock for it (a crusher, a captive biter spawner). The **Layout** draws it at its
+place, as a grey hatched box with its reason, and the line of what is not read names it. Nothing selects or counts it.
+_Avoid_: unclocked (the **Unclocked run** is another thing)
+
 **Region** (provisional):
 One of several parts of a build that the generator finds to be copies of each other, in the same machines, inserters and
 belts. The **Layout** view tints each region. No source has the word for this: it is the project's own technical noun.
