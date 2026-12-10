@@ -43,7 +43,7 @@ export interface BeltPickupFacts {
     layout: string;
     near_lane: number | undefined;
     /** The lanes of the belt in the config's order, each with the end it states (null for none, or an unknown one) */
-    lanes: readonly { item: string; stack: number; end: "dead_end" | "infinite" | null }[];
+    lanes: readonly { item: string; stack: number; end: "dead_end" | "infinite" | "unknown" | null }[];
     /** The items the inserter carries */
     items: readonly string[];
 }
@@ -110,7 +110,8 @@ const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary st
  *
  * An inserter that carries nothing off the belt never picks up: it is admitted with no key. A lane that states no end
  * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies; a lane with a
- * consumption that states no end has an infinite end. Two lanes of which
+ * consumption that states no end has an infinite end. An end stated as unknown runs only beside another unknown end.
+ * Two lanes of which
  * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
  * recorded: refused.
  */
@@ -139,6 +140,10 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const supplies = [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
     // a lane that states no end is built as a dead end: beside an infinite end the two differ
     if (carried.some(lane => lane.end === "infinite") && carried.some(lane => lane.end !== "infinite")) {
+        return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
+    }
+    // an end stated as unknown is built as an infinite end: it runs only beside another unknown end
+    if (carried.some(lane => lane.end === "unknown") && carried.some(lane => lane.end !== "unknown")) {
         return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
     }
     const keysAt = (at: number): BeltPickupKey[] => supplies.map(supply => ({ kind: facts.prototype, quality: facts.quality, hand: at, belt: facts.belt!, stack: stacks[0], supply, layout: facts.layout, lanes }));
@@ -201,7 +206,7 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane,
         lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
             // a lane with a consumption that states no end has an infinite end (lane-facts.ts)
-            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" ? lane.lane_end.kind
+            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" || lane.lane_end?.kind === "unknown" ? lane.lane_end.kind
                 : lane.lane_end === undefined && "consumption_per_second" in lane && lane.consumption_per_second !== undefined ? "infinite" : null })),
         items,
     }, not_admitted);

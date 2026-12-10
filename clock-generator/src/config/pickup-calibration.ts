@@ -103,9 +103,10 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
 }
 
 /**
- * Every belt pickup of a config whose timing is not tested: an item a belt-fed inserter takes in belt stacks other than
- * 4 or with a hand other than 16. Only the legendary stack inserter is read, the one inserter allowed to
- * pick up from a belt; the others are refused for that. Read from the config alone, so that the live editor can show it
+ * Every belt pickup of a config whose timing is not tested. For the legendary stack inserter: an item it takes in belt
+ * stacks other than 4 or with a hand other than 16. For any other inserter that the lookup lets run (cellOf): a hand
+ * that was not recorded for its kind, a lane that the copies share, or a lane supplied with less than it carries; a
+ * pickup that the lookup refuses gives none. Read from the config alone, so that the live editor can show it
  * while the build is half made: an inserter whose recipe, fuel or item the data does not know is left out, never thrown
  * on.
  */

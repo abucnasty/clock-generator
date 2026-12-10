@@ -428,6 +428,8 @@ struct BeltLaneOf {
     /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes;
     /// the infinite end of a lane with a consumption that states none
     stated_end: Option<bool>,
+    /// Whether the config states the lane's end as unknown (built as an infinite end)
+    stated_unknown: bool,
     /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
     consumption: Option<f64>,
 }
@@ -496,7 +498,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             } else {
                 stated[k]
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: match l.lane_end.as_ref() { Some(e) => match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }, None => consumes(l).then_some(false) }, consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: match l.lane_end.as_ref() { Some(e) => match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }, None => consumes(l).then_some(false) }, stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })
@@ -999,7 +1001,8 @@ pub fn build_of_copies(expanded: &Config, original: &Config, data: &FactorioGame
 }
 
 /// The build of the config with every lane's end a dead end (`withEveryLaneEnd(config, "dead_end")`; a lane with a
-/// consumption it leaves as it is)
+/// consumption it leaves as it is, and so the other lane of its belt where an inserter other than the legendary stack
+/// inserter takes from the belt)
 pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameData) -> Res<Build> {
     build_with_lane_ends(config, data, true, None, true)
 }
@@ -1009,7 +1012,17 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
     let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;
     if every_dead_end {
-        belts.iter_mut().flat_map(|(_, b)| b.lanes.iter_mut()).filter(|l| l.consumption.is_none()).for_each(|l| l.dead_end = Some(true));
+        // a belt with an export lane that an inserter other than the legendary stack inserter takes from stays as it is:
+        // its export lane keeps its infinite end, and one lane backed up beside one that moves was not recorded
+        let kept: Vec<u64> = config.inserters.iter()
+            .filter(|c| c.source.kind == "belt" && !(c.prototype.as_deref().unwrap_or("stack-inserter") == "stack-inserter" && c.quality.as_deref().unwrap_or("legendary") == "legendary"))
+            .map(|c| c.source.id)
+            .collect();
+        belts.iter_mut()
+            .filter(|(id, b)| !(kept.contains(id) && b.lanes.iter().any(|l| l.consumption.is_some())))
+            .flat_map(|(_, b)| b.lanes.iter_mut())
+            .filter(|l| l.consumption.is_none())
+            .for_each(|l| l.dead_end = Some(true));
     }
     let machines = config.machines.iter().map(|m| {
         let (supply, id) = match original {
@@ -1086,6 +1099,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             layout: &src.layout,
             near_lane: src.near_lane,
             lanes: b.lanes.iter().map(|l| (l.item.as_str(), l.stack, l.stated_end)).collect(),
+            unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
             items: a.items.iter().map(String::as_str).zip(a.hands.iter().copied()).collect(),
         };
         if let Some(why) = belt_pickup_keys::refusal(&pickup) {

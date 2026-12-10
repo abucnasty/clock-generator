@@ -37,6 +37,8 @@ pub(super) struct BeltPickup<'a> {
     pub near_lane: Option<u8>,
     /// The belt's lanes in the config's order: item, belt stack size, and the end the config states (true a dead end)
     pub lanes: Vec<(&'a str, f64, Option<bool>)>,
+    /// For each lane, whether the config states its end as unknown
+    pub unknown: Vec<bool>,
     /// The items the inserter carries, each with the hand it takes it with
     pub items: Vec<(&'a str, f64)>,
 }
@@ -66,7 +68,8 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
 /// runs where the same pickup is admitted at a recorded hand (the generator warns); a recorded hand runs only where it
 /// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
 /// supplies. Two lanes whose ends differ were not recorded: the end is the one the lane states, an infinite end for a
-/// lane with a consumption that states none, and a dead end beside an infinite end for a lane that gives neither.
+/// lane with a consumption that states none, and a dead end beside an infinite end for a lane that gives neither. An
+/// end stated as unknown runs only beside another unknown end.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
         return None;
@@ -119,6 +122,11 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if carried.iter().any(|l| l.2 == Some(false)) && carried.iter().any(|l| l.2 != Some(false)) {
         return refused();
     }
+    // an end stated as unknown is built as an infinite end: it runs only beside another unknown end
+    let unknown = |l: &&(&str, f64, Option<bool>)| p.lanes.iter().position(|o| std::ptr::eq(o, *l)).is_some_and(|k| p.unknown.get(k) == Some(&true));
+    if carried.iter().any(unknown) && !carried.iter().all(unknown) {
+        return refused();
+    }
     let admitted_at = |at: f64| supplies.iter().all(|&backed| admitted(p.kind, p.quality, at, belt, stacks[0], backed, p.layout, lanes));
     let recorded = recorded_hands(p.kind, p.layout == "side-straight" && lanes == "both");
     // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
@@ -135,7 +143,7 @@ mod tests {
     use super::*;
 
     fn pickup<'a>(kind: &'a str, quality: &'a str, hand: f64, end: Option<bool>) -> BeltPickup<'a> {
-        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![("iron-plate", 4.0, end), ("iron-plate", 4.0, end)], items: vec![("iron-plate", hand)] }
+        BeltPickup { kind, quality, belt_speed: 60.0, layout: "side-straight", near_lane: Some(1), lanes: vec![("iron-plate", 4.0, end), ("iron-plate", 4.0, end)], unknown: vec![false, false], items: vec![("iron-plate", hand)] }
     }
 
     #[test]
@@ -212,6 +220,17 @@ mod tests {
         assert!(refusal(&mixed).is_some());
         (mixed.lanes[0].2, mixed.lanes[1].2) = (Some(false), None);
         assert!(refusal(&mixed).is_some());
+        // an end stated as unknown beside a dead end, in either order; two unknown ends are judged with both supplies
+        (mixed.lanes[0].2, mixed.lanes[1].2) = (None, Some(true));
+        assert_eq!(refusal(&mixed), None);
+        mixed.unknown = vec![true, false];
+        assert!(refusal(&mixed).is_some());
+        (mixed.lanes[0].2, mixed.lanes[1].2) = (Some(true), None);
+        mixed.unknown = vec![false, true];
+        assert!(refusal(&mixed).is_some());
+        (mixed.lanes[0].2, mixed.unknown) = (None, vec![true, true]);
+        assert_eq!(refusal(&mixed), None);
+        mixed.unknown = vec![false, false];
         // the item on one lane: the other lane's end is not the pickup's
         mixed.lanes[1] = ("copper-plate", 1.0, Some(false));
         mixed.belt_speed = 60.0;

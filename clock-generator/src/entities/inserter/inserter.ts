@@ -173,7 +173,7 @@ export class InserterFactory {
                 layout: source.pickup_layout ?? "side-straight", near_lane: source.near_lane,
                 lanes: belt.lanes.map((lane, index) => {
                     const end = ends[index]?.lane_end.kind;
-                    return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" ? end : null };
+                    return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };
                 }),
                 items: [...filtered_items],
             });
