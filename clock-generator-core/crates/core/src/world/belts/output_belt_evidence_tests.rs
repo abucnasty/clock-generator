@@ -437,3 +437,51 @@ fn the_evidence_drops_the_slowed_stacks_a_loader_takes() {
     let e = belt.hands.evidence.as_ref().expect("recorded");
     assert_eq!((e.stack_of.len(), e.slowed.len()), (0, 0));
 }
+
+/// The puts near the start of `line` on belts made by `belt` (one other stack at `other` on that line, a drop at `spot` on
+/// it) that leave two stacks of the line less than a gap apart one tick later
+fn puts_less_than_a_gap_apart(line: usize, belt: impl Fn(i64, i64) -> OutputBelt) -> Vec<(i64, i64, Vec<i64>)> {
+    let mut bad = vec![];
+    for spot in 0..=4 * STEP {
+        for other in 0..=8 * STEP {
+            let mut belt = belt(spot, other);
+            if !belt.put_down(1, 0) {
+                continue;
+            }
+            belt.advance_to(1);
+            let positions: Vec<i64> = belt.lines[line].stacks.iter().map(|s| s.position).collect();
+            if positions.windows(2).any(|w| w[1] - w[0] < GAP) {
+                bad.push((spot, other, positions));
+            }
+        }
+    }
+    bad
+}
+
+/// Round 4, finding 2, case a, on a side-load sender whose receiving line is full: the head the side load refuses stands at
+/// the sender's start, so a put near it is refused, or one tick later every two stacks stand a gap apart
+#[test]
+fn a_put_near_the_start_of_a_side_sender_whose_receiver_is_full_is_refused_or_leaves_the_stacks_a_gap_apart() {
+    let bad = puts_less_than_a_gap_apart(0, |spot, other| {
+        let mut lines = vec![line(512, None, End::None), line(256, None, End::Shut)];
+        lines[0].side = Some((1, 67));
+        belt_of(lines, &[(1, &[0, 64, 128, 192]), (0, &[other])], vec![], vec![1, 0], (1, 0, spot))
+    });
+    assert!(bad.is_empty(), "{} puts leave two stacks less than a gap apart, the first: {:?}", bad.len(), bad.first());
+}
+
+/// Round 4, finding 2, case a, on a splitter's input whose outputs on its lane are both full: the head the splitter refuses
+/// stands at the input's start, so a put near it is refused, or one tick later every two stacks stand a gap apart
+#[test]
+fn a_put_near_the_start_of_a_splitter_input_whose_outputs_are_full_is_refused_or_leaves_the_stacks_a_gap_apart() {
+    let bad = puts_less_than_a_gap_apart(0, |spot, other| {
+        let mut lines: Vec<JoinLine> = (0..4).map(|_| line(512, None, End::None)).collect();
+        lines.extend((0..4).map(|_| line(129, None, End::Shut)));
+        for (input, lane) in [(0, 0), (1, 1), (2, 0), (3, 1)] {
+            lines[input].splitter_input = Some((0, lane));
+        }
+        let splitter = JoinSplitter { inputs: [[0, 1], [2, 3]], outputs: [[4, 5], [6, 7]], input_priority: 0, output_priority: 0 };
+        belt_of(lines, &[(4, &[0, 64, 128]), (6, &[0, 64, 128]), (0, &[other])], vec![splitter], vec![4, 5, 6, 7, 0, 1, 2, 3], (1, 0, spot))
+    });
+    assert!(bad.is_empty(), "{} puts leave two stacks less than a gap apart, the first: {:?}", bad.len(), bad.first());
+}
