@@ -216,7 +216,7 @@ describe("a backoff count whose planning run does not hold", () => {
     // the mock with one input inserter left always enabled: the grouped hands' clock refuses it before any check, so the
     // backoff returns the plan's clock unchecked at this count (generate-clock.ts, noPlannedMakerCanHold)
     const withArmsAlways = (config: Config, ids: readonly number[]): Config => ({ ...config, inserters: config.inserters.map(inserter =>
-        ids.includes(inserter.id) ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" } } } : inserter) as Config["inserters"] });
+        inserter.id !== undefined && ids.includes(inserter.id) ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" } } } : inserter) as Config["inserters"] });
     const withOneArmAlways = (config: Config): Config => withArmsAlways(config, [8]);
 
     it("reaches the makers and the step where an output arm's hand fills after its window and the step is asked for", async () => {
