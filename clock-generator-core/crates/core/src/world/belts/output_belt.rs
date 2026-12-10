@@ -136,15 +136,24 @@ impl OutputBelt {
         for &(line, position) in &put {
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
         }
-        for (line, position) in put {
+        let owners = self.hands.evidence.as_mut().map(|e| {
+            e.now = self.done + 1;
+            e.held_lines.iter_mut().for_each(|h| *h = false);
+            std::mem::take(&mut e.put_owner)
+        });
+        for (k, (line, position)) in put.into_iter().enumerate() {
             let id = self.next_id;
             self.next_id += 1;
+            if let Some(Some(r)) = owners.as_ref().map(|o| o[k]) {
+                self.hands.evidence.as_mut().expect("recorded").stack_owner.insert(id, r);
+            }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
         for k in 0..self.order.len() {
             let line = self.order[k];
             self.move_line(line);
         }
+        self.trace_new_holds();
         for line in &mut self.lines {
             if line.end == End::Opening {
                 line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
@@ -166,6 +175,7 @@ impl OutputBelt {
                 // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
                 let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
                 if !gone {
+                    self.note_hold(l, stack.id);
                     keep.push(JoinStack { id: stack.id, position: 0 });
                 }
                 continue;
@@ -188,6 +198,9 @@ impl OutputBelt {
                     continue;
                 }
                 position = 0;
+            }
+            if position > stack.position - STEP {
+                self.note_hold(l, stack.id);
             }
             keep.push(JoinStack { id: stack.id, position });
         }
@@ -232,6 +245,7 @@ impl OutputBelt {
             line = self.lines[line].ups[0];
         }
         insert(&mut self.lines[line], JoinStack { id: stack.id, position: spot });
+        self.note_merge(line, stack.id);
         true
     }
 
@@ -288,6 +302,7 @@ impl OutputBelt {
             }
             if let Some(spot) = spot {
                 insert(&mut self.lines[output], JoinStack { id: stack.id, position: spot });
+                self.note_merge(output, stack.id);
                 return true;
             }
         }
@@ -380,24 +395,172 @@ impl OutputBelt {
     }
 
     /// Records each hand of the named drops (`(traffic, inserter, number)`) from here: what it met on its way
-    pub fn record_evidence(&mut self, _named: &[(usize, u64, i64)]) {}
+    pub fn record_evidence(&mut self, named: &[(usize, u64, i64)]) {
+        let n = self.lines.len();
+        let mut merge_ahead = vec![false; n];
+        let mut terminal_of = vec![None; n];
+        for start in 0..n {
+            let mut l = start;
+            for _ in 0..=n {
+                let line = &self.lines[l];
+                if line.side.is_some() || line.splitter_input.is_some() {
+                    merge_ahead[start] = true;
+                }
+                if line.splitter_input.is_some() {
+                    break;
+                }
+                match (line.feeds, line.side) {
+                    (Some(next), _) => l = next,
+                    (None, Some((receiver, _))) => l = receiver,
+                    (None, None) => {
+                        terminal_of[start] = Some(l);
+                        break;
+                    }
+                }
+            }
+        }
+        self.hands.evidence = Some(Box::new(crate::output_belt_hands::Evidence {
+            named: named.iter().map(|&(traffic, inserter, at)| (traffic, inserter, at, None)).collect(),
+            merge_ahead,
+            terminal_of,
+            held_lines: vec![false; n],
+            ..Default::default()
+        }));
+    }
+
+    /// A stack moved less than a step in this tick, or stood held at a merge: a hold of its hand where it has a merge to make
+    fn note_hold(&mut self, line: usize, id: i64) {
+        let Some(e) = self.hands.evidence.as_mut() else { return };
+        e.held_lines[line] = true;
+        if let Some(&r) = e.stack_owner.get(&id) {
+            if e.records[r].held.is_none() {
+                e.records[r].held = Some(e.now);
+                e.new_holds.push((r, line));
+            }
+        }
+    }
+
+    /// A stack landed or went onto a splitter's output on `line`: where no merge lies ahead of it, it made its merges
+    fn note_merge(&mut self, line: usize, id: i64) {
+        let Some(e) = self.hands.evidence.as_mut() else { return };
+        if e.merge_ahead[line] {
+            return;
+        }
+        if let Some(r) = e.stack_owner.remove(&id) {
+            let now = e.now;
+            e.made_merges(r, now, line);
+        }
+    }
+
+    /// The join of each hold first seen in this tick, traced once the tick's movement is done
+    fn trace_new_holds(&mut self) {
+        let Some(holds) = self.hands.evidence.as_mut().map(|e| std::mem::take(&mut e.new_holds)) else { return };
+        for (r, line) in holds {
+            let join = self.blocker(line);
+            let record = &mut self.hands.evidence.as_mut().expect("recorded").records[r];
+            record.join.get_or_insert(join);
+        }
+    }
+
+    /// The join at the head of the queue a stack on `l` stands in: downstream along the feeds, on into the receiving
+    /// lane of a side load or the output of a splitter where that is a queue too (a stack of it stood held in the tick),
+    /// the output priority's first; else that side load or splitter; at the last, the end of the line
+    pub fn blocker(&self, mut l: usize) -> crate::output_belt_hands::Blocker {
+        use crate::output_belt_hands::Blocker;
+        let held = |line: usize| self.hands.evidence.as_ref().is_some_and(|e| e.held_lines[line]);
+        for _ in 0..=self.lines.len() {
+            let line = &self.lines[l];
+            if let Some((receiver, _)) = line.side {
+                if held(receiver) {
+                    l = receiver;
+                    continue;
+                }
+                return Blocker::SideLoad { sender: l, receiver };
+            }
+            if let Some((s, lane)) = line.splitter_input {
+                let splitter = &self.splitters[s];
+                let sides = [splitter.output_priority, 1 - splitter.output_priority];
+                match sides.iter().map(|&side| splitter.outputs[side][lane]).find(|&o| held(o)) {
+                    Some(output) => {
+                        l = output;
+                        continue;
+                    }
+                    None => return Blocker::Splitter { input: l, output: splitter.outputs[splitter.output_priority][lane] },
+                }
+            }
+            match line.feeds {
+                Some(next) => l = next,
+                None => return Blocker::End { line: l },
+            }
+        }
+        Blocker::End { line: l }
+    }
 
     /// OutputBeltDrop.tryPlace with the hand's bookkeeping (world/belts/output_belt_hands.rs): traffic `traffic` of the drop of
     /// number `at` puts a stack down in this tick; `held` the hand's quantity before the stack leaves it, `stack` the lane's
     /// stack size
     pub fn try_place_held(&mut self, traffic: usize, at: i64, tick: i64, held: f64, stack: f64) -> bool {
+        if self.hands.evidence.is_none() {
+            self.hands.arrive(traffic, tick);
+            if !self.put_down(at, tick) {
+                return false;
+            }
+            self.hands.placed(traffic, tick, held, stack);
+            return true;
+        }
+        let new_hand = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
         self.hands.arrive(traffic, tick);
+        let copy = self.hands.drops.iter().find(|d| d.traffic == traffic).map_or(0, |d| d.copy);
+        let line = self.drops.iter().find(|d| d.0 == at).map_or(0, |d| d.1);
+        let e = self.hands.evidence.as_mut().expect("recorded");
+        let Some(k) = e.named.iter().position(|n| n.0 == traffic) else {
+            // a drop of a component that is not recorded
+            if !self.put_down(at, tick) {
+                return false;
+            }
+            self.hands.placed(traffic, tick, held, stack);
+            return true;
+        };
+        if new_hand || e.named[k].3.is_none() {
+            let inserter = e.named[k].1;
+            e.records.push(crate::output_belt_hands::HandRecord {
+                traffic, inserter, copy, line, arrival: tick, stacks: 0, last: None, blocked: None, held: None, join: None, crossed: None, terminal: None,
+            });
+            e.made.push((0, tick));
+            e.named[k].3 = Some(e.records.len() - 1);
+        }
+        let r = e.named[k].3.expect("a record");
         if !self.put_down(at, tick) {
+            let join = self.blocker(line);
+            let record = &mut self.hands.evidence.as_mut().expect("recorded").records[r];
+            if record.blocked.is_none() {
+                record.blocked = Some(tick);
+                record.join.get_or_insert(join);
+            }
             return false;
         }
+        let landed = self.put.last().expect("just put").0;
         self.hands.placed(traffic, tick, held, stack);
+        let done = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
+        let e = self.hands.evidence.as_mut().expect("recorded");
+        e.records[r].stacks += 1;
+        if e.merge_ahead[landed] {
+            *e.put_owner.last_mut().expect("put_down keeps an owner for each put") = Some(r);
+        } else {
+            e.made_merges(r, tick, landed);
+        }
+        if done {
+            e.records[r].last = Some(tick);
+            e.named[k].3 = None;
+            e.crossed_if_done(r);
+        }
         true
     }
 
     /// The records of the hands, the model brought up to the tick
     pub fn hand_records(&mut self, tick: i64) -> Vec<crate::output_belt_hands::HandRecord> {
         self.advance_to(tick);
-        vec![]
+        self.hands.evidence.as_ref().map_or_else(Vec::new, |e| e.records.clone())
     }
 
     /// OutputBeltRun.putDown
@@ -406,6 +569,9 @@ impl OutputBelt {
             None => false,
             Some(landing) => {
                 self.put.push(landing);
+                if let Some(e) = self.hands.evidence.as_mut() {
+                    e.put_owner.push(None);
+                }
                 true
             }
         }

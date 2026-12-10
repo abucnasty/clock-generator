@@ -74,6 +74,46 @@ pub struct HandRecord {
 #[derive(Debug, Clone, Default)]
 pub struct Evidence {
     pub records: Vec<HandRecord>,
+    /// The named drops: traffic, effective inserter id, the drop's number, and the record of its hand in hand
+    pub(crate) named: Vec<(usize, u64, i64, Option<usize>)>,
+    /// By line: whether a merge (a side load or a splitter) lies on its way on, and the line with an end it reaches
+    /// where its way on has no splitter
+    pub(crate) merge_ahead: Vec<bool>,
+    pub(crate) terminal_of: Vec<Option<usize>>,
+    /// The record of each stack in `put` not yet given to the model, where the stack has a merge to make
+    pub(crate) put_owner: Vec<Option<usize>>,
+    /// The record of each stack on the lines with a merge still to make, by its id
+    pub(crate) stack_owner: std::collections::HashMap<i64, usize>,
+    /// By record: its stacks that made their merges, and the tick of the last
+    pub(crate) made: Vec<(i64, i64)>,
+    /// The tick the model is moving, and by line whether a stack of it stood held in that tick
+    pub(crate) now: i64,
+    pub(crate) held_lines: Vec<bool>,
+    /// The records first held in this tick, with the line the stack stood on
+    pub(crate) new_holds: Vec<(usize, usize)>,
+}
+
+impl Evidence {
+    /// A stack of record `r` made its last merge (or, with none on its way, was put down) in tick `tick` onto `line`
+    pub(crate) fn made_merges(&mut self, r: usize, tick: i64, line: usize) {
+        let made = &mut self.made[r];
+        made.0 += 1;
+        made.1 = made.1.max(tick);
+        if self.records[r].terminal.is_none() {
+            self.records[r].terminal = self.terminal_of[line];
+        }
+        self.crossed_if_done(r);
+    }
+
+    /// The hand crosses once it is done and its every stack has made its merges
+    pub(crate) fn crossed_if_done(&mut self, r: usize) {
+        let record = &mut self.records[r];
+        if let (Some(last), None) = (record.last, record.crossed) {
+            if self.made[r].0 == record.stacks {
+                record.crossed = Some(self.made[r].1.max(last));
+            }
+        }
+    }
 }
 
 impl Hands {
