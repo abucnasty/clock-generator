@@ -54,7 +54,7 @@ function blueprintText(blueprint: string): string {
 
 /**
  * The tagged form `restore` reads: `undefined` and the typed arrays it knows tagged, everything else as JSON. Throws on a
- * value it could not read back: -0, NaN, an infinity, an array with a hole, a `Map`, a `Set`, another typed array or any
+ * value it could not read back: -0, NaN, an infinity, an array with a hole or with a member that is not an index, a `Map`, a `Set`, another typed array or any
  * other object that is not plain, and a plain object with a `$type` member
  */
 export function frozen(value: unknown, at = '$'): unknown {
@@ -69,6 +69,11 @@ export function frozen(value: unknown, at = '$'): unknown {
         // JSON writes a hole as null, and `restore` would read null back
         const hole = Array.from(value.keys()).find(index => !Object.hasOwn(value, index));
         if (hole !== undefined) throw new Error(`${at}[${hole}]: the reference cannot hold an array with a hole`);
+        // its own enumerable keys must be exactly its indices: JSON drops any other member, and structured clone keeps a
+        // string-keyed one
+        const extra = Reflect.ownKeys(value).find(key => Object.prototype.propertyIsEnumerable.call(value, key)
+            && !(typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < value.length));
+        if (extra !== undefined) throw new Error(`${at}.${String(extra)}: the reference cannot hold an array member that is not an index`);
         return value.map((member, index) => frozen(member, `${at}[${index}]`));
     }
     const tag = Object.prototype.toString.call(value).slice(8, -1);
@@ -168,25 +173,36 @@ function report(file: string, found: ReferenceDifference[]): string[] {
 /**
  * Compares each example's fresh values with its two files in `folder` (`<name>.json.zst` and `<name>-check.json`), and
  * writes a file only when its values changed: a generation through `refreshedReference` in the old file's text form, a
- * Check as JSON indented by two spaces. Gives the lines to print: per file `unchanged`, or each path that differs
+ * Check as JSON indented by two spaces. It checks every example before it writes any file, so a value the reference
+ * cannot hold leaves every file as it was. Gives the lines to print: per file `unchanged`, or each path that differs
  */
 export function refreshReferenceFiles(folder: string, fresh: FreshReference[], write: ReferenceWriter = fileWriter): string[] {
     const printed: string[] = [];
+    const writes: (() => void)[] = [];
     for (const { name, generation, check } of fresh) {
         const generationFile = `${folder}/${name}.json.zst`;
         const oldText = decompressed(generationFile);
         const old = restore(JSON.parse(oldText));
         printed.push(...report(`${name}.json.zst`, referenceDifferences(old, generation)));
         const refreshed = refreshedReference(old, generation);
-        if (refreshed !== undefined) write.committed(generationFile, referenceText(refreshed, oldText));
+        if (refreshed !== undefined) {
+            const text = referenceText(refreshed, oldText);
+            writes.push(() => write.committed(generationFile, text));
+        }
 
         const checkFile = `${folder}/${name}-check.json`;
         const oldCheck: unknown = JSON.parse(fs.readFileSync(checkFile, 'utf8'));
-        // a Check file holds the JSON of the answer: a member whose value is undefined is not written
+        // a Check file holds the JSON of the answer: a member whose value is undefined is not written. The answer must
+        // hold nothing else that JSON would change (a hole, an array member that is not an index, -0, NaN, ...)
+        frozen(check);
         const freshCheck: unknown = JSON.parse(JSON.stringify(check));
         const found = referenceDifferences(oldCheck, freshCheck);
         printed.push(...report(`${name}-check.json`, found));
-        if (found.length > 0) write.plain(checkFile, `${JSON.stringify(freshCheck, null, 2)}\n`);
+        if (found.length > 0) {
+            const text = `${JSON.stringify(freshCheck, null, 2)}\n`;
+            writes.push(() => write.plain(checkFile, text));
+        }
     }
+    for (const it of writes) it();
     return printed;
 }

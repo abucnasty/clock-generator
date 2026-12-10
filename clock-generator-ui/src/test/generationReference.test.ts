@@ -7,6 +7,7 @@ const { process } = globalThis as unknown as { process: {
     getBuiltinModule(name: 'node:fs'): {
         mkdtempSync(prefix: string): string;
         readFileSync(file: string, encoding: 'utf8'): string;
+        readFileSync(file: string): Uint8Array;
         writeFileSync(file: string, text: string): void;
         rmSync(file: string, options: { recursive: true; force: true }): void;
     };
@@ -193,5 +194,58 @@ describe('refreshReferenceFiles', () => {
             expect(write.committed).not.toHaveBeenCalled();
             expect(write.plain).not.toHaveBeenCalled();
         } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    });
+
+    it('checks every example before it writes, so a later rejected example leaves every file as it was', () => {
+        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
+        const folder = folderOf();
+        try {
+            const names = ['same.json.zst', 'same-check.json', 'moved.json.zst', 'moved-check.json'];
+            const before = names.map(name => fs.readFileSync(`${folder}/${name}`));
+            const write = spiedWriter();
+            expect(() => reference.refreshReferenceFiles(folder, [
+                // changed in both files: written if the refresh wrote before it checked the next example
+                { name: 'same', generation: generation(5, '0.34.0'), check: { ok: false, errors: ['late'] } },
+                { name: 'moved', generation: new Array<unknown>(1), check: { ok: true, errors: [] } },
+            ], write)).toThrow('$[0]: the reference cannot hold an array with a hole');
+            expect(write.committed).not.toHaveBeenCalled();
+            expect(write.plain).not.toHaveBeenCalled();
+            expect(names.map(name => fs.readFileSync(`${folder}/${name}`))).toEqual(before);
+        } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    });
+
+    it('stops on a Check with an array the reference cannot hold, before JSON would change it, and writes nothing', () => {
+        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
+        const folder = fs.mkdtempSync(`${tmpdir()}/worker-reference-`);
+        try {
+            writeCommitted(`${folder}/extra.json.zst`, JSON.stringify([1]));
+            fs.writeFileSync(`${folder}/extra-check.json`, indented({ ok: true, errors: [] }));
+            const write = spiedWriter();
+            expect(() => reference.refreshReferenceFiles(folder, [
+                { name: 'extra', generation: [1], check: { ok: true, errors: Object.assign([], { note: 'not an index' }) } },
+            ], write)).toThrow('$.errors.note: the reference cannot hold an array member that is not an index');
+            expect(write.committed).not.toHaveBeenCalled();
+            expect(write.plain).not.toHaveBeenCalled();
+        } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    });
+});
+
+describe('frozen arrays', () => {
+    it('rejects an array with an own enumerable member that is not an index, which structured clone keeps and JSON drops', () => {
+        expect(reference.frozen).toBeTypeOf('function');
+        const value = structuredClone(Object.assign([1], { note: 'kept by structured clone' }));
+        expect(value.note).toBe('kept by structured clone');
+        expect(() => reference.frozen(value)).toThrow('$.note: the reference cannot hold an array member that is not an index');
+    });
+
+    it('rejects an array with an own enumerable symbol member', () => {
+        expect(reference.frozen).toBeTypeOf('function');
+        const value = Object.assign([1], { [Symbol('note')]: 'a symbol' });
+        expect(() => reference.frozen(value)).toThrow('the reference cannot hold an array member that is not an index');
+    });
+
+    it('takes a dense array whose only own members are its indices', () => {
+        expect(reference.frozen).toBeTypeOf('function');
+        expect(reference.frozen([1, undefined, 'a'])).toEqual([1, { $type: 'undefined' }, 'a']);
     });
 });
