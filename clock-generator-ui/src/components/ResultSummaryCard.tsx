@@ -10,6 +10,7 @@ import {
     lossLimitText,
     makesText,
     pickNameMeaning,
+    rateNotChecked,
     recoversOf,
     signalsText,
     statusOf,
@@ -18,7 +19,8 @@ import {
 } from '../utils/clockSummary';
 import { familyCopyOf, strategyNameOf } from '../utils/strategyNames';
 import { BadgeChips, ClockChips } from './StrategyChips';
-import { RECOMMENDED_COPY, recommendationReason } from '../utils/recommendedClock';
+import { offTargetKey, RECOMMENDED_COPY, recommendationReason } from '../utils/recommendedClock';
+import { sentenceFigure } from '../utils/numberText';
 import { Panel } from './Panel';
 import { Disclosure } from './Disclosure';
 import { RecommendedChip } from './RecommendedChip';
@@ -39,7 +41,30 @@ const CARD_COPY = {
     recovers: 'Recovery',
     detailsHeading: 'Simulation results',
     staleLine: 'These clocks are for an earlier build. Generate again for a clock for the build you have now.',
+    /** The name of a selected clock with no enable windows, and the line under it: the unclocked run's rate against the setpoint */
+    noClock: 'No clock',
+    noClockHolds: (setpoint: string) => `No clock is necessary. The unclocked run holds the setpoint of ${setpoint}/s.`,
+    noClockOver: (rate: string, off: string, setpoint: string) =>
+        `The unclocked run makes ${rate}/s. That is ${off}/s more than the setpoint of ${setpoint}/s. A clock is necessary to hold the setpoint.`,
+    noClockUnder: (rate: string, off: string, setpoint: string) => `The unclocked run makes ${rate}/s. That is ${off}/s less than the setpoint of ${setpoint}/s.`,
+    noClockAtSetpoint: (rate: string) => `The unclocked run makes ${rate}/s, the setpoint, but it does not hold the setpoint.`,
+    noClockNotChecked: 'The unclocked run was not checked, so its rate is not known.',
 };
+
+/**
+ * The line under No clock: the unclocked run's rate against the setpoint, by the clock's ranking. Its rate is the
+ * assessment's, which is the unclocked run's where the run was checked as built; where it was not, the line says so.
+ */
+function noClockLineOf(clock: ClockAlternativeView): string {
+    const { ranking } = clock;
+    if (rateNotChecked(clock)) return CARD_COPY.noClockNotChecked;
+    const rate = clock.assessment.items_per_second;
+    const setpoint = sentenceFigure(rate - ranking.rate_off_target);
+    if (ranking.meets_target_rate) return CARD_COPY.noClockHolds(setpoint);
+    if (offTargetKey(ranking.rate_off_target) === 0) return CARD_COPY.noClockAtSetpoint(sentenceFigure(rate));
+    const off = sentenceFigure(Math.abs(ranking.rate_off_target));
+    return ranking.rate_off_target > 0 ? CARD_COPY.noClockOver(sentenceFigure(rate), off, setpoint) : CARD_COPY.noClockUnder(sentenceFigure(rate), off, setpoint);
+}
 
 interface ResultSummaryCardProps {
     alternatives: ClockAlternativeView[];
@@ -106,6 +131,8 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
     const recovers = recoversOf(selected);
     const { itemLabel } = useGameNames();
     const lossLimit = lossLimitText(selected, itemLabel);
+    // a clock with no enable windows switches nothing: it is no clock, and the line says what the unclocked run makes
+    const noWindows = selected.ranking.no_enable_windows === true;
     return (
         <>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, mt: 0.5, minHeight: 32 }}>
@@ -118,7 +145,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
                     sx={{ fontWeight: 600 }}
                     data-clock-name
                 >
-                    {strategyNameOf(selected)}
+                    {noWindows ? CARD_COPY.noClock : strategyNameOf(selected)}
                 </Typography>
                 {/* how the windows were made is said in the compare table's rows, the clock selector and the install dialog */}
                 <ClockChips clock={selected} settingsOnly />
@@ -140,7 +167,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
                 )}
             </Box>
             <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }} data-strategy-line>
-                {familyCopyOf(selected)?.line ?? selected.label}
+                {noWindows ? noClockLineOf(selected) : familyCopyOf(selected)?.line ?? selected.label}
             </Typography>
 
             <Box
@@ -152,7 +179,8 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
                     mt: 1.5,
                 }}
             >
-                <Fact label={rateVerbs(selected.counts).title} value={makes.value} sub={makes.sub} />
+                {/* the rate of a clock with no enable windows whose run was not checked is the planning run's: not given */}
+                {!rateNotChecked(selected) && <Fact label={rateVerbs(selected.counts).title} value={makes.value} sub={makes.sub} />}
                 <Fact label={CARD_COPY.wakeUps} value={wakeUps.value.replace(' a minute', '/min')} sub={wakeUps.sub} />
                 <Fact label={CARD_COPY.signals} value={signals.value.replace(' a minute', '/min')} sub={signals.sub} />
                 <Fact label={CARD_COPY.recovers} value={recovers.value} icon={RECOVERS_ICON[recovers.kind]} />
@@ -174,6 +202,8 @@ function fewestDecidersMeaning(alternatives: ClockAlternativeView[], index: numb
 function reasonOf(props: SelectedProps, start: JudgedStart): string {
     const { alternatives, selectedIndex, recommendedIndex, isGenerating, selected } = props;
     const recommended = recommendedIndex === null ? undefined : alternatives[recommendedIndex];
+    // the pick's reason gives its rate, which is the planning run's for a clock with no enable windows whose run was not checked
+    if (selectedIndex === recommendedIndex && rateNotChecked(selected)) return '';
     return selectedIndex === recommendedIndex
         ? recommendationReason(alternatives, recommendedIndex, !isGenerating && !props.stoppedEarly, props.stoppedEarly && !isGenerating, start)
         : recommended ? [pickNameMeaning(alternatives, selectedIndex), differenceFromRecommended(selected, recommended)].filter(Boolean).join(' ') : '';

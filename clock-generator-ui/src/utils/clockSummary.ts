@@ -122,6 +122,14 @@ export const targetOf = (clock: Pick<SummaryClock, 'ranking' | 'assessment'>) =>
 
 export const isOffTarget = (clock: Pick<SummaryClock, 'ranking'>) => Math.abs(clock.ranking.rate_off_target) >= MIN_OFF_TARGET;
 
+/**
+ * The clock has no enable windows and its run was not checked as built: its rate is then the planning run's, not the
+ * unclocked run's, so no display gives it
+ */
+export function rateNotChecked(clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>): boolean {
+    return clock.ranking.no_enable_windows === true && clock.asBuilt === null;
+}
+
 /** Wake-ups as the selection compares them: to a thousandth */
 const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.round(wakeUps * 1000);
 
@@ -184,8 +192,9 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
 export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): OutputTerm {
     if (clock.ranking.meets_target_rate && clock.ranking.runs_fast !== undefined) return { term: SUMMARY_COPY.stable };
     if (isOffTarget(clock)) {
-        return { term: clock.ranking.rate_off_target < 0 ? SUMMARY_COPY.underproduces : SUMMARY_COPY.overproduces,
-            detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts) };
+        const term = clock.ranking.rate_off_target < 0 ? SUMMARY_COPY.underproduces : SUMMARY_COPY.overproduces;
+        return rateNotChecked(clock) ? { term }
+            : { term, detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts) };
     }
     if (clock.verdict !== 'unstable') return { term: SUMMARY_COPY.stable };
     const notRun = laneCheckNotRunOf(clock);
@@ -418,7 +427,7 @@ export function differenceFromRecommended(selected: SummaryClock, recommended: S
     if (isStartDependent(selected)) sentences.push('It depends on how it is started.');
     // the rate it shows off the setpoint: its own, or on a loss on a shared lane what all the copies made
     const rateDiffers = Math.abs(shownRateOf(selected) - targetOf(selected)) >= MIN_OFF_TARGET;
-    if (rateDiffers) {
+    if (rateDiffers && !rateNotChecked(selected)) {
         sentences.push(SUMMARY_COPY.differsRate(rateText(shownRateOf(selected)), rateText(targetOf(selected)), selected.counts));
     }
     // at the setpoint, a clock that underproduces or overproduces beside a stable recommended clock (off it, the rate says so)

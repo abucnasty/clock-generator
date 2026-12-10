@@ -1275,7 +1275,9 @@ function runAlternativeOf(
                 long_run_ticks: tried_as === exact_trial && tried_as.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS,
                 swings: fractionalSwingsOf(tried_as.result.output_cycle_plan, tried_as.exact_window_cycle) });
         }
-        const ranking = rankingOf(clock, config);
+        // a clock whose controls switch nothing has no enable windows: every inserter and drill stays enabled, as unclocked
+        const no_enable_windows = switchesNothing(clock.result);
+        const ranking = rankingOf(clock, config, no_enable_windows);
         // where its wake-ups decide the selection, a clock of a build with a loop, whose wake-ups depend on how it starts, is ranked by their mean
         // over the starts; the clock of a trial that is neither the exact one nor the rounded one tried meets no target
         const is_exact = tried_as === exact_trial;
@@ -1287,7 +1289,7 @@ function runAlternativeOf(
         const with_mean = { ...clock, description: clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
             assessment: { ...assessment, wake_ups_per_minute: from_starts.mean, wake_ups_from_starts: from_starts },
             insights: withWakeUpsFromStarts(clock.insights, from_starts) };
-        return { ...with_mean, ranking: rankingOf(with_mean, config) };
+        return { ...with_mean, ranking: rankingOf(with_mean, config, no_enable_windows) };
     };
     const exact_trial: Trial = { result, held, loss, start_dependence, clock_window_cycle: window_cycle_ticks, exact_window_cycle: result.simulation_duration.exact_ticks };
     const exact = alternativeOf(exact_trial, { id, label, description_suffix: "", result });

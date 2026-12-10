@@ -71,6 +71,13 @@ export interface ClockRanking {
      */
     recovery_window_cycles?: number | null;
     window_count: number;
+    /**
+     * Set when the clock has no enable windows: its controls switch nothing (`switchesNothing`), so every inserter and drill
+     * stays enabled, as in the unclocked run. Where no clock meets the target rate and none is stable above it, it comes after
+     * every clock with enable windows (`windowsFirstKey`). Absent from a clock with windows, and from a ranking kept from
+     * before it, which reads as false.
+     */
+    no_enable_windows?: true;
 }
 
 /** Items per second an alternative may be off the target rate by and still meet it (over all copies) */
@@ -104,8 +111,11 @@ export function roundedRateAllowed(rounded: Pick<RoundedClock, "runs_fast" | "wi
     return rounded.within_machines && rounded.runs_fast > 0 && rounded.runs_fast <= ROUNDED_CLOCK_MAX_FAST + 1e-12;
 }
 
-/** How a clock ranks, from its assessment and verdict, and the deadlock risks of its build */
-export function rankingOf(clock: Omit<ClockAlternative, "ranking">, config: Config): ClockRanking {
+/**
+ * How a clock ranks, from its assessment and verdict, and the deadlock risks of its build. `no_enable_windows`: the clock's
+ * controls switch nothing (`switchesNothing`), which the caller reads from its result.
+ */
+export function rankingOf(clock: Omit<ClockAlternative, "ranking">, config: Config, no_enable_windows: boolean): ClockRanking {
     const target = rateDecimal(config.setpoint.items_per_second);
     const rate_off_target = clock.assessment.items_per_second - target;
     // on a build with a deadlock risk the recovery verdict does not decide: see `meets_target_rate`
@@ -131,6 +141,7 @@ export function rankingOf(clock: Omit<ClockAlternative, "ranking">, config: Conf
         signals_per_minute: clock.assessment.signals_per_minute ?? null,
         recovery_window_cycles: clock.assessment.disturbance_trial?.recovered_after_window_cycles ?? null,
         window_count: clock.ranking_window_count,
+        ...(no_enable_windows && { no_enable_windows }),
     };
 }
 
@@ -291,10 +302,11 @@ export function rankingWindowCount(
  *
  * Where none meets the target rate, those stable above it come first (`stable_above_target`), the nearest to it
  * first: the build then runs at least at what was asked, on a clock that holds and recovers. Where none is either, the
- * one whose rate is nearest to the target comes first, above or below: the build then
- * runs as near to what was asked as any clock on offer gets it. Of two equally near, the one that holds its expected
- * output from the generator's start comes before one that does not. The rest of the order only parts clocks at the
- * same rate.
+ * clocks with enable windows come first, and the clocks with none after them (`windowsFirstKey`): a clock with no
+ * enable windows is no clock, as the build runs unclocked. Of each, the one whose rate is nearest to the target comes
+ * first, above or below: the build then runs as near to what was asked as any clock on offer gets it. Of two equally near,
+ * the one that holds its expected output from the generator's start comes before one that does not. The rest of the
+ * order only parts clocks at the same rate.
  *
  * `order` is every alternative in that order, as indexes into `alternatives`: the selected one first, then the one it
  * would select from the rest, and so on, of equals the first listed first. It is an order and not a score: the keys are
@@ -331,6 +343,14 @@ export function tierKey(ranking: ClockRanking): number {
         : ranking.stable_above_target === true ? 3 : 4;
 }
 
+/**
+ * In the last tier (`tierKey` 4), a clock with no enable windows after every clock with them; nothing in the other tiers,
+ * where a clock with no windows keeps its place
+ */
+export function windowsFirstKey(ranking: ClockRanking): number {
+    return ranking.no_enable_windows === true && tierKey(ranking) === 4 ? 1 : 0;
+}
+
 /** How far the rate is from the target, above or below, to a thousandth of an item a second, as the wake-ups; none for a clock that meets it */
 export function distanceFromSetpointKey(ranking: ClockRanking): number {
     return ranking.meets_target_rate ? 0 : Math.round(Math.abs(ranking.rate_off_target) * 1000);
@@ -352,9 +372,28 @@ export function windowsKey(ranking: ClockRanking): number {
 }
 
 /**
- * The selection's order, top to bottom, as the Rank help of the site states it: the tier, the distance from the setpoint,
- * holding the expected output, the wake-ups to a thousandth (`costKey`: less than that is the rounding of a division, not
- * a difference between two clocks), the signals to a thousandth (`signalsKey`), the window cycles to recover, the windows.
- * The keys are compared one after the other and never added.
+ * The selection's order, top to bottom, as the Rank help of the site states it: the tier, in the last tier the clocks with
+ * enable windows before those with none (`windowsFirstKey`), the distance from the setpoint, holding the expected output,
+ * the wake-ups to a thousandth (`costKey`: less than that is the rounding of a division, not a difference between two
+ * clocks), the signals to a thousandth (`signalsKey`), the window cycles to recover, the windows. The keys are compared one
+ * after the other and never added.
  */
-const byRank = compareBy<ClockRanking>(tierKey, distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, windowsKey);
+const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, windowsKey);
+
+/** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
+const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, windowsKey);
+
+/**
+ * Whether the clock at `selected_index` of `rankings` (listed in order, as the selection lists them) has enable windows, is in
+ * the last tier, and comes after a clock with no enable windows in the order without `windowsFirstKey`: it is then selected
+ * only because that clock has no windows, so it is the nearest of the clocks with windows and not of all clocks. Of equals
+ * the first listed comes first, as in the selection.
+ */
+export function nearerWithoutWindows(rankings: readonly ClockRanking[], selected_index: number): boolean {
+    const selected = rankings[selected_index];
+    if (selected === undefined || selected.no_enable_windows === true || tierKey(selected) !== 4) {
+        return false;
+    }
+    return rankings.some((other, index) => index !== selected_index && other.no_enable_windows === true
+        && (byRankWithoutWindowsFirst(other, selected) < 0 || (byRankWithoutWindowsFirst(other, selected) === 0 && index < selected_index)));
+}

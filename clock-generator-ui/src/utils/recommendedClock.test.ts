@@ -318,9 +318,9 @@ describe('the start the texts name', () => {
         expect(said()).not.toContain('cold');
     });
 
-    it('names the start in the third key of the rank help', () => {
-        expect(RECOMMENDED_COPY.rankKeys('backpressure')[2]).toBe('It holds its output from the backpressure start.');
-        expect(RECOMMENDED_COPY.rankKeys('cold')[2]).toBe('It holds its output from the cold start.');
+    it('names the start in the fourth key of the rank help', () => {
+        expect(RECOMMENDED_COPY.rankKeys('backpressure')[3]).toBe('It holds its output from the backpressure start.');
+        expect(RECOMMENDED_COPY.rankKeys('cold')[3]).toBe('It holds its output from the cold start.');
     });
 });
 

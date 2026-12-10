@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ClockAlternativePlan, Config } from 'clock-generator/browser';
+import type { ClockAlternativesPlan, Config } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
 import { coreAssets } from '../test/coreWasm';
 import type { ClockAlternativeRunView } from './types';
@@ -11,7 +11,7 @@ vi.mock('clock-generator/browser', async importOriginal => {
     const actual = await importOriginal<typeof import('clock-generator/browser')>();
     return {
         ...actual,
-        planClockAlternatives: (...args: Parameters<typeof actual.planClockAlternatives>): ClockAlternativePlan => {
+        planClockAlternatives: (...args: Parameters<typeof actual.planClockAlternatives>): ClockAlternativesPlan => {
             wrapped.calls++;
             const plan = actual.planClockAlternatives(...args);
             if (plan.primary === null) return plan;

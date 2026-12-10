@@ -983,7 +983,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         gameNames,
         craftingMachines,
         logs,
-        blueprintString: selected?.blueprintString ?? null,
+        // a clock with no enable windows is no clock: no blueprint, so no Install guide, blueprint panel or Copy
+        blueprintString: selected?.ranking.no_enable_windows === true ? null : selected?.blueprintString ?? null,
         transferHistory: selected?.transferHistory ?? null,
         stateTransitionHistory: selected?.stateTransitionHistory ?? null,
         fuelView: selected?.fuelView ?? null,

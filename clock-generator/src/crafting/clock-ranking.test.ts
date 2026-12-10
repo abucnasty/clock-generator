@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { noSearchCanBeat, searchesToRun, type RoundedClock } from "./rank";
+import { nearerWithoutWindows, noSearchCanBeat, searchesToRun, type RoundedClock } from "./rank";
 import type { Config } from "../config";
 
 type Ranked = ClockRanking & { id: string };
@@ -64,7 +64,7 @@ describe("combineClockAlternativeRuns", () => {
         const ranking = (verdict: "stable" | "unstable", belt: "moving" | "backed_up") => rankingOf({ verdict, deadlock_risks: [],
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: verdict === "stable", disturbance_trial: {} },
             ranking_window_count: 4, belt: { kind: belt } } as unknown as Omit<ClockAlternative, "ranking">,
-            { setpoint: { items_per_second: 10 } } as Config);
+            { setpoint: { items_per_second: 10 } } as Config, false);
         expect(ranking("stable", "moving")).toEqual(ranking("stable", "backed_up"));
         expect(Object.keys(ranking("stable", "moving")).sort()).toEqual(["holds_expected_output", "meets_target_rate", "rate_off_target",
             "recovery_untried", "recovery_window_cycles", "signals_per_minute", "wake_ups_per_minute", "window_count"]);
@@ -76,7 +76,7 @@ describe("combineClockAlternativeRuns", () => {
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true, disturbance_trial: {},
                 ...(signals_per_minute !== undefined && { signals_per_minute }) },
             ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">,
-            { setpoint: { items_per_second: 10 } } as Config);
+            { setpoint: { items_per_second: 10 } } as Config, false);
         expect(ranking(138.4).signals_per_minute).toBe(138.4);
         expect(ranking(null).signals_per_minute).toBeNull();
         expect(ranking(undefined).signals_per_minute).toBeNull();
@@ -349,7 +349,7 @@ describe("a clock whose recovery could not be tried", () => {
     const ranked = (overrides: Partial<ClockAssessment>, deadlock = false): ClockRanking => {
         const clock_assessment = assessment(overrides);
         return rankingOf({ assessment: clock_assessment, verdict: clockVerdictOf(clock_assessment), ranking_window_count: 4,
-            deadlock_risks: deadlock ? [{}] : [] } as unknown as Omit<ClockAlternative, "ranking">, config);
+            deadlock_risks: deadlock ? [{}] : [] } as unknown as Omit<ClockAlternative, "ranking">, config, false);
     };
     const NOT_TRIED = "A clock of 47.537 ticks does not repeat in whole ticks, so its output cannot be counted by the period";
 
@@ -399,7 +399,7 @@ describe("a clock rounded down to whole ticks", () => {
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 2 } };
         return rankingOf({ assessment, verdict: clockVerdictOf(assessment), ranking_window_count: 4, deadlock_risks: [],
             ...(rounded_clock && { rounded: { window_cycle_ticks: 2888, runs_fast: items_per_second / 9.97 - 1, within_machines: true, tried_on_its_window_cycle: true, ...rounded_clock } }),
-        } as unknown as Omit<ClockAlternative, "ranking">, config);
+        } as unknown as Omit<ClockAlternative, "ranking">, config, false);
     };
     const fast = 480 * 60 / 2888;
 
@@ -558,5 +558,23 @@ describe("a clock with no enable windows", () => {
         const further = clock("windows", { ...stableOver, rate_off_target: 5 });
         expect(selectedOf([further, nearer])).toBe("no-windows");
         expect(selectedOf([nearer, further])).toBe("no-windows");
+        // the clock with windows further over is not selected only because the other has none, whichever is taken as selected
+        expect(nearerWithoutWindows([nearer, further], 0)).toBe(false);
+        expect(nearerWithoutWindows([nearer, further], 1)).toBe(false);
+    });
+
+    it("is told nearer than the selected clock with enable windows only where it would come first without the rule", () => {
+        const pick = clock("windows", { ...offTarget, rate_off_target: -2 });
+        expect(nearerWithoutWindows([noWindows("nearer", { ...offTarget, rate_off_target: 1 }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([noWindows("further", { ...offTarget, rate_off_target: 3 }), pick], 1)).toBe(false);
+        // at the same distance: the one that holds its output comes first, then of equals the first listed
+        expect(nearerWithoutWindows([noWindows("holds", { ...offTarget, rate_off_target: 2, holds_expected_output: true }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([noWindows("equal", { ...offTarget, rate_off_target: 2 }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([pick, noWindows("equal", { ...offTarget, rate_off_target: 2 })], 0)).toBe(false);
+        // a clock with windows nearer, and a selected clock with no windows, are not the case
+        expect(nearerWithoutWindows([clock("other", { ...offTarget, rate_off_target: 1 }), pick], 1)).toBe(false);
+        expect(nearerWithoutWindows([noWindows("selected", { ...offTarget, rate_off_target: 3 }), noWindows("nearer", { ...offTarget, rate_off_target: 1 })], 0)).toBe(false);
+        // where a clock meets the target rate, the rule does not act
+        expect(nearerWithoutWindows([noWindows("nearer", { ...offTarget, rate_off_target: 1 }), clock("meets")], 1)).toBe(false);
     });
 });

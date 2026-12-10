@@ -307,7 +307,7 @@ describe("an output chest that fills up", () => {
     });
 
     it("is read from the as-built check of the alternative", () => {
-        const view = { label: "x", verdict: "unstable" as const, ranking: { meets_target_rate: false },
+        const view = { label: "x", verdict: "unstable" as const, ranking: { meets_target_rate: false, rate_off_target: -4, holds_expected_output: false, wake_ups_per_minute: null, window_count: 4 },
             assessment: { holds: false, items_per_second: 0, disturbance_trial: null }, expected_output_items: 4, insights: [] };
         const as_built = { holds: false, actual_output_items: 0, start_phases_checked: 1, full_output_chests: [chest1] };
         expect(whyNotStableClockOf({ ...view, as_built }).full_output_chests).toEqual([chest1]);
@@ -351,7 +351,7 @@ describe("an export belt that gets less than it is taken off at", () => {
     });
 
     it("is read from the as-built check of the alternative", () => {
-        const view = { label: "x", verdict: "unstable" as const, ranking: { meets_target_rate: false },
+        const view = { label: "x", verdict: "unstable" as const, ranking: { meets_target_rate: false, rate_off_target: -4, holds_expected_output: false, wake_ups_per_minute: null, window_count: 4 },
             assessment: { holds: false, items_per_second: 80, disturbance_trial: null }, expected_output_items: 4, insights: [] };
         const as_built = { holds: false, actual_output_items: 4, start_phases_checked: 1, export_shortfalls: [circuits] };
         expect(whyNotStableClockOf({ ...view, as_built }).export_shortfalls).toEqual([circuits]);
@@ -362,15 +362,16 @@ describe("an export belt that gets less than it is taken off at", () => {
 describe("what the summary reads of a clock", () => {
     it("reads the alternative's fields under their names", () => {
         const assessment = { holds: false, items_per_second: 7.5, disturbance_trial: null };
+        const ranking = { meets_target_rate: false, rate_off_target: 0, holds_expected_output: false, wake_ups_per_minute: null, window_count: 4 };
         expect(whyNotStableClockOf({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", ranking: { meets_target_rate: false }, assessment,
+            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", ranking, assessment,
             belt: { kind: "moving" },
             as_built: { holds: false, actual_output_items: 176, start_phases_checked: 1, failed_start_offset: 0,
                 failed_pickup_phases: { "inserter:2": [3, 0] }, repeat_window_cycles: 6, repeat_output_items: 880 },
             expected_output_items: 176,
             insights: [{}, { spare_time: { machine: "the assembling-machine-3 that makes automation-science-pack", spare_ticks: 3, working_ticks: 160, recovery_window_cycles: 40 } }],
         })).toEqual({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false, assessment, moving_belt: true,
+            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false, ranking, assessment, moving_belt: true,
             failed_pickup_phases: { "inserter:2": [3, 0] }, expected_output_items: 176,
             as_built_output: { items: 176, repeat_window_cycles: 6, repeat_output_items: 880 },
             spare_time: { machine: "the assembling-machine-3 that makes automation-science-pack", spare_ticks: 3, working_ticks: 160, recovery_window_cycles: 40 },
@@ -379,9 +380,10 @@ describe("what the summary reads of a clock", () => {
     });
 
     it("takes a clock without a belt, or kept before its belt was, for one not made for a moving belt", () => {
-        const view = { label: "Time-Study Windows", verdict: "stable" as const, ranking: { meets_target_rate: true },
+        const view = { label: "Time-Study Windows", verdict: "stable" as const,
+            ranking: { meets_target_rate: true, rate_off_target: 0, holds_expected_output: true, wake_ups_per_minute: null, window_count: 4 },
             assessment: { holds: true, items_per_second: 1, disturbance_trial: null }, as_built: null, expected_output_items: 4, insights: [] };
-        expect(whyNotStableClockOf(view)).toEqual({ label: "Time-Study Windows", verdict: "stable", meets_target_rate: true,
+        expect(whyNotStableClockOf(view)).toEqual({ label: "Time-Study Windows", verdict: "stable", meets_target_rate: true, ranking: view.ranking,
             assessment: view.assessment, moving_belt: false, expected_output_items: 4, spare_time: null,
             full_output_chests: [], export_shortfalls: [] });
         expect(whyNotStableClockOf({ ...view, belt: { kind: "backed_up" } }).moving_belt).toBe(false);

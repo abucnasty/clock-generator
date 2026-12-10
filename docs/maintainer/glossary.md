@@ -310,6 +310,10 @@ A run of the build with no clock: all inserters and drills stay enabled. The gen
 The run of the build that the generator plans a clock on. The controls of the plan enable the inserters and drills from the state of the machines, and the enable windows are read from what the run moves. No source has the word for this: it is the project's own technical noun.
 _Avoid_: unclocked run (the run with all inserters and drills enabled)
 
+**No clock**:
+The result when the selected clock has no enable windows: its controls switch nothing, so every inserter and drill stays enabled, as in the **Unclocked run**. The site gives the rate of the unclocked run against the setpoint, where that run was checked, and no blueprint. Where no clock holds the setpoint and none is stable over it, such a clock comes after every clock with enable windows.
+_Avoid_: free run, runs free, overshoot (a control term for a transient, IEC 60050-351 351-45-38), noop
+
 **Primitive grouped**:
 Round-Robin Polling with a shorter window cycle: one output swing each output cycle, calculated straight from the numbers of the build. It is made when the usual window cycle is too long, or when no other clock holds. It tries the same versions and keeps the best one that holds.
 

@@ -2,6 +2,7 @@ import type { ClockAlternativeView } from '../worker/types';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { shownRateOf } from './shownRate';
 import { sentenceFigure, sentencePercent } from './numberText';
+import { rateNotChecked } from './clockSummary';
 
 /**
  * The smallest shortfall a Copy button names. A clock less than this under the target prints as the target itself at
@@ -87,7 +88,10 @@ function clockWarningOf(
     const items_per_second = shownRateOf(alternative);
     const target = alternative.assessment.items_per_second - alternative.ranking.rate_off_target;
     const runsFast = alternative.ranking.runs_fast;
-    if (runsFast !== undefined) {
+    // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
+    if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
+        // no rate sentence
+    } else if (runsFast !== undefined) {
         warnings.push(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${sentencePercent(runsFast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
             + `${Number(items_per_second.toFixed(3))}/s for the ${Number(target.toFixed(3))}/s requested, `
