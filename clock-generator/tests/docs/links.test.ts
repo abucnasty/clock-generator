@@ -159,7 +159,14 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
     const lines = withoutCodeSpans(contents, quoted);
     lines.forEach((line, index) => {
         if (line === null) return;
+        // an escaped backtick can shift the code spans the reader pairs, so a link on its line is not read for sure
+        // (a backslash that ends a code span, as in a Windows path, is fine where the line has no link)
+        if (contents[index]?.includes('\\`') && contents[index]?.includes('[')) {
+            unsupported.push({ line: index + 1, form: 'an escaped backtick' });
+            return;
+        }
         unsupported.push(...Array.from(line.matchAll(HTML_LINK), () => ({ line: index + 1, form: 'an HTML link' })));
+        if (/\b(?:srcset|xlink:href)\s*=/i.test(line)) unsupported.push({ line: index + 1, form: 'an HTML srcset or xlink:href' });
         const found: Link[] = [];
         for (const target of inlineTargets(line)) {
             if (target === undefined) unsupported.push({ line: index + 1, form: 'a link destination that does not close on its line' });
@@ -312,6 +319,20 @@ describe('relative links in Markdown', () => {
     it('fail on a reference definition inside a block quote, as an unsupported link form', () => {
         const text = ['> [guide][ref]', '>', '> [ref]: no-such-reference.md'].join('\n');
         expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:3: unsupported link form (a reference definition inside a block quote)']);
+    });
+
+    it('fail on an escaped backtick, as an unsupported link form', () => {
+        const text = 'A \\` mark, then [a page](no-such-page.md) and `code`.';
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:1: unsupported link form (an escaped backtick)']);
+        expect(deadLinks('Copy it into `%APPDATA%\\Factorio\\mods\\`.', __dirname, 'topic.md')).toEqual([]);
+    });
+
+    it('fail on an HTML srcset or xlink:href, as an unsupported link form', () => {
+        const text = ['<img srcset="no-such-image.png 2x" alt="image">', '<svg><use xlink:href="no-such.svg#a"/></svg>'].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual([
+            'topic.md:1: unsupported link form (an HTML srcset or xlink:href)',
+            'topic.md:2: unsupported link form (an HTML srcset or xlink:href)',
+        ]);
     });
 
     it('fail on a relative HTML link, as an unsupported link form', () => {
