@@ -267,6 +267,8 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
             }
         }
     }
+    // the output lines hold the copies the setpoint asks for, or the run is refused
+    crate::output_belt_config::graph_copies_refused(input.config)?;
     // the output belt (build/output_belt.rs): the kinds not yet ported, refused by name before any tick
     if input.config.output_belt.is_some() {
         // a run of the copies puts the belt in with its shared lanes (`installOutputBelt`); a planning run of one copy puts
@@ -442,6 +444,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     let cold_plan_build = cold_build.plan_build();
     let inserter_clocks = cold_inserter_clocks(&cold_plan_build, plan)?;
 
+    // the status of each drop of the config's `output_lines`, as the install takes them (one of the three install sites)
+    let mut lines_statuses: Option<Vec<crate::output_belt_config::DropStatus>> = None;
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
     let (mut world, labels) = if planning {
@@ -453,13 +457,15 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
+        // install site: the cold run of one copy
         if copies.is_none() && o.output_belt == Some(true) {
-            crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?;
+            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses;
         }
         // the rows' lanes, before the first tick (`on_context`: installSharedLanes)
         if let Some(c) = copies {
-            // `installSharedLanes` ends with the config's output belt; both read the copies record's config where given
-            crate::copies::install(&mut world, &mut labels, input.config, c)?;
+            // `installSharedLanes` ends with the config's output belt; both read the copies record's config where given.
+            // Install site: the run of the copies
+            lines_statuses = crate::copies::install(&mut world, &mut labels, input.config, c)?.statuses;
             // what the lanes verdict reads (`copyLaneTakes`'s recorders), where asked, and where a run asked at ends reads
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
@@ -581,8 +587,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         // `withTheOutputBelt` on the planned build (unclocked-run.ts): the one-copy install at the tick the prepared build
         // stands at, before its controls; the swap's `controls_changed` below makes every inserter due, wakes every machine
         // and drops every kept lean-step seal, so no wake mark or seal kept from the prepare outlives the install
+        // install site: the planned run of one copy
         if copies.is_none() && o.output_belt == Some(true) {
-            crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?;
+            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses;
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
@@ -881,6 +888,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     }
     // nobody observes after the span
     world.sched.events = None;
+    // the last tick of the span, which a run of one copy judges up to
+    let span_last_tick = world.tick;
     let span_ran = (world.tick - span_start) as u64;
     let recorded = recorded.min(span_ran as f64);
     // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
@@ -1034,6 +1043,15 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         extra_span,
         loss: loss_ticks,
     };
+    // the output lines' status and evidence over the judged window: a run of the copies judges up to the copies record's
+    // last tick (`copiesViewOf`), a run of one copy up to its span's; every event after the window's end is left out, so
+    // no extra span or loss trial reaches it
+    let lines_member = lines_statuses.as_ref().map(|statuses| {
+        let last = world.copies_record.as_ref().map_or(span_last_tick, |r| r.run_last_tick()) - relative_start;
+        let window = crate::output_belt_config::judged_window(last, w);
+        let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
+        crate::output_belt_config::lines_member(statuses, window, &records, relative_start, &labels.output_belt_lines, input.config)
+    });
     // the copies record goes in for `go_on_at` too; the member only where asked
     let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));
     if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
@@ -1103,7 +1121,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         }),
         plan_marks: input.members.plan_marks.then(|| crate::plan_member::PlanMarks::of(plan, input.options.fractional_swings == Some(true))),
         drops,
-        copies_at_ends }))
+        copies_at_ends,
+        output_lines: lines_member }))
 }
 
 /// Where the relative ticks count from moves (`relative_tick.start`): the transfer tracker reads its ticks from there

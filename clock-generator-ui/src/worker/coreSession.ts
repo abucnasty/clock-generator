@@ -25,6 +25,7 @@ interface CoreExports {
     run_job(handle: number): number;
     close_job(handle: number): number;
     job_sizes(handle: number): number;
+    output_lines_preflight(): number;
     panic_for_test(): void;
 }
 
@@ -51,6 +52,8 @@ interface CoreSession {
     runJob(handle: number, request: string): string;
     closeJob(handle: number): boolean;
     jobSizes(handle: number): string;
+    /** The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone */
+    outputLinesPreflight(config: string): string;
     panicCaughtForTest(): string;
     wasmStats(): CoreStats;
 }
@@ -171,6 +174,10 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
         jobSizes(handle) {
             ready(handle);
             return guarded(() => x.job_sizes(handle));
+        },
+        outputLinesPreflight(config) {
+            put(encoder.encode(config));
+            return guarded(() => x.output_lines_preflight());
         },
         panicCaughtForTest() {
             return guarded(() => { x.panic_for_test(); return 0; });

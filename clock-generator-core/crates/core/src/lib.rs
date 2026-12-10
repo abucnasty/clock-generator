@@ -77,8 +77,8 @@ pub mod output_belt {
 }
 pub mod output_belt_config {
     pub use crate::build::output_belt::{
-        DropTile, Installed, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Stretch,
-        install_copies, install_one_copy, section_of,
+        DropStatus, DropTile, Installed, Outcome, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Status,
+        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, lines_member, preflight, preflight_text, rule_word, section_of,
     };
 }
 pub mod output_belt_hands {

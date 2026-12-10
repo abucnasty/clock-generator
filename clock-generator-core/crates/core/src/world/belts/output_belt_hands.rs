@@ -99,8 +99,8 @@ impl Evidence {
         let made = &mut self.made[r];
         made.0 += 1;
         made.1 = made.1.max(tick);
-        if self.records[r].terminal.is_none() {
-            self.records[r].terminal = self.terminal_of[line];
+        if let Some(terminal) = self.terminal_of[line] {
+            self.records[r].terminal = Some(terminal);
         }
         self.crossed_if_done(r);
     }

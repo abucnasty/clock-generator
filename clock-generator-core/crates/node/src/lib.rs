@@ -14,6 +14,7 @@
 //! - `runJobBatch(handle, requests)`: `{answers, memberMs}`: the answer of each request, the same as `runJob`'s, in request
 //!   order, made on up to CORE_BATCH_THREADS threads (default 1: on the calling thread, one after another), each run on one
 //!   thread (`engine_batch::run_batch`); each run's ms. A panic of one run is that run's refusal.
+//! - `outputLinesPreflight(config)`: the eligible status of each drop of a config's output lines, from the config alone
 //! - `closeJob(handle)`, `jobSizes(handle)` (configs parsed, worlds prepared), `panicCaughtForTest()` (the catch, proven)
 
 use std::cell::RefCell;
@@ -128,6 +129,16 @@ pub fn job_sizes(handle: u32) -> String {
         }
         None => refused(format!("no job {handle}"), false),
     })
+}
+
+/// The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone
+/// (`engine::output_belt_config::preflight_text`); a panic comes back as a refusal
+#[napi]
+pub fn output_lines_preflight(config: String) -> String {
+    match caught(|| engine::output_belt_config::preflight_text(&config)) {
+        Ok(text) => text,
+        Err(panic) => refused(format!("panic: {panic}"), true),
+    }
 }
 
 /// A panic raised inside the same catch `runJob` uses: the refusal it comes back as

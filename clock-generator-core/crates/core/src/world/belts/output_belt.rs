@@ -322,20 +322,70 @@ impl OutputBelt {
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
         let &(_, line, spot) = self.drops.iter().find(|d| d.0 == at).unwrap_or_else(|| panic!("Number {at} drops on no point of the output belt"));
+        let length = self.lines[line].length;
         let mut positions: Vec<i64> = self.lines[line].stacks.iter().map(|s| s.position).collect();
         positions.extend(self.put.iter().filter(|p| p.0 == line).map(|p| p.1));
+        if spot - STEP >= 0 && spot + GAP <= length {
+            // the landing stays on the drop's line, as the hand section's drops always do
+            positions.sort();
+            let landing = Self::landing_among(spot, &positions)?;
+            return Some((line, landing));
+        }
+        // a spot near the line's ends: the stacks of the lines it joins in-line count too, and the landing goes onto the
+        // line that holds it, so that no put leaves its line
+        let (low, high) = (spot - STEP - GAP, spot + GAP + STEP);
+        let add = |positions: &mut Vec<i64>, l: usize, offset: i64| {
+            let on = self.lines[l].stacks.iter().map(|s| s.position).chain(self.put.iter().filter(|p| p.0 == l).map(|p| p.1));
+            positions.extend(on.map(|p| p + offset).filter(|p| *p >= low && *p <= high));
+        };
+        let (mut l, mut offset) = (line, 0);
+        while let Some(next) = self.lines[l].feeds {
+            offset -= self.lines[next].length;
+            l = next;
+            add(&mut positions, l, offset);
+            if offset < low {
+                break;
+            }
+        }
+        let (mut l, mut offset) = (line, 0);
+        while let Some(&up) = self.lines[l].ups.first() {
+            offset += self.lines[l].length;
+            l = up;
+            add(&mut positions, l, offset);
+            if offset > high {
+                break;
+            }
+        }
         positions.sort();
+        let mut landing = Self::landing_among(spot, &positions)?;
+        let mut l = line;
+        while landing >= self.lines[l].length {
+            let &up = self.lines[l].ups.first()?;
+            landing -= self.lines[l].length;
+            l = up;
+        }
+        while landing < 0 {
+            match self.lines[l].feeds {
+                Some(next) => {
+                    l = next;
+                    landing += self.lines[l].length;
+                }
+                None => landing = 0,
+            }
+        }
+        Some((l, landing))
+    }
+
+    /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending): a step before the spot, then a
+    /// gap behind each stack that it would reach; None where that is a gap or more past the spot
+    fn landing_among(spot: i64, positions: &[i64]) -> Option<i64> {
         let mut landing = spot - STEP;
-        for position in positions {
+        for &position in positions {
             if position <= landing + STEP {
                 landing = landing.max(position + GAP);
             }
         }
-        if landing >= spot + GAP {
-            None
-        } else {
-            Some((line, landing))
-        }
+        (landing < spot + GAP).then_some(landing)
     }
 
     /// `OutputBeltRun.key` as words: the run brought up to the tick, then the stacks not yet
@@ -524,7 +574,8 @@ impl OutputBelt {
         if new_hand || e.named[k].3.is_none() {
             let inserter = e.named[k].1;
             e.records.push(crate::output_belt_hands::HandRecord {
-                traffic, inserter, copy, line, arrival: tick, stacks: 0, last: None, blocked: None, held: None, join: None, crossed: None, terminal: None,
+                traffic, inserter, copy, line, arrival: tick, stacks: 0, last: None, blocked: None, held: None, join: None, crossed: None,
+                terminal: e.terminal_of[line],
             });
             e.made.push((0, tick));
             e.named[k].3 = Some(e.records.len() - 1);

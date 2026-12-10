@@ -60,16 +60,15 @@ fn form_of(config: &Config) -> Value {
         .iter()
         .map(|s| json!({ "sender": s.sender, "receiver": s.receiver, "side": if s.downstream { "downstream" } else { "upstream" }, "onto": onto_word(s.entity) }))
         .collect();
-    let pair = |kind: &str, side: &str| json!([format!("the splitter's {side} {kind}, left lane"), format!("the splitter's {side} {kind}, right lane")]);
     let splitters: Vec<Value> = join
-        .splitter
+        .splitters
         .iter()
-        .map(|&(input, output)| {
+        .map(|s| {
             json!({
-                "inputs": { "left": pair("input", "left"), "right": pair("input", "right") },
-                "outputs": { "left": pair("output", "left"), "right": pair("output", "right") },
-                "input_priority": LANES[input],
-                "output_priority": LANES[output],
+                "inputs": { "left": s.inputs[0], "right": s.inputs[1] },
+                "outputs": { "left": s.outputs[0], "right": s.outputs[1] },
+                "input_priority": LANES[s.input_priority],
+                "output_priority": LANES[s.output_priority],
             })
         })
         .collect();
