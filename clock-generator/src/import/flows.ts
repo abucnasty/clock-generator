@@ -153,6 +153,16 @@ export type BuildFlows = {
     no_product: number[];
 };
 
+/**
+ * The one item a lane is known to hold, else "": a lane that waits for a drill or is still asked holds none, also where
+ * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line)
+ */
+export function knownLaneItem(flows: BuildFlows, line: number, lane: number): string {
+    const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
+    if (flow === undefined || flow.waiting || flow.items.length !== 1) return "";
+    return flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`) ? "" : flow.items[0];
+}
+
 // ---------------------------------------------------------------- small helpers
 
 const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
@@ -909,17 +919,20 @@ export function flowsOf(
                     const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
                     const otherAnswer = applied.get(`lane-item:${line.first}:${3 - l}`);
                     if (found.size > 0) {
-                        items = found;
-                        source = "drops";
                         const marks = new Set<Tag>();
                         for (const p of readPieces) for (const t of tags.get(laneKey(p, l)) ?? []) marks.add(t);
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
-                    } else if (wiredFrom) {
+                    }
+                    if (wiredFrom) {
                         // what a wired circuit-recipe machine drops on another line reaches this lane: it is not read as
-                        // empty, and it is asked unless its line waits for a drill
-                        items = takers;
+                        // empty or as the known drops on it, and it is asked, also with one candidate, once its line waits
+                        // for no drill
+                        items = new Set([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
+                    } else if (found.size > 0) {
+                        items = found;
+                        source = "drops";
                     } else if (fed) {
                         items = new Set();
                         source = "other-lane";
@@ -941,7 +954,7 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1 && !wiredLane) {
+                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || wiredFrom) && !wiredLane) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
             }

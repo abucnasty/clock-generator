@@ -105,3 +105,125 @@ describe("a pasted stone furnace with no recipe fed through a belt-fed infinity 
         expect(build.machines.find(m => m.id === row?.id)?.recipe).toBe("iron-plate");
     });
 });
+
+describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine feeds through a splitter", () => {
+    /**
+     * Belt 2 and 1 run south; inserter 3 takes from belt 1 into infinity chest 4, and inserter 5 takes from the chest into
+     * stone furnace 6, which has no recipe. Inserter 22 drops from assembling machine 23, whose recipe constant combinator 50
+     * sets by wire, onto lane 1 of belt 21, which runs through splitter 20 onto belt 1.
+     */
+    const base = (whitelist = false) => [
+        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
+        { entity_number: 2, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 8 },
+        { entity_number: 3, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12, ...(whitelist ? { use_filters: true, filters: [{ index: 1, name: "iron-ore" }] } : {}) },
+        { entity_number: 4, name: "infinity-chest", position: { x: 2.5, y: 0.5 }, infinity_settings: { filters: [], remove_unfiltered_items: false } },
+        { entity_number: 5, name: "stack-inserter", position: { x: 3.5, y: 0.5 }, direction: 12 },
+        { entity_number: 6, name: "stone-furnace", position: { x: 5, y: 1 } },
+        { entity_number: 20, name: "turbo-splitter", position: { x: 1, y: -0.5 }, direction: 8 },
+        { entity_number: 21, name: "turbo-transport-belt", position: { x: 0.5, y: -1.5 }, direction: 8 },
+        { entity_number: 22, name: "stack-inserter", position: { x: -0.5, y: -1.5 }, direction: 12 },
+        { entity_number: 23, name: "assembling-machine-3", position: { x: -2.5, y: -1.5 }, control_behavior: { set_recipe: true } },
+        { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } },
+    ];
+    const ironStock = { filters: [{ index: 1, name: "iron-ore", count: 1, mode: "at-least" }], remove_unfiltered_items: false };
+    /** Inserter 41 drops iron ore from infinity chest 42 onto lane 1 of belt 1, the lane the wired drop reaches */
+    const sameLane = [
+        { entity_number: 41, name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 },
+        { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: ironStock },
+    ];
+    /** Inserter 41 drops iron ore from infinity chest 42 onto lane 2 of belt 2, the other lane */
+    const otherLane = [
+        { entity_number: 41, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
+        { entity_number: 42, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: ironStock },
+    ];
+    /** Electric mining drill 31 puts its ore into steel chest 32; inserter 33 drops from it onto lane 2 of belt 2 */
+    const drill = [
+        { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: 3.5 } },
+        { entity_number: 32, name: "steel-chest", position: { x: 2.5, y: 1.5 } },
+        { entity_number: 33, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
+    ];
+    const paste = (entities: object[], answers: Record<string, string> = {}): ImportBuild => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires: [[23, 1, 50, 1]] } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        return build;
+    };
+    const keys = (build: ImportBuild) => build.questions.map(q => q.key);
+    const recipeOf = (build: ImportBuild) => {
+        const row = build.entities.find(e => e.entity_number === 6)?.row;
+        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
+    };
+    const LANE_1 = { "lane-item:1:1": "iron-ore" };
+
+    describe("where inserter 3 whitelists iron ore, the one item its taker can take", () => {
+        it("asks lane 1, which the wired drop reaches, and writes no belt for it", () => {
+            const build = paste(base(true));
+            expect(keys(build)).toContain("lane-item:1:1");
+            expect(build.belts).toEqual([]);
+        });
+
+        it("holds the belt back with no item on lane 1 while it is asked", () => {
+            const held = paste(base(true)).layout.held_back.belts;
+            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([["", "iron-ore"]]);
+        });
+
+        it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
+            const build = paste(base(true), LANE_1);
+            expect(keys(build)).not.toContain("lane-item:1:1");
+            expect(recipeOf(build)).toBe("iron-plate");
+        });
+    });
+
+    describe("where inserter 41 drops known iron ore onto the same lane", () => {
+        it("asks lane 1, with the known drop's item as its candidate, and writes no belt for it", () => {
+            const build = paste([...base(), ...sameLane]);
+            expect(build.questions.find(q => q.key === "lane-item:1:1")?.candidates).toEqual(["iron-ore"]);
+            expect(build.belts).toEqual([]);
+        });
+
+        it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
+            const build = paste([...base(), ...sameLane], LANE_1);
+            expect(keys(build)).not.toContain("lane-item:1:1");
+            expect(recipeOf(build)).toBe("iron-plate");
+        });
+
+        it("asks lane 1 also where inserter 3 whitelists iron ore", () => {
+            const build = paste([...base(true), ...sameLane]);
+            expect(keys(build)).toContain("lane-item:1:1");
+            expect(build.belts).toEqual([]);
+        });
+
+        describe("and the line also waits for drill 31", () => {
+            it("asks only the drill's ore first, and writes no belt", () => {
+                const build = paste([...base(), ...sameLane, ...drill]);
+                expect(keys(build)).toEqual(["drill-ore:31"]);
+                expect(build.belts).toEqual([]);
+            });
+
+            it("asks lane 1 once the drill's ore is answered", () => {
+                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": "iron-ore" });
+                expect(keys(build)).toContain("lane-item:1:1");
+                expect(build.belts).toEqual([]);
+            });
+
+            it("uses both answers: the furnace takes the iron plate recipe", () => {
+                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": "iron-ore", ...LANE_1 });
+                expect(keys(build)).toEqual([]);
+                expect(recipeOf(build)).toBe("iron-plate");
+            });
+        });
+    });
+
+    describe("where inserter 41 drops known iron ore onto the other lane (control)", () => {
+        it("asks lane 1 only", () => {
+            const build = paste([...base(), ...otherLane]);
+            expect(keys(build).filter(k => k.startsWith("lane-item:"))).toEqual(["lane-item:1:1"]);
+        });
+
+        it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
+            const build = paste([...base(), ...otherLane], LANE_1);
+            expect(keys(build)).toEqual([]);
+            expect(recipeOf(build)).toBe("iron-plate");
+        });
+    });
+});

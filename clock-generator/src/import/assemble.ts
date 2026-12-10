@@ -19,7 +19,7 @@ import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
-import { flowsOf, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { flowsOf, knownLaneItem, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
@@ -359,8 +359,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             rateOf.set(`${first}:${lane}`, answer);
             continue;
         }
-        const flow = flows.lanes.find((l) => l.line === first && l.lane === lane);
-        const item = flow !== undefined && !flow.waiting && flow.items.length === 1 ? flow.items[0] : "";
+        const item = knownLaneItem(flows, first, lane);
         questions.push({ key, kind: "lane-export", subject: { label: `Belt ${beltPlaces.get(first)}`, entity_number: first, lane, item }, candidates: [] });
     }
     const asksRate = (first: number, lane: number) => throttleLanes.some(([f, l]) => f === first && l === lane);

@@ -2,7 +2,7 @@
 import type { FactorioData } from "../data/factorio-data-types";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf, soleFuelOf } from "./burner-fuels";
-import type { BuildFlows } from "./flows";
+import { knownLaneItem, type BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
 import type { BuildWorld } from "./world";
@@ -119,10 +119,7 @@ export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; 
  */
 export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData, selectedInserters: ReadonlySet<number>): CutLaneRole[] {
     const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
-    const itemOf = (line: number, lane: number) => {
-        const flow = flows.lanes.find(l => l.line === line && l.lane === lane);
-        return flow !== undefined && !flow.waiting && flow.items.length === 1 ? flow.items[0] : "";
-    };
+    const itemOf = (line: number, lane: number) => knownLaneItem(flows, line, lane);
     /** Whether an inserter's filters let the item through: no filter, a whitelist that names it, or a blacklist that does not */
     const lets = (n: number, item: string): boolean => {
         const e = entities.find(it => it.entity_number === n);
