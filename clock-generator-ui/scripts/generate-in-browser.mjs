@@ -444,7 +444,7 @@ async function repairOutputFocusAt(browser, url) {
     return errors;
 }
 
-/** Compare the complete plan, primary and task messages with the worker reference captured at 35a53566. */
+/** Compare the complete plan, primary and task messages with the worker references (src/test/worker-reference/). */
 const CORE_EXAMPLES = [
     ['utility', /^Utility science pack/],
     ['chemical', /^Chemical science pack/],

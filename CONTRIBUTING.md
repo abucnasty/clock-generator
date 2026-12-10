@@ -117,7 +117,7 @@ Run commands from the package they belong to. Engine commands below run from `cl
 | Simulator mechanic | Affected unit tests and a targeted game comparison when Factorio is available. Include generation tests when clock selection or windows change. | yes |
 | Clock planning or selection | Affected generation tests and relevant clock throughput/recovery game cases when available; where a job's result moves, a new record and a MOVES.md entry ([the record](#the-record-of-the-blast-jobs)). | yes |
 | Samples or fixture configs | Affected generation tests and the samples' game cases when available; the record of the jobs they feed (a new sample or fixture is a new record file). | selective: the jobs they feed |
-| UI | UI lint/type checks and affected UI tests. Build when imports or package integration change. | not needed |
+| UI | UI lint/type checks and affected UI tests. Build when imports or package integration change. After a change to what the worker posts, [refresh the worker references](#the-uis-worker-references). | not needed |
 
 Use `npm test -- <file>` for unit/helper tests and `npm run test:generation -- <file>` for generation tests.
 Start with checks that cover the change; broaden them when failures or changes across several components justify it.
@@ -278,6 +278,48 @@ The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI 
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
 steadier than one).
+
+## The UI's worker references
+
+[`clock-generator-ui/src/test/worker-reference/`](clock-generator-ui/src/test/worker-reference/) holds six files for three examples of the
+site: `utility` (utility science 120), `chemical` (chemical science 240, shared foundry) and `electromagnetic` (electromagnetic science 330).
+Each example has two files:
+
+- `<name>.json.zst`: every result the worker posts for one generation of the example (the plan, the primary run and each task), then the
+  clock the page selects and the order it lists the clocks in. Typed columns and explicit `undefined` values are tagged.
+- `<name>-check.json`: the example's Check, as `validateConfig` gives it through the Rust core.
+
+Three readers compare against these files:
+
+| Reader | What it compares | CI job |
+| --- | --- | --- |
+| `src/worker/core.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
+| `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI build`, step "Unit tests" |
+| `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium | `UI browser` |
+
+The browser check is the strictest. A member that is missing on one side and `undefined` on the other is a difference there. No reader
+counts a blueprint string as different when only the generator's version in it is different.
+
+**When to refresh.** Refresh the files after a change to what the worker posts, or to what the engine generates or checks for the three
+examples. The three examples are also blast jobs. So an engine change that moves them also moves the record, with its entry in
+`record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
+
+**How.** From `clock-generator-ui/`, build the engine, install the UI's packages, build the Rust core's module, then refresh:
+
+```bash
+npm run build:deps                  # the engine: npm ci and its build (dist/), which the UI loads
+npm ci                              # the UI's packages, Vitest among them
+npm run build:core                  # the Rust core's module, src/worker/core/engine_wasm_session.wasm
+npm run refresh:worker-reference    # generates and checks the three examples, and writes the files that changed
+```
+
+The command prints `unchanged` for each file whose values are the same. For each other file it prints each path that is different, as
+`added`, `removed` or `changed`, and writes the file. It writes nothing when the values are unchanged, the generator's version in the
+blueprints aside: a blueprint string that differs only by that version keeps its old text. A written generation file keeps its text form,
+minified or indented. No test command runs the refresh, and no test writes its own expected values.
+
+The pull request commits the written files. Its body names each path the command printed and why it moved, as the record asks for each
+moved job.
 
 ## Releasing
 
