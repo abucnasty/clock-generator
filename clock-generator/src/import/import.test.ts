@@ -1127,7 +1127,7 @@ describe("a paste with labs", () => {
         ["a lab no inserter reaches, beside a mining drill and no other machine", blueprintOf(
             lab(20.5, 20.5),
             at("electric-mining-drill", 0.5, 0.5, { direction: 0 }), at("wooden-chest", 0.5, -1.5),
-            at("inserter", 0.5, -2.5, { direction: 8 }), at("infinity-chest", 0.5, -3.5),
+            at("inserter", 0.5, -2.5, { direction: 8, use_filters: true, filters: [{ index: 1, name: "iron-ore" }] }), at("infinity-chest", 0.5, -3.5),
         )],
     ])("refuses %s", (_case, text) => {
         expect(importBlueprint(text, NO_RESEARCH, DATA)).toStrictEqual(refused);
