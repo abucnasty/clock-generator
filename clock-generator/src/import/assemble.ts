@@ -19,7 +19,7 @@ import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
-import { flowsOf, knownLaneItem, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { flowsOf, knownLaneItem, laneItemOpen, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
@@ -425,7 +425,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             if (rate !== undefined && lane.ingredient !== "") out.consumption_per_second = rate;
             const takes = line !== null && cutLanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
-            if (takes) {
+            // a lane whose item waits for an answer shows no supply field, so an answer for it is not used
+            if (takes && !laneItemOpen(flows, takes.line, takes.lane)) {
                 const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
                 if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
             }
@@ -722,7 +723,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
                 ...l,
                 place: beltPlaces.get(l.line)!,
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
-                ...(l.role === "takes" && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
+                ...(l.role === "takes" && !laneItemOpen(flows, l.line, l.lane) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 target: l.role === "drops" && l.item !== "" && l.item === cut.target,
             })),
         },

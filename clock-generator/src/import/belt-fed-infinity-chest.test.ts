@@ -369,6 +369,38 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
             expect(takes(build)).toEqual([[1, 1, "iron-plate"]]);
             expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
         });
+
+        const supplyKeys = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => l.supply_key);
+        /** Drill 31 drops through steel chest 32 and inserter 33 onto belt 2: the line waits for the drill's ore */
+        const drill = [
+            { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: 3.5 } },
+            { entity_number: 32, name: "steel-chest", position: { x: 2.5, y: 1.5 } },
+            { entity_number: 33, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
+        ];
+
+        it("shows no supply field while lane 1 is asked: the lane it takes from is not known", () => {
+            const build = paste([...wired, ...chest], {}, [67]);
+            expect(supplyKeys(build)?.length).toBeGreaterThan(0);
+            expect(supplyKeys(build)?.every(k => k === undefined)).toBe(true);
+        });
+
+        it("writes no supply from an answer while lane 1 is asked, also on the held-back belt", () => {
+            const build = paste([...wired, ...chest], { "lane-supply:1:1": "12", "lane-supply:1:2": "12" }, [67]);
+            expect(build.layout.held_back.belts.length).toBeGreaterThan(0);
+            expect([...build.belts, ...build.layout.held_back.belts].flatMap(b => b.lanes).some(l => "supply_rate" in l)).toBe(false);
+        });
+
+        it("shows no supply field while the line waits for drill 31", () => {
+            const build = paste([...wired, ...chest, ...drill], {}, [67]);
+            expect(keys(build)).toEqual(["drill-ore:31"]);
+            expect(supplyKeys(build)?.length).toBeGreaterThan(0);
+            expect(supplyKeys(build)?.every(k => k === undefined)).toBe(true);
+        });
+
+        it("shows the supply field of lane 1 once lane 1 is answered (control)", () => {
+            const build = paste([...wired, ...chest], { "lane-item:1:1": "iron-plate" }, [67]);
+            expect(supplyKeys(build)).toEqual(["lane-supply:1:1"]);
+        });
     });
 
     describe("an export from a lane by inserter 61 into a voiding infinity chest 62", () => {
@@ -415,5 +447,38 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
             const build = paste([...wired, ...unit, ...lane1], { ...LANE_1, "lane-export:1:1": "12" });
             expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-ore", consumption_per_second: 12 });
         });
+    });
+});
+
+describe("a selected pickup from an ordinary line whose lanes are asked", () => {
+    /**
+     * Belt 1 and 2 run south and carry two items, so both lanes are asked. Inserter 68 takes off belt 2 into gear machine 67
+     * on the west side; inserter 70 into cable machine 69 on the east side. Machine 80 stands apart, so the selection is a cut.
+     */
+    const entities = [
+        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
+        { entity_number: 2, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 8 },
+        { entity_number: 67, name: "assembling-machine-3", position: { x: -2.5, y: 2.5 }, recipe: "iron-gear-wheel" },
+        { entity_number: 68, name: "stack-inserter", position: { x: -0.5, y: 1.5 }, direction: 4 },
+        { entity_number: 69, name: "assembling-machine-3", position: { x: 3.5, y: 0.5 }, recipe: "copper-cable" },
+        { entity_number: 70, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12 },
+        { entity_number: 80, name: "assembling-machine-3", position: { x: 20.5, y: 20.5 }, recipe: "copper-cable" },
+    ];
+    const paste = (answers: Record<string, string>): ImportBuild => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers, selection: [67, 69] }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        return build;
+    };
+    const takes = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.lane, l.item, l.supply_key]);
+
+    it("shows no supply field on a lane while its item is asked", () => {
+        expect(takes(paste({}))).toEqual([[1, "", undefined], [2, "", undefined]]);
+    });
+
+    it("shows each lane's supply field once the lanes are answered, and writes the supply (control)", () => {
+        const build = paste({ "lane-item:1:1": "iron-plate", "lane-item:1:2": "copper-plate", "lane-supply:1:2": "12" });
+        expect(takes(build)).toEqual([[1, "iron-plate", "lane-supply:1:1"], [2, "copper-plate", "lane-supply:1:2"]]);
+        expect(build.belts.flatMap(b => b.lanes)).toContainEqual(expect.objectContaining({ ingredient: "copper-plate", supply_rate: 12 }));
     });
 });

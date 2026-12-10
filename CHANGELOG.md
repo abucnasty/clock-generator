@@ -21,6 +21,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a pasted blueprint reads furnace recipes and pickup lanes through a chest of one item
 - ui: pasting a blueprint asks for a belt lane that a circuit-set machine feeds further up
 - ui: pasting a blueprint asks the export rate of a belt lane only once the lane's item is known, and never for an empty lane
+- ui: a selection cut at a belt shows a lane's supply field only once the lane's item is known
 
 ### Fixed
 - generation: a clock whose planning run moves no items is no longer offered, with its reason

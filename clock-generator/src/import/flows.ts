@@ -169,6 +169,12 @@ export function knownLaneItem(flows: BuildFlows, line: number, lane: number): st
     return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? "" : flow.items[0];
 }
 
+/** Whether a lane's item waits for an answer: it is not known while a lane of its line is asked or waits for a drill */
+export function laneItemOpen(flows: BuildFlows, line: number, lane: number): boolean {
+    if (knownLaneItem(flows, line, lane) !== "") return false;
+    return flows.questions.some((q) => q.key.startsWith(`lane-item:${line}:`)) || flows.lanes.some((l) => l.line === line && l.waiting);
+}
+
 // ---------------------------------------------------------------- small helpers
 
 const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];

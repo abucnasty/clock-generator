@@ -215,7 +215,7 @@ export interface ImportCutLane {
     role: "takes" | "drops";
     /** The items a second of that lane at its belt type and the research */
     capacity: number;
-    /** `lane-supply:<line>:<lane>`, only for a `takes` lane */
+    /** `lane-supply:<line>:<lane>`, only for a `takes` lane, and not while its item waits for an answer (a lane of its line is asked or waits for a drill) */
     supply_key?: string;
     /** True for a `drops` lane that carries the setpoint's item */
     target: boolean;
