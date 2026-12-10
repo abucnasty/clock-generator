@@ -6,6 +6,7 @@ import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { cellOf } from "../../../src/config/inserter-scope";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
+import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
 import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
@@ -327,6 +328,29 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(() => coreRuns(runs)).toThrow("whose end the config does not state");
             expect(configForSimulator(runs).belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
             expect(coreRuns(configForSimulator(runs))).toBe(true);
+        });
+
+        test.each([["the near lane", 0], ["the far lane", 1]] as const)("an infinite end beside a lane that states no end, %s unstated: the unstated end is a dead end, so the two differ", (_name, unstated) => {
+            // a legendary fast inserter with hand 4 on a fast belt of belt stack 1 runs with each supply on both lanes
+            const fed = (lanes: object[]) => ConfigSchema.parse({
+                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                belts: [{ id: 1, type: "fast-transport-belt", lanes: lanes.map(lane => ({ ingredient: "iron-plate", stack_size: 1, ...lane })) }],
+                inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
+            }) as Config;
+            const registryRuns = (made: Config) => {
+                try { createEntityRegistryFromConfig(made); return true; } catch (error) {
+                    if (String(error).includes("is not supported yet")) return false;
+                    throw error;
+                }
+            };
+            const through = (made: Config) => [generatorRuns(made), registryRuns(made), coreRuns(configForSimulator(made))];
+            const infinite = { lane_end: { kind: "infinite" } };
+            expect(through(fed([infinite, infinite]))).toEqual([true, true, true]);
+            const mixed = fed(unstated === 0 ? [{}, infinite] : [infinite, {}]);
+            expect(configForSimulator(mixed).belts[0].lanes.map(lane => lane.lane_end?.kind)).toEqual(unstated === 0 ? ["dead_end", "infinite"] : ["infinite", "dead_end"]);
+            expect(through(mixed)).toEqual([false, false, false]);
+            expect(cellOf(mixed, mixed.inserters[0])).toMatchObject({ outcome: "refused", reason: "not recorded" });
         });
     });
 });
