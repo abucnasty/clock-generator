@@ -69,8 +69,8 @@ stacks; ordinary supply with backpressure additionally stops and compresses stac
 Saved results retain their run's assumptions. Older manual underground configs must choose a layout;
 physical approach cannot be recovered from half-tile reach alone.
 
-The [lane model](../src/state/belt-pickup-lane.ts) stores only holes and partial stacks in an otherwise evenly spaced
-supply. The [belt's pickup port](../src/simulation/components/belt-hand-pickup.ts) chooses the physical lane. No whole-belt
+The [lane model](../../clock-generator-core/crates/core/src/world/belts/mod.rs) (`Stock::Moving`) stores only holes and partial stacks in an otherwise evenly spaced
+supply. The [belt's pickup port](../../clock-generator-core/crates/core/src/world/inserter.rs) (`take_from_belt`) chooses the physical lane. No whole-belt
 simulation or extra search dimension is involved.
 
 Calibration: Factorio 2.1.21, legendary stack inserters, four-item belt stacks, all four belt speeds (#245), and pickups
@@ -127,7 +127,7 @@ front-entrance moving/backed-up controls and front-exit backed-up controls at tu
 speeds. Normal moving front-entrance controls use a paired compact destination to respect underground range.
 The historical timing examples above describe turbo fixtures.
 
-The production [backed-up queue](../src/state/backpressure-pickup-lane.ts) matches held quantities and exposed stock
+The production [backpressure queue](../../clock-generator-core/crates/core/src/world/belts/mod.rs) (`Stock::Backpressure`) matches held quantities and exposed stock
 in all 48 ordinary backed-up captures, including both physical near sides, after a single full-stock seed.
 That comparison is given the game's arm arrival and drop; run from placement with neither, the whole simulation
 reproduces those captures too (see [Starting on supplied belts](#starting-on-supplied-belts)). The legendary stack inserter also retains

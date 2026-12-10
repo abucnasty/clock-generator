@@ -36,7 +36,8 @@ The "Docs checks" job of CI runs these, from `clock-generator/`:
 
 - `npm run test:docs`: each bold label in `user/` is a string of `clock-generator-ui/src` or of the sidecar's `locale/`,
   or a label of Factorio in [`game-labels.tsv`](game-labels.tsv). Add a game label to that list with its locale key;
-  `npm run docs:game-labels` checks the list against an installed Factorio 2.1.
+  `npm run docs:game-labels` checks the list against an installed Factorio 2.1. `test:docs` also checks that each
+  relative link in the repository's tracked Markdown files names a file or folder that exists. Anchors are not checked.
 - `npm run docs:fields`: [Configuration file fields](maintainer/configuration-file-fields.md) is generated from the engine's
   `ConfigSchema`.
 
