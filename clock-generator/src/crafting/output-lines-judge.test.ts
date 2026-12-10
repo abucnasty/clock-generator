@@ -8,10 +8,11 @@ import { modelLanesOf } from "./shared-lane-lanes";
 import { judgeSharedLanes, ladderInputsOf, runAlone, sharedLaneRunsOf, shortfallsSpanOf } from "./shared-lane-verdict";
 
 /**
- * Two copies of a row of three automation science assemblers, 27 tiles apart, at 160 a second (80 each, the sample's
- * 26.7 an assembler). Each copy's three output inserters drop onto a buffer belt of their own copy; the buffer side-loads
- * onto the output line, copy 1's upstream of copy 2's, and the line ends in a loader. A turbo lane at stacks of 4 takes 120
- * a second: copy 1's 80 leaves 40 for copy 2, which needs 80, so copy 2 waits at its merge and falls behind; copy 1 does not.
+ * Two copies of a row of three automation science assemblers, 28 tiles apart, at 160 a second (80 each, the sample's
+ * 26.7 an assembler). Each copy's output inserters drop onto a buffer belt of their own copy; the buffer side-loads onto
+ * the output line, copy 1's upstream of copy 2's, and the line ends in a loader. Copy 2's first output inserter drops
+ * onto a line of its own to a loader, so its first assembler never waits. A turbo lane at stacks of 4 takes 120 a second:
+ * copy 1's 80 leaves 40 for copy 2's other two, which need 53.3, so they wait at their merge and fall behind; copy 1 does not.
  */
 const PITCH = 9, TILE = 256, MACHINES = 3;
 const BUFFER = MACHINES * PITCH * TILE;
@@ -24,6 +25,7 @@ const outputLines: OutputLines = {
         { id: "output line at copy 1", length: TILE, feeds: "output line at copy 2" },
         { id: "output line at copy 2", length: TILE, feeds: "drain" },
         { id: "drain", length: 128, end: "loader" },
+        { id: "own line of copy 2", length: 2 * TILE, end: "loader" },
     ],
     side_loads: [
         { sender: "buffer of copy 1", receiver: "output line at copy 1", side: "downstream", onto: "belt" },
@@ -31,25 +33,30 @@ const outputLines: OutputLines = {
     ],
     splitters: [],
     // each assembler's output inserter at the middle of its own tile, the first the furthest from the buffer's end
-    drops: [1, 2].flatMap(copy => OUTPUT_INSERTERS.map((inserter, k) => ({
-        inserter, copy, entity: null, line: `buffer of copy ${copy}`, spot: BUFFER - TILE / 2 - k * PITCH * TILE }))),
-    terminal_lanes: [{ line: "drain", belt: 2, lane: 1, physical: 1 }],
+    drops: [1, 2].flatMap(copy => OUTPUT_INSERTERS.map((inserter, k) => copy === 2 && k === 0
+        ? { inserter, copy, entity: null, line: "own line of copy 2", spot: TILE / 2 }
+        : { inserter, copy, entity: null, line: `buffer of copy ${copy}`, spot: BUFFER - TILE / 2 - k * PITCH * TILE })),
+    terminal_lanes: [{ line: "drain", belt: 2, lane: 1, physical: 1 }, { line: "own line of copy 2", belt: 2, lane: 1, physical: 2 }],
     copies: 2,
     fallbacks: [],
 };
 
-/** The row with the copies on its input belt (a lane the copies share), or each assembler fed from an infinity chest of its own */
+/**
+ * The row with each assembler fed from an infinity chest of its own, or (`shared_input`) the first assembler of each copy
+ * fed from the input belt instead, a lane the copies share with room for both (53.3 a second of each ingredient)
+ */
 function twoCopies(shared_input: boolean): Config {
-    const row = automationRow({ machines: MACHINES, pitch: PITCH, copies: 2, copy_offset: { x: MACHINES * PITCH, y: 0 }, items_per_second: 160,
+    const row = automationRow({ machines: MACHINES, pitch: PITCH, copies: 2, copy_offset: { x: MACHINES * PITCH + 1, y: 0 }, items_per_second: 160,
         input: { belt: "turbo-transport-belt", lane_end: "infinite" } });
     const config = { ...row, overrides: { terminal_swing_count: 1 }, output_lines: outputLines } as Config;
-    if (shared_input) return config;
-    const chests = config.machines.map(machine => ({ type: "infinity-chest" as const, id: machine.id, remove_unfiltered_items: false,
+    const on_belt = new Set(shared_input ? [config.machines[0].id] : []);
+    const chests = config.machines.filter(machine => !on_belt.has(machine.id)).map(machine => ({ type: "infinity-chest" as const, id: machine.id,
+        remove_unfiltered_items: false,
         item_filter: [{ item_name: "iron-gear-wheel", request_count: 100 }, { item_name: "copper-plate", request_count: 100 }],
         position: { x: machine.position!.x, y: -2.5 } }));
-    const inserters = config.inserters.map(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine"
+    const inserters = config.inserters.map(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine" && !on_belt.has(inserter.sink.id)
         ? { ...inserter, source: { type: "chest" as const, id: inserter.sink.id } } : inserter);
-    return { ...config, chests, inserters, belts: config.belts.filter(belt => belt.id !== 1) } as Config;
+    return { ...config, chests, inserters, belts: shared_input ? config.belts : config.belts.filter(belt => belt.id !== 1) } as Config;
 }
 
 // the windows of the automation science sample's clock (copies-verdict.test.ts): one input swing and two output swings in 72 ticks

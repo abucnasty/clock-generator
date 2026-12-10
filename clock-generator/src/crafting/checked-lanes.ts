@@ -437,8 +437,11 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const { config, holds, judged, window_cycle_ticks, copies_trial } = input;
     const copies = config.setpoint.copies;
     const lanes = sharedLanesOf(config);
+    // the output belt of the run: the config's hand section, or its output lines where a component of them installed
+    const lines_ran = judged !== null && !("stopped" in judged) && judged.output_lines?.statuses.some(it => it.status === "graph") === true;
+    const belt_ran = config.output_belt !== undefined || lines_ran;
     // the copies run on the output belt alone: a build that states its output belt and shares no lane the check runs
-    const on_output_belt = judged !== null && !("stopped" in judged) && judged.simulated && judged.lanes.length === 0 && config.output_belt !== undefined;
+    const on_output_belt = judged !== null && !("stopped" in judged) && judged.simulated && judged.lanes.length === 0 && belt_ran;
     if (!(copies > 1) && lanes.length === 0 && !on_output_belt) return null;
     const build = buildToNameOf(config);
     let loads: ReturnType<typeof laneLoads> | null;
@@ -451,7 +454,7 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     }
     const dropped = new Set(droppedOntoSharedLanes(config).map(it => `${it.belt_id}/${it.lane}`));
     const ends = outputEndsOf(config);
-    const stated_output_belt = config.output_belt !== undefined && ends.belts.size === 1 ? [...ends.belts][0] : undefined;
+    const stated_output_belt = belt_ran && ends.belts.size === 1 ? [...ends.belts][0] : undefined;
     const judgement = judged !== null && !("stopped" in judged) ? judged : null;
     const stopped = judged !== null && "stopped" in judged ? judged.stopped : null;
     // a build of one copy is run with its inserters together only on a lane they share: a lane of unknown end that is not,

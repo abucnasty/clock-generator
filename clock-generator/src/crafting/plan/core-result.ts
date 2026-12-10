@@ -569,8 +569,43 @@ export interface OutputLinesEvidence {
  * The core's `output_lines` member read over the window `[from, to)`: a reading at an earlier end of a ladder run uses no
  * event after it. `expected`: the planned hands of each terminal line in the window, where known.
  */
-export function outputLinesEvidenceOf(_member: any, window: [number, number], _expected?: ReadonlyMap<string, number>): OutputLinesEvidence {
-    return { statuses: [], window, deliveries: [], waits: [], misses: [] };
+export function outputLinesEvidenceOf(member: any, window: [number, number], expected?: ReadonlyMap<string, number>): OutputLinesEvidence {
+    if (member === null || typeof member !== "object" || !Array.isArray(member.statuses) || !Array.isArray(member.hands)) {
+        throw new Error("the core's output_lines has no statuses or hands");
+    }
+    const [from, to] = window;
+    // a tick of the core's, as it stood at the window's end: null where it had not come
+    const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
+    const statuses: OutputLinesStatus[] = member.statuses.map((it: any) => ({ ...it }));
+    const deliveries = new Map<string, OutputLinesDelivery>();
+    const waits: OutputLinesWait[] = [];
+    for (const hand of member.hands as any[]) {
+        const arrival = Number(hand.arrival);
+        if (!(arrival < to)) continue;
+        const [last, blocked, held, crossed] = [by(hand.last), by(hand.blocked), by(hand.held), by(hand.crossed)];
+        const terminal = hand.terminal as { line: string; belt?: number; lane?: number } | null;
+        const where = terminal?.belt === undefined ? {} : { belt: terminal.belt, lane: terminal.lane! };
+        const starts = [blocked, held].filter((tick): tick is number => tick !== null);
+        if (starts.length > 0) {
+            // a hand held at a merge recovers at its last merge; one only refused a put, at its last stack down
+            const recovery = held !== null ? crossed : last;
+            if (recovery === null || recovery >= from) {
+                waits.push({ inserter: Number(hand.inserter), copy: Number(hand.copy), line: String(hand.line), ...where,
+                    start: Math.min(...starts), recovery: recovery ?? "open", join: (hand.join ?? null) as OutputLinesJoin | null });
+            }
+        }
+        if (terminal === null || arrival < from) continue;
+        let delivery = deliveries.get(terminal.line);
+        if (delivery === undefined) {
+            delivery = { ...(terminal.belt !== undefined && { belt: terminal.belt, lane: terminal.lane! }), line: terminal.line,
+                ...(expected?.has(terminal.line) && { expected: expected.get(terminal.line) }), crossed: 0 } as OutputLinesDelivery;
+            deliveries.set(terminal.line, delivery);
+        }
+        // crossed by the end; or placed by the end, its stacks on their way by free travel alone (no refused put, no hold)
+        if (crossed !== null || (last !== null && blocked === null && held === null)) delivery.crossed++;
+    }
+    waits.sort((a, b) => a.start - b.start);
+    return { statuses, window, deliveries: [...deliveries.values()], waits, misses: [] };
 }
 
 /**
