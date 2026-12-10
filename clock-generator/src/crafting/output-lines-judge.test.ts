@@ -5,14 +5,17 @@ import type { OutputLines } from "../config/output-lines";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { judgeSharedLanes, ladderInputsOf, runAlone, sharedLaneRunsOf, shortfallsSpanOf } from "./shared-lane-verdict";
+import { copiesSpanOf, copyLaneTakes, judgeSharedLanes, ladderInputsOf, ladderRunOf, runAlone, sharedLaneRunsOf, shortfallsSpanOf } from "./shared-lane-verdict";
 
 /**
  * Two copies of a row of three automation science assemblers, 28 tiles apart, at 160 a second (80 each, the sample's
  * 26.7 an assembler). Each copy's output inserters drop onto a buffer belt of their own copy; the buffer side-loads onto
  * the output line, copy 1's upstream of copy 2's, and the line ends in a loader. Copy 2's first output inserter drops
  * onto a line of its own to a loader, so its first assembler never waits. A turbo lane at stacks of 4 takes 120 a second:
- * copy 1's 80 leaves 40 for copy 2's other two, which need 53.3, so they wait at their merge and fall behind; copy 1 does not.
+ * copy 1's 80 leaves 40 for copy 2's other two, which need 53.3, so they wait at their merge and fall behind; copy 1 waits
+ * at its own merge too, but does not fall behind. The copies stand 28 tiles apart, not the row's 27: at 27 tiles, 216 ticks
+ * of a turbo belt (1/8 tile a tick) or three window cycles of 72, copy 2's input taker on the shared lane is short in the
+ * run, which takes the judge to the input lane's losses instead.
  */
 const PITCH = 9, TILE = 256, MACHINES = 3;
 const BUFFER = MACHINES * PITCH * TILE;
@@ -41,6 +44,13 @@ const outputLines: OutputLines = {
     fallbacks: [],
 };
 
+/** The section with the loader end of each line named taken off: a line with no way on, which the run refuses */
+function broken(...lines: string[]): OutputLines {
+    const section = structuredClone(outputLines) as OutputLines & { lines: { id: string; end?: string }[] };
+    for (const id of lines) delete section.lines.find(line => line.id === id)!.end;
+    return section;
+}
+
 /**
  * The row with each assembler fed from an infinity chest of its own, or (`shared_input`) the first assembler of each copy
  * fed from the input belt instead, a lane the copies share with room for both (53.3 a second of each ingredient)
@@ -67,10 +77,10 @@ const windows = Object.fromEntries([
 const WINDOW_CYCLE = 72;
 
 describe("a build of two copies whose output lines hold copy 2 back at its merge", () => {
-    it.each([false, true])("routes copy 2's miss into the losses and holds copy 1 (a lane shared on the input: %s)", shared_input => {
+    it.each([[false, false], [true, false], [false, true], [true, true]])("routes copy 2's miss into the losses and holds copy 1 (a lane shared on the input: %s, judged by rate: %s)", (shared_input, by_rate) => {
         const config = twoCopies(shared_input);
         expect(modelLanesOf(config).length > 0).toBe(shared_input);
-        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: false });
+        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate });
         expect(judgement.simulated).toBe(true);
         expect(judgement.losses.length).toBeGreaterThan(0);
         expect(judgement.losses.every(loss => loss.copy === 2)).toBe(true);
@@ -101,5 +111,48 @@ describe("the evidence of the output lines over the ticks the verdict judged", (
         const span = shortfallsSpanOf(under, lanes, layouts[0], alone, ranges, WINDOW_CYCLE, 4 * window_cycles, quiet, ends);
         expect(span.last_tick).toBe(alone.last_tick);
         expect(span.run.output_lines?.window).toEqual([span.run.from, span.run.to]);
+        // nothing after the judged window's end: the run of the copies goes on past it
+        const waits = span.run.output_lines!.waits;
+        expect(waits.length).toBeGreaterThan(0);
+        expect(waits.every(wait => wait.start < span.run.to && (wait.recovery === "open" || wait.recovery < span.run.to))).toBe(true);
+        expect(span.run.output_lines!.deliveries.every(delivery => delivery.crossed > 0)).toBe(true);
+    });
+
+    it("is read at every end of the ladder as the run made for that end reads it", () => {
+        const config = twoCopies(true);
+        const { lanes, windows: ranges, window_cycles, ends, output_ids } = ladderInputsOf(config, windows, WINDOW_CYCLE);
+        const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
+        const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
+        const alone = runAlone(under, taker_ids, ranges, WINDOW_CYCLE, 4 * window_cycles, quiet, output_ids);
+        const ladder = ladderRunOf(under, lanes, layouts[0], ranges, WINDOW_CYCLE, window_cycles, quiet, ends, null, () => true, () => alone);
+        expect(ladder.spans).toHaveLength(2);
+        ladder.spans.forEach((span, at) => {
+            const made = copiesSpanOf(under, layouts[0], ranges, WINDOW_CYCLE, (at + 1) * window_cycles, quiet, ends);
+            expect(span.run.output_lines).toBeDefined();
+            expect(span.run.output_lines).toEqual(made.run.output_lines);
+        });
+        const four = shortfallsSpanOf(under, lanes, layouts[0], alone, ranges, WINDOW_CYCLE, 4 * window_cycles, quiet, ends);
+        expect(ladder.four?.run.output_lines).toEqual(four.run.output_lines);
+        // an earlier end reads fewer hands than a later one
+        expect(ladder.spans[0].run.output_lines!.window[1]).toBeLessThan(ladder.spans[1].run.output_lines!.window[1]);
+    });
+});
+
+describe("output lines the run of the copies does not take", () => {
+    it("give their runtime records in the judgement where every component is refused, and the build is judged as one with no output belt", () => {
+        const config = { ...twoCopies(false), output_lines: broken("drain", "own line of copy 2") } as Config;
+        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: false });
+        expect(judgement.simulated).toBe(false);
+        expect(judgement.losses).toEqual([]);
+        const statuses = judgement.output_lines?.statuses ?? [];
+        expect(statuses).toHaveLength(6);
+        expect(statuses.every(it => it.status === "fallback" && it.rule === "runtime-refused")).toBe(true);
+    });
+
+    it("are refused with words in a run of other copies than they hold", () => {
+        const config = twoCopies(false);
+        const { windows: ranges, window_cycles, ends } = ladderInputsOf(config, windows, WINDOW_CYCLE);
+        expect(() => copyLaneTakes(config, ranges, WINDOW_CYCLE, { rows: [], copies: { later: [] } }, window_cycles, quiet, ends))
+            .toThrow(/The output lines hold 2 copies, and the run of the copies runs 1\. The run takes the output lines only at the copies they hold\./);
     });
 });

@@ -1044,13 +1044,16 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         loss: loss_ticks,
     };
     // the output lines' status and evidence over the judged window: a run of the copies judges up to the copies record's
-    // last tick (`copiesViewOf`), a run of one copy up to its span's; every event after the window's end is left out, so
-    // no extra span or loss trial reaches it
+    // last tick (`copiesViewOf`), in the record's ticks (the world's); a run of one copy up to its span's, from its relative
+    // start; every event after the window's end is left out, so no extra span or loss trial reaches it
     let lines_member = lines_statuses.as_ref().map(|statuses| {
-        let last = world.copies_record.as_ref().map_or(span_last_tick, |r| r.run_last_tick()) - relative_start;
+        let (last, origin) = match world.copies_record.as_ref() {
+            Some(record) => (record.run_last_tick(), 0),
+            None => (span_last_tick - relative_start, relative_start),
+        };
         let window = crate::output_belt_config::judged_window(last, w);
         let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
-        crate::output_belt_config::lines_member(statuses, window, &records, relative_start, &labels.output_belt_lines, input.config)
+        crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, input.config)
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
     let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));

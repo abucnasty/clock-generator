@@ -50,6 +50,9 @@ test.skipIf(coreMissing() !== undefined)('a component the run cannot take falls 
     const core = openCoreJob(loadCore(coreAddonFile()));
     try {
         const answer = (section: unknown) => decodeCorpus(core.call.run(JSON.stringify({ config: JSON.stringify(withSection(config, section)), options }))) as any;
+        // the preflight through the add-on: each drop eligible for the lines, from the config alone
+        const preflight = JSON.parse(loadCore(coreAddonFile()).outputLinesPreflight(JSON.stringify(withSection(config, broken(RIGHT_LOADER)))));
+        expect(preflight).toEqual({ ok: true, preflight: [{ inserter: 3, copy: 1, eligible: 'graph' }, { inserter: 4, copy: 1, eligible: 'graph' }] });
         const whole = answer(broken());
         // the member's name on the wire, and what it holds
         expect(Object.keys(whole)).toContain('output_lines');

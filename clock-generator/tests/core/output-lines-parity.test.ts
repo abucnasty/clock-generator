@@ -15,6 +15,7 @@ import { parseConfig } from '../../src/config/loader';
 import type { SerializableClockWindows } from '../../src/crafting/clock';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
+import { checkedLanesOf } from '../../src/crafting/checked-lanes';
 import { copyLaneTakes, judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from '../../src/crafting/shared-lane-verdict';
 import type { SharedLaneLayout } from '../../src/crafting/shared-lane-model';
 import { coreAddonFile, coreMissing } from './core-backend';
@@ -127,9 +128,13 @@ describe('the samples with their hand section written as output_lines', () => {
         const ticks = selected.window_cycle_ticks;
         for (const by_rate of [false, true]) {
             const hand = judgeSharedLanes(by_hand, windows, ticks, quiet, { by_rate });
-            const { rest, member } = apart(judgeSharedLanes(by_lines, windows, ticks, quiet, { by_rate }));
+            const judged = judgeSharedLanes(by_lines, windows, ticks, quiet, { by_rate });
+            const { rest, member } = apart(judged);
             expect(firstDifference(hand, rest)).toBeUndefined();
             if (hand.simulated && lines.copies > 1) allGraph(member, lines);
+            // the rows, line and parts of the cause the check of the lanes gives (its gates take the installed lines)
+            const checked = (config: Config, of: typeof hand) => checkedLanesOf({ config, holds: true, judged: of, window_cycle_ticks: ticks, copies_trial: null });
+            expect(firstDifference(checked(by_hand, hand), checked(by_lines, judged))).toBeUndefined();
         }
         // the copies member of one run of the copies, every copy whole: the layout of the lanes they share, else none
         const { windows: ranges, window_cycles, ends } = ladderInputsOf(by_hand, windows, ticks);

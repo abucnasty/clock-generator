@@ -566,6 +566,26 @@ export interface OutputLinesEvidence {
 }
 
 /**
+ * The hands the plan puts down for each terminal line of the core's `output_lines` member over `[from, to)`: for each
+ * inserter and copy whose hands reach a terminal line, its target rate over the window in hands (`rateOf`: the output
+ * inserter's target items a second and its hand); an inserter with no target rate counts none
+ */
+export function expectedHandsOf(member: any, window: [number, number], rateOf: (inserter: number) => { items_per_second: number; hand: number } | undefined): Map<string, number> {
+    const terminal = new Map<string, string>();
+    for (const hand of (member?.hands ?? []) as any[]) {
+        if (hand.terminal != null) terminal.set(`${hand.inserter}/${hand.copy}`, String(hand.terminal.line));
+    }
+    const expected = new Map<string, number>();
+    for (const [key, line] of terminal) {
+        const rate = rateOf(Number(key.split("/")[0]));
+        if (rate === undefined) continue;
+        const hands = rate.items_per_second * (window[1] - window[0]) / 60 / rate.hand;
+        expected.set(line, Math.round(((expected.get(line) ?? 0) + hands) * 1e9) / 1e9);
+    }
+    return expected;
+}
+
+/**
  * The core's `output_lines` member read over the window `[from, to)`: a reading at an earlier end of a ladder run uses no
  * event after it. `expected`: the planned hands of each terminal line in the window, where known.
  */
@@ -574,6 +594,10 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], exp
         throw new Error("the core's output_lines has no statuses or hands");
     }
     const [from, to] = window;
+    // the core gives every event before its own window's end: a reading past it would miss what came after
+    if (Array.isArray(member.window) && Number(member.window[1]) < to) {
+        throw new Error(`the core's output_lines go up to tick ${member.window[1]}, and the reading asks up to ${to}`);
+    }
     // a tick of the core's, as it stood at the window's end: null where it had not come
     const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
     const statuses: OutputLinesStatus[] = member.statuses.map((it: any) => ({ ...it }));
