@@ -516,11 +516,32 @@
       "spot": 529
     }
   ],
+  "terminal_lanes": [
+    {
+      "line": "the infinite end's loader of stretch 1, left lane",
+      "belt": 1,
+      "lane": 1,
+      "physical": 1
+    },
+    {
+      "line": "the infinite end's loader of stretch 1, right lane",
+      "belt": 1,
+      "lane": 1,
+      "physical": 2
+    },
+    {
+      "line": "the infinite end's loader of stretch 2, left lane",
+      "belt": 2,
+      "lane": 1,
+      "physical": 1
+    },
+    {
+      "line": "the infinite end's loader of stretch 2, right lane",
+      "belt": 2,
+      "lane": 1,
+      "physical": 2
+    }
+  ],
   "copies": 5,
-  "end_lines": [
-    "the infinite end's loader of stretch 1, left lane",
-    "the infinite end's loader of stretch 1, right lane",
-    "the infinite end's loader of stretch 2, left lane",
-    "the infinite end's loader of stretch 2, right lane"
-  ]
+  "fallbacks": []
 }

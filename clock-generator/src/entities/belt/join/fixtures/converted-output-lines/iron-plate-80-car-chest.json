@@ -59,9 +59,20 @@
       "spot": 179
     }
   ],
+  "terminal_lanes": [
+    {
+      "line": "the infinite end's loader, left lane",
+      "belt": 1,
+      "lane": 1,
+      "physical": 1
+    },
+    {
+      "line": "the infinite end's loader, right lane",
+      "belt": 1,
+      "lane": 2,
+      "physical": 2
+    }
+  ],
   "copies": 1,
-  "end_lines": [
-    "the infinite end's loader, left lane",
-    "the infinite end's loader, right lane"
-  ]
+  "fallbacks": []
 }
