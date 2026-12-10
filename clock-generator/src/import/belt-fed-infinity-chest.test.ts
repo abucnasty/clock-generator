@@ -142,9 +142,9 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         { entity_number: 32, name: "steel-chest", position: { x: 2.5, y: 1.5 } },
         { entity_number: 33, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
     ];
-    const paste = (entities: object[], answers: Record<string, string> = {}): ImportBuild => {
-        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires: [[23, 1, 50, 1]] } as unknown as FactorioBlueprint });
-        const build = importBlueprint(text, { research: RESEARCH, answers }, DATA);
+    const paste = (entities: object[], answers: Record<string, string> = {}, { selection, wires = [[23, 1, 50, 1]] }: { selection?: number[]; wires?: number[][] } = {}): ImportBuild => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers, ...(selection !== undefined && { selection }) }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
         return build;
     };
@@ -162,9 +162,9 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
             expect(build.belts).toEqual([]);
         });
 
-        it("holds the belt back with no item on lane 1 while it is asked", () => {
+        it("holds the belt back with no item on lane 1 while it is asked, nor on lane 2, whose item its answer decides", () => {
             const held = paste(base(true)).layout.held_back.belts;
-            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([["", "iron-ore"]]);
+            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([["", ""]]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
@@ -224,6 +224,196 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
             const build = paste([...base(), ...otherLane], LANE_1);
             expect(keys(build)).toEqual([]);
             expect(recipeOf(build)).toBe("iron-plate");
+        });
+    });
+
+    /** The belts, the inserters and the chest of the unit, with no wired drop: inserter 3 takes from belt 1 into chest 4 */
+    const plain = () => base().filter(e => e.entity_number < 20);
+
+    describe("where wired assembling machine 43 also drops directly onto lane 1", () => {
+        /** Long-handed inserter 41 drops from assembling machine 43, whose recipe constant combinator 50 also sets, onto lane 1 of belt 1 */
+        const local = [
+            { entity_number: 43, name: "assembling-machine-3", position: { x: -4.5, y: 1.5 }, control_behavior: { set_recipe: true } },
+            { entity_number: 41, name: "long-handed-inserter", position: { x: -1.5, y: 0.5 }, direction: 12 },
+        ];
+        const wires = [[23, 1, 50, 1], [43, 1, 50, 1]];
+
+        it("asks lane 1, which the wired drop through the splitter reaches, and writes no belt for it", () => {
+            const build = paste([...base(), ...local], { "lane-item:1:2": "iron-ore" }, { wires });
+            expect(keys(build)).toContain("lane-item:1:1");
+            expect(build.belts).toEqual([]);
+        });
+
+        it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
+            const build = paste([...base(), ...local], { "lane-item:1:2": "iron-ore", ...LANE_1 }, { wires });
+            expect(keys(build)).toEqual([]);
+            expect(recipeOf(build)).toBe("iron-plate");
+        });
+
+        it("asks only the drill's ore first where the line also waits for drill 31", () => {
+            const build = paste([...base(), ...local, ...drill], {}, { wires });
+            expect(keys(build)).toEqual(["drill-ore:31"]);
+            expect(build.belts).toEqual([]);
+        });
+
+        it("asks lane 1 once the drill's ore is answered, and then uses its answer", () => {
+            expect(keys(paste([...base(), ...local, ...drill], { "drill-ore:31": "iron-ore" }, { wires }))).toContain("lane-item:1:1");
+            const build = paste([...base(), ...local, ...drill], { "drill-ore:31": "iron-ore", ...LANE_1 }, { wires });
+            expect(keys(build)).toEqual([]);
+            expect(recipeOf(build)).toBe("iron-plate");
+        });
+
+        it("does not ask lane 1 where no wired drop reaches it from another line (control)", () => {
+            const build = paste([...plain(), { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } }, ...local], { "lane-item:1:2": "iron-ore" }, { wires: [[43, 1, 50, 1]] });
+            expect(keys(build)).not.toContain("lane-item:1:1");
+        });
+    });
+});
+
+describe("a belt-fed infinity chest whose belt an inserter that can move nothing drops onto", () => {
+    const base = [
+        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
+        { entity_number: 2, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 8 },
+        { entity_number: 3, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12 },
+        { entity_number: 4, name: "infinity-chest", position: { x: 2.5, y: 0.5 }, infinity_settings: { filters: [], remove_unfiltered_items: false } },
+        { entity_number: 5, name: "stack-inserter", position: { x: 3.5, y: 0.5 }, direction: 12 },
+        { entity_number: 6, name: "stone-furnace", position: { x: 5, y: 1 } },
+    ];
+    const stock = (name: string) => ({ filters: [{ index: 1, name, count: 1, mode: "at-least" }], remove_unfiltered_items: false });
+    /** Inserter 41 drops iron ore from infinity chest 42 onto belt 40, which runs onto belt 1 */
+    const iron = [
+        { entity_number: 40, name: "turbo-transport-belt", position: { x: 0.5, y: -0.5 }, direction: 8 },
+        { entity_number: 41, name: "stack-inserter", position: { x: -0.5, y: -0.5 }, direction: 12 },
+        { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: -0.5 }, infinity_settings: stock("iron-ore") },
+    ];
+    /** Inserter 45 drops onto belt 1, the same lane, from infinity chest 46 */
+    const second = (filters: object, settings: object) => [
+        { entity_number: 45, name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12, ...filters },
+        { entity_number: 46, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: settings },
+    ];
+    const ironOnly = { use_filters: true, filters: [{ index: 1, name: "iron-ore" }] };
+    const paste = (entities: object[]): ImportBuild => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers: {} }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        return build;
+    };
+    const recipeOf = (build: ImportBuild) => {
+        const row = build.entities.find(e => e.entity_number === 6)?.row;
+        return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
+    };
+
+    it("infers the iron plate recipe from the known iron ore alone (control)", () => {
+        const build = paste([...base, ...iron]);
+        expect(build.questions).toEqual([]);
+        expect(recipeOf(build)).toBe("iron-plate");
+    });
+
+    it("keeps the recipe where inserter 45 whitelists iron ore and its chest holds only copper ore: it moves nothing", () => {
+        const build = paste([...base, ...iron, ...second(ironOnly, stock("copper-ore"))]);
+        expect(build.questions).toEqual([]);
+        expect(recipeOf(build)).toBe("iron-plate");
+    });
+
+    it("reads inserter 45 as an unknown feed where its chest's items are not known (control)", () => {
+        const build = paste([...base, ...iron, ...second({}, { filters: [], remove_unfiltered_items: false })]);
+        expect(recipeOf(build)).not.toBe("iron-plate");
+    });
+});
+
+describe("a wired drop's lane that is asked, beside a lane whose item depends on its answer", () => {
+    /**
+     * Belt 2 and 1 run south. Inserter 22 drops from assembling machine 23, whose recipe constant combinator 50 sets by wire,
+     * onto lane 1 of belt 21, which runs through splitter 20 onto belt 1; lane 1 of belt 1 is asked.
+     */
+    const wired = [
+        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
+        { entity_number: 2, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 8 },
+        { entity_number: 20, name: "turbo-splitter", position: { x: 1, y: -0.5 }, direction: 8 },
+        { entity_number: 21, name: "turbo-transport-belt", position: { x: 0.5, y: -1.5 }, direction: 8 },
+        { entity_number: 22, name: "stack-inserter", position: { x: -0.5, y: -1.5 }, direction: 12 },
+        { entity_number: 23, name: "assembling-machine-3", position: { x: -2.5, y: -1.5 }, control_behavior: { set_recipe: true } },
+        { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } },
+    ];
+    const paste = (entities: object[], answers: Record<string, string> = {}, selection?: number[]): ImportBuild => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities, wires: [[23, 1, 50, 1]] } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers, ...(selection !== undefined && { selection }) }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        return build;
+    };
+    const keys = (build: ImportBuild) => build.questions.map(q => q.key);
+    const takes = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.line, l.lane, l.item]);
+    const laneOf = (build: ImportBuild, lane: 1 | 2) => {
+        const line = build.layout.lines.find(l => l.first === 1)!;
+        return build.belts.find(b => b.id === line.belt)?.lanes[line.lane_lines?.indexOf(lane) ?? -1];
+    };
+
+    describe("a selected steel-chest pickup", () => {
+        /** Inserter 68 takes iron plate off belt 2 into steel chest 70; inserter 71 takes from it into gear machine 67. Machine 69 stands apart */
+        const chest = [
+            { entity_number: 67, name: "assembling-machine-3", position: { x: -4.5, y: 2.5 }, recipe: "iron-gear-wheel" },
+            { entity_number: 68, name: "stack-inserter", position: { x: -0.5, y: 1.5 }, direction: 4, use_filters: true, filters: [{ index: 1, name: "iron-plate" }] },
+            { entity_number: 70, name: "steel-chest", position: { x: -1.5, y: 1.5 } },
+            { entity_number: 71, name: "stack-inserter", position: { x: -2.5, y: 1.5 }, direction: 4 },
+            { entity_number: 69, name: "assembling-machine-3", position: { x: 20.5, y: 20.5 }, recipe: "copper-cable" },
+        ];
+
+        it("names no item for its lane while lane 1 is asked: lane 2's item depends on that answer", () => {
+            const build = paste([...wired, ...chest], {}, [67]);
+            expect(keys(build)).toContain("lane-item:1:1");
+            expect(takes(build)?.some(([, , item]) => item !== "")).toBe(false);
+        });
+
+        it("takes iron plate from lane 1 once lane 1 is answered, and writes its supply there (control)", () => {
+            const build = paste([...wired, ...chest], { "lane-item:1:1": "iron-plate", "lane-supply:1:1": "12" }, [67]);
+            expect(takes(build)).toEqual([[1, 1, "iron-plate"]]);
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+        });
+    });
+
+    describe("an export from a lane by inserter 61 into a voiding infinity chest 62", () => {
+        /** Inserter 3 takes iron ore off belt 1 into infinity chest 4, which feeds stone furnace 6 */
+        const unit = [
+            { entity_number: 3, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12, use_filters: true, filters: [{ index: 1, name: "iron-ore" }] },
+            { entity_number: 4, name: "infinity-chest", position: { x: 2.5, y: 0.5 }, infinity_settings: { filters: [], remove_unfiltered_items: false } },
+            { entity_number: 5, name: "stack-inserter", position: { x: 3.5, y: 0.5 }, direction: 12 },
+            { entity_number: 6, name: "stone-furnace", position: { x: 5, y: 1 } },
+        ];
+        const voiding = { filters: [], remove_unfiltered_items: true };
+        /** Inserter 61 empties lane 2, the lane on the west side */
+        const lane2 = [
+            { entity_number: 61, name: "stack-inserter", position: { x: -0.5, y: 1.5 }, direction: 4 },
+            { entity_number: 62, name: "infinity-chest", position: { x: -1.5, y: 1.5 }, infinity_settings: voiding },
+        ];
+        /** Inserter 61 empties lane 1, the lane on the east side */
+        const lane1 = [
+            { entity_number: 61, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 12 },
+            { entity_number: 62, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: voiding },
+        ];
+        const LANE_1 = { "lane-item:1:1": "iron-ore" };
+
+        it("asks no export of lane 2 while lane 1 is asked", () => {
+            expect(keys(paste([...wired, ...unit, ...lane2]))).toEqual(["lane-item:1:1"]);
+        });
+
+        it("asks no export of lane 2 once lane 1 is answered: lane 2 is empty", () => {
+            expect(keys(paste([...wired, ...unit, ...lane2], LANE_1))).toEqual([]);
+        });
+
+        it("writes no rate beside an empty ingredient", () => {
+            const build = paste([...wired, ...unit, ...lane2], { ...LANE_1, "lane-export:1:2": "12" });
+            expect(build.belts.flatMap(b => b.lanes).filter(l => "consumption_per_second" in l && l.ingredient === "")).toEqual([]);
+        });
+
+        it("asks no export of lane 1 while its item is asked", () => {
+            expect(keys(paste([...wired, ...unit, ...lane1]))).toEqual(["lane-item:1:1"]);
+        });
+
+        it("asks the export of lane 1 once its item is answered, and writes the rate (control)", () => {
+            const asked = paste([...wired, ...unit, ...lane1], LANE_1);
+            expect(asked.questions.map(q => [q.key, q.subject.item])).toEqual([["lane-export:1:1", "iron-ore"]]);
+            const build = paste([...wired, ...unit, ...lane1], { ...LANE_1, "lane-export:1:1": "12" });
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-ore", consumption_per_second: 12 });
         });
     });
 });

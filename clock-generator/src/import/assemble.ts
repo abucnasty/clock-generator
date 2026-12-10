@@ -347,9 +347,11 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         }
         questions.push({ key, kind: "lane-sharing", subject: { label: `Belt ${beltPlaces.get(first)}`, entity_number: first }, candidates: [...SHARING_ANSWERS] });
     }
-    // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate
-    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && (l.item === "" || l.item !== cut.target));
-    const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2]);
+    // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
+    // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
+    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && l.item !== cut.target);
+    const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
+        .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== "");
     const rateOf = new Map<string, number>();
     for (const [first, lane] of throttleLanes) {
         const key = `lane-export:${first}:${lane}`;
@@ -421,7 +423,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             const out: Record<string, unknown> = { ingredient: lane.ingredient, stack_size: 1 };
             const rate = line === null ? undefined : lines.map((l) => rateOf.get(`${l.first}:${line}`)).find((r) => r !== undefined);
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
-            if (rate !== undefined) out.consumption_per_second = rate;
+            if (rate !== undefined && lane.ingredient !== "") out.consumption_per_second = rate;
             const takes = line !== null && cutLanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             if (takes) {
                 const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));

@@ -849,9 +849,12 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             expect(build.belts[0].lanes[0]).toEqual({ ingredient: "iron-plate", stack_size: 1 });
         });
 
-        it("asks the lane while its item is asked, with no item", () => {
-            const asked = buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...beltRow(), ...throttle(10, 5, 1)] } }), { ...NO_RESEARCH, answers: {} }, DATA), "throttles");
-            expect(asked.questions.map((q) => [q.key, q.subject.item])).toEqual([["lane-item:1:1", undefined], ["lane-item:1:2", undefined], [EXPORT(1, 1), ""]]);
+        it("does not ask the rate while the lane's item is asked, and asks it with the item once that is answered", () => {
+            const entities = [...beltRow(), ...throttle(10, 5, 1)];
+            const asked = buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: {} }, DATA), "throttles");
+            expect(asked.questions.map((q) => [q.key, q.subject.item])).toEqual([["lane-item:1:1", undefined], ["lane-item:1:2", undefined]]);
+            const answered = buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: ANSWERS }, DATA), "throttles");
+            expect(answered.questions.map((q) => [q.key, q.subject.item])).toEqual([[EXPORT(1, 1), "iron-plate"]]);
         });
 
         it("gives a belt with one answered throttle lane and one dead-end lane that the configuration reads", () => {

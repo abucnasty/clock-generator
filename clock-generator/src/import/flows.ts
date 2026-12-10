@@ -155,12 +155,18 @@ export type BuildFlows = {
 
 /**
  * The one item a lane is known to hold, else "": a lane that waits for a drill or is still asked holds none, also where
- * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line)
+ * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line), and so does
+ * a lane read from its takers while the other lane of its line is asked or waits for a drill, as its item depends on that answer
  */
 export function knownLaneItem(flows: BuildFlows, line: number, lane: number): string {
     const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
     if (flow === undefined || flow.waiting || flow.items.length !== 1) return "";
-    return flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`) ? "" : flow.items[0];
+    const asked = (l: number) => flows.questions.some((q) => q.key === `lane-item:${line}:${l}`);
+    if (asked(lane)) return "";
+    // a lane read from its takers holds what the takers can still take once the other lane is answered: while that lane is
+    // asked or waits for a drill, this one is not known either
+    const other = flows.lanes.find((l) => l.line === line && l.lane === 3 - lane);
+    return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? "" : flow.items[0];
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -470,11 +476,18 @@ export function flowsOf(
 
     // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
     const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
-    // every lane such a drop runs onto through splitters and side loads: on another line, such a lane is not read as empty
+    // every lane such a drop runs onto through splitters and side loads, and those of them on another line than the drop's:
+    // such a lane is not read as empty, also where a wired drop on its own line hides that line's lane
     const wiredReach = new Set<string>();
+    const wiredReachOther = new Set<string>();
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
-        if (wiredArms.has(d.inserter) && piece !== undefined && d.line.value !== null) walkLane(piece, d.line.value, wiredReach, () => {});
+        if (!wiredArms.has(d.inserter) || piece === undefined || d.line.value === null) continue;
+        const own = lineOfPiece.get(d.piece);
+        walkLane(piece, d.line.value, new Set(), (key) => {
+            wiredReach.add(key);
+            if (lineOfPiece.get(Number(key.split(":")[0])) !== own) wiredReachOther.add(key);
+        });
     }
 
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
@@ -608,6 +621,12 @@ export function flowsOf(
             const holds = sourceItems(ins);
             return holds === null ? null : new Set([...holds].filter((x) => lets(ins, x)));
         };
+        /**
+         * Whether an inserter moves nothing: its source is no belt and no wired circuit-recipe machine, and its filters, which
+         * no circuit sets, let none of the source's known items through
+         */
+        const movesNothing = (ins: Inserter): boolean => ins.source !== null && world.piece(ins.source.entity_number) === undefined
+            && !wiredArms.has(ins.n) && feedOf(ins)?.size === 0;
         /** The inserters that take from a belt into a belt-fed infinity chest */
         const beltArmsInto = (n: number): Inserter[] => inserters.filter((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === n
             && ins.source !== null && world.piece(ins.source.entity_number) !== undefined);
@@ -813,12 +832,15 @@ export function flowsOf(
 
         // the lanes a feed reaches whose items the flows cannot read: a drop of no one item, and an output loader but one
         // out of an infinity chest with filters (that one's items are read, on both lanes)
+        // An inserter whose filters let none of its source's known items through moves nothing, so it is no feed; one whose
+        // source's items are not known stays one
         const unreadFed = new Set<string>();
         for (const ins of inserters) {
             if (!ins.sink || ins.sink.target !== "belt") continue;
             const piece = world.piece(ins.sink.entity_number);
             const hand = handItems(ins);
             if (!piece || (hand && hand.size === 1)) continue;
+            if (hand?.size === 0 && movesNothing(ins)) continue;
             const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
             for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, unreadFed, () => {});
         }
@@ -907,7 +929,7 @@ export function flowsOf(
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
                 const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
-                const wiredFrom = !wiredLane && line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
+                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)));
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
@@ -954,7 +976,7 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || wiredFrom) && !wiredLane) {
+                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || wiredFrom) && (!wiredLane || wiredFrom)) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
             }
