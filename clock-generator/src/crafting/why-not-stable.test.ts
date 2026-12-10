@@ -211,17 +211,27 @@ describe("why no clock is stable, where a clock with no enable windows is listed
         });
     });
 
-    it("says that no clock with enable windows was made, where the selected clock has none, with the unclocked run's rate", () => {
-        const message = (rate: number, overrides: Partial<WhyNotStableClock> = {}) => whyNotStable([at("Euclidean Swings", rate, NO_WINDOWS, overrides)], 0, target)?.message;
-        // its rate was not checked: no rate is given
-        expect(message(12.34, { as_built_output: undefined })).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made, "
+    /** The message for a selected clock with no enable windows whose unclocked run moves `rate` a second */
+    const noWindowsMessage = (rate: number, overrides: Partial<WhyNotStableClock> = {}) => whyNotStable([at("Euclidean Swings", rate, NO_WINDOWS, overrides)], 0, target)?.message;
+
+    it("says that no clock with enable windows was made and gives no rate, where the unclocked run was not checked", () => {
+        expect(noWindowsMessage(12.34, { as_built_output: undefined })).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made, "
             + "and the unclocked run was not checked.");
-        expect(message(12.34, { as_built_output: undefined })).not.toMatch(/12\.34|2\.34|23\.4/);
-        expect(message(10)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 10 a second, "
+        expect(noWindowsMessage(12.34, { as_built_output: undefined })).not.toMatch(/12\.34|2\.34|23\.4/);
+    });
+
+    it("says that no clock with enable windows was made, with the unclocked run at the target", () => {
+        expect(noWindowsMessage(10)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 10 a second, "
             + "at the target, but does not hold it.");
-        expect(message(11.66)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 11.66 a second, "
+    });
+
+    it("says that no clock with enable windows was made, with the unclocked run over the target", () => {
+        expect(noWindowsMessage(11.66)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 11.66 a second, "
             + "1.66 over the target.");
-        expect(message(7.5)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 7.5 a second, "
+    });
+
+    it("says that no clock with enable windows was made, with the unclocked run under the target", () => {
+        expect(noWindowsMessage(7.5)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 7.5 a second, "
             + "2.5 under the target.");
     });
 
