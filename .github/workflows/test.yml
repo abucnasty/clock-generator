@@ -280,7 +280,7 @@ jobs:
       - name: Configuration file fields topic is current
         run: npm run docs:fields -- --check
 
-      - name: "Docs tests: bold labels and links"
+      - name: Bold labels of the user topics
         run: npm run test:docs -- --reporter=default
 
       # the lines the pull request adds only: the words already there are a sweep's, not this pull request's
