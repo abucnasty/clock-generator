@@ -124,13 +124,13 @@ pub struct Evidence {
     pub(crate) terminal_of: Vec<Option<usize>>,
     /// The record and stack of each stack in `put` not yet given to the model (None: a stack of no recorded hand)
     pub(crate) put_owner: Vec<Option<(usize, usize)>>,
-    /// The record and stack of each recorded stack on the lines, by its id
+    /// The record and stack of each recorded stack on the lines, by its id (a stack taken off the lines leaves it)
     pub(crate) stack_of: std::collections::HashMap<i64, (usize, usize)>,
-    /// The stacks that moved less than a step in some tick, by id
+    /// The stacks on the lines that moved less than a step in some tick, by id
     pub(crate) slowed: std::collections::HashSet<i64>,
-    /// The tick the model is moving, and by line whether a stack of it stood held in that tick
+    /// The tick the model is moving, and the stacks that moved less than a step in that tick, by id
     pub(crate) now: i64,
-    pub(crate) held_lines: Vec<bool>,
+    pub(crate) held_now: std::collections::HashSet<i64>,
     /// The records first held in this tick, with the line the stack stood on
     pub(crate) new_holds: Vec<(usize, usize)>,
 }

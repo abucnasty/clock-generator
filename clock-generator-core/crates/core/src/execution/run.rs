@@ -446,8 +446,10 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
 
     // the status of each drop of the config's `output_lines`, as the install takes them (one of the three install sites)
     let mut lines_statuses: Option<Vec<crate::output_belt_config::DropStatus>> = None;
-    // the member for a config that states `output_lines`; for one of the hand section where asked
-    let lines_asked = input.config.output_lines.is_some() || input.members.output_lines;
+    // the config the install of the output section reads: a run of the copies reads the copies record's where given
+    let lines_config = copies.map_or(input.config, |c| c.install_config(input.config));
+    // the member for a config that states `output_lines`; for one of the hand section, or of neither, where asked
+    let lines_asked = lines_config.output_lines.is_some() || input.members.output_lines;
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
     let (mut world, labels) = if planning {
@@ -1048,6 +1050,10 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     // the output lines' status and evidence over the judged window: a run of the copies judges up to the copies record's
     // last tick (`copiesViewOf`), in the record's ticks (the world's); a run of one copy up to its span's, from its relative
     // start; every event after the window's end is left out, so no extra span or loss trial reaches it
+    // a config of neither section: its marked drops' status `legacy` (the preflight's), where the member is asked
+    if lines_statuses.is_none() && input.members.output_lines && lines_config.output_belt.is_none() && lines_config.output_lines.is_none() {
+        lines_statuses = Some(crate::output_belt_config::preflight(lines_config)?);
+    }
     let lines_member = lines_statuses.as_ref().map(|statuses| {
         let (last, origin) = match world.copies_record.as_ref() {
             Some(record) => (record.run_last_tick(), 0),
@@ -1055,7 +1061,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         };
         let window = crate::output_belt_config::judged_window(last, w);
         let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
-        crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, input.config)
+        crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, lines_config)
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
     let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));
