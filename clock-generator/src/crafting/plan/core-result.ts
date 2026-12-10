@@ -523,17 +523,22 @@ export interface OutputLinesStatus {
 
 /** A terminal `(belt, lane)` of the lines: the hands its drops' stacks reach it with */
 export interface OutputLinesDelivery {
-    belt: number;
-    lane: number;
+    belt?: number;
+    lane?: number;
     /** The line with the end */
     line: string;
-    /** The hands the plan puts down for it in the window, where the reader was given them */
+    /** The hands the plan puts down for it in the window (its drops' target transfers, routed by the lines), where the reader was given the rates */
     expected?: number;
     /** The hands started in the window whose every stack made its merges before the window's end */
     crossed: number;
+    /**
+     * The hands started in the window, placed before its end and not crossed by then, that met no queue (no queue refusal, no
+     * hold): on their way by free travel alone. The shortfall judgement does not count them short; they are not crossed.
+     */
+    free_travel: number;
 }
 
-/** A hand that waited: at a refused put, or with a placed stack held in a queue before a merge */
+/** A hand that waited in a queue: at a refused put that was not at free cadence, or with a placed stack held before a merge */
 export interface OutputLinesWait {
     inserter: number;
     copy: number;
@@ -541,19 +546,22 @@ export interface OutputLinesWait {
     line: string;
     belt?: number;
     lane?: number;
-    /** The first refused put, or the first tick a placed stack stood held, whichever came first */
+    /** The first queue refusal of a put, or the first tick a placed stack stood held, whichever came first: the queue delay's start */
     start: number;
     /** Its last stack down (where only a put was refused) or its last merge made; `open` where neither came before the window's end */
     recovery: number | "open";
     join: OutputLinesJoin | null;
 }
 
-/** A merge-caused miss: the copy's inserter is behind its target by more than one hand beyond the run without the lines */
+/**
+ * A merge-caused miss: the copy's inserter is behind its target by more than one hand beyond the run without the lines. The
+ * join and tick are of that inserter's own first wait in the window; null where it has none there.
+ */
 export interface OutputLinesMiss {
     inserter: number;
     copy: number;
     join: OutputLinesJoin | null;
-    tick: number;
+    tick: number | null;
 }
 
 /** The status and evidence of a run's output lines over a judged window `[from, to)` */
@@ -562,34 +570,122 @@ export interface OutputLinesEvidence {
     window: [number, number];
     deliveries: OutputLinesDelivery[];
     waits: OutputLinesWait[];
-    misses: OutputLinesMiss[];
+    /** The merge-caused misses; null where the reading had no run without the lines to judge them by */
+    misses: OutputLinesMiss[] | null;
+}
+
+/** The part of a config's `output_lines` the reader routes by */
+export interface OutputLinesRouting {
+    lines: readonly { id: string; feeds?: string; end?: string }[];
+    side_loads: readonly { sender: string; receiver: string }[];
+    splitters: readonly { inputs: { left: readonly string[]; right: readonly string[] }; outputs: { left: readonly string[]; right: readonly string[] }; output_priority: string }[];
+    drops: readonly { inserter: number; copy: number; line: string }[];
+    terminal_lanes?: readonly { line: string; belt: number; lane: number }[];
 }
 
 /**
- * The hands the plan puts down for each terminal line of the core's `output_lines` member over `[from, to)`: for each
- * inserter and copy whose hands reach a terminal line, its target rate over the window in hands (`rateOf`: the output
- * inserter's target items a second and its hand); an inserter with no target rate counts none
+ * The line with an end a stack dropped on `line` is planned to reach: on along `feeds`, onto the receiver of a side load, and
+ * through a splitter onto the output of its output priority's side in the same lane (the left where it has none); null
+ * where the way has no end or turns back on itself
  */
-export function expectedHandsOf(member: any, window: [number, number], rateOf: (inserter: number) => { items_per_second: number; hand: number } | undefined): Map<string, number> {
-    const terminal = new Map<string, string>();
-    for (const hand of (member?.hands ?? []) as any[]) {
-        if (hand.terminal != null) terminal.set(`${hand.inserter}/${hand.copy}`, String(hand.terminal.line));
+export function plannedTerminalOf(section: OutputLinesRouting, line: string): string | null {
+    const seen = new Set<string>();
+    let at = line;
+    while (!seen.has(at)) {
+        seen.add(at);
+        const of = section.lines.find(it => it.id === at);
+        if (of === undefined) return null;
+        if (of.feeds !== undefined) {
+            at = of.feeds;
+            continue;
+        }
+        const load = section.side_loads.find(it => it.sender === at);
+        if (load !== undefined) {
+            at = load.receiver;
+            continue;
+        }
+        const splitter = section.splitters.find(it => it.inputs.left.includes(at) || it.inputs.right.includes(at));
+        if (splitter !== undefined) {
+            const lane = splitter.inputs.left.includes(at) ? splitter.inputs.left.indexOf(at) : splitter.inputs.right.indexOf(at);
+            at = splitter.outputs[splitter.output_priority === "right" ? "right" : "left"][lane];
+            continue;
+        }
+        return of.end !== undefined ? at : null;
     }
+    return null;
+}
+
+/**
+ * The hands the plan puts down for each terminal line over `[from, to)`: for each drop with the status `graph`, its output
+ * inserter's target rate over the window in hands (`rateOf`: the target items a second and the hand), routed to the terminal
+ * line its way is planned to reach (`plannedTerminalOf`); a key with several drops shares its hands among them, and an inserter
+ * with no target rate counts none. From the plan and the lines alone: no observed hand is read.
+ */
+export function expectedHandsOf(section: OutputLinesRouting, statuses: readonly OutputLinesStatus[], window: [number, number],
+    rateOf: (inserter: number) => { items_per_second: number; hand: number } | undefined): Map<string, number> {
     const expected = new Map<string, number>();
-    for (const [key, line] of terminal) {
-        const rate = rateOf(Number(key.split("/")[0]));
+    for (const status of statuses) {
+        if (status.status !== "graph") continue;
+        const rate = rateOf(status.inserter);
         if (rate === undefined) continue;
+        const drops = section.drops.filter(it => it.inserter === status.inserter && it.copy === status.copy);
         const hands = rate.items_per_second * (window[1] - window[0]) / 60 / rate.hand;
-        expected.set(line, Math.round(((expected.get(line) ?? 0) + hands) * 1e9) / 1e9);
+        for (const drop of drops) {
+            const terminal = plannedTerminalOf(section, drop.line);
+            if (terminal === null) continue;
+            expected.set(terminal, Math.round(((expected.get(terminal) ?? 0) + hands / drops.length) * 1e9) / 1e9);
+        }
     }
     return expected;
 }
 
+/** One hand of the core's member as it stood before tick `to` (its events at or after `to` left out) */
+interface HandAt {
+    inserter: number;
+    copy: number;
+    line: string;
+    arrival: number;
+    /** Each stack put by then: its merge and the terminal it reached, where by then */
+    stacks: { put: number; merged: number | null; terminal: { line: string; belt?: number; lane?: number } | null }[];
+    last: number | null;
+    /** The queue delay's start: the first queue refusal or hold */
+    queued: number | null;
+    held: number | null;
+    join: OutputLinesJoin | null;
+    crossed: number | null;
+}
+
+/** A hand of the core's member cut back to tick `to`: every event carries its tick, so the cut is exact */
+function handAt(hand: any, to: number): HandAt {
+    const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
+    const stacks = (Array.isArray(hand.stacks) ? hand.stacks as any[] : []).filter(it => Number(it.put) < to).map(it => {
+        const merged = by(it.merged);
+        return { put: Number(it.put), merged, terminal: merged === null ? null : (it.terminal ?? null) };
+    });
+    const [queued, held] = [by(hand.queued), by(hand.held)];
+    return { inserter: Number(hand.inserter), copy: Number(hand.copy), line: String(hand.line), arrival: Number(hand.arrival), stacks, last: by(hand.last),
+        queued, held, join: queued === null && held === null ? null : (hand.join ?? null) as OutputLinesJoin | null, crossed: by(hand.crossed) };
+}
+
+/** What the reader is given beside the member: the lines to route the planned hands by and the target rates; the keys judged missed */
+export interface OutputLinesReading {
+    /** The config's `output_lines`, for the planned routing and the terminal lanes */
+    section?: OutputLinesRouting;
+    /** The target rate of each output inserter: with `section`, each delivery's `expected` */
+    rateOf?: (inserter: number) => { items_per_second: number; hand: number } | undefined;
+    /** The keys behind their target by more than one hand beyond the run without the lines, where that run judged them; else misses are null */
+    missed?: readonly { inserter: number; copy: number }[];
+}
+
 /**
- * The core's `output_lines` member read over the window `[from, to)`: a reading at an earlier end of a ladder run uses no
- * event after it. `expected`: the planned hands of each terminal line in the window, where known.
+ * The core's `output_lines` member read over the window `[from, to)`: every hand cut back to `to` from the ticks of its
+ * events, so a reading at an earlier end of a ladder run is the reading of a run stopped there.
+ * - `waits`: queue delay only. A refusal at free cadence (the hand's own stacks moving off freely) is none.
+ * - `deliveries`: by terminal line, the hands started in the window crossed by `to` at the terminal their stacks reached;
+ *   the hands in free travel at `to` at their planned terminal, apart (`free_travel`).
+ * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
-export function outputLinesEvidenceOf(member: any, window: [number, number], expected?: ReadonlyMap<string, number>): OutputLinesEvidence {
+export function outputLinesEvidenceOf(member: any, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
     if (member === null || typeof member !== "object" || !Array.isArray(member.statuses) || !Array.isArray(member.hands)) {
         throw new Error("the core's output_lines has no statuses or hands");
     }
@@ -598,38 +694,63 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], exp
     if (Array.isArray(member.window) && Number(member.window[1]) < to) {
         throw new Error(`the core's output_lines go up to tick ${member.window[1]}, and the reading asks up to ${to}`);
     }
-    // a tick of the core's, as it stood at the window's end: null where it had not come
-    const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
+    const { section, rateOf, missed } = reading;
     const statuses: OutputLinesStatus[] = member.statuses.map((it: any) => ({ ...it }));
+    const lanes = new Map((section?.terminal_lanes ?? []).map(it => [it.line, { belt: it.belt, lane: it.lane }]));
     const deliveries = new Map<string, OutputLinesDelivery>();
-    const waits: OutputLinesWait[] = [];
-    for (const hand of member.hands as any[]) {
-        const arrival = Number(hand.arrival);
-        if (!(arrival < to)) continue;
-        const [last, blocked, held, crossed] = [by(hand.last), by(hand.blocked), by(hand.held), by(hand.crossed)];
-        const terminal = hand.terminal as { line: string; belt?: number; lane?: number } | null;
-        const where = terminal?.belt === undefined ? {} : { belt: terminal.belt, lane: terminal.lane! };
-        const starts = [blocked, held].filter((tick): tick is number => tick !== null);
-        if (starts.length > 0) {
-            // a hand held at a merge recovers at its last merge; one only refused a put, at its last stack down
-            const recovery = held !== null ? crossed : last;
-            if (recovery === null || recovery >= from) {
-                waits.push({ inserter: Number(hand.inserter), copy: Number(hand.copy), line: String(hand.line), ...where,
-                    start: Math.min(...starts), recovery: recovery ?? "open", join: (hand.join ?? null) as OutputLinesJoin | null });
-            }
-        }
-        if (terminal === null || arrival < from) continue;
+    const deliveryOf = (terminal: { line: string; belt?: number; lane?: number }): OutputLinesDelivery => {
         let delivery = deliveries.get(terminal.line);
         if (delivery === undefined) {
-            delivery = { ...(terminal.belt !== undefined && { belt: terminal.belt, lane: terminal.lane! }), line: terminal.line,
-                ...(expected?.has(terminal.line) && { expected: expected.get(terminal.line) }), crossed: 0 } as OutputLinesDelivery;
+            const where = terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
+            delivery = { ...where, line: terminal.line, crossed: 0, free_travel: 0 };
             deliveries.set(terminal.line, delivery);
         }
-        // crossed by the end; or placed by the end, its stacks on their way by free travel alone (no refused put, no hold)
-        if (crossed !== null || (last !== null && blocked === null && held === null)) delivery.crossed++;
+        return delivery;
+    };
+    if (section !== undefined && rateOf !== undefined) {
+        for (const [line, hands] of expectedHandsOf(section, statuses, window, rateOf)) deliveryOf({ line }).expected = hands;
+    }
+    const waits: OutputLinesWait[] = [];
+    for (const raw of member.hands as any[]) {
+        if (!(Number(raw.arrival) < to)) continue;
+        const hand = handAt(raw, to);
+        const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
+        const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
+        const terminal: { line: string; belt?: number; lane?: number } | null = reached ?? (planned === null ? null : { line: planned });
+        const where = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
+        const starts = [hand.queued, hand.held].filter((tick): tick is number => tick !== null);
+        if (starts.length > 0) {
+            // a hand held at a merge recovers at its last merge; one only refused a put, at its last stack down
+            const recovery = hand.held !== null ? hand.crossed : hand.last;
+            if (recovery === null || recovery >= from) {
+                waits.push({ inserter: hand.inserter, copy: hand.copy, line: hand.line, ...where, start: Math.min(...starts), recovery: recovery ?? "open", join: hand.join });
+            }
+        }
+        if (terminal === null || hand.arrival < from) continue;
+        if (hand.crossed !== null) deliveryOf(terminal).crossed++;
+        // placed by the end and met no queue: in free travel, not crossed and not short
+        else if (hand.last !== null && starts.length === 0) deliveryOf(terminal).free_travel++;
     }
     waits.sort((a, b) => a.start - b.start);
-    return { statuses, window, deliveries: [...deliveries.values()], waits, misses: [] };
+    const misses = missed === undefined ? null : missed.map(key => {
+        const own = waits.find(it => it.inserter === key.inserter && it.copy === key.copy);
+        return { inserter: key.inserter, copy: key.copy, join: own?.join ?? null, tick: own?.start ?? null };
+    }).sort((a, b) => (a.tick ?? Infinity) - (b.tick ?? Infinity) || a.copy - b.copy || a.inserter - b.inserter);
+    return { statuses, window, deliveries: [...deliveries.values()], waits, misses };
+}
+
+/**
+ * The output lines of a one-copy run read by `builtRunOf`, where the answer gave them: a property of the run that no
+ * enumeration sees (the run's copies, `withOwnStabilityCheck`, keep it with its other descriptors)
+ */
+const BUILT_LINES = Symbol("output_lines");
+
+/**
+ * The output lines of a run of one copy (`builtRunOf`): the core's member read over its own window, with the config's lines
+ * routing the hands; undefined where the answer gave none. No run without the lines judged it: its misses are null.
+ */
+export function outputLinesOfRun(run: BuildRun): OutputLinesEvidence | undefined {
+    return (run as unknown as { [BUILT_LINES]?: OutputLinesEvidence })[BUILT_LINES];
 }
 
 /**
@@ -834,7 +955,14 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         late_output_hands: new Set([...late_ids].sort((a, b) => inserter_order.get(a)! - inserter_order.get(b)!)),
         ...(late !== undefined && { late_output_hands_check: late }),
     };
-    return run as unknown as BuildRun;
+    const built = run as unknown as BuildRun;
+    if (answer.output_lines !== undefined && answer.output_lines !== null) {
+        const member = answer.output_lines;
+        const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
+        Object.defineProperty(built, BUILT_LINES, { enumerable: false, value: outputLinesEvidenceOf(member, [Number(member.window[0]), Number(member.window[1])],
+            section !== undefined && Array.isArray(section.lines) ? { section } : {}) });
+    }
+    return built;
 }
 
 /** The core's loops of a run, through the ledger's own bookkeeping (`beginTickLoop`), one loop each as TypeScript's steps begin them */
