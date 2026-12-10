@@ -417,17 +417,26 @@ describe('a belt pickup into a chest moves one item', () => {
             + `${movesOne} Set the filters of Inserter 1 to iron plate only.`, refusal_inserters: [1] });
     });
 
-    it('names the filters of an arm that gives an empty infinity chest no item, live, in Check and in a plan, never the removal advice', async () => {
+    describe('an arm whose filters give an empty infinity chest no item', () => {
         const config = build({ type: 'infinity-chest', item_filter: [] }, ['copper-plate', 'stone']);
         const says = 'Inserter 1 takes from Belt 1 and drops into Chest 1, which gets no item: the filters of Inserter 1 name copper plate and '
             + `stone, and Belt 1 carries iron plate. ${movesOne} Set the filters of Inserter 1 to iron plate only.`;
-        expect(await coverageOf(config)).toMatchObject({ refusal: says, refusal_inserters: [1] });
-        const checked = await send({ type: 'validate', requestId: 61, config });
-        expect(JSON.stringify(checked)).toContain(says);
-        expect(JSON.stringify(checked)).not.toContain('enable Remove unfiltered items');
-        const planned = await send({ type: 'plan', runId: 62, config, streamLogs: false });
-        expect(JSON.stringify(planned)).toContain(says);
-        expect(JSON.stringify(planned)).not.toContain('enable Remove unfiltered items');
+
+        it('is named live', async () => {
+            expect(await coverageOf(config)).toMatchObject({ refusal: says, refusal_inserters: [1] });
+        });
+
+        it('is named in Check, never with the removal advice', async () => {
+            const checked = JSON.stringify(await send({ type: 'validate', requestId: 61, config }));
+            expect(checked).toContain(says);
+            expect(checked).not.toContain('enable Remove unfiltered items');
+        });
+
+        it('is named in a plan, never with the removal advice', async () => {
+            const planned = JSON.stringify(await send({ type: 'plan', runId: 62, config, streamLogs: false }));
+            expect(planned).toContain(says);
+            expect(planned).not.toContain('enable Remove unfiltered items');
+        });
     });
 });
 
