@@ -289,6 +289,11 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["an underground side with a quality that was not recorded", config({ quality: "rare", layout: "side-exit" }), false, "refused"],
             ["two lanes that end differently: both supplies must run", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
+            // no recording has one lane backed up and the other moving: the hand differs from both uniform supplies
+            ["two lanes with stated ends that differ, of a pickup that runs with each supply", config({ kind: "fast-inserter", quality: "legendary", hand: 4, belt: "fast-transport-belt", stack: 1, supply: "backed" },
+                made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
+            // hand 1 is one of the recorded hands, and the item on one lane was recorded with the research hand only
+            ["a recorded hand on one lane, where only the research hand was recorded", config({ kind: "inserter", quality: "normal", hand: 1, supply: "backed", lanes: "near" }), false, "refused"],
             ["a lane end that the config does not know, of a pickup that runs backed up only", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
             ["an item on one lane with no near lane named: lane 1 is the near one", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "near" },
@@ -323,6 +328,16 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(configForSimulator(runs).belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
             expect(coreRuns(configForSimulator(runs))).toBe(true);
         });
+    });
+});
+
+describe("a chest that fills stops the hand, and the fill finds the state that repeats", () => {
+    interface Fill { report: { end: string; period: number | null; ticks: number } }
+    const cases: [kind: string, quality: string, hand: number][] = [["bulk-inserter", "normal", 12], ["fast-inserter", "normal", 4], ["stack-inserter", "normal", 16], ["stack-inserter", "legendary", 16]];
+    test.each(cases)("%s, %s", (kind, quality, hand) => {
+        const config = configOfKey({ kind, quality, hand, belt: "turbo-transport-belt", stack: 4, supply: "backed", layout: "side-straight", lanes: "both" }, 0);
+        const [fill] = askPartsOfConfig(config, [{ fill: { held: [] } }]).answers as [Fill];
+        expect(fill.report).toMatchObject({ end: "repeat", period: 1 });
     });
 });
 

@@ -435,3 +435,40 @@ pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String
     key.entity_words(|words| parts.push(words.to_vec()));
     Ok(parts)
 }
+
+#[cfg(test)]
+mod turning_arm_tests {
+    use super::*;
+
+    fn hand(turning: Option<[u64; 9]>) -> HandKey {
+        HandKey {
+            inventory: inventory_key(&crate::world::Inventory { records: vec![], constant: false, writes: 0 }, true),
+            phase: 0,
+            saw_sink_blocked: false,
+            window_opens: false,
+            entered: None,
+            from: None,
+            drop: DropKey::Waiting,
+            pickup: PickupKey::Belt { grab_decided: true, after_swap: false },
+            status: 0,
+            waits_for_sink: false,
+            held: None,
+            arm: None,
+            turning,
+            enabled: true,
+        }
+    }
+
+    /// The fill's report of what still changes at its cap reads the same arm state as the repeat key
+    #[test]
+    fn the_words_of_a_hand_hold_its_turning_arm() {
+        let words = |turning| {
+            let key = StateKey { hands: vec![hand(turning)], ..StateKey::default() };
+            let mut parts: Vec<Vec<u64>> = Vec::new();
+            key.entity_words(|part| parts.push(part.to_vec()));
+            parts
+        };
+        assert_ne!(words(Some([1, 2, 3, 4, 5, 6, 7, 8, 9])), words(Some([1, 2, 3, 4, 5, 6, 7, 8, 10])));
+        assert_ne!(words(Some([0; 9])), words(None));
+    }
+}

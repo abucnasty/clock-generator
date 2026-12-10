@@ -4,6 +4,7 @@ import { ConfigSchema } from "./schema";
 import { Config } from "./index";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { insertersScopeProblem } from "./inserter-scope";
+import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";
 
 /** A gear assembler fed from a belt by inserter 1, emptied into a chest by inserter 2 */
@@ -137,6 +138,13 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         shared.setpoint = { ...shared.setpoint, copies: 2 };
         expect(uncalibratedBeltPickups(shared)).toEqual([{ inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [], hand_size: null, item_stack_size: null, recorded_hands: [12], lane_supply: "shared" }]);
         expect(describeUncalibratedPickup(uncalibratedBeltPickups(shared)[0])).toBe("Inserter 1 picks up iron plate from belt 1 on a lane that the copies share.");
+        // one copy with two takers of the belt shares its lanes as two copies do
+        const taker = { source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", filters: ["iron-plate"] };
+        const two_takers = { ...gears({ lanes: both(), feeder: { prototype: "bulk-inserter" } }) };
+        two_takers.inserters = [{ ...taker, id: 1, position: { x: 0.5, y: 1.5 } }, { ...taker, id: 2, position: { x: 1.5, y: 1.5 } }, ...two_takers.inserters.slice(1).map((it, k) => ({ ...it, id: k + 3 }))] as typeof two_takers.inserters;
+        expect(two_takers.setpoint.copies).toBe(1);
+        expect(modelLanesOf(ConfigSchema.parse(two_takers)).map(lane => lane.shared)).toEqual([true, true]);
+        expect(uncalibratedBeltPickups(two_takers)).toMatchObject([{ inserter_id: 1, lane_supply: "shared" }, { inserter_id: 2, lane_supply: "shared" }]);
         // each copy with a lane of its own is the recorded case
         const own = { ...gears({ lanes: both({ sharing: "per_copy" }), feeder: { prototype: "bulk-inserter" } }) };
         own.setpoint = { ...own.setpoint, copies: 2 };

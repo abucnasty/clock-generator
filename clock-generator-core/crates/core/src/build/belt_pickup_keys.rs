@@ -186,4 +186,33 @@ mod tests {
             assert!(text.contains(", moving, "), "{text}");
         }
     }
+
+    #[test]
+    fn two_lanes_with_stated_ends_that_differ_are_refused() {
+        // a legendary fast inserter on a fast belt of belt stack 1 runs with each supply; no recording has one of each
+        let mut mixed = pickup("fast-inserter", "legendary", 4.0, Some(true));
+        mixed.belt_speed = 30.0;
+        mixed.lanes.iter_mut().for_each(|l| l.1 = 1.0);
+        assert_eq!(refusal(&mixed), None);
+        mixed.lanes[1].2 = Some(false);
+        assert!(refusal(&mixed).is_some());
+        // the item on one lane: the other lane's end is not the pickup's
+        mixed.lanes[1] = ("copper-plate", 1.0, Some(false));
+        mixed.belt_speed = 60.0;
+        mixed.lanes.iter_mut().for_each(|l| l.1 = 4.0);
+        assert_eq!(refusal(&mixed), None);
+    }
+
+    #[test]
+    fn a_recorded_hand_without_a_recording_for_its_lane_use_is_refused() {
+        // hand 1 is a recorded hand of the basic inserter; the item on one lane was recorded with hand 4 only
+        let mut one_lane = pickup("inserter", "normal", 4.0, Some(true));
+        one_lane.lanes[1] = ("copper-plate", 4.0, Some(true));
+        assert_eq!(refusal(&one_lane), None);
+        one_lane.items[0].1 = 1.0;
+        assert!(refusal(&one_lane).is_some());
+        // a hand outside the recorded hands still runs where the research hand does
+        one_lane.items[0].1 = 3.0;
+        assert_eq!(refusal(&one_lane), None);
+    }
 }
