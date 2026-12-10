@@ -16,6 +16,7 @@ import type { ClockAlternativesResult } from '../../../src/crafting/generate-blu
 import { entityRouteProblems } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { withoutOutsideSupply } from '../../../src/config/outside-supply';
 import { createEntityRegistryFromConfig } from '../../../src/crafting/sequence/simulation-context';
+import { planningRunMovedNothing } from '../../../src/crafting/enable-control-router';
 
 export const PROPERTIES = [
     'entity-routes-total',
@@ -24,6 +25,7 @@ export const PROPERTIES = [
     'counters-add-up',
     'fuel-never-dry',
     'strategy-and-signals',
+    'no-clock-from-empty-planning-run',
 ] as const;
 export type PropertyName = typeof PROPERTIES[number];
 
@@ -222,6 +224,17 @@ function strategyAndSignals(alternative: Alternative, destroyed: boolean, ids_be
     return problems;
 }
 
+/**
+ * No listed clock exports no control because its planning run moved nothing (`planningRunMovedNothing`, the check that refuses
+ * such a clock): judged on the counts the check read, so the as-built count a long-run mean or a rounded clock replaced after it
+ * is not read
+ */
+function noClockFromEmptyPlanningRun(alternative: Alternative): string[] {
+    const check = alternative.result.stability_check;
+    return planningRunMovedNothing(alternative.result)
+        ? [`no control, and its planning run moved ${check.actual_output_items} of ${check.expected_output_items} items`] : [];
+}
+
 /** The properties on every alternative of a job's result */
 export function checkProperties(job: string, config: Config, generated: Pick<ClockAlternativesResult, 'alternatives'>): PropertyReport {
     const checked = Object.fromEntries(PROPERTIES.map(name => [name, 0])) as Record<PropertyName, number>;
@@ -241,6 +254,7 @@ export function checkProperties(job: string, config: Config, generated: Pick<Clo
         note('counters-add-up', alternative, countersAddUp(alternative, copies));
         note('fuel-never-dry', alternative, fuelNeverDry(alternative));
         note('strategy-and-signals', alternative, strategyAndSignals(alternative, config.setpoint.counts === 'destroyed', ids_before));
+        note('no-clock-from-empty-planning-run', alternative, noClockFromEmptyPlanningRun(alternative));
         ids_before.add(alternative.id);
     }
     const excusing = (it: PropertyProblem) => EXCEPTIONS[job]?.[it.property]?.alternatives.includes(it.alternative) === true;

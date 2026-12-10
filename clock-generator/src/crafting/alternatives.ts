@@ -21,7 +21,7 @@ import { DisturbanceTrialVerdict } from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
 import { chestDrillFallbackConfig, ChestDrillClock, hasPlannedChestDrill } from "./chest-drill-windows";
-import { chestDrillReasons, entityRoutesOf } from "./enable-control-router";
+import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from "./enable-control-router";
 import { ClockBelt, clockBeltLabel, delayedHandRoomTicks, fuelRoomTicks } from "./clock";
 import { timeDivisionWindowsClock } from "./candidates/time-division-windows";
 import { pitchPickupsClock } from "./candidates/pitch-pickups";
@@ -961,6 +961,13 @@ function sharedRun(
     return shared === null || listed.length === 0 ? run : { ...run, also: [...(run.also ?? []), { ...shared, alternatives: listed }] };
 }
 
+/** The refusal of a clock that exports no control because its planning run moved no item (`planningRunMovedNothing`) */
+function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedError {
+    const ticks = result.simulation_duration.ticks;
+    return new CodedError(`Its planning run moved no items in ${ticks} ticks. No enable window came from it.`,
+        reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
+}
+
 function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -987,6 +994,14 @@ function runAlternativeOf(
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
         on_not_made?.({ id: definition.id, label: definition.label, reason });
         if (on_not_made !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
+        return null;
+    }
+    if (planningRunMovedNothing(result)) {
+        // an empty clock is not listed: it goes into the clocks not made, shown only where nothing holds
+        const refusal = planningRunMovedNothingError(result);
+        logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
+        on_not_made?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
+        if (on_not_made !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
         return null;
     }
     const { id } = definition;
@@ -1022,7 +1037,10 @@ function runAlternativeOf(
         const without = remake.made?.();
         try {
             if (without !== undefined) {
-                result = without.run();
+                const made = without.run();
+                // a remake that moved nothing is refused like one that could not be made: the clock before it stays
+                if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
+                result = made;
                 used = without;
                 held = holds(result);
                 loss = held ? disturbanceTrialVerdictOf(without.planned_on ?? config, result, logger, report) : { disturbance_trial: null };
@@ -1044,6 +1062,8 @@ function runAlternativeOf(
         try {
             if (fallback === undefined) continue;
             made = fallback.run();
+            // a fallback that moved nothing is refused like one that could not be made: the clock before it stays
+            if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
         } catch (error) {
             if (isInternalError(error)) throw error;
             logger.log(`Clock "${definition.label}" with its drill enable windows ${index === 0 ? "a tick longer" : "always enabled"} could not be generated: ${error instanceof Error ? error.message : String(error)}`);
@@ -1056,6 +1076,11 @@ function runAlternativeOf(
         loss = held ? disturbanceTrialVerdictOf(fallback.planned_on ?? config, result, logger, report) : { disturbance_trial: null };
         logger.log(`Clock "${definition.label}": the fewest drill enable windows did not give a stable clock; ${index === 0 ? "a tick longer" : "always enabled"}: holds=${held} stable=${loss.disturbance_trial?.survives ?? "not tried"}`);
         if (held && loss.disturbance_trial?.survives !== false) break;
+    }
+    const check = result.stability_check;
+    if (switchesNothing(result) && check.actual_output_items === 0 && check.expected_output_items > 0 && check.as_built !== undefined) {
+        // the as-built count this clock was kept on: the listing can replace its as-built check (a long-run mean, a rounded clock)
+        result = { ...result, stability_check: { ...check, checked_as_built_items: check.as_built.actual_output_items } };
     }
     if (used !== definition && !plannedChestDrillWindows(result) && result.chest_drills !== undefined) {
         // left always enabled by the fallback: say so, not that the config asks for it
@@ -1365,7 +1390,7 @@ export function planClockAlternatives(
      * tasks need its clock, not its assessment, so they can run alongside the rest of the primary alternative. A task
      * that makes the primary clock again can pass its signature to runClockAlternativeTask.
      */
-    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string) => void,
+    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
 ): ClockAlternativesPlan {
     return withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
@@ -1380,7 +1405,7 @@ function planPrimaryAndTasks(
     config: Config,
     options: GenerateClockOptions,
     regions: BuildRegions,
-    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string) => void,
+    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
 ): ClockAlternativesPlan {
     const logger = options.logger ?? defaultLogger;
     // the primary clock is made here, before its run: the ways its constructions offer are the primary run's parts
@@ -1389,6 +1414,8 @@ function planPrimaryAndTasks(
         const { value: definition, parts: primary_ways } = collectingParts(() => primaryDefinition(config, options, options.on_progress_detail));
         return { definition, primary_ways, result: definition.run() };
     });
+    // a primary whose planning run moved nothing is refused by its run (runAlternativeOf): the tasks plan as if no primary held
+    const refused = planningRunMovedNothing(result);
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
     warnUncalibratedBeltPickups(config, logger);
     warnLanesSharedByCopies(config, logger);
@@ -1407,11 +1434,11 @@ function planPrimaryAndTasks(
         swings: terminalCountForAlternativePlanning(result),
         planned_swings: result.primitive_round_robin_polling?.terminal_swing_count ?? result.swing_backoff_report?.window_cycle_limit_pruning?.requested_terminal_swing_count
             ?? result.swing_backoff_report?.initial_terminal_swing_count,
-        primary_stable: holds(result),
+        primary_stable: !refused && holds(result),
         window_cycle_ticks: result.simulation_duration.ticks,
         ...((result.primitive_round_robin_polling !== undefined || result.swing_backoff_report?.primitive_grouped_attempt !== undefined) && { primitive_tried: true }),
         ...(result.exhaust !== undefined && { exhaust: true }),
-        ...(fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
+        ...(!refused && fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
         regions,
     };
     const tasks: ClockAlternativeTask[] = [...runnable(alternativeDefinitions(config, context, {}), options)
@@ -1423,7 +1450,8 @@ function planPrimaryAndTasks(
             id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, only_when_needed: false, coordinated_sources: true as const,
             ...(isExplored("coordinated_sources") && { explored: true as const }),
         }] : [])];
-    on_tasks?.(context, tasks, clockVerificationSignature(config, result));
+    // a refused primary is not listed, so no task is merged away as its duplicate
+    on_tasks?.(context, tasks, refused ? null : clockVerificationSignature(config, result));
     const primary_run = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.on_progress_detail, undefined, undefined, options.on_not_made));
     return { primary: primary_run === null ? null : withParts(primary_run, config, primary_ways), context, tasks };
 }

@@ -405,8 +405,8 @@ export interface PlannedResponse {
     context: ClockAlternativeContext;
     tasks: ClockAlternativeTask[];
     assumptions: Pick<GenerationAssumptions, 'startDependenceRequested'>;
-    /** Signature of the primary clock: a task that makes the same clock is merged away, so it skips assessing it */
-    primarySignature: string;
+    /** Signature of the primary clock: a task that makes the same clock is merged away, so it skips assessing it; null where the primary is refused */
+    primarySignature: string | null;
 }
 
 export interface PrimaryCompletedResponse {

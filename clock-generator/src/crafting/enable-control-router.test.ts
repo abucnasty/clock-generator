@@ -6,7 +6,8 @@ import { loadConfigFromFile } from "../config/loader";
 import type { ReadableEntityRegistry } from "../entities";
 import type { ChestDrillClock } from "./chest-drill-windows";
 import type { ClockStrategy } from "./clock-strategy";
-import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, EntityRouteError, entityRoutesOf, routesOfResult } from "./enable-control-router";
+import { ChestType } from "../common/entity-types";
+import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, EntityRouteError, entityRoutesOf, planningRunMovedNothing, routesOfResult, switchesNothing } from "./enable-control-router";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { generateClockForConfig } from "./generate-blueprint";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -224,5 +225,42 @@ describe("a fuel inserter on a clock of its own", () => {
         const registry = createEntityRegistryFromConfig(sample);
         const routes = routesOfResult(registry, result, new Set()).routes;
         expect(own.map(id => routes.get(id))).toEqual(own.map(() => E.right({ kind: "own_fuel_clock" })));
+    });
+});
+
+describe("a clock that switches nothing, and one whose planning run moved nothing", () => {
+    type Counted = Parameters<typeof planningRunMovedNothing>[0];
+    const drill: ChestDrillClock = { drill_id: 1, chest_id: 1, chest_type: ChestType.CAR, item: "iron-ore", enabled_ticks: null, window_count: 0, planned: true };
+    /** No key, planning 0 of 7,744, as-built 7,888, no own clock, no kept count; `changed` replaces fields */
+    const made = (changed: { windows?: Counted["clock_windows"]; clocks?: Counted["unplanned_inserter_clocks"] | "absent"; actual?: number; expected?: number;
+        as_built?: number | "absent"; checked?: number; chest_drills?: ChestDrillClock[] } = {}): Counted & { chest_drills?: ChestDrillClock[] } => ({
+        clock_windows: changed.windows ?? {},
+        ...(changed.clocks !== "absent" && { unplanned_inserter_clocks: changed.clocks ?? {} }),
+        ...(changed.chest_drills !== undefined && { chest_drills: changed.chest_drills }),
+        stability_check: {
+            holds: false, actual_output_items: changed.actual ?? 0, expected_output_items: changed.expected ?? 7744, used_lcm: 1,
+            ...(changed.as_built !== "absent" && { as_built: { holds: false, actual_output_items: changed.as_built ?? 7888, expected_output_items: changed.expected ?? 7744,
+                start_phases_checked: 1 } as NonNullable<Counted["stability_check"]["as_built"]> }),
+            ...(changed.checked !== undefined && { checked_as_built_items: changed.checked }),
+        },
+    });
+    const own_clock = { "inserter:4": { kind: "by-product", own_clock: true } as unknown as NonNullable<Counted["unplanned_inserter_clocks"]>[string] };
+
+    it.each([
+        ["no key", made(), true, true],
+        ["no key, no inserter clocks outside the plan in the result", made({ clocks: "absent" }), true, true],
+        ["no key, a drill into a chest with no control", made({ chest_drills: [drill] }), true, true],
+        ["no key, no as-built check", made({ as_built: "absent" }), true, true],
+        ["one key with no window in it", made({ windows: { "inserter:1": [] } }), false, false],
+        ["only a timed drill's key", made({ windows: { "drill:1": [{ start: 1, end: 2 }] } }), false, false],
+        ["no key, an inserter with a clock of its own", made({ clocks: own_clock }), false, false],
+        ["no key, a planning run that moved items", made({ actual: 7888 }), true, false],
+        ["no key, nothing expected", made({ expected: 0 }), true, false],
+        ["no key, an as-built run that moved nothing", made({ as_built: 0 }), true, false],
+        ["no key, a long-run mean over a kept count of 0", made({ as_built: 7888, checked: 0 }), true, false],
+        ["no key, a kept count over a listed as-built count of 0", made({ as_built: 0, checked: 7888 }), true, true],
+    ] as const)("%s", (_case, result, switches, moved_nothing) => {
+        expect(switchesNothing(result)).toBe(switches);
+        expect(planningRunMovedNothing(result)).toBe(moved_nothing);
     });
 });

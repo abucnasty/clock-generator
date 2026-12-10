@@ -359,3 +359,38 @@ describe("why the selected clock does not meet goal 1 where a copy's side belt i
         });
     });
 });
+
+describe("a clock not made because its planning run moved nothing", () => {
+    const refused_reason = "Its planning run moved no items in 5324 ticks. No enable window came from it.";
+    const other: NotMadeClock = { id: "a", label: "A", reason: "R." };
+    const refused: NotMadeClock = { id: "b", label: "B", reason: refused_reason, only_where_nothing_holds: true };
+    const failing = (chests: FullOutputChest[]) => clock({ verdict: "unstable", meets_target_rate: false,
+        assessment: { holds: false, items_per_second: 0, disturbance_trial: null }, full_output_chests: chests });
+    const said = "No clock holds the setpoint of 48 a second: Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, "
+        + "so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop. The closest, Takt Batches: 2 output swings each "
+        + "output cycle, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
+        + "generate again.";
+    const nothing_holds = "No clock holds the setpoint of 48 a second. The closest, Takt Batches: 2 output swings each output cycle, moves 0 a second, "
+        + "48 under the target.";
+
+    it("is told with its reason where nothing holds, the reason's last full stop dropped", () => {
+        expect(whyNotStable([failing([])], 0, { target_items_per_second: 48, not_made: [refused] })).toEqual({
+            cause: "nothing holds",
+            message: `${nothing_holds} Not made: B (Its planning run moved no items in 5324 ticks. No enable window came from it).`,
+        });
+    });
+
+    it("is left out where an output chest fills up, and the other clocks not made are told", () => {
+        expect(whyNotStable([failing([chest1])], 0, { target_items_per_second: 48, not_made: [other, refused] })).toEqual({
+            cause: "output chest full", message: `${said} Not made: A (R).` });
+        expect(whyNotStable([failing([chest1])], 0, { target_items_per_second: 48, not_made: [refused] })).toEqual({
+            cause: "output chest full", message: said });
+    });
+
+    it("is told after the others where nothing holds", () => {
+        expect(whyNotStable([failing([])], 0, { target_items_per_second: 48, not_made: [other, refused] })).toEqual({
+            cause: "nothing holds",
+            message: `${nothing_holds} Not made: A (R); B (Its planning run moved no items in 5324 ticks. No enable window came from it).`,
+        });
+    });
+});

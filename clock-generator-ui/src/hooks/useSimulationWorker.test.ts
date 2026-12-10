@@ -297,6 +297,19 @@ describe('tasks alongside the primary alternative', () => {
         expect(complete.generationAssumptions?.complete).toBe(true);
     });
 
+    it('tells the tasks of no clock the primary assesses where the primary clock was refused', async () => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        // a primary clock whose planning run moved nothing is not listed: the planner sends no signature for it
+        planner.send({ type: 'planned', runId, primarySignature: null, context: {} as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false }, tasks: [task('one', 'One')] });
+        const request = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId);
+        expect(request?.taskId).toBe('one');
+        expect(request!.assessedSignatures).toEqual([]);
+    });
+
     it.each(['task', 'primary'] as const)('reports both kinds of work and finishes after both (%s completes first)', async first => {
         await initialize();
         generate();

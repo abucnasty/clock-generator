@@ -23,7 +23,7 @@ const WAY = { id: "round_robin_polling", tuning_method: "calculated" } as const;
 async function inputOf(key: keyof typeof ConfigPaths): Promise<{ config: Config; input: CoordinatedSourcesInput; signatures: string[] }> {
     const config = await loadConfigFromFile(ConfigPaths[key]);
     let primary = "";
-    const plan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature; });
+    const plan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs = [plan.primary, ...plan.tasks.filter(task => !task.only_when_needed && task.coordinated_sources !== true && task.explored !== true)
         .map(task => runClockAlternativeTask(config, plan.context, task.id, options, [primary]))];
     const combined = combineClockAlternativeRuns(runs, it => it.ranking);

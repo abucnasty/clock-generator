@@ -306,6 +306,10 @@ How the generator gets the clock of a strategy. One version: it makes one clock.
 **Unclocked run**:
 A run of the build with no clock: all inserters and drills stay enabled. The generator watches what they do. Time-Study Windows are drawn around it.
 
+**Planning run**:
+The run of the build that the generator plans a clock on. The controls of the plan enable the inserters and drills from the state of the machines, and the enable windows are read from what the run moves. No source has the word for this: it is the project's own technical noun.
+_Avoid_: unclocked run (the run with all inserters and drills enabled)
+
 **Primitive grouped**:
 Round-Robin Polling with a shorter window cycle: one output swing each output cycle, calculated straight from the numbers of the build. It is made when the usual window cycle is too long, or when no other clock holds. It tries the same versions and keeps the best one that holds.
 

@@ -213,6 +213,29 @@ export function routesOfResult(
 }
 
 /**
+ * Whether a clock exports no control: no key in its windows (a key counts even with no window in it, as for the router and
+ * the exporter, which gives it a decider) and no inserter clock outside the plan with a clock of its own. The drills into
+ * chests are not read: a timed drill has its key, and a drill left always enabled is no control.
+ */
+export function switchesNothing(result: Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">): boolean {
+    return Object.keys(result.clock_windows).length === 0
+        && !Object.values(result.unplanned_inserter_clocks ?? {}).some(clock => clock.own_clock === true);
+}
+
+/**
+ * Whether a clock is empty because its planning run moved nothing: it exports no control (`switchesNothing`), its planning
+ * run moved no item of an expected count above 0, and its as-built run, where it has one, moved items. The as-built count is
+ * the one the check of the clock read (`checked_as_built_items`) where it is kept, since the listing can replace the
+ * as-built check afterwards. A build whose as-built run moves nothing either is not this case.
+ */
+export function planningRunMovedNothing(result: Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks" | "stability_check">): boolean {
+    const check = result.stability_check;
+    if (!switchesNothing(result) || check.actual_output_items !== 0 || !(check.expected_output_items > 0)) return false;
+    if (check.as_built === undefined) return true;
+    return (check.checked_as_built_items ?? check.as_built.actual_output_items) > 0;
+}
+
+/**
  * Who placed the windows of an entity the clock gave windows: a Direct clock's strategy; for Coordinated Sources the strategy
  * of the part its source took (`routing.sources`), and for an entity in no source (a drill) the strategy of the clock whose
  * windows the composition keeps beside the sources' (`beside_sources`, the recommended clock's)
