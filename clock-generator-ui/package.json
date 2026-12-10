@@ -16,6 +16,7 @@
     "test:fast": "vitest run --exclude \"**/*.samples.test.*\"",
     "test:samples": "vitest run samples",
     "test:browser": "node scripts/generate-in-browser.mjs",
+    "refresh:worker-reference": "vitest run --config vitest.refresh.config.ts",
     "preview": "vite preview",
     "knip": "knip"
   },
