@@ -92,9 +92,14 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(refusedAs(cellOf(fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated), fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated).inserters[0]))[0]).toBe("not matched");
         const bulk = fed({ prototype: "bulk-inserter" }, unstated);
         expect(cellOf(bulk, bulk.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "moving" }, { supply: "backed" }] });
-        // two lanes that end differently: both supplies as well
-        const opposite = fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "infinite")]);
-        expect(refusedAs(cellOf(opposite, opposite.inserters[0]))[0]).toBe("not matched");
+        // two lanes whose stated ends differ were not recorded, also for a pickup that runs with each supply
+        for (const feeder of [{ prototype: "long-handed-inserter", quality: "rare" }, { prototype: "bulk-inserter" }]) {
+            const opposite = fed(feeder, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "infinite")]);
+            expect(refusedAs(cellOf(opposite, opposite.inserters[0]))).toEqual(["not recorded", expect.stringContaining("this combination is not in the game recordings (one lane is backed up and the other moves)")]);
+        }
+        // the item on one lane: the other lane's end is not the pickup's
+        const one_lane = fed({ prototype: "bulk-inserter" }, [lane("iron-plate", 4, "dead_end"), lane("copper-plate", 4, "infinite")]);
+        expect(cellOf(one_lane, one_lane.inserters[0])).toMatchObject({ outcome: "admitted" });
     });
 
     it("is refused for what the game recordings do not hold, one reason each", () => {

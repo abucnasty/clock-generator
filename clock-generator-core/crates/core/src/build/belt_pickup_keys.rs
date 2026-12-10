@@ -63,8 +63,9 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
 
 /// Why the core does not run a belt pickup, None for one it runs. The legendary stack inserter is never refused: it
 /// keeps every layout, lane use and hand it ran before the other inserters were recorded. A hand that was not recorded
-/// runs where the same pickup is admitted at a recorded hand (the generator warns). A lane that states no end may be
-/// moving or backed up, so the pickup must be admitted with both supplies.
+/// runs where the same pickup is admitted at a recorded hand (the generator warns); a recorded hand runs only where it
+/// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
+/// supplies. Two lanes whose stated ends differ were not recorded.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
         return None;
@@ -113,9 +114,18 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
             }
         }
     }
+    // no recording has one lane backed up and the other moving
+    if supplies.len() == 2 && carried.iter().all(|l| l.2.is_some()) {
+        return refused();
+    }
     let admitted_at = |at: f64| supplies.iter().all(|&backed| admitted(p.kind, p.quality, at, belt, stacks[0], backed, p.layout, lanes));
     let recorded = recorded_hands(p.kind, p.layout == "side-straight" && lanes == "both");
-    let runs = if recorded.contains(&hand) { admitted_at(hand) } else { recorded.iter().any(|&at| admitted_at(at)) };
+    // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
+    let runs = if recorded.contains(&hand) {
+        admitted_at(hand)
+    } else {
+        !recorded_hands(p.kind, true).contains(&hand) && recorded.iter().any(|&at| admitted_at(at))
+    };
     if runs { None } else { refused() }
 }
 

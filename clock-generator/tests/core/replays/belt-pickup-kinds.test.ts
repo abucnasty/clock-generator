@@ -343,8 +343,9 @@ describe("a chest that fills stops the hand, and the fill finds the state that r
 
 describe("the product's own lanes give the recorded hands", () => {
     // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
-    // matrix key that runs gives, on those lanes, the delivered hands of its recording (their sizes, the ticks of their
-    // grabs and the ticks between them); the three deferred matrix keys do not.
+    // matrix key that runs gives its recording on those lanes: on a moving lane, seeded with the recorded phase of the
+    // stream, the held count of every sample; on a backed-up lane the delivered hands (their sizes, the ticks of their
+    // grabs and the ticks between them). The three deferred matrix keys do not.
     for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const supply of ["backed", "moving"] as const) {
         test(`${belt}, ${supply}`, () => {
             const differing = all("matrix", is({ belt, supply })).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);

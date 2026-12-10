@@ -172,18 +172,28 @@ export function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [num
     return [0, ...answers.slice(first).filter((_, k) => k % 3 === 2).map(answer => (answer as PartHand).quantity)];
 }
 
+/** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
+export function recordedPhases(trace: KindTrace): [number, number] {
+    const of = (line: number[]) => (line[0]! % 64) / 8;
+    const nominal = of(trace.lines[0]!.find(line => line.length > 0)!);
+    const phases = trace.lines[0]!.map(line => line.length === 0 ? nominal : of(line)) as [number, number];
+    if (!phases.every(Number.isInteger)) throw new Error(`${trace.id}: a first stack that is not on a step of the stream`);
+    return phases;
+}
+
 /**
- * Whether the product's lanes give the hands of a recording: the recording's delivered hands after its second (the start
- * is the fed lane's) are a run of the product's, on a backed-up lane as built, on a moving lane with one of the eight
- * stream phases on both lanes.
+ * Whether the product's lanes give the hands of a recording. A moving lane: the full stream that a run builds, seeded with
+ * the recording's own phase, gives the recorded held count at every sample. A backed-up lane, as built: the recording's
+ * delivered hands after its second (the start is the fed lane's) are a run of the product's.
  */
 export function productLanesGiveTheHands(trace: KindTrace): boolean {
+    if (trace.key.supply === "moving") {
+        const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
+        return held.length === trace.held.length && held.every((count, sample) => count === trace.held[sample]);
+    }
     const game = deliveredHands(trace.held).slice(2).map(hand => hand.join("/"));
     if (game.length < 2) return false;
-    const tries: ([number, number] | null)[] = trace.key.supply === "backed" ? [null] : [0, 1, 2, 3, 4, 5, 6, 7].map(phase => [phase, phase]);
-    return tries.some(phases => {
-        const core = deliveredHands(heldOnProductLanes(trace, 3000, phases)).slice(2).map(hand => hand.join("/"));
-        for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return true;
-        return false;
-    });
+    const core = deliveredHands(heldOnProductLanes(trace, 3000, null)).slice(2).map(hand => hand.join("/"));
+    for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return true;
+    return false;
 }

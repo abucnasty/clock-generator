@@ -217,10 +217,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64)),
             _ => None,
         },
-        turning: ins.turning.as_ref().map(|arm| {
-            let (lane, position) = arm.lock.map_or((u64::MAX, 0), |(lane, position)| (lane as u64, word(position)));
-            [word(arm.angle), word(arm.radius), word(arm.turned), lane, position, arm.since_grab as u64, arm.shut as u64, ins.swing_ticks as u64, arm.at.map_or(u64::MAX, |at| (tick - at) as u64)]
-        }),
+        turning: ins.turning.as_ref().map(|arm| turning_key(arm, ins.held.is_some(), ins.swing_ticks, tick)),
         enabled: ins.enabled,
     }));
     key.drills.clear();
@@ -353,6 +350,7 @@ impl StateKey {
                 Some((None, moved)) => row.extend([1, moved as u64]),
                 Some((Some(radius), moved)) => row.extend([2, radius, moved as u64]),
             }
+            optional(&mut row, hand.turning);
             row.push(hand.enabled as u64);
             emit(&row);
         }
@@ -427,6 +425,27 @@ pub(crate) fn belt_keys(world: &World) -> Result<Vec<Vec<u64>>, String> {
     Ok(keys)
 }
 
+/// A turning arm's part of the key. Its counters are read against a limit only, so they stop at it. The updates since
+/// the arm was last brought up move only an empty hand, towards its pickup position, and no more once it is there: they
+/// count up to the update that brings it there. A hand that holds items is the same however long it has stood.
+fn turning_key(arm: &crate::world::belts::TurningArm, holds: bool, swing_ticks: i64, tick: i64) -> [u64; 9] {
+    let (lane, position) = arm.lock.map_or((u64::MAX, 0), |(lane, position)| (lane as u64, word(position)));
+    let since = match arm.at {
+        None => u64::MAX,
+        Some(at) if at >= tick => (tick - at) as u64,
+        Some(_) if holds => 0,
+        Some(at) => {
+            let (mut next, mut steps) = (arm.clone(), 1);
+            while steps < tick - at && !next.step(0.0, next.reach, false) {
+                steps += 1;
+            }
+            steps as u64
+        }
+    };
+    let since_grab = arm.since_grab.min(crate::world::belts::PART_HAND_WAIT) as u64;
+    [word(arm.angle), word(arm.radius), word(arm.turned), lane, position, since_grab, arm.shut.min(1) as u64, swing_ticks as u64, since]
+}
+
 /// The labelled values Brent last compared, in the same order as the fill report.
 pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String> {
     let mut key = StateKey::default();
@@ -470,5 +489,37 @@ mod turning_arm_tests {
         };
         assert_ne!(words(Some([1, 2, 3, 4, 5, 6, 7, 8, 9])), words(Some([1, 2, 3, 4, 5, 6, 7, 8, 10])));
         assert_ne!(words(Some([0; 9])), words(None));
+    }
+
+    #[test]
+    fn an_arm_that_stands_has_the_same_key_however_long_it_stood() {
+        use crate::world::belts::{TurningArm, PART_HAND_WAIT};
+        let mut arm = TurningArm::new(0.014, 0.03, 1.0, 1.2, 1.0, 128.0, 0);
+        (arm.angle, arm.radius, arm.at) = (0.5, 1.2, Some(100));
+        // over a full chest with its hand: the updates since it came there do not count
+        assert_eq!(turning_key(&arm, true, 30, 200), turning_key(&arm, true, 30, 90_000));
+        // an empty hand on its way back is moved by every update since, until it is on its pickup position
+        assert_ne!(turning_key(&arm, false, 30, 101), turning_key(&arm, false, 30, 102));
+        assert_ne!(turning_key(&arm, false, 30, 102), turning_key(&arm, false, 30, 103));
+        assert_eq!(turning_key(&arm, false, 30, 200), turning_key(&arm, false, 30, 90_000));
+        // the update that brings it there is the last that counts: 0.5 of a turn at 0.014 an update
+        let mut there = arm.clone();
+        let steps = (1..).find(|_| there.step(0.0, there.reach, false)).unwrap();
+        assert_ne!(turning_key(&arm, false, 30, 100 + steps - 1), turning_key(&arm, false, 30, 100 + steps));
+        assert_eq!(turning_key(&arm, false, 30, 100 + steps), turning_key(&arm, false, 30, 100 + steps + 1));
+        // an empty hand on its pickup position is not moved
+        (arm.angle, arm.radius) = (0.0, 1.0);
+        assert_eq!(turning_key(&arm, false, 30, 101), turning_key(&arm, false, 30, 90_000));
+        // a swing that still runs is as far from its end as the key says
+        arm.at = Some(210);
+        assert_ne!(turning_key(&arm, true, 30, 200), turning_key(&arm, true, 30, 201));
+        // the counters stop at the limit they are read against
+        arm.at = Some(100);
+        (arm.since_grab, arm.shut) = (PART_HAND_WAIT, 1);
+        let at_limit = turning_key(&arm, true, 30, 200);
+        (arm.since_grab, arm.shut) = (PART_HAND_WAIT + 500, 2);
+        assert_eq!(turning_key(&arm, true, 30, 200), at_limit);
+        arm.since_grab = PART_HAND_WAIT - 1;
+        assert_ne!(turning_key(&arm, true, 30, 200), at_limit);
     }
 }

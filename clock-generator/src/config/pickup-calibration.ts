@@ -4,6 +4,7 @@ import { effectiveHandSize } from "../entities/inserter/inserter";
 import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
 import { cellOf } from "./inserter-scope";
+import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, filtersExclude } from "./inserter-coverage-validator";
 import { Config, InserterConfig } from "./schema";
@@ -67,8 +68,8 @@ function otherInserterPickupsOf(config: Config, inserter: InserterConfig, insert
     const carried = belt.lanes.filter(lane => lane.ingredient === item);
     const underfed = carried.some(lane => lane.supply_rate !== undefined
         && lane.supply_rate < laneItemsPerSecond(beltSpeedOf(belt.type), lane.stack_size).toDecimal());
-    const copies = typeof config.setpoint.copies === "number" ? config.setpoint.copies : 1;
-    const shared = copies > 1 && carried.some(lane => (lane.sharing ?? "shared") === "shared");
+    // as the run decides it: a lane that two or more takers take from together (shared-lane-lanes.ts)
+    const shared = modelLanesOf(config).some(lane => lane.belt_id === belt.id && lane.shared && belt.lanes[lane.lane - 1]?.ingredient === item);
     const lane_supply = underfed ? "underfed" : shared ? "shared" : undefined;
     const hand_size = cell.outcome === "hand not recorded" ? cell.hand : null;
     if (hand_size === null && lane_supply === undefined) return [];

@@ -8,9 +8,12 @@
 const TAU: f64 = std::f64::consts::TAU;
 
 /// A hand within this distance (tiles) of its pickup position goes for a stack on the belt; farther away it goes for
-/// the pickup position
+/// the pickup position. Fitted to the game recordings, not read from the game: every value from 0.6506 to 0.665 gives
+/// the same replays, and the values just outside that interval lose recordings.
 const NEAR: f64 = 0.66;
-/// A stack is taken from the pickup position only when its radius is within this many extensions of the hand's
+/// A stack is taken from the pickup position only when its radius is within this many extensions of the hand's.
+/// Fitted, and on little evidence: one recording decides it (a legendary long-handed inserter that takes from the far
+/// lane of a backed-up belt), and every value between 1.734 and 1.987 gives the same replays.
 const ARRIVAL_EXTENSIONS: f64 = 1.85;
 /// The updates a hand that is not full waits after its last grab before it leaves (not the stack inserter, which waits
 /// for a full hand)

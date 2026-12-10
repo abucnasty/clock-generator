@@ -135,6 +135,9 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const lanes: BeltPickupKey["lanes"] = carried.length === 2 ? "both"
         : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
     const supplies = [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
+    if (supplies.length === 2 && carried.every(lane => lane.end === "dead_end" || lane.end === "infinite")) {
+        return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
+    }
     const keysAt = (at: number): BeltPickupKey[] => supplies.map(supply => ({ kind: facts.prototype, quality: facts.quality, hand: at, belt: facts.belt!, stack: stacks[0], supply, layout: facts.layout, lanes }));
     const admittedAt = (at: number) => keysAt(at).every(key => beltPickupKeyAdmitted(key, not_admitted));
     const recorded_hands = beltPickupRecordedHands(facts.prototype, facts.layout, lanes);
@@ -151,8 +154,10 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
             ? BELT_PICKUP_RECORDED_STACKS.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`
             : "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4"), nearestText(keys));
     }
-    if (recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
-    return refused("hand", not_recorded(`no hand of ${hand}, and this combination is not supported with a recorded hand`),
+    // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
+    const of_the_kind = BELT_PICKUP_RECORDED_HANDS[facts.prototype].includes(hand);
+    if (!of_the_kind && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
+    return refused("hand", not_recorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
         recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
 }
 
