@@ -1497,7 +1497,8 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
      * The losses of a judged run, with those of its output lines where they installed: each copy's output inserter furthest
      * behind its target whose shortfall is the lines' (`joinIsTheCause` against `reference`, the run without them) is a loss
      * on the output belt, as `judgedOnOutputBelt` names it, unless the run already has a loss of that copy.
-     * Every judged run classifies them, whatever the judge's exit: a graph miss never leaves the verdict.
+     * Every judged run attributes the misses in its evidence; `line_losses` false (the rate judge's exits where nothing grew)
+     * adds no loss, as with the hand section.
      */
     const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies, line_losses = true): Judged[] => {
         let all = found;
@@ -1576,17 +1577,19 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                     },
                     () => aloneOf(reading, under, taker_ids, 4 * window_cycles));
                 const [once, twice] = ladder.spans.map(it => it.run);
-                // the run of the copies without the output lines over as many window cycles: the reference of a graph miss
+                // the run of the copies without the output lines over as many window cycles: the reference of a graph miss. Where
+                // nothing grew at each doubling the rate judge names no loss (as with the hand section); the lines' misses are
+                // still attributed in the evidence
                 const referenceAt = (multiple: number) => madeOnce(() => copiesRunOf(withoutOutputBelt(under), layout, windows, window_cycle, multiple * window_cycles, logger, ends));
                 if (twice === undefined) {
                     waitsOf(once);
-                    found.push(...judgedIn(once, [], referenceAt(1)));
+                    found.push(...judgedIn(once, [], referenceAt(1), false));
                     continue;
                 }
                 most = Math.max(most, 2);
                 if (ladder.four === undefined) {
                     waitsOf(twice);
-                    found.push(...judgedIn(twice, [], referenceAt(2)));
+                    found.push(...judgedIn(twice, [], referenceAt(2), false));
                     continue;
                 }
                 most = 4;
@@ -1595,7 +1598,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, alone, windows, window_cycle, 4 * window_cycles, logger, ends));
                 const grew_again = growing(at_twice, rateBehind(four, rates!)).filter(it => grew.has(behindKey(it))).sort((a, b) => b.behind - a.behind);
                 if (grew_again.length === 0) {
-                    found.push(...judgedIn(four, [], reference));
+                    found.push(...judgedIn(four, [], reference, false));
                     continue;
                 }
                 const named = standing(four, four.shortfalls.filter(it => it.short > it.hand), alone, reference);

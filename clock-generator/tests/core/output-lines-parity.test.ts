@@ -197,6 +197,7 @@ describe('the samples with their hand section written as output_lines', () => {
         // runs without either section in it (the hand section's number skip, the lines' copies skip), as Utility 120's does
         const one = (config: Config) => answersOf(() => { runBuild(config, { logger: quiet, output_belt: true }); });
         const [one_hand, one_lines] = [one(by_hand), one(by_lines)];
+        expect(one_hand.answers.length).toBeGreaterThan(0);
         expect(firstAnswerDifference(one_hand.answers, one_lines.answers)).toBeUndefined();
         if (lines.copies > 1) expect(one_lines.members.every(it => it === undefined)).toBe(true);
         else one_lines.members.forEach(it => allGraph(it, lines));
