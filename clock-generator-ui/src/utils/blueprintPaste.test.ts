@@ -32,11 +32,13 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
     });
 
-    it('shows an output-line fallback by its reason, in place of the side-loaded words', () => {
-        const reason = 'The output lines through turbo-loader (entity 4) are not modelled: it keeps its items (rule loader-end-not-modelled).';
-        const text = noteText({ code: 'drop:output-line-fallback', reason });
-        expect(text).toBe(`its drop is not on the output lines: ${reason}`);
-        expect(text).not.toMatch(/ordinary drop|known limit/i);
+    it('shows an output-line fallback as a sentence, then its reason, in place of the side-loaded words', () => {
+        const fast = noteText({ code: 'drop:output-line-fallback', reason: 'Only turbo belts are modelled there; this line uses fast transport belts.' });
+        expect(fast).toBe('its drop is not on the output lines. Only turbo belts are modelled there; this line uses fast transport belts.');
+        expect(fast).not.toMatch(/ordinary drop|known limit/i);
+        const loader = noteText({ code: 'drop:output-line-fallback', reason: 'A loader puts items onto this line; that is not modelled.' });
+        expect(loader).toBe('its drop is not on the output lines. A loader puts items onto this line; that is not modelled.');
+        expect(noteText({ code: 'drop:output-line-fallback' })).toBe('its drop is not on the output lines.');
     });
 
     it('asks each question by the label of its entity, never by a place', () => {

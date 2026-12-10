@@ -257,9 +257,9 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 /** The words of a note, after the name of its entity */
 export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'reason'>): string {
     const lane = note.lane === undefined ? '' : ` (lane ${note.lane})`;
-    // a drop the output lines hold as a fallback: the import's words name what its walk of the lines could not read
+    // a drop the output lines hold as a fallback: the import's sentence says what of the lines is not modelled
     if (note.code === 'drop:output-line-fallback') {
-        return note.reason === undefined ? 'its drop is not on the output lines.' : `its drop is not on the output lines: ${note.reason}`;
+        return note.reason === undefined ? 'its drop is not on the output lines.' : `its drop is not on the output lines. ${note.reason}`;
     }
     if (note.code === 'drop:side-loaded') {
         return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;

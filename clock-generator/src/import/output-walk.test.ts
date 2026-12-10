@@ -94,22 +94,24 @@ describe("one rule for an unused parallel lane", () => {
     });
 });
 
-/** A component fallback: every drop of the component is a fallback with the rule, and the words name the entity and the rule */
-function expectFallback(b: ImportBuild, rule: string, inserters: number[], words: RegExp) {
+/**
+ * A component fallback: every drop of the component is a fallback with the rule, and its words are the note's sentence in
+ * plain words: no rule id, no entity number, no item id
+ */
+function expectFallback(b: ImportBuild, rule: string, inserters: number[], words: string) {
     const fallbacks = fallbacksOf(b);
     expect(fallbacks.map((f) => [f.inserter, f.rule])).toEqual(inserters.map((i) => [i, rule]));
-    for (const f of fallbacks) {
-        expect(f.reason).toMatch(words);
-        expect(f.reason).toContain(`rule ${rule}`);
-        expect(f.reason).not.toMatch(/known limit/i);
-    }
+    for (const f of fallbacks) expect(f.reason).toBe(words);
 }
+
+const LOADER_END = "Only loader ends that take every item into an infinity chest that removes them are modelled there; this line's loader end does not.";
+const HOOD_SHUT = "It drops onto a belt whose lane 1 side-loads onto lane 2 of a turbo underground belt, which the underground's hood shuts: no item passes.";
 
 describe("component fallbacks", () => {
     it("falls back for fixture j's splitter with no priority, all three drops, as { fallbacks }", () => {
         const b = build(fixture("j"));
         expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
-        expectFallback(b, "splitter-priority-none", [1, 2, 3], /splitter \(entity 4\)/);
+        expectFallback(b, "splitter-priority-none", [1, 2, 3], "Only splitters with a left or right input priority are modelled there; this line's splitter has no input priority.");
     });
 
     const prioritised = (label: string, more: (es: Entity[]) => Entity[] = (es) => es) => edited(fixture("j"), label, (es) => more(es.map((e) =>
@@ -117,7 +119,7 @@ describe("component fallbacks", () => {
 
     it("falls back for a filtered splitter", () => {
         const b = build(prioritised("a filtered splitter", (es) => es.map((e) => e.entity_number === 4 ? { ...e, filter: { name: "iron-plate" } } : e)));
-        expectFallback(b, "splitter-filtered", [1, 2, 3], /splitter \(entity 4\)/);
+        expectFallback(b, "splitter-filtered", [1, 2, 3], "Only splitters with no filter are modelled there; this line's splitter has a filter.");
     });
 
     it("falls back for a second splitter in one component", () => {
@@ -136,37 +138,37 @@ describe("component fallbacks", () => {
             { entity_number: 12, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 12 },
             { entity_number: 13, ...ironChest(-0.5, -0.5) },
         ] as Entity[] } };
-        expectFallback(build(two), "splitter-several", [1], /splitters .*entity 3.* and .*entity 6/);
+        expectFallback(build(two), "splitter-several", [1], "Only one splitter on a line is modelled there; this line has 2 splitters.");
     });
 
     it("falls back for a drop with no rule: in line onto a straight belt", () => {
         const b = build(edited(fixture("a"), "an in-line drop onto the main belt", (es) => added(es, [
             { name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 }, ironChest(-1.5, 0.5),
         ])));
-        expectFallback(b, "drop-no-rule", [1, 2], /in line onto the straight belt .*entity 1/);
+        expectFallback(b, "drop-no-rule", [1, 2], "An inserter of this line drops in line onto a straight belt from upstream, and such a drop has no measured spot.");
     });
 
     it("falls back for a loader end that does not void, and for a filtered loader", () => {
         const keeps = build(edited(fixture("a"), "a loader into a chest that keeps its items", (es) => es.map((e) =>
             e.entity_number === 5 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
-        expectFallback(keeps, "loader-end-not-modelled", [1], /loader .*entity 4.*loader end not modelled/);
+        expectFallback(keeps, "loader-end-not-modelled", [1], LOADER_END);
         const filtered = build(edited(fixture("a"), "a filtered loader", (es) => es.map((e) =>
             e.entity_number === 4 ? { ...e, filters: [{ index: 1, name: "iron-plate" }] } : e)));
-        expectFallback(filtered, "loader-end-not-modelled", [1], /loader .*entity 4/);
+        expectFallback(filtered, "loader-end-not-modelled", [1], LOADER_END);
     });
 
     it("falls back for a belt that is not turbo, and for stacks other than 4", () => {
         const fast = build(edited(fixture("a"), "fast belts", (es) => es.map((e) => e.name === "turbo-transport-belt" ? { ...e, name: "fast-transport-belt" } : e)));
-        expectFallback(fast, "belt-not-modelled", [1], /fast-transport-belt .*turbo belts only/);
+        expectFallback(fast, "belt-not-modelled", [1], "Only turbo belts are modelled there; this line uses fast transport belts.");
         const ones = build(fixture("a"), { ...IRON, research: RESEARCH_STACKS_OF_1 });
-        expectFallback(ones, "belt-not-modelled", [1], /stacks 1 items/);
+        expectFallback(ones, "belt-not-modelled", [1], "Only belts with stacks of 4 items are modelled there; this line has stacks of 1.");
     });
 
     it("falls back for an inserter that takes from the line", () => {
         const b = build(edited(fixture("a"), "a pickup from the main belt", (es) => added(es, [
             { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 0 }, { name: "wooden-chest", position: { x: 2.5, y: 2.5 } },
         ])));
-        expectFallback(b, "pickup-from-line", [1], /entity 3.*inserter entity 10 takes/);
+        expectFallback(b, "pickup-from-line", [1], "Only lines that no inserter takes from are modelled there; an inserter takes from this line.");
     });
 
     it("falls back for another feed: a drop of another item, and a loader that feeds the line", () => {
@@ -174,11 +176,11 @@ describe("component fallbacks", () => {
             { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 8 }, ironChest(2.5, 2.5, "copper-plate"),
         ])), { ...IRON, answers: { "lane-item:1:1": "copper-plate" } });
         expect(fallbacksOf(copper).map((f) => f.rule)).toEqual(["other-feed", "other-feed"]);
-        expect(fallbacksOf(copper)[0].reason).toMatch(/copper-plate/);
+        for (const f of fallbacksOf(copper)) expect(f.reason).toBe("Only drops of iron plate are modelled there; an inserter drops copper plate onto this line.");
         const loader = build(edited(fixture("a"), "a loader onto the main belt", (es) => added(es, [
             { name: "turbo-loader", position: { x: -1, y: 0.5 }, direction: 4, type: "output" }, ironChest(-2.5, 0.5),
         ])));
-        expectFallback(loader, "other-feed", [1], /loader .*entity 10.* puts items/);
+        expectFallback(loader, "other-feed", [1], "A loader puts items onto this line; that is not modelled.");
     });
 
     it("falls back for a loop with no end (cycle-no-end)", () => {
@@ -193,13 +195,13 @@ describe("component fallbacks", () => {
             { entity_number: 8, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 12 },
             { entity_number: 9, ...ironChest(-0.5, -0.5) },
         ] as Entity[] } };
-        expectFallback(build(ring), "cycle-no-end", [1], /loop/);
+        expectFallback(build(ring), "cycle-no-end", [1], "Only lines that reach an end are modelled there; this line goes round in a loop.");
     });
 
     it("falls back (graph-refused) where a splitter output ends on no belt row of the config", () => {
         const b = build(prioritised("a splitter output that no inserter touches", (es) => es.filter((e) => e.entity_number !== 14 && e.entity_number !== 15)));
         expect(fallbacksOf(b).map((f) => f.rule)).toEqual(["graph-refused", "graph-refused"]);
-        expect(fallbacksOf(b)[0].reason).toMatch(/ends on no belt of the config/);
+        for (const f of fallbacksOf(b)) expect(f.reason).toBe("This line ends on no belt of the config, so it is not modelled.");
     });
 
     it("writes a mixed paste: one graph component and one fallback component (marked drops in the section)", () => {
@@ -232,14 +234,14 @@ describe("marked drops that no component holds", () => {
     it("writes { fallbacks } for a paste whose only marked drop is of another item, its words naming the item", () => {
         const b = build(copperA);
         expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
-        expectFallback(b, "drop-no-rule", [1], /copper-plate.*read only the output lines of iron-plate/);
+        expectFallback(b, "drop-no-rule", [1], "It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate.");
     });
 
     it("writes { fallbacks } for a paste whose only marked drop is on a lane an underground's hood shuts, its words naming the lane", () => {
         const b = build({ blueprint: { item: "blueprint", label: "a drop onto the shut lane of an exit", version, entities: shut() } });
         expect(b.inserters[0].sink).toMatchObject({ drop_capture: { status: "side-loaded" } });
         expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
-        expectFallback(b, "drop-no-rule", [1], /lane 1 side-loads onto lane 2 of turbo-underground-belt \(entity 2\).*hood shuts/);
+        expectFallback(b, "drop-no-rule", [1], HOOD_SHUT);
     });
 
     it("writes each beside a triggered component", () => {
@@ -251,7 +253,7 @@ describe("marked drops that no component holds", () => {
         const s2 = section(shutBeside) as OutputLinesGraph;
         expect(s2.drops.map((d) => d.line)).toEqual(["14/2"]);
         expect(s2.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[1, "drop-no-rule"]]);
-        expect(s2.fallbacks[0].reason).toMatch(/hood shuts/);
+        expect(s2.fallbacks[0].reason).toBe(HOOD_SHUT);
     });
 });
 
@@ -263,6 +265,14 @@ describe("the notes", () => {
         expect(notes.map((n) => n.code)).toEqual(["drop:output-line-fallback"]);
         expect((notes[0] as { reason?: string }).reason).toBe(fallbacksOf(b)[0].reason);
         expect(b.inserters[0].sink).toMatchObject({ drop_capture: { status: "side-loaded", tiles: 2 } });
+    });
+
+    it("gives the fallback note its sentence in plain words: no rule id, no entity number, the item's game name", () => {
+        const noteOf = (b: ImportBuild) => b.notes.filter((n) => n.code === "drop:output-line-fallback").map((n) => (n as { reason?: string }).reason);
+        const fast = build(edited(fixture("a"), "fast belts", (es) => es.map((e) => e.name === "turbo-transport-belt" ? { ...e, name: "fast-transport-belt" } : e)));
+        expect(noteOf(fast)).toEqual(["Only turbo belts are modelled there; this line uses fast transport belts."]);
+        const copper = build(edited(fixture("a"), "a's buffer drops copper", (es) => es.map((e) => e.entity_number === 9 ? { ...e, ...ironChest(0.5, 3.5, "copper-plate") } : e)));
+        expect(noteOf(copper)).toEqual(["It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate."]);
     });
 
     it("imports fixture i with no side-loaded note, and its drain chest is no longer untouched", () => {

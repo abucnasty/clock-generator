@@ -673,6 +673,10 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             const at = belt === null ? -1 : (beltIds.get(belt)?.lane_lines ?? []).indexOf(physical);
             return { belt, lane: at < 0 ? null : at + 1, physical };
         },
+        nameOf: (id) => {
+            const name = own(data.names?.item, id) ?? id.replace(/-/g, " ");
+            return name.charAt(0).toLowerCase() + name.slice(1);
+        },
         ...(cut !== undefined && { whole_edges: cut.wholeEdges, whole_dead_ends: cut.wholeDeadEnds }),
     });
     const lines = outputLinesOf(walked, listed.belts, listed.inserters, new Map(keptInserters.map((i) => [i.id, i.entity_number])));
@@ -974,7 +978,8 @@ export function outputLinesOf(walked: OutputWalk, belts: BeltConfig[], inserters
         const alone = writeOutputLines({ belts, inserters, notes: [], inserter_entities, terminal_sources: component.terminal_sources, graph: component.walk });
         const problems = alone.output_lines === undefined ? [] : outputLinesProblems(alone.output_lines, { inserters, belts });
         if (problems.length > 0) {
-            const reason = `The output lines are not modelled: ${problems[0].message} (rule graph-refused).`;
+            // the check's own words name lines by entity number: the note says only that the check refused them
+            const reason = "The check of the output lines found a problem in this line, so it is not modelled.";
             for (const d of component.drops) fallbacks.push({ inserter: d.inserter, copy: 1, entity: d.entity, rule: "graph-refused", reason });
             continue;
         }

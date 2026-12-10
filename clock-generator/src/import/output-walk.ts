@@ -12,8 +12,9 @@
  * 3. The component's closure: every line downstream of its drops to each end; every line that feeds one of its lines
  *    in-line or as a sender, both lanes of a side belt included; the other transport line of a walked piece where a drop,
  *    a feed or a side load uses it or where its end stands for a lane of the config (one rule for an unused lane).
- * 4. Each component is a graph, or its drops are fallbacks with the rule that stopped it and words that name the entity.
- * 5. The marked drops (`drop_capture`) that no component holds are fallbacks too, each with words that name the drop.
+ * 4. Each component is a graph, or its drops are fallbacks with the rule that stopped it and one sentence in plain words
+ *    that says what is not modelled (no rule id, no entity number, the game's names of items and belts).
+ * 5. The marked drops (`drop_capture`) that no component holds are fallbacks too, each with a sentence about the drop.
  *
  * Pure: it reads only its arguments.
  */
@@ -58,6 +59,11 @@ export interface OutputWalkInputs {
     inserters: readonly { id: number; entity_number: number; marked: boolean }[];
     /** The config belt and lane that a piece's transport line 1 or 2 stands for (null where none) */
     sourceOf: (piece: number, physical: 1 | 2) => OutputLineSource;
+    /**
+     * The game's name of an item or entity id for the middle of a sentence ("fast transport belt"); without it, the id with
+     * its dashes as spaces
+     */
+    nameOf?: (id: string) => string;
     /**
      * Where the paste is a cut: the `<entity>/<transport line>` of each line that has a way on in the whole paste. A line of
      * the cut with no way on drains where the whole paste shows one; else it ends as a line of a whole paste does
@@ -302,13 +308,12 @@ function approachOf(world: BuildWorld, inserter: number, piece: BeltPiece): Appr
 function dropPlaceOf(world: BuildWorld, drop: Drop): { line: string; spot: number } | { refusal: string } {
     const piece = world.piece(drop.piece)!;
     const approach = approachOf(world, drop.entity, piece);
-    const name = `${piece.name} (entity ${piece.entity_number})`;
-    if (piece.kind === "splitter") return { refusal: `it drops onto the splitter ${name}, and no rule places a drop on a splitter` };
-    if (piece.kind === "belt" && piece.shape !== "straight") return { refusal: `it drops onto the curve ${name}, and no rule places a drop on a curve` };
-    if (piece.kind === "loader") return { refusal: `it drops onto the loader ${name}, and no rule places a drop on a loader` };
+    if (piece.kind === "splitter") return { refusal: "An inserter of this line drops onto a splitter; that is not modelled." };
+    if (piece.kind === "belt" && piece.shape !== "straight") return { refusal: "An inserter of this line drops onto a belt curve; that is not modelled." };
+    if (piece.kind === "loader") return { refusal: "An inserter of this line drops onto a loader; that is not modelled." };
     const line = lineId(piece.entity_number, drop.lane);
     if (piece.kind === "belt") {
-        if (approach !== "beside") return { refusal: `it drops in line onto the straight belt ${name} from ${approach}, which has no measured spot` };
+        if (approach !== "beside") return { refusal: `An inserter of this line drops in line onto a straight belt from ${approach}, and such a drop has no measured spot.` };
         return { line, spot: TILE_MIDDLE };
     }
     const underground = piece.end === "input" ? "entrance" : "exit";
@@ -440,6 +445,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const fallbacks: OutputLinesFallback[] = [];
     const walked: WalkedComponent[] = [];
     const fallback = (d: Drop, rule: FallbackRule, reason: string) => fallbacks.push({ inserter: d.inserter, copy: 1, entity: d.entity, rule, reason });
+    const nameOf = nameInSentence(inputs);
     const held = new Set<number>();
 
     for (const component of components) {
@@ -452,7 +458,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         const placed = component.drops.map((d) => ({ d, place: dropPlaceOf(world, d) }));
         const unplaced = placed.find((p) => "refusal" in p.place);
         if (unplaced !== undefined) {
-            const reason = `The output lines of inserter entity ${unplaced.d.entity} are not modelled: ${(unplaced.place as { refusal: string }).refusal} (rule drop-no-rule).`;
+            const reason = (unplaced.place as { refusal: string }).refusal;
             for (const d of component.drops) fallback(d, "drop-no-rule", reason);
             continue;
         }
@@ -460,10 +466,9 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         // a line with an end that stands for no lane of the config refuses the component, as the writer does
         const unmapped = [...graph.terminal_sources].find(([, source]) => source.belt === null || source.lane === null);
         if (unmapped !== undefined) {
-            const [id, source] = unmapped;
-            const words = source.belt === null ? `output line "${id}" ends on no belt of the config`
-                : `output line "${id}" ends on transport line ${source.physical} of belt ${source.belt}, which has no lane for it`;
-            const reason = `The output lines through ${world.entity(lines.get(id)?.piece ?? 0)?.name ?? "belt"} (entity ${lines.get(id)?.piece ?? id}) are not modelled: ${words} (rule graph-refused).`;
+            const [, source] = unmapped;
+            const reason = source.belt === null ? "This line ends on no belt of the config, so it is not modelled."
+                : `This line ends on Belt ${source.belt}, which has no lane for it, so it is not modelled.`;
             for (const d of component.drops) fallback(d, "graph-refused", reason);
             continue;
         }
@@ -474,21 +479,31 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     for (const d of drops) {
         if (!d.marked || held.has(d.entity)) continue;
         if (!isTarget(d)) {
-            const item = d.items.length === 1 ? d.items[0] : d.items.length === 0 ? "an item the import cannot read" : d.items.join(" or ");
-            const read = target === "" ? "the paste has no target item, so the walk read no output line" : `the walk read only the output lines of ${target}`;
-            fallback(d, "drop-no-rule", `Inserter entity ${d.entity} drops ${item} onto a belt that side-loads, and ${read} (rule drop-no-rule).`);
+            const item = d.items.length === 0 ? "an item the site cannot read" : d.items.map(nameOf).join(" or ");
+            const read = target === "" ? "the paste has no target item, so the site read no output line" : `the site read only the output lines of ${nameOf(target)}`;
+            fallback(d, "drop-no-rule", `It drops ${item} onto a belt that side-loads, and ${read}.`);
             continue;
         }
         const shut = shutBy.get(d.entity);
         if (shut !== undefined && shut.next.kind === "side") {
             const receiver = world.piece(shut.next.piece)!;
-            fallback(d, "drop-no-rule", `Inserter entity ${d.entity} drops onto a belt whose lane ${shut.line} side-loads onto lane ${shut.next.lane} of ${receiver.name} (entity ${receiver.entity_number}), which the underground's hood shuts: no item of it passes (rule drop-no-rule).`);
+            fallback(d, "drop-no-rule", `It drops onto a belt whose lane ${shut.line} side-loads onto lane ${shut.next.lane} of ${withArticle(nameOf(receiver.name))}, which the underground's hood shuts: no item passes.`);
             continue;
         }
-        fallback(d, "drop-no-rule", `Inserter entity ${d.entity} drops onto a belt that side-loads, and the walk found no lane of it that passes onto another belt (rule drop-no-rule).`);
+        fallback(d, "drop-no-rule", "It drops onto a belt that side-loads, and the site found no lane of it that passes onto another belt.");
     }
     fallbacks.sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
     return { components: walked, fallbacks };
+}
+
+/** The name of an item or entity id in the middle of a sentence: the walk's `nameOf`, else the id with its dashes as spaces */
+function nameInSentence(inputs: OutputWalkInputs): (id: string) => string {
+    return inputs.nameOf ?? ((id) => id.replace(/-/g, " "));
+}
+
+/** A name with "a" or "an" before it */
+function withArticle(name: string): string {
+    return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
 }
 
 /** The first fallback rule a component meets, in the order of the rules, or null */
@@ -497,8 +512,8 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     const ids = [...component.lines];
     const pieces = [...new Set(ids.map((id) => lines.get(id)!.piece))].sort((a, b) => a - b);
     const pieceSet = new Set(pieces);
-    const named = (n: number) => `${world.entity(n)?.name ?? "entity"} (entity ${n})`;
-    const refuse = (rule: FallbackRule, what: string) => ({ rule, reason: `The output lines through ${what} (rule ${rule}).` });
+    const nameOf = nameInSentence(inputs);
+    const refuse = (rule: FallbackRule, reason: string) => ({ rule, reason });
 
     // a loop that reaches no end
     const ends = (id: string) => { const k = lines.get(id)!.next.kind; return k === "loader" || k === "end" || k === "drain"; };
@@ -511,43 +526,43 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
         }
     }
     const loop = ids.find((id) => !reachesEnd.has(id));
-    if (loop !== undefined) return refuse("cycle-no-end", `${named(lines.get(loop)!.piece)} are not modelled: they go round in a loop that reaches no end`);
+    if (loop !== undefined) return refuse("cycle-no-end", "Only lines that reach an end are modelled there; this line goes round in a loop.");
 
     const splitters = pieces.filter((n) => world.piece(n)!.kind === "splitter");
     for (const n of splitters) {
         const s = world.piece(n)!.splitter!;
         if (s.input_priority === "none" || s.output_priority === "none") {
             const which = s.input_priority === "none" ? "input" : "output";
-            return refuse("splitter-priority-none", `the splitter ${named(n)} are not modelled: its ${which} priority is none, and the join model knows a splitter only with left or right`);
+            return refuse("splitter-priority-none", `Only splitters with a left or right ${which} priority are modelled there; this line's splitter has no ${which} priority.`);
         }
     }
-    if (splitters.length > 1) return refuse("splitter-several", `the splitters ${splitters.map(named).join(" and ")} are not modelled: the join model takes one splitter on a component of lines`);
+    if (splitters.length > 1) return refuse("splitter-several", `Only one splitter on a line is modelled there; this line has ${splitters.length} splitters.`);
     for (const n of splitters) {
-        if (read.get(n)?.filter !== undefined) return refuse("splitter-filtered", `the splitter ${named(n)} are not modelled: it has a filter, and the join model knows no splitter filter`);
+        if (read.get(n)?.filter !== undefined) return refuse("splitter-filtered", "Only splitters with no filter are modelled there; this line's splitter has a filter.");
     }
     const notTurbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
-    if (notTurbo !== undefined) return refuse("belt-not-modelled", `${named(notTurbo)} are not modelled: the join model takes turbo belts only`);
-    if (inputs.stack !== MODELLED_STACK) return refuse("belt-not-modelled", `${named(pieces[0])} are not modelled: the belt stacks ${inputs.stack} items, and the join model takes stacks of ${MODELLED_STACK} only`);
+    if (notTurbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(notTurbo)!.name)}s.`);
+    if (inputs.stack !== MODELLED_STACK) return refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${inputs.stack}.`);
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
     if (loader !== undefined && loader.kind === "loader") {
-        return refuse("loader-end-not-modelled", `the loader ${named(loader.loader)} are not modelled: a loader end is modelled only where it takes every item into an infinity chest that removes them (loader end not modelled)`);
+        return refuse("loader-end-not-modelled", "Only loader ends that take every item into an infinity chest that removes them are modelled there; this line's loader end does not.");
     }
     const pickup = geometry.pickups.find((p) => pieceSet.has(p.piece));
-    if (pickup !== undefined) return refuse("pickup-from-line", `${named(pickup.piece)} are not modelled: inserter entity ${pickup.inserter} takes from them`);
+    if (pickup !== undefined) return refuse("pickup-from-line", "Only lines that no inserter takes from are modelled there; an inserter takes from this line.");
     // any other feed: a loader that puts items onto a walked piece, a drop of another item or of an inserter the import leaves out
     for (const p of world.pieces) {
         if (p.kind !== "loader" || p.end !== "output" || p.loader?.chest == null) continue;
-        if (pieceSet.has(p.loader.chest)) return refuse("other-feed", `${named(p.loader.chest)} are not modelled: the loader ${named(p.entity_number)} puts items onto them`);
+        if (pieceSet.has(p.loader.chest)) return refuse("other-feed", "A loader puts items onto this line; that is not modelled.");
     }
     const ownDrops = new Set(drops.map((d) => d.entity));
     for (const d of geometry.drops) {
         if (!pieceSet.has(d.piece)) continue;
-        if (!ownDrops.has(d.inserter)) return refuse("other-feed", `${named(d.piece)} are not modelled: inserter entity ${d.inserter}, which the import leaves out, drops onto them`);
+        if (!ownDrops.has(d.inserter)) return refuse("other-feed", "An inserter that the site leaves out drops onto this line; that is not modelled.");
     }
     const other = component.drops.find((d) => !(d.items.length === 1 && d.items[0] === target));
     if (other !== undefined) {
-        const item = other.items.length === 1 ? other.items[0] : "an item the import cannot read";
-        return refuse("other-feed", `${named(other.piece)} are not modelled: inserter entity ${other.entity} drops ${item} onto them, not ${target}`);
+        const item = other.items.length === 1 ? nameOf(other.items[0]) : "an item the site cannot read";
+        return refuse("other-feed", `Only drops of ${nameOf(target)} are modelled there; an inserter drops ${item} onto this line.`);
     }
     return null;
 }
