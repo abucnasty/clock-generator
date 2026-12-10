@@ -54,8 +54,8 @@ function blueprintText(blueprint: string): string {
 
 /**
  * The tagged form `restore` reads: `undefined` and the typed arrays it knows tagged, everything else as JSON. Throws on a
- * value it could not read back: -0, NaN, an infinity, a `Map`, a `Set`, another typed array or any other object that is not
- * plain, and a plain object with a `$type` member
+ * value it could not read back: -0, NaN, an infinity, an array with a hole, a `Map`, a `Set`, another typed array or any
+ * other object that is not plain, and a plain object with a `$type` member
  */
 export function frozen(value: unknown, at = '$'): unknown {
     if (value === undefined) return { $type: 'undefined' };
@@ -65,7 +65,12 @@ export function frozen(value: unknown, at = '$'): unknown {
     }
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
     if (typeof value !== 'object') throw new Error(`${at}: the reference cannot hold a ${typeof value}`);
-    if (Array.isArray(value)) return value.map((member, index) => frozen(member, `${at}[${index}]`));
+    if (Array.isArray(value)) {
+        // JSON writes a hole as null, and `restore` would read null back
+        const hole = Array.from(value.keys()).find(index => !Object.hasOwn(value, index));
+        if (hole !== undefined) throw new Error(`${at}[${hole}]: the reference cannot hold an array with a hole`);
+        return value.map((member, index) => frozen(member, `${at}[${index}]`));
+    }
     const tag = Object.prototype.toString.call(value).slice(8, -1);
     if (ArrayBuffer.isView(value)) {
         if (!TYPED.includes(tag)) throw new Error(`${at}: the reference cannot hold a ${tag}`);

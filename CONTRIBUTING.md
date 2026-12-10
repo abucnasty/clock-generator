@@ -304,10 +304,11 @@ counts a blueprint string as different when only the generator's version in it i
 examples. The three examples are also blast jobs. So an engine change that moves them also moves the record, with its entry in
 `record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
 
-**How.** From `clock-generator-ui/`, build the engine and the Rust core's module first, then refresh:
+**How.** From `clock-generator-ui/`, build the engine, install the UI's packages, build the Rust core's module, then refresh:
 
 ```bash
 npm run build:deps                  # the engine: npm ci and its build (dist/), which the UI loads
+npm ci                              # the UI's packages, Vitest among them
 npm run build:core                  # the Rust core's module, src/worker/core/engine_wasm_session.wasm
 npm run refresh:worker-reference    # generates and checks the three examples, and writes the files that changed
 ```

@@ -40,6 +40,14 @@ describe('frozen', () => {
         for (const value of [-0, NaN, Infinity, new Map([[1, 2]]), new Set([1]), Float64Array.of(1), { $type: 'undefined' }])
             expect(() => reference.frozen({ value })).toThrow();
     });
+
+    it('throws on an array with a hole, which JSON would write as null', () => {
+        expect(reference.frozen).toBeTypeOf('function');
+        const sparse = new Array<number>(3);
+        sparse[0] = 1;
+        sparse[2] = 3;
+        expect(() => reference.frozen({ value: sparse })).toThrow('$.value[1]: the reference cannot hold an array with a hole');
+    });
 });
 
 describe('refreshedReference', () => {
@@ -169,6 +177,21 @@ describe('refreshReferenceFiles', () => {
                 '  changed $[0].run.wake_ups',
                 'moved-check.json: unchanged',
             ]);
+        } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    });
+
+    it('stops on a sparse array against its dense form, and writes nothing', () => {
+        expect(reference.refreshReferenceFiles).toBeTypeOf('function');
+        const folder = fs.mkdtempSync(`${tmpdir()}/worker-reference-`);
+        try {
+            writeCommitted(`${folder}/sparse.json.zst`, JSON.stringify([]));
+            fs.writeFileSync(`${folder}/sparse-check.json`, indented({ ok: true, errors: [] }));
+            const write = spiedWriter();
+            expect(() => reference.refreshReferenceFiles(folder, [
+                { name: 'sparse', generation: new Array<unknown>(1), check: { ok: true, errors: [] } },
+            ], write)).toThrow('$[0]: the reference cannot hold an array with a hole');
+            expect(write.committed).not.toHaveBeenCalled();
+            expect(write.plain).not.toHaveBeenCalled();
         } finally { fs.rmSync(folder, { recursive: true, force: true }); }
     });
 });
