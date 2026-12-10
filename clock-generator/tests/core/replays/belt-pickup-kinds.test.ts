@@ -6,6 +6,7 @@ import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { cellOf } from "../../../src/config/inserter-scope";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
+import { validateConfig } from "../../../src/crafting/plan/validate-config";
 import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
 import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
@@ -368,6 +369,48 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(configForSimulator(mixed).belts[0].lanes.map(lane => lane.lane_end?.kind)).toEqual(unstated === 0 ? ["dead_end", "infinite"] : ["infinite", "dead_end"]);
             expect(through(mixed)).toEqual([false, false, false]);
             expect(cellOf(mixed, mixed.inserters[0])).toMatchObject({ outcome: "refused", reason: "not recorded" });
+        });
+
+        test.each([["the near lane", 0], ["the far lane", 1]] as const)("an end stated as unknown beside a dead end, %s unknown: the two may differ, so it is refused", (_name, unknown) => {
+            const lane = (kind: string) => ({ ingredient: "iron-plate", stack_size: 1, lane_end: { kind } });
+            const fed = (kinds: string[]) => ConfigSchema.parse({
+                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                belts: [{ id: 1, type: "fast-transport-belt", lanes: kinds.map(lane) }],
+                inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
+            }) as Config;
+            const through = (made: Config) => {
+                const registry = () => {
+                    try { createEntityRegistryFromConfig(made); return true; } catch (error) {
+                        if (String(error).includes("is not supported yet")) return false;
+                        throw error;
+                    }
+                };
+                return { generator: generatorRuns(made), registry: registry(), core: coreRuns(configForSimulator(made)) };
+            };
+            // both lanes unknown: each supply is judged, and both run
+            expect(through(fed(["unknown", "unknown"]))).toEqual({ generator: true, registry: true, core: true });
+            const mixed = fed(unknown === 0 ? ["unknown", "dead_end"] : ["dead_end", "unknown"]);
+            expect(through(mixed)).toEqual({ generator: false, registry: false, core: false });
+            expect(cellOf(mixed, mixed.inserters[0])).toMatchObject({ outcome: "refused", reason: "not recorded" });
+            const beside_infinite = fed(unknown === 0 ? ["unknown", "infinite"] : ["infinite", "unknown"]);
+            expect(through(beside_infinite)).toEqual({ generator: false, registry: false, core: false });
+        });
+
+        test.each([["the export lane far", 0], ["the export lane near", 1]] as const)("Check leaves an infinite end beside an export lane as it is, %s: a legendary bulk inserter, hand 12, turbo belt stack 4", (_name, ordinary) => {
+            const lanes = [0, 1].map(at => ({ ingredient: "iron-plate", stack_size: 4, ...(at === ordinary ? { lane_end: { kind: "infinite" } } : { consumption_per_second: 2 }) }));
+            const made = ConfigSchema.parse({
+                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes }],
+                inserters: [
+                    { id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", quality: "legendary", stack_size: 12 },
+                    { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 } },
+                ],
+                chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: "iron-gear-wheel" }],
+            }) as Config;
+            expect(generatorRuns(made)).toBe(true);
+            expect(() => validateConfig(made)).not.toThrow();
         });
 
         // a lane with a consumption has an infinite end where it states none (lane-facts.ts)

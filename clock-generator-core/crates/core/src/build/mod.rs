@@ -1477,6 +1477,32 @@ mod tests {
         assert_eq!(furnace_fuel(None, &["iron-ore", "wood", "coal"], Some(&["iron-ore", "coal"])), Ok("coal".to_string()));
     }
 
+    /// The run with backpressure at the pickups (every lane a dead end) leaves a lane beside an export lane as it is where
+    /// an inserter other than the legendary stack inserter takes from the belt: the export lane keeps its infinite end,
+    /// and one lane backed up beside one that moves was not recorded. The legendary stack inserter's belt is rebuilt as before.
+    #[test]
+    fn a_lane_beside_an_export_lane_keeps_its_end_in_the_run_with_every_lane_a_dead_end() {
+        let data = game_data();
+        let (infinite, export) = (json!({"ingredient": "iron-plate", "stack_size": 4, "lane_end": {"kind": "infinite"}}), json!({"ingredient": "iron-plate", "stack_size": 4, "consumption_per_second": 2}));
+        let ends = |lanes: [&Value; 2], inserter: Value| -> Res<Vec<Option<bool>>> {
+            let mut taker = json!({"id": 1, "source": {"type": "belt", "id": 1, "near_lane": 1}, "sink": {"type": "machine", "id": 1}});
+            taker.as_object_mut().unwrap().extend(inserter.as_object().unwrap().clone());
+            let config = config_of_value(json!({
+                "setpoint": {"item": "iron-gear-wheel", "items_per_second": 1, "copies": 1},
+                "machines": [{"id": 1, "recipe": "iron-gear-wheel", "crafting_speed": 1, "productivity": 0}],
+                "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": lanes}],
+                "inserters": [taker],
+            }))?;
+            Ok(build_of_with_every_lane_dead_end(&config, &data)?.belts[0].1.lanes.iter().map(|l| l.dead_end).collect())
+        };
+        let bulk = || json!({"prototype": "bulk-inserter", "quality": "legendary", "stack_size": 12});
+        assert_eq!(ends([&infinite, &export], bulk()), Ok(vec![Some(false), Some(false)]));
+        assert_eq!(ends([&export, &infinite], bulk()), Ok(vec![Some(false), Some(false)]));
+        assert_eq!(ends([&infinite, &infinite], bulk()), Ok(vec![Some(true), Some(true)]));
+        assert_eq!(ends([&export, &export], bulk()), Ok(vec![Some(false), Some(false)]));
+        assert_eq!(ends([&infinite, &export], json!({})), Ok(vec![Some(true), Some(false)]));
+    }
+
     #[test]
     fn a_direct_coal_drop_does_not_compete_with_inserted_solid_fuel() {
         let mut config = furnace_config(None, &["iron-ore", "solid-fuel"], None);
