@@ -99,6 +99,9 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
 });
 
 describe("ruling 2: an inserter with a known empty hand is no feed", () => {
+    /** Inserter 45 whitelists iron ore and takes off belt 46, onto which inserter 47 drops copper ore from infinity chest 48 */
+    const BELT_FEED = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(47, -2.5, 0.5, 12), infinity(48, -3.5, 0.5, stock("copper-ore"))];
+
     it("infers the iron plate recipe from the known iron ore alone (control)", () => {
         const build = paste([...BASE(), ...UPSTREAM_IRON], {}, { wires: [] });
         expect(keys(build)).toEqual([]);
@@ -114,11 +117,25 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     });
 
     it("keeps the recipe where inserter 45 whitelists iron ore and takes from a belt known to carry only copper ore", () => {
-        // inserter 47 drops copper ore from infinity chest 48 onto belt 46, which inserter 45 takes from
-        const beltFeed = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(47, -2.5, 0.5, 12), infinity(48, -3.5, 0.5, stock("copper-ore"))];
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...beltFeed], {}, { wires: [] });
+        const build = paste([...BASE(), ...UPSTREAM_IRON, ...BELT_FEED], {}, { wires: [] });
         expect(keys(build)).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
+    });
+
+    it("reads inserter 45 as an unknown feed where a chest of unknown items also drops onto its belt (control)", () => {
+        // inserter 49 drops onto belt 46 from steel chest 52, whose items nothing shows
+        const unknown = [arm(49, -1.5, 1.5, 8), { entity_number: 52, name: "steel-chest", position: { x: -1.5, y: 2.5 } }];
+        const build = paste([...BASE(), ...UPSTREAM_IRON, ...BELT_FEED, ...unknown], {}, { wires: [] });
+        expect(recipeOf(build)).not.toBe("iron-plate");
+    });
+
+    it("reads inserter 45 as an unknown feed while a lane of its belt is asked (control)", () => {
+        // nothing drops onto belt 46; inserter 49 takes copper ore and stone off it, so lane 2 stays asked once lane 1 is answered
+        const bare = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(49, -1.5, 1.5, 0, { use_filters: true, filters: [{ index: 1, name: "copper-ore" }, { index: 2, name: "stone" }] }),
+            { entity_number: 52, name: "steel-chest", position: { x: -1.5, y: 2.5 } }];
+        const build = paste([...BASE(), ...UPSTREAM_IRON, ...bare], { "lane-item:46:1": "copper-ore" }, { wires: [] });
+        expect(keys(build)).toContain("lane-item:46:2");
+        expect(recipeOf(build)).not.toBe("iron-plate");
     });
 });
 
