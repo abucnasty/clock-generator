@@ -10,12 +10,12 @@ import { generateClockAlternatives } from "./alternatives";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
 import type { StockRecording } from "./machine-stock";
 import type { MakerLogEvent } from "./maker-log";
-import { clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions } from "./plan/unclocked-run";
+import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions } from "./plan/unclocked-run";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { runClockOnBuild } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
 import { cycleAmountsOf, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
@@ -237,17 +237,25 @@ describe("a backoff count whose planning run does not hold", () => {
 });
 
 describe("a Takt clock the window room step checks and does not keep", () => {
-    it("leaves the fallback's result as it was made", async () => {
+    it("leaves the fallback's result as it was made, though the fallback was checked on the same plan", async () => {
         const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const config = { ...sample, overrides: { ...sample.overrides, derive_clock_windows: false } };
         const lines: string[] = [];
-        const without = generateClockWithSwingBackoff(config, primary({ logger: quiet }));
-        const stepped = generateClockWithSwingBackoff(config, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } }));
-        expect(lines.filter(line => line.startsWith("Takt window room:"))).toContain("Takt window room: primary, steady window cycle 0, not kept: the clock does not hold as built");
-        expect(stepped.clock_windows).toEqual(without.clock_windows);
-        expect(stepped.stability_check.holds).toBe(without.stability_check.holds);
-        expect(JSON.stringify(stepped.stability_check.as_built)).toBe(JSON.stringify(without.stability_check.as_built));
-        expect(stepped.stability_check.actual_output_items).toBe(without.stability_check.actual_output_items);
+        const options = primary({ logger: { ...quiet, log: line => lines.push(line) } });
+        const plan = unclockedRun(config, options);
+        // a fallback checked on the plan, as the makers before the step check theirs: its verdict is the plan's own object
+        const clock = clockOfPlan(plan, options);
+        const fallback = checkedClock(plan, clock, clock.windows, options);
+        const before = JSON.stringify({ windows: fallback.clock_windows, holds: fallback.stability_check.holds, as_built: fallback.stability_check.as_built,
+            actual_output_items: fallback.stability_check.actual_output_items });
+        const as_built = fallback.stability_check.as_built;
+        const outcome = taktWindowRoomClock(plan, options, { call: "primary" });
+        expect(outcome.kept).toBeNull();
+        expect(lines.filter(line => line.startsWith("Takt window room:"))).toEqual(["Takt window room: primary, steady window cycle 0, not kept: the clock does not hold as built"]);
+        expect(JSON.stringify({ windows: fallback.clock_windows, holds: fallback.stability_check.holds, as_built: fallback.stability_check.as_built,
+            actual_output_items: fallback.stability_check.actual_output_items })).toBe(before);
+        // the very check it was made with, not another check's that reads the same
+        expect(fallback.stability_check.as_built).toBe(as_built);
     }, 600_000);
 });
 
@@ -339,17 +347,18 @@ describe("one cycle bin", () => {
     const arms: ArmSets = { roster: ["inserter:1"], outputs: new Set(["inserter:1"]), window_cycle: T };
     it("counts a hand dropped at index k·T − 1 in cycle k − 1 and one dropped at index k·T in cycle k, for every count of the step", () => {
         const hands = handsOfStock(stock, new Set(arms.roster));
+        // every check runs, so a wrong bin shows in each count that uses it
         expect(hands.slice(0, 5).map(hand => hand.drop)).toEqual([1, 3, 5, 8, 13]);
         // the steady cycle's cells, and the gate's
-        expect(stepCellsByCycle(hands, T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
-        expect(stepCellsByCycle(hands, T).get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
-        expect(cellsByCycle(handsOf(stock, new Set(arms.roster)), T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        expect.soft(stepCellsByCycle(hands, T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        expect.soft(stepCellsByCycle(hands, T).get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
+        expect.soft(cellsByCycle(handsOf(stock, new Set(arms.roster)), T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
         // the output of a cycle
-        expect([0, 1, 2].map(k => outputOfCycle(stock, arms.outputs, T, k))).toEqual([4, 2, 2]);
-        expect(stepSteadyCycleOf(stock, arms)).toBe(1);
+        expect.soft([0, 1, 2].map(k => outputOfCycle(stock, arms.outputs, T, k))).toEqual([4, 2, 2]);
+        expect.soft(stepSteadyCycleOf(stock, arms)).toBe(1);
         // the runs of k and k + 1 window cycles against the recording: the hand dropped at index 3 dropped at 4 instead is another cycle 0
         const later = stockOf(held.map((h, i) => (i === 3 ? 2 : i === 4 ? 0 : h)));
-        expect(sameCyclesThrough(stock, stock, arms, 2)).toBe(true);
-        expect(sameCyclesThrough(stock, later, arms, 0)).toBe(false);
+        expect.soft(sameCyclesThrough(stock, stock, arms, 2)).toBe(true);
+        expect.soft(sameCyclesThrough(stock, later, arms, 0)).toBe(false);
     });
 });
