@@ -113,7 +113,7 @@ function itemsOfSection(section: OutputLinesSection, belts: readonly { id: numbe
  * - Apply keeps both: the old sections stay. A saved graph whose terminal lanes carry another item than the resulting
  *   setpoint item, or that holds other copies, is refused the same way (a target-only Apply); `{ fallbacks }` stays.
  */
-export function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean,
+function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean,
     setpoint: { item: string; copies: number }, belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[]): Pick<ConfigFormData, 'output_belt' | 'output_lines'> {
     const section = (lines: OutputLinesSection | null) => lines === null ? {} : { output_lines: lines };
     if (replacing('inserters') || replacing('belts')) {
