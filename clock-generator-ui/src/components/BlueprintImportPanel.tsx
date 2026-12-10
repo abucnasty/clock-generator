@@ -44,6 +44,7 @@ interface BlueprintImportPanelProps {
     onSelectUnits?: (units: readonly number[]) => void;
 }
 
+const DUPLICATE_NUMBER_NOTE = 'world:duplicate-number';
 const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
 
 /** What the layout has selected: a belt or a drill, by the number its question calls it by */
@@ -261,10 +262,18 @@ export function BlueprintNotes({ pasted }: { pasted: PastedBlueprint }) {
     const entityOf = entitiesOf(pasted);
     const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE);
     if (notes.length === 0) return null;
+    // a duplicate-number note is about an entity the import leaves out: the later entities of that number, in paste order
+    const leftOut = new Map<number, ImportEntity[]>();
+    for (const entity of pasted.entities) {
+        if (entityOf.get(entity.entity_number) !== entity) leftOut.set(entity.entity_number, [...leftOut.get(entity.entity_number) ?? [], entity]);
+    }
+    const entityOfNote = (note: ImportNote) => note.code === DUPLICATE_NUMBER_NOTE
+        ? leftOut.get(note.entity_number)?.shift() ?? entityOf.get(note.entity_number)
+        : entityOf.get(note.entity_number);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {notes.map(note => <NoteLine key={`${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOf.get(note.entity_number)} />)}
+            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOfNote(note)} />)}
         </Box>
     </Alert>;
 }

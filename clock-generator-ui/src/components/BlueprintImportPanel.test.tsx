@@ -547,6 +547,7 @@ describe('the machines that are not clocked', () => {
     it('names the machine the world keeps where a chest shares its entity number, in its note', () => {
         const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(SHARED_NUMBER)} />);
         expect(container.querySelector('[data-note="machine:no-recipe"]')?.textContent).toMatch(/^assembling.machine.2: not clocked: it has no recipe\.$/i);
+        expect(container.querySelector('[data-note="world:duplicate-number"]')?.textContent).toMatch(/^wooden.chest: not read: another entity of the blueprint has its number\.$/i);
     });
 
     it('draws the same machines as before where every machine is clocked, and no mark', () => {
