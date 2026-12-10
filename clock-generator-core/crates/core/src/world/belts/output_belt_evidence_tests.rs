@@ -485,3 +485,26 @@ fn a_put_near_the_start_of_a_splitter_input_whose_outputs_are_full_is_refused_or
     });
     assert!(bad.is_empty(), "{} puts leave two stacks less than a gap apart, the first: {:?}", bad.len(), bad.first());
 }
+
+/// Round 5, finding 1: a loader's end is unchanged by the hold at a line's start. A drop a step from the start of a loader
+/// line that the loader's shut holds for now (`shut_infinite_end`), a stack one unit past it: the put lands at the start, as a
+/// put before the hold at a line's start did. A dead end (`End::Shut` on no loader line) still refuses it (above).
+#[test]
+fn a_put_a_step_from_the_start_of_a_shut_loader_line_lands_at_the_start() {
+    let mut belt = belt_of(vec![line(512, None, End::Shut)], &[(0, &[STEP + 1])], vec![], vec![0], (1, 0, STEP));
+    belt.ends.loaders = vec![0];
+    assert!(belt.put_down(1, 0), "a put on a shut loader line refused");
+    assert_eq!(belt.put, vec![(0, 0)]);
+}
+
+/// Round 5, finding 1: the same put where the loader's reopening is queued for the next tick (`open_infinite_end`): it
+/// lands at the start
+#[test]
+fn a_put_a_step_from_the_start_of_a_loader_line_whose_reopening_is_queued_lands_at_the_start() {
+    let mut belt = belt_of(vec![line(512, None, End::Shut)], &[(0, &[STEP + 1])], vec![], vec![0], (1, 0, STEP));
+    belt.ends.loaders = vec![0];
+    belt.open_infinite_end(0);
+    assert_eq!(belt.ends.pending, vec![(0, End::Loader)]);
+    assert!(belt.put_down(1, 0), "a put on a loader line whose reopening is queued refused");
+    assert_eq!(belt.put, vec![(0, 0)]);
+}

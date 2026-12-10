@@ -366,6 +366,18 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         expect(inWindow(late)).toEqual([8, 8]);
     });
 
+    it("counts the same hands crossed in the evidence as the verdict over the window from 120: every expected hand crossed, so the lane is not left exactly full", () => {
+        const late: RunOfCopies = { ...run, from: 120 };
+        const delivered = deliveredRunOf(late).made.map(it => it.counts.filter(count => count.tick >= late.from && count.tick < late.to).length);
+        const rateOf = (inserter: number) => rates.output_inserters.get(inserter);
+        const evidence = outputLinesEvidenceOf(member, [120, 600], { section, rateOf });
+        expect(evidence.deliveries).toEqual([{ line: "drain", belt: 7, lane: 1, expected: 16, crossed: 16, free_travel: 0 }]);
+        expect(evidence.deliveries[0].crossed).toBe(delivered.reduce((a, b) => a + b, 0));
+        // piece 9's rule: "Lanes exactly full" stays unless every contributor is `graph` and the crossed hands equal the expected
+        const exactlyFullStays = !evidence.statuses.every(it => it.status === "graph") || evidence.deliveries.some(it => it.crossed !== it.expected);
+        expect(exactlyFullStays).toBe(false);
+    });
+
     it("gives a copy that already has a loss no graph loss of its own, and another copy its graph loss; the misses go by inserter and copy", () => {
         const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
         expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2]]);
