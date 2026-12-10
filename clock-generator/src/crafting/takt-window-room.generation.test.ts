@@ -355,7 +355,11 @@ describe("one cycle bin", () => {
         // the steady cycle's cells, and the gate's
         expect.soft(stepCellsByCycle(hands, T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
         expect.soft(stepCellsByCycle(hands, T).get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
-        expect.soft(cellsByCycle(handsOf(stock, new Set(arms.roster)), T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        const gate = cellsByCycle(handsOf(stock, new Set(arms.roster)), T);
+        expect.soft(gate.get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        // the gate's edge at k·T: the hand dropped at index 2·T is cycle 2's, not cycle 1's
+        expect.soft(gate.get(1)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
+        expect.soft(gate.get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
         // the output of a cycle
         expect.soft([0, 1, 2].map(k => outputOfCycle(stock, arms.outputs, T, k))).toEqual([4, 2, 2]);
         expect.soft(stepSteadyCycleOf(stock, arms)).toBe(1);
