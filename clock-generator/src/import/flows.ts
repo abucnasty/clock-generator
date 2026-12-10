@@ -62,6 +62,8 @@ export type LaneFlow = {
     waiting: boolean;
     /** Where the lane was read: the pieces inserters take from, or the whole line when none does */
     read_at: "pickup-pieces" | "whole-line";
+    /** Present, and true, where a drop of an arm at a wired circuit-recipe machine reaches the lane: what it drops is not read */
+    unread_drop?: true;
 };
 
 /** The items that the fixed point puts on one lane of one belt piece */
@@ -156,23 +158,19 @@ export type BuildFlows = {
 /**
  * The one item a lane is known to hold, else "": a lane that waits for a drill or is still asked holds none, also where
  * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line), and so does
- * a lane read from its takers while the other lane of its line is asked or waits for a drill, as its item depends on that answer
+ * a lane read from its takers while the other lane of its line is asked or waits for a drill, as its item depends on that
+ * answer, or while a wired circuit-recipe drop reaches it: the takers' one item is then no settled feed
  */
 export function knownLaneItem(flows: BuildFlows, line: number, lane: number): string {
     const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
     if (flow === undefined || flow.waiting || flow.items.length !== 1) return "";
+    if (flow.source === "takers" && flow.unread_drop === true) return "";
     const asked = (l: number) => flows.questions.some((q) => q.key === `lane-item:${line}:${l}`);
     if (asked(lane)) return "";
     // a lane read from its takers holds what the takers can still take once the other lane is answered: while that lane is
     // asked or waits for a drill, this one is not known either
     const other = flows.lanes.find((l) => l.line === line && l.lane === 3 - lane);
     return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? "" : flow.items[0];
-}
-
-/** Whether a lane's item waits for an answer: it is not known while a lane of its line is asked or waits for a drill */
-export function laneItemOpen(flows: BuildFlows, line: number, lane: number): boolean {
-    if (knownLaneItem(flows, line, lane) !== "") return false;
-    return flows.questions.some((q) => q.key.startsWith(`lane-item:${line}:`)) || flows.lanes.some((l) => l.line === line && l.waiting);
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -668,6 +666,7 @@ export function flowsOf(
             return items.size === 1 ? { kind: "item", item: [...items][0] } : { kind: "unknown" };
         };
         const sinkAccepts = (ins: Inserter): Set<string> | null => (ins.sink && ins.sink.target === "machine" ? ingredients(ins.sink.entity_number) : null);
+        /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
         const handItems = (ins: Inserter): Set<string> | null => {
             if (waitsOnChest(ins)) return null;
             let candidates: Set<string> | null = null;
@@ -675,8 +674,11 @@ export function flowsOf(
                 if (part === null) continue;
                 candidates = candidates === null ? new Set(part) : intersect(candidates, part);
             }
-            return candidates;
+            // a blacklisted item never enters the hand; filters that a circuit sets are not the blueprint's
+            return candidates === null || circuitFilters.has(ins.n) ? candidates : new Set([...candidates].filter((x) => lets(ins, x)));
         };
+        /** What an inserter drops onto a belt: its hand, but nothing known where a circuit sets its filters (an unknown feed) */
+        const dropHand = (ins: Inserter): Set<string> | null => (circuitFilters.has(ins.n) ? null : handItems(ins));
 
         /**
          * The output rule of a furnace with no recipe: the recipes of its categories with one item ingredient that make an
@@ -729,7 +731,7 @@ export function flowsOf(
                 if (!ins.sink || ins.sink.target !== "belt") continue;
                 const piece = world.piece(ins.sink.entity_number);
                 if (!piece) continue;
-                const hand = handItems(ins);
+                const hand = dropHand(ins);
                 if (!hand || hand.size !== 1) continue;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
                 if (!landing) continue;
@@ -835,20 +837,69 @@ export function flowsOf(
             };
             return walk(start);
         };
+        // every lane that a drop fed by a drill not yet answered runs onto, through splitters and side loads: a line with
+        // such a lane waits for that drill, also where the drop is on a line upstream of a splitter
+        const drillReach = new Set<string>();
+        for (const ins of inserters) {
+            if (ins.sink?.target !== "belt" || ins.source === null || !fedByOpenDrill(ins.source.entity_number)) continue;
+            const piece = world.piece(ins.sink.entity_number);
+            if (!piece) continue;
+            const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
+            for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, drillReach, () => {});
+        }
+        const waitsForDrill = (line: BuildGeometry["lines"][number]): boolean => {
+            const own = new Set(line.pieces);
+            return inserters.some((ins) => ins.sink?.target === "belt" && own.has(ins.sink.entity_number) && ins.source !== null && fedByOpenDrill(ins.source.entity_number))
+                || line.pieces.some((p) => drillReach.has(laneKey(p, 1)) || drillReach.has(laneKey(p, 2)));
+        };
+        const lineOfAt = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line] as const)));
 
         // the lanes a feed reaches whose items the flows cannot read: a drop of no one item, and an output loader but one
         // out of an infinity chest with filters (that one's items are read, on both lanes)
         // An inserter whose filters let none of its source's known items through moves nothing, so it is no feed; one whose
         // source's items are not known stays one
+        // An inserter whose filters let none of a belt's known items through moves nothing too: a belt is known where each
+        // lane of its line is answered or filled, or a known drop feeds the line, and no unread feed, wired drop or drill
+        // not yet answered reaches it
         const unreadFed = new Set<string>();
+        const beltKnown = (piece: number): boolean => {
+            const line = lineOfAt.get(piece);
+            if (line === undefined || waitsForDrill(line)) return false;
+            const lanesOf = (l: number) => line.pieces.map((p) => laneKey(p, l));
+            if ([1, 2].some((l) => lanesOf(l).some((key) => unreadFed.has(key) || wiredReach.has(key)))) return false;
+            const fed = [1, 2].some((l) => lanesOf(l).some((key) => (dropped.get(key)?.size ?? 0) > 0));
+            return fed || [1, 2].every((l) => applied.has(`lane-item:${line.first}:${l}`) || filled.has(`lane-item:${line.first}:${l}`));
+        };
+        const noFeed = (ins: Inserter): boolean => {
+            if (ins.source === null || wiredArms.has(ins.n) || circuitFilters.has(ins.n)) return false;
+            if (world.piece(ins.source.entity_number) === undefined) return movesNothing(ins);
+            return feedOf(ins)?.size === 0 && beltKnown(ins.source.entity_number);
+        };
+        // a belt read as known can turn unknown once another unread feed reaches it, so this repeats until none is added
+        const counted = new Set<number>();
+        for (let grew = true; grew;) {
+            grew = false;
+            for (const ins of inserters) {
+                if (counted.has(ins.n) || !ins.sink || ins.sink.target !== "belt") continue;
+                const piece = world.piece(ins.sink.entity_number);
+                const hand = dropHand(ins);
+                if (!piece || (hand && hand.size === 1)) continue;
+                if (hand?.size === 0 && noFeed(ins)) continue;
+                counted.add(ins.n);
+                grew = true;
+                const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
+                for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, unreadFed, () => {});
+            }
+        }
+        // the lanes a drop by an inserter whose filters a circuit sets runs onto: such a lane is not read as the known drops
+        // on it, and is asked, as a lane that a wired drop reaches from another line is
+        const circuitReach = new Set<string>();
         for (const ins of inserters) {
-            if (!ins.sink || ins.sink.target !== "belt") continue;
+            if (!circuitFilters.has(ins.n) || ins.sink?.target !== "belt") continue;
             const piece = world.piece(ins.sink.entity_number);
-            const hand = handItems(ins);
-            if (!piece || (hand && hand.size === 1)) continue;
-            if (hand?.size === 0 && movesNothing(ins)) continue;
+            if (!piece) continue;
             const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-            for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, unreadFed, () => {});
+            for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, circuitReach, () => {});
         }
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output") continue;
@@ -908,7 +959,7 @@ export function flowsOf(
         for (const line of readLines) {
             const own2 = new Set(line.pieces);
             const pickupPieces = line.pickups.map((p) => p.piece);
-            const waiting = inserters.some((ins) => ins.sink?.target === "belt" && own2.has(ins.sink.entity_number) && ins.source !== null && fedByOpenDrill(ins.source.entity_number));
+            const waiting = waitsForDrill(line);
             const takers = new Set<string>();
             for (const ins of inserters) {
                 if (ins.source?.target !== "belt" || !own2.has(ins.source.entity_number)) continue;
@@ -916,7 +967,7 @@ export function flowsOf(
                 if (c) for (const x of c) takers.add(x);
             }
             // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
-            const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
+            const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0 || circuitReach.has(laneKey(p, l))));
             const besideDrop: LaneFlow[] = [];
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
@@ -935,7 +986,9 @@ export function flowsOf(
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
                 const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
-                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)));
+                // a lane that a wired drop reaches from another line, or that an inserter whose filters a circuit sets drops on
+                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)) || circuitReach.has(laneKey(p, l)));
+                const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
@@ -979,7 +1032,7 @@ export function flowsOf(
                         wait = waiting;
                     }
                 }
-                const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
+                const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }) };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
                 if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || wiredFrom) && (!wiredLane || wiredFrom)) {
@@ -1002,7 +1055,7 @@ export function flowsOf(
         // until it is
         const openLines = new Set([...questions.filter((q) => q.type === "lane-item").map((q) => q.subject.entity_number),
             ...lanes.filter((row) => row.waiting).map((row) => row.line)]);
-        const lineAt = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line] as const)));
+        const lineAt = lineOfAt;
         const unreadAt = (piece: number): boolean => {
             const line = lineAt.get(piece);
             if (line === undefined) return false;

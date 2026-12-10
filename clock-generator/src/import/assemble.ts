@@ -19,13 +19,13 @@ import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
-import { flowsOf, knownLaneItem, laneItemOpen, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { flowsOf, knownLaneItem, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, NoteCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
 import { isPleaseCheck, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
-import { cutLaneRoles, partsOf, removedEntities, selectedUnits } from "./parts";
+import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
 import { worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
@@ -300,6 +300,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
     const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters);
+    // the cut's takes lanes with a supply field: a known item that a selected pickup's own filters let through
+    const suppliedLanes = cut === undefined ? new Set<string>() : suppliedCutLanes(geometry, flows, entities, data, cut.selectedInserters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
@@ -425,8 +427,9 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             if (rate !== undefined && lane.ingredient !== "") out.consumption_per_second = rate;
             const takes = line !== null && cutLanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
-            // a lane whose item waits for an answer shows no supply field, so an answer for it is not used
-            if (takes && !laneItemOpen(flows, takes.line, takes.lane)) {
+            // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
+            // empty lane, nor one whose item the selected pickup's filters block
+            if (takes && suppliedLanes.has(`${takes.line}:${takes.lane}`)) {
                 const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
                 if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
             }
@@ -723,7 +726,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
                 ...l,
                 place: beltPlaces.get(l.line)!,
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
-                ...(l.role === "takes" && !laneItemOpen(flows, l.line, l.lane) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
+                ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 target: l.role === "drops" && l.item !== "" && l.item === cut.target,
             })),
         },
