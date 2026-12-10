@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askPartsOfConfig, handOf, type PartDrop, type PartHand } from "../core-part";
+import { askPartsOfConfig, handOf, type PartDrop, type PartHand, type PartStock } from "../core-part";
 import { CHEST, configOfCell, firstDifference, INSERTER, recordedHands, replayedHands } from "./belt-drop-kinds";
 import { sideDropKey, sideDropLookup, sideDrops, type SideDropCell } from "../../game/mechanics/belt-drop-timing/side-drops";
 import { FactorioDataService } from "../../../src/data/factorio-data-service";
@@ -168,6 +168,22 @@ describe("the hand onto a belt", () => {
     test("a stack inserter's is cut to whole belt stacks", () => {
         expect([2, 3, 4].map(stack => [15, 16].map(size => hand("stack-inserter", size, stack)))).toEqual([[14, 16], [15, 15], [12, 16]]);
         expect(hand("stack-inserter", 3, 4)).toBe(3);
+    });
+});
+
+describe("the config's lane stack size keeps its other uses", () => {
+    test("a belt pickup downstream of a bulk inserter's drop lane reads the lane's stack size of the config as its stock", () => {
+        const stockOf = (kind: string) => {
+            const config = configOfCell({ kind, quality: "legendary", hand: 12, belt: "turbo-transport-belt", stack: 4 });
+            config.belts[0]!.lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
+            config.chests!.push({ ...config.chests![0]!, id: 2 });
+            config.inserters.push({ ...config.inserters[0]!, id: 2, prototype: "stack-inserter", quality: "legendary", stack_size: 16, source: { type: "belt", id: 1 }, sink: { type: "chest", id: 2 } });
+            return askPartsOfConfig(config, [{ pickup_stock: { inserter: "inserter:2", lane: 0, tick: 0 } }]).answers[0] as PartStock;
+        };
+        const stock = stockOf("bulk-inserter");
+        expect(stock.stacks.length).toBeGreaterThan(0);
+        expect([...new Set(stock.stacks.map(([, count]) => count))]).toEqual([4]);
+        expect(stock).toEqual(stockOf("stack-inserter"));
     });
 });
 

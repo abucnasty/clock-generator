@@ -165,7 +165,7 @@ function inserterTraitsOf(
         source.type === EntityType.BELT && source.near_lane !== undefined
             ? { lanes: view.beltLanes(source.id), near_lane: source.near_lane } : undefined);
     const sink_lanes = sink.type === EntityType.BELT ? view.beltLanes(sink.id) : undefined;
-    const hands = inserterHands(nominal, items, sink_lanes);
+    const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
     const sink_lane_traits = sink.type === EntityType.BELT ? lanes.get(sink.id) ?? [] : [];
     const sink_lane_of = new Map<string, LaneTrait>();

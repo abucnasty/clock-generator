@@ -356,6 +356,8 @@ pub fn world_from_json(json: &Json) -> World {
                     traffics: indices(d.at("traffics")),
                     spot_ticks: d.at("spot_ticks").f64(),
                     at_spot: d.at("at_spot").bool(),
+                    // a description from before the field: every drop is the lane's stack
+                    max_stack: d.get("max_stack").map_or(f64::INFINITY, Field::f64),
                 },
                 other => panic!("drop {other}"),
             };

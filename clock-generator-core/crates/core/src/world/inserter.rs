@@ -59,7 +59,9 @@ pub enum Drop {
     Container { container: usize },
     Machine { machine: usize, slots: Vec<isize> },
     /// BeltHandDrop: the lane of its spot, or each lane of its own local tile, with the traffic it lands on
-    Belt { belt: usize, lanes: Vec<usize>, traffics: Vec<usize>, spot_ticks: f64, at_spot: bool },
+    /// `max_stack`: the most the inserter puts down in one drop (4 for a stack inserter, 1 for every other inserter); a
+    /// drop is the smaller of it and the lane's stack
+    Belt { belt: usize, lanes: Vec<usize>, traffics: Vec<usize>, spot_ticks: f64, at_spot: bool, max_stack: f64 },
 }
 
 /// An inserter: its state (state/inserter-state.ts), its Hand and scratch (components/hand.ts), its ports and Control
@@ -190,7 +192,7 @@ pub(super) fn drop_room_for_stack(ins: &Inserter, env: &mut Env) -> Option<bool>
 pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     // the drop is read in place (no clone): what the hand's steps below change is not the drop
     match &ins.drop {
-        &Drop::Belt { belt, ref lanes, ref traffics, spot_ticks, at_spot } => {
+        &Drop::Belt { belt, ref lanes, ref traffics, spot_ticks, at_spot, max_stack } => {
             if let Some((item, _)) = ins.held {
                 if env.belts.belts[belt].refused[item] {
                     return Ok(());
@@ -199,8 +201,8 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
             let (item, _) = ins.held.expect("Held item should not be null when dropping off to belt");
             let index = if at_spot { 0 } else { lane_for_drop(env, lanes, item) };
             let (traffic, lane) = (traffics[index], lanes[index]);
-            if env.belts.traffic_try_place_held(traffic, env.tick, spot_ticks, ins.held.map_or(0.0, |h| h.1), env.belts.lanes[lane].stack_size) {
-                let stack = env.belts.lanes[lane].stack_size;
+            let stack = libm::fminimum(env.belts.lanes[lane].stack_size, max_stack);
+            if env.belts.traffic_try_place_held(traffic, env.tick, spot_ticks, ins.held.map_or(0.0, |h| h.1), stack) {
                 let held = ins.held.map_or(0.0, |h| h.1);
                 drop_from_hand(ins, env, stack);
                 if env.belts.drop_log.is_some() {

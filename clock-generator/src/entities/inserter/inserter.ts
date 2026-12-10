@@ -54,15 +54,22 @@ export interface BeltDropSpot {
 }
 
 /**
- * Items an inserter moves per swing of an item. A hand never holds more than the item stacks to, and an inserter
+ * Items an inserter moves per swing of an item. A hand never holds more than the item stacks to, and a stack inserter
  * dropping on a belt unloads early rather than wait for a count that would leave a partial stack on the belt: an
- * item that stacks to 10 on a belt lane of 4 moves 8 per swing, not 10 (it would drop 4, 4 and 2).
+ * item that stacks to 10 on a belt lane of 4 moves 8 per swing, not 10 (it would drop 4, 4 and 2). Every other
+ * inserter puts down one item a drop (beltDropSize) and keeps its whole hand.
  */
 export function handSizeFor(inserter: Inserter, item_name: ItemName): number {
     return inserter.hand_sizes?.get(item_name) ?? inserter.metadata.stack_size;
 }
 
-export function effectiveHandSize(inserter_stack_size: number, item_name: ItemName, belt_lane_stack_size?: number): number {
+/** What an inserter of the prototype puts down in one drop on a lane: the lane's stack up to the prototype's `max_belt_stack_size` (4 for a stack inserter, 1 for every other inserter) */
+export function beltDropSize(prototype: string, lane_stack_size: number): number {
+    return Math.min(lane_stack_size, FactorioDataService.findInserterOrThrow(prototype).max_belt_stack_size ?? 1);
+}
+
+/** `belt_drop_size`: what the inserter puts down in one drop on the lane it drops on (beltDropSize), where it drops on a belt */
+export function effectiveHandSize(inserter_stack_size: number, item_name: ItemName, belt_drop_size?: number): number {
     let item_stack_size = Number.POSITIVE_INFINITY;
     try {
         item_stack_size = FactorioDataService.findItemOrThrow(item_name).stack_size;
@@ -70,10 +77,10 @@ export function effectiveHandSize(inserter_stack_size: number, item_name: ItemNa
         // an item the data does not know has no stack size to limit the hand
     }
     const capacity = Math.min(inserter_stack_size, item_stack_size);
-    if (belt_lane_stack_size === undefined || capacity < belt_lane_stack_size) {
+    if (belt_drop_size === undefined || capacity < belt_drop_size) {
         return capacity;
     }
-    return Math.floor(capacity / belt_lane_stack_size) * belt_lane_stack_size;
+    return Math.floor(capacity / belt_drop_size) * belt_drop_size;
 }
 
 /**
@@ -191,7 +198,7 @@ export class InserterFactory {
             if (drop_spot !== undefined) {
                 assert(drop_spot.lane <= belt.lanes.length, `Inserter ${id} drops on lane ${drop_spot.lane} of belt ${sink.id}, which has ${belt.lanes.length}`);
             }
-            const hands = inserterHands(stack_size, filtered_items, belt.lanes);
+            const hands = inserterHands(stack_size, filtered_items, { lanes: belt.lanes, prototype });
             hand_sizes = hands.hand_sizes;
             beltDropMetadata = {
                 belt_speed: belt.belt_speed,
@@ -352,35 +359,36 @@ export function carriedItems(
 
 /**
  * An inserter's hand for each item it carries (effectiveHandSize), and when it drops on a belt the lane its drop is
- * timed on with the hand it drops there, and the lane each item's hand is rounded to: the lane that carries the item,
- * else that one
+ * timed on with the hand it drops there and what it puts down a drop (`belt_stack_size`: beltDropSize), and the lane
+ * each item's hand is rounded to: the lane that carries the item, else that one
  */
 export function inserterHands(
     stack_size: number,
     filtered_items: ReadonlySet<ItemName>,
-    sink_lanes?: readonly Lane[],
+    sink?: { lanes: readonly Lane[]; prototype: string },
 ): {
     hand_sizes: Map<ItemName, number>;
     belt_drop?: { lane: Lane; belt_stack_size: BeltStackSize; inserter_stack_size: number; lane_of: Map<ItemName, Lane> };
 } {
     const hand_sizes = new Map<ItemName, number>();
-    if (sink_lanes === undefined) {
+    if (sink === undefined) {
         filtered_items.forEach(item_name => hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name)));
         return { hand_sizes };
     }
+    const sink_lanes = sink.lanes;
     const selectedLane = selectLaneForDrop(sink_lanes, filtered_items);
     const lane_of = new Map<ItemName, Lane>();
     filtered_items.forEach(item_name => {
         const lane = sink_lanes.find(it => it.ingredient_name === item_name) ?? selectedLane;
         lane_of.set(item_name, lane);
-        hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name, lane.stack_size));
+        hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name, beltDropSize(sink.prototype, lane.stack_size)));
     });
     return {
         hand_sizes,
         belt_drop: {
             lane: selectedLane,
             lane_of,
-            belt_stack_size: selectedLane.stack_size as BeltStackSize,
+            belt_stack_size: beltDropSize(sink.prototype, selectedLane.stack_size) as BeltStackSize,
             inserter_stack_size: hand_sizes.get(selectedLane.ingredient_name)
                 ?? Math.min(stack_size, ...Array.from(hand_sizes.values())),
         },

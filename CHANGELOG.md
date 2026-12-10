@@ -41,6 +41,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
 
+### Fixed
+- generation: a basic, long-handed, fast or bulk inserter drops onto a belt one item at a time
+
 ## [0.33.0] - 2026-12-09
 
 ### Added

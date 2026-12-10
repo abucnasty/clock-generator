@@ -1,5 +1,5 @@
 import { Belt, BeltSpeed } from "../entities/belt";
-import { Entity, EntityId, handSizeFor } from "../entities";
+import { beltDropSize, Entity, EntityId, handSizeFor, inserterKindOf } from "../entities";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { sharedLaneRunsOf } from "../crafting/shared-lane-verdict";
 import { LaneTraffic } from "./lane-traffic";
@@ -211,7 +211,7 @@ export function dropLines(config: Config): DropLine[] {
         if (of_section !== undefined) {
             const item = belt.lanes.map(lane => lane.ingredient).find(name => entity.hand_sizes?.has(name));
             const hand = item !== undefined ? handSizeFor(entity, item) : entity.metadata.stack_size;
-            const stacks = Math.max(1, Math.ceil(hand / lane_stacks[0]));
+            const stacks = Math.max(1, Math.ceil(hand / beltDropSize(inserterKindOf(inserter).prototype, lane_stacks[0])));
             for (const drop of of_section.drops) {
                 const key = `${sink.id}|${drop.key}`;
                 const group = groups.get(key) ?? {
@@ -238,7 +238,7 @@ export function dropLines(config: Config): DropLine[] {
         };
         if (!along_axis) group.complete = false;
         group.flows.add(flow);
-        group.inserters.push({ id, along: axis === "x" ? inserter.position.x : inserter.position.y, stacks: Math.max(1, Math.ceil(hand / lane_stacks[0])), at_spot });
+        group.inserters.push({ id, along: axis === "x" ? inserter.position.x : inserter.position.y, stacks: Math.max(1, Math.ceil(hand / beltDropSize(inserterKindOf(inserter).prototype, lane_stacks[0]))), at_spot });
         groups.set(key, group);
     });
     const lines: DropLine[] = [];

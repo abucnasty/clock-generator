@@ -237,6 +237,21 @@ const sample = async (file: string, directions: Record<number, number> = {}): Pr
 const automation = () => sample(ConfigPaths.AUTOMATION_SCIENCE_240, { 2: 0 });
 const of = (spacing: ReturnType<typeof dropSpacing>) => spacing!.lines.map(line => [line.belt_id, line.inserter_ids, line.copies ?? null, line.hands]);
 
+describe("the stacks of a hand on the line", () => {
+    const stacks = async (prototype: "stack-inserter" | "bulk-inserter", hand: number) => dropLines(await grenade(config => {
+        config.inserters.filter(inserter => inserter.sink.type === "belt").forEach(inserter => { inserter.prototype = prototype; inserter.stack_size = hand; });
+    })).flatMap(line => line.inserters.map(inserter => inserter.stacks));
+
+    it("a stack inserter's hand lands as stacks of the lane's stack size: 16 and 12 at stack size 4 are 4 and 3 stacks", async () => {
+        expect(await stacks("stack-inserter", 16)).toEqual([4, 4, 4, 4]);
+        expect(await stacks("stack-inserter", 12)).toEqual([3, 3, 3, 3]);
+    });
+
+    it("a bulk inserter puts down one item a drop: a hand of 12 is 12 stacks", async () => {
+        expect(await stacks("bulk-inserter", 12)).toEqual([12, 12, 12, 12]);
+    });
+});
+
 describe("the drops that the output belt states", () => {
     it("leave a side-loaded copy out of every line, and put each stated drop on the line of its stretch and lane, once", async () => {
         const config = await automation();
