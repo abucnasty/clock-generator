@@ -1496,16 +1496,17 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     /**
      * The losses of a judged run, with those of its output lines where they installed: each copy's output inserter furthest
      * behind its target whose shortfall is the lines' (`joinIsTheCause` against `reference`, the run without them) is a loss
-     * on the output belt, as `judgedOnOutputBelt` names it, unless a loss of the run already names that inserter and copy.
+     * on the output belt, as `judgedOnOutputBelt` names it, unless the run already has a loss of that copy.
      * Every judged run classifies them, whatever the judge's exit: a graph miss never leaves the verdict.
      */
-    const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies): Judged[] => {
+    const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies, line_losses = true): Judged[] => {
         let all = found;
         if (run.output_lines !== undefined && rates === undefined) rates = ends === null ? null : targetRatesOf(config, ends);
-        if (reference !== undefined && linesInstalled(run)) {
+        if (line_losses && reference !== undefined && linesInstalled(run)) {
             const known = rates;
             if (known !== null && known !== undefined && ends !== null) {
-                const named = (behind: BehindTarget) => found.some(it => it.loss.copy === behind.copy && it.loss.behind?.kind === "output_inserter" && it.loss.behind.id === behind.id);
+                // a copy with a loss of its own keeps it (the hand section's join loss names it so); another copy's miss is its own loss
+                const named = (behind: BehindTarget) => found.some(it => it.loss.copy === behind.copy);
                 const furthest = new Map<number, BehindTarget>();
                 for (const behind of behindTargetIn(run, known)) {
                     if (behind.kind === "output_inserter" && !furthest.has(behind.copy)) furthest.set(behind.copy, behind);
