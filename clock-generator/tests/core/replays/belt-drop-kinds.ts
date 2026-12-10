@@ -86,7 +86,10 @@ export function replayedHands(cell: SideDropCell, manifest: SideDropManifest, co
     ], along => along - UNITS / 2);
 }
 
-/** The first thing in which the core's hands differ from the game's; null where none. A hand the recording ends in is compared as far as it went. */
+/**
+ * The first thing in which the core's hands differ from the game's; null where none. A hand the recording ends in is
+ * compared as far as it went, with what it still holds; a hand that ended has put down all it held.
+ */
 export function firstDifference(game: ReplayHand[], core: Replayed): string | null {
     const text = (it: ReplayHand["drops"][number]) => `${it[3]} at ${it[0]} on lane ${it[1]}, at ${it[2]}`;
     for (const [index, hand] of game.entries()) {
@@ -100,6 +103,15 @@ export function firstDifference(game: ReplayHand[], core: Replayed): string | nu
             if (put.some((value, field) => value !== drop[field])) return `${at}, drop ${k + 1}: the game puts down ${text(drop)}, the core ${text(put)}`;
         }
         if (made.drops.length > hand.drops.length) return `${at}: the game puts down ${hand.drops.length} stacks, the core ${made.drops.length} (the next: ${text(made.drops[hand.drops.length]!)})`;
+    }
+    const left = (hand: ReplayHand) => hand.held - hand.drops.reduce((sum, drop) => sum + drop[3], 0);
+    // every hand but the last ended: all it held was put down
+    for (const [index, made] of core.hands.slice(0, game.length - 1).entries()) {
+        if (left(made) !== 0) return `hand ${index + 1}: ${left(made)} of the core's ${made.held} items left the hand without a drop`;
+    }
+    // the last hand: what the recording still shows in the hand is what the core holds at the end
+    if (game.length > 0 && core.hands.length === game.length && left(game.at(-1)!) !== core.pending) {
+        return `hand ${game.length}: the game holds ${left(game.at(-1)!)} at the end, the core ${core.pending}`;
     }
     if (core.hands.length > game.length) return `the game has ${game.length} hands, the core ${core.hands.length} (the next: ${core.hands[game.length]!.held} at ${core.hands[game.length]!.pickup})`;
     if (core.unowned > 0) return `the core puts down ${core.unowned} stacks outside a hand`;
