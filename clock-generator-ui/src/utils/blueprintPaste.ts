@@ -38,6 +38,10 @@ export const BLUEPRINT_PROMPTS: Record<ImportProblem, PastePrompt> = {
         severity: 'warning',
         text: 'That blueprint is from a game before Factorio 2.0. This site reads blueprints of Factorio 2.0 and later.',
     },
+    labs: {
+        severity: 'error',
+        text: 'Labs are not supported yet. This build cannot be clocked.',
+    },
 };
 
 /** The blueprint was read, but the site could not use what it gave; never the engine's own words */

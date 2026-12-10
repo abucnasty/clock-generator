@@ -15,10 +15,14 @@ describe('the blueprint paste\'s words', () => {
     });
 
     it('has a prompt for each problem, the book\'s saying to paste one blueprint of it', () => {
-        const problems: ImportProblem[] = ['not-a-blueprint', 'book', 'planner', 'no-entities', 'game-version'];
+        const problems: ImportProblem[] = ['not-a-blueprint', 'book', 'planner', 'no-entities', 'game-version', 'labs'];
         for (const problem of problems) expect(BLUEPRINT_PROMPTS[problem].text).not.toBe('');
         expect(BLUEPRINT_PROMPTS.book.text).toMatch(/copy one blueprint of it/);
         expect(BLUEPRINT_FAILED_PROMPT.text).not.toMatch(/Sidecar/);
+    });
+
+    it('says in red that labs are not supported', () => {
+        expect(BLUEPRINT_PROMPTS).toHaveProperty('labs', { severity: 'error', text: 'Labs are not supported yet. This build cannot be clocked.' });
     });
 
     it('has words for every code a note can have, with no code and no coordinates in them', () => {

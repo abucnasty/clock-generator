@@ -258,6 +258,8 @@ function itemsOfFilters(rows: readonly FilterRead[] | undefined, onMissing: () =
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
+    // the whole paste, before any cut: a selection cannot avoid the refusal
+    if (labsRefused(decoded.entities, data)) return { kind: "problem", problem: "labs" };
     const whole = assemble(decoded.entities, inputs, data);
     const model = { units: whole.units, parts: whole.parts };
     const kept = selectedUnits(model.units, inputs.selection);
@@ -291,6 +293,20 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
         },
     };
+}
+
+/**
+ * Labs are not modelled: a paste is refused when an inserter has a lab at its pickup or drop tile (its one end or any
+ * candidate of it), or when labs are its only machines. A lab that no inserter reaches, beside other machines, is not read.
+ * Read from the prototype type, so a biolab counts.
+ */
+function labsRefused(entities: readonly BlueprintEntityRead[], data: FactorioData): boolean {
+    const world = worldOf(entities, worldDataOf(data));
+    const isLab = (entityNumber: number) => world.entity(entityNumber)?.prototype === "lab";
+    if (!world.entities.some(e => e.prototype === "lab")) return false;
+    if (!world.entities.some(e => e.placed && e.kind === "machine" && e.prototype !== "lab")) return true;
+    const geometry = geometryOf(world, entities, geometryDataOf(data));
+    return geometry.ends.some(end => [...end.source_candidates, ...end.sink_candidates].some(isLab));
 }
 
 /** The whole paste's transport edges that a cut's line ends follow (output-walk.ts) */

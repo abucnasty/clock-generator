@@ -1099,3 +1099,84 @@ describe("an inserter that drops onto a belt that side-loads onto a belt running
         expect(notes(straight)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
     });
 });
+
+// ---------------------------------------------------------------- a paste with labs
+
+describe("a paste with labs", () => {
+    /** A blueprint of hand-written entities, numbered from 1 in their order */
+    const blueprintOf = (...entities: Raw[]) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: entities.map((e, i) => ({ entity_number: i + 1, ...e })) } });
+    // an inserter's direction is the side it picks up from: 0 north, 8 south
+    const at = (name: string, x: number, y: number, more: Raw = {}): Raw => ({ name, position: { x, y }, ...more });
+    /** An infinity chest, an inserter that takes from it, and a lab of the name that the inserter drops into */
+    const chestIntoLab = (lab: string): Raw[] => [at("infinity-chest", 0.5, 0.5), at("inserter", 0.5, 1.5, { direction: 0 }), at(lab, 0.5, lab === "biolab" ? 4.5 : 3.5)];
+    /** A wooden chest, an inserter that takes from it, and an assembling machine it drops into, the machine with the recipe given (or none) */
+    const chestIntoMachine = (x: number, recipe?: string): Raw[] => [
+        at("wooden-chest", x, 0.5), at("inserter", x, 1.5, { direction: 0 }), at("assembling-machine-2", x, 3.5, recipe === undefined ? {} : { recipe }),
+    ];
+    const lab = (x: number, y: number) => at("lab", x, y);
+    const refused = { kind: "problem", problem: "labs" };
+
+    it.each([
+        ["only labs as machines, an inserter at a lab", blueprintOf(...chestIntoLab("lab"))],
+        ["only labs as machines, with a beacon, no inserter at a lab", blueprintOf(
+            lab(10.5, 10.5), at("beacon", 13.5, 10.5),
+            at("infinity-chest", 0.5, 0.5), at("inserter", 0.5, 1.5, { direction: 0 }), at("infinity-chest", 0.5, 2.5),
+        )],
+        ["a biolab, an inserter at it", blueprintOf(...chestIntoLab("biolab"))],
+        ["labs and a machine with a recipe, an inserter at a lab", blueprintOf(...chestIntoLab("lab"), ...chestIntoMachine(10.5, "iron-gear-wheel"))],
+        ["a lab no inserter reaches, beside a mining drill and no other machine", blueprintOf(
+            lab(20.5, 20.5),
+            at("electric-mining-drill", 0.5, 0.5, { direction: 0 }), at("wooden-chest", 0.5, -1.5),
+            at("inserter", 0.5, -2.5, { direction: 8 }), at("infinity-chest", 0.5, -3.5),
+        )],
+    ])("refuses %s", (_case, text) => {
+        expect(importBlueprint(text, NO_RESEARCH, DATA)).toStrictEqual(refused);
+    });
+
+    it("refuses an inserter whose pickup tile holds a lab and a car, beside a machine with a recipe", () => {
+        const entities: Raw[] = [
+            lab(0.5, -0.5),
+            at("car", 0.5, 0, { orientation: 0 }),
+            at("inserter", 0.5, 1.5, { direction: 0 }),
+            at("infinity-chest", 0.5, 2.5),
+            ...chestIntoMachine(10.5, "iron-gear-wheel"),
+        ];
+        const text = blueprintOf(...entities);
+        // the pickup has two candidates, so its source is null: the lab is found among the candidates only
+        const decoded = decodeBlueprint(text);
+        if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
+        const world = worldOf(decoded.entities, worldDataOf(DATA));
+        const end = geometryOf(world, decoded.entities, geometryDataOf(DATA)).ends.find((e) => e.inserter === 3)!;
+        expect({ source: end.source, candidates: end.source_candidates }).toStrictEqual({ source: null, candidates: [1, 2] });
+        expect(importBlueprint(text, NO_RESEARCH, DATA)).toStrictEqual(refused);
+    });
+
+    describe("the selection: the whole paste is checked before the cut", () => {
+        /** Part A: a chest into machine A (iron gear wheels), and with the lab an inserter from machine A into a lab. Part B: a chest into machine B (copper cable). */
+        const parts = (withLab: boolean): Raw[] => [
+            ...chestIntoMachine(0.5, "iron-gear-wheel"),
+            ...chestIntoMachine(20.5, "copper-cable"),
+            ...(withLab ? [at("inserter", 0.5, 5.5, { direction: 0 }), lab(0.5, 7.5)] : []),
+        ];
+        const machineB = 6;
+        const partA = [1, 2, 3];
+
+        it("cuts part B alone from the paste without the lab (the cut is real)", () => {
+            const cut = buildOf(importBlueprint(blueprintOf(...parts(false)), { ...NO_RESEARCH, selection: [machineB] }, DATA), "cut");
+            expect(cut.selection!.units).toHaveLength(1);
+            expect(cut.entities.filter((e) => partA.includes(e.entity_number))).toEqual([]);
+        });
+
+        it("refuses the paste with the lab, though the cut of part B reaches no lab", () => {
+            expect(importBlueprint(blueprintOf(...parts(true)), { ...NO_RESEARCH, selection: [machineB] }, DATA)).toStrictEqual(refused);
+        });
+    });
+
+    it.each([
+        ["beside a machine with a recipe", "iron-gear-wheel"],
+        ["beside an assembling machine with no recipe", undefined],
+    ])("leaves a lab no inserter reaches unread, %s", (_case, recipe) => {
+        const build = buildOf(importBlueprint(blueprintOf(...chestIntoMachine(10.5, recipe), lab(20.5, 20.5)), NO_RESEARCH, DATA), "lab not reached");
+        expect(build.ignored).toContainEqual({ name: "lab", count: 1 });
+    });
+});
