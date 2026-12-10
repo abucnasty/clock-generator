@@ -14,7 +14,11 @@ import { clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildR
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { runClockOnBuild } from "./trial";
-import { cycleOfIndex } from "./plan/takt-window-room";
+import {
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf,
+    type ArmSets,
+} from "./plan/takt-window-room";
+import { cycleAmountsOf, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
 
 // A Takt Batches clock whose output windows, read off the planning run, lose hands as built: the terminal machines'
 // output block is below their output inserter's hand, so a hand fills only after its window, and the machine waits at
@@ -230,4 +234,122 @@ describe("a backoff count whose planning run does not hold", () => {
         const result = generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet }));
         expect(result.stability_check.as_built).toBeUndefined();
     }, 300_000);
+});
+
+describe("a Takt clock the window room step checks and does not keep", () => {
+    it("leaves the fallback's result as it was made", async () => {
+        const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const config = { ...sample, overrides: { ...sample.overrides, derive_clock_windows: false } };
+        const lines: string[] = [];
+        const without = generateClockWithSwingBackoff(config, primary({ logger: quiet }));
+        const stepped = generateClockWithSwingBackoff(config, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } }));
+        expect(lines.filter(line => line.startsWith("Takt window room:"))).toContain("Takt window room: primary, steady window cycle 0, not kept: the clock does not hold as built");
+        expect(stepped.clock_windows).toEqual(without.clock_windows);
+        expect(stepped.stability_check.holds).toBe(without.stability_check.holds);
+        expect(JSON.stringify(stepped.stability_check.as_built)).toBe(JSON.stringify(without.stability_check.as_built));
+        expect(stepped.stability_check.actual_output_items).toBe(without.stability_check.actual_output_items);
+    }, 600_000);
+});
+
+describe("the planning verdict of a window cycle, measured at the first window cycle", () => {
+    const fields = (check: ReturnType<typeof unclockedRun>["run"]["stability_check"]) => ({ holds: check.holds, actual_output_items: check.actual_output_items,
+        export_shortfalls: check.export_shortfalls ?? [], full_output_chests: check.full_output_chests ?? [], repeat_window_cycles: check.repeat_window_cycles });
+    const cases = [
+        ["the mock", MOCK, null],
+        ["a build whose output chest is full", path.join(__dirname, "../../tests/configs/issue-100-electromagnetic-science-buffer-chest.json"), "full_output_chests"],
+        ["a build whose export is short", ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, "export_shortfalls"],
+    ] as const;
+    it.each(cases)("equals the plan's own verdict on %s", async (_name, file, not_empty) => {
+        const config = atCount(await loadConfigFromFile(file), 1);
+        const plan = unclockedRun(config, { logger: quiet });
+        const own = fields(plan.run.stability_check);
+        if (not_empty !== null) expect(own[not_empty].length, not_empty).toBeGreaterThan(0);
+        const recording = discoveryRunOf(plan);
+        expect(fields(cycleVerdictOf(plan, recording, armSetsOf(plan, recording), 0).check)).toEqual(own);
+    }, 300_000);
+});
+
+describe("Keep's check on the windows a clock exports", () => {
+    const T = 100, roster = ["inserter:1", "inserter:2", "inserter:3"], outputs = new Set(["inserter:3"]);
+    // inserter 3's window wraps across the window cycle, as the generator exports it: to T − 1, then from 0
+    const kept = { "inserter:1": [{ start: 0, end: 9 }], "inserter:2": [{ start: 20, end: 30 }], "inserter:3": [{ start: 70, end: 99 }, { start: 0, end: 19 }] };
+    it("keeps a clock whose arms are gated, its output enabled at most half the window cycle", () => {
+        expect(keptClockRefusal(kept, roster, outputs, T)).toBeNull();
+    });
+    it.each([
+        ["an empty list", { ...kept, "inserter:2": [] }, { refusal: "empty_windows", inserter: "inserter:2" }],
+        ["no entry", { "inserter:1": kept["inserter:1"], "inserter:3": kept["inserter:3"] }, { refusal: "no_windows", inserter: "inserter:2" }],
+        ["a list over the whole window cycle", { ...kept, "inserter:2": [{ start: 0, end: 49 }, { start: 50, end: 99 }] }, { refusal: "always_enabled", inserter: "inserter:2" }],
+        // the windows made were within the ceiling; a loop's windows that replaced them are not
+        ["an output over the ceiling in the windows it exports", { ...kept, "inserter:3": [{ start: 70, end: 99 }, { start: 0, end: 20 }] }, { refusal: "over_ceiling", inserter: "inserter:3" }],
+    ])("refuses %s", (_name, clock_windows, refusal) => {
+        expect(keptClockRefusal(clock_windows, roster, outputs, T)).toEqual(refusal);
+    });
+});
+
+describe("the export amounts of a window cycle", () => {
+    const amountOf = (span: RecordedSpan, filler: string, item: string) => {
+        let sum = 0;
+        for (const [id, transfers] of span.final.entries()) if (id.id === filler) for (const t of transfers) if (t.item_name === item) sum += t.amount;
+        return sum;
+    };
+    it("equal the difference of the final histories of runs one window cycle apart", async () => {
+        const config = atCount(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1);
+        const plan = unclockedRun(config, { logger: quiet });
+        const T = plan.run.duration.ticks;
+        const pairs = exportsOf(plan, armSetsOf(plan, discoveryRunOf(plan))).flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
+        expect(pairs.length).toBeGreaterThan(0);
+        const span = (n: number): RecordedSpan => {
+            const run = runBuild(config, { ...plan.planning_inputs, logger: quiet, simulate_window_cycles: n, raw_transfers: true });
+            return { window_cycles: n, raw: run.raw_transfers!, final: run.final_history };
+        };
+        for (const k of [1, 4]) {
+            const shorter = span(k), longer = span(k + 1);
+            const measured = cycleAmountsOf(shorter, longer, T, pairs);
+            expect(measured.lost, `cycle ${k}`).toBeUndefined();
+            for (const { filler, item } of pairs) {
+                expect(measured.amounts!.get(`${filler}|${item}`), `${filler} in cycle ${k}`).toBe(amountOf(longer, filler, item) - amountOf(shorter, filler, item));
+            }
+        }
+    }, 300_000);
+
+    // hand-written records and final histories, laid out as the core returns them; window cycles of 10 ticks
+    const record = (start: number, end: number, amount: number) => ({ item: "x", start, end, amount });
+    const history = (amounts: number[]) => ({ entries: () => new Map([[{ id: "inserter:1" }, amounts.map(amount => ({ item_name: "x", amount }))]]).entries() }) as unknown as RecordedSpan["final"];
+    const only = [{ filler: "inserter:1", item: "x" }];
+    it("are refused where the trim drops a record of the shorter run that the longer run merges into a window it keeps", () => {
+        const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(8, 9, 2)]]]), final: history([]) };
+        const longer: RecordedSpan = { window_cycles: 2, raw: new Map([["inserter:1", [record(8, 9, 2), record(10, 15, 4)]]]), final: history([6]) };
+        expect(cycleAmountsOf(shorter, longer, 10, only).lost).toEqual({ filler: "inserter:1", item: "x", window_cycles: 1, amount: 2, why: "trimmed" });
+    });
+    it("are the longer run's records that end in the cycle where both runs keep every amount", () => {
+        const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(2, 5, 3)]]]), final: history([3]) };
+        const longer: RecordedSpan = { window_cycles: 2, raw: new Map([["inserter:1", [record(2, 5, 3), record(12, 16, 4), record(14, 20, 5)]]]), final: history([3, 9]) };
+        expect(cycleAmountsOf(shorter, longer, 10, only).amounts?.get("inserter:1|x")).toBe(9);
+    });
+});
+
+describe("one cycle bin", () => {
+    const T = 4;
+    const stockOf = (held: number[]) => ({ ticks: held.length, machines: [], inserters: [{ inserter_id: "inserter:1", held, held_item: held.map(h => (h > 0 ? "x" : "")),
+        status: [], factorio_state: [] }] }) as unknown as StockRecording;
+    // hands of 2 dropped at index 1 and at index 3 = 1·T − 1 (cycle 0), at 5 (cycle 1), at 8 = 2·T (cycle 2), then at 4c + 1 in each cycle c from 3
+    const held = Array.from({ length: 40 }, (_, i) => (i === 0 || i === 2 || i === 4 || i === 7 || (i >= 12 && i % 4 === 0) ? 2 : 0));
+    const stock = stockOf(held);
+    const arms: ArmSets = { roster: ["inserter:1"], outputs: new Set(["inserter:1"]), window_cycle: T };
+    it("counts a hand dropped at index k·T − 1 in cycle k − 1 and one dropped at index k·T in cycle k, for every count of the step", () => {
+        const hands = handsOfStock(stock, new Set(arms.roster));
+        expect(hands.slice(0, 5).map(hand => hand.drop)).toEqual([1, 3, 5, 8, 13]);
+        // the steady cycle's cells, and the gate's
+        expect(stepCellsByCycle(hands, T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        expect(stepCellsByCycle(hands, T).get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
+        expect(cellsByCycle(handsOf(stock, new Set(arms.roster)), T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
+        // the output of a cycle
+        expect([0, 1, 2].map(k => outputOfCycle(stock, arms.outputs, T, k))).toEqual([4, 2, 2]);
+        expect(stepSteadyCycleOf(stock, arms)).toBe(1);
+        // the runs of k and k + 1 window cycles against the recording: the hand dropped at index 3 dropped at 4 instead is another cycle 0
+        const later = stockOf(held.map((h, i) => (i === 3 ? 2 : i === 4 ? 0 : h)));
+        expect(sameCyclesThrough(stock, stock, arms, 2)).toBe(true);
+        expect(sameCyclesThrough(stock, later, arms, 0)).toBe(false);
+    });
 });
