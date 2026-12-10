@@ -39,7 +39,7 @@ export function BuildValidationPanel({ issues, machines, belts, chests, inserter
                     onEnableRemoval={() => onEnableRemoval(issue.chest!.index)} />
                     : issue.coverage ? <>
                         <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>{issue.text}</Typography>
-                        <MissingInserterAlert embedded focusTargets={false} issues={[issue.coverage]} machines={machines} belts={belts} chests={chests}
+                        <MissingInserterAlert embedded focusTargets={false} issues={[issue.coverage]} machines={machines} belts={belts} chests={chests} inserters={inserters}
                             onApplyFix={onApplyFix} fixUnavailable={fixUnavailable} outputTransfers={outputTransfers} onEnableRemoval={onEnableRemoval} />
                     </> : issue.source === 'copies' ? (recovery?.conversion.kind === 'available'
                         // the one copy offered, as Check offered it: the copies found and the step that makes it

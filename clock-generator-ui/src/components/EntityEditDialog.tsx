@@ -137,7 +137,7 @@ function DrillEditSection({
                 size="small"
             />
 
-            <OutputTransferPanel summary={outputTransfer} chests={build.chests} fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransferLoading} onEditInserter={onEditInserter}
+            <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts} fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransferLoading} onEditInserter={onEditInserter}
                 control={<DrillTargetField drill={drill} build={build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
                     onChange={target => onUpdate(entityIndex, { target })} />} />
         </Box>
@@ -404,7 +404,7 @@ export function EntityEditDialog({
                                     summary={entity && JSON.stringify((draft as MachineFormData).result_target) === JSON.stringify((entity as MachineFormData).result_target)
                                         && (draft as MachineFormData).recipe === (entity as MachineFormData).recipe
                                         ? outputTransfers?.find(transfer => transfer.source.type === 'machine' && transfer.source.id === entityId) ?? null : null}
-                                    chests={chests} facts={machineFactsUpdating ? null : machineFacts} fallbackItems={getRecipeInfo((draft as MachineFormData).recipe)?.results ?? []} loading={outputTransfersLoading}
+                                    chests={chests} inserters={inserters} belts={belts} facts={machineFactsUpdating ? null : machineFacts} fallbackItems={getRecipeInfo((draft as MachineFormData).recipe)?.results ?? []} loading={outputTransfersLoading}
                                     generationIssues={outputGenerationIssues.filter(issue => issue.machine_id === entityId)}
                                     onFix={onFixOutput ? item => requestRouteAction(() => onFixOutput(entityId ?? 0, item)) : undefined}
                                     onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}

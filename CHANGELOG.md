@@ -18,6 +18,16 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
 - generation: a belt-to-chest inserter moving any item but the chest's item is refused, naming the fix
+- ui: an infinity chest filled from a belt shows the item it holds
+- ui: a pasted blueprint reads furnace recipes and pickup lanes through a chest of one item
+- ui: pasting a blueprint asks for a belt lane that a circuit-set machine feeds further up
+- ui: pasting a blueprint asks the secondary setpoint of a belt lane only once the lane's item is known, and never for an empty lane
+- ui: a cut section shows a lane's supply field only for a known item its pickup takes
+- ui: a pasted blueprint reads furnace recipes past inserters whose filters block everything
+- ui: pasting a blueprint asks for a belt lane that an inserter with circuit-set filters drops on
+- ui: pasting a blueprint asks a drill's ore before a lane it feeds through a splitter
+- ui: pasting a blueprint asks for a belt lane a circuit-set machine shares with another drop
+- ui: a cut section shows a settled empty lane as empty
 
 ### Fixed
 - generation: a clock whose planning run moves no items is no longer offered, with its reason

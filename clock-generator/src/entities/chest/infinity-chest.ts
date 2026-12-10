@@ -1,4 +1,5 @@
 import { ChestType } from "../../common/entity-types";
+import { filterRowsOf } from "../../config/belt-buffer";
 import { InfinityChestConfig, InfinityFilterConfig } from "../../config/schema";
 import { ItemName } from "../../data";
 import { EntityId } from "../entity-id";
@@ -72,7 +73,8 @@ export class InfinityChest implements Chest {
 function fromConfig(config: InfinityChestConfig): InfinityChest {
     return new InfinityChest(
         EntityId.forChest(config.id),
-        config.item_filter,
+        // a config that was not parsed may leave the rows out: none
+        [...filterRowsOf(config)],
         config.remove_unfiltered_items ?? false,
     );
 }

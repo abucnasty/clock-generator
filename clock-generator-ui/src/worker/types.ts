@@ -239,6 +239,11 @@ export interface ClockModelAssumptions {
      */
     entityNames?: Record<string, string>;
     /**
+     * The infinity chests that keep the one item a belt pickup gives them (the engine's beltBufferChestIdsOf): the note on
+     * a full output chest advises no infinity chest for one; missing from views kept before they were carried
+     */
+    beltBufferChests?: number[];
+    /**
      * Every lane of the build, once: its item, role, end and where the end comes from, sharing and supply (the engine's
      * `buildLanesOf`); missing from views kept before they were carried
      */

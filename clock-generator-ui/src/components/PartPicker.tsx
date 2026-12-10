@@ -38,7 +38,7 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
     const shown = stated ? typed : lane.capacity;
     // a pass through the field writes nothing; an edit, even to the lane's own capacity, is a value the user stated
     const edited = useRef(false);
-    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">its item is asked below</Typography> : <>
+    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'its item is asked below'}</Typography> : <>
         <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>

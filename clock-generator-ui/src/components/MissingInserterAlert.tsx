@@ -1,7 +1,7 @@
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
-import type { BeltFormData, ChestFormData, MachineFormData } from '../hooks/useConfigForm';
+import type { BeltFormData, ChestFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { MachineIcon } from './MachineIcon';
 import { useGameNames } from '../hooks/useGameNames';
 import { chestLabel, entityLabel, nameInSentence } from '../utils/entityLabel';
@@ -18,6 +18,8 @@ interface Props {
     machines?: MachineFormData[];
     belts?: BeltFormData[];
     chests?: ChestFormData[];
+    /** The build's inserters: an empty infinity chest that a belt pickup fills is named by its item, and is not offered removal */
+    inserters?: InserterFormData[];
     outputTransfers?: readonly OutputTransferSummary[] | null;
     onEnableRemoval?: (chestIndex: number) => void;
     onApplyFix: (issue: InserterCoverageIssue, fix: InserterFixOption) => void;
@@ -58,7 +60,7 @@ function repairLabel({ issue, fix }: Repair): string {
     }
 }
 
-const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, fixUnavailable, focusTargets = true, options, chests = [], outputTransfers, onEnableRemoval }: Props & { options: EntityOption[] }) {
+const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, fixUnavailable, focusTargets = true, options, chests = [], belts, inserters = [], outputTransfers, onEnableRemoval }: Props & { options: EntityOption[] }) {
     const { itemLabel } = useGameNames();
     const [menu, setMenu] = useState<{ anchor: HTMLElement; choices: Repair[]; label: string; includeReceiverRepairs: boolean } | null>(null);
     const menuId = useId();
@@ -76,7 +78,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     const connections = choices.filter(choice => choice.fix.type === 'existing_connection' || choice.fix.type === 'machine_to_machine');
     const preferred = reviews.length ? reviews : connections;
     const other = choices.filter(choice => !preferred.includes(choice));
-    const receiverRepairs = onEnableRemoval ? directReceiverRemovalOptions(issues, outputTransfers, chests) : [];
+    const receiverRepairs = onEnableRemoval ? directReceiverRemovalOptions(issues, outputTransfers, chests, { inserters, belts }) : [];
     const input = issues[0].kind === 'missing_input_inserter';
     const itemText = (repair: Repair) => repair.items.map(item => nameInSentence(itemLabel(item))).join(', ');
     const detail = (repair: Repair) => repair.fix.type === 'review_filters'
@@ -154,9 +156,9 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     </Box>;
 });
 
-export const MissingInserterAlert = memo(function MissingInserterAlert({ issues, machines = [], belts, chests, embedded = false, ...props }: Props) {
+export const MissingInserterAlert = memo(function MissingInserterAlert({ issues, machines = [], belts, chests, inserters, embedded = false, ...props }: Props) {
     const { recipeLabel, itemLabel } = useGameNames();
-    const options = useMemo(() => entityOptionsOf(machines, belts ?? [], chests ?? [], { recipe: recipeLabel, item: itemLabel }), [machines, belts, chests, recipeLabel, itemLabel]);
+    const options = useMemo(() => entityOptionsOf(machines, belts ?? [], chests ?? [], { recipe: recipeLabel, item: itemLabel }, { inserters }), [machines, belts, chests, inserters, recipeLabel, itemLabel]);
     const grouped = useMemo(() => {
         const groups = new Map<number, InserterCoverageIssue[]>();
         for (const issue of issues) {
@@ -189,7 +191,7 @@ export const MissingInserterAlert = memo(function MissingInserterAlert({ issues,
                         </Box>
                     </Box>
                     <Stack spacing={0.5}>
-                        {directions.map(direction => <ConnectionRepairs key={direction[0].kind} issues={direction} options={options} chests={chests} {...props} />)}
+                        {directions.map(direction => <ConnectionRepairs key={direction[0].kind} issues={direction} options={options} chests={chests} belts={belts} inserters={inserters} {...props} />)}
                     </Stack>
                 </Box>;
             })}

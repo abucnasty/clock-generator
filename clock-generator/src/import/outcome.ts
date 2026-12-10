@@ -32,8 +32,9 @@ export interface ImportQuestion {
     /**
      * The entity asked about and its lane. `label` names it by its place in a list that only the blueprint fixes, from 1:
      * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. A
-     * `lane-export` question also names the item of the lane (empty while that item is asked), and its answer is the number of items a
-     * second that leave the lane, as the text of a number above 0.
+     * `lane-export` question also names the item of the lane, and its answer is the number of items a second that leave the lane, as
+     * the text of a number above 0. It is asked only once that item is known: not while the lane's item is asked or depends on an
+     * answer, and never for an empty lane.
      */
     subject: { label: string; entity_number: number; lane?: 1 | 2; item?: string };
     /** Sorted; for a sharing question the two ways; none for a rate question */
@@ -209,12 +210,17 @@ export interface ImportCutLane {
     place: number;
     /** The transport line, 1 or 2, as the dialog numbers it */
     lane: 1 | 2;
-    /** The item of the lane; "" while that lane's item is asked */
+    /** The item of the lane; "" while that lane's item is asked or depends on an answer, and for an empty lane */
     item: string;
+    /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
+    empty?: true;
     role: "takes" | "drops";
     /** The items a second of that lane at its belt type and the research */
     capacity: number;
-    /** `lane-supply:<line>:<lane>`, only for a `takes` lane */
+    /**
+     * `lane-supply:<line>:<lane>`, only for a `takes` lane whose item is known and that a selected pickup's own filters let
+     * through: not while its item waits for an answer, not for an empty lane, not for a near lane whose item the pickup blocks
+     */
     supply_key?: string;
     /** True for a `drops` lane that carries the setpoint's item */
     target: boolean;

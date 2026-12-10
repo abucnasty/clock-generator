@@ -54,5 +54,6 @@ export function whyNotStableOf(
         target_items_per_second: recommended.assessment.items_per_second - recommended.ranking.rate_off_target,
         not_made: notMade,
         ...(recommended.assumptions?.entityNames !== undefined && { entity_names: recommended.assumptions.entityNames }),
+        ...(recommended.assumptions?.beltBufferChests !== undefined && { belt_buffer_chests: recommended.assumptions.beltBufferChests }),
     });
 }

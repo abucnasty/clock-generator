@@ -1,5 +1,5 @@
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { containerItems, isBufferChest, isInfinityChest, isRocketSilo } from './configForm/formData';
+import { beltBufferItemOf, containerItems, isBufferChest, isInfinityChest, isRocketSilo } from './configForm/formData';
 import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import type { CraftingMachineData } from '../worker/types';
 import { burnsNutrients, NO_CRAFTING_MACHINES } from './machinePrototype';
@@ -46,7 +46,11 @@ export function sourceItemsOf(
         const c = chests.find(c => c.id === source.id);
         if (c) {
             if (isBufferChest(c) && c.item_filter) return [c.item_filter];
-            if (isInfinityChest(c)) return c.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(Boolean);
+            if (isInfinityChest(c)) {
+                // an empty one that a belt pickup fills holds the belt's one item
+                const held = beltBufferItemOf(c, { inserters, belts });
+                return held ? [held] : c.item_filter.filter(filter => filter.request_count > 0).map(f => f.item_name).filter(Boolean);
+            }
             if (!isBufferChest(c)) {
                 // Match the engine's container supply: configured items plus what incoming inserters, drills and machines can bring.
                 const items = new Set([...containerItems(c), ...drillItemsInto(c.id, drills), ...machineItemsInto(c.id, machines, getRecipeInfo)].filter(Boolean));
@@ -59,7 +63,7 @@ export function sourceItemsOf(
                         const sourceChest = incoming.source.type === 'chest' ? chests.find(chest => chest.id === incoming.source.id) : undefined;
                         const supplied = sourceChest && !isBufferChest(sourceChest) && !isInfinityChest(sourceChest)
                             ? (sourceChest.contents ?? []).map(content => content.item)
-                            : sourceItemsOf(incoming.source, machines, belts, chests, getRecipeInfo);
+                            : sourceItemsOf(incoming.source, machines, belts, chests, getRecipeInfo, inserters);
                         supplied.filter(Boolean).forEach(item => items.add(item));
                     }
                 }
@@ -122,6 +126,9 @@ export function inferInserterItems(
 ): string[] {
     const sourceItems = sourceItemsOf(inserter.source, machines, belts, chests, getRecipeInfo, inserters, drills);
     const chest = inserter.sink.type === 'chest' ? chests.find(chest => chest.id === inserter.sink.id) : undefined;
+    // an empty infinity chest that a belt pickup fills takes only the belt's one item
+    const held = chest ? beltBufferItemOf(chest, { inserters, belts }) : null;
+    if (held) return [...new Set(sourceItems.filter(item => item === held))];
     if (chest && isInfinityChest(chest) && !chest.remove_unfiltered_items && !chest.item_filter.some(filter => filter.item_name)) return [];
     const sinkNeeds = getSinkNeeds(inserter.sink, sourceItems, machines, chests, getRecipeInfo, craftingMachines);
 

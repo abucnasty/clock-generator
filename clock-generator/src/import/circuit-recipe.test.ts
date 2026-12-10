@@ -2,7 +2,7 @@
  * A machine whose recipe a circuit sets (control_behavior.set_recipe). With no wire, no signal reaches it, so the import
  * uses the recipe the blueprint holds, as the note `circuit:recipe` says. With a circuit wire, the recipe is the circuit's
  * and the import leaves the machine out: noted `circuit:wired-recipe`, with no row, in no unit, and no lane question
- * from it.
+ * from it alone. A lane that it and a known drop share is asked: the known drop does not settle it.
  *
  * The mock blueprint `fixtures/circuit-recipe/two-foundries.json`, read as JSON and encoded here: foundry 1 (casting iron
  * gear wheel) and foundry 2 (casting steel) set their recipe by circuit and have no wire. Their arms 3 and 4 drop on
@@ -30,7 +30,7 @@ const wired = (wires: number[][], file = mock()): Mock => ({ blueprint: { ...fil
 /** The mock without some entities */
 const without = (numbers: number[], file = mock()): Mock => ({ blueprint: { ...file.blueprint, entities: file.blueprint.entities.filter(e => !numbers.includes(e.entity_number)) } });
 
-const run = (file: Mock, inputs: { selection?: number[] } = {}): ImportBuild => {
+const run = (file: Mock, inputs: { selection?: number[]; answers?: Record<string, string> } = {}): ImportBuild => {
     const text = encodeBlueprintFileBrowser(file as unknown as FactorioBlueprintFile);
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...inputs }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -87,7 +87,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
     describe("beside one with no wire (foundry 1 wired, 2 not)", () => {
         const ONE = [[40, 1, 1, 1]];
         it("leaves out the wired one only, and its arm", () => {
-            const build = run(wired(ONE));
+            const build = run(wired(ONE), { answers: { "lane-item:10:2": "steel-plate" } });
             expect(build.machines.map(m => m.recipe).sort()).toEqual(["casting-steel", "engine-unit"]);
             expect(rowOf(build, 1)).toBeUndefined();
             expect(rowOf(build, 2)?.list).toBe("machines");
@@ -107,8 +107,11 @@ describe("a machine whose recipe a circuit wire sets", () => {
         it("gives a section of the unwired foundry its recipe", () => {
             expect(run(wired(ONE), { selection: [2] }).machines.map(m => m.recipe)).toEqual(["casting-steel"]);
         });
-        it("asks no question about the lane it drops on: the other foundry's drop gives it", () => {
-            expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:"))).toEqual([]);
+        it("asks the lane both drop on: the other foundry's drop does not settle it beside the wired drop", () => {
+            expect(run(wired(ONE)).questions.filter(q => q.key.startsWith("lane-item:10:")).map(q => [q.key, q.candidates])).toEqual([["lane-item:10:2", ["iron-gear-wheel", "pipe", "steel-plate"]]]);
+        });
+        it("asks no lane once that lane is answered", () => {
+            expect(laneQuestions(run(wired(ONE), { answers: { "lane-item:10:2": "steel-plate" } }))).toEqual([]);
         });
     });
 });

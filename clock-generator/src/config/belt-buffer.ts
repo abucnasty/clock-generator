@@ -93,3 +93,16 @@ export function isBeltChestOfNoItem(config: BeltBufferConfig, chest: BeltBufferC
 export function isBeltBuffer(config: BeltBufferConfig, chest: BeltBufferChest): boolean {
     return infinityBeltVerdict(config, chest)?.kind === "buffer";
 }
+
+/** The ids of the infinity chests that keep the one item a belt pickup gives them, in the order of the config */
+export function beltBufferChestIdsOf(config: BeltBufferConfig & { chests?: readonly BeltBufferChest[] }): number[] {
+    return (config.chests ?? []).filter(chest => isBeltBuffer(config, chest)).map(chest => chest.id);
+}
+
+/**
+ * The filter rows of an infinity chest; none where a config that was not parsed leaves the member out. The parse fills it,
+ * so this only keeps the readers of an unparsed config, which the engine's entry points accept, from failing.
+ */
+export function filterRowsOf<Row>(chest: { item_filter?: readonly Row[] }): readonly Row[] {
+    return Array.isArray(chest.item_filter) ? chest.item_filter : [];
+}

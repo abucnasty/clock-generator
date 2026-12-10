@@ -6,7 +6,7 @@
  * Pure and total, like the steps it reads. Nothing here is written into the configuration: the labels and the layout
  * read the same places, so a belt shows the number its question uses.
  */
-import type { BuildFlows } from "./flows";
+import { knownLaneItem, type BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { BuildIds, ChestId, DrillId, EndId, InserterId } from "./ids";
 import type { LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece } from "./outcome";
@@ -105,11 +105,7 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     });
 
     // the lines with an open lane, as belt rows of their own
-    const laneOf = new Map(flows.lanes.map((l) => [`${l.line}:${l.lane}`, l]));
-    const itemOf = (first: number, lane: 1 | 2): string => {
-        const flow = laneOf.get(`${first}:${lane}`);
-        return flow !== undefined && !flow.waiting && flow.items.length === 1 ? flow.items[0] : "";
-    };
+    const itemOf = (first: number, lane: 1 | 2): string => knownLaneItem(flows, first, lane);
     const isOpen = (first: number) => lineIdOf.get(first)?.why === "open";
     const heldBelts: HeldBeltPlan[] = lines.filter((l) => isOpen(l.first)).map((l) => ({ first: l.first, place: l.place, items: [itemOf(l.first, 1), itemOf(l.first, 2)] }));
 

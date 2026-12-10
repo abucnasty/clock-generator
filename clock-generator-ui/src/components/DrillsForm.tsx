@@ -82,7 +82,7 @@ function DrillRow({ drill, index, count, resourceNames, build, getRecipeInfo, ou
                 {!outputTransfersLoading && (!outputTransfer || outputTransfer.status === 'unavailable') && <Button color="inherit" size="small" onClick={() => openTab('Output Routes')}>Output routes unavailable</Button>}
             </Box>} tabs={[
                 { label: 'Input Routes', content: <Typography variant="body2">This drill mines {(drill.mined_item_name && nameInSentence(itemLabel(drill.mined_item_name))) || 'its selected resource'} from the resource patch. No item input connections are configured.</Typography> },
-                { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests}
+                { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts}
                     fallbackItems={drill.mined_item_name ? [drill.mined_item_name] : []} loading={outputTransfersLoading} /> },
                 { label: 'Machine Facts', content: <Box>
                     <Typography variant="body2">Drill type: {itemLabel(drill.type)}</Typography>

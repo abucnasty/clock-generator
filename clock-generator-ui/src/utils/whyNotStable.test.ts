@@ -27,6 +27,16 @@ describe('the note on why no clock is stable', () => {
         expect(WHY_NOT_STABLE_TITLE[why!.cause]).toBe('Why no clock is stable: an output chest fills up');
     });
 
+    it('does not advise an infinity chest for a full chest that a belt fills, as the run\'s assumptions name it', () => {
+        const chest = { chest_id: 1, chest_type: 'infinity-chest', name: 'Chest 1', item: 'iron-plate', item_label: 'iron plate',
+            held: 4800, capacity: 4800, inserter_ids: [1] };
+        const asBuilt = { holds: false, actual_output_items: 0, start_phases_checked: 1, full_output_chests: [chest] } as ClockAlternativeView['asBuilt'];
+        const buffered = whyNotStableOf([view({ asBuilt, assumptions: { beltBufferChests: [1] } } as Partial<ClockAlternativeView>)], 0, []);
+        expect(buffered?.message).not.toContain('Use an infinity chest');
+        expect(buffered?.message).toContain('Add an inserter that takes the items out, and generate again.');
+        expect(whyNotStableOf([view({ asBuilt })], 0, [])?.message).toContain('Use an infinity chest, or add an inserter');
+    });
+
     it('says what the engine says of the recommended clock, from the clocks on screen', () => {
         const why = whyNotStableOf([view()], 0, []);
         expect(why?.cause).toBe('moving lane phases');

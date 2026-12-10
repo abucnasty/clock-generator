@@ -63,6 +63,7 @@ import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOf, type Region
 import { EntityRouteError } from "./enable-control-router";
 import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks } from "./checked-lanes";
 import { buildToNameOf, entityNamesInSentence } from "./build-names";
+import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { fillsAreObserved } from "./fill-report";
@@ -2001,5 +2002,6 @@ export function whyNotStableOf(
         ...(typeof config.setpoint.items_per_second !== "number" && { target_rate_text: rateText(config.setpoint.items_per_second) }),
         not_made,
         entity_names: entityNamesInSentence(config),
+        belt_buffer_chests: beltBufferChestIdsOf(config),
     });
 }
