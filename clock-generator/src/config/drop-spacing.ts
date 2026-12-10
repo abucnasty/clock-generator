@@ -84,7 +84,7 @@ export interface DropLine {
     inserters: LineInserter[];
     /** Tiles the belt moves in a tick */
     tiles_per_tick: number;
-    /** Items in a hand, and in a stack of the lane */
+    /** Items in a hand, and in a stack that its inserter puts down on the lane (beltDropSize: one item for every inserter but the stack inserter) */
     hand: number;
     lane_stack: number;
     /**
@@ -205,17 +205,18 @@ export function dropLines(config: Config): DropLine[] {
             return;
         }
         const at_spot = sink.drop !== undefined;
+        const drop_stack = beltDropSize(inserterKindOf(inserter).prototype, lane_stacks[0]);
         const tiles_per_tick = 1 / Belt.ticksPerTile(Belt.fromConfig(belt).belt_speed).toDecimal();
         const axis = facing === 0 || facing === 8 ? "x" : "y";
         const of_section = stated?.get(id);
         if (of_section !== undefined) {
             const item = belt.lanes.map(lane => lane.ingredient).find(name => entity.hand_sizes?.has(name));
             const hand = item !== undefined ? handSizeFor(entity, item) : entity.metadata.stack_size;
-            const stacks = Math.max(1, Math.ceil(hand / beltDropSize(inserterKindOf(inserter).prototype, lane_stacks[0])));
+            const stacks = Math.max(1, Math.ceil(hand / drop_stack));
             for (const drop of of_section.drops) {
                 const key = `${sink.id}|${drop.key}`;
                 const group = groups.get(key) ?? {
-                    line: { belt_id: sink.id, facing, axis, flow: 1, tiles_per_tick, hand, lane_stack: lane_stacks[0], stated: true },
+                    line: { belt_id: sink.id, facing, axis, flow: 1, tiles_per_tick, hand, lane_stack: drop_stack, stated: true },
                     inserters: [], complete: true, flows: new Set<1 | -1 | null>([1]),
                 };
                 group.inserters.push({ id, along: drop.along, stacks, copy: drop.copy, at_spot });
@@ -233,12 +234,12 @@ export function dropLines(config: Config): DropLine[] {
         const along_axis = direction === null || (axis === "x" ? direction === 4 || direction === 12 : direction === 0 || direction === 8);
         const flow = direction === null ? null : axis === "x" ? (direction === 4 ? 1 : -1) : (direction === 8 ? 1 : -1);
         const group = groups.get(key) ?? {
-            line: { belt_id: sink.id, facing, axis, flow: null, tiles_per_tick, hand, lane_stack: lane_stacks[0], stated: false },
+            line: { belt_id: sink.id, facing, axis, flow: null, tiles_per_tick, hand, lane_stack: drop_stack, stated: false },
             inserters: [], complete: true, flows: new Set<1 | -1 | null>(),
         };
         if (!along_axis) group.complete = false;
         group.flows.add(flow);
-        group.inserters.push({ id, along: axis === "x" ? inserter.position.x : inserter.position.y, stacks: Math.max(1, Math.ceil(hand / beltDropSize(inserterKindOf(inserter).prototype, lane_stacks[0]))), at_spot });
+        group.inserters.push({ id, along: axis === "x" ? inserter.position.x : inserter.position.y, stacks: Math.max(1, Math.ceil(hand / drop_stack)), at_spot });
         groups.set(key, group);
     });
     const lines: DropLine[] = [];
@@ -480,7 +481,7 @@ export interface DropSpacing {
     gap: number | null;
     /** Tiles the belt moves in a window cycle */
     belt_tiles: number;
-    /** Items in a hand, and in a stack of the lane, of the first line */
+    /** Items in a hand, and in a stack that its inserter puts down on the lane, of the first line */
     hand: number;
     lane_stack: number;
     lines: DropSpacingLine[];

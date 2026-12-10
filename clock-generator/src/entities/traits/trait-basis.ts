@@ -204,7 +204,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
     "hand.full_hand.elsewhere": { standing: "measured", audit: "A22", note: "the prototype's wait_for_full_hand; recorded at an assembling machine's output (2.1.21), not yet at a chest or a belt" },
     "hand.wait_for_full_hand": { standing: "game-data", note: "read by full_hand" },
     "hand.grab_less_to_match_belt_stack": { standing: "game-data", note: "recorded, read by nothing yet" },
-    "hand.max_belt_stack_size": { standing: "game-data", note: "recorded, read by nothing yet" },
+    "hand.max_belt_stack_size": { standing: "game-data", note: "the most an inserter puts down in one drop onto a belt (beltDropSize)" },
 
     "timing.rotation_ticks": { standing: "measured", audit: "A22", doc: "docs/rules-of-the-game.md (An inserter's swing, by its prototype and quality)",
         note: "25 prototype and quality pairs, chest to chest" },

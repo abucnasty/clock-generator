@@ -17,7 +17,8 @@ export interface HandTrait {
     readonly research: number;
     /**
      * What it moves of each item it carries, the hand the simulator moves: the nominal hand, cut to the item's stack, and
-     * rounded down to whole belt stacks where it drops on a belt lane (effectiveHandSize)
+     * rounded down to whole drops where it drops on a belt lane (effectiveHandSize, beltDropSize: a stack inserter's
+     * drop is the lane's stack, every other inserter's one item)
      */
     readonly by_item: readonly HandItem[];
     /** The items it carries, in the order it takes them (its nearest lane first where it names it) */
@@ -31,7 +32,7 @@ export interface HandTrait {
     readonly wait_for_full_hand: boolean;
     /** The prototype's `grab_less_to_match_belt_stack` (spec default false); read by nothing yet */
     readonly grab_less_to_match_belt_stack: boolean;
-    /** The prototype's `max_belt_stack_size` (spec default 1); read by nothing yet */
+    /** The prototype's `max_belt_stack_size` (spec default 1): the most it puts down in one drop onto a belt */
     readonly max_belt_stack_size: number;
 }
 

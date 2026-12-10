@@ -291,9 +291,9 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
         expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
     });
 
-    test("a listed case of another kind is on an approach and a lane state on which a stack inserter's is listed", () => {
+    test("a listed case of another kind is on an approach and a lane state on which the legendary stack inserter's is listed", () => {
         const listed = (spec: DropCase) => `${runName} ${spec.name}` in GEOMETRY_EXCEPTIONS;
-        const of_controls = new Set(controls.filter(listed).map(placeOf));
+        const of_controls = new Set(controls.filter(spec => spec.quality === "legendary").filter(listed).map(placeOf));
         expect(others.filter(listed).filter(spec => !of_controls.has(placeOf(spec))).map(spec => spec.name)).toEqual([]);
     });
 });

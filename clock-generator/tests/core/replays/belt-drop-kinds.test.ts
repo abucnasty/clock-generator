@@ -171,6 +171,18 @@ describe("the hand onto a belt", () => {
     });
 });
 
+describe("the drop of an inserter that is not a stack inserter", () => {
+    test("a bulk inserter's hand of 12 on a lane of belt stack 4 goes down as 12 stacks of one item, each landing on the lane's traffic; a stack inserter's as 3 of 4", () => {
+        const drops = (kind: string) => replayedHands(cells[sideDropKey({ kind, quality: "normal", hand: 12, belt: "turbo-transport-belt", stack: 4 })]
+            ?? { ...cells["normal bulk-inserter hand 12, turbo-transport-belt stack 4"]!, kind }, manifest).hands[0]!.drops;
+        const bulk = drops("bulk-inserter");
+        expect(bulk.map(drop => drop[3])).toEqual(Array(12).fill(1));
+        expect(new Set(bulk.map(drop => drop[0])).size).toBe(12);
+        expect(bulk.every(drop => drop[1] === 2 && Number.isFinite(drop[2]))).toBe(true);
+        expect(drops("stack-inserter").map(drop => drop[3])).toEqual([4, 4, 4]);
+    });
+});
+
 describe("the config's lane stack size keeps its other uses", () => {
     test("a belt pickup downstream of a bulk inserter's drop lane reads the lane's stack size of the config as its stock", () => {
         const stockOf = (kind: string) => {

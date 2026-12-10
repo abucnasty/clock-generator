@@ -250,6 +250,14 @@ describe("the stacks of a hand on the line", () => {
     it("a bulk inserter puts down one item a drop: a hand of 12 is 12 stacks", async () => {
         expect(await stacks("bulk-inserter", 12)).toEqual([12, 12, 12, 12]);
     });
+
+    it("the text of a bulk inserter's line counts single items: a hand of 12 takes 3 tiles", async () => {
+        const bulk = await grenade(config => {
+            config.inserters.filter(inserter => inserter.sink.type === "belt").forEach(inserter => { inserter.prototype = "bulk-inserter"; inserter.stack_size = 12; });
+        });
+        expect(describeDropSpacing(dropSpacing(bulk, BY_LINE, 112)!).why).toBe("A tile of a belt lane holds 4 items at stack size 1, and a hand of 12 takes 3 of a tile. "
+            + "A hand dropped where items already lie waits until they have moved on, so the hands of all the copies have to land in the gaps the others leave.");
+    });
 });
 
 describe("the drops that the output belt states", () => {

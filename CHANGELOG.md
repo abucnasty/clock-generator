@@ -42,7 +42,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
 
 ### Fixed
-- generation: a basic, long-handed, fast or bulk inserter drops onto a belt one item at a time
+- generation: a basic, long-handed, fast or bulk inserter drops single items onto a belt
 
 ## [0.33.0] - 2026-12-09
 
