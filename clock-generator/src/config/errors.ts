@@ -282,6 +282,17 @@ export interface BeltPickupSinkInserter {
     idle_arms?: number[];
     /** For `items` into a chest of no item, set when an inserter that takes from no belt drops into the chest */
     chest_fed?: boolean;
+    /**
+     * For `items` into a chest of one item that the inserter's belt does not carry: set when another inserter the text names
+     * takes from the same belt and its fix leaves its filters as they are. Putting the item on the belt would give that
+     * inserter a second item, so the fix moves this inserter or removes it.
+     */
+    no_put?: boolean;
+    /**
+     * For `several` once a chest's fix is followed: the one item of those that reach the chest that the inserters taking
+     * from the chest need (their whitelists, or else the recipes of the machines they feed). The fix names it alone.
+     */
+    consumer_item?: string;
     /** For `removes`, set when the chest also has filter rows: its fix clears them too */
     also_filters?: boolean;
     /**
@@ -289,6 +300,17 @@ export interface BeltPickupSinkInserter {
      * rows), said in the same text so that the fixes, followed, clear the refusal
      */
     then?: Omit<BeltPickupSinkInserter, 'inserter_id' | 'belt_id' | 'sink' | 'then' | 'also_filters'>;
+}
+
+/**
+ * Whether the items fix of an inserter leaves its filters as they are: a chest with no item set, the inserter alone into
+ * it, and its belt carrying the one item it moves, so the fix sets the chest's item only. Every other items fix sets the
+ * inserter's filters, moves it or removes it.
+ */
+export function itemsFixKeepsFilters(it: BeltPickupSinkInserter): boolean {
+    const belt = it.belt_items ?? [];
+    const moves = it.whitelist ?? belt;
+    return it.chest_kind === 'unset' && !it.blacklist && moves.length === 1 && belt.includes(moves[0]);
 }
 
 /** The words of the rule that a belt pickup into a chest moves one item */
@@ -333,6 +355,10 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
         const remove = `; or ${removeOnly}`;
         if (it.chest_kind === 'holds') {
             const put = item(it.chest_item!);
+            if (it.no_put) {
+                return `Move Inserter ${it.inserter_id} to a belt that carries ${put}, and set the filters of Inserter ${it.inserter_id} `
+                    + `${filtersTo(it)} ${put} only${remove}`;
+            }
             return `Put ${put} on Belt ${it.belt_id} or move Inserter ${it.inserter_id} to a belt that carries it, `
                 + `and set the filters of Inserter ${it.inserter_id} ${filtersTo(it)} ${put} only${remove}`;
         }
@@ -357,10 +383,12 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
                 return belt.includes(it.chest_item!) ? { filters: `${filtersTo(it)} ${item(it.chest_item!)} only.`, id: it.inserter_id }
                     : supply(it, nameOf(it.sink));
             case 'several':
-                return `Set the filters of Inserter ${it.inserter_id} ${filtersTo(it)} ${oneOf(belt)}.`;
+                // the item the chest's consumers need, where they need one: another would leave them unfed
+                return it.consumer_item !== undefined ? { filters: `${filtersTo(it)} ${item(it.consumer_item)} only.`, id: it.inserter_id }
+                    : `Set the filters of Inserter ${it.inserter_id} ${filtersTo(it)} ${oneOf(belt)}.`;
             case 'unset':
                 if (belt.length === 0) return supply(it, nameOf(it.sink));
-                if (!it.blacklist && moves.length === 1 && belt.includes(moves[0])) return `Set the item of ${nameOf(it.sink)} to ${item(moves[0])}.`;
+                if (itemsFixKeepsFilters(it)) return `Set the item of ${nameOf(it.sink)} to ${item(moves[0])}.`;
                 if (belt.length === 1) return `Set the item of ${nameOf(it.sink)} to ${item(belt[0])}, and the filters of Inserter ${it.inserter_id} ${filtersTo(it)} ${item(belt[0])} only.`;
                 return `Set the item of ${nameOf(it.sink)} to ${oneOf(belt)}, and the filters of Inserter ${it.inserter_id} ${filtersTo(it)} that item.`;
             default:
@@ -384,8 +412,11 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
                 chests.add(it.sink.id);
                 const ids = listed(sharing.map(other => String(other.inserter_id)));
                 const to = sharing.some(other => other.blacklist) ? 'to a whitelist of' : 'to';
-                out.push(`${it.chest_kind === 'unset' ? `Set the item of ${nameOf(it.sink)}, and let only that item reach it` : `Let one item reach ${nameOf(it.sink)}`}: `
-                    + `set the filters of Inserters ${ids} ${to} that item only, and move or remove those whose belts do not carry it.`);
+                // a chest whose consumers need one item gets that item
+                const needed = it.consumer_item !== undefined && sharing.every(other => other.consumer_item === it.consumer_item) ? item(it.consumer_item) : null;
+                const lead = it.chest_kind === 'unset' ? `Set the item of ${nameOf(it.sink)}, and let only that item reach it`
+                    : needed !== null ? `Let only ${needed} reach ${nameOf(it.sink)}` : `Let one item reach ${nameOf(it.sink)}`;
+                out.push(`${lead}: set the filters of Inserters ${ids} ${to} ${needed ?? 'that item'} only, and move or remove those whose belts do not carry it.`);
                 continue;
             }
             const fix = fixOf(it);
