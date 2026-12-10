@@ -5,6 +5,7 @@ import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { createDefaultConfig, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 import { addChest, switchChestType } from './configForm/edits';
 import { formDataToConfig } from './configForm/configMapping';
+import { buildValidationIssues } from './buildValidation';
 
 const chest = (id: number): ChestFormData => ({ id, _uuid: `chest-${id}`, type: ChestType.BUFFER_CHEST, storage_size: 48, item_filter: 'iron-gear-wheel' });
 const route = (id: number, from: number | null, to: number | null): InserterFormData => ({
@@ -83,6 +84,20 @@ describe('an empty infinity chest that a belt pickup fills', () => {
     it('still asks for removal when only an idle arm or a machine fills it', () => {
         expect(outputChestIssues([keeps], [beltArm(1, 2, 4), route(2, 4, null)], belts)[0]?.kind).toBe('removal-disabled');
         expect(outputChestIssues([keeps], [route(1, null, 4), route(2, 4, null)], belts)[0]?.kind).toBe('removal-disabled');
+    });
+
+    it('asks for no removal when the arm\'s filters name only items its belt does not carry: the scope refusal is the one issue', () => {
+        const named = { ...beltArm(1, 1, 4), filters: ['copper-plate', 'stone'] };
+        const chestIssues = outputChestIssues([keeps], [named, route(2, 4, null)], belts);
+        expect(chestIssues.filter(issue => issue.kind === 'removal-disabled')).toEqual([]);
+        const says = 'Inserter 1 takes from Belt 1 and drops into Chest 4, which gets no item: the filters of Inserter 1 name copper plate '
+            + 'and stone, and Belt 1 carries iron plate. A belt pickup into a chest moves one item, so this build cannot be clocked. '
+            + 'Set the filters of Inserter 1 to iron plate only.';
+        const blocking = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [keeps], inserters: [named, route(2, 4, null)],
+            machines: [{ id: 1 }], chestIssues, coverageText: () => '', scopeRefusal: says, scopeRefusalInserters: [1] })
+            .filter(issue => issue.blocksGeneration);
+        expect(blocking).toHaveLength(1);
+        expect(blocking[0]).toMatchObject({ id: 'inserter-scope', text: says });
     });
 
     it('treats a chest added in the form, with removal off, as such a chest, and drops its blank row', () => {

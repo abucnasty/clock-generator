@@ -1,5 +1,5 @@
 import type { InserterCoverageIssue } from 'clock-generator/browser';
-import { infinityBeltVerdict } from 'clock-generator/light';
+import { infinityBeltVerdict, isBeltChestOfNoItem } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
 import { isBufferChest, isContainerChest, isInfinityChest, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 
@@ -24,7 +24,9 @@ export function outputChestIssues(chests: ChestFormData[], inserters: InserterFo
         // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-fed infinity chest buffer that nothing takes from fills up
         if ((isBufferChest(chest) || isContainerChest(chest) || verdict?.kind === 'buffer') && !supplies.has(chest.id))
             return [{ kind: 'finite', chest, index }];
-        if (isInfinityChest(chest) && verdict === null && !chest.remove_unfiltered_items && !(chest.item_filter ?? []).some(filter => filter.item_name))
+        // a belt pickup whose whitelist names only items its belt does not carry: the scope check refuses it, and removal would not fix it
+        if (isInfinityChest(chest) && verdict === null && !chest.remove_unfiltered_items && !(chest.item_filter ?? []).some(filter => filter.item_name)
+            && !isBeltChestOfNoItem({ inserters, belts }, chest))
             return [{ kind: 'removal-disabled', chest, index }];
         return [];
     });

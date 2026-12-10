@@ -3,7 +3,7 @@ import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/met
 import { BeltPickupSinkError, BeltPickupSinkInserter, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
-import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
+import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
 
@@ -96,18 +96,71 @@ function beltPickupDropsInto(config: BeltPickupSinkConfig, chest: ChestConfig | 
         && prototype.inventory_type !== "with_custom_stack_size";
 }
 
+/** What a chest that a belt pickup may drop into holds, for the rule that a belt pickup into a chest moves one item */
+type OneItemChest = Pick<BeltPickupSinkInserter, "chest_kind" | "chest_item" | "chest_items">;
+
+/**
+ * What a chest that a belt pickup may drop into holds: the item of a chest of one item, or of an infinity chest that a belt
+ * pickup gives one item; the items of an infinity chest that two or more items reach; no item for a chest of one item with
+ * none set, or for an empty infinity chest whose belt pickups' whitelists name only items their belts do not carry. Null
+ * for a chest the rule does not judge.
+ */
+function oneItemChestOf(config: BeltPickupSinkConfig, chest: ChestConfig): OneItemChest | null {
+    if (chest.type === "infinity-chest") {
+        const verdict = infinityBeltVerdict(config, chest);
+        if (verdict?.kind === "buffer") return { chest_kind: "holds", chest_item: verdict.item, chest_items: [verdict.item] };
+        if (verdict?.kind === "several") return { chest_kind: "several", chest_item: null, chest_items: verdict.items };
+        if (verdict === null && isBeltChestOfNoItem(config, chest)) return { chest_kind: "no-item", chest_item: null, chest_items: [] };
+        return null;
+    }
+    if (chest.type === "buffer-chest" && beltPickupDropsInto(config, chest)) {
+        return chest.item_filter === "" ? { chest_kind: "unset", chest_item: null, chest_items: [] }
+            : { chest_kind: "holds", chest_item: chest.item_filter, chest_items: [chest.item_filter] };
+    }
+    return null;
+}
+
+/**
+ * The refusal of an inserter that takes from a belt into a chest a belt pickup may drop into, when it would move an item
+ * other than the chest's one item, or any item into a chest with none: null for an inserter that moves only the chest's
+ * item, and for an idle one. What it moves is its whitelist where it has one, else the items of its belt that its filters
+ * leave in. Filters that are a blacklist are refused into a chest of an item even when they leave only that item in, with
+ * a whitelist of the item as the fix.
+ */
+function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: OneItemChest): Omit<BeltPickupSinkInserter, "inserter_id" | "belt_id" | "sink"> | null {
+    const blacklist = inserter.filter_mode === "blacklist" && (inserter.filters?.length ?? 0) > 0;
+    const whitelist = !blacklist && (inserter.filters?.length ?? 0) > 0 ? [...inserter.filters!] : null;
+    const moves = whitelist ?? beltPickupItemsOf(config, inserter);
+    const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const belt_items = [...new Set((belt?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ""))];
+    const refused = chest.chest_kind === "holds"
+        ? moves.some(item => item !== chest.chest_item) || blacklist
+        : moves.length > 0;
+    if (!refused) return null;
+    return { reason: "items", ...chest, belt_items, whitelist, ...(blacklist && { blacklist }) };
+}
+
 /**
  * The refusal of the inserters that take from a belt and drop where a belt pickup cannot (onto a belt, into an infinity
- * chest that removes unfiltered items or has filters, or into a chest that is no chest of N slots), all of them named by
- * their ids, or null when there are none. The simulator's belt pickup drops into a machine or into a chest of N slots
- * only. An inserter from a belt into a chest that carries nothing is left alone; one from a belt onto a belt is always
- * refused, as the simulator never builds it.
+ * chest that removes unfiltered items or has filters, or into a chest that is no chest of N slots), and of those that
+ * would move more than one item into a chest, or an item other than the chest's: all of them named by their ids, or null
+ * when there are none. The simulator's belt pickup drops into a machine or into a chest of N slots only, and a belt
+ * pickup into a chest moves the chest's one item. An inserter from a belt into a chest it cannot drop into that carries
+ * nothing is left alone; one from a belt onto a belt is always refused, as the simulator never builds it.
  */
 export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupSinkError | null {
     const found: BeltPickupSinkInserter[] = [];
     config.inserters.forEach((inserter, index) => {
         if (inserter.source.type !== "belt" || inserter.sink.type === "machine") return;
         const chest = inserter.sink.type === "chest" ? config.chests?.find(it => it.id === inserter.sink.id) : undefined;
+        const named = { inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
+            sink: { type: inserter.sink.type === "belt" ? "belt" as const : "chest" as const, id: inserter.sink.id } };
+        const oneItem = chest === undefined ? null : oneItemChestOf(config, chest);
+        if (oneItem !== null) {
+            const problem = oneItemProblem(config, inserter, oneItem);
+            if (problem !== null) found.push({ ...named, ...problem });
+            return;
+        }
         if (inserter.sink.type === "chest" && beltPickupDropsInto(config, chest)) return;
         let reason: BeltPickupSinkInserter["reason"];
         if (chest?.type === "infinity-chest") {
@@ -116,8 +169,7 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
             const verdict = infinityBeltVerdict(config, chest);
             if (verdict?.kind === "removes" || verdict?.kind === "filters") reason = verdict.kind;
         } else if (inserter.sink.type !== "belt" && !carriesFromBeltIntoChest(config, inserter)) return;
-        found.push({ inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
-            sink: { type: inserter.sink.type === "belt" ? "belt" : "chest", id: inserter.sink.id }, ...(reason && { reason }) });
+        found.push({ ...named, ...(reason && { reason }) });
     });
     return found.length === 0 ? null : new BeltPickupSinkError(found, config.chests);
 }

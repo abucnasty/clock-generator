@@ -23,7 +23,7 @@ import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
 import { ResearchBlockSchema } from "./research-block";
 import { withoutOutletWords } from "./infinite-end";
-import { beltBufferItemsOf } from "./belt-buffer";
+import { beltBufferItemsOf, isBeltChestOfNoItem } from "./belt-buffer";
 
 /**
  * The results of a recipe that a rocket silo used as a machine's result target keeps in its input slots: those its fixed
@@ -1005,10 +1005,11 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         }
     });
     config.chests?.forEach((chest, index) => {
-        // a belt pickup that moves an item into it makes it a chest of that item (belt-buffer.ts), which the scope check judges
+        // a belt pickup that moves an item into it makes it a chest of that item (belt-buffer.ts), which the scope check judges;
+        // so does a belt pickup whose whitelist names only items its belt does not carry, which the scope check refuses
         if (chest.type === ChestType.INFINITY_CHEST && !chest.item_filter.length && !chest.remove_unfiltered_items
             && config.inserters.some(inserter => inserter.sink.type === TargetType.CHEST && inserter.sink.id === chest.id)
-            && beltBufferItemsOf(config, chest.id).length === 0) {
+            && beltBufferItemsOf(config, chest.id).length === 0 && !isBeltChestOfNoItem(config, chest)) {
             context.addIssue({ code: "custom", path: ["chests", index, "item_filter"], params: { editable_chest_settings: true },
                 message: `Chest ${chest.id}: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.` });
         }

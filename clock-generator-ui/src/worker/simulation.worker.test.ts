@@ -391,6 +391,46 @@ describe('an infinity chest that a belt pickup fills', () => {
     });
 });
 
+describe('a belt pickup into a chest moves one item', () => {
+    const lane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: 'dead_end' } });
+    const legendary = { prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 };
+    /** A machine fed from a belt through chest 1, as written (not parsed) */
+    const build = (chest: object, filters: string[]) => ({
+        setpoint: { item: 'electronic-circuit', items_per_second: 2, copies: 1 },
+        machines: [{ id: 1, recipe: 'electronic-circuit', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane('iron-plate'), lane('iron-plate')] }],
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 }, ...legendary, filters },
+            { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...legendary },
+            { id: 3, source: { type: 'chest', id: 2 }, sink: { type: 'machine', id: 1 }, ...legendary, stack_size: 6, filters: ['copper-cable'] },
+            { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 3 }, ...legendary, filters: ['electronic-circuit'] },
+        ],
+        chests: [{ id: 1, ...chest },
+            { id: 2, type: 'infinity-chest', item_filter: [{ item_name: 'copper-cable', request_count: 192 }] },
+            { id: 3, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+    } as unknown as Config);
+    const movesOne = 'A belt pickup into a chest moves one item, so this build cannot be clocked.';
+
+    it('refuses live a whitelist of two items into a plain chest, with the filters to set', async () => {
+        const config = build({ type: 'buffer-chest', storage_size: 48, item_filter: 'iron-plate', prototype: 'steel-chest' }, ['iron-plate', 'copper-plate']);
+        expect(await coverageOf(config)).toMatchObject({ refusal: 'Inserter 1 takes from Belt 1 and drops into Chest 1, which holds iron plate. '
+            + `${movesOne} Set the filters of Inserter 1 to iron plate only.`, refusal_inserters: [1] });
+    });
+
+    it('names the filters of an arm that gives an empty infinity chest no item, live, in Check and in a plan, never the removal advice', async () => {
+        const config = build({ type: 'infinity-chest', item_filter: [] }, ['copper-plate', 'stone']);
+        const says = 'Inserter 1 takes from Belt 1 and drops into Chest 1, which gets no item: the filters of Inserter 1 name copper plate and '
+            + `stone, and Belt 1 carries iron plate. ${movesOne} Set the filters of Inserter 1 to iron plate only.`;
+        expect(await coverageOf(config)).toMatchObject({ refusal: says, refusal_inserters: [1] });
+        const checked = await send({ type: 'validate', requestId: 61, config });
+        expect(JSON.stringify(checked)).toContain(says);
+        expect(JSON.stringify(checked)).not.toContain('enable Remove unfiltered items');
+        const planned = await send({ type: 'plan', runId: 62, config, streamLogs: false });
+        expect(JSON.stringify(planned)).toContain(says);
+        expect(JSON.stringify(planned)).not.toContain('enable Remove unfiltered items');
+    });
+});
+
 describe('inserters that take from a belt into chests (#650)', () => {
     // the shape of the build in the issue: belts fill two chests by inserter (3 and 5), and a machine takes from one of them
     const config = {
