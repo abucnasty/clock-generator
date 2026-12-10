@@ -336,8 +336,31 @@ impl OutputBelt {
         let (line, spot) = self.drop_of(at);
         let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
         positions.sort_unstable();
-        let mut landing = self.landing_on(line, spot, &positions)?;
-        // a landing past the line's ends goes onto the line that holds it, so that no put leaves its line
+        self.landing_on(line, spot, &positions)
+    }
+
+    /// Where a stack put down at `spot` on `line` lands among the stacks at `positions` (ascending, in `line`'s positions): the
+    /// line that holds the landing and the position on it, or None where the put is refused. The one decision of a put and of
+    /// its free cadence (`refused_at_free_cadence`).
+    /// - `landing_among`.
+    /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line holds
+    ///   its stacks, stands there after its next step (a landing past it stands there now). Every other stack is then behind
+    ///   the spot (a stack at or before the spot puts the landing a gap behind it), so one within a gap of the start refuses
+    ///   the put: a landing a gap behind it is a gap or more past the spot. The way is walked only for a landing less than a
+    ///   step into its line: the start of the way is never after the line's own.
+    /// - A landing past the line's ends goes onto the line that holds it, so that no put leaves its line; where no line holds
+    ///   it, the put is refused.
+    fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<(usize, i64)> {
+        let mut landing = Self::landing_among(spot, positions)?;
+        if landing < STEP {
+            let (floor, holds) = self.start_of_way(line);
+            if landing < floor || (holds && landing - STEP < floor) {
+                if positions.iter().any(|&position| position < floor + GAP) {
+                    return None;
+                }
+                landing = landing.max(floor);
+            }
+        }
         let mut l = line;
         while landing >= self.lines[l].length {
             let &up = self.lines[l].ups.first()?;
@@ -351,35 +374,17 @@ impl OutputBelt {
         Some((l, landing))
     }
 
-    /// Where a stack put down at `spot` on `line` lands among the stacks at `positions` (ascending, in `line`'s positions):
-    /// `landing_among`, then at the start of the last line of the way on, where a line with no feed holds its stacks, a
-    /// landing past it stands there, a gap clear of every stack within a gap of it, or the put is refused
-    fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<i64> {
-        let mut landing = Self::landing_among(spot, positions)?;
-        let floor = self.start_of_way(line);
-        if landing < floor {
-            landing = floor;
-            for &position in positions {
-                if position < landing + GAP {
-                    landing = landing.max(position + GAP);
-                }
-            }
-            if landing >= spot + GAP {
-                return None;
-            }
-        }
-        Some(landing)
-    }
-
-    /// The start of the last line on `line`'s way on along its feeds, in `line`'s positions (0 where it feeds none)
-    fn start_of_way(&self, line: usize) -> i64 {
+    /// The start of the last line on `line`'s way on along its feeds, in `line`'s positions (0 where it feeds none), and
+    /// whether that line holds its stacks at its start: no loader takes them there, and no side load or splitter takes its head
+    fn start_of_way(&self, line: usize) -> (i64, bool) {
         let (mut l, mut offset) = (line, 0);
         for _ in 0..self.lines.len() {
             let Some(next) = self.lines[l].feeds else { break };
             offset -= self.lines[next].length;
             l = next;
         }
-        offset
+        let last = &self.lines[l];
+        (offset, matches!(last.end, End::None | End::Shut) && last.side.is_none() && last.splitter_input.is_none())
     }
 
     /// The line and spot of number `at`'s drop
