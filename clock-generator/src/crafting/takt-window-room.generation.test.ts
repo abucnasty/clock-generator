@@ -1,6 +1,6 @@
 import path from "path";
 import { createHash } from "crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
@@ -11,15 +11,17 @@ import { generateClockForConfig, generateClockWithSwingBackoff } from "./generat
 import type { StockRecording } from "./machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import { resultEvents } from "./maker-log-events";
-import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions } from "./plan/unclocked-run";
+import type { ExportedItem } from "./export-delivery";
+import { currentRunBackend } from "./plan/run-backend";
+import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions, type UnclockedRun } from "./plan/unclocked-run";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { runClockOnBuild } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, taktWindowRoomClock,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
-import { cycleAmountsOf, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
+import { cycleAmountsOf, cycleExportShortfalls, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
 
 // A Takt Batches clock whose output windows, read off the planning run, lose hands as built: the terminal machines'
 // output block is below their output inserter's hand, so a hand fills only after its window, and the machine waits at
@@ -403,4 +405,65 @@ describe("the listed Takt step event of a clock a retry replaced", () => {
         expect(listed).toHaveLength(1);
         expect(listed[0]).toMatchObject({ id: "takt_batches_observed", cause: null, note: { attempt: { call: "primary" } } });
     }, 300_000);
+});
+
+describe("the window room step where a window cycle's exports cannot be measured", () => {
+    // where a build exports and has an inserter always enabled, the core takes some arms' final-history windows from the plan, so
+    // a window cycle's export amounts are not the runs' own: the step makes no clock there, at every window cycle, the first too
+    const withFirstArmAlways = (config: Config): Config => ({ ...config, inserters: config.inserters.map((inserter, index) =>
+        index === 0 ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" } } } : inserter) as Config["inserters"] });
+
+    it("refuses the export amounts of the first window cycle of a build with an inserter always enabled", () => {
+        const plan = { run: { duration: { ticks: 60 }, always_enabled_by_config: new Set(["inserter:9"]), entity_registry: { getAll: () => [] } } } as unknown as UnclockedRun;
+        const exported = [{ belt_id: "belt:1", belt_number: 1, item: "iron-plate", items_per_second: 1, filler_ids: ["inserter:1"], filler_numbers: [1], hand: 1 }] as ExportedItem[];
+        const through = { final_history: { entries: () => new Map().entries() } } as unknown as BuildRun;
+        expect(cycleExportShortfalls(plan, exported, 0, through, () => true)).toEqual({ shortfalls: [],
+            refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });
+    });
+
+    it("makes no verdict of the first window cycle where the build exports and has an inserter always enabled", async () => {
+        const config = withFirstArmAlways(atCount(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1));
+        const plan = unclockedRun(config, { logger: quiet });
+        expect(plan.run.always_enabled_by_config.has("inserter:1")).toBe(true);
+        const recording = discoveryRunOf(plan);
+        const arms = armSetsOf(plan, recording);
+        expect(exportsOf(plan, arms).length).toBeGreaterThan(0);
+        const verdict = cycleVerdictOf(plan, recording, arms, 0);
+        expect({ refused: verdict.refused, code: verdict.code, holds: verdict.check.holds }).toEqual({ holds: false, code: "exports_with_always_enabled",
+            refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });
+    }, 300_000);
+
+    it("makes no clock, says why and leaves the fallback where the core refuses a final history of the step's own runs", async () => {
+        const mock = atCount(await loadConfigFromFile(MOCK), COUNT);
+        const fields = (result: ReturnType<typeof generateClockForConfig>) => JSON.stringify({ windows: result.clock_windows, holds: result.stability_check.holds,
+            as_built: result.stability_check.as_built?.holds, actual_output_items: result.stability_check.actual_output_items });
+        // the fallback: what the call gives without the step
+        const fallback = fields(generateClockForConfig(mock, primary({ logger: quiet })));
+        // the step's runs are the only planning runs that ask for the final history without its transitions
+        const core = currentRunBackend()!.core;
+        const run = core.run.bind(core);
+        let refused = 0;
+        const spy = vi.spyOn(core, "run").mockImplementation((request: string) => {
+            const text = run(request);
+            const members = JSON.parse(request).members;
+            if (members?.final_history !== true || members.transitions === true) return text;
+            refused += 1;
+            return JSON.stringify({ ...JSON.parse(text), final_history: { refused: "inserter:1 is left always enabled under a destroyed target" } });
+        });
+        const lines: string[] = [], events: MakerLogEvent[] = [];
+        let made: ReturnType<typeof generateClockForConfig> | undefined, thrown: unknown;
+        try {
+            made = withMakerLog(event => events.push(event), () => generateClockForConfig(mock, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } })));
+        } catch (error) {
+            thrown = error;
+        } finally {
+            spy.mockRestore();
+        }
+        expect(refused).toBeGreaterThan(0);
+        expect(thrown).toBeUndefined();
+        expect(events.filter(event => event.event === "takt_step")).toMatchObject([{ kept: false, outcome: "final_history_refused" }]);
+        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, steady window cycle none, not kept: "
+            + "the core refused a final history of the step's runs: final_history refused: inserter:1 is left always enabled under a destroyed target"]);
+        expect(made === undefined ? undefined : fields(made)).toBe(fallback);
+    }, 600_000);
 });
