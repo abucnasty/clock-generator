@@ -1,4 +1,5 @@
 import type { InserterTimetableRecord } from "../timetable";
+import type { TaktStepAttempt } from "../maker-log";
 import { compareRateToCapacity, rateText } from "../../config/setpoint-rate";
 import { ratioOf, type Ratio } from "../../entities/traits/ratio";
 import { BuildCopies } from "../sequence/build-copies";
@@ -440,6 +441,12 @@ export interface GenerateClockOptions {
      * checked as built, since its verdict is false either way (see `noPlannedMakerCanHold`). Absent, never false.
      */
     backoff_count?: true;
+    /**
+     * Set by the whole-tick Takt calls only (the primary and the swing counts' calls, alternatives.ts), naming the call: where the
+     * planned clock and its fallbacks do not hold as built, the clock is made once more from the planning run's steady window
+     * cycle with room for the output hands that fill after their windows (`taktWindowRoomClock`, plan/takt-window-room.ts)
+     */
+    takt_window_room?: TaktStepAttempt;
 }
 
 /** What a machine holds when a run starts: see GenerateClockOptions.start_stock */
@@ -614,6 +621,8 @@ export interface RunOptions {
     pickup_start?: PickupStart;
     /** Record what every machine and inserter holds after each tick of the run (default false) */
     machine_stock?: boolean;
+    /** Ask the core for its raw transfer records too (`BuildRun.raw_transfers`), the log the final history is made from; it changes no run */
+    raw_transfers?: true;
     /**
      * Whether the run records the transfers of its inserters and the transitions of its states (default true). A run
      * whose caller reads only what the machines and inserters held (`machine_stock`) and its stability check's chests
@@ -682,6 +691,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     state_transition_history: CompactStateTransitionHistory;
     fuel_levels: FuelLevelSeries[] | undefined;
     machine_stock: StockRecording | undefined;
+    /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
+    raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */
     output_dropped_at_first_tick?: number;
     timeline_recording?: TimelineRecording;
@@ -905,6 +916,14 @@ export function trialRunOf(run: BuildRun): TrialRun {
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
 type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart; final_hand_drops?: string };
 
+/** A transfer as the core records it: when its swing back ends (`end`, a tick of the recorded run), with the amount it took */
+export interface RawTransferRecord {
+    item: string;
+    start: number;
+    end: number;
+    amount: number;
+}
+
 /** The planning run of a build, with what a clock and its export read off it */
 export interface UnclockedRun {
     config: Config;
@@ -919,6 +938,8 @@ export interface UnclockedRun {
     item_names: Map<string, string>;
     /** The EntityId of every entity, the history's own where it has one: the blueprint looks up swing counts by EntityId identity */
     entity_ids: Map<string, EntityId>;
+    /** The options the kept planning run was made with, to run the same planning again over more window cycles */
+    planning_inputs?: RunOptions;
 }
 
 /**
@@ -931,7 +952,9 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
-    const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, runBuild(config, asked), logger));
+    const first = withTickPurpose("planning", () => runBuild(config, asked));
+    const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
+    const planning_inputs: RunOptions = run === first ? asked : { ...asked, fill_late_output_hands: true };
     // Throws LaneCapacityError if one unit asks a belt lane for more than it carries; after the run, so the planner's
     // own refusal of the target comes first
     assertLaneCapacity(config);
@@ -954,7 +977,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     ]) {
         item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(","));
     }
-    return { config, logger, run, unslacked_windows, item_names, entity_ids };
+    return { config, logger, run, unslacked_windows, item_names, entity_ids, planning_inputs };
 }
 
 /**

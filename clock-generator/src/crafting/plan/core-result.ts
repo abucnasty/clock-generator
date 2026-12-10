@@ -4,7 +4,7 @@ import { textWords } from "../entity-name";
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
-import type { BuildRun, RunOptions } from "./unclocked-run";
+import type { BuildRun, RawTransferRecord, RunOptions } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
@@ -107,7 +107,8 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
         output_cycle_plan: true, plan_marks: true,
         ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
-        ...(options.timeline_recording !== undefined && { timeline_recording: true }) };
+        ...(options.timeline_recording !== undefined && { timeline_recording: true }),
+        ...(options.raw_transfers === true && { transfers: true }) };
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
@@ -419,6 +420,15 @@ function finalHistoryOf(registry: EntityRegistry, final_history: any): Inventory
         }));
     }
     return new InventoryTransferHistory(history);
+}
+
+/** The core's raw transfer records (`transfers`): `[item, start, end, amount]` rows, a fifth element where picked up before the run */
+function rawTransfersOf(transfers: any): Map<string, RawTransferRecord[]> {
+    if (transfers?.entities === undefined) throw new Error("the core's answer has no transfers");
+    return new Map((transfers.entities as [string, unknown[][]][]).map(([id, rows]) => [id, rows.map(row => {
+        const [item, start, end, amount] = row as [string, number, number, number | string];
+        return { item, start, end, amount: Number(amount) };
+    })]));
 }
 
 /**
@@ -960,6 +970,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
         machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
+        ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined
             : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check.full_output_chests === undefined ? fields.stability_check : {
