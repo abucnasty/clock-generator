@@ -379,6 +379,27 @@ impl OutputBelt {
         self.ends.pending.extend(loaders.into_iter().map(|line| (line, End::Loader)));
     }
 
+    /// Records each hand of the named drops (`(traffic, inserter, number)`) from here: what it met on its way
+    pub fn record_evidence(&mut self, _named: &[(usize, u64, i64)]) {}
+
+    /// OutputBeltDrop.tryPlace with the hand's bookkeeping (world/belts/output_belt_hands.rs): traffic `traffic` of the drop of
+    /// number `at` puts a stack down in this tick; `held` the hand's quantity before the stack leaves it, `stack` the lane's
+    /// stack size
+    pub fn try_place_held(&mut self, traffic: usize, at: i64, tick: i64, held: f64, stack: f64) -> bool {
+        self.hands.arrive(traffic, tick);
+        if !self.put_down(at, tick) {
+            return false;
+        }
+        self.hands.placed(traffic, tick, held, stack);
+        true
+    }
+
+    /// The records of the hands, the model brought up to the tick
+    pub fn hand_records(&mut self, tick: i64) -> Vec<crate::output_belt_hands::HandRecord> {
+        self.advance_to(tick);
+        vec![]
+    }
+
     /// OutputBeltRun.putDown
     pub fn put_down(&mut self, at: i64, tick: i64) -> bool {
         match self.landing(at, tick) {
@@ -394,6 +415,10 @@ impl OutputBelt {
 #[cfg(test)]
 #[path = "output_belt_join_replay.rs"]
 mod join_replay;
+
+#[cfg(test)]
+#[path = "output_belt_evidence_tests.rs"]
+mod evidence_tests;
 
 #[cfg(test)]
 mod tests {

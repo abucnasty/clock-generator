@@ -31,6 +31,49 @@ pub struct Hands {
     pub drops: Vec<DropHand>,
     /// `OutputBeltRun.hands`: by copy, in the order copies were first done (the Map's)
     pub done: Vec<(i64, Vec<OutputHand>)>,
+    /// What each hand met on the way to its end, where the run records it (an installed `output_lines` section)
+    pub evidence: Option<Box<Evidence>>,
+}
+
+/// The join that holds a hand: a side load (its sender and receiver lines), a splitter (its input and the output it
+/// gives onto), or the end of a line; lines by their index in the model
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocker {
+    SideLoad { sender: usize, receiver: usize },
+    Splitter { input: usize, output: usize },
+    End { line: usize },
+}
+
+/// One hand of a named drop, from its first placement attempt
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandRecord {
+    pub traffic: usize,
+    /// The effective inserter id and the copy (from 1)
+    pub inserter: u64,
+    pub copy: i64,
+    /// The line it drops on
+    pub line: usize,
+    /// Its first placement attempt
+    pub arrival: i64,
+    pub stacks: i64,
+    /// The tick its last stack went down, once the hand is done
+    pub last: Option<i64>,
+    /// The first put of one of its stacks that the belt refused
+    pub blocked: Option<i64>,
+    /// The first tick a stack of it, put down, stood in a queue before its last merge
+    pub held: Option<i64>,
+    /// The join at the head of the queue at the first of those two ticks
+    pub join: Option<Blocker>,
+    /// The tick its every stack had made the merges of its way (where its way has none, its placement)
+    pub crossed: Option<i64>,
+    /// The line with an end its stacks go to
+    pub terminal: Option<usize>,
+}
+
+/// The hands' records, and what the model keeps to make them
+#[derive(Debug, Clone, Default)]
+pub struct Evidence {
+    pub records: Vec<HandRecord>,
 }
 
 impl Hands {

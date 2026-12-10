@@ -507,6 +507,72 @@ export function outputBeltOf(member: any, up_to?: number): OutputBeltRun {
     return { hands, held };
 }
 
+/** The join that held a hand: a side load (its sender and receiver lines), a splitter (its input and the output it gives onto), or a line's end */
+export type OutputLinesJoin = { kind: "side_load"; sender: string; receiver: string } | { kind: "splitter"; input: string; output: string } | { kind: "end"; line: string };
+
+/** The status of one drop, by the effective inserter id and the copy (from 1) */
+export interface OutputLinesStatus {
+    inserter: number;
+    copy: number;
+    /** `graph`: a drop of `output_lines` that installed; `hand`: a drop of `output_belt`; `fallback`: a drop off the lines, with its rule; `legacy`: a marked output drop with no section */
+    status: "graph" | "hand" | "fallback" | "legacy";
+    rule?: string;
+    reason?: string;
+    entity?: number | null;
+}
+
+/** A terminal `(belt, lane)` of the lines: the hands its drops' stacks reach it with */
+export interface OutputLinesDelivery {
+    belt: number;
+    lane: number;
+    /** The line with the end */
+    line: string;
+    /** The hands the plan puts down for it in the window, where the reader was given them */
+    expected?: number;
+    /** The hands started in the window whose every stack made its merges before the window's end */
+    crossed: number;
+}
+
+/** A hand that waited: at a refused put, or with a placed stack held in a queue before a merge */
+export interface OutputLinesWait {
+    inserter: number;
+    copy: number;
+    /** The line the inserter drops on */
+    line: string;
+    belt?: number;
+    lane?: number;
+    /** The first refused put, or the first tick a placed stack stood held, whichever came first */
+    start: number;
+    /** Its last stack down (where only a put was refused) or its last merge made; `open` where neither came before the window's end */
+    recovery: number | "open";
+    join: OutputLinesJoin | null;
+}
+
+/** A merge-caused miss: the copy's inserter is behind its target by more than one hand beyond the run without the lines */
+export interface OutputLinesMiss {
+    inserter: number;
+    copy: number;
+    join: OutputLinesJoin | null;
+    tick: number;
+}
+
+/** The status and evidence of a run's output lines over a judged window `[from, to)` */
+export interface OutputLinesEvidence {
+    statuses: OutputLinesStatus[];
+    window: [number, number];
+    deliveries: OutputLinesDelivery[];
+    waits: OutputLinesWait[];
+    misses: OutputLinesMiss[];
+}
+
+/**
+ * The core's `output_lines` member read over the window `[from, to)`: a reading at an earlier end of a ladder run uses no
+ * event after it. `expected`: the planned hands of each terminal line in the window, where known.
+ */
+export function outputLinesEvidenceOf(_member: any, window: [number, number], _expected?: ReadonlyMap<string, number>): OutputLinesEvidence {
+    return { statuses: [], window, deliveries: [], waits: [], misses: [] };
+}
+
 /**
  * What `copyLaneTakes` reads of a run of the copies over (`recorded.read`, shared-lane-verdict.ts), from the core's `copies`
  * member: its lists as they are; a stop record's `pickups` and the `taker_hands`, given as

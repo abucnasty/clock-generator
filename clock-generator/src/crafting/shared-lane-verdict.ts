@@ -1,3 +1,4 @@
+import type { OutputLinesEvidence } from "./plan/core-result";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
 import { Config } from "../config";
 import { Logger } from "../common/logger";
@@ -402,6 +403,8 @@ export interface SharedLaneJudgement {
      * judgement with fewer copies on the lanes.
      */
     copies_made?: CopiesMade;
+    /** Where the config's `output_lines` installed: their status and evidence over the run the verdict judged by, its misses among them */
+    output_lines?: OutputLinesEvidence;
     /**
      * Only where the maker log asked for it (`judgeSharedLanes` with `for_log`): the facts of the lanes and the missed swings
      * of the runs the check made (shared-lane-log.ts). No result reads it.
@@ -720,6 +723,8 @@ export interface RunOfCopies {
     output_swings?: ReadonlyMap<number, number[]>;
     /** Only where the maker log asked for it: the run as the log gives it, its count of losses left at 0 */
     for_log?: LoggedRun;
+    /** Where the config's `output_lines` installed: their status and evidence over the judged window */
+    output_lines?: OutputLinesEvidence;
 }
 
 /** How the copies stand along a row in the run: `copy_offset`, else the length of a copy from the positions of the row's takers, else its width */
