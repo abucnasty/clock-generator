@@ -233,7 +233,7 @@ export interface ClockAlternativesPlan {
 const SMALL_BATCHES_OPTIONS: GenerateClockOptions = { verify_as_built: true, lane_hand_room: "always" };
 
 
-interface AlternativeDefinition {
+export interface AlternativeDefinition {
     id: string;
     label: string;
     description: string;
@@ -969,7 +969,7 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
         reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
 }
 
-function runAlternativeOf(
+export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
     logger: Logger,

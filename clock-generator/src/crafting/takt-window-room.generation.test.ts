@@ -6,10 +6,11 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, runAlternativeOf, type AlternativeDefinition } from "./alternatives";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
 import type { StockRecording } from "./machine-stock";
-import type { MakerLogEvent } from "./maker-log";
+import { withMakerLog, type MakerLogEvent } from "./maker-log";
+import { resultEvents } from "./maker-log-events";
 import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions } from "./plan/unclocked-run";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -361,4 +362,45 @@ describe("one cycle bin", () => {
         expect.soft(sameCyclesThrough(stock, stock, arms, 2)).toBe(true);
         expect.soft(sameCyclesThrough(stock, later, arms, 0)).toBe(false);
     });
+});
+
+describe("the listed Takt step event of a clock a retry replaced", () => {
+    // one alternative's run and its replacement paths (alternatives.ts, runAlternativeOf), with hand-made definitions of the
+    // primary Takt clock on the mock: the step's clock, made inside the log's scope, is noted by its windows
+    let mock: Config;
+    beforeAll(async () => { mock = atCount(await loadConfigFromFile(MOCK), COUNT); });
+    const stepped = () => generateClockWithSwingBackoff(mock, primary({ ...STEP, logger: quiet }));
+    const plain = () => generateClockWithSwingBackoff(mock, primary({ logger: quiet }));
+    const definitionOf = (run: () => ReturnType<typeof plain>, more: Partial<AlternativeDefinition> = {}): AlternativeDefinition =>
+        ({ id: "planned-belt-slack", label: "Takt Batches", description: "", strategy: "batched_swings", run, ...more });
+    /** A result with windows of a loop, so the remake without them applies, and not holding as built (`holds`), so it is made */
+    const toRemake = (result: ReturnType<typeof plain>) => ({ ...result, loop_windows: { inserter_ids: [], window_count_without_loop_windows: 0 },
+        stability_check: { ...result.stability_check, holds: false, as_built: { ...result.stability_check.as_built!, holds: false } } });
+    const logOf = (definition: AlternativeDefinition) => {
+        const events: MakerLogEvent[] = [];
+        const listed = withMakerLog(event => events.push(event), () => {
+            const run = runAlternativeOf(definition, mock, quiet)!;
+            return resultEvents(mock, { alternatives: run.alternatives, selected_index: 0 }, quiet);
+        });
+        return { steps: events.filter(event => event.event === "takt_step"), listed: listed.filter(event => event.event === "takt_listed") };
+    };
+
+    it("has no note where a remake made without the step replaced the step's kept clock", () => {
+        const { steps, listed } = logOf(definitionOf(() => toRemake(stepped()), { without_loop_windows: () => definitionOf(plain) }));
+        // the held run's step kept a clock, which did not reach the listing
+        expect(steps.some(event => event.kept === true)).toBe(true);
+        expect(listed).toEqual([{ event: "takt_listed", id: "takt_batches_observed", note: null, cause: "not_noted" }]);
+    }, 300_000);
+
+    it("has the replacing run's note where the replacing run passed a kept step, through the copy made for a chest-drill fallback", () => {
+        const { listed } = logOf(definitionOf(() => toRemake(plain()), { without_loop_windows: () => definitionOf(() => ({ ...stepped(), chest_drills: [] })) }));
+        expect(listed).toHaveLength(1);
+        expect(listed[0]).toMatchObject({ id: "takt_batches_observed", cause: null, note: { attempt: { call: "primary" }, count: COUNT, transform: "hand_rest" } });
+    }, 300_000);
+
+    it("keeps the note through the copy the listing makes", () => {
+        const { listed } = logOf(definitionOf(stepped));
+        expect(listed).toHaveLength(1);
+        expect(listed[0]).toMatchObject({ id: "takt_batches_observed", cause: null, note: { attempt: { call: "primary" } } });
+    }, 300_000);
 });
