@@ -14,6 +14,7 @@ import { clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildR
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { runClockOnBuild } from "./trial";
+import { cycleOfIndex } from "./plan/takt-window-room";
 
 // A Takt Batches clock whose output windows, read off the planning run, lose hands as built: the terminal machines'
 // output block is below their output inserter's hand, so a hand fills only after its window, and the machine waits at
@@ -57,8 +58,8 @@ function handsOf(stock: StockRecording, only: ReadonlySet<string>): Hand[] {
     return hands;
 }
 
-/** Window cycle k is the stock indices [k·T, (k + 1)·T): a hand counts in the cycle of its drop index */
-const cycleOfDrop = (drop: number, window_cycle: number) => Math.floor(drop / window_cycle);
+/** Window cycle k is the stock indices [k·T, (k + 1)·T): a hand counts in the cycle of its drop index, by the step's one bin */
+const cycleOfDrop = (drop: number, window_cycle: number) => cycleOfIndex(drop, window_cycle);
 
 type Cells = Map<string, { hands: number; items: number }>;
 /** Hands and items per inserter and item, one map a cycle */

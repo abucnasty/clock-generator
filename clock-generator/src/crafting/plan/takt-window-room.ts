@@ -178,13 +178,17 @@ export function cellsByCycle(hands: readonly Hand[], T: number): Map<number, Cel
     return out;
 }
 
-/** The items the output inserters dropped in window cycle k, a drop being a fall of the hand (as the long run counts them) */
+/**
+ * The items the output inserters dropped in window cycle k, a drop being a fall of the hand from one index to the next (as the
+ * long run counts them), in the cycle of the index it falls at. Index 0 has no index before it: the drops of the first recorded
+ * tick are given apart (`first_tick_drops`, the run's `output_dropped_at_first_tick`) and count in cycle 0.
+ */
 export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, T: number, k: number, first_tick_drops = 0): number {
     let items = k === 0 ? first_tick_drops : 0;
     for (const series of stock.inserters) {
         if (!outputs.has(series.inserter_id)) continue;
-        for (let t = Math.max(1, k * T); t < Math.min(series.held.length, (k + 1) * T); t++) {
-            if (series.held[t] < series.held[t - 1]) items += series.held[t - 1] - series.held[t];
+        for (let t = 1; t < series.held.length; t++) {
+            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, T) === k) items += series.held[t - 1] - series.held[t];
         }
     }
     return items;
@@ -226,20 +230,20 @@ export interface CycleVerdict {
 /**
  * The planning verdict of window cycle k of a plan, one measure for each part of the core's verdict: the output of the cycle
  * within the tolerance, no export short over the cycle, no full output chest where a run of k + 1 window cycles ends, and no
- * repeat on any run. At k = 0 it is the plan's own verdict.
+ * repeat on any run. Measured the same way at every k: at k = 0 it equals the plan's own verdict of its first window cycle.
+ * A new object each call, so a clock checked on it writes nothing into the plan's.
  */
 export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: ArmSets, k: number): CycleVerdict {
     const own = plan.run.stability_check;
     const expected = own.expected_output_items;
     const refused = (why: string): CycleVerdict => ({ check: { ...own, holds: false }, refused: why });
     if (discovery.stability_check.repeat_window_cycles !== undefined) return refused("the planning recording has a repeat");
-    if (k === 0) return { check: { ...own } };
     const stock = discovery.machine_stock!;
-    const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k);
+    const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
     const exported = exportsOf(plan, arms);
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
     const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true,
-        ...(exported.length > 0 && { raw_transfers: true as const }) });
+        ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k)) return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
     const exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
@@ -329,15 +333,15 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
     if (k === null) return none("no steady window cycle in the recording");
     const verdict = cycleVerdictOf(plan, discovery, arms, k);
     if (verdict.refused !== undefined) return none(verdict.refused, k);
-    // the plan the clock is checked on: its own verdict object, the steady cycle's
-    const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: verdict.check } as BuildRun };
+    if (!verdict.check.holds) return none(`the planning verdict of window cycle ${k} does not hold`, k);
+    // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
+    const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
     const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
     const rest = new Map(Array.from(handRestArmsOf(plan.config, plan.run.entity_registry)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
     const windows = withRoomAfter(room.windows, rest, T);
     const result = checkedClock(own, { ...room, windows, as_built_run: null }, windows, options);
     const refusal = keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T);
     if (refusal !== null) return none(`${refusal.inserter} ${refusal.refusal.replace(/_/g, " ")}`, k);
-    if (!verdict.check.holds) return none(`the planning verdict of window cycle ${k} does not hold`, k);
     if (result.stability_check.as_built?.holds !== true) return none("the clock does not hold as built", k);
     return { kept: result, reason: "holds as built", steady_cycle: k };
 }
