@@ -148,7 +148,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
                     {noWindows ? CARD_COPY.noClock : strategyNameOf(selected)}
                 </Typography>
                 {/* how the windows were made is said in the compare table's rows, the clock selector and the install dialog */}
-                <ClockChips clock={selected} settingsOnly />
+                {!noWindows && <ClockChips clock={selected} settingsOnly />}
                 <BadgeChips badges={clockBadges(alternatives, selectedIndex)} meanings={fewestDecidersMeaning(alternatives, selectedIndex)} />
                 {isRecommended && (
                     <RecommendedChip isGenerating={isGenerating} data-card-chip="" />
