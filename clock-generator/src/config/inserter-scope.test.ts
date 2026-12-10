@@ -918,6 +918,12 @@ describe("a belt pickup into a chest", () => {
                         + `to that item only; ${remove7}`,
                     repairs: { ...putOn(2, "copper-plate", config => filtersOf(config, [7], ["copper-plate"])),
                         "Inserters 6 and 7 removed": config => removed(removed(config, 7), 6) }, checks: true },
+                { name: "a whitelist of copper plate off an empty belt beside an idle arm and a machine's output into an empty infinity chest that feeds nothing",
+                    build: () => withArm(noItemBeside(["copper-plate"]), 4, () => ({ sink: { type: "chest", id: 4 } })),
+                    says: `${noItem7("copper plate")} ${movesOne} Put copper plate on Belt 2, or remove Inserters 6 and 7, and turn on "Remove unfiltered `
+                        + 'items" on Chest 4.',
+                    repairs: { "Inserters 6 and 7 removed, removal on": config => removalOn(removed(removed(config, 7), 6), 4) },
+                    checks: true },
                 { name: "a whitelist of copper plate off an empty belt beside a machine's output into an empty infinity chest",
                     build: () => withArm(offBelt2(beltFed(empty, { belts: [idleBelt], filters: ["copper-plate"] })), 4, () => ({ sink: { type: "chest", id: 1 } })),
                     says: `${route(1, 2, 1, ", which gets no item: the filters of Inserter 1 name copper plate, and Belt 2 carries no item")} ${movesOne} `
@@ -1017,6 +1023,25 @@ describe("a belt pickup into a chest", () => {
                 const repaired = filtersOf(step, [6], ["copper-plate"]);
                 expect(beltPickupSinkRefusal(repaired)).toBeNull();
                 expect(insertersScopeProblem(repaired)).toBeNull();
+            });
+
+            it("names an arm that moved nothing into a chest that removes in a second step, with a text of its own that clears it", () => {
+                const config = throughChest(steel48, { inserters: [armInto(5, 1, 4), { ...armInto(8, 1, 4), filters: ["copper-plate"] }],
+                    chests: [{ id: 4, ...removes }] });
+                expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [5], message: textA(5, 4) });
+                const step = removalOff(config, 4);
+                expect(beltPickupSinkRefusal(step)).toMatchObject({ inserter_ids: [8], message: "Inserter 8 takes from Belt 1 and drops into "
+                    + `Chest 4, which holds iron plate. ${movesOne} Set the filters of Inserter 8 to iron plate only.` });
+                const repaired = filtersOf(step, [8], ["iron-plate"]);
+                expect(beltPickupSinkRefusal(repaired)).toBeNull();
+                expect(insertersScopeProblem(repaired)).toBeNull();
+            });
+
+            it("leaves the coverage refusal of a machine's output into the chest once copper plate is put on the belt", () => {
+                // a belt pickup beside a machine's output into one chest: the coverage check refuses the machine's output, as before
+                const put = onBelt(withArm(noItemBeside(["copper-plate"]), 4, () => ({ sink: { type: "chest", id: 4 } })), 2, "copper-plate", true);
+                expect(beltPickupSinkRefusal(put)).toBeNull();
+                expect(() => validateConfig(ConfigSchema.parse(put))).toThrow(/missing output inserter for 'electronic-circuit'/);
             });
 
             it("asks for removal in the parse when the base text's removal is followed beside an idle arm", () => {
