@@ -208,7 +208,10 @@ const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y
  * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
  * else any machine).
  */
-function notClockedOf(world: BuildWorld, entityOf: ReadonlyMap<number, BlueprintEntityRead>, flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+    const read = new Set(entities.map((e) => e.entity_number));
+    // as the ids read it: an entity of the number with a recipe, where two entities share a number
+    const withRecipe = new Set(entities.filter((e) => typeof e.recipe === "string" && e.recipe !== "").map((e) => e.entity_number));
     const rows = new Set(ids.machines.map((m) => m.entity_number));
     const noData = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
     const wired = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
@@ -219,18 +222,15 @@ function notClockedOf(world: BuildWorld, entityOf: ReadonlyMap<number, Blueprint
     const reasonOf = (n: number, type: string): NotClockedCode => {
         if (noData.has(n)) return "ids-problem:no-machine-data";
         if (wired.has(n)) return "circuit:wired-recipe";
-        const recipe = entityOf.get(n)?.recipe;
-        const hasRecipe = type === "furnace" ? furnaceRecipe.has(n) : typeof recipe === "string" && recipe !== "";
+        const hasRecipe = type === "furnace" ? furnaceRecipe.has(n) : withRecipe.has(n);
         if (!hasRecipe) return recycler.get(n) ?? (noProduct.has(n) ? "furnace:no-product" : "machine:no-recipe");
         return crushers.has(n) ? "ids:crusher" : "machine:no-clock";
     };
     return [...world.entities]
-        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && entityOf.has(e.entity_number))
+        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && read.has(e.entity_number))
         .sort((a, b) => a.entity_number - b.entity_number)
-        .map((e) => {
-            const read = entityOf.get(e.entity_number)!;
-            return { entity_number: e.entity_number, name: e.name, position: { x: read.position.x, y: read.position.y }, direction: read.direction, code: reasonOf(e.entity_number, e.prototype!) };
-        });
+        // the name, place and direction of the entity the world keeps, the first of its number
+        .map((e) => ({ entity_number: e.entity_number, name: e.name, position: { x: e.position.x, y: e.position.y }, direction: e.direction, code: reasonOf(e.entity_number, e.prototype!) }));
 }
 
 /** Collects notes once each, and sorts them by entity number, code, lane and field */
@@ -688,7 +688,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     }
 
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
-    const notClocked = notClockedOf(world, entityOf, flows, ids);
+    const notClocked = notClockedOf(world, entities, flows, ids);
     for (const { entity_number, code } of notClocked) {
         for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);
         notes.add(code, entity_number);

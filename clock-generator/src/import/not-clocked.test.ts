@@ -69,7 +69,11 @@ describe("machines that get no row", () => {
     });
 
     it("writes the same lists and asks the same questions", () => {
-        expect(build.machines.map(m => [m.id, m.recipe])).toEqual([[1, "iron-gear-wheel"]]);
+        // the complete machine rows, as the import wrote them before machines with no row were drawn (80dd57ba)
+        expect(build.machines).toEqual([{
+            id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 0.75, prototype: "assembling-machine-2",
+            quality: "normal", recipe_quality: "normal", position: { x: 1.5, y: 1.5 },
+        }]);
         expect(build.inserters).toEqual([]);
         expect(build.belts).toEqual([]);
         expect(build.chests).toEqual([]);
@@ -109,5 +113,25 @@ describe("a recycler that the import leaves out", () => {
         expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "recycler:no-target" })]);
         expect(build.notes.filter(n => n.code as string === "machine:no-recipe")).toEqual([]);
         expect(build).toMatchObject({ layout: { not_clocked: [{ entity_number: 1, name: "recycler", code: "recycler:no-target" }] } });
+    });
+});
+
+describe("an entity number that two entities of the paste share", () => {
+    // the world keeps the first entity of a number and notes the second; the chest stands elsewhere and faces east
+    const chest = { entity_number: 1, name: "wooden-chest", position: { x: 20.5, y: 20.5 }, direction: 4 };
+
+    it("draws the machine the world keeps, at its own place and direction", () => {
+        const build = paste([{ entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 } }, chest]);
+        expect(build).toMatchObject({ layout: { not_clocked: [
+            { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, direction: 0, code: "machine:no-recipe" },
+        ] } });
+    });
+
+    it("takes the reason from the machine the world keeps, not from the second entity", () => {
+        const build = paste([{ entity_number: 1, name: "captive-biter-spawner", position: { x: 2.5, y: 2.5 }, recipe: "biter-egg" }, chest]);
+        expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "machine:no-clock" })]);
+        expect(build).toMatchObject({ layout: { not_clocked: [
+            { entity_number: 1, name: "captive-biter-spawner", position: { x: 2.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
+        ] } });
     });
 });
