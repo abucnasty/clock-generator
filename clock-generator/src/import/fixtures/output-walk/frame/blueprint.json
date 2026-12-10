@@ -1,0 +1,359 @@
+{
+  "blueprint": {
+    "item": "blueprint",
+    "version": 562954249961472,
+    "label": "flying robot frame output lines: two lines, each a straight drop and a side-loaded drop, loader ends",
+    "entities": [
+      {
+        "entity_number": 1,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": -0.5,
+          "y": 5.5
+        }
+      },
+      {
+        "entity_number": 2,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": -0.5,
+          "y": 4.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 3,
+        "name": "assembling-machine-3",
+        "position": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "recipe": "flying-robot-frame"
+      },
+      {
+        "entity_number": 4,
+        "name": "stack-inserter",
+        "position": {
+          "x": 0.5,
+          "y": 2.5
+        }
+      },
+      {
+        "entity_number": 5,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 0.5,
+          "y": 3.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 6,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 1.5,
+          "y": 3.5
+        }
+      },
+      {
+        "entity_number": 7,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 1.5,
+          "y": 2.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 8,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 2.5,
+          "y": 2.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 9,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 5.5,
+          "y": 2.5
+        },
+        "direction": 4,
+        "type": "output"
+      },
+      {
+        "entity_number": 10,
+        "name": "assembling-machine-3",
+        "position": {
+          "x": 4.5,
+          "y": 0.5
+        },
+        "recipe": "flying-robot-frame"
+      },
+      {
+        "entity_number": 11,
+        "name": "stack-inserter",
+        "position": {
+          "x": 4.5,
+          "y": 2.5
+        }
+      },
+      {
+        "entity_number": 12,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 3.5,
+          "y": 3.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 13,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 4.5,
+          "y": 3.5
+        },
+        "direction": 4,
+        "type": "output"
+      },
+      {
+        "entity_number": 14,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 5.5,
+          "y": 3.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 15,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 6.5,
+          "y": 3.5
+        }
+      },
+      {
+        "entity_number": 16,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 6.5,
+          "y": 2.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 17,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 7.5,
+          "y": 2.5
+        },
+        "direction": 8
+      },
+      {
+        "entity_number": 18,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 7.5,
+          "y": 3.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 19,
+        "name": "turbo-loader",
+        "position": {
+          "x": 9.0,
+          "y": 3.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 20,
+        "name": "infinity-chest",
+        "position": {
+          "x": 10.5,
+          "y": 3.5
+        },
+        "infinity_settings": {
+          "remove_unfiltered_items": true
+        }
+      },
+      {
+        "entity_number": 21,
+        "name": "assembling-machine-3",
+        "position": {
+          "x": 0.5,
+          "y": 7.5
+        },
+        "recipe": "flying-robot-frame"
+      },
+      {
+        "entity_number": 22,
+        "name": "stack-inserter",
+        "position": {
+          "x": 0.5,
+          "y": 5.5
+        },
+        "direction": 8
+      },
+      {
+        "entity_number": 23,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 0.5,
+          "y": 4.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 24,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 1.5,
+          "y": 4.5
+        },
+        "direction": 8
+      },
+      {
+        "entity_number": 25,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 1.5,
+          "y": 5.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 26,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 2.5,
+          "y": 5.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 27,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 5.5,
+          "y": 5.5
+        },
+        "direction": 4,
+        "type": "output"
+      },
+      {
+        "entity_number": 28,
+        "name": "assembling-machine-3",
+        "position": {
+          "x": 4.5,
+          "y": 7.5
+        },
+        "recipe": "flying-robot-frame"
+      },
+      {
+        "entity_number": 29,
+        "name": "stack-inserter",
+        "position": {
+          "x": 4.5,
+          "y": 5.5
+        },
+        "direction": 8
+      },
+      {
+        "entity_number": 30,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 3.5,
+          "y": 4.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 31,
+        "name": "turbo-underground-belt",
+        "position": {
+          "x": 4.5,
+          "y": 4.5
+        },
+        "direction": 4,
+        "type": "output"
+      },
+      {
+        "entity_number": 32,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 5.5,
+          "y": 4.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 33,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 6.5,
+          "y": 4.5
+        },
+        "direction": 8
+      },
+      {
+        "entity_number": 34,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 6.5,
+          "y": 5.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 35,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 7.5,
+          "y": 5.5
+        }
+      },
+      {
+        "entity_number": 36,
+        "name": "turbo-transport-belt",
+        "position": {
+          "x": 7.5,
+          "y": 4.5
+        },
+        "direction": 4
+      },
+      {
+        "entity_number": 37,
+        "name": "turbo-loader",
+        "position": {
+          "x": 9.0,
+          "y": 4.5
+        },
+        "direction": 4,
+        "type": "input"
+      },
+      {
+        "entity_number": 38,
+        "name": "infinity-chest",
+        "position": {
+          "x": 10.5,
+          "y": 4.5
+        },
+        "infinity_settings": {
+          "remove_unfiltered_items": true
+        }
+      }
+    ]
+  }
+}

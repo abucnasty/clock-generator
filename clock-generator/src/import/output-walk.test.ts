@@ -1,0 +1,423 @@
+/**
+ * The walk of a paste's output lines (output-walk.ts) through the import: each readable mock blueprint is encoded here and
+ * imported with belt stacks of 4 and the target item `iron-plate` stated (the mocks have no machine, and the suggestion
+ * reads chests too). The fixtures are the output lines' shapes (fixtures/output-lines/<shape>/).
+ */
+import fs from "fs";
+import path from "path";
+import pako from "pako";
+import { describe, expect, it } from "vitest";
+import type { OutputLines, OutputLinesGraph } from "../config/output-lines";
+import type { FactorioData } from "../data/factorio-data-types";
+import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
+import { pasteConfigOf } from "./paste-clock/paste-clock-helpers";
+import { lanesCapacityOf } from "../config/lane-capacity-validator";
+import type { Config } from "../config/schema";
+
+const FIXTURES = path.join(__dirname, "fixtures", "output-lines");
+const DATA = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../..", "resources", "data-filtered.json"), "utf8")) as FactorioData;
+const RESEARCH_STACKS_OF_4: ImportInputs["research"] = {
+    profile: "Belt stacks of 4", template: "no-research",
+    bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 3, recipes: {} },
+};
+const RESEARCH_STACKS_OF_1: ImportInputs["research"] = { ...RESEARCH_STACKS_OF_4, profile: "No research", bonuses: { ...RESEARCH_STACKS_OF_4.bonuses, belt_stack_size_bonus: 0 } };
+const IRON: ImportInputs = { research: RESEARCH_STACKS_OF_4, answers: {}, setpoint: { item: "iron-plate" } };
+const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
+
+type Entity = Record<string, unknown> & { entity_number: number; name: string; position: { x: number; y: number } };
+type Blueprint = { blueprint: { item: string; label: string; version: number; entities: Entity[] } };
+const read = <T>(shape: string, file: string): T => JSON.parse(fs.readFileSync(path.join(FIXTURES, shape, file), "utf8")) as T;
+const fixture = (shape: string) => read<Blueprint>(shape, "blueprint.json");
+const sectionOf = (shape: string) => read<OutputLinesGraph>(shape, "output_lines.json");
+
+function build(blueprint: Blueprint, inputs: ImportInputs = IRON): ImportBuild {
+    const outcome = importBlueprint(pack(blueprint), inputs, DATA);
+    if (outcome.kind !== "build") throw new Error(`no build: ${JSON.stringify(outcome)}`);
+    return outcome;
+}
+/** The section of a build, read as the import gives it (no field before the walk) */
+const section = (b: ImportBuild): OutputLines | null => (b as unknown as { output_lines?: OutputLines | null }).output_lines ?? null;
+const fallbacksOf = (b: ImportBuild) => section(b)?.fallbacks ?? [];
+
+/** A copy of a blueprint with its entities changed */
+function edited(blueprint: Blueprint, label: string, change: (entities: Entity[]) => Entity[]): Blueprint {
+    const copy = structuredClone(blueprint);
+    return { blueprint: { ...copy.blueprint, label, entities: change(copy.blueprint.entities) } };
+}
+/** New entities after the last entity number */
+const added = (entities: Entity[], more: Omit<Entity, "entity_number">[]): Entity[] => {
+    const last = Math.max(...entities.map((e) => e.entity_number));
+    return [...entities, ...more.map((e, k) => ({ ...e, entity_number: last + 1 + k }) as Entity)];
+};
+const ironChest = (x: number, y: number, item = "iron-plate") => ({ name: "infinity-chest", position: { x, y }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: "exactly" }] } });
+/** Fixture d moved down by `dy` tiles, its entity numbers after `after` */
+function shiftedD(after: number, dy: number): Entity[] {
+    return fixture("d").blueprint.entities.map((e) => ({ ...e, entity_number: e.entity_number + after, position: { x: e.position.x, y: e.position.y + dy } }));
+}
+
+/** The fixtures whose drops side-load, and fixture d (a lone exit): the walk gives their sections */
+const SUPPORTED = ["a", "b", "c", "d", "e", "f", "g", "g2", "h", "i", "k"];
+
+describe("the walk of the output lines (supported fixtures)", () => {
+    it.each(SUPPORTED)("gives fixture %s's section by value", (shape) => {
+        const b = build(fixture(shape));
+        expect(section(b)).toEqual(sectionOf(shape));
+        expect((b as unknown as { output_lines_item?: string }).output_lines_item).toBe("iron-plate");
+    });
+
+    it("writes no section for fixture c2, whose drop onto an entrance side-loads nowhere (no trigger)", () => {
+        expect(section(build(fixture("c2")))).toBeNull();
+    });
+
+    it("writes no section for a mock with straight drops only, and imports it as before (no trigger)", () => {
+        const straight = edited(fixture("a"), "straight drops only", (es) => added(es.filter((e) => ![6, 7, 8, 9].includes(e.entity_number)), [
+            { name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 8 }, ironChest(1.5, 2.5),
+        ]));
+        const b = build(straight);
+        expect(section(b)).toBeNull();
+        expect(b.notes.some((n) => n.code === "drop:side-loaded")).toBe(false);
+    });
+
+    it("triggers on a lone exit whose passing lane a target drop reaches (fixture d)", () => {
+        expect(section(build(fixture("d")))).toMatchObject({ drops: [{ inserter: 1, line: "6/2", spot: 128 }] });
+    });
+});
+
+describe("one rule for an unused parallel lane", () => {
+    it("keeps fixture k's unused lines 1/1 to 4/1, which end on config lane 1", () => {
+        const lines = (section(build(fixture("k"))) as OutputLinesGraph).lines.map((l) => l.id);
+        expect(lines).toEqual(expect.arrayContaining(["1/1", "2/1", "3/1", "4/1"]));
+    });
+    it("leaves out fixture g's main-belt line 1, which ends on no config lane", () => {
+        const lines = (section(build(fixture("g"))) as OutputLinesGraph).lines.map((l) => l.id);
+        expect(lines.filter((id) => id.endsWith("/1") && ["1", "2", "3", "4"].includes(id.split("/")[0]))).toEqual([]);
+    });
+});
+
+/** A component fallback: every drop of the component is a fallback with the rule, and the words name the entity and the rule */
+function expectFallback(b: ImportBuild, rule: string, inserters: number[], words: RegExp) {
+    const fallbacks = fallbacksOf(b);
+    expect(fallbacks.map((f) => [f.inserter, f.rule])).toEqual(inserters.map((i) => [i, rule]));
+    for (const f of fallbacks) {
+        expect(f.reason).toMatch(words);
+        expect(f.reason).toContain(`rule ${rule}`);
+        expect(f.reason).not.toMatch(/known limit/i);
+    }
+}
+
+describe("component fallbacks", () => {
+    it("falls back for fixture j's splitter with no priority, all three drops, as { fallbacks }", () => {
+        const b = build(fixture("j"));
+        expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
+        expectFallback(b, "splitter-priority-none", [1, 2, 3], /splitter \(entity 4\)/);
+    });
+
+    const prioritised = (label: string, more: (es: Entity[]) => Entity[] = (es) => es) => edited(fixture("j"), label, (es) => more(es.map((e) =>
+        e.entity_number === 4 ? { ...e, input_priority: "left", output_priority: "left" } : e)));
+
+    it("falls back for a filtered splitter", () => {
+        const b = build(prioritised("a filtered splitter", (es) => es.map((e) => e.entity_number === 4 ? { ...e, filter: { name: "iron-plate" } } : e)));
+        expectFallback(b, "splitter-filtered", [1, 2, 3], /splitter \(entity 4\)/);
+    });
+
+    it("falls back for a second splitter in one component", () => {
+        const two: Blueprint = { blueprint: { item: "blueprint", label: "two splitters in a row", version: fixture("a").blueprint.version, entities: [
+            { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+            { entity_number: 3, name: "turbo-splitter", position: { x: 2.5, y: 1 }, direction: 4, input_priority: "left", output_priority: "left" },
+            { entity_number: 4, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+            { entity_number: 5, name: "turbo-transport-belt", position: { x: 3.5, y: 1.5 }, direction: 4 },
+            { entity_number: 6, name: "turbo-splitter", position: { x: 4.5, y: 1 }, direction: 4, input_priority: "left", output_priority: "left" },
+            { entity_number: 7, name: "turbo-loader", position: { x: 6, y: 0.5 }, direction: 4, type: "input" },
+            { entity_number: 8, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            { entity_number: 9, name: "turbo-loader", position: { x: 6, y: 1.5 }, direction: 4, type: "input" },
+            { entity_number: 10, name: "infinity-chest", position: { x: 7.5, y: 1.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            { entity_number: 11, name: "turbo-transport-belt", position: { x: 1.5, y: -0.5 }, direction: 8 },
+            { entity_number: 12, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 12 },
+            { entity_number: 13, ...ironChest(-0.5, -0.5) },
+        ] as Entity[] } };
+        expectFallback(build(two), "splitter-several", [1], /splitters .*entity 3.* and .*entity 6/);
+    });
+
+    it("falls back for a drop with no rule: in line onto a straight belt", () => {
+        const b = build(edited(fixture("a"), "an in-line drop onto the main belt", (es) => added(es, [
+            { name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 }, ironChest(-1.5, 0.5),
+        ])));
+        expectFallback(b, "drop-no-rule", [1, 2], /in line onto the straight belt .*entity 1/);
+    });
+
+    it("falls back for a loader end that does not void, and for a filtered loader", () => {
+        const keeps = build(edited(fixture("a"), "a loader into a chest that keeps its items", (es) => es.map((e) =>
+            e.entity_number === 5 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
+        expectFallback(keeps, "loader-end-not-modelled", [1], /loader .*entity 4.*loader end not modelled/);
+        const filtered = build(edited(fixture("a"), "a filtered loader", (es) => es.map((e) =>
+            e.entity_number === 4 ? { ...e, filters: [{ index: 1, name: "iron-plate" }] } : e)));
+        expectFallback(filtered, "loader-end-not-modelled", [1], /loader .*entity 4/);
+    });
+
+    it("falls back for a belt that is not turbo, and for stacks other than 4", () => {
+        const fast = build(edited(fixture("a"), "fast belts", (es) => es.map((e) => e.name === "turbo-transport-belt" ? { ...e, name: "fast-transport-belt" } : e)));
+        expectFallback(fast, "belt-not-modelled", [1], /fast-transport-belt .*turbo belts only/);
+        const ones = build(fixture("a"), { ...IRON, research: RESEARCH_STACKS_OF_1 });
+        expectFallback(ones, "belt-not-modelled", [1], /stacks 1 items/);
+    });
+
+    it("falls back for an inserter that takes from the line", () => {
+        const b = build(edited(fixture("a"), "a pickup from the main belt", (es) => added(es, [
+            { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 0 }, { name: "wooden-chest", position: { x: 2.5, y: 2.5 } },
+        ])));
+        expectFallback(b, "pickup-from-line", [1], /entity 3.*inserter entity 10 takes/);
+    });
+
+    it("falls back for another feed: a drop of another item, and a loader that feeds the line", () => {
+        const copper = build(edited(fixture("a"), "copper onto the main belt", (es) => added(es, [
+            { name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 8 }, ironChest(2.5, 2.5, "copper-plate"),
+        ])), { ...IRON, answers: { "lane-item:1:1": "copper-plate" } });
+        expect(fallbacksOf(copper).map((f) => f.rule)).toEqual(["other-feed", "other-feed"]);
+        expect(fallbacksOf(copper)[0].reason).toMatch(/copper-plate/);
+        const loader = build(edited(fixture("a"), "a loader onto the main belt", (es) => added(es, [
+            { name: "turbo-loader", position: { x: -1, y: 0.5 }, direction: 4, type: "output" }, ironChest(-2.5, 0.5),
+        ])));
+        expectFallback(loader, "other-feed", [1], /loader .*entity 10.* puts items/);
+    });
+
+    it("falls back for a loop with no end (cycle-no-end)", () => {
+        const ring: Blueprint = { blueprint: { item: "blueprint", label: "a ring of belts with a buffer onto it", version: fixture("a").blueprint.version, entities: [
+            { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+            { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 8 },
+            { entity_number: 4, name: "turbo-transport-belt", position: { x: 2.5, y: 1.5 }, direction: 12 },
+            { entity_number: 5, name: "turbo-transport-belt", position: { x: 1.5, y: 1.5 }, direction: 12 },
+            { entity_number: 6, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 0 },
+            { entity_number: 7, name: "turbo-transport-belt", position: { x: 1.5, y: -0.5 }, direction: 8 },
+            { entity_number: 8, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 12 },
+            { entity_number: 9, ...ironChest(-0.5, -0.5) },
+        ] as Entity[] } };
+        expectFallback(build(ring), "cycle-no-end", [1], /loop/);
+    });
+
+    it("falls back (graph-refused) where a splitter output ends on no belt row of the config", () => {
+        const b = build(prioritised("a splitter output that no inserter touches", (es) => es.filter((e) => e.entity_number !== 14 && e.entity_number !== 15)));
+        expect(fallbacksOf(b).map((f) => f.rule)).toEqual(["graph-refused", "graph-refused"]);
+        expect(fallbacksOf(b)[0].reason).toMatch(/ends on no belt of the config/);
+    });
+
+    it("writes a mixed paste: one graph component and one fallback component (marked drops in the section)", () => {
+        const b = build(edited(fixture("f"), "one line voids, the other does not", (es) => es.map((e) =>
+            e.entity_number === 13 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
+        const s = section(b) as OutputLinesGraph;
+        expect(s.drops.map((d) => d.inserter)).toEqual([1]);
+        expect(s.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[2, "loader-end-not-modelled"]]);
+        // every marked target drop is a drop or a fallback
+        const marked = b.inserters.filter((i) => (i.sink as { drop_capture?: unknown }).drop_capture !== undefined).map((i) => i.id);
+        expect([...s.drops.map((d) => d.inserter), ...s.fallbacks.map((f) => f.inserter)].sort()).toEqual(marked.sort());
+    });
+});
+
+describe("marked drops that no component holds", () => {
+    const copperA = edited(fixture("a"), "a's buffer drops copper", (es) => es.map((e) => e.entity_number === 9 ? { ...e, ...ironChest(0.5, 3.5, "copper-plate") } : e));
+    /** A buffer onto a paired exit from the south, its drop on the lane the hood shuts */
+    const shut = (): Entity[] => [
+        { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
+        { entity_number: 2, name: "turbo-underground-belt", position: { x: 4.5, y: 0.5 }, direction: 4, type: "output" },
+        { entity_number: 3, name: "turbo-transport-belt", position: { x: 5.5, y: 0.5 }, direction: 4 },
+        { entity_number: 4, name: "turbo-loader", position: { x: 7, y: 0.5 }, direction: 4, type: "input" },
+        { entity_number: 5, name: "infinity-chest", position: { x: 8.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+        { entity_number: 6, name: "turbo-transport-belt", position: { x: 4.5, y: 1.5 }, direction: 0 },
+        { entity_number: 7, name: "stack-inserter", position: { x: 5.5, y: 1.5 }, direction: 4 },
+        { entity_number: 8, ...ironChest(6.5, 1.5) },
+    ] as Entity[];
+    const version = fixture("a").blueprint.version;
+
+    it("writes { fallbacks } for a paste whose only marked drop is of another item, its words naming the item", () => {
+        const b = build(copperA);
+        expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
+        expectFallback(b, "drop-no-rule", [1], /copper-plate.*read only the output lines of iron-plate/);
+    });
+
+    it("writes { fallbacks } for a paste whose only marked drop is on a lane an underground's hood shuts, its words naming the lane", () => {
+        const b = build({ blueprint: { item: "blueprint", label: "a drop onto the shut lane of an exit", version, entities: shut() } });
+        expect(b.inserters[0].sink).toMatchObject({ drop_capture: { status: "side-loaded" } });
+        expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
+        expectFallback(b, "drop-no-rule", [1], /lane 1 side-loads onto lane 2 of turbo-underground-belt \(entity 2\).*hood shuts/);
+    });
+
+    it("writes each beside a triggered component", () => {
+        const copperBeside = build(edited(copperA, "copper beside fixture d", (es) => [...es, ...shiftedD(es.length, 10)]));
+        const s1 = section(copperBeside) as OutputLinesGraph;
+        expect(s1.drops.map((d) => d.line)).toEqual(["15/2"]);
+        expect(s1.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[1, "drop-no-rule"]]);
+        const shutBeside = build({ blueprint: { item: "blueprint", label: "a shut drop beside fixture d", version, entities: [...shut(), ...shiftedD(8, 10)] } });
+        const s2 = section(shutBeside) as OutputLinesGraph;
+        expect(s2.drops.map((d) => d.line)).toEqual(["14/2"]);
+        expect(s2.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[1, "drop-no-rule"]]);
+        expect(s2.fallbacks[0].reason).toMatch(/hood shuts/);
+    });
+});
+
+describe("the notes", () => {
+    it("shows a fallback drop's reason in place of the side-loaded note, and keeps its drop_capture mark", () => {
+        const b = build(edited(fixture("a"), "a loader into a chest that keeps its items", (es) => es.map((e) =>
+            e.entity_number === 5 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
+        const notes = b.notes.filter((n) => n.entity_number === 8);
+        expect(notes.map((n) => n.code)).toEqual(["drop:output-line-fallback"]);
+        expect((notes[0] as { reason?: string }).reason).toBe(fallbacksOf(b)[0].reason);
+        expect(b.inserters[0].sink).toMatchObject({ drop_capture: { status: "side-loaded", tiles: 2 } });
+    });
+
+    it("imports fixture i with no side-loaded note, and its drain chest is no longer untouched", () => {
+        const b = build(fixture("i"));
+        expect(b.notes.filter((n) => n.code === "drop:side-loaded")).toEqual([]);
+        expect(b.notes.filter((n) => n.code === "chest:untouched")).toEqual([]);
+        expect(b.chests.map((c) => c.id)).toHaveLength(8);
+    });
+});
+
+describe("the ends", () => {
+    it("drains a whole paste's line that leaves the blueprint (g), voids into a loader (a), shuts an unpaired entrance (g2)", () => {
+        expect((section(build(fixture("g"))) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect((section(build(fixture("a"))) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "loader" });
+        expect((section(build(fixture("g2"))) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+    });
+
+    it("stops a line at an entity in front that takes nothing from it (a dead end)", () => {
+        const b = build(edited(fixture("g"), "g with a chest in front of its last belt", (es) => added(es, [{ name: "wooden-chest", position: { x: 4.5, y: 0.5 } }])));
+        expect((section(b) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+    });
+});
+
+/** One unit: an assembler of gears whose output inserter drops onto a buffer of a tile and a curve (as fixture a) that side-loads onto its own output line, at `dy` */
+const unit = (dy: number, first: number): Entity[] => [
+    ...Array.from({ length: 5 }, (_, k) => ({ entity_number: first + k, name: "turbo-transport-belt", position: { x: k + 0.5, y: dy + 0.5 }, direction: 4 }) as Entity),
+    { entity_number: first + 5, name: "turbo-loader", position: { x: 6, y: dy + 0.5 }, direction: 4, type: "input" },
+    { entity_number: first + 6, name: "infinity-chest", position: { x: 7.5, y: dy + 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+    { entity_number: first + 7, name: "turbo-transport-belt", position: { x: 2.5, y: dy + 1.5 }, direction: 0 },
+    { entity_number: first + 8, name: "stack-inserter", position: { x: 1.5, y: dy + 2.5 }, direction: 8 },
+    { entity_number: first + 9, name: "assembling-machine-3", position: { x: 1.5, y: dy + 4.5 }, recipe: "iron-gear-wheel" },
+    { entity_number: first + 10, name: "fast-inserter", position: { x: 1.5, y: dy + 6.5 }, direction: 8 },
+    { entity_number: first + 11, ...ironChest(1.5, dy + 7.5) },
+    { entity_number: first + 12, name: "turbo-transport-belt", position: { x: 1.5, y: dy + 1.5 }, direction: 4 },
+] as Entity[];
+/** Two units of gears, each onto its own output line */
+const paste: Blueprint = { blueprint: { item: "blueprint", label: "two units of gears, each onto its own output line", version: fixture("a").blueprint.version,
+    entities: [...unit(0, 1), ...unit(10, 14)] } };
+
+describe("the cut and the whole paste each walk their own lines", () => {
+    const gears: ImportInputs = { research: RESEARCH_STACKS_OF_4, answers: {} };
+
+    it("walks the whole paste for the suggested item, and a cut of one unit on its own entities", () => {
+        const whole = build(paste, gears);
+        expect(whole.units.length).toBe(2);
+        expect((whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+        expect(section(whole)).toMatchObject({ drops: [{ entity: 9, line: "13/1", spot: 128 }, { entity: 22, line: "26/1", spot: 128 }], fallbacks: [] });
+
+        const cut = build(paste, { ...gears, selection: [10] });
+        expect(cut.selection?.units).toEqual([10]);
+        const cutSection = section(cut) as OutputLinesGraph;
+        expect(cutSection.drops.map((d) => d.entity)).toEqual([9]);
+        expect(cutSection.lines.filter((l) => l.end !== undefined).map((l) => l.id)).toEqual(["6/1", "6/2"].filter((id) => cutSection.lines.some((l) => l.id === id)));
+        expect(cutSection.lines.some((l) => l.entity !== undefined && l.entity > 13)).toBe(false);
+        // the whole view keeps its own section and item
+        expect((cut.whole as unknown as { output_lines: OutputLinesGraph }).output_lines.drops.map((d) => d.entity)).toEqual([9, 22]);
+        expect((cut.whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+    });
+
+    /** Unit 1's output line ends against unit 2's output chest; a cut of unit 1 leaves that chest out, so nothing stands in front of the line's end */
+    const facing: Blueprint = { blueprint: { item: "blueprint", label: "a unit whose output line ends against the next unit's output chest", version: fixture("a").blueprint.version,
+        entities: [
+            ...unit(0, 1).filter((e) => e.entity_number !== 6 && e.entity_number !== 7),
+            { entity_number: 14, ...ironChest(11.5, 0.5) },
+            { entity_number: 15, name: "fast-inserter", position: { x: 10.5, y: 0.5 }, direction: 4 },
+            { entity_number: 16, name: "assembling-machine-3", position: { x: 8.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+            { entity_number: 17, name: "fast-inserter", position: { x: 6.5, y: 0.5 }, direction: 4 },
+            { entity_number: 18, name: "wooden-chest", position: { x: 5.5, y: 0.5 } },
+        ] as Entity[] } };
+
+    it("ends a cut's line as the whole paste does where the cut leaves out the entity in front of it: a dead end, not a drain", () => {
+        const whole = build(facing, gears);
+        const endsOf = (s: OutputLines | null) => s === null || !("lines" in s) ? [] : s.lines.filter((l) => l.end !== undefined || l.id.startsWith("drain/")).map((l) => [l.id, l.end]);
+        const wholeEnds = endsOf(section(whole));
+        expect(wholeEnds.length).toBeGreaterThan(0);
+        expect(wholeEnds.every(([, end]) => end === "shut")).toBe(true);
+        const cut = build(facing, { ...gears, selection: [10] });
+        expect(cut.selection?.units).toEqual([10]);
+        expect(cut.entities.some((e) => e.entity_number === 18)).toBe(false);
+        expect(endsOf(section(cut))).toEqual(wholeEnds);
+    });
+});
+
+describe("the paste's config and lane limits", () => {
+    /** What each end lane of a view's section carries: its config belt's lane, at its stack size */
+    const endLimits = (view: { belts: ImportBuild["belts"]; output_lines: OutputLines | null }) => {
+        const lines = view.output_lines as OutputLinesGraph;
+        return lines.terminal_lanes.map((t) => lanesCapacityOf(view.belts.find((b) => b.id === t.belt)! as Config["belts"][number], [t.lane]).toDecimal());
+    };
+
+    it("gives generation the walked graph with its fallback records, and refuses it at other copies than the paste's", () => {
+        const f = build(edited(fixture("f"), "one line voids, the other does not", (es) => es.map((e) =>
+            e.entity_number === 13 ? { ...e, infinity_settings: { remove_unfiltered_items: false } } : e)));
+        const graph = section(f) as OutputLinesGraph;
+        expect(graph.fallbacks.length).toBeGreaterThan(0);
+        expect(pasteConfigOf(f, { item: "iron-plate", items_per_second: 15, copies: 1 }).output_lines).toEqual(graph);
+        const twice = pasteConfigOf(f, { item: "iron-plate", items_per_second: 15, copies: 2 }).output_lines as { fallbacks: { inserter: number; rule: string; reason: string }[] };
+        expect(Object.keys(twice)).toEqual(["fallbacks"]);
+        expect(twice.fallbacks.map((it) => it.rule).sort()).toEqual([...graph.fallbacks.map((it) => it.rule), ...graph.drops.map(() => "graph-refused")].sort());
+        expect(twice.fallbacks.find((it) => it.rule === "graph-refused")!.reason).toMatch(/hold 1 copy as the blueprint does, and the setpoint asks for 2/);
+    });
+
+    it("reports the same physical lane limits in the whole view and in the part view: 120 a second a lane (fixture i, the two units of gears)", () => {
+        expect(endLimits(build(fixture("i")))).toEqual([120, 120]);
+        const cut = build(paste, { research: RESEARCH_STACKS_OF_4, answers: {}, selection: [10] });
+        const whole = cut.whole as unknown as { belts: ImportBuild["belts"]; output_lines: OutputLines };
+        expect(new Set(endLimits(cut))).toEqual(new Set([120]));
+        expect(new Set(endLimits(whole))).toEqual(new Set([120]));
+    });
+});
+
+describe("the flying robot frame's two output lines", () => {
+    // a mock of the build's two output lines into voiding loaders (fixtures/output-walk/frame/blueprint.json, a plain hand-drawn mock, 38
+    // entities, no input belt). Each line has a drop onto a straight belt that goes on through two curves, an underground
+    // pair and two curves to its loader, and a drop onto an underground exit whose belt side-loads onto the first drop's
+    // line. The lower line mirrors the upper; a stub of two belts curls into its start and, as entities 1 and 2, makes
+    // the lower line belt 1. Inserters 1 and 2 drop onto the upper line, 3 and 4 onto the lower.
+    const FRAME_RESEARCH: ImportInputs["research"] = { ...RESEARCH_STACKS_OF_4, bonuses: { ...RESEARCH_STACKS_OF_4.bonuses, inserter_stack_size_bonus: 3 } };
+
+    /** Each drop's way to its end: the distance in 1/256 tile from its spot to each join, the join, and the distance on to the end */
+    function routesOf(graph: OutputLinesGraph): Record<number, unknown[]> {
+        const lines = new Map(graph.lines.map((l) => [l.id, l]));
+        const sides = new Map(graph.side_loads.map((s) => [s.sender, s]));
+        return Object.fromEntries(graph.drops.map((drop) => {
+            const route: unknown[] = [];
+            let at = drop.line;
+            let distance = drop.spot;
+            for (;;) {
+                const line = lines.get(at)!;
+                if (line.end !== undefined) { route.push([distance, "end", line.end]); break; }
+                if (line.feeds !== undefined) { at = line.feeds; distance += lines.get(at)!.length; continue; }
+                const side = sides.get(at)!;
+                route.push([distance, "side", side.side, side.onto]);
+                at = side.receiver;
+                distance = lines.get(at)!.length;
+            }
+            return [drop.inserter, route];
+        }));
+    }
+
+    it("puts every drop of the mock on the lines, at its drawn place and route", () => {
+        const frame = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "output-walk", "frame", "blueprint.json"), "utf8")) as Blueprint;
+        const b = build(frame, { research: FRAME_RESEARCH, answers: {}, setpoint: { item: "flying-robot-frame" } });
+        const graph = section(b) as OutputLinesGraph;
+        expect(graph.fallbacks).toEqual([]);
+        // the upper drops land on lane 2 (from the north), the lower on lane 1 (from the south)
+        expect(graph.drops.map((d) => [d.inserter, d.line.split("/")[1], d.spot])).toEqual([[1, "2", 128], [2, "2", 128], [3, "1", 128], [4, "1", 128]]);
+        // in 1/256 tile: a straight belt 256, a curve's inner lane 106 and outer 295, an underground end 128, its tunnel
+        // 256 a tile (3 here), a loader 128; the drop's spot is 128 before its line's end
+        const straight = [[128 + 295 + 106 + 128 + 768 + 128 + 256 + 106 + 295 + 128, "end", "loader"]];
+        const joined = [[128 + 256 + 295, "side", "downstream", "belt"], [256 + 106 + 295 + 128, "end", "loader"]];
+        expect(routesOf(graph)).toEqual({ 1: straight, 2: joined, 3: straight, 4: joined });
+        expect(graph.side_loads.map((s) => [s.side, s.onto])).toEqual([["upstream", "belt"], ["downstream", "belt"], ["upstream", "belt"], ["downstream", "belt"]]);
+        // three loader ends: the upper line's lane 2 is belt 2, the lower line's two lanes are belt 1 (the stub numbers it first)
+        expect(graph.terminal_lanes.map((t) => [t.belt, t.lane, t.physical])).toEqual([[2, 1, 2], [1, 1, 1], [1, 2, 2]]);
+        expect(graph.lines.filter((l) => l.end !== undefined).map((l) => l.end)).toEqual(["loader", "loader", "loader"]);
+    });
+});
