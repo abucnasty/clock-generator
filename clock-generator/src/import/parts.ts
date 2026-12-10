@@ -152,9 +152,11 @@ export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entitie
         const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
         const fuel = machine === undefined ? null : soleFuelOf(burnerFuelsOf(data, machine), new Set(entries.filter(i => i.type !== "fluid").map(i => i.name)));
         if (fuel !== null) ingredients.add(fuel);
-        // a chest of one item takes that item, where this inserter's own filters let it through
+        // a chest of one item takes that item, where this inserter's own filters let it through; filters that a circuit sets
+        // are not known, so such an inserter keeps its near lane
         const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
-        if (held?.length === 1 && lets(pickup.inserter, held[0])) ingredients.add(held[0]);
+        const circuitFilters = flows.circuit_set.some(c => c.entity_number === pickup.inserter && c.sets === "filters");
+        if (held?.length === 1 && !circuitFilters && lets(pickup.inserter, held[0])) ingredients.add(held[0]);
         let lanes = ([1, 2] as const).filter(lane => ingredients.has(itemOf(line, lane)));
         if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
         if (lanes.length === 0) lanes = [pickup.near_lane.value ?? 1];

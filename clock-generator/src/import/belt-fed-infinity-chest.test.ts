@@ -87,3 +87,21 @@ describe("a selected pickup into a chest of the belt's far lane item", () => {
         expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
     });
 });
+
+describe("a pasted stone furnace with no recipe fed through a belt-fed infinity chest", () => {
+    /** A belt of iron ore, an inserter into an infinity chest with no filters, and an inserter into a stone furnace with no recipe */
+    const entities = [
+        ...unit(1, 5, "").filter(e => e.entity_number !== 6),
+        { entity_number: 6, name: "stone-furnace", position: { x: 25, y: 6 } },
+    ];
+
+    it("imports the furnace with the recipe of the belt's item, with only the belt's lanes answered", () => {
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
+        const build = importBlueprint(text, { research: RESEARCH, answers: { "lane-item:1:1": "iron-ore", "lane-item:1:2": "iron-ore" } }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        expect(build.questions).toEqual([]);
+        const row = build.entities.find(e => e.entity_number === 6)?.row;
+        expect(row?.list).toBe("machines");
+        expect(build.machines.find(m => m.id === row?.id)?.recipe).toBe("iron-plate");
+    });
+});

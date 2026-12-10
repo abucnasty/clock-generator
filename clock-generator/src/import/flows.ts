@@ -468,14 +468,22 @@ export function flowsOf(
         && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined))
         .map((e) => e.entity_number);
 
+    const beltChestSet = new Set(beltChests);
+
     /**
      * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
-     * earlier run: they give no item.
+     * earlier run, or a lane of whose belts is still asked: they give no item.
      */
     function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>, barred: ReadonlySet<number> = new Set()): Solved {
         const recipe = new Map<number, Found>();
         // the item of each belt-fed infinity chest, once the fixed point has settled with every feed of it known and one item
         const latched = new Map<number, string>();
+        // the belt-fed infinity chests settled with no item: two or more items reach them, or their feeds stay unknown or
+        // bring none once nothing else changes. Their takers' whitelists choose, as for any chest whose items are not known
+        const itemless = new Set<number>(barred);
+        /** An inserter out of a belt-fed infinity chest not yet settled: nothing is read from it until the chest is */
+        const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest" && beltChestSet.has(ins.source.entity_number)
+            && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number);
         const lane = new Map<string, Set<string>>();
         // what drops and loaders put on each lane: an answer or a fill is no drop, so it feeds nothing
         const dropped = new Map<string, Set<string>>();
@@ -562,28 +570,44 @@ export function flowsOf(
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
                     if (f.size > 0) return f;
-                    // a belt-fed one gives its item only to an inserter whose filters let it through
+                    // a belt-fed one gives its item only to an inserter whose filters let it through; one whose filters a
+                    // circuit sets takes what the blueprint cannot show
                     const item = latched.get(src.entity_number);
-                    return item === undefined ? null : new Set(lets(ins, item) ? [item] : []);
+                    return item === undefined || circuitFilters.has(ins.n) ? null : new Set(lets(ins, item) ? [item] : []);
                 }
                 return chest.get(src.entity_number) ?? null;
             }
             return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
         };
-        /** What the feeds of a belt-fed infinity chest bring it, past each inserter's filters; null while a feed is not known */
-        const beltChestSupply = (n: number): Set<string> | null => {
-            const items = new Set<string>(chest.get(n) ?? []);
-            for (const ins of inserters) {
-                if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null) continue;
-                if (circuitFilters.has(ins.n)) return null;
-                const from = world.piece(ins.source.entity_number) ? beltItems(ins.source.entity_number) : handItems(ins);
-                if (from === null) return null;
+        /** The inserters that take from a belt into a belt-fed infinity chest */
+        const beltArmsInto = (n: number): Inserter[] => inserters.filter((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === n
+            && ins.source !== null && world.piece(ins.source.entity_number) !== undefined);
+        /**
+         * The one item of a belt-fed infinity chest: what its belt pickups bring it past each one's filters, as the engine
+         * reads the chest (config/belt-buffer.ts), and what anything else puts into it. `unknown` while a feed's items are
+         * not known; `none` where the pickups bring no item or two or more, or another feed brings another item.
+         */
+        const beltChestItem = (n: number): { kind: "item"; item: string } | { kind: "none" } | { kind: "unknown" } => {
+            const items = new Set<string>();
+            for (const ins of beltArmsInto(n)) {
+                if (circuitFilters.has(ins.n)) return { kind: "unknown" };
+                const from = beltItems(ins.source!.entity_number);
+                if (from === null) return { kind: "unknown" };
                 for (const x of from) if (lets(ins, x)) items.add(x);
             }
-            return items;
+            const others = new Set<string>(chest.get(n) ?? []);
+            for (const ins of inserters) {
+                if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null || world.piece(ins.source.entity_number) !== undefined) continue;
+                const hand = circuitFilters.has(ins.n) ? null : handItems(ins);
+                if (hand === null) return { kind: "unknown" };
+                for (const x of hand) others.add(x);
+            }
+            if (items.size >= 2 || (items.size === 1 && [...others].some((x) => !items.has(x)))) return { kind: "none" };
+            return items.size === 1 ? { kind: "item", item: [...items][0] } : { kind: "unknown" };
         };
         const sinkAccepts = (ins: Inserter): Set<string> | null => (ins.sink && ins.sink.target === "machine" ? ingredients(ins.sink.entity_number) : null);
         const handItems = (ins: Inserter): Set<string> | null => {
+            if (waitsOnChest(ins)) return null;
             let candidates: Set<string> | null = null;
             for (const part of [whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
                 if (part === null) continue;
@@ -662,7 +686,7 @@ export function flowsOf(
                 const { sink, source } = ins;
                 const hand = handItems(ins);
                 if (sink && sink.target === "chest" && protoOf(sink.entity_number) !== "infinity-container" && hand && hand.size > 0) grow(chestSet(sink.entity_number), hand);
-                if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number)) {
+                if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                     let give = sourceItems(ins);
                     const wl = whitelist(ins.n);
                     if (wl) give = give === null ? wl : intersect(give, wl);
@@ -686,20 +710,31 @@ export function flowsOf(
             if (changes === before) {
                 for (const furnace of smelters) {
                     if (recipe.has(furnace.entity_number)) continue;
+                    // a furnace fed from a belt-fed infinity chest not yet settled waits for the chest's item
+                    if (inserters.some((ins) => ins.sink?.entity_number === furnace.entity_number && waitsOnChest(ins))) continue;
                     const fits = outputFits(furnace);
                     if (fits === null || fits.length !== 1) continue;
                     recipe.set(furnace.entity_number, { how: "output", recipe: fits[0].recipe, via: fits[0].via });
                     changes += 1;
                 }
             }
-            // once the output rule gives no more either, a belt-fed infinity chest whose feeds are all known and bring one item
-            // holds that item; its takers then carry it
+            // once the output rule gives no more either, a belt-fed infinity chest whose belts are all known and bring one
+            // item holds that item, and its takers then carry it; one that two or more items reach holds none
             if (changes === before) {
                 for (const n of beltChests) {
-                    if (latched.has(n) || barred.has(n)) continue;
-                    const supply = beltChestSupply(n);
-                    if (supply === null || supply.size !== 1) continue;
-                    latched.set(n, [...supply][0]);
+                    if (latched.has(n) || itemless.has(n)) continue;
+                    const found = beltChestItem(n);
+                    if (found.kind === "unknown") continue;
+                    if (found.kind === "item") latched.set(n, found.item);
+                    else itemless.add(n);
+                    changes += 1;
+                }
+            }
+            // once nothing else changes, the belt-fed infinity chests left unsettled hold no item
+            if (changes === before) {
+                for (const n of beltChests) {
+                    if (latched.has(n) || itemless.has(n)) continue;
+                    itemless.add(n);
                     changes += 1;
                 }
             }
@@ -707,8 +742,8 @@ export function flowsOf(
         }
         // a feed that the chest's own item reached later may bring it a second item: run again without that chest's item
         const broken = [...latched].filter(([n, item]) => {
-            const supply = beltChestSupply(n);
-            return supply === null || supply.size !== 1 || !supply.has(item);
+            const found = beltChestItem(n);
+            return found.kind !== "item" || found.item !== item;
         }).map(([n]) => n);
         if (broken.length > 0) return solve(applied, filled, new Set([...barred, ...broken]));
 
@@ -887,6 +922,14 @@ export function flowsOf(
             }
         }
         for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
+        // a belt whose lane is still asked, waits for a drill, or is fed what the flows cannot read is not known: a chest it
+        // feeds holds no item until it is
+        const openLines = new Set([...questions.filter((q) => q.type === "lane-item").map((q) => q.subject.entity_number),
+            ...lanes.filter((row) => row.waiting).map((row) => row.line)]);
+        const lineOfPiece = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line.first] as const)));
+        const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineOfPiece.get(ins.source!.entity_number) ?? -1)
+            || [1, 2].some((l) => unreadFed.has(laneKey(ins.source!.entity_number, l)))));
+        if (open.length > 0) return solve(applied, filled, new Set([...barred, ...open]));
 
         const drills: DrillFlow[] = [];
         const leftOut: LeftOutDrill[] = [];

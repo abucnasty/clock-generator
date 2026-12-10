@@ -323,10 +323,15 @@ function notMadeOf(not_made: readonly NotMadeClock[]): string {
 /** A count as a player reads it, with thousands separators: "9,600" */
 const count = (value: number) => value.toLocaleString("en-US");
 
+/** A full chest as the form names it, or by the game's name in a sentence where the build has one ("the infinity chest (chest 1)") */
+function chestNameOf(chest: FullOutputChest, build: WhyNotStableBuild): string {
+    const named = build.entity_names?.[`chest:${chest.chest_id}`];
+    return named === undefined ? chest.name : theName(named);
+}
+
 /** "Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop." */
 function fullChestSentence(chest: FullOutputChest, build: WhyNotStableBuild): string {
-    const named = build.entity_names?.[`chest:${chest.chest_id}`];
-    return `${named === undefined ? chest.name : capitalized(theName(named))} fills up. Nothing takes any ${chest.item_label} out of it, so it holds ${count(chest.held)} of ${count(chest.capacity)} `
+    return `${capitalized(chestNameOf(chest, build))} fills up. Nothing takes any ${chest.item_label} out of it, so it holds ${count(chest.held)} of ${count(chest.capacity)} `
         + `and ${insertersNamed(chest.inserter_ids, build)} ${chest.inserter_ids.length === 1 ? "has" : "have"} nowhere to drop.`;
 }
 
@@ -338,9 +343,11 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild): Wh
     if (clock.full_output_chests.length === 0) {
         return null;
     }
-    // an infinity chest is advised unless every full chest is an infinity chest that a belt pickup fills
-    const buffers = clock.full_output_chests.every(chest => build.belt_buffer_chests?.includes(chest.chest_id) === true);
-    const advice = buffers ? "Add an inserter that takes the items out, and generate again." : "Use an infinity chest, or add an inserter that takes the items out, and generate again.";
+    // an infinity chest is advised for the full chests that are no infinity chest a belt pickup fills, named where some are
+    const others = clock.full_output_chests.filter(chest => build.belt_buffer_chests?.includes(chest.chest_id) !== true);
+    const advice = others.length === 0 ? "Add an inserter that takes the items out, and generate again."
+        : others.length === clock.full_output_chests.length ? "Use an infinity chest, or add an inserter that takes the items out, and generate again."
+            : `Use an infinity chest for ${listedNumbers(others.map(chest => chestNameOf(chest, build)))}, or add an inserter that takes the items out, and generate again.`;
     return {
         cause: "output chest full",
         message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second: ${clock.full_output_chests.map(chest => fullChestSentence(chest, build)).join(" ")} `

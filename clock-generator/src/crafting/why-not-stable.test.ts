@@ -220,6 +220,13 @@ describe("an output chest that fills up", () => {
             .toContain("Use an infinity chest, or add an inserter that takes the items out, and generate again.");
     });
 
+    it("names the chests an infinity chest is advised for where only some full chests are infinity chests that a belt fills", () => {
+        const infinity: FullOutputChest = { ...chest1, chest_type: ChestType.INFINITY_CHEST };
+        const chest2: FullOutputChest = { ...chest1, chest_id: 2, name: "Chest 2" };
+        expect(whyNotStable([full([infinity, chest2])], 0, { ...build, belt_buffer_chests: [1] } as WhyNotStableBuild)!.message)
+            .toContain("48 under the target. Use an infinity chest for Chest 2, or add an inserter that takes the items out, and generate again.");
+    });
+
     it("names each chest, a car by its type, and an inserter alone in the singular", () => {
         const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: "iron-plate", item_label: "iron plate",
             held: 79999, capacity: 80000, inserter_ids: [3] };
