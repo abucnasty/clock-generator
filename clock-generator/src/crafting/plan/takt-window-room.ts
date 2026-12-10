@@ -246,14 +246,14 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k)) return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
-    const exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
+    const shortfalls_of_exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
         && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1));
-    if (exports.refused !== undefined) return refused(exports.refused);
+    if (shortfalls_of_exports.refused !== undefined) return refused(shortfalls_of_exports.refused);
     const full = through.stability_check.full_output_chests ?? [];
     const { full_output_chests: _full, export_shortfalls: _short, repeat_window_cycles: _repeat, repeat_output_items: _items, as_built: _built, ...rest } = own;
-    const holds = Math.abs(actual - expected) <= LCM_STABILITY_TOLERANCE && exports.shortfalls.length === 0 && full.length === 0;
+    const holds = Math.abs(actual - expected) <= LCM_STABILITY_TOLERANCE && shortfalls_of_exports.shortfalls.length === 0 && full.length === 0;
     return { check: { ...rest, holds, actual_output_items: actual,
-        ...(full.length > 0 && { full_output_chests: full }), ...(exports.shortfalls.length > 0 && { export_shortfalls: exports.shortfalls }) } };
+        ...(full.length > 0 && { full_output_chests: full }), ...(shortfalls_of_exports.shortfalls.length > 0 && { export_shortfalls: shortfalls_of_exports.shortfalls }) } };
 }
 
 const silent = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
