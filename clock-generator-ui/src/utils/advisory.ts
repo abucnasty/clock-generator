@@ -55,6 +55,8 @@ export const ADVISORY_COPY = {
     },
     pickupNotTested: {
         why: 'Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only. At other belt stack sizes and hand sizes it has not been compared with the game.',
+        /** For a pickup by another inserter than the legendary stack inserter (the engine's `recorded_hands` marks it) */
+        whyOther: 'Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16).',
         cost: 'The clock may not match the game.',
     },
 };
@@ -114,5 +116,16 @@ export function pickupFact(pickup: UncalibratedBeltPickup, itemLabel: (id: strin
         : ` in ${sizes.slice(0, -1).map(size => `${size}-`).join(', ')}${sizes.length > 1 ? ' and ' : ''}${sizes[sizes.length - 1]}-item belt stacks`;
     const hand = pickup.hand_size === null ? ''
         : ` with ${article(pickup.hand_size)} ${pickup.hand_size}-item hand${pickup.item_stack_size === null ? '' : ` (${item} stacks to ${pickup.item_stack_size})`}`;
-    return `${entityLabel('inserter', pickup.inserter_id)} picks up ${item} from ${entityLabel('belt', pickup.belt_id).toLowerCase()}${stacks}${hand}.`;
+    const lane = pickup.lane_supply === undefined ? '' : pickup.lane_supply === 'shared' ? ' on a lane that the copies share' : ' on a lane that is not full';
+    return `${entityLabel('inserter', pickup.inserter_id)} picks up ${item} from ${entityLabel('belt', pickup.belt_id).toLowerCase()}${stacks}${hand}${lane}.`;
+}
+
+/**
+ * Why the belt pickups of an advisory are not tested: the calibration of the legendary stack inserter for its pickups, the
+ * game recordings of the other inserters for theirs, both where the advisory holds both
+ */
+export function pickupNotTestedWhy(pickups: readonly UncalibratedBeltPickup[]): string {
+    const words = ADVISORY_COPY.pickupNotTested;
+    const other = pickups.filter(pickup => pickup.recorded_hands !== undefined).length;
+    return [...(other < pickups.length ? [words.why] : []), ...(other > 0 ? [words.whyOther] : [])].join(' ');
 }

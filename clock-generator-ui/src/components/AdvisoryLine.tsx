@@ -2,7 +2,7 @@ import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useGameNames } from '../hooks/useGameNames';
-import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, pickupFact, type Advisory } from '../utils/advisory';
+import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
 import { MachineIcon } from './MachineIcon';
 import { InserterChipIcon, NoteChips, NoteLine, NoteFacts as Facts } from './NoteLine';
 import { ScrollX } from './ScrollX';
@@ -54,7 +54,7 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
                     {advisory.pickups.map(pickup => <Typography component="li" variant="body2" key={`${pickup.inserter_id}:${pickup.item}`}>{pickupFact(pickup, itemLabel)}</Typography>)}
                 </Box>
-                <Facts rows={[[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.cost, words.cost]]} />
+                <Facts rows={[[ADVISORY_COPY.labels.why, pickupNotTestedWhy(advisory.pickups)], [ADVISORY_COPY.labels.cost, words.cost]]} />
             </Box>;
         }
         case 'machine-prototype':
