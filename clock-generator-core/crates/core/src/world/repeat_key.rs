@@ -96,6 +96,9 @@ struct HandKey {
     waits_for_sink: bool,
     held: Option<(Item, u64)>,
     arm: Option<(Option<u64>, bool)>,
+    /// A turning arm: angle, radius, last turn, the stack it goes for, its waits, its swing's length, how long ago it
+    /// was brought up
+    turning: Option<[u64; 9]>,
     enabled: bool,
 }
 
@@ -214,6 +217,10 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64)),
             _ => None,
         },
+        turning: ins.turning.as_ref().map(|arm| {
+            let (lane, position) = arm.lock.map_or((u64::MAX, 0), |(lane, position)| (lane as u64, word(position)));
+            [word(arm.angle), word(arm.radius), word(arm.turned), lane, position, arm.since_grab as u64, arm.shut as u64, ins.swing_ticks as u64, arm.at.map_or(u64::MAX, |at| (tick - at) as u64)]
+        }),
         enabled: ins.enabled,
     }));
     key.drills.clear();

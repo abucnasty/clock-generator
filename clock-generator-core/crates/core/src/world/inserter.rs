@@ -1,5 +1,8 @@
 use super::{Container, Control, Inventory, Item, Machine};
+use crate::belts::{Lane, Stock};
+use crate::shared_lane::SharedLane;
 use crate::belts::{Arm, Belts};
+use crate::world::belts::{TurningArm, PART_HAND_WAIT};
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
@@ -95,6 +98,9 @@ pub struct Inserter {
     pub from_belt: bool,
     /// InserterState.pickup_arm
     pub arm: Option<Arm>,
+    /// The arm of another kind than the calibrated one at a belt: it turns and extends (world/belts/turning_arm.rs).
+    /// With one, `swing_ticks` is the length of the swing the hand is in
+    pub turning: Option<TurningArm>,
     pub pickup: Pickup,
     pub drop: Drop,
     pub control: Control,
@@ -287,6 +293,9 @@ fn pickup_enter(ins: &mut Inserter, env: &Env, from: InserterPhase) {
             ins.ticks_in_pickup = 0;
         }
         Pickup::Belt { .. } => {
+            if let Some(arm) = ins.turning.as_mut() {
+                arm.lock = None;
+            }
             // BeltHandPickup.enter: a woken hand's first stack is decided, except in its first update after a swap
             if ins.notification_scheduling && !ins.after_swap {
                 ins.belt_grab_decided = true;
@@ -348,6 +357,116 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
     0.0
 }
 
+/// One update of a turning arm at the belt, after the lanes moved: the stack it goes for is kept from update to update
+/// while it stands in reach (when it left, the hand stands still for this update); a hand near its pickup position goes
+/// for the stack, the furthest upstream in reach on the nearest lane that has one, and takes from it when it is on it;
+/// a hand farther away goes for its pickup position and takes on coming to it. `may_take(item)`: the sink takes the
+/// item now. The quantity taken (0 for none) and its item.
+fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
+    let Pickup::Belt { belt, stocks, lane_order, .. } = &ins.pickup else { unreachable!() };
+    let tick = env.tick;
+    let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
+    let belt_lanes = &belts[*belt].lanes;
+    let arm = ins.turning.as_mut().expect("a turning arm");
+    arm.catch_up(tick, ins.held.is_none());
+    arm.at = Some(tick);
+    if arm.shut > 0 {
+        return None;
+    }
+    let taken_already = stocks.iter().any(|&s| all_stocks[s].has_taken_at(tick));
+    let mut reach = Vec::new();
+    // the locked stack, where it still stands in reach: a stack moves at most half a stack's spacing an update
+    let mut found: Option<(usize, f64, f64)> = None;
+    let mut lost = false;
+    if let Some((index, before)) = arm.lock {
+        let item = lanes[belt_lanes[index]].item;
+        if may_take(item) {
+            all_stocks[stocks[index]].stacks_with(tick, shared_lanes, &mut reach);
+            found = reach.iter().find(|s| s.0 <= before + 1e-6 && s.0 >= before - 32.5).map(|s| (index, s.0, s.1));
+        }
+        if found.is_none() {
+            arm.lock = None;
+            lost = true;
+        }
+    }
+    let near = arm.near();
+    let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
+        for &index in lane_order {
+            if index >= belt_lanes.len() || !may_take(lanes[belt_lanes[index]].item) {
+                continue;
+            }
+            all_stocks[stocks[index]].stacks_with(tick, shared_lanes, &mut reach);
+            if let Some(s) = reach.last() {
+                return Some((index, s.0, s.1));
+            }
+        }
+        None
+    };
+    if found.is_none() && near {
+        found = furthest(lanes, all_stocks, shared_lanes);
+    }
+    arm.lock = found.map(|(index, position, _)| (index, position));
+    if lost {
+        return None;
+    }
+    let target = if near {
+        match found {
+            Some((index, position, count)) => {
+                let (angle, radius) = arm.place(index, position);
+                arm.step(angle, radius, true).then_some((index, position, count))
+            }
+            None => {
+                arm.step(0.0, arm.reach, false);
+                None
+            }
+        }
+    } else if arm.step(0.0, arm.reach, false) {
+        let stack = found.or_else(|| furthest(lanes, all_stocks, shared_lanes));
+        stack.filter(|&(index, position, _)| arm.takes_on_arrival(arm.place(index, position).1))
+    } else {
+        None
+    };
+    let (index, position, count) = target?;
+    if taken_already {
+        return None;
+    }
+    let lane = &mut lanes[belt_lanes[index]];
+    let item = lane.item;
+    let capacity = ins.hand_size_of[item] - ins.held.map_or(0.0, |h| h.1);
+    let limit = libm::fminimum(lane.stack_size, capacity);
+    let quantity = lane.take_from(&mut all_stocks[stocks[index]], shared_lanes, tick, position, count, limit);
+    if quantity <= 0.0 {
+        return None;
+    }
+    let (angle, radius) = arm.place(index, position);
+    (arm.angle, arm.radius) = (angle, radius);
+    arm.lock = None;
+    Some((item, quantity))
+}
+
+/// BeltHandPickup.pickup of a turning arm
+fn turning_pickup(ins: &mut Inserter, env: &mut Env, belt: usize) {
+    let taken = match ins.held {
+        Some((held, _)) => {
+            let allowed = drop_takes(ins, env, held) && !env.belts.belts[belt].withheld[held];
+            turning_take(ins, env, &|item| allowed && item == held)
+        }
+        None => {
+            let allowed: Vec<Item> = (0..ins.items.len()).filter(|&index| drop_takes_at(ins, env, index) && !env.belts.belts[belt].withheld[ins.items[index]]).map(|index| ins.items[index]).collect();
+            turning_take(ins, env, &|item| allowed.contains(&item))
+        }
+    };
+    let arm = ins.turning.as_mut().expect("a turning arm");
+    match taken {
+        Some((item, quantity)) => {
+            arm.since_grab = 0;
+            take_into_hand(ins, env, item, quantity);
+        }
+        None if ins.held.is_some() && arm.shut == 0 => arm.since_grab += 1,
+        None => {}
+    }
+}
+
 /// `pickup.linesStill?.()`: every lane at a straight side pickup is still now (it advances the lanes' motion)
 pub(super) fn pickup_lines_still(ins: &Inserter, env: &mut Env) -> Option<bool> {
     let Pickup::Belt { belt, side_straight, .. } = &ins.pickup else { return None };
@@ -401,6 +520,14 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
     if let Pickup::Belt { belt, sink_is_chest, .. } = ins.pickup {
         // BeltHandPickup.pickup
         assert!(sink_machine(ins).is_some() || sink_is_chest, "Inserter sink is not a machine");
+        if ins.turning.is_some() {
+            if !ins.belt_grab_decided {
+                ins.belt_grab_decided = true;
+                return Ok(());
+            }
+            turning_pickup(ins, env, belt);
+            return Ok(());
+        }
         if let Some((item, quantity)) = ins.held {
             // a part hand from a belt stops at every grab while the machine cannot take its item
             if !drop_takes(ins, env, item) || env.belts.belts[belt].withheld[item] {
@@ -601,12 +728,25 @@ fn pickup_rule(ins: &mut Inserter, env: &Env) -> Option<InserterPhase> {
         if quantity == ins.hand_size_of[item] {
             return Some(InserterPhase::Swing);
         }
-        if ins.swings_part_hands {
+        // a hand that turns waits at the belt for more: it leaves when it took nothing for a while
+        if ins.swings_part_hands && ins.turning.as_ref().is_none_or(|arm| arm.since_grab >= PART_HAND_WAIT) {
             return Some(InserterPhase::Swing);
         }
     }
     if !asked(ins, env) {
+        // a control that closes on such a hand: it takes no more, and leaves in the second closed update
+        if let (Some(_), true, Some(arm)) = (ins.held, ins.swings_part_hands, ins.turning.as_mut()) {
+            arm.lock = None;
+            if arm.shut >= 1 {
+                return Some(InserterPhase::Swing);
+            }
+            arm.shut += 1;
+            return None;
+        }
         return Some(InserterPhase::Disabled);
+    }
+    if let Some(arm) = ins.turning.as_mut() {
+        arm.shut = 0;
     }
     // a part hand from a belt waits while the machine takes no more of its item
     if let Some((item, _)) = ins.held {
@@ -705,6 +845,13 @@ fn exit_and_enter(ins: &mut Inserter, env: &Env, from: InserterPhase, to: Insert
         InserterPhase::Swing => {
             ins.swing_entered_tick = Some(env.tick);
             ins.swing_from = Some(from);
+            // a turning arm's swing is as long as its way: to the drop, or back to where its belt is in reach
+            if let Some(arm) = ins.turning.as_mut() {
+                arm.catch_up(env.tick, false);
+                arm.shut = 0;
+                arm.since_grab = 0;
+                ins.swing_ticks = if from == InserterPhase::Pickup { arm.swing_out(env.tick) } else { arm.swing_back(env.tick) };
+            }
         }
         _ => {}
     }
@@ -926,6 +1073,11 @@ pub fn use_control(ins: &mut Inserter, control: Control, first_world: bool) {
     ins.window_opens = false;
     ins.swing_entered_tick = None;
     ins.swing_from = None;
+    if let Some(arm) = ins.turning.as_mut() {
+        arm.lock = None;
+        arm.since_grab = 0;
+        arm.shut = 0;
+    }
     ins.after_swap = ins.notification_scheduling && !first_world;
 }
 

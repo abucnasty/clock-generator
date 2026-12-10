@@ -498,6 +498,16 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
     Ok(Belt { id, speed, lanes })
 }
 
+/// A turning arm's measures: turns and tiles an update, and its pickup, drop and rest distances in tiles
+#[derive(Debug, Clone, Copy)]
+struct Turning {
+    turn: f64,
+    extension: f64,
+    reach: f64,
+    drop: f64,
+    rest: f64,
+}
+
 /// A belt source as the hand reaches it: its layout, the lane nearest the inserter, the exposed length in tiles
 struct BeltSource {
     layout: String,
@@ -541,6 +551,8 @@ struct Inserter {
     waits_for_full_hand: bool,
     /// The arm's reach a tick in 1/256 tile, for a kind of the belt pickup calibration (legendary stack inserter)
     arm_extension: Option<f64>,
+    /// The arm of any other kind at a side pickup of a belt: it turns and extends
+    turning: Option<Turning>,
     belt_source: Option<BeltSource>,
     /// The drop spot on a belt sink, if the config gives one
     drop_spot: Option<DropSpot>,
@@ -717,6 +729,26 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     } else {
         None
     };
+    // every other kind at a side pickup: an arm that turns and extends at its prototype's speeds, from its rest place
+    // (0.3 tile short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
+    let side_pickup = belt_source.as_ref().is_some_and(|b| matches!(b.layout.as_str(), "side-straight" | "side-entrance" | "side-exit"));
+    let turning = if arm_extension.is_none() && side_pickup {
+        let factor = 1.0 + 0.3 * level;
+        let length = |name: &str| -> Result<f64, String> {
+            let at = proto[name].as_array().ok_or(format!("{id}: no {name}"))?;
+            Ok(libm::hypot(at[0].as_f64().unwrap_or(0.0), at[1].as_f64().unwrap_or(0.0)))
+        };
+        let reach = length("pickup_position")?;
+        Some(Turning {
+            turn: speed,
+            extension: proto["extension_speed"].as_f64().ok_or("no extension speed")? * factor,
+            reach,
+            drop: length("insert_position")?,
+            rest: reach - if proto["bulk"] == true { 0.15 } else { 0.3 },
+        })
+    } else {
+        None
+    };
     Ok(Inserter {
         id,
         number,
@@ -729,6 +761,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         swing_ticks,
         waits_for_full_hand: proto["wait_for_full_hand"] == true,
         arm_extension,
+        turning,
         belt_source,
         drop_spot: c.sink.drop,
         control: overrides.and_then(|o| o.enable_control.clone()),

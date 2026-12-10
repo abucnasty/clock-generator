@@ -392,6 +392,7 @@ pub fn world_from_json(json: &Json) -> World {
                 after_swap: sc.at("after_swap").bool(),
                 from_belt: ins.at("from_belt").bool(),
                 arm,
+                turning: None,
                 pickup,
                 drop,
                 control: control_of(ins.at("control")),

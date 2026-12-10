@@ -9,7 +9,9 @@ pub(crate) mod output_belt;
 pub(crate) mod output_belt_hands;
 pub(crate) mod shared_lane;
 mod pickup_geometry;
+mod turning_arm;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
+pub use turning_arm::{TurningArm, PART_HAND_WAIT};
 
 use crate::keys::{inventory_words, word};
 use crate::output_belt::OutputBelt;
@@ -155,6 +157,89 @@ impl Stock {
         match self {
             Stock::Reach { lane, edge, length, last_take_tick } => reach_take(&mut shared[*lane], *edge, *length, last_take_tick, tick, capacity),
             _ => self.take(tick, capacity),
+        }
+    }
+
+    /// Every stack in reach that holds items, (position, count), from the lane's end upstream, into `out`
+    pub fn stacks_with(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<(f64, f64)>) {
+        out.clear();
+        match self {
+            Stock::Reach { lane, edge, length, .. } => {
+                let lane = &mut shared[*lane];
+                lane.advance_to(tick);
+                let low = *edge - *length;
+                out.extend(lane.stacks.iter().filter(|s| s.0 > low && s.0 <= *edge).map(|s| (*edge - s.0, s.1)));
+            }
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, .. } = self else { unreachable!() };
+                out.extend(stock.iter().filter(|s| s.0 < *length).copied());
+            }
+            Stock::Moving { .. } => out.extend(self.moving_snapshot(tick)),
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, .. } = self else { unreachable!() };
+                out.extend(stacks.iter().filter(|s| s.0 < *length).copied());
+            }
+        }
+    }
+
+    /// Takes up to `capacity` from the stack in reach at `position` (one `stacks_with` gave at this tick); nothing where
+    /// the stock was taken from in this tick or no stack stands there
+    pub fn take_from_with(&mut self, tick: i64, position: f64, capacity: f64, shared: &mut [SharedLane]) -> f64 {
+        if self.has_taken_at(tick) || capacity <= 0.0 {
+            return 0.0;
+        }
+        match self {
+            Stock::Reach { lane, edge, length, last_take_tick } => {
+                let lane = &mut shared[*lane];
+                lane.advance_to(tick);
+                let low = *edge - *length;
+                let Some(index) = lane.stacks.iter().position(|s| s.0 > low && s.0 <= *edge && *edge - s.0 == position) else { return 0.0 };
+                *last_take_tick = tick as f64;
+                lane.take_at(index, capacity)
+            }
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, stack_size, last_take_tick, .. } = self else { unreachable!() };
+                let Some(index) = stock.iter().position(|s| s.0 < *length && s.0 == position) else { return 0.0 };
+                let taken = libm::fminimum(stock[index].1, capacity);
+                stock[index].1 -= taken;
+                *last_take_tick = tick as f64;
+                if stock[index].1 == 0.0 {
+                    stock.remove(index);
+                    let tail = stock[stock.len() - 1].0 + 64.0;
+                    stock.push((tail, *stack_size));
+                }
+                taken
+            }
+            Stock::Moving { .. } => {
+                let Stock::Moving { remaining, speed, stack_size, phase, last_take_tick, .. } = self else { unreachable!() };
+                let id = ((position + tick as f64 * *speed - *phase) / 64.0).round();
+                let count = remaining.iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or(*stack_size);
+                let taken = libm::fminimum(count, capacity);
+                if taken <= 0.0 {
+                    return 0.0;
+                }
+                match remaining.iter_mut().find(|e| e.0 == id) {
+                    Some(entry) => entry.1 = count - taken,
+                    None => remaining.push((id, count - taken)),
+                }
+                *last_take_tick = tick as f64;
+                taken
+            }
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, last_take_tick, .. } = self else { unreachable!() };
+                let Some(index) = stacks.iter().position(|s| s.0 < *length && s.0 == position) else { return 0.0 };
+                let taken = libm::fminimum(stacks[index].1, capacity);
+                stacks[index].1 -= taken;
+                *last_take_tick = tick as f64;
+                if stacks[index].1 == 0.0 {
+                    stacks.remove(index);
+                }
+                taken
+            }
         }
     }
 
@@ -402,6 +487,15 @@ impl Lane {
         let stack = stock.peek_with(tick, shared).map(|s| s.1).unwrap_or(0.0);
         let taken = stock.take_with(tick, limit, shared);
         if taken > 0.0 && taken == stack {
+            self.motion.taken(tick, 1.0);
+        }
+        taken
+    }
+
+    /// `take` from the stack at `position` and of `count` items (a turning arm's stack)
+    pub fn take_from(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, position: f64, count: f64, limit: f64) -> f64 {
+        let taken = stock.take_from_with(tick, position, limit, shared);
+        if self.motion.tracked && taken > 0.0 && taken == count {
             self.motion.taken(tick, 1.0);
         }
         taken
