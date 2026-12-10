@@ -17,6 +17,8 @@ import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { checkedLanesOf } from '../../src/crafting/checked-lanes';
 import { copyLaneTakes, judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from '../../src/crafting/shared-lane-verdict';
+import { currentRunBackend, installRunBackend, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { runBuild } from '../../src/crafting/plan/unclocked-run';
 import type { SharedLaneLayout } from '../../src/crafting/shared-lane-model';
 import { coreAddonFile, coreMissing } from './core-backend';
 import { firstDifference } from './first-difference';
@@ -58,6 +60,46 @@ function allGraph(member: any, section: any): void {
     const keys = (section.drops as { inserter: number; copy: number }[]).map(drop => `${drop.inserter}/${drop.copy}`).sort();
     expect((member.statuses as { inserter: number; copy: number; status: string }[]).map(it => `${it.inserter}/${it.copy}`).sort()).toEqual([...new Set(keys)]);
     expect((member.statuses as { status: string }[]).every(it => it.status === 'graph')).toBe(true);
+}
+
+/**
+ * The raw answer of every call `work` makes to the core, decoded, its `output_lines` member set apart: the backend installed
+ * while `work` runs passes each request on and keeps its answer
+ */
+function answersOf(work: () => void): { answers: unknown[]; members: unknown[] } {
+    const real = currentRunBackend();
+    if (real === undefined) throw new Error('no run backend');
+    const answers: unknown[] = [], members: unknown[] = [];
+    const core = new Proxy(real.core, {
+        get(target, key) {
+            const value = Reflect.get(target, key, target);
+            if (key !== 'run') return typeof value === 'function' ? value.bind(target) : value;
+            return (request: string) => {
+                const text = (value as (request: string) => string).call(target, request);
+                const { rest, member } = apart(decodeCorpus(text) as object);
+                answers.push(rest);
+                members.push(member);
+                return text;
+            };
+        },
+    });
+    installRunBackend({ ...real, core } as RunBackend);
+    try {
+        work();
+    } finally {
+        installRunBackend(real);
+    }
+    return { answers, members };
+}
+
+/** The first difference of two lists of raw answers, call by call, or undefined where every answer is the same value */
+function firstAnswerDifference(hand: unknown[], lines: unknown[]): string | undefined {
+    if (hand.length !== lines.length) return `${hand.length} calls against ${lines.length}`;
+    for (let at = 0; at < hand.length; at++) {
+        const found = firstDifference(hand[at], lines[at]);
+        if (found !== undefined) return `call ${at}: ${found}`;
+    }
+    return undefined;
 }
 
 describe('the samples with their hand section written as output_lines', () => {
@@ -127,8 +169,14 @@ describe('the samples with their hand section written as output_lines', () => {
         const by_lines = await parseConfig(JSON.stringify(withLines(JSON.parse(text), lines))) as Config;
         const ticks = selected.window_cycle_ticks;
         for (const by_rate of [false, true]) {
-            const hand = judgeSharedLanes(by_hand, windows, ticks, quiet, { by_rate });
-            const judged = judgeSharedLanes(by_lines, windows, ticks, quiet, { by_rate });
+            let hand!: ReturnType<typeof judgeSharedLanes>, judged!: ReturnType<typeof judgeSharedLanes>;
+            // every raw answer of the core both ways, call by call: the copies member (its run_last_tick and output_belt hands
+            // included), copies_at_ends at every end of the ladder, the runs alone and the reference runs
+            const raw_hand = answersOf(() => { hand = judgeSharedLanes(by_hand, windows, ticks, quiet, { by_rate }); });
+            const raw_lines = answersOf(() => { judged = judgeSharedLanes(by_lines, windows, ticks, quiet, { by_rate }); });
+            expect(raw_hand.answers.length).toBeGreaterThan(0);
+            expect(firstAnswerDifference(raw_hand.answers, raw_lines.answers)).toBeUndefined();
+            expect(raw_hand.members.every(it => it === undefined)).toBe(true);
             const { rest, member } = apart(judged);
             expect(firstDifference(hand, rest)).toBeUndefined();
             if (hand.simulated && lines.copies > 1) allGraph(member, lines);
@@ -145,5 +193,12 @@ describe('the samples with their hand section written as output_lines', () => {
         const { rest, member } = apart(takes(by_lines));
         expect(firstDifference(takes(by_hand), rest)).toBeUndefined();
         if (lines.copies > 1) allGraph(member, lines);
+        // the planned run of one copy with the output belt (a run from a named start, trial.ts): a sample of more copies
+        // runs without either section in it (the hand section's number skip, the lines' copies skip), as Utility 120's does
+        const one = (config: Config) => answersOf(() => { runBuild(config, { logger: quiet, output_belt: true }); });
+        const [one_hand, one_lines] = [one(by_hand), one(by_lines)];
+        expect(firstAnswerDifference(one_hand.answers, one_lines.answers)).toBeUndefined();
+        if (lines.copies > 1) expect(one_lines.members.every(it => it === undefined)).toBe(true);
+        else one_lines.members.forEach(it => allGraph(it, lines));
     });
 });

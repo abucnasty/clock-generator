@@ -74,7 +74,7 @@ fn a_hand_whose_third_stack_is_refused_waits_from_that_put_blocked_by_the_shut_e
     let mut belt = side_belt_queue(&[0, 64, 128, 192, 256, 320]);
     drop_a_hand(&mut belt, 1, 12.0, 10, &[2], 200);
     let hand = the_hand(&mut belt, 200);
-    assert_eq!((hand.inserter, hand.copy, hand.line, hand.arrival, hand.stacks), (2, 1, 0, 1, 3));
+    assert_eq!((hand.inserter, hand.copy, hand.line, hand.arrival, hand.stacks.len()), (2, 1, 0, 1, 3));
     assert_eq!(hand.blocked, Some(3));
     assert_ne!(hand.blocked, Some(hand.arrival));
     assert_eq!(hand.join, Some(Blocker::End { line: 2 }));
@@ -83,7 +83,7 @@ fn a_hand_whose_third_stack_is_refused_waits_from_that_put_blocked_by_the_shut_e
     assert_eq!(hand.last, Some(done.last));
     assert!(done.last > 10, "the third stack goes down only after the end opens: {done:?}");
     assert_eq!(hand.last.unwrap() - hand.blocked.unwrap(), done.last - 3);
-    assert_eq!(hand.terminal, Some(2));
+    assert!(hand.stacks.iter().all(|s| s.terminal == Some(2)), "{hand:?}");
 }
 
 /// A drop line (0) feeds the left input of a splitter whose other input has priority; both outputs run into shut ends,
@@ -144,5 +144,91 @@ fn a_hand_on_a_way_with_no_merge_crosses_at_its_placement() {
     belt.record_evidence(&[(TRAFFIC, 2, 1)]);
     drop_a_hand(&mut belt, 1, 12.0, 0, &[], 50);
     let hand = the_hand(&mut belt, 50);
-    assert_eq!((hand.last, hand.crossed, hand.blocked, hand.held, hand.terminal), (Some(3), Some(3), None, None, Some(1)));
+    assert_eq!((hand.last, hand.crossed, hand.blocked, hand.held), (Some(3), Some(3), None, None));
+    assert!(hand.stacks.iter().all(|s| s.terminal == Some(1)), "{hand:?}");
+}
+
+/// D1: a hand of 16 (four stacks of 4) on an empty turbo lane that runs freely into a loader. Stacks land at the spot's
+/// step, then a gap behind each other: puts at ticks 1 to 3 are taken, the fourth (tick 4) finds the third stack still a
+/// step from the spot and is refused, and goes down at tick 5. That refusal is the hand's own stacks moving off at free
+/// cadence: it is recorded as a raw refusal with `free_cadence`, and it is no queue delay (no `queued`, no join).
+#[test]
+fn a_free_hand_on_an_open_lane_is_refused_at_free_cadence_and_does_not_queue() {
+    let lines = vec![line(512, Some(1), End::None), line(128, None, End::Loader)];
+    let mut belt = belt_of(lines, &[], vec![], vec![1, 0], (1, 0, 448));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    drop_a_hand(&mut belt, 1, 16.0, 0, &[], 60);
+    let hand = the_hand(&mut belt, 60);
+    assert_eq!((hand.arrival, hand.last, hand.blocked), (1, Some(5), Some(4)));
+    assert!(hand.free_cadence, "{hand:?}");
+    assert_eq!((hand.queued, hand.held, hand.join), (None, None, None));
+    assert_eq!(hand.stacks.iter().map(|s| s.put).collect::<Vec<_>>(), vec![1, 2, 3, 5]);
+}
+
+/// D1: the third stack of the side-belt queue case is refused by the hand's own two stacks, which stand held behind the
+/// queue: a queue refusal, not free cadence
+#[test]
+fn a_refusal_behind_a_held_queue_is_queue_delay() {
+    let mut belt = side_belt_queue(&[0, 64, 128, 192, 256, 320]);
+    drop_a_hand(&mut belt, 1, 12.0, 10, &[2], 200);
+    let hand = the_hand(&mut belt, 200);
+    assert_eq!((hand.blocked, hand.queued, hand.free_cadence), (Some(3), Some(3), false));
+    assert_eq!(hand.join, Some(Blocker::End { line: 2 }));
+}
+
+/// Finding 3: a spot one step from the start of its line, with a stack one unit into the line it feeds (local -1): the
+/// stack is in the collision range, so the landing is pushed to GAP - 1 on the drop's line, not proposed at 0
+#[test]
+fn a_spot_a_step_from_its_line_start_sees_the_stack_on_the_line_it_feeds() {
+    let lines = vec![line(512, Some(1), End::None), line(128, None, End::Shut)];
+    let mut belt = belt_of(lines, &[(1, &[127])], vec![], vec![1, 0], (1, 0, STEP));
+    assert!(belt.put_down(1, 0));
+    assert_eq!(belt.put, vec![(0, GAP - 1)]);
+}
+
+/// Finding 3: a spot a gap from the back of its line, a stack of its own line a step before the spot and one at the
+/// front of the line that feeds it in-line (local `length`): the landing would reach that stack, so the put is refused
+#[test]
+fn a_spot_a_gap_from_its_line_back_sees_the_stack_on_the_line_behind() {
+    let mut lines = vec![line(128, None, End::Shut), line(512, Some(0), End::None), line(256, Some(1), End::None)];
+    lines[1].end = End::None;
+    let spot = 512 - GAP;
+    let mut belt = belt_of(lines, &[(1, &[spot - STEP]), (2, &[0])], vec![], vec![0, 1, 2], (1, 1, spot));
+    assert!(!belt.has_room(1, 0));
+    // with the stack behind moved off, the landing is a gap behind the own line's stack
+    belt.lines[2].stacks.clear();
+    assert!(belt.put_down(1, 0));
+    assert_eq!(belt.put, vec![(1, spot - STEP + GAP)]);
+}
+
+/// Finding 4: a drop line feeds the left input of a splitter whose outputs run into loaders. A hand's stacks are put
+/// down before the first cutoff (tick 4) and cross the splitter after it. The record read at tick 4 of a run stopped
+/// there equals the record of the longer run cut back to tick 4: every event carries its tick, the stack's routing
+/// (its merge and terminal) included.
+#[test]
+fn a_hand_crossing_a_splitter_after_a_cutoff_reads_at_the_cutoff_as_the_run_stopped_there() {
+    let run = |until: i64| {
+        let mut lines = vec![line(256, Some(1), End::None)];
+        lines.extend((0..4).map(|_| line(179, None, End::None)));
+        lines.extend([9, 10, 11, 12].map(|end| line(128, Some(end), End::None)));
+        lines.extend((0..4).map(|_| line(128, None, End::Loader)));
+        for (input, lane) in [(1, 0), (2, 1), (3, 0), (4, 1)] {
+            lines[input].splitter_input = Some((0, lane));
+        }
+        let splitter = JoinSplitter { inputs: [[1, 2], [3, 4]], outputs: [[5, 6], [7, 8]], input_priority: 0, output_priority: 1 };
+        let order = vec![9, 5, 10, 6, 11, 7, 12, 8, 3, 4, 1, 0, 2];
+        let mut belt = belt_of(lines, &[], vec![splitter], order, (1, 0, 128));
+        belt.hands.add_drop(TRAFFIC, 1);
+        belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+        drop_a_hand(&mut belt, 1, 8.0, 0, &[], until);
+        the_hand(&mut belt, until)
+    };
+    let early = run(4);
+    let late = run(80);
+    // the stacks reach the splitter's output, on the output priority's side (line 7, into loader 11), after tick 4
+    assert!(late.stacks.iter().all(|s| s.merged.is_some_and(|m| m > 4) && s.terminal == Some(11)), "{late:?}");
+    assert!(late.crossed.is_some_and(|c| c > 4));
+    assert_eq!(early.stacks.iter().map(|s| (s.put, s.merged, s.terminal)).collect::<Vec<_>>(), vec![(1, None, None), (2, None, None)]);
+    assert_eq!(late.at(4), early);
 }

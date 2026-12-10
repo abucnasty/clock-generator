@@ -122,6 +122,11 @@ fn drops_that_side_load_onto_two_lanes_of_one_belt_do_not_compete() {
 const TWO_BELTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/src/entities/belt/join/fixtures/two-belts-of-fixture-i.json");
 const SAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/config-samples/science/automation/automation-240.json");
 
+/// The terminal lanes a hand's stacks reached by the window's end
+fn terminals(hand: &Value) -> Vec<&Value> {
+    hand["stacks"].as_array().unwrap().iter().map(|s| &s["terminal"]).filter(|t| !t.is_null()).collect()
+}
+
 #[test]
 fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its_own_belt() {
     // fixture i twice: inserters 1 to 8 on the lines of belt 1, inserters 9 to 16 on a copy of them that ends on belt 2
@@ -150,10 +155,10 @@ fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its
         let of: Vec<&Value> = hands.iter().filter(|h| h["inserter"] == inserter).collect();
         assert!(of.len() >= 20, "inserter {inserter}: {} hands", of.len());
         let belt = if inserter <= 8 { 1 } else { 2 };
-        assert!(of.iter().all(|h| h["terminal"]["belt"] == belt), "inserter {inserter}: {:?}", of[0]["terminal"]);
+        assert!(of.iter().flat_map(|h| terminals(h)).all(|t| t["belt"] == belt), "inserter {inserter}: {:?}", of[0]["stacks"]);
     }
     // both lanes of both belts have their hands
-    let mut lanes: Vec<(u64, u64)> = hands.iter().map(|h| (h["terminal"]["belt"].as_u64().unwrap(), h["terminal"]["lane"].as_u64().unwrap())).collect();
+    let mut lanes: Vec<(u64, u64)> = hands.iter().flat_map(|h| terminals(h)).map(|t| (t["belt"].as_u64().unwrap(), t["lane"].as_u64().unwrap())).collect();
     lanes.sort_unstable();
     lanes.dedup();
     assert_eq!(lanes, vec![(1, 1), (1, 2), (2, 1), (2, 2)]);

@@ -10,6 +10,11 @@ import { loadCore, openCoreJob } from '../../src/core-node';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { coreAddonFile, coreMissing } from './core-backend';
 import { firstDifference } from './first-difference';
+import { parseConfig } from '../../src/config/loader';
+import type { Config } from '../../src/config/schema';
+import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
+import { outputLinesOfRun } from '../../src/crafting/plan/core-result';
+import { runBuild } from '../../src/crafting/plan/unclocked-run';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SECTION = path.join(ROOT, 'src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json');
@@ -78,4 +83,36 @@ test.skipIf(coreMissing() !== undefined)('a component the run cannot take falls 
     } finally {
         core.close();
     }
+});
+
+test.skipIf(coreMissing() !== undefined)('a run of the hand section gives each installed drop the status hand where the member is asked, and its copies member as before', () => {
+    const { config, options } = frozenRun();
+    const core = openCoreJob(loadCore(coreAddonFile()));
+    try {
+        const ask = (members?: Record<string, boolean>) => decodeCorpus(core.call.run(JSON.stringify({ config: JSON.stringify(config), options, ...(members && { members }) }))) as any;
+        const plain = ask();
+        expect(plain.output_lines).toBeUndefined();
+        const asked = ask({ output_lines: true });
+        expect(statusesOf(asked.output_lines).map(it => [it.inserter, it.copy, it.status])).toEqual([[3, 1, 'hand'], [4, 1, 'hand']]);
+        expect(asked.output_lines.hands).toEqual([]);
+        const { output_lines: _member, ...rest } = asked;
+        expect(firstDifference(plain, rest)).toBeUndefined();
+    } finally {
+        core.close();
+    }
+});
+
+test.skipIf(coreMissing() !== undefined)('the ordinary run of one copy carries the output lines member to its reader', async () => {
+    const text = fs.readFileSync(path.join(ROOT, 'resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json'), 'utf8');
+    const config = await parseConfig(JSON.stringify(withSection(JSON.parse(text), broken()))) as Config;
+    const run = runBuild(config, { logger: quiet, output_belt: true });
+    const lines = outputLinesOfRun(run);
+    expect(lines?.statuses.map(it => [it.inserter, it.copy, it.status])).toEqual([[3, 1, 'graph'], [4, 1, 'graph']]);
+    expect(lines!.window[1]).toBeGreaterThan(lines!.window[0]);
+    // the hands routed to the terminal lanes of the section, crossed in the window; no run without the lines judged misses
+    expect(lines!.deliveries.length).toBeGreaterThan(0);
+    expect(lines!.deliveries.every(delivery => delivery.crossed > 0 && delivery.belt !== undefined)).toBe(true);
+    expect(lines!.misses).toBeNull();
+    // a run of the hand section has none
+    expect(outputLinesOfRun(runBuild(await parseConfig(text), { logger: quiet, output_belt: true }))).toBeUndefined();
 });

@@ -44,6 +44,29 @@ const outputLines: OutputLines = {
     fallbacks: [],
 };
 
+/**
+ * The lines the other way round: copy 2's buffer side-loads upstream of copy 1's, and copy 1's first output inserter has the
+ * line of its own. Copy 2's 80 a second go first; copy 1's other two wait at their merge and fall behind.
+ */
+const copyOneHeld: OutputLines = {
+    lines: [
+        { id: "buffer of copy 1", length: BUFFER },
+        { id: "buffer of copy 2", length: BUFFER },
+        { id: "output line at copy 2", length: TILE, feeds: "output line at copy 1" },
+        { id: "output line at copy 1", length: TILE, feeds: "drain" },
+        { id: "drain", length: 128, end: "loader" },
+        { id: "own line of copy 1", length: 2 * TILE, end: "loader" },
+    ],
+    side_loads: outputLines.side_loads,
+    splitters: [],
+    drops: [1, 2].flatMap(copy => OUTPUT_INSERTERS.map((inserter, k) => copy === 1 && k === 0
+        ? { inserter, copy, entity: null, line: "own line of copy 1", spot: TILE / 2 }
+        : { inserter, copy, entity: null, line: `buffer of copy ${copy}`, spot: BUFFER - TILE / 2 - k * PITCH * TILE })),
+    terminal_lanes: [{ line: "drain", belt: 2, lane: 1, physical: 1 }, { line: "own line of copy 1", belt: 2, lane: 1, physical: 2 }],
+    copies: 2,
+    fallbacks: [],
+};
+
 /** The section with the loader end of each line named taken off: a line with no way on, which the run refuses */
 function broken(...lines: string[]): OutputLines {
     const section = structuredClone(outputLines) as OutputLines & { lines: { id: string; end?: string }[] };
@@ -55,10 +78,10 @@ function broken(...lines: string[]): OutputLines {
  * The row with each assembler fed from an infinity chest of its own, or (`shared_input`) the first assembler of each copy
  * fed from the input belt instead, a lane the copies share with room for both (53.3 a second of each ingredient)
  */
-function twoCopies(shared_input: boolean): Config {
-    const row = automationRow({ machines: MACHINES, pitch: PITCH, copies: 2, copy_offset: { x: MACHINES * PITCH + 1, y: 0 }, items_per_second: 160,
+function twoCopies(shared_input: boolean, lines: OutputLines = outputLines, offset = MACHINES * PITCH + 1): Config {
+    const row = automationRow({ machines: MACHINES, pitch: PITCH, copies: 2, copy_offset: { x: offset, y: 0 }, items_per_second: 160,
         input: { belt: "turbo-transport-belt", lane_end: "infinite" } });
-    const config = { ...row, overrides: { terminal_swing_count: 1 }, output_lines: outputLines } as Config;
+    const config = { ...row, overrides: { terminal_swing_count: 1 }, output_lines: lines } as Config;
     const on_belt = new Set(shared_input ? [config.machines[0].id] : []);
     const chests = config.machines.filter(machine => !on_belt.has(machine.id)).map(machine => ({ type: "infinity-chest" as const, id: machine.id,
         remove_unfiltered_items: false,
@@ -100,6 +123,30 @@ describe("a build of two copies whose output lines hold copy 2 back at its merge
         expect([...deliveries.keys()].sort()).toEqual(["drain", "own line of copy 2"]);
         expect(deliveries.get("drain")!.expected).toBeGreaterThan(deliveries.get("drain")!.crossed + 1);
         expect(deliveries.get("own line of copy 2")!.expected).toBeGreaterThan(0);
+        const verdict = verdictWithCopies({ config, windows, window_cycle_ticks: WINDOW_CYCLE, expected_output_items: 0 }, () => true, false, "test", quiet,
+            { sharedLanes: () => judgement, trials: () => { throw new Error("no trials"); } });
+        expect(verdict.holds).toBe(false);
+    });
+});
+
+describe("the rate judge with a loss on the input lane and a miss at a merge of another copy", () => {
+    it("names copy 2's input loss and copy 1's miss at its merge, by the inserter's own wait", () => {
+        // 27 tiles apart: copy 2's first input taker on the shared lane is short, and copy 1 waits at its merge
+        const config = twoCopies(true, copyOneHeld, MACHINES * PITCH);
+        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
+        expect(judgement.by_rate).toEqual({ spans: [120, 240, 480] });
+        const input = judgement.losses.filter(loss => loss.on_output_belt !== true);
+        expect(input.length).toBeGreaterThan(0);
+        expect(input.every(loss => loss.copy === 2 && loss.belt_id === 1)).toBe(true);
+        // the graph miss of copy 1 is a loss on the output belt, by its output inserter furthest behind
+        const merged = judgement.losses.filter(loss => loss.on_output_belt === true);
+        expect(merged.map(loss => [loss.copy, loss.behind?.kind])).toEqual([[1, "output_inserter"]]);
+        const misses = judgement.output_lines?.misses ?? [];
+        expect(misses.map(miss => [miss.inserter, miss.copy])).toEqual([[merged[0].behind!.id, 1]]);
+        // its join and tick are its own first wait's, at copy 1's merge
+        const own = judgement.output_lines!.waits.find(wait => wait.inserter === misses[0].inserter && wait.copy === 1);
+        expect(misses[0].join).toEqual({ kind: "side_load", sender: "buffer of copy 1", receiver: "output line at copy 1" });
+        expect(misses[0].tick).toBe(own?.start);
         const verdict = verdictWithCopies({ config, windows, window_cycle_ticks: WINDOW_CYCLE, expected_output_items: 0 }, () => true, false, "test", quiet,
             { sharedLanes: () => judgement, trials: () => { throw new Error("no trials"); } });
         expect(verdict.holds).toBe(false);
@@ -153,6 +200,17 @@ describe("output lines the run of the copies does not take", () => {
         const statuses = judgement.output_lines?.statuses ?? [];
         expect(statuses).toHaveLength(6);
         expect(statuses.every(it => it.status === "fallback" && it.rule === "runtime-refused")).toBe(true);
+    });
+
+    it("with a lane the copies share, judged by rate: one runtime record for each drop, and the judgement of the build with no output section", () => {
+        const config = { ...twoCopies(true), output_lines: broken("drain", "own line of copy 2") } as Config;
+        const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
+        const statuses = judgement.output_lines?.statuses ?? [];
+        expect(statuses.map(it => `${it.inserter}/${it.copy}`).sort()).toEqual(outputLines.drops.map(drop => `${drop.inserter}/${drop.copy}`).sort());
+        expect(statuses.every(it => it.status === "fallback" && it.rule === "runtime-refused")).toBe(true);
+        const { output_lines: _lines, ...without } = config as Config & { output_lines?: unknown };
+        const { output_lines: _member, ...rest } = judgement;
+        expect(rest).toEqual(judgeSharedLanes(without as Config, windows, WINDOW_CYCLE, quiet, { by_rate: true }));
     });
 
     it("are refused with words in a run of other copies than they hold", () => {
