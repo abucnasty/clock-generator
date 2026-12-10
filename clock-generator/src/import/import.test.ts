@@ -1006,6 +1006,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
                 "note default:lane-end 1 lane 1",
                 "note default:lane-end 1 lane 2",
                 "note inserter-left-out:drop 30",
+                "note chest:item-unknown 31",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -1246,5 +1247,151 @@ describe("a paste with labs", () => {
     ])("leaves a lab no inserter reaches unread, %s", (_case, recipe) => {
         const build = buildOf(importBlueprint(blueprintOf(...chestIntoMachine(10.5, recipe), lab(20.5, 20.5)), NO_RESEARCH, DATA), "lab not reached");
         expect(build.ignored).toContainEqual({ name: "lab", count: 1 });
+    });
+});
+
+// ---------------------------------------------------------------- what the import leaves out: one reason each, also while a question is open
+
+describe("what the import leaves out", () => {
+    const blueprint = (...entities: Raw[]) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+    const imported = (text: string, inputs: ImportInputs = NO_RESEARCH) => buildOf(importBlueprint(text, inputs, DATA), "left out");
+    const codesOf = (build: ImportBuild, entity: number, prefix: string) =>
+        build.notes.filter((n) => n.entity_number === entity && (n.code as string).startsWith(prefix)).map((n) => n.code as string);
+    const readOf = (build: ImportBuild, name: string) => build.read.find((r) => r.name === name)?.count ?? 0;
+    const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: "at-least" }] } });
+    const southBelt = (n: number, y: number): Raw => ({ entity_number: n, name: "transport-belt", position: { x: 0.5, y }, direction: 8 });
+    /** A steel chest, an inserter from it, and below them a machine of the recipe */
+    const chestIntoRecipe = (recipe: string): Raw[] => [
+        { entity_number: 1, name: "steel-chest", position: { x: 0.5, y: -0.5 } },
+        // an inserter's direction is the side it picks up from: 0 north
+        { entity_number: 2, name: "fast-inserter", position: { x: 0.5, y: 0.5 }, direction: 0 },
+        { entity_number: 3, name: "assembling-machine-2", position: { x: 0.5, y: 2.5 }, recipe },
+    ];
+
+    describe("a touched chest with no chest row", () => {
+        it("notes a steel chest whose flows give it no item (its machine takes two), and still counts it as read", () => {
+            const build = imported(blueprint(...chestIntoRecipe("electronic-circuit")));
+            // the mock: the chest has no row of the lists
+            expect(build.entities.find((e) => e.entity_number === 1)!.row).toBeUndefined();
+            expect(readOf(build, "chest")).toBe(1);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 1 }));
+        });
+
+        it("notes a steel chest whose flows give it two items", () => {
+            const build = imported(blueprint(...chestIntoRecipe("iron-gear-wheel"),
+                { entity_number: 4, name: "fast-inserter", position: { x: 0.5, y: -1.5 }, direction: 8 },
+                { entity_number: 5, name: "assembling-machine-2", position: { x: 0.5, y: -3.5 }, recipe: "copper-cable" }));
+            expect(build.entities.find((e) => e.entity_number === 1)!.row).toBeUndefined();
+            expect(readOf(build, "chest")).toBe(1);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 1 }));
+        });
+
+        it("notes a linked chest", () => {
+            const build = imported(blueprint(
+                { entity_number: 1, name: "linked-chest", position: { x: 0.5, y: -0.5 } },
+                { entity_number: 2, name: "fast-inserter", position: { x: 0.5, y: 0.5 }, direction: 0 },
+                { entity_number: 3, name: "assembling-machine-2", position: { x: 0.5, y: 2.5 }, recipe: "iron-gear-wheel" }));
+            expect(build.entities.find((e) => e.entity_number === 1)!.row).toBeUndefined();
+            expect(readOf(build, "chest")).toBe(1);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:linked", entity_number: 1 }));
+        });
+    });
+
+    it("gives an inserter between two buffer chests that have no slot one left-out note, for its pickup", () => {
+        const whitelist = { use_filters: true, filter_mode: "whitelist", filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] };
+        const build = imported(blueprint(
+            { entity_number: 1, name: "buffer-chest", position: { x: 0.5, y: -0.5 }, bar: 0 },
+            { entity_number: 2, name: "fast-inserter", position: { x: 0.5, y: 0.5 }, direction: 0, ...whitelist },
+            { entity_number: 3, name: "buffer-chest", position: { x: 0.5, y: 1.5 }, bar: 0 }));
+        // the mock: each chest has one item from the flows, so a row, and no slot
+        expect(build.notes.filter((n) => n.code === "chest:no-slots").map((n) => n.entity_number)).toEqual([1, 3]);
+        expect(codesOf(build, 2, "inserter-left-out:")).toEqual(["inserter-left-out:pickup"]);
+    });
+
+    describe("while a lane question is open", () => {
+        /** L (1) takes from a chest and drops onto nothing; H (7) takes from the asked line into a machine and is held back */
+        const heldAndLeft = (): Raw[] => [
+            { entity_number: 1, name: "fast-inserter", position: { x: 10.5, y: 0.5 }, direction: 0 },
+            { entity_number: 2, name: "infinity-chest", position: { x: 10.5, y: -0.5 }, ...plates("iron-plate") },
+            southBelt(3, 0.5), southBelt(4, 1.5), southBelt(5, 2.5), southBelt(6, 3.5),
+            { entity_number: 7, name: "stack-inserter", position: { x: 1.5, y: 0.5 }, direction: 12 },
+            { entity_number: 8, name: "assembling-machine-3", position: { x: 3.5, y: 0.5 }, recipe: "logistic-science-pack" },
+        ];
+
+        it("compares the held-back inserters by entity number: H keeps no note, L gets its note", () => {
+            const build = imported(blueprint(...heldAndLeft()));
+            // the mock: the question is open, and H's id after the kept ones is L's entity number
+            expect(build.questions.length).toBeGreaterThan(0);
+            expect(build.layout.held_back.inserters.map((i) => i.id)).toEqual([1]);
+            expect(codesOf(build, 7, "inserter-left-out:")).toEqual([]);
+            expect(codesOf(build, 1, "inserter-left-out:")).toEqual(["inserter-left-out:drop"]);
+        });
+
+        /** heldAndLeft, with a belt line no lane flow reaches, an inserter of direction 1, a touched steel chest of no item, and an untouched chest */
+        const fault2 = (): Raw[] => [
+            ...heldAndLeft(),
+            { entity_number: 9, name: "transport-belt", position: { x: 20.5, y: 0.5 }, direction: 4 },
+            { entity_number: 10, name: "transport-belt", position: { x: 21.5, y: 0.5 }, direction: 4 },
+            { entity_number: 11, name: "fast-inserter", position: { x: 30.5, y: 0.5 }, direction: 1 },
+            { entity_number: 12, name: "steel-chest", position: { x: 40.5, y: -0.5 } },
+            { entity_number: 13, name: "fast-inserter", position: { x: 40.5, y: 0.5 }, direction: 0 },
+            { entity_number: 14, name: "assembling-machine-2", position: { x: 40.5, y: 2.5 }, recipe: "electronic-circuit" },
+            { entity_number: 15, name: "wooden-chest", position: { x: 50.5, y: 0.5 } },
+        ];
+
+        it("notes each part it leaves out now, so read = imported + held back + left out with one note", () => {
+            const build = imported(blueprint(...fault2()));
+            expect(build.questions.length).toBeGreaterThan(0);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:drop", entity_number: 1 }));
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:pickup", entity_number: 13 }));
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "belt-left-out:no-value", entity_number: 9 }));
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 12 }));
+            const leftOut = (prefixes: string[]) => new Set(build.notes.filter((n) => prefixes.some((p) => (n.code as string).startsWith(p))).map((n) => n.entity_number)).size;
+            const held = build.layout.held_back;
+            expect(readOf(build, "inserter")).toBe(build.inserters.length + held.inserters.length + leftOut(["inserter-left-out:", "geometry:"]));
+            expect(readOf(build, "belt")).toBe(build.belts.length + held.belts.length + leftOut(["belt-left-out:"]));
+            expect(readOf(build, "chest")).toBe(build.chests.length + leftOut(["chest:no-slots", "chest:throttle", "chest:item-unknown", "chest:linked", "chest:line-end"]));
+        });
+
+        it("counts only the read chests: the untouched chest is not read (control)", () => {
+            const build = imported(blueprint(...fault2()));
+            expect(readOf(build, "chest")).toBe(2);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:untouched", entity_number: 15 }));
+        });
+    });
+
+    describe("a chest that a written line's loader ends in", () => {
+        // the output lines are written for turbo belts with stacks of 4 (output-walk.test.ts, fixture a)
+        const IRON_STACKS_OF_4: ImportInputs = { ...NO_RESEARCH, research: { ...NO_RESEARCH.research, bonuses: { ...NO_RESEARCH.research.bonuses, belt_stack_size_bonus: 3 } }, setpoint: { item: "iron-plate" } };
+        /** A drop onto a curve that joins a straight turbo belt, whose turbo loader (4) ends in the unfiltered infinity chest 5 */
+        const written = (): Raw[] => [
+            { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+            { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+            { entity_number: 4, name: "turbo-loader", position: { x: 4, y: 0.5 }, direction: 4, type: "input" },
+            { entity_number: 5, name: "infinity-chest", position: { x: 5.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            { entity_number: 6, name: "turbo-transport-belt", position: { x: 0.5, y: 1.5 }, direction: 4 },
+            { entity_number: 7, name: "turbo-transport-belt", position: { x: 1.5, y: 1.5 }, direction: 0 },
+            { entity_number: 8, name: "stack-inserter", position: { x: 0.5, y: 2.5 }, direction: 8 },
+            { entity_number: 9, name: "infinity-chest", position: { x: 0.5, y: 3.5 }, ...plates("iron-plate") },
+        ];
+
+        it("notes the chest, which has no row and counts as read", () => {
+            const build = imported(blueprint(...written()), IRON_STACKS_OF_4);
+            // the witnesses: the line is written, the loop of its loaders took the chest out of the untouched ones, and it has no row
+            expect(build.output_lines).not.toBeNull();
+            expect(codesOf(build, 5, "chest:untouched")).toEqual([]);
+            expect(build.entities.find((e) => e.entity_number === 5)!.row).toBeUndefined();
+            expect(readOf(build, "chest")).toBe(2);
+            expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:line-end", entity_number: 5 }));
+        });
+
+        it("keeps the row of such a chest that an inserter also takes from, with no chest note (control)", () => {
+            const build = imported(blueprint(...written(),
+                { entity_number: 10, name: "fast-inserter", position: { x: 5.5, y: 1.5 }, direction: 0 },
+                { entity_number: 11, name: "steel-chest", position: { x: 5.5, y: 2.5 } }), IRON_STACKS_OF_4);
+            expect(build.entities.find((e) => e.entity_number === 5)!.row).toBeDefined();
+            expect(codesOf(build, 5, "chest:")).toEqual([]);
+        });
     });
 });

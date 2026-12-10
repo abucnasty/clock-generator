@@ -553,6 +553,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return { issues: refusal === null ? liveCoverage(query.config) : [], refusal, refusal_inserters, pickupsNotTested, laneSharedByCopies,
                 laneSharedByCopiesInserters, sideLoadedDrops, lanesExactlyFull, lanesExactlyFullInserters, copyGapNeeded, dropRoom, machinePrototypes };
         }
+        case 'paste-refusals':
+            return clockGenerator.pasteRefusals(query.config);
         case 'machine-target-rates':
             return clockGenerator.computeMachineTargetRates(query.config);
         case 'target-rate-max':

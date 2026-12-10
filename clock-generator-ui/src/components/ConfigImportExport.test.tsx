@@ -35,7 +35,14 @@ vi.mock('./NumberField', async importOriginal => {
     } };
 });
 vi.mock('../hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
+// the clock generator's refusals of the build an import would make: each query's config is recorded, and the case answers it
+const refusals = vi.hoisted(() => ({ configs: [] as unknown[], answer: (() => []) as (config: unknown) => unknown }));
 vi.mock('../worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
+    const raw = request as unknown as { kind: string; config?: unknown };
+    if (raw.kind === 'paste-refusals') {
+        refusals.configs.push(raw.config);
+        return refusals.answer(raw.config);
+    }
     const answer = await validate(request);
     // Older paste tests stub only the import query. Their unspecified conversion check finds no repeated units.
     return request.kind === 'repeated-unit-conversion' && answer.kind === undefined
@@ -55,6 +62,8 @@ const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Impor
 const tryApply = () => fireEvent.click(apply());
 beforeEach(() => {
     vi.clearAllMocks(); entry = { current: null };
+    refusals.configs.length = 0;
+    refusals.answer = () => [];
     const currentForm = createDefaultConfig();
     currentForm.inserters = [{ id: 1, _uuid: 'existing-inserter', source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
     incoming = { machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
@@ -1405,6 +1414,348 @@ describe('a pasted blueprint', () => {
             expect(next.machines.map(machine => machine.crafting_speed)).toEqual([7.5]);
             expect(next.inserters).toHaveLength(3);
             expect(next.setpoint.copies).toBe(2);
+        });
+    });
+
+    // ---------------------------------------------------------------- what stops an import, and why
+
+    describe('what stops an import', () => {
+        const IMPORT_HEADING = 'This paste cannot be imported yet:';
+        const CLOCK_HEADING = 'After import, the clock generator refuses this build:';
+        const importAlert = () => screen.queryByRole('alert', { name: IMPORT_HEADING });
+        const clockAlert = () => screen.queryByRole('alert', { name: CLOCK_HEADING });
+        /** The text of the elements that describe Import Selected */
+        const description = () => {
+            const ids = apply().getAttribute('aria-describedby');
+            expect(ids).not.toBeNull();
+            return ids!.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+        };
+        const blueprintOf = (entities: object[]) => encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } });
+        /** Fixture a of the output lines: a drop from an infinity chest onto a curve that joins a straight belt, whose loader ends in an unfiltered infinity chest */
+        const lineMock = () => blueprintOf([
+            { entity_number: 1, name: 'turbo-transport-belt', position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: 'turbo-transport-belt', position: { x: 1.5, y: 0.5 }, direction: 4 },
+            { entity_number: 3, name: 'turbo-transport-belt', position: { x: 2.5, y: 0.5 }, direction: 4 },
+            { entity_number: 4, name: 'turbo-loader', position: { x: 4, y: 0.5 }, direction: 4, type: 'input' },
+            { entity_number: 5, name: 'infinity-chest', position: { x: 5.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            { entity_number: 6, name: 'turbo-transport-belt', position: { x: 0.5, y: 1.5 }, direction: 4 },
+            { entity_number: 7, name: 'turbo-transport-belt', position: { x: 1.5, y: 1.5 }, direction: 0 },
+            { entity_number: 8, name: 'stack-inserter', position: { x: 0.5, y: 2.5 }, direction: 8 },
+            { entity_number: 9, name: 'infinity-chest', position: { x: 0.5, y: 3.5 }, ...plates('iron-plate') },
+        ]);
+        /**
+         * Two inserters from infinity chests into steel chests (11, 14), an inserter (30) that takes from a left bend into a steel
+         * chest, and one (31) that drops iron plates onto the belt before the bend: imported as inserters 1 to 4, inserter 3 with
+         * the note of its bend pickup
+         */
+        const bendMock = () => {
+            const kept = (n: number, x: number) => [
+                { entity_number: n, name: 'infinity-chest', position: { x, y: 10.5 }, ...plates('iron-plate') },
+                // an inserter's direction is the side it picks up from: 0 north, 8 south, 12 west
+                { entity_number: n + 1, name: 'fast-inserter', position: { x, y: 11.5 }, direction: 0 },
+                { entity_number: n + 2, name: 'steel-chest', position: { x, y: 12.5 } },
+            ];
+            return blueprintOf([
+                ...kept(10, 10.5), ...kept(13, 12.5),
+                { entity_number: 1, name: 'transport-belt', position: { x: 0.5, y: 0.5 }, direction: 4 },
+                { entity_number: 2, name: 'transport-belt', position: { x: 1.5, y: 0.5 }, direction: 0 },
+                { entity_number: 3, name: 'transport-belt', position: { x: 1.5, y: -0.5 }, direction: 0 },
+                { entity_number: 30, name: 'fast-inserter', position: { x: 2.5, y: 0.5 }, direction: 12 },
+                { entity_number: 33, name: 'steel-chest', position: { x: 3.5, y: 0.5 } },
+                { entity_number: 31, name: 'fast-inserter', position: { x: 0.5, y: 1.5 }, direction: 8 },
+                { entity_number: 32, name: 'infinity-chest', position: { x: 0.5, y: 2.5 }, ...plates('iron-plate') },
+            ]);
+        };
+        /** Pastes the text and waits for an Import Selected that is on: no question, no ask out */
+        async function pasteReady(text: string) {
+            const view = Render();
+            await pasteText(text);
+            const dialog = await dialogOpen();
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            return { ...view, dialog };
+        }
+        /** Types copies into the setpoint row, which asks the import again */
+        const typeCopies = (dialog: HTMLElement, copies: string) => {
+            const field = within(dialog).getByRole('textbox', { name: 'Copies' });
+            fireEvent.change(field, { target: { value: copies } }); fireEvent.blur(field);
+        };
+        const untick = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: RegExp) => {
+            const box = within(dialog).getByRole<HTMLInputElement>('checkbox', { name });
+            if (box.checked) await user.click(box);
+        };
+
+        describe('an import cause, one for each condition', () => {
+            it('says that the last ask failed', async () => {
+                const { dialog } = await pasteReady(twoUnitScaffold.trim());
+                validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? Promise.reject(new Error('lost')) : incoming);
+                typeCopies(dialog, '3');
+                await vi.waitFor(() => expect(apply().disabled).toBe(true));
+                // the failed answer comes after the ask, which keeps Import off in the meantime
+                await vi.waitFor(() => expect(importAlert()).not.toBeNull());
+                expect(within(importAlert()!).queryByText(BLUEPRINT_FAILED_PROMPT.text)).not.toBeNull();
+                expect(description()).toContain(BLUEPRINT_FAILED_PROMPT.text);
+            });
+
+            it('says how many questions are open', async () => {
+                Render();
+                await pasteText(iron);
+                await dialogOpen();
+                const open = blueprintAnswer(lastBlueprintQuery());
+                if (open.kind !== 'build') throw new Error('no build');
+                const words = `Answer the ${open.questions.length} question${open.questions.length === 1 ? '' : 's'} below.`;
+                expect(apply().disabled).toBe(true);
+                expect(importAlert()).not.toBeNull();
+                expect(within(importAlert()!).queryByText(words)).not.toBeNull();
+                expect(description()).toContain(words);
+            });
+
+            it('shows an ask still out as progress, not as an error', async () => {
+                const { dialog } = await pasteReady(twoUnitScaffold.trim());
+                validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? new Promise(() => {}) : incoming);
+                typeCopies(dialog, '3');
+                await vi.waitFor(() => expect(apply().disabled).toBe(true));
+                expect(description()).toContain('Reading the blueprint again…');
+                expect(importAlert()).toBeNull();
+            });
+
+            it('gives the geometry problem', async () => {
+                props.currentForm.inserters = [{ id: 1, _uuid: 'kept-drop', source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.5 } } }];
+                const { user, dialog } = await pasteReady(lineMock());
+                await untick(user, dialog, /^Inserters \(/);
+                // the crossings are acknowledged, so the geometry problem is the one condition left
+                await user.click(within(dialog).getByRole('checkbox', { name: /^I understand these parts/ }));
+                expect(apply().disabled).toBe(true);
+                expect(importAlert()).not.toBeNull();
+                expect(within(importAlert()!).queryByText(/^Inserter 1 has an imported drop position tied to its route\./)).not.toBeNull();
+                expect(description()).toMatch(/Inserter 1 has an imported drop position tied to its route\./);
+            });
+
+            it('says that the crossings wait for their box', async () => {
+                const { user, dialog } = await pasteReady(circuitCopies(1));
+                await untick(user, dialog, /^Machines \(/);
+                expect(within(dialog).queryByRole('region', { name: 'Cross-category references' })).not.toBeNull();
+                expect(apply().disabled).toBe(true);
+                expect(importAlert()).not.toBeNull();
+                expect(within(importAlert()!).queryByText('Tick the box under the entity-number warning.')).not.toBeNull();
+                expect(description()).toContain('Tick the box under the entity-number warning.');
+            });
+
+            it('says that nothing is selected', async () => {
+                const { user, dialog } = await pasteReady(twoUnitScaffold.trim());
+                for (const name of [/^Setpoint$/, /^Machines \(/, /^Drills \(/, /^Inserters \(/, /^Belts \(/, /^Chests \(/]) {
+                    const box = within(dialog).queryByRole<HTMLInputElement>('checkbox', { name });
+                    if (box && box.checked && !box.disabled) await user.click(box);
+                }
+                expect(apply().disabled).toBe(true);
+                expect(importAlert()).not.toBeNull();
+                expect(within(importAlert()!).queryByText('Nothing is selected to import.')).not.toBeNull();
+                expect(description()).toContain('Nothing is selected to import.');
+            });
+
+            it('draws no import alert, and Import is on, where no condition holds (control)', async () => {
+                await pasteReady(twoUnitScaffold.trim());
+                expect(apply().disabled).toBe(false);
+                expect(importAlert()).toBeNull();
+            });
+        });
+
+        it('draws the import alert first, before the choice and the questions', async () => {
+            Render();
+            await pasteText(iron);
+            const dialog = await dialogOpen();
+            const alert = importAlert();
+            expect(alert).not.toBeNull();
+            const follows = (first: Element, second: Element) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+            expect(follows(alert!, within(dialog).getByText(/^Choose what to import\./))).toBe(true);
+            expect(follows(alert!, within(dialog).getByRole('group', { name: 'Questions' }))).toBe(true);
+        });
+
+        describe('a clock cause', () => {
+            const BLACKLIST = (id: number) => `Inserter ${id}: \`filter_mode\` "blacklist" is refused: filters that are a blacklist, naming the items an inserter leaves, are out of scope.`;
+            const BEND = 'Pickup captured as unsupported (transport-belt: bend). A supported model and a new capture are required before generation.';
+            type Recorded = { inserters: { id?: number }[] };
+            const inserterIds = (config: unknown) => (config as Recorded).inserters.map((inserter, index) => inserter.id ?? index + 1);
+
+            it('names the inserter the scope refusal names, and leaves Import on', async () => {
+                refusals.answer = () => [{ inserter_ids: [2], text: BLACKLIST(2), kind: 'scope' }];
+                await pasteReady(circuitCopies(1));
+                await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
+                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).not.toBeNull();
+                expect(apply().disabled).toBe(false);
+            });
+
+            it('names each of two refused inserters, a bend capture and a blacklist', async () => {
+                refusals.answer = () => [{ inserter_ids: [3], text: BEND, kind: 'capture' }, { inserter_ids: [2], text: BLACKLIST(2), kind: 'scope' }];
+                await pasteReady(circuitCopies(1));
+                await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
+                expect(within(clockAlert()!).queryByText(`Inserter 3: ${BEND}`)).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).not.toBeNull();
+            });
+
+            it('reads the build Import would make: with Inserters unticked, the open build\'s inserters', async () => {
+                props.currentForm.inserters = [{ id: 4, _uuid: 'open-4', source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 } }];
+                refusals.answer = config => inserterIds(config).filter(id => id === 2 || id === 4).map(id => ({ inserter_ids: [id], text: BLACKLIST(id), kind: 'scope' }));
+                const { user } = Render();
+                await pasteText(circuitCopies(1));
+                const dialog = await dialogOpen();
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await untick(user, dialog, /^Inserters \(/);
+                await vi.waitFor(() => expect(refusals.configs.length).toBeGreaterThan(0));
+                await vi.waitFor(() => expect(inserterIds(refusals.configs.at(-1))).toEqual([4]));
+                await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
+                expect(within(clockAlert()!).queryByText(BLACKLIST(4))).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).toBeNull();
+            });
+
+            it('reads the build Import would make: with a split picked, the candidate\'s inserters', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                await pasteText(twoUnitScaffold.trim());
+                const dialog = await dialogOpen();
+                await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+                await vi.waitFor(() => expect(refusals.configs.length).toBeGreaterThan(0));
+                await vi.waitFor(() => expect((refusals.configs.at(-1) as Recorded).inserters).toHaveLength(3));
+            });
+
+            it('gives a bend pickup on a pasted inserter in its note\'s words, and Notes does not repeat that note', async () => {
+                refusals.answer = () => [{ inserter_ids: [3], text: BEND, kind: 'capture' }];
+                await pasteReady(bendMock());
+                const dialog = await dialogOpen();
+                await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
+                expect(within(clockAlert()!).queryByText('Inserter 3: it picks up on a belt bend, which the clock generator does not take.')).not.toBeNull();
+                const notes = within(dialog).queryByRole('region', { name: 'Notes' });
+                expect(notes?.querySelector('[data-note="pickup:bend"]') ?? null).toBeNull();
+            });
+        });
+
+        describe('what the import leaves out', () => {
+            const southBelt = (n: number, y: number) => ({ entity_number: n, name: 'transport-belt', position: { x: 0.5, y }, direction: 8 });
+            /**
+             * While its lane question is open: an inserter (1) that drops onto nothing, a line (3 to 6) held back by the question with
+             * the inserter (7) that takes from it, a line (9, 10) no lane flow reaches, an inserter (11) of direction 1, a steel chest
+             * (12) whose machine takes two items, and a chest (15) nothing touches
+             */
+            const fault2 = () => blueprintOf([
+                { entity_number: 1, name: 'fast-inserter', position: { x: 10.5, y: 0.5 }, direction: 0 },
+                { entity_number: 2, name: 'infinity-chest', position: { x: 10.5, y: -0.5 }, ...plates('iron-plate') },
+                southBelt(3, 0.5), southBelt(4, 1.5), southBelt(5, 2.5), southBelt(6, 3.5),
+                { entity_number: 7, name: 'stack-inserter', position: { x: 1.5, y: 0.5 }, direction: 12 },
+                { entity_number: 8, name: 'assembling-machine-3', position: { x: 3.5, y: 0.5 }, recipe: 'logistic-science-pack' },
+                { entity_number: 9, name: 'transport-belt', position: { x: 20.5, y: 0.5 }, direction: 4 },
+                { entity_number: 10, name: 'transport-belt', position: { x: 21.5, y: 0.5 }, direction: 4 },
+                { entity_number: 11, name: 'fast-inserter', position: { x: 30.5, y: 0.5 }, direction: 1 },
+                { entity_number: 12, name: 'steel-chest', position: { x: 40.5, y: -0.5 } },
+                { entity_number: 13, name: 'fast-inserter', position: { x: 40.5, y: 0.5 }, direction: 0 },
+                { entity_number: 14, name: 'assembling-machine-2', position: { x: 40.5, y: 2.5 }, recipe: 'electronic-circuit' },
+                { entity_number: 15, name: 'wooden-chest', position: { x: 50.5, y: 0.5 } },
+            ]);
+            const row = (dialog: HTMLElement, category: string) => dialog.querySelector<HTMLElement>(`[data-paste-category="${category}"]`)!;
+
+            it('names what each row leaves out, with counts and reasons, while the lane question is open', async () => {
+                Render();
+                await pasteText(fault2());
+                const dialog = await dialogOpen();
+                const open = blueprintAnswer(lastBlueprintQuery());
+                if (open.kind !== 'build') throw new Error('no build');
+                expect(open.questions.length).toBeGreaterThan(0);
+                const inserters = within(row(dialog, 'inserters'));
+                expect(inserters.queryByText(/^4 of the 4 read are not imported: 1 wait for an answer, /)).not.toBeNull();
+                const line = inserters.getByText(/read are not imported/).textContent!;
+                expect(line).toContain('1 left out: it drops into nothing the site reads');
+                expect(line).toContain('1 left out: it takes from nothing the site reads');
+                // the inserter of direction 1 is counted once, under its geometry note
+                const counts = [...line.matchAll(/(?:: |, )(\d+) /g)].map(match => Number(match[1]));
+                expect(counts.reduce((sum, n) => sum + n, 0)).toBe(4);
+                const belts = within(row(dialog, 'belts'));
+                expect(belts.queryByText('2 of the 2 read are not imported: 1 wait for an answer, 1 left out: nothing the site reads moves on it.')).not.toBeNull();
+                // the chests: the infinity chest is imported, the steel chest is left out; the untouched chest is not read
+                const chests = within(row(dialog, 'chests'));
+                expect(chests.queryByText('1 of the 2 read are not imported: 1 left out: the site does not know the one item it holds.')).not.toBeNull();
+            });
+
+            it('draws no left-out line for a split\'s candidate or for an unticked category (control)', async () => {
+                answerWithSplits([2]);
+                const { user } = Render();
+                await pasteText(twoUnitScaffold.trim());
+                const dialog = await dialogOpen();
+                await user.click(await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+                expect(dialog.textContent).toContain('Machines 2 → 1.');
+                expect(within(row(dialog, 'machines')).queryByText(/read are not imported/)).toBeNull();
+                cleanup();
+                const next = Render();
+                await pasteText(bendMock());
+                const other = await dialogOpen();
+                await untick(next.user, other, /^Inserters \(/);
+                expect(within(row(other, 'inserters')).queryByText(/read are not imported/)).toBeNull();
+            });
+        });
+
+        describe('the setpoint row over an open build\'s setpoint', () => {
+            const A = 'iron-gear-wheel', B = 'copper-cable';
+            /** The paste's own answer, with the suggestion B at 3/s, lowered to what Belt 1 carries from the 4.5/s its machines make */
+            const answerB = () => validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return incoming;
+                const answer = blueprintAnswer(query);
+                return answer.kind === 'problem' ? answer : { ...answer, suggested_target: Option.some({
+                    target: { item: B, items_per_second: 3, copies: 1 }, source: 'inferred', belt_limit: { belt_id: 1, machines_per_second: 4.5 } }) };
+            });
+            const askedItems = () => asked('pasted-blueprint').map(query => (query as Extract<EngineQuery, { kind: 'pasted-blueprint' }>).inputs.setpoint?.item);
+            const openSetpoint = () => {
+                props.currentForm.setpoint = { item: A, items_per_second: 2.5, copies: 1 };
+                props.target = props.currentForm.setpoint;
+            };
+            const rowOf = (dialog: HTMLElement) => within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+
+            it('starts from the paste\'s suggestion, and asks with the item that holds after import', async () => {
+                openSetpoint();
+                answerB();
+                const { user } = Render();
+                await pasteText(bendMock());
+                const dialog = await dialogOpen();
+                const setpoint = rowOf(dialog);
+                expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
+                const rate = setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value;
+                expect(rate).toBe('3');
+                expect(rate).not.toBe('2.5');
+                expect(rate).not.toBe('4.5');
+                const caption = dialog.querySelector('#paste-target-caption')?.textContent ?? '';
+                expect(caption).toContain('Estimated from the imported machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
+                expect(setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
+                expect(askedItems()).toEqual([A]);
+                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
+                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(3));
+                expect(askedItems()).toEqual([A, B, A]);
+            });
+
+            it('asks with B once a rate edit ticks the row', async () => {
+                openSetpoint();
+                answerB();
+                Render();
+                await pasteText(bendMock());
+                const dialog = await dialogOpen();
+                const setpoint = rowOf(dialog);
+                expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
+                const rate = setpoint.getByRole('textbox', { name: 'Items per second' });
+                fireEvent.change(rate, { target: { value: '2' } }); fireEvent.blur(rate);
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
+                expect(askedItems()).toEqual([A, B]);
+                expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
+            });
+
+            it('keeps the open build\'s setpoint when the row stays unticked (control)', async () => {
+                openSetpoint();
+                answerB();
+                const { user } = Render();
+                await pasteText(bendMock());
+                await dialogOpen();
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+                expect(next.setpoint).toMatchObject({ item: A, items_per_second: 2.5, copies: 1 });
+            });
         });
     });
 });

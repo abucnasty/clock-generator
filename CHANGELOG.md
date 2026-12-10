@@ -39,6 +39,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
+- ui: the paste dialog first names, in red, what stops the import or the clock
+- ui: a pasted blueprint's sections say how many parts the import leaves out, and why
+- ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
 
 ## [0.33.0] - 2026-12-09
 

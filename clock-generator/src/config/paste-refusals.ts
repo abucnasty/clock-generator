@@ -1,0 +1,55 @@
+import { assertInserterInScope, beltPickupSinkRefusal, insertersScopeProblem } from "./inserter-scope";
+import { pickupCaptureProblem, pickupOutOfScopeProblem } from "./pickup-capture";
+
+/**
+ * Why the clock generator refuses an inserter of a build, and which inserters, by their ids in the build. `capture`: the
+ * pickup capture of one inserter; `scope`: the refusal of what is out of scope, which a whole build's refusal can make for
+ * several inserters at once.
+ */
+export interface PasteRefusal {
+    inserter_ids: number[];
+    text: string;
+    kind: "capture" | "scope";
+}
+
+type RefusedBuild = Parameters<typeof insertersScopeProblem>[0];
+
+/**
+ * The clock generator's refusals of the inserters of a build, before it is made: first each inserter whose belt pickup
+ * capture is refused, in the build's order, then at most one refusal of what is out of scope. That one is the whole
+ * build's refusal of belt pickups that drop where a belt pickup cannot, where there is one, else the first inserter with no
+ * capture refusal that is out of scope (as `insertersScopeProblem` finds it). An empty list where the build is in scope.
+ */
+export function pasteRefusals(config: RefusedBuild): PasteRefusal[] {
+    const causes: PasteRefusal[] = [];
+    const captured = new Set<number>();
+    config.inserters.forEach((inserter, index) => {
+        const problem = pickupCaptureProblem(inserter.source);
+        if (problem === null) return;
+        const id = inserter.id ?? index + 1;
+        captured.add(id);
+        causes.push({ inserter_ids: [id], text: problem, kind: "capture" });
+    });
+    const scope = scopeRefusal(config, captured);
+    return scope === null ? causes : [...causes, scope];
+}
+
+/** The one refusal of what is out of scope, skipping the inserters already refused for their capture */
+function scopeRefusal(config: RefusedBuild, captured: ReadonlySet<number>): PasteRefusal | null {
+    const sink = beltPickupSinkRefusal(config);
+    if (sink !== null) return { inserter_ids: [...sink.inserter_ids], text: sink.message, kind: "scope" };
+    for (const [index, inserter] of config.inserters.entries()) {
+        const id = inserter.id ?? index + 1;
+        if (captured.has(id)) continue;
+        const prefix = `Inserter ${id}: `;
+        try {
+            const problem = pickupOutOfScopeProblem(inserter.source);
+            if (problem !== null) return { inserter_ids: [id], text: `${prefix}${problem}`, kind: "scope" };
+            assertInserterInScope(id, inserter);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            return { inserter_ids: [id], text: message.startsWith(prefix) ? message : `${prefix}${message}`, kind: "scope" };
+        }
+    }
+    return null;
+}
