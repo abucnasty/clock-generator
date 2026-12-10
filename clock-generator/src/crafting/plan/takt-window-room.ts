@@ -287,9 +287,17 @@ export function keptClockRefusal(clock_windows: BlueprintGenerationResult["clock
 export interface TaktStepOutcome {
     /** The clock the step kept; null where it made none or did not keep it */
     kept: BlueprintGenerationResult | null;
+    /** Why, as a sentence for the logger line */
     reason: string;
+    /** Why, as the log's code (a reason is a code, never a sentence), with the inserter a Keep refusal names */
+    code: TaktStepCode;
+    inserter?: string;
     steady_cycle: number | null;
 }
+
+/** The step's outcomes, as its log event gives them */
+export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "other_arms" | "other_windows" | "other_output" | "no_steady_cycle"
+    | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built";
 
 /**
  * The step: the plan recorded over its first window cycles, its steady cycle found, that cycle's windows with the room a clock
@@ -301,7 +309,8 @@ export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOp
     const outcome = made(plan, options);
     const kept = outcome.kept !== null;
     const transform = "hand_rest" as const;
-    emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept, reason: outcome.reason }));
+    emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
+        reason: { code: outcome.code, ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) } }));
     plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, `
         + `steady window cycle ${outcome.steady_cycle ?? "none"}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
     if (outcome.kept !== null && outcome.steady_cycle !== null) {
@@ -323,36 +332,37 @@ export function armSetsOf(plan: UnclockedRun, discovery: BuildRun): ArmSets {
 }
 
 /** The recording of a plan and its arms, where its first window cycle is the plan's own run; else why not */
-export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: ArmSets; refused?: undefined } | { refused: string } {
-    if (plan.planning_inputs === undefined) return { refused: "the planning run's options are not known" };
+export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: ArmSets; refused?: undefined } | { refused: string; code: TaktStepCode } {
+    if (plan.planning_inputs === undefined) return { refused: "the planning run's options are not known", code: "no_planning_inputs" };
     const T = plan.run.duration.ticks;
     const discovery = discoveryRunOf(plan);
     const arms = armSetsOf(plan, discovery);
-    if (JSON.stringify(arms.roster) !== JSON.stringify(Array.from(plan.unslacked_windows.keys()).sort())) return { refused: "the recording clocks other arms than the plan" };
+    if (JSON.stringify(arms.roster) !== JSON.stringify(Array.from(plan.unslacked_windows.keys()).sort())) return { refused: "the recording clocks other arms than the plan", code: "other_arms" };
     // the recording's first cycle is the plan's own run
     const cycle_0 = windowsOfCycle(discovery, T, 0);
     const same = (a: ReadonlyMap<string, OpenRange[]>, b: ReadonlyMap<string, OpenRange[]>) =>
         a.size === b.size && Array.from(a).every(([id, ranges]) => JSON.stringify((b.get(id) ?? []).map(r => [r.start_inclusive, r.end_inclusive]))
             === JSON.stringify(ranges.map(r => [r.start_inclusive, r.end_inclusive])));
-    if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first window cycle has other windows than the plan" };
+    if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first window cycle has other windows than the plan", code: "other_windows" };
     if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) {
-        return { refused: "the recording's first window cycle moves another output than the plan" };
+        return { refused: "the recording's first window cycle moves another output than the plan", code: "other_output" };
     }
     return { discovery, arms };
 }
 
 function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
-    const none = (reason: string, steady_cycle: number | null = null): TaktStepOutcome => ({ kept: null, reason, steady_cycle });
-    if (!taktWindowRoomApplies(plan)) return none("no output inserter whose hand fills after its window, or not a whole-tick window cycle");
+    const none = (code: TaktStepCode, reason: string, steady_cycle: number | null = null, inserter?: string): TaktStepOutcome =>
+        ({ kept: null, reason, code, steady_cycle, ...(inserter !== undefined && { inserter }) });
+    if (!taktWindowRoomApplies(plan)) return none("not_applicable", "no output inserter whose hand fills after its window, or not a whole-tick window cycle");
     const found = discoveryOf(plan);
-    if (found.refused !== undefined) return none(found.refused);
+    if (found.refused !== undefined) return none(found.code, found.refused);
     const { discovery, arms } = found;
     const T = arms.window_cycle;
     const k = steadyCycleOf(discovery.machine_stock!, arms);
-    if (k === null) return none("no steady window cycle in the recording");
+    if (k === null) return none("no_steady_cycle", "no steady window cycle in the recording");
     const verdict = cycleVerdictOf(plan, discovery, arms, k);
-    if (verdict.refused !== undefined) return none(verdict.refused, k);
-    if (!verdict.check.holds) return none(`the planning verdict of window cycle ${k} does not hold`, k);
+    if (verdict.refused !== undefined) return none("cycle_verdict_refused", verdict.refused, k);
+    if (!verdict.check.holds) return none("cycle_verdict_fails", `the planning verdict of window cycle ${k} does not hold`, k);
     // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
     const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
     const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
@@ -360,7 +370,7 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
     const windows = withRoomAfter(room.windows, rest, T);
     const result = checkedClock(own, { ...room, windows, as_built_run: null }, windows, options);
     const refusal = keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T);
-    if (refusal !== null) return none(`${refusal.inserter} ${refusal.refusal.replace(/_/g, " ")}`, k);
-    if (result.stability_check.as_built?.holds !== true) return none("the clock does not hold as built", k);
-    return { kept: result, reason: "holds as built", steady_cycle: k };
+    if (refusal !== null) return none(refusal.refusal, `${refusal.inserter} ${refusal.refusal.replace(/_/g, " ")}`, k, refusal.inserter);
+    if (result.stability_check.as_built?.holds !== true) return none("not_held_as_built", "the clock does not hold as built", k);
+    return { kept: result, reason: "holds as built", code: "kept", steady_cycle: k };
 }
