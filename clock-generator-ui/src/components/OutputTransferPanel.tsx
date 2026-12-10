@@ -3,7 +3,9 @@ import { Alert, Box, Button, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
 import type { MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
+import { infinityBeltVerdict } from 'clock-generator/light';
 import { isInfinityChest, type ChestFormData } from '../hooks/useConfigForm';
+import type { BeltBufferBuild } from '../utils/configForm/formData';
 import { chestLabel, entityLabel } from '../utils/entityLabel';
 import { formatNumberText } from '../utils/numberText';
 import { FactorioIcon } from './FactorioIcon';
@@ -30,8 +32,11 @@ function OutputTransferSection({ control, children, collapsible, count, missing,
     </PanelSection>;
 }
 
-export function OutputTransferPanel({ summary, chests, facts, targetRate, atTarget = false, fallbackItems = [], control, generationIssues = [], loading = false, collapsible = false, onFix, onEditInserter }:
-    { summary: OutputTransferSummary | null; chests: ChestFormData[]; facts?: SerializableMachineFacts | null; targetRate?: MachineTargetRate;
+export function OutputTransferPanel({ summary, chests, inserters = [], belts, facts, targetRate, atTarget = false, fallbackItems = [], control, generationIssues = [], loading = false, collapsible = false, onFix, onEditInserter }:
+    { summary: OutputTransferSummary | null; chests: ChestFormData[];
+      /** The build's inserters and belts: removal is no repair for an infinity chest that a belt pickup fills */
+      inserters?: BeltBufferBuild['inserters']; belts?: BeltBufferBuild['belts'];
+      facts?: SerializableMachineFacts | null; targetRate?: MachineTargetRate;
       generationIssues?: OutputTransferGenerationIssue[];
       atTarget?: boolean;
       fallbackItems?: string[];
@@ -71,7 +76,9 @@ export function OutputTransferPanel({ summary, chests, facts, targetRate, atTarg
     const target = summary.physical_target;
     const directTargetLabel = target ? labelOf(target) : null;
     const targetChest = target?.type === 'chest' ? chests.find(chest => chest.id === target.id) : undefined;
-    const canEnableRemoval = targetChest && isInfinityChest(targetChest) && !targetChest.remove_unfiltered_items;
+    // a belt pickup into an infinity chest that removes is refused, so removal is offered only for one no belt pickup fills
+    const canEnableRemoval = targetChest && isInfinityChest(targetChest) && !targetChest.remove_unfiltered_items
+        && infinityBeltVerdict({ inserters, belts }, targetChest) === null;
     return section(<>
         {summary.status === 'unavailable' && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Output routes unavailable</Typography>}
         {summary.mechanism === 'result-placement' && summary.results.length > 0 && summary.results.every(result => result.direct === 'rejected') && (

@@ -1,5 +1,6 @@
 import { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
+import { filterRowsOf } from "../../config/belt-buffer";
 import { chestAsModelled } from "../../config/modelled-chest";
 
 /** The products of the machines and the lanes' items of the belts of a config, by id; empty for an id it has none of */
@@ -33,7 +34,7 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
             const found = config.chests?.find(it => it.id === source.id);
             const chest = found === undefined ? undefined : chestAsModelled(config, found);
             if (chest?.type === "buffer-chest") items.add(chest.item_filter);
-            else if (chest?.type === "infinity-chest") chest.item_filter.forEach(filter => items.add(filter.item_name));
+            else if (chest?.type === "infinity-chest") filterRowsOf(chest).forEach(filter => items.add(filter.item_name));
             else if (chest !== undefined) (chest.contents ?? []).forEach(content => items.add(content.item));
         }
     }

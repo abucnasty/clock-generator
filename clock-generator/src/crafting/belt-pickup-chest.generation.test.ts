@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigSchema } from "../config/schema";
+import { ConfigSchema, type ChestConfig } from "../config/schema";
 import { generateClockAlternatives } from "./generate-blueprint";
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
@@ -36,6 +36,19 @@ describe("the belt-to-chest circuit sample through an infinity chest that keeps 
                 : chest),
         });
         expect(config.chests!.find(chest => chest.id === 1)).toMatchObject({ type: "infinity-chest", item_filter: [], remove_unfiltered_items: false });
+        const result = generateClockAlternatives(config, { logger: quiet });
+        expect(result.alternatives[result.selected_index]).toBeDefined();
+    });
+});
+
+// a config that was not parsed may leave an infinity chest's filter rows out: the same sample with its steel chest
+// replaced, after the parse, by such an infinity chest with no item_filter member generates a clock
+describe("the belt-to-chest circuit sample through an infinity chest with no filter rows member", () => {
+    test("generates a clock", async () => {
+        const sample = await loadConfigFromFile(ConfigPaths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
+        const config = { ...sample, chests: sample.chests!.map(chest => chest.id === 1
+            ? { type: "infinity-chest", id: 1, remove_unfiltered_items: false, ...(chest.position && { position: chest.position }) } as unknown as ChestConfig
+            : chest) };
         const result = generateClockAlternatives(config, { logger: quiet });
         expect(result.alternatives[result.selected_index]).toBeDefined();
     });

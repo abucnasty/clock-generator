@@ -6,6 +6,7 @@ import { nextId } from './edits';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
     BELT_FORM_DEFAULT_TYPE,
+    beltBufferItemOf,
     type BeltFormData,
     type BeltLaneFormData,
     type ConfigFormData,
@@ -44,14 +45,25 @@ function inferStackSize(prev: ConfigFormData): number {
     return best;
 }
 
+/** Whether an inserter's filters leave the item out: a whitelist without it, or a blacklist with it; no filters take every item */
+function filtersExclude(inserter: Pick<InserterFormData, 'filters' | 'filter_mode'>, item: string): boolean {
+    const filters = inserter.filters?.filter(Boolean) ?? [];
+    if (filters.length === 0) return false;
+    return inserter.filter_mode === 'blacklist' ? filters.includes(item) : !filters.includes(item);
+}
+
 /** A repair may be clicked again while the debounced coverage result still describes the old form. */
 function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue, item: string): boolean {
     return config.inserters.some(inserter => {
-        if (inserter.filters?.length && !inserter.filters.includes(item)) return false;
         const input = issue.kind === 'missing_input_inserter';
         const machine = input ? inserter.sink : inserter.source;
         const endpoint = input ? inserter.source : inserter.sink;
         if (machine.type !== 'machine' || machine.id !== issue.machine_id) return false;
+        // an empty infinity chest that a belt pickup fills holds the belt's one item; the inserter's filters, in their mode, let it through or not
+        const buffer = endpoint.type === 'chest' ? config.chests.find(chest => chest.id === endpoint.id) : undefined;
+        const held = buffer ? beltBufferItemOf(buffer, config) : null;
+        if (held !== null) return held === item && !filtersExclude(inserter, item);
+        if (inserter.filters?.length && !inserter.filters.includes(item)) return false;
         if (endpoint.type === 'belt') return config.belts.some(belt => belt.id === endpoint.id && belt.lanes.some(lane => lane.ingredient === item));
         if (endpoint.type === 'chest') return config.chests.some(chest => chest.id === endpoint.id && (chest.type === ChestType.BUFFER_CHEST
             ? chest.item_filter === item : chest.type === ChestType.INFINITY_CHEST

@@ -246,6 +246,12 @@ export function flowsOf(
         const set = new Set(e.filters.flatMap((f) => (f.item !== undefined ? [f.item] : [])));
         return set.size > 0 ? set : null;
     };
+    /** Whether an inserter's filters let the item through: no filter, a whitelist that names it, or a blacklist that does not */
+    const lets = (ins: { n: number }, item: string): boolean => {
+        const e = reads.get(ins.n);
+        if (!e?.use_filters || !e.filters.some((f) => f.item !== undefined)) return true;
+        return e.filters.some((f) => f.item === item) !== (e.filter_mode === "blacklist");
+    };
     const infinityFilters = (n: number): Set<string> => new Set((reads.get(n)?.infinity?.filters ?? []).map((f) => f.item));
     /** The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's */
     const slotFilters = (n: number): Set<string> => {
@@ -455,8 +461,21 @@ export function flowsOf(
     };
 
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
-    function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>): Solved {
+    // an infinity chest with removal off and no filter row that an inserter from a belt drops into: a chest of the one item
+    // its feeds bring it, as the engine reads such a chest (config/belt-buffer.ts)
+    const beltChests = world.entities.filter((e) => e.kind === "chest" && protoOf(e.entity_number) === "infinity-container"
+        && reads.get(e.entity_number)?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
+        && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined))
+        .map((e) => e.entity_number);
+
+    /**
+     * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
+     * earlier run: they give no item.
+     */
+    function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>, barred: ReadonlySet<number> = new Set()): Solved {
         const recipe = new Map<number, Found>();
+        // the item of each belt-fed infinity chest, once the fixed point has settled with every feed of it known and one item
+        const latched = new Map<number, string>();
         const lane = new Map<string, Set<string>>();
         // what drops and loaders put on each lane: an answer or a fill is no drop, so it feeds nothing
         const dropped = new Map<string, Set<string>>();
@@ -542,11 +561,26 @@ export function flowsOf(
             if (src.target === "chest") {
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
-                    return f.size > 0 ? f : null;
+                    if (f.size > 0) return f;
+                    // a belt-fed one gives its item only to an inserter whose filters let it through
+                    const item = latched.get(src.entity_number);
+                    return item === undefined ? null : new Set(lets(ins, item) ? [item] : []);
                 }
                 return chest.get(src.entity_number) ?? null;
             }
             return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
+        };
+        /** What the feeds of a belt-fed infinity chest bring it, past each inserter's filters; null while a feed is not known */
+        const beltChestSupply = (n: number): Set<string> | null => {
+            const items = new Set<string>(chest.get(n) ?? []);
+            for (const ins of inserters) {
+                if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null) continue;
+                if (circuitFilters.has(ins.n)) return null;
+                const from = world.piece(ins.source.entity_number) ? beltItems(ins.source.entity_number) : handItems(ins);
+                if (from === null) return null;
+                for (const x of from) if (lets(ins, x)) items.add(x);
+            }
+            return items;
         };
         const sinkAccepts = (ins: Inserter): Set<string> | null => (ins.sink && ins.sink.target === "machine" ? ingredients(ins.sink.entity_number) : null);
         const handItems = (ins: Inserter): Set<string> | null => {
@@ -658,8 +692,25 @@ export function flowsOf(
                     changes += 1;
                 }
             }
+            // once the output rule gives no more either, a belt-fed infinity chest whose feeds are all known and bring one item
+            // holds that item; its takers then carry it
+            if (changes === before) {
+                for (const n of beltChests) {
+                    if (latched.has(n) || barred.has(n)) continue;
+                    const supply = beltChestSupply(n);
+                    if (supply === null || supply.size !== 1) continue;
+                    latched.set(n, [...supply][0]);
+                    changes += 1;
+                }
+            }
             if (changes === before) break;
         }
+        // a feed that the chest's own item reached later may bring it a second item: run again without that chest's item
+        const broken = [...latched].filter(([n, item]) => {
+            const supply = beltChestSupply(n);
+            return supply === null || supply.size !== 1 || !supply.has(item);
+        }).map(([n]) => n);
+        if (broken.length > 0) return solve(applied, filled, new Set([...barred, ...broken]));
 
         // the furnaces with no recipe: those that several recipes fit offer their ingredients to the lanes they take from;
         // those that none fits, or whose output says nothing, are named
@@ -723,12 +774,6 @@ export function flowsOf(
                 const need = ingredients(ins.sink.entity_number);
                 const name = world.entity(ins.sink.entity_number)?.name;
                 return need === null || name === undefined ? null : soleFuelOf(listOf(own(data.crafting_machines, name)?.burner_fuels), need);
-            };
-            /** Whether an inserter's filters let the item through: no filter, a whitelist that names it, or a blacklist that does not */
-            const lets = (ins: Inserter, item: string): boolean => {
-                const e = reads.get(ins.n);
-                if (!e?.use_filters || !e.filters.some((f) => f.item !== undefined)) return true;
-                return e.filters.some((f) => f.item === item) !== (e.filter_mode === "blacklist");
             };
             let fuel: string | null = null;
             const takers: Inserter[] = [];
@@ -877,6 +922,7 @@ export function flowsOf(
                     ? { entity_number: e.entity_number, recipe: found.recipe, how: found.how, ...(found.via !== undefined ? { via: found.via } : {}) }
                     : { entity_number: e.entity_number, recipe: null, how: null };
             });
+        for (const [n, item] of latched) chestSet(n).add(item);
         const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0).map(([n, set]) => ({ entity_number: n, items: sortedOf(set) })).sort((a, b) => a.entity_number - b.entity_number);
 
         questions.sort((a, b) => compareText(a.type, b.type) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));

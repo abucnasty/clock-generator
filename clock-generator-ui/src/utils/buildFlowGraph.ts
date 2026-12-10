@@ -3,6 +3,7 @@ import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
 import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '../hooks/useConfigForm';
 import { containerItems, isBufferChest, isInfinityChest } from '../hooks/useConfigForm';
+import { beltBufferItemOf } from './configForm/formData';
 import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
@@ -304,7 +305,9 @@ export function buildFlowGraph(
             filterIcons = chest.item_filter ? [chest.item_filter] : undefined;
         } else if (isInfinityChest(chest)) {
             iconName = 'infinity-chest';
-            const items = chest.item_filter.map(f => f.item_name).filter(Boolean);
+            // an empty one that a belt pickup fills holds the belt's one item
+            const held = beltBufferItemOf(chest, { inserters, belts });
+            const items = held ? [held] : chest.item_filter.map(f => f.item_name).filter(Boolean);
             filterIcons = items.length > 0 ? items : undefined;
         } else {
             iconName = chest.type;

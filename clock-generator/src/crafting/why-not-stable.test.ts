@@ -208,6 +208,18 @@ describe("an output chest that fills up", () => {
         });
     });
 
+    it("does not advise an infinity chest where the full chest is an infinity chest that a belt fills", () => {
+        const infinity: FullOutputChest = { ...chest1, chest_type: ChestType.INFINITY_CHEST };
+        const message = whyNotStable([full([infinity])], 0, { ...build, belt_buffer_chests: [1] } as WhyNotStableBuild)!.message;
+        expect(message).not.toContain("Use an infinity chest");
+        expect(message).toContain("48 under the target. Add an inserter that takes the items out, and generate again.");
+    });
+
+    it("still advises an infinity chest where the full chest is no infinity chest that a belt fills", () => {
+        expect(whyNotStable([full([chest1])], 0, { ...build, belt_buffer_chests: [2] } as WhyNotStableBuild)!.message)
+            .toContain("Use an infinity chest, or add an inserter that takes the items out, and generate again.");
+    });
+
     it("names each chest, a car by its type, and an inserter alone in the singular", () => {
         const car: FullOutputChest = { ...chest1, chest_id: 2, chest_type: ChestType.CAR, name: "Car 2", item: "iron-plate", item_label: "iron plate",
             held: 79999, capacity: 80000, inserter_ids: [3] };

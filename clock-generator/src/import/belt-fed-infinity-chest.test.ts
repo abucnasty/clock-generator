@@ -64,3 +64,26 @@ describe("a pasted infinity chest that a belt pickup fills", () => {
         expect(beltPickupSinkRefusal(zero)?.message).toMatch(/drops into Chest \d+, an infinity chest with filters\. .* Clear the filters of Chest \d+\.$/);
     });
 });
+
+describe("a selected pickup into a chest of the belt's far lane item", () => {
+    /** Unit 1 takes iron plate off the far lane of a belt of copper and iron into a steel chest, which feeds a gear machine */
+    const text = () => {
+        const first = unit(1, 5, "iron-gear-wheel").map(e => e.entity_number === 3 ? { ...e, use_filters: true, filters: [{ index: 1, name: "iron-plate" }] }
+            : e.entity_number === 4 ? { entity_number: 4, name: "steel-chest", position: e.position } : e);
+        // an inserter takes copper plate off the belt into a chest on its west side, so that the belt's lanes are asked
+        const copper = [{ entity_number: 30, name: "stack-inserter", position: { x: 19.5, y: 6.5 }, direction: 4, use_filters: true, filters: [{ index: 1, name: "copper-plate" }] },
+            { entity_number: 31, name: "steel-chest", position: { x: 18.5, y: 6.5 } }];
+        const entities = [...first, ...copper, ...unit(11, 15, "copper-cable")];
+        return encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
+    };
+    const answers = { "lane-item:1:1": "copper-plate", "lane-item:1:2": "iron-plate", "lane-item:11:1": "copper-plate", "lane-item:11:2": "copper-plate", "lane-supply:1:2": "12" };
+
+    it("asks the supply of the far lane and writes it on that lane", () => {
+        const build = importBlueprint(text(), { research: RESEARCH, answers, selection: [6] }, DATA);
+        if (build.kind !== "build") throw new Error(build.problem);
+        expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.line, l.lane, l.item])).toEqual([[1, 2, "iron-plate"]]);
+        const line = build.layout.lines.find(l => l.first === 1)!;
+        const belt = build.belts.find(b => b.id === line.belt)!;
+        expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+    });
+});

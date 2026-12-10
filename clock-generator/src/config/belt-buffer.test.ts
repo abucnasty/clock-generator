@@ -18,7 +18,8 @@ import { laneFactsOf } from "../entities/traits/lane-facts";
 import { laneRolesOf } from "../entities/traits/lane-role";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { OpenRange } from "../data-types/open-range";
-import { beltBufferItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
+import { beltBufferChestIdsOf, beltBufferItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
+import { entityNamesInSentence } from "../crafting/build-names";
 import { chestAsModelled, withBeltBuffers } from "./modelled-chest";
 import { configForSimulator } from "../crafting/plan/core-config";
 import { loadConfigFromFile } from "./loader";
@@ -286,5 +287,49 @@ describe("the verdict on an infinity chest a belt pickup drops into", () => {
             ? { type: "infinity-chest", id: 1, item_filter: [], remove_unfiltered_items: false } : chest) });
         expect(config.chests!.find(chest => chest.id === 1)?.type).toBe("infinity-chest");
         expect(configForSimulator(config).chests!.find(chest => chest.id === 1)).toMatchObject({ type: "buffer-chest", storage_size: 48, prototype: "infinity-chest" });
+    });
+});
+
+describe("what the texts say of a chest a belt pickup fills", () => {
+    it("names the chest as holding the belt's item", () => {
+        expect(entityNamesInSentence(beltBuffered(gears()))["chest:1"]).toBe("infinity chest that holds iron plate");
+        // a buffer chest of the item, as before
+        expect(entityNamesInSentence(ConfigSchema.parse(gears()))["chest:1"]).toBe("buffer chest that holds iron plate");
+    });
+
+    it("lists the infinity chests that are buffers of one item, and no plain chest a belt pickup fills", () => {
+        expect(beltBufferChestIdsOf(beltBuffered(gears()))).toEqual([1]);
+        expect(beltBufferChestIdsOf(ConfigSchema.parse(gears()))).toEqual([]);
+        const both = beltBuffered(gears({ lanes: [lane("iron-plate"), lane("copper-plate")] }));
+        expect(beltBufferChestIdsOf(both)).toEqual([]);
+    });
+});
+
+describe("an infinity chest of a config that is not parsed, with no item_filter member", () => {
+    /** Chest `id` of the config without its item_filter member, as a config written by hand may leave it out */
+    const withoutFilter = (config: Config, id: number, more: object = {}): Config => ({ ...config, chests: config.chests!.map(chest => chest.id === id
+        ? { type: "infinity-chest", id, ...more } as unknown as ChestConfig : chest) });
+
+    it("is a belt buffer that the checks and the texts read as one", () => {
+        const config = withoutFilter(beltBuffered(gears()), 1);
+        expect(() => validateConfig(config)).not.toThrow();
+        expect(entityNamesInSentence(config)["chest:1"]).toBe("infinity chest that holds iron plate");
+        const check = createInserterCoverageValidator();
+        const expected = validateInserterCoverage(config);
+        expect(check(config)).toEqual(expected);
+        expect(check(config)).toEqual(expected);
+    });
+
+    it("is read as having no filter rows where it removes unfiltered items", () => {
+        const config = withoutFilter(beltBuffered(gears()), 2, { remove_unfiltered_items: true });
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
+        expect(() => validateConfig(config)).not.toThrow();
+        expect(deriveOutputTransfers(config)).toEqual(deriveOutputTransfers(beltBuffered(gears())));
+        expect(configForSimulator(config).chests!.find(chest => chest.id === 2)).toEqual({ type: "infinity-chest", id: 2, remove_unfiltered_items: true, item_filter: [] });
+    });
+
+    it("leaves a parsed config to the core as before", () => {
+        const parsed = beltBuffered(gears());
+        expect(configForSimulator(parsed).chests!.find(chest => chest.id === 2)).toBe(parsed.chests!.find(chest => chest.id === 2));
     });
 });

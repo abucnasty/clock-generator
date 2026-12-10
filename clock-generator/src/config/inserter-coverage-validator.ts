@@ -6,7 +6,7 @@ import { filtersExclude } from './inserter-filters';
 import { assertInsertersInScope } from './inserter-scope';
 import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem } from './output-transfer';
 import { fuelReachesMachine, machineFuelOf } from './supplied-fuel';
-import { infinityBeltVerdict } from './belt-buffer';
+import { filterRowsOf, infinityBeltVerdict } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
 export { chestAcceptsItem } from './output-transfer';
 export { filtersExclude } from './inserter-filters';
@@ -28,7 +28,7 @@ function chestSuppliesItem(chest: ChestConfig, itemName: string): boolean {
         return chest.item_filter === itemName;
     }
     if (chest.type === 'infinity-chest') {
-        return chest.item_filter.some((f) => f.item_name === itemName && f.request_count > 0);
+        return filterRowsOf(chest).some((f) => f.item_name === itemName && f.request_count > 0);
     }
     return true;
 }
@@ -300,7 +300,7 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
             }),
             belts: config.belts.map(({ id, lanes }) => [id, lanes.map(lane => [lane.ingredient, lane.stack_size])]),
             chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality : undefined, chest.type === 'buffer-chest' ? chest.item_filter
-                : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0]), infinityBeltVerdict(config, chest)]
+                : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...filterRowsOf(chest).map(filter => [filter.item_name, filter.request_count > 0]), infinityBeltVerdict(config, chest)]
                     : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : []]]),
         });
         if (catalog !== nextCatalog) { cached.clear(); catalog = nextCatalog; }

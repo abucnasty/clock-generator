@@ -7,7 +7,7 @@ import type {
     RuleSet,
     ValueReference,
 } from 'clock-generator/browser';
-import { ChestType, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
+import { ChestType, infinityBeltVerdict, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
 
 export interface MachineFormData {
     id: number;
@@ -282,10 +282,29 @@ export function containerItems(chest: ContainerChestFormData | Exclude<ChestConf
     return Array.from(new Set([...(chest.contents ?? []).map(content => content.item), ...filtered]));
 }
 
-/** The items a chest of a config names: a buffer chest's filter, an infinity chest's supplies, a container's items */
-export function chestConfigItems(chest: ChestConfig): string[] {
+/** The inserters and belts of a build or a config, which say what an empty infinity chest a belt pickup fills holds */
+export type BeltBufferBuild = Parameters<typeof infinityBeltVerdict>[0];
+
+/**
+ * The one item an empty infinity chest that removes nothing holds when a belt pickup fills it, as the engine models it
+ * (its belt-buffer.ts); null for any other chest, and for one that two items reach
+ */
+export function beltBufferItemOf(chest: ChestFormData | ChestConfig, build: BeltBufferBuild): string | null {
+    if (chest.type !== ChestType.INFINITY_CHEST) return null;
+    const verdict = infinityBeltVerdict(build, chest);
+    return verdict?.kind === 'buffer' ? verdict.item : null;
+}
+
+/**
+ * The items a chest of a config names: a buffer chest's filter, an infinity chest's supplies or the one item a belt
+ * pickup gives it (with `config`), a container's items
+ */
+export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): string[] {
     if (chest.type === ChestType.BUFFER_CHEST) return [chest.item_filter];
-    if (chest.type === ChestType.INFINITY_CHEST) return chest.item_filter.map(filter => filter.item_name);
+    if (chest.type === ChestType.INFINITY_CHEST) {
+        const item = config ? beltBufferItemOf(chest, config) : null;
+        return item ? [item] : (chest.item_filter ?? []).map(filter => filter.item_name);
+    }
     return containerItems(chest);
 }
 

@@ -4,6 +4,7 @@ import { expectedAmount } from '../entities/machine/recipe/recipe-metadata';
 import { machinePlacesResults } from './machine-prototype';
 import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
+import { filterRowsOf } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
@@ -26,7 +27,7 @@ export { filtersExclude };
 
 /** Configured acceptance, not free space or a promise of downstream removal. */
 function configuredChestAcceptance(chest: ChestConfig, item: string): boolean | undefined {
-    if (chest.type === 'infinity-chest') return chest.remove_unfiltered_items === true || chest.item_filter.some(filter => filter.item_name === item);
+    if (chest.type === 'infinity-chest') return chest.remove_unfiltered_items === true || filterRowsOf(chest).some(filter => filter.item_name === item);
     if (chest.type === 'buffer-chest') return chest.item_filter === item;
     if (chest.type === 'rocket-silo') return true;
     const filters = new Map((chest.slot_filters ?? []).map(filter => [filter.slot, filter.item]));

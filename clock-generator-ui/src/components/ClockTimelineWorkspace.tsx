@@ -50,7 +50,7 @@ function entityOptions(config: Config | null | undefined, clock: ClockAlternativ
     });
     for (const machine of config?.machines ?? []) entities.set(`machine:${machine.id}`, { ...entities.get(`machine:${machine.id}`), id: `machine:${machine.id}`, type: 'machine', recipe: machine.recipe, items: entities.get(`machine:${machine.id}`)?.items ?? [], signals: [] });
     for (const belt of config?.belts ?? []) entities.set(`belt:${belt.id}`, { id: `belt:${belt.id}`, type: 'belt', items: belt.lanes.map(lane => lane.ingredient), signals: [] });
-    for (const chest of config?.chests ?? []) entities.set(`chest:${chest.id}`, { id: `chest:${chest.id}`, type: 'chest', items: chestConfigItems(chest), signals: [] });
+    for (const chest of config?.chests ?? []) entities.set(`chest:${chest.id}`, { id: `chest:${chest.id}`, type: 'chest', items: chestConfigItems(chest, config ?? undefined), signals: [] });
     for (const [index, inserter] of (config?.inserters ?? []).entries()) {
         const id = `inserter:${inserter.id ?? index + 1}`;
         if (!entities.has(id)) entities.set(id, { id, type: 'inserter', source: `${inserter.source.type}:${inserter.source.id}`, sink: `${inserter.sink.type}:${inserter.sink.id}`, items: inserter.filters ?? [], signals: [] });
@@ -101,7 +101,7 @@ export function ClockTimelineWorkspace(props: ClockTimelineWorkspaceProps) {
     const options = useMemo(() => entityOptions(props.config, props.selected), [props.config, props.selected]);
     const identities = useMemo(() => {
         const form = props.config ? configToFormData(props.config) : null;
-        return new Map((form ? entityOptionsOf(form.machines, form.belts, form.chests, { item: itemLabel, recipe: recipeLabel }, { drills: form.drills?.configs }) : []).map(option => [entitySelectorKey(option), option]));
+        return new Map((form ? entityOptionsOf(form.machines, form.belts, form.chests, { item: itemLabel, recipe: recipeLabel }, { inserters: form.inserters, drills: form.drills?.configs }) : []).map(option => [entitySelectorKey(option), option]));
     }, [props.config, itemLabel, recipeLabel]);
     const selectorOptions = useMemo(() => options.map((entity): EntitySelectorOption => identities.get(entity.id) ?? {
         type: entity.type, id: Number(entity.id.split(':')[1]), label: entityLabelIn(props.config?.chests, entity.type, Number(entity.id.split(':')[1])),

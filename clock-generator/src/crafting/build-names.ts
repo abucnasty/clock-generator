@@ -1,10 +1,19 @@
 import type { Config } from "../config/schema";
+import { filterRowsOf, infinityBeltVerdict } from "../config/belt-buffer";
 import { Entity, EntityId } from "../entities";
 import { entityNameOf, type BuildToName, type EndToName } from "./entity-name";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 
 /** Where an inserter's end is, as entity-name.ts names an inserter by it */
 const endOf = (type: string): EndToName => type === "belt" || type === "machine" || type === "chest" ? type : "other";
+
+/** What a chest holds as a text names it: a buffer chest's item, an infinity chest's rows, or the one item a belt pickup gives an empty one */
+function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): string[] {
+    if (chest.type === "buffer-chest") return [chest.item_filter];
+    if (chest.type !== "infinity-chest") return [];
+    const verdict = infinityBeltVerdict(config, chest);
+    return verdict?.kind === "buffer" ? [verdict.item] : filterRowsOf(chest).map(it => it.item_name);
+}
 
 /**
  * The belts, inserters, chests and drills of the config as a text names them (entity-name.ts). An inserter's items are the
@@ -27,8 +36,7 @@ export function buildToNameOf(config: Config): BuildToName {
         const place = (item: string) => lanes.includes(item) ? lanes.indexOf(item) : lanes.length;
         return { id, from: endOf(inserter.source.type), to: endOf(inserter.sink.type), items: [...items].sort((a, b) => place(a) - place(b)) };
     });
-    const chests = (config.chests ?? []).map(chest => ({ id: chest.id, kind: chest.type,
-        holds: chest.type === "buffer-chest" ? [chest.item_filter] : chest.type === "infinity-chest" ? chest.item_filter.map(it => it.item_name) : [] }));
+    const chests = (config.chests ?? []).map(chest => ({ id: chest.id, kind: chest.type, holds: holdsOf(config, chest) }));
     const drills = (config.drills?.configs ?? []).map(drill => ({ id: drill.id, mines: drill.mined_item_name }));
     return { belts, inserters, chests, drills };
 }

@@ -180,6 +180,11 @@ export interface WhyNotStableBuild {
      * the game's names in a sentence (entity-name.ts). Where an entity has none, the sentence gives its number.
      */
     entity_names?: Readonly<Record<string, string>>;
+    /**
+     * The infinity chests that keep the one item a belt pickup gives them (belt-buffer.ts): such a chest fills up like any
+     * other, and one that removes the items refuses the belt pickup, so an infinity chest is no advice for it
+     */
+    belt_buffer_chests?: readonly number[];
 }
 
 /** "a", "a and b", "a, b and c" */
@@ -333,10 +338,13 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild): Wh
     if (clock.full_output_chests.length === 0) {
         return null;
     }
+    // an infinity chest is advised unless every full chest is an infinity chest that a belt pickup fills
+    const buffers = clock.full_output_chests.every(chest => build.belt_buffer_chests?.includes(chest.chest_id) === true);
+    const advice = buffers ? "Add an inserter that takes the items out, and generate again." : "Use an infinity chest, or add an inserter that takes the items out, and generate again.";
     return {
         cause: "output chest full",
         message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second: ${clock.full_output_chests.map(chest => fullChestSentence(chest, build)).join(" ")} `
-            + `${nearestOf(clock, build)} Use an infinity chest, or add an inserter that takes the items out, and generate again.${notMadeOf(build.not_made.filter(it => it.only_where_nothing_holds !== true))}`,
+            + `${nearestOf(clock, build)} ${advice}${notMadeOf(build.not_made.filter(it => it.only_where_nothing_holds !== true))}`,
     };
 }
 

@@ -263,7 +263,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
             <EntitySettings actionContainerId={settingsSlotId('machine', machine.id)} label={label} tabs={[
                 { label: 'Input Routes', content: <InputRoutesPanel machineId={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs}
                     transfers={allOutputTransfers} loading={outputTransfersLoading || updating} onEditInserter={onEditInserter} /> },
-                { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests} facts={updating ? null : facts}
+                { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts} facts={updating ? null : facts}
                     fallbackItems={machine.recipe ? getRecipeInfo?.(machine.recipe)?.results ?? [] : []} targetRate={atTarget ? targetRate : undefined} atTarget={atTarget}
                     generationIssues={outputGenerationIssues} loading={outputTransfersLoading} onFix={item => onFixOutput?.(machine.id, item)} onEditInserter={onEditInserter} /> },
                 { label: 'Machine Facts', content: !machine.recipe

@@ -156,6 +156,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
         assumptions: {
             machines: machinesToName(config),
             entityNames,
+            beltBufferChests: clockGenerator.beltBufferChestIdsOf(config),
             lanes,
             laneTakers: laneTakersOf(config),
             machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
