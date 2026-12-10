@@ -197,11 +197,13 @@ function afterInfinityFix(config: BeltPickupSinkConfig, inserter: ScopedInserter
 
 /**
  * Whether the fix of a named inserter leaves it moving `item` once the item is put on its belt: its fix keeps its filters
- * (a chest's fix alone, or the item of a chest with no item set alone), and its filters do not leave the item out
+ * (a chest's fix alone, the item of a chest with no item set alone, or a new sink for one refused for its sink), and its
+ * filters do not leave the item out
  */
-function movesPutItem(config: BeltPickupSinkConfig, named: BeltPickupSinkInserter, inserter: ScopedInserter, item: string): boolean {
-    const keepsFilters = named.reason === "removes" || named.reason === "filters" ? named.then === undefined
-        : named.reason === "items" && itemsFixKeepsFilters(named);
+function movesPutItem(named: BeltPickupSinkInserter, inserter: ScopedInserter, item: string): boolean {
+    const keepsFilters = named.reason === undefined ? true
+        : named.reason === "removes" || named.reason === "filters" ? named.then === undefined
+        : itemsFixKeepsFilters(named);
     return keepsFilters && !filtersExclude({ filters: inserter.filters ? [...inserter.filters] : undefined,
         filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined }, item);
 }
@@ -211,11 +213,11 @@ function movesPutItem(config: BeltPickupSinkConfig, named: BeltPickupSinkInserte
  * its chest's item is told to put the item on the belt only where no other named inserter on that belt would then move it
  * too. Otherwise it is told to move or be removed.
  */
-function withoutBreakingPuts(config: BeltPickupSinkConfig, found: { named: BeltPickupSinkInserter; inserter: ScopedInserter }[]): BeltPickupSinkInserter[] {
+function withoutBreakingPuts(found: { named: BeltPickupSinkInserter; inserter: ScopedInserter }[]): BeltPickupSinkInserter[] {
     return found.map(({ named }) => {
         if (named.reason !== "items" || named.chest_kind !== "holds" || named.belt_items!.includes(named.chest_item!)) return named;
         const breaks = found.some(other => other.named !== named && other.named.belt_id === named.belt_id
-            && movesPutItem(config, other.named, other.inserter, named.chest_item!));
+            && movesPutItem(other.named, other.inserter, named.chest_item!));
         return breaks ? { ...named, no_put: true } : named;
     });
 }
@@ -258,7 +260,7 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
         } else if (inserter.sink.type !== "belt" && !carriesFromBeltIntoChest(config, inserter)) return;
         found.push({ named: { ...named, ...(reason && { reason }), ...more }, inserter });
     });
-    return found.length === 0 ? null : new BeltPickupSinkError(withoutBreakingPuts(config, found), config.chests);
+    return found.length === 0 ? null : new BeltPickupSinkError(withoutBreakingPuts(found), config.chests);
 }
 
 /**

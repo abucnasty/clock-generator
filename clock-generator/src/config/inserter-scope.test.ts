@@ -1094,6 +1094,13 @@ describe("a belt pickup into a chest", () => {
                         "Inserter 5 removed": config => removed(copperChest(config), 5) });
                 });
 
+                it("does not offer iron plate on the belt of an arm refused for its sink, whose fix keeps its filters", () => {
+                    refusedWith(sharedBelt({ type: "car" }), "Inserters 5 and 6 take from a belt: Inserter 5 takes from Belt 2 and drops into Chest 4, "
+                        + "which holds iron plate; Inserter 6 takes from Belt 2 and drops into Car 5. A belt pickup can drop into a machine or into a "
+                        + "plain chest. A belt pickup into a chest moves one item. This build cannot be clocked. Make Inserter 6 drop into a machine or "
+                        + `into a plain chest. ${moveOrRemove5}`, [5, 6]);
+                });
+
                 it("still offers iron plate on the belt beside an arm into a chest of copper plate, whose fix sets its filters", () => {
                     // Inserter 6 named beside Inserter 5 by a whitelist of two: its own fix sets its filters, so the put stays
                     const named = filtersOf(sharedBelt({ ...steel48, item_filter: "copper-plate" }), [6], ["copper-plate", "iron-plate"]);
