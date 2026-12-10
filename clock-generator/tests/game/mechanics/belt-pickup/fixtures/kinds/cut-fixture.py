@@ -45,7 +45,7 @@ import sys
 CAP = 26_214_400  # 25 MiB
 SETS = (("matrix", "full"), ("underground", "underground"), ("one-lane", "lanes"), ("window", "window"), ("start-phase", "phases"), ("sparse", "sparse"))
 TRACES = {"matrix": 1760, "underground": 40, "one-lane": 40, "window": 12, "start-phase": 320, "sparse": 120}
-LAYOUT = {None: "side-straight", "entrance": "side-entrance", "exit": "side-exit"}
+LAYOUT = {None: "side-straight", "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit"}
 
 
 class CutError(Exception):

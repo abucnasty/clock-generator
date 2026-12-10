@@ -109,7 +109,8 @@ const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary st
  * the game; a test gives its own.
  *
  * An inserter that carries nothing off the belt never picks up: it is admitted with no key. A lane that states no end
- * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies. Two lanes of which
+ * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies; a lane with a
+ * consumption that states no end has an infinite end. Two lanes of which
  * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
  * recorded: refused.
  */
@@ -199,7 +200,9 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane,
         lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
-            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" ? lane.lane_end.kind : null })),
+            // a lane with a consumption that states no end has an infinite end (lane-facts.ts)
+            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" ? lane.lane_end.kind
+                : lane.lane_end === undefined && "consumption_per_second" in lane && lane.consumption_per_second !== undefined ? "infinite" : null })),
         items,
     }, not_admitted);
 }

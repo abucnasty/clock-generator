@@ -124,7 +124,7 @@ describe("the recorder and the cutter", () => {
         const cutter = /^LAYOUT = \{(.+)\}$/m.exec(fs.readFileSync(`${folder}/cut-fixture.py`, "utf8"));
         expect(cutter).not.toBeNull();
         // a recording made before the recorder wrote the place has none: a straight belt
-        const layouts = Object.fromEntries(cutter![1].split(", ").map(pair => pair.split(": ").map(part => part.replaceAll('"', ""))));
+        const layouts = Object.fromEntries(cutter![1].split(", ").map(pair => pair.split(": ").map(part => part.replace(/"/g, ""))));
         expect(layouts).toEqual({ None: "side-straight", belt: "side-straight", entrance: "side-entrance", exit: "side-exit" });
         expect(places.filter(place => layouts[place] === undefined)).toEqual([]);
     });

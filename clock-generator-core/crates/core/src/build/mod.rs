@@ -425,7 +425,8 @@ struct BeltLaneOf {
     item: String,
     stack: f64,
     dead_end: Option<bool>,
-    /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes
+    /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes;
+    /// the infinite end of a lane with a consumption that states none
     stated_end: Option<bool>,
     /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
     consumption: Option<f64>,
@@ -495,7 +496,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             } else {
                 stated[k]
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: l.lane_end.as_ref().and_then(|e| match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: match l.lane_end.as_ref() { Some(e) => match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }, None => consumes(l).then_some(false) }, consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })

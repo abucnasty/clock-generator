@@ -65,7 +65,8 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
 /// keeps every layout, lane use and hand it ran before the other inserters were recorded. A hand that was not recorded
 /// runs where the same pickup is admitted at a recorded hand (the generator warns); a recorded hand runs only where it
 /// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
-/// supplies. Two lanes whose stated ends differ were not recorded.
+/// supplies. Two lanes whose ends differ were not recorded: the end is the one the lane states, an infinite end for a
+/// lane with a consumption that states none, and a dead end beside an infinite end for a lane that gives neither.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
         return None;
@@ -198,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn two_lanes_with_stated_ends_that_differ_are_refused() {
+    fn two_lanes_whose_ends_differ_are_refused() {
         // a legendary fast inserter on a fast belt of belt stack 1 runs with each supply; no recording has one of each
         let mut mixed = pickup("fast-inserter", "legendary", 4.0, Some(true));
         mixed.belt_speed = 30.0;
