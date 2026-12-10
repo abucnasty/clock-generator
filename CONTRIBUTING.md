@@ -265,7 +265,7 @@ is never loosened because a job fails it.
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | the 87 jobs, joined, compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
-| `Docs checks` | The configuration file fields topic is current, and the bold labels of the user topics are strings of the site, the sidecar or the game ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site, the sidecar or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 
 **Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 23, so the heavy suites (the generation shards and the
 record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
