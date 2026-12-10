@@ -6,6 +6,7 @@ import { show } from '../test/fixtures';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330_TWO_SWINGS, errorCaseViews, MILITARY_240, TRIALS_NOT_MADE_REASON, viewsOf } from '../test/checkedLanesFixtures';
 import { REASON_WORDS, SUMMARY_COPY } from '../utils/clockSummary';
 import { cardWarningOf } from '../utils/rateWarning';
+import { whyNotStableOf } from '../utils/whyNotStable';
 import { clockChipsOf } from '../utils/strategyNames';
 import { strategyNameOf } from '../utils/strategyNames';
 import { ResultSummaryCard } from './ResultSummaryCard';
@@ -366,5 +367,72 @@ describe('the fold Simulation results', () => {
         const { container: belt } = card(views.map((view, at) => at !== index ? view : { ...view, beltLabel: '', belt: undefined }), index, { recommendedIndex: null });
         expect(fold(belt)).toBeDefined();
         expect(belt.querySelector('[data-belt-line]')).not.toBeNull();
+    });
+});
+
+// A clock with no enable windows: every inserter and drill enabled all the time, as in the unclocked run. The card names it
+// No clock and gives the unclocked run's rate against the setpoint, where that rate was checked.
+describe('the card of a clock with no enable windows', () => {
+    const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+    const SETPOINT = 10;
+    const checked = { holds: false, actual_output_items: 40, start_phases_checked: 1 } as ClockAlternativeView['asBuilt'];
+    /** A clock at `rate` a second against the setpoint of 10, with no enable windows unless `windows` */
+    const clockAt = (id: string, rate: number, options: { meets?: boolean; stableOver?: boolean; asBuilt?: ClockAlternativeView['asBuilt']; windows?: boolean } = {}): ClockAlternativeView => {
+        const { meets = false, stableOver = false, asBuilt = checked, windows = false } = options;
+        const holds = meets || stableOver;
+        return { ...base, id, label: `${id} clock`, copies: 1, insights: [], checkedLanes: undefined, asBuilt, verdict: holds ? 'stable' : 'unstable',
+            ranking: { meets_target_rate: meets, rate_off_target: rate - SETPOINT, holds_expected_output: holds, wake_ups_per_minute: 30, signals_per_minute: 0,
+                recovery_window_cycles: null, window_count: windows ? 4 : 0, ...(stableOver && { stable_above_target: true }), ...(!windows && { no_enable_windows: true }) },
+            assessment: { holds, items_per_second: rate, wake_ups_per_minute: 30, signals_per_minute: 0, start_dependence: null,
+                disturbance_trial: holds ? { survives: true, broken_by: [], recovered_after_window_cycles: 1 } : null },
+        } as unknown as ClockAlternativeView;
+    };
+    /** The card as the workspace builds its inputs: the warning and the note on why no clock is stable from the clocks themselves */
+    const workspaceCard = (alternatives: ClockAlternativeView[], selectedIndex: number, recommendedIndex = selectedIndex) => card(alternatives, selectedIndex, {
+        recommendedIndex, rateWarning: cardWarningOf(alternatives[selectedIndex]), whyNotStable: whyNotStableOf(alternatives, recommendedIndex, []),
+        runAssumptions: <p data-result-assumptions="">The simulation assumes backpressure at the belt pickups.</p> });
+    const nameOf = (container: HTMLElement) => container.querySelector('[data-clock-name]')?.textContent;
+    const lineOf = (container: HTMLElement) => container.querySelector('[data-strategy-line]')?.textContent;
+    /** The card's whole text with Simulation results opened */
+    const opened = async (shown: ReturnType<typeof card>) => {
+        const summary = [...shown.container.querySelectorAll('summary')].find(it => it.textContent === 'Simulation results');
+        if (summary) await shown.user.click(summary);
+        return shown.container.textContent ?? '';
+    };
+
+    it.each<[string, ClockAlternativeView, string]>([
+        ['holds the setpoint', clockAt('holds', 10, { meets: true }), 'No clock is necessary. The unclocked run holds the setpoint of 10/s.'],
+        ['runs over it', clockAt('over', 11.66), 'The unclocked run makes 11.66/s. That is 1.66/s more than the setpoint of 10/s. A clock is necessary to hold the setpoint.'],
+        ['runs under it', clockAt('under', 7.5), 'The unclocked run makes 7.5/s. That is 2.5/s less than the setpoint of 10/s.'],
+        ['runs at it and does not hold it', clockAt('at', 10), 'The unclocked run makes 10/s, the setpoint, but it does not hold the setpoint.'],
+        ['was not checked', clockAt('unchecked', 12.34, { asBuilt: null }), 'The unclocked run was not checked, so its rate is not known.'],
+    ])('is named No clock, with the unclocked run\'s rate against the setpoint, where it %s', (_, view, line) => {
+        const { container } = workspaceCard([view], 0);
+        expect({ name: nameOf(container), line: lineOf(container) }).toEqual({ name: 'No clock', line });
+    });
+
+    it.each([['under no clock that is stable over the setpoint', false], ['stable over the setpoint', true]] as const)(
+        'gives no rate of the unclocked run where it was not checked, %s', async (_, stableOver) => {
+            const view = clockAt('unchecked', 12.34, { asBuilt: null, stableOver });
+            const shown = workspaceCard([view], 0);
+            const line = lineOf(shown.container);
+            const text = await opened(shown);
+            expect({ line, figures: ['12.34', '2.34', '23.4'].filter(figure => text.includes(figure)), status: text.includes(SUMMARY_COPY.overproduces) })
+                .toEqual({ line: 'The unclocked run was not checked, so its rate is not known.', figures: [], status: true });
+        });
+
+    it('gives no rate of it where another clock is recommended', async () => {
+        const view = clockAt('unchecked', 12.34, { asBuilt: null });
+        const recommended = clockAt('windows', 10, { meets: true, windows: true });
+        const text = await opened(workspaceCard([view, recommended], 0, 1));
+        expect(text).not.toContain('12.34');
+    });
+
+    // control
+    it('leaves a clock with enable windows as it is', () => {
+        const view = clockAt('windows', 11.66, { windows: true });
+        const { container } = workspaceCard([view], 0);
+        expect(nameOf(container)).toBe(strategyNameOf(view));
+        expect(lineOf(container)).not.toContain('unclocked run');
     });
 });

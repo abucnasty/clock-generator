@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ChestType } from "../common/entity-types";
 import type { ExportShortfall } from "./export-delivery";
 import type { FullOutputChest } from "./full-output-chests";
+import type { ClockRanking } from "./rank";
 import { NotMadeClock, whyNotStable, WhyNotStableBuild, WhyNotStableClock, whyNotStableClockOf } from "./why-not-stable";
 
 /** A clock at the target that holds and recovers, changed by `overrides` */
@@ -187,6 +188,61 @@ describe("why the selected clock does not meet goal 1", () => {
                 + "stable and moves 82.29 a second, 1.87 (2.32%) over the target: a stable clock over the target is picked before a clock "
                 + "nearer to it that is unstable or runs under it.",
         });
+    });
+});
+
+// A clock with no enable windows makes what the build makes unclocked; the clocks carry their rankings, which the selection reads
+describe("why no clock is stable, where a clock with no enable windows is listed", () => {
+    const target: WhyNotStableBuild = { target_items_per_second: 10, not_made: [] };
+    const ranking = (rate_off_target: number, more: Partial<ClockRanking> = {}): ClockRanking => ({ meets_target_rate: false, rate_off_target,
+        holds_expected_output: false, wake_ups_per_minute: null, window_count: 4, ...more });
+    /** An unstable clock at `rate` a second against the target of 10, with enable windows unless its ranking says otherwise */
+    const at = (label: string, rate: number, more: Partial<ClockRanking> = {}, overrides: Partial<WhyNotStableClock> = {}) => clock({ label, verdict: "unstable",
+        meets_target_rate: false, assessment: { holds: false, items_per_second: rate, disturbance_trial: null }, ranking: ranking(rate - 10, more), ...overrides });
+    const NO_WINDOWS = { no_enable_windows: true as const, window_count: 0 };
+
+    it("names the clock with enable windows that is selected as the closest of those, where a clock with none is nearer", () => {
+        const windowed = at("Takt Batches: 1 output swing each output cycle", 7.81);
+        const nearer = at("Euclidean Swings", 11.66, NO_WINDOWS);
+        expect(whyNotStable([nearer, windowed], 1, target)).toEqual({
+            cause: "nothing holds",
+            message: "No clock holds the setpoint of 10 a second. The closest clock with enable windows, Takt Batches: 1 output swing each output cycle, "
+                + "moves 7.81 a second, 2.19 under the target.",
+        });
+    });
+
+    it("says that no clock with enable windows was made, where the selected clock has none, with the unclocked run's rate", () => {
+        const message = (rate: number, overrides: Partial<WhyNotStableClock> = {}) => whyNotStable([at("Euclidean Swings", rate, NO_WINDOWS, overrides)], 0, target)?.message;
+        // its rate was not checked: no rate is given
+        expect(message(12.34, { as_built_output: undefined })).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made, "
+            + "and the unclocked run was not checked.");
+        expect(message(12.34, { as_built_output: undefined })).not.toMatch(/12\.34|2\.34|23\.4/);
+        expect(message(10)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 10 a second, "
+            + "at the target, but does not hold it.");
+        expect(message(11.66)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 11.66 a second, "
+            + "1.66 over the target.");
+        expect(message(7.5)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 7.5 a second, "
+            + "2.5 under the target.");
+    });
+
+    it("gives no rate of a stable clock over the target with no enable windows whose unclocked run was not checked", () => {
+        const stable = { verdict: "stable" as const, stable_above_target: true, assessment: { holds: true, items_per_second: 12.34, disturbance_trial: { survives: true, broken_by: [] } } };
+        const over = at("Euclidean Swings", 12.34, { ...NO_WINDOWS, stable_above_target: true, holds_expected_output: true }, { ...stable, as_built_output: undefined });
+        const message = whyNotStable([over], 0, target)?.message;
+        expect(message).toBe("No clock holds the setpoint of 10 a second. The recommended one, Euclidean Swings, is stable: a stable clock over the target is "
+            + "picked before a clock nearer to it that is unstable or runs under it.");
+        expect(message).not.toMatch(/12\.34|2\.34|23\.4/);
+        // control: with its as-built check, today's sentence and its rate
+        expect(whyNotStable([{ ...over, as_built_output: { items: 176 } }], 0, target)?.message).toBe("No clock holds the setpoint of 10 a second. The recommended "
+            + "one, Euclidean Swings, is stable and moves 12.34 a second, 2.34 (23.4%) over the target: a stable clock over the target is picked before a clock "
+            + "nearer to it that is unstable or runs under it.");
+    });
+
+    // control
+    it("keeps today's text where the nearer clock has enable windows too", () => {
+        const windowed = at("Takt Batches: 1 output swing each output cycle", 7.81);
+        expect(whyNotStable([at("Pitch Pickups", 11.66), windowed], 1, target)?.message).toBe("No clock holds the setpoint of 10 a second. The closest, "
+            + "Takt Batches: 1 output swing each output cycle, moves 7.81 a second, 2.19 under the target.");
     });
 });
 

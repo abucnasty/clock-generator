@@ -509,3 +509,54 @@ describe("noSearchCanBeat", () => {
         expect(toRun(clock("some", { wake_ups_per_minute: 0.001, window_count: 1 }))).toEqual(["derived", "shifted-swings"]);
     });
 });
+
+// A clock with no enable windows (every inserter and drill enabled all the time) makes what the build makes unclocked:
+// where no clock meets the target rate and none is stable above it, it comes after every clock with enable windows.
+describe("a clock with no enable windows", () => {
+    const noWindows = (id: string, ranking: Partial<ClockRanking>) => clock(id, { no_enable_windows: true, ...ranking });
+    const offTarget = { meets_target_rate: false, holds_expected_output: false, wake_ups_per_minute: null };
+
+    it("comes after a clock with enable windows where neither meets the target rate nor is stable above it, however near it is", () => {
+        const nearer = noWindows("no-windows", { ...offTarget, rate_off_target: 1.66 });
+        const windowed = clock("windows", { ...offTarget, rate_off_target: -21.92 });
+        expect(selectedOf([nearer, windowed])).toBe("windows");
+        expect(selectedOf([windowed, nearer])).toBe("windows");
+        const { alternatives, order } = combineClockAlternativeRuns([{ signature: "one", alternatives: [nearer, windowed] }], it => it);
+        expect(order.map(at => alternatives[at].id)).toEqual(["windows", "no-windows"]);
+    });
+
+    it("is marked in its ranking only when it has no enable windows", () => {
+        const ranking = (no_enable_windows: boolean) => rankingOf({ verdict: "unstable", deadlock_risks: [],
+            assessment: { items_per_second: 11.66, wake_ups_per_minute: null, holds: false, disturbance_trial: null },
+            ranking_window_count: 0 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, no_enable_windows);
+        expect(ranking(true).no_enable_windows).toBe(true);
+        expect(Object.keys(ranking(false))).not.toContain("no_enable_windows");
+    });
+
+    // control: the rule acts only where no clock meets the target rate and none is stable above it
+    it("that meets the target rate is ranked by its wake-ups, as any clock that meets it", () => {
+        const fewer = noWindows("no-windows", { wake_ups_per_minute: 10 });
+        const more = clock("windows", { wake_ups_per_minute: 20 });
+        expect(selectedOf([more, fewer])).toBe("no-windows");
+        expect(selectedOf([fewer, more])).toBe("no-windows");
+        expect(selectedOf([noWindows("no-windows", { wake_ups_per_minute: 30 }), more])).toBe("windows");
+    });
+
+    // control: a ranking kept before the field was carried reads as a clock with enable windows
+    it("is not read into a stored ranking without the field, which keeps today's order", () => {
+        const stored = (id: string, rate_off_target: number) => clock(id, { ...offTarget, rate_off_target });
+        expect(selectedOf([stored("far", -21.92), stored("near", 1.66)])).toBe("near");
+        const ranking = rankingOf({ verdict: "stable", deadlock_risks: [], assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true,
+            disturbance_trial: {} }, ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, false);
+        expect("no_enable_windows" in ranking).toBe(false);
+    });
+
+    // control: a stable clock over the target keeps its place, nearest first, with or without enable windows (decided 2026-10-28)
+    it("that is stable above the target comes before a stable clock with enable windows further over it", () => {
+        const stableOver = { meets_target_rate: false, stable_above_target: true, holds_expected_output: true };
+        const nearer = noWindows("no-windows", { ...stableOver, rate_off_target: 1.66 });
+        const further = clock("windows", { ...stableOver, rate_off_target: 5 });
+        expect(selectedOf([further, nearer])).toBe("no-windows");
+        expect(selectedOf([nearer, further])).toBe("no-windows");
+    });
+});

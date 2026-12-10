@@ -226,6 +226,61 @@ describe('recommendationReason', () => {
     });
 });
 
+// a clock with no enable windows makes what the build makes unclocked: it comes after every clock with enable windows where no
+// clock meets the target rate and none is stable above it, however near it is
+describe('the reason for a pick with enable windows where a clock with none is nearer', () => {
+    const NEAREST_WITH_WINDOWS = 'Of the clocks with enable windows, this one is nearest to the setpoint.';
+    const none = 'No clock holds 240/s and has recovery.';
+    type Assessment = { items_per_second: number; disturbance_trial?: null | { survives: boolean; broken_by: string[] };
+        start_dependence?: { verdict: 'start-dependent' } | null };
+    /** A clock off the target by `off`, with enable windows unless `noWindows`, its recovery tried unless told otherwise */
+    const off = (id: string, offBy: number, options: ClockOptions & { noWindows?: boolean; assessment?: Partial<Assessment> } = {}) => {
+        const { noWindows = false, assessment = {}, ...ranking } = options;
+        const made = short(id, offBy, ranking.holds_expected_output ?? false, { ...ranking, ...(noWindows && { no_enable_windows: true, window_count: 0 }) });
+        return { ...made, assessment: { ...made.assessment, disturbance_trial: { survives: false, broken_by: ['iron plate stops arriving'] }, start_dependence: null, ...assessment } };
+    };
+    const reasonFor = (clocks: ReturnType<typeof off>[], pick: string) =>
+        recommendationReason(clocks as unknown as Parameters<typeof recommendationReason>[0], clocks.findIndex(it => it.id === pick), true, false);
+
+    it('is the pick the engine selects', () => {
+        expect(picked([off('no-windows', 1.66, { noWindows: true }), off('windows', -21.92)] as unknown as Clock[])).toBe('windows');
+    });
+
+    it.each<[string, ReturnType<typeof off>[], string]>([
+        ['with no usable recovery result: that, then that it is nearest of the clocks with enable windows',
+            [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { disturbance_trial: null } })],
+            `Recommended by the engine's rule at 238/s. No usable recovery result is available. ${NEAREST_WITH_WINDOWS}`],
+        ['of a pick that depends on how it is started: that, then that it is nearest of the clocks with enable windows',
+            [off('no-windows', 1, { noWindows: true }), off('windows', -2, { assessment: { start_dependence: { verdict: 'start-dependent' } } })],
+            'No clock qualifies under the engine\'s ranking rule. This one is assessed at 238/s and reaches the setpoint from only some sampled starts. '
+                + `See Model and tested starts. ${NEAREST_WITH_WINDOWS}`],
+        ['at the rate, where a clock with no enable windows at the rate holds its output and the pick does not',
+            [off('no-windows', 0, { noWindows: true, holds_expected_output: true }), off('windows', 0)],
+            `${none} ${NEAREST_WITH_WINDOWS}`],
+        ['off the rate, where a clock with no enable windows is nearer',
+            [off('no-windows', 1, { noWindows: true }), off('windows', -2)],
+            `${none} ${NEAREST_WITH_WINDOWS}`],
+    ])('%s', (_, clocks, expected) => {
+        const reason = reasonFor(clocks, 'windows');
+        expect(reason).toBe(expected);
+        expect(reason).not.toContain('This one runs nearest to it');
+        expect(reason).not.toMatch(/This one (holds|runs at) 240/);
+    });
+
+    it('says the pick holds its output where an equally near clock with enable windows does not, and not where only one with none does not', () => {
+        const pick = off('windows', -0.5, { holds_expected_output: true });
+        const drifts = off('drifts', 0.5);
+        const noWindows = off('no-windows', 0.5, { noWindows: true });
+        expect(reasonFor([pick, drifts, noWindows], 'windows')).toBe(none + RECOMMENDED_COPY.nearestAt('239.5') + RECOMMENDED_COPY.nearestHolds('backpressure'));
+        expect(reasonFor([pick, noWindows], 'windows')).toBe(none + RECOMMENDED_COPY.nearestAt('239.5'));
+    });
+
+    // control
+    it('keeps today\'s reason for a pick with no enable windows whose rate was checked', () => {
+        expect(reasonFor([off('far', 3, { noWindows: true }), off('near', -0.5, { noWindows: true })], 'near')).toBe(none + RECOMMENDED_COPY.nearestAt('239.5'));
+    });
+});
+
 describe('sentence numbers in recommendation text', () => {
     it.each<[number, string]>([
         [12.5, '12.5'], [1 / 3, '0.33'], [0.004, '0'], [-0.004, '0'],
@@ -278,14 +333,16 @@ describe('RECOMMENDED_COPY', () => {
         expect(RECOMMENDED_COPY.rankKeys('backpressure')[0]).toContain('On a build with a deadlock risk, it holds the setpoint.');
     });
 
-    it('names the seven keys of the engine\'s order in the help of the Rank column, in order, and rank 1 as the recommended clock', () => {
+    it('names the eight keys of the engine\'s order in the help of the Rank column, in order, and rank 1 as the recommended clock', () => {
         const { rankFirst, rankTie } = RECOMMENDED_COPY;
         const rankKeys = RECOMMENDED_COPY.rankKeys('backpressure');
-        expect(rankKeys).toHaveLength(7);
-        // the tier, the distance from the setpoint, holding the output, the wakeups, the signals, the recovery, the enable windows
-        ['rounded to whole ticks', 'nearer to the setpoint', 'holds its output', 'fewer wakeups', 'fewer signals', 'fewer window cycles', 'fewer enable windows']
+        expect(rankKeys).toHaveLength(8);
+        // the tier, enable windows in the last group of the tier, the distance from the setpoint, holding the output, the wakeups,
+        // the signals, the recovery, the enable windows
+        ['rounded to whole ticks', 'no enable windows', 'nearer to the setpoint', 'holds its output', 'fewer wakeups', 'fewer signals', 'fewer window cycles', 'fewer enable windows']
             .forEach((words, key) => expect(rankKeys[key]).toContain(words));
-        expect(rankTie).toBe('Clocks that are equal on all seven keep the order they were made in.');
+        expect(rankKeys[1]).toBe('Of all other clocks, a clock with no enable windows comes after every clock with enable windows.');
+        expect(rankTie).toBe('Clocks that are equal on all eight keep the order they were made in.');
         expect(rankFirst).toBe('Rank 1 is the recommended clock.');
     });
 
