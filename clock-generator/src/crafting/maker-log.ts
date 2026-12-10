@@ -15,7 +15,7 @@ import type { SharedLanesForLog } from "./shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-7";
+export const MAKER_LOG_FORMAT = "maker-log-8";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -97,7 +97,7 @@ export interface MakerLogEvent {
 
 /** The events, in the order a log lists them (the order they are made in within a kind) */
 export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_facts", "timetable", "ledger", "repeat_check", "composition", "part",
-    "region_stagger", "not_made", "ticks", "shadow", "seconds"] as const;
+    "region_stagger", "not_made", "takt_step", "takt_listed", "ticks", "shadow", "seconds"] as const;
 
 export type MakerLogSink = (event: MakerLogEvent) => void;
 
@@ -134,8 +134,26 @@ interface Scope {
     one_copy: WeakMap<object, OneCopyForLog>;
     /** How each clock made is run on one copy, by the clock's result (`noteClockRun`) */
     runs: WeakMap<object, ClockRunForLog>;
+    /** What the Takt window room step noted of each clock it kept, by the clock's windows (`noteTaktStep`) */
+    takt: WeakMap<object, TaktStepNote>;
     /** Whether the generation asked for the repeat check (`MakerLogOptions.repeat_check`) */
     repeat_check: boolean;
+}
+
+/** The call of a whole-tick Takt clock that asked for the window room step: the primary, or a swing count's call with its count */
+export interface TaktStepAttempt {
+    call: "primary" | "higher_swings" | "lower_swings";
+    /** The output swings of a swing count's call */
+    swings?: number;
+}
+
+/** What the Takt window room step kept a clock with: the call, the count, the steady cycle its windows are read off and the room added */
+export interface TaktStepNote {
+    attempt: TaktStepAttempt;
+    /** The output swings each output cycle the plan was made at, where the config sets them */
+    count: number | null;
+    steady_cycle: number;
+    transform: "hand_rest";
 }
 
 /** What a generation asks of its log besides the events */
@@ -172,7 +190,7 @@ const now = (): number => (typeof performance === "undefined" ? Date.now() : per
  */
 export function withMakerLog<T>(sink: MakerLogSink | undefined, work: () => T, options: MakerLogOptions = {}): T {
     if (sink === undefined || scope !== undefined) return work();
-    const own: Scope = { sink, makers: new Map(), checks: new Map(), lanes: new WeakMap(), one_copy: new WeakMap(), runs: new WeakMap(),
+    const own: Scope = { sink, makers: new Map(), checks: new Map(), lanes: new WeakMap(), one_copy: new WeakMap(), runs: new WeakMap(), takt: new WeakMap(),
         repeat_check: options.repeat_check === true };
     scope = own;
     try {
@@ -204,6 +222,19 @@ export function clockLanesOf(result: object): ClockLanesForLog | undefined {
 /** Keeps what the log read of a run of one copy, by the wakeups a check counted on it (`AsBuiltStabilityCheck.wake_ups`); nothing where no log is on */
 export function noteRunOfOneCopy(wake_ups: object, run: OneCopyForLog): void {
     scope?.one_copy.set(wake_ups, run);
+}
+
+/**
+ * Keeps what the Takt window room step kept a clock with, by the clock's exported windows (`clock_windows`), the part of its result
+ * that reaches the listing unchanged; nothing where no log is on
+ */
+export function noteTaktStep(clock_windows: object, note: TaktStepNote): void {
+    scope?.takt.set(clock_windows, note);
+}
+
+/** What `noteTaktStep` kept of the clock with these windows; undefined where nothing was kept */
+export function taktStepOf(clock_windows: object): TaktStepNote | undefined {
+    return scope?.takt.get(clock_windows);
 }
 
 /** What `noteRunOfOneCopy` kept of the run whose wakeups these are; undefined where nothing was kept */
