@@ -18,7 +18,7 @@ import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cy
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { runClockOnBuild } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomClock,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
 import { cycleAmountsOf, cycleExportShortfalls, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
@@ -215,8 +215,9 @@ describe("a Takt clock that holds as built today", () => {
 describe("a backoff count whose planning run does not hold", () => {
     // the mock with one input inserter left always enabled: the grouped hands' clock refuses it before any check, so the
     // backoff returns the plan's clock unchecked at this count (generate-clock.ts, noPlannedMakerCanHold)
-    const withOneArmAlways = (config: Config): Config => ({ ...config, inserters: config.inserters.map(inserter =>
-        inserter.id === 8 ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" } } } : inserter) as Config["inserters"] });
+    const withArmsAlways = (config: Config, ids: readonly number[]): Config => ({ ...config, inserters: config.inserters.map(inserter =>
+        ids.includes(inserter.id) ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" } } } : inserter) as Config["inserters"] });
+    const withOneArmAlways = (config: Config): Config => withArmsAlways(config, [8]);
 
     it("reaches the makers and the step where an output arm's hand fills after its window and the step is asked for", async () => {
         const config = withOneArmAlways(atCount(await loadConfigFromFile(MOCK), COUNT));
@@ -230,6 +231,19 @@ describe("a backoff count whose planning run does not hold", () => {
         const config = withOneArmAlways(atCount(await loadConfigFromFile(MOCK), COUNT));
         const result = generateClockForConfig(config, primary({ backoff_count: true, logger: quiet }));
         expect(result.stability_check.as_built).toBeUndefined();
+    }, 300_000);
+
+    it("returns the unchecked clock where the output arms whose hand fills after its window are not arms of the plan", async () => {
+        // the output inserters 9 and 10 always enabled too: the plan clocks neither, so no roster arm meets O-rest's predicate
+        const config = withArmsAlways(atCount(await loadConfigFromFile(MOCK), COUNT), [8, 9, 10]);
+        const plan = unclockedRun(config, { logger: quiet });
+        expect(plan.run.stability_check.holds).toBe(false);
+        expect(["inserter:9", "inserter:10"].filter(id => plan.unslacked_windows.has(id))).toEqual([]);
+        const lines: string[] = [];
+        const result = generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: { ...quiet, log: line => lines.push(line) } }));
+        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual([]);
+        expect(result.stability_check.as_built).toBeUndefined();
+        expect(taktWindowRoomApplies(plan)).toBe(false);
     }, 300_000);
 
     it("returns the unchecked clock where no output arm's hand fills after its window", async () => {
