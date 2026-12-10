@@ -1328,13 +1328,35 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
-    it("gives nothing where a lane of the belt is fed what the flows cannot read", () => {
-        // belt 10 runs south into belt 1; inserter 11 drops onto it from steel chest 12, whose items are not known
-        const feed = [ent(10, "turbo-transport-belt", 0.5, -0.5, { direction: 8 }), ent(11, "stack-inserter", -0.5, -0.5, { direction: 12 }),
-            ent(12, "steel-chest", -1.5, -0.5)];
-        const flows = flowsFor([...build(), ...feed], { answers: { "lane-item:1:1": "iron-ore" } });
+    it("gives nothing where an inserter brings it what a wired circuit sets a machine to make", () => {
+        // inserter 7 takes from assembling machine 30, whose recipe a wired circuit sets, into the chest
+        const wired = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(30, "assembling-machine-3", 2.5, 3.5, { control_behavior: { set_recipe: true }, wired: true })];
+        const flows = flowsFor([...build(), ...wired], { answers: ORE });
+        expect(flows.circuit_set).toEqual([{ entity_number: 30, sets: "recipe", wired: true }]);
         expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
         expect(furnace(flows)?.recipe).toBeNull();
+    });
+
+    describe("where inserter 11 drops onto belt 1's lane 1 from steel chest 12, whose items are not known", () => {
+        // belt 10 runs south into belt 1; inserter 11 drops onto its far lane, lane 1
+        const feed = [ent(10, "turbo-transport-belt", 0.5, -0.5, { direction: 8 }), ent(11, "stack-inserter", -0.5, -0.5, { direction: 12 }),
+            ent(12, "steel-chest", -1.5, -0.5)];
+        const lanesOf = (entities: BlueprintEntityRead[]) => {
+            const world = worldOf(entities, WORLD_DATA);
+            return geometryOf(world, entities, GEOMETRY_DATA).drops.filter((d) => d.inserter === 11).map((d) => d.line.value);
+        };
+
+        it("gives nothing where that lane has no answer", () => {
+            expect(lanesOf([...build(), ...feed])).toEqual([1]);
+            const flows = flowsFor([...build(), ...feed], { answers: { "lane-item:1:2": "iron-ore" } });
+            expect(flows.questions.map((q) => q.key)).not.toContain("lane-item:1:1");
+            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(furnace(flows)?.recipe).toBeNull();
+        });
+
+        it("gives the belt's item where both lanes are answered", () => {
+            expect(furnace(flowsFor([...build(), ...feed], { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: "iron-ore" });
+        });
     });
 
     it("gives no recipe through a taker whose filters a circuit sets", () => {

@@ -595,6 +595,8 @@ export function flowsOf(
                 if (from === null) return { kind: "unknown" };
                 for (const x of from) if (lets(ins, x)) items.add(x);
             }
+            // an arm at a wired circuit-recipe machine that drops into the chest brings what the blueprint cannot show
+            if (geometry.ends.some((end) => wiredArms.has(end.inserter) && end.sink?.target === "chest" && end.sink.entity_number === n)) return { kind: "unknown" };
             const others = new Set<string>(chest.get(n) ?? []);
             for (const ins of inserters) {
                 if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null || world.piece(ins.source.entity_number) !== undefined) continue;
@@ -922,13 +924,20 @@ export function flowsOf(
             }
         }
         for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
-        // a belt whose lane is still asked, waits for a drill, or is fed what the flows cannot read is not known: a chest it
-        // feeds holds no item until it is
+        // a belt whose lane is still asked or waits for a drill, or whose lane with no answer or fill is fed what the flows
+        // cannot read (an arm at a wired circuit-recipe machine among them), is not known: a chest it feeds holds no item
+        // until it is
         const openLines = new Set([...questions.filter((q) => q.type === "lane-item").map((q) => q.subject.entity_number),
             ...lanes.filter((row) => row.waiting).map((row) => row.line)]);
-        const lineOfPiece = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line.first] as const)));
-        const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineOfPiece.get(ins.source!.entity_number) ?? -1)
-            || [1, 2].some((l) => unreadFed.has(laneKey(ins.source!.entity_number, l)))));
+        const lineAt = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line] as const)));
+        const unreadAt = (piece: number): boolean => {
+            const line = lineAt.get(piece);
+            if (line === undefined) return false;
+            return ([1, 2] as const).some((l) => !applied.has(`lane-item:${line.first}:${l}`) && !filled.has(`lane-item:${line.first}:${l}`)
+                && (unreadFed.has(laneKey(piece, l)) || line.pieces.some((p) => wiredDrops.has(laneKey(p, l)))));
+        };
+        const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineAt.get(ins.source!.entity_number)?.first ?? -1)
+            || unreadAt(ins.source!.entity_number)));
         if (open.length > 0) return solve(applied, filled, new Set([...barred, ...open]));
 
         const drills: DrillFlow[] = [];
