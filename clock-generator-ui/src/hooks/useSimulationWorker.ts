@@ -646,7 +646,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 generation.regionLast = response.tasks.filter(task => task.region_layer === true);
                 generation.queue = orderAlternativeTasks(response.tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer));
                 generation.primaryPending = true;
-                generation.assessedSignatures = [response.primarySignature];
+                generation.assessedSignatures = response.primarySignature === null ? [] : [response.primarySignature];
                 // the planning worker goes on with the primary alternative
                 generation.idle = workersRef.current.filter(it => it !== worker);
                 dispatchTasks(generation);

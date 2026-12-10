@@ -153,6 +153,12 @@ export interface SimulationStabilityCheck {
     repeat_output_items?: number;
     /** Re-simulation driven only by the exported clock windows; absent when verify_as_built is disabled */
     as_built?: AsBuiltStabilityCheck;
+    /**
+     * The as-built output count the listing's check read on a clock that exports no control and whose planning run moved no
+     * item: the listing can replace `as_built` later (a long-run mean, a rounded clock's own check), and this keeps the count
+     * the clock was judged on. Absent on every other result.
+     */
+    checked_as_built_items?: number;
     /** The chests the output goes into that nothing empties and that are full where the run ended; absent when none is */
     full_output_chests?: FullOutputChest[];
     /** The export belts that received less than their consumers take over the window cycle judged; absent when none did */

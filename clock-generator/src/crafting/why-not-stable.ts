@@ -43,6 +43,8 @@ export interface NotMadeClock {
     id: string;
     label: string;
     reason: string;
+    /** The entry is shown in "nothing holds" only: a clock left out because its planning run moved nothing */
+    only_where_nothing_holds?: true;
 }
 
 /** What the build's tightest machine has to spare a window cycle (the spare-time insight) */
@@ -289,7 +291,7 @@ function noRecovery(clock: WhyNotStableClock): WhyNotStable {
 function nothingHolds(clock: WhyNotStableClock, build: WhyNotStableBuild): WhyNotStable {
     return {
         cause: "nothing holds",
-        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build)}${notMadeOf(build)}`,
+        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build)}${notMadeOf(build.not_made)}`,
     };
 }
 
@@ -307,10 +309,10 @@ function nearestOf(clock: WhyNotStableClock, build: WhyNotStableBuild): string {
         : `The closest, ${clock.label}, moves ${figure(rate)} a second, ${figure(Math.abs(off))} ${off < 0 ? "under" : "over"} the target.`;
 }
 
-/** " Not made: ...", the clocks that could not be made with their reasons; empty when all were */
-function notMadeOf(build: WhyNotStableBuild): string {
-    return build.not_made.length === 0 ? ""
-        : ` Not made: ${build.not_made.map(it => `${it.label} (${it.reason.replace(/\.$/, "")})`).join("; ")}.`;
+/** " Not made: ...", the clocks of the list that could not be made with their reasons; empty when the list is */
+function notMadeOf(not_made: readonly NotMadeClock[]): string {
+    return not_made.length === 0 ? ""
+        : ` Not made: ${not_made.map(it => `${it.label} (${it.reason.replace(/\.$/, "")})`).join("; ")}.`;
 }
 
 /** A count as a player reads it, with thousands separators: "9,600" */
@@ -334,7 +336,7 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild): Wh
     return {
         cause: "output chest full",
         message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second: ${clock.full_output_chests.map(chest => fullChestSentence(chest, build)).join(" ")} `
-            + `${nearestOf(clock, build)} Use an infinity chest, or add an inserter that takes the items out, and generate again.${notMadeOf(build)}`,
+            + `${nearestOf(clock, build)} Use an infinity chest, or add an inserter that takes the items out, and generate again.${notMadeOf(build.not_made.filter(it => it.only_where_nothing_holds !== true))}`,
     };
 }
 

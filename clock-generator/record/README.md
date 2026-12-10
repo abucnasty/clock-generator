@@ -67,7 +67,7 @@ What must be true of the result of every job, whatever the build, is checked on 
 [`tests/game/builds/record-properties.ts`](../tests/game/builds/record-properties.ts). It runs in the blast, on the live results (the simulation's
 histories are too big to keep), and writes what it found into the job file as `properties` (not into the record): the clocks each
 property applied to, and the problems. `blast.sh record check` fails on any problem with a table of job, property, clock and the
-values. The six properties:
+values. The seven properties:
 
 | Property | It says |
 | --- | --- |
@@ -77,6 +77,7 @@ values. The six properties:
 | `counters-add-up` | the per-inserter counters add up to the wakeups, and the clock-level figures agree with the clock |
 | `fuel-never-dry` | no machine that burns fuel runs out of it in the fuel consumption view |
 | `strategy-and-signals` | the strategy's output swings are the count the clock was made at, counted as output swings or as hands brought in, a construction named for the families made from batched swings only; signals a minute counted where wake-ups are, none from a clock with no window decider |
+| `no-clock-from-empty-planning-run` | no clock is listed that exports no control because its planning run moved no item while its as-built run moved some; such a clock is not made, with its reason |
 
 A property states what a result must satisfy; the record pins the values. A property that fails on a job is a finding about that job's
 result, and is not loosened to pass: a job that cannot satisfy one for a reason of its own goes in `EXCEPTIONS` of the module, with the

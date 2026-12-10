@@ -19,6 +19,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
 - generation: a belt-to-chest inserter moving any item but the chest's item is refused, naming the fix
 
+### Fixed
+- generation: a clock whose planning run moves no items is no longer offered, with its reason
+
 ## [0.33.0] - 2026-12-09
 
 ### Added

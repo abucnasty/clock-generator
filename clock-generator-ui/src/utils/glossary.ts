@@ -32,6 +32,7 @@ export type GlossaryId =
     | 'tuning_method'
     | 'selection'
     | 'unclocked_run'
+    | 'planning_run'
     | 'window-cycle-time'
     | 'enable-window'
     | 'full-duty-cycle'
@@ -375,6 +376,12 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'unclocked_run',
         term: 'unclocked run',
         definition: 'A run of your build with no clock: all inserters and mining drills stay on. The generator watches what they do.',
+    },
+    {
+        id: 'planning_run',
+        term: 'planning run',
+        definition: 'The run of your build that the generator plans a clock on. Its controls enable the inserters and mining drills from the state of the machines, and the enable windows are read from what the run moves.',
+        insteadOf: 'unclocked run (the run with all inserters and mining drills on)',
     },
     {
         id: 'signal',

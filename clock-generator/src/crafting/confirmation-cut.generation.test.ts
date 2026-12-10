@@ -18,7 +18,7 @@ const options = { logger: quiet };
 async function searchStage(key: keyof typeof ConfigPaths) {
     const config: Config = await loadConfigFromFile(ConfigPaths[key]);
     let primary = "";
-    const plan: ClockAlternativesPlan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature; });
+    const plan: ClockAlternativesPlan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs: (ClockAlternativeRun | null)[] = [plan.primary];
     for (const task of plan.tasks.filter(it => !it.only_when_needed && it.coordinated_sources !== true && it.explored !== true)) {
         runs.push(runClockAlternativeTask(config, plan.context, task.id, options, [primary]));

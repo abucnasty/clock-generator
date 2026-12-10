@@ -98,7 +98,7 @@ describe("the fractional swings task", () => {
         const sample = await loadConfigFromFile(TestConfigPaths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
         const config = { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
         let signature = "";
-        const plan = planClockAlternatives(config, options, (_context, _tasks, primary) => { signature = primary; });
+        const plan = planClockAlternatives(config, options, (_context, _tasks, primary) => { signature = primary ?? ""; });
         expect(plan.context.fractional_is_primary).toBe(true);
         expect(ids(plan)).not.toContain("fractional");
         const made = runClockAlternativeTask(config, { ...plan.context, fractional_is_primary: undefined }, "fractional", options, [signature]);

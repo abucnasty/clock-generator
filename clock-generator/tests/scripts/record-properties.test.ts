@@ -1,4 +1,4 @@
-// The property module of the record (tests/game/builds/record-properties.ts): six properties on every alternative of a job's result.
+// The property module of the record (tests/game/builds/record-properties.ts): seven properties on every alternative of a job's result.
 // The results are made by hand here: a clean one passes, and one field broken in it fails the property that reads the field,
 // naming the property, the alternative and the values. No generation.
 import { beforeAll, describe, expect, it } from 'vitest';

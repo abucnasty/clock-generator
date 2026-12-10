@@ -88,7 +88,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
             const index = 1 + tasks.findIndex(it => it.id === task.id);
             const before = runs.slice(0, index);
-            const assessed = [...new Set([planned.primarySignature, ...before
+            const assessed = [...new Set([...(planned.primarySignature === null ? [] : [planned.primarySignature]), ...before
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
             const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
             const so_far = ranked.alternatives[ranked.selected_index];
