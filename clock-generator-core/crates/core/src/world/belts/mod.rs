@@ -673,6 +673,73 @@ mod tests {
         Stock::Fed { stacks: stacks.to_vec(), speed: 32.0, length: 256.0, dead_end, tick: 0, last_take_tick: f64::NEG_INFINITY }
     }
 
+    /// Every stack in reach of a stock at a tick, from the lane's end upstream
+    fn in_reach(stock: &mut Stock, tick: i64, shared: &mut [SharedLane]) -> Vec<(f64, f64)> {
+        let mut out = vec![(9.0, 9.0)];
+        stock.stacks_with(tick, shared, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_backed_up_lane_gives_every_standing_stack_in_reach_and_one_of_them_by_its_place() {
+        // as the build makes a dead end's stock: the stacks of the reach and one upstream, 64 apart
+        let stock = (0..5).map(|i| (i as f64 * 64.0, 4.0)).collect();
+        let mut lane = Stock::Backpressure { stock, speed: 32.0, length: 256.0, stack_size: 4.0, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+        assert_eq!(lane.take_from_with(1, 100.0, 4.0, &mut []), 0.0, "no stack stands there");
+        assert!(!lane.has_taken_at(1));
+        // a part of the stack at 64: the rest stays where it stands
+        assert_eq!(lane.take_from_with(1, 64.0, 3.0, &mut []), 3.0);
+        assert_eq!(lane.take_from_with(1, 128.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(in_reach(&mut lane, 2, &mut []), vec![(0.0, 4.0), (64.0, 1.0), (128.0, 4.0), (192.0, 4.0)]);
+        // the rest of it: the stacks behind close up at the belt's step and a new one stands at the tail
+        assert_eq!(lane.take_from_with(2, 64.0, 4.0, &mut []), 1.0);
+        assert_eq!(in_reach(&mut lane, 3, &mut []), vec![(0.0, 4.0), (96.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        assert_eq!(in_reach(&mut lane, 4, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+    }
+
+    #[test]
+    fn a_moving_lane_gives_every_stack_of_its_stream_in_reach_and_one_of_them_by_its_place() {
+        let mut lane = Stock::Moving { remaining: vec![], speed: 32.0, length: 256.0, stack_size: 4.0, phase: 0.0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(32.0, 4.0), (96.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        // a part of the stack at 160: it moves on with the rest in it
+        assert_eq!(lane.take_from_with(1, 160.0, 3.0, &mut []), 3.0);
+        assert!(lane.has_taken_at(1));
+        assert_eq!(lane.take_from_with(1, 224.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(in_reach(&mut lane, 2, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 1.0), (192.0, 4.0)]);
+        // the rest of it: an emptied stack is no stack of the reach
+        assert_eq!(lane.take_from_with(2, 128.0, 4.0, &mut []), 1.0);
+        assert_eq!(in_reach(&mut lane, 3, &mut []), vec![(32.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        assert_eq!(lane.take_from_with(3, 96.0, 4.0, &mut []), 0.0, "nothing stands where the emptied stack would be");
+    }
+
+    #[test]
+    fn a_fed_lane_gives_every_stack_in_reach_and_one_of_them_by_its_place() {
+        let mut lane = fed(&[(0.0, 4.0), (64.0, 4.0), (128.0, 2.0), (400.0, 4.0)], true);
+        assert_eq!(in_reach(&mut lane, 0, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 2.0)]);
+        assert_eq!(lane.take_from_with(0, 64.0, 1.0, &mut []), 1.0);
+        assert_eq!(lane.take_from_with(0, 0.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(lane.take_from_with(1, 64.0, 16.0, &mut []), 3.0);
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(0.0, 4.0), (128.0, 2.0)], "nothing takes an emptied stack's place");
+    }
+
+    #[test]
+    fn a_reach_of_a_shared_lane_gives_its_stacks_counted_from_its_downstream_edge() {
+        use crate::shared_lane::{Ratio, SharedLaneArgs};
+        // a dead end 4 tiles long, full: stacks 64 apart from its end at 1024
+        let supply = Ratio { numerator: 120.0, denominator: 1.0 };
+        let mut shared = [SharedLane::new(SharedLaneArgs { speed: 32.0, stack_size: 4.0, supply, infinite_end: None, length_tiles: 4.0, feeders: vec![], cuts_tiles: None })];
+        // the tile from 512 to 768
+        let mut reach = Stock::Reach { lane: 0, edge: 768.0, length: 256.0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut reach, 1, &mut shared), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+        assert_eq!(reach.take_from_with(1, 128.0, 3.0, &mut shared), 3.0);
+        assert_eq!(reach.take_from_with(1, 192.0, 4.0, &mut shared), 0.0, "one stack a tick");
+        assert_eq!(reach.take_from_with(2, 100.0, 4.0, &mut shared), 0.0, "no stack stands there");
+        assert_eq!(in_reach(&mut reach, 2, &mut shared), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 1.0), (192.0, 4.0)]);
+        // the lane itself lost the items, for every other reach on it
+        assert_eq!(shared[0].stacks.iter().find(|s| s.0 == 640.0), Some(&(640.0, 1.0)));
+    }
+
     #[test]
     fn a_fed_lane_with_an_open_end_moves_every_stack_a_step_a_tick_and_lets_them_leave() {
         let mut lane = fed(&[(16.0, 4.0), (80.0, 4.0), (300.0, 2.0)], false);

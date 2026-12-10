@@ -7,6 +7,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Added
 
 - output lines: runs install `output_lines`, with a config-only preflight of each drop, `runtime-refused` fallback records and an `output_lines` evidence member
+- belts: belt pickup for every inserter and quality, by an arm that turns and extends, admitted against game recordings
 - contracts: a config decodes `output_lines`, in full or as fallbacks alone, and is refused beside `output_belt`
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order

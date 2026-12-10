@@ -2,7 +2,9 @@
 
 Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, recorded headless on the harness save on
 2026-12-09 and 2026-12-10. 2,292 traces of one inserter taking iron plates from a belt beside it into a chest that is
-emptied every tick. The replay `tests/core/replays/belt-pickup-kinds.test.ts` runs each one on the core's tick.
+emptied every tick. The replay `tests/core/replays/belt-pickup-kinds.test.ts` runs each one on the core's tick. It builds
+every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
+is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_NOT_ADMITTED`).
 
 | Set | Folder | Traces | Samples kept | What varies |
 |---|---|---|---|---|

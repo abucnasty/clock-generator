@@ -1087,6 +1087,89 @@ mod tests {
     use super::super::World;
     use super::super::tests::{belt_machine, clearing_a_machine, game_clock};
 
+    /// An inserter of the kind beside a turbo belt whose two lanes are empty fed lanes, into a chest, with `held` iron
+    /// plates in its hand over the belt: a part hand on a dry lane
+    fn part_hand_on_a_dry_lane(prototype: &str, quality: &str, held: f64) -> (World, usize) {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        use crate::world::belts::Stock;
+        let lane = serde_json::json!({"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"infinite"}});
+        let config = config_of_value(serde_json::json!({
+            "setpoint":{"item":"iron-plate","items_per_second":1,"copies":1},
+            "machines":[],
+            "belts":[{"id":1,"type":"turbo-transport-belt","lanes":[lane.clone(), lane]}],
+            "inserters":[{"id":1,"source":{"type":"belt","id":1,"near_lane":1,"pickup_length":1,"pickup_layout":"side-straight"},
+                          "sink":{"type":"chest","id":1},"prototype":prototype,"quality":quality,"filters":["iron-plate"]}],
+            "chests":[{"id":1,"type":"buffer-chest","storage_size":48,"item_filter":"iron-plate","prototype":"steel-chest"}]
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let mut w = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap().0;
+        let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
+        let Pickup::Belt { stocks, .. } = &w.inserters[k].pickup else { unreachable!() };
+        for &s in stocks.clone().iter() {
+            w.belts.stocks[s] = Stock::Fed { stacks: vec![], speed: 32.0, length: 256.0, dead_end: false, tick: 0, last_take_tick: f64::NEG_INFINITY };
+        }
+        let ins = &mut w.inserters[k];
+        assert!(ins.turning.is_some(), "an arm that turns and extends");
+        let iron = ins.items[0];
+        ins.held = Some((iron, held));
+        ins.phase = InserterPhase::Pickup;
+        ins.status = InserterPhase::Pickup;
+        (w, k)
+    }
+
+    /// The ticks a part hand stays over the dry lane before it turns to its sink; None when it has not left after `limit`
+    fn ticks_over_the_belt(w: &mut World, k: usize, limit: i64) -> Option<i64> {
+        (1..=limit).find(|_| {
+            w.run_tick().unwrap();
+            w.inserters[k].status == InserterPhase::Swing
+        })
+    }
+
+    #[test]
+    fn a_part_hand_on_a_dry_lane_leaves_after_its_wait_and_a_hand_that_waits_for_a_full_hand_stays() {
+        use crate::world::belts::PART_HAND_WAIT;
+        // a bulk inserter is never put to sleep with a part hand: its wait is counted in every update, and it leaves
+        let (mut w, k) = part_hand_on_a_dry_lane("bulk-inserter", "legendary", 4.0);
+        assert_eq!(ticks_over_the_belt(&mut w, k, 100), Some(PART_HAND_WAIT + 1));
+        let (mut w, k) = part_hand_on_a_dry_lane("fast-inserter", "normal", 1.0);
+        assert_eq!(ticks_over_the_belt(&mut w, k, 100), Some(PART_HAND_WAIT + 1));
+        // a stack inserter of another quality than legendary waits until its hand is full
+        let (mut w, k) = part_hand_on_a_dry_lane("stack-inserter", "normal", 4.0);
+        assert_eq!(ticks_over_the_belt(&mut w, k, 200), None);
+        assert_eq!(w.inserters[k].held.map(|held| held.1), Some(4.0));
+    }
+
+    #[test]
+    fn a_new_control_sets_the_part_hand_wait_back() {
+        let (mut w, k) = part_hand_on_a_dry_lane("bulk-inserter", "legendary", 4.0);
+        for _ in 0..10 { w.run_tick().unwrap(); }
+        let ins = &mut w.inserters[k];
+        let arm = ins.turning.as_mut().unwrap();
+        assert_eq!(arm.since_grab, 10);
+        arm.lock = Some((0, 64.0));
+        arm.shut = 1;
+        use_control(ins, crate::world::Control::always(), false);
+        let arm = ins.turning.as_ref().unwrap();
+        assert_eq!((arm.since_grab, arm.shut, arm.lock), (0, 0, None));
+        // the wait starts again: the whole of it passes before the hand leaves
+        assert_eq!(ticks_over_the_belt(&mut w, k, 100), Some(crate::world::belts::PART_HAND_WAIT + 1));
+    }
+
+    #[test]
+    fn the_part_hand_wait_is_part_of_the_state_that_the_repeat_detection_compares() {
+        use crate::world::repeat_key::{key_into, StateKey};
+        let key_of = |w: &mut World| {
+            let mut key = StateKey::default();
+            key_into(w, true, &mut key).unwrap();
+            key
+        };
+        let (mut w, k) = part_hand_on_a_dry_lane("bulk-inserter", "legendary", 4.0);
+        let before = key_of(&mut w);
+        assert!(before == key_of(&mut w));
+        w.inserters[k].turning.as_mut().unwrap().since_grab = 5;
+        assert!(before != key_of(&mut w), "two states that differ in the wait alone are not the same state");
+    }
+
     #[test]
     fn staying_idle_keeps_the_control_read_and_sink_flags_without_a_transition() {
         let mut w = clearing_a_machine(false);
