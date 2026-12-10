@@ -428,6 +428,17 @@ describe('the card of a clock with no enable windows', () => {
         expect(text).not.toContain('12.34');
     });
 
+    it('shows no setting chips beside No clock', () => {
+        const { container } = workspaceCard([clockAt('over', 11.66)], 0);
+        expect(container.querySelectorAll('[data-strategy-chip]').length).toBe(0);
+    });
+
+    // control
+    it('keeps the setting chips of a clock with enable windows', () => {
+        const { container } = workspaceCard([clockAt('windows', 11.66, { windows: true })], 0);
+        expect(container.querySelectorAll('[data-strategy-chip]').length).toBeGreaterThan(0);
+    });
+
     // control
     it('leaves a clock with enable windows as it is', () => {
         const view = clockAt('windows', 11.66, { windows: true });
