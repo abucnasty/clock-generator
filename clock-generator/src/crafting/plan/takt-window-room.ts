@@ -72,19 +72,24 @@ export function handRestOf(registry: ReadableEntityRegistry, inserter_id: string
     return { hand, held, ticks: Math.ceil(Math.ceil((hand - held) / amount) * ticks_per_craft) };
 }
 
-/** The output inserters that get the room: those whose hand is larger than what their machine holds at its block */
-export function handRestArmsOf(config: Config, registry: ReadableEntityRegistry): Map<string, HandRest> {
-    return new Map(Array.from(outputArmsOf(config, registry)).flatMap(id => {
+/**
+ * The output inserters that get the room: the plan's output arms (the target's output inserters it clocks, the keys of its
+ * windows over its planning history) whose hand is larger than what their machine holds at its block. An output inserter
+ * the plan does not clock, one always enabled, gets no window and so no room.
+ */
+export function handRestArmsOf(plan: Pick<UnclockedRun, "config" | "run" | "unslacked_windows">): Map<string, HandRest> {
+    const registry = plan.run.entity_registry;
+    return new Map(Array.from(outputArmsOf(plan.config, registry)).filter(id => plan.unslacked_windows.has(id)).flatMap(id => {
         const rest = handRestOf(registry, id);
         return rest === null ? [] : [[id, rest] as const];
     }));
 }
 
-/** Whether the step can apply to a plan: a whole-tick window cycle with whole swings, and an output inserter with room to get */
+/** Whether the step can apply to a plan: a whole-tick window cycle with whole swings, and an output arm of the plan with room to get */
 export function taktWindowRoomApplies(plan: UnclockedRun): boolean {
     const { run } = plan;
     return Number.isInteger(run.duration.ticks) && run.duration.exact_ticks === undefined
-        && run.output_cycle_plan.fractional_swings_enabled !== true && handRestArmsOf(plan.config, run.entity_registry).size > 0;
+        && run.output_cycle_plan.fractional_swings_enabled !== true && handRestArmsOf(plan).size > 0;
 }
 
 // ---------- windows over a cycle ----------
@@ -385,7 +390,7 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
     // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
     const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
     const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
-    const rest = new Map(Array.from(handRestArmsOf(plan.config, plan.run.entity_registry)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
+    const rest = new Map(Array.from(handRestArmsOf(plan)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
     const windows = withRoomAfter(room.windows, rest, T);
     const result = checkedClock(own, { ...room, windows, as_built_run: null }, windows, options);
     const refusal = keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T);
