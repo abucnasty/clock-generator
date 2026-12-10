@@ -35,6 +35,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 
+### Fixed
+- generation: Takt Batches clocks no longer fall short where an output hand outgrows its machine
+
 ## [0.33.0] - 2026-12-09
 
 ### Added
