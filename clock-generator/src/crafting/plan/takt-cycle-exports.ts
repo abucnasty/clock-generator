@@ -20,6 +20,14 @@ export function hasAlwaysEnabled(plan: UnclockedRun): boolean {
     return plan.run.always_enabled_by_config.size > 0 || alwaysEnabledInserters(plan.run.entity_registry).length > 0;
 }
 
+/**
+ * Why no window cycle's export amounts can be measured on a plan, at any window cycle: where the build exports and has an
+ * inserter always enabled, the core takes some arms' final-history windows from the plan, not from the run. Undefined where they can be.
+ */
+export function exportsUnmeasuredOf(plan: UnclockedRun, exported: readonly ExportedItem[]): string | undefined {
+    return exported.length > 0 && hasAlwaysEnabled(plan) ? "the build exports and has an inserter always enabled, whose windows the core takes from the plan" : undefined;
+}
+
 export interface FillerItem { filler: string; item: string }
 
 /** What a run of n window cycles gives the amounts of: its raw records and its final history */
@@ -76,13 +84,14 @@ export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, wind
 export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly ExportedItem[], k: number, through: BuildRun,
     sameCyclesBefore: (run: BuildRun) => boolean): { shortfalls: ExportShortfall[]; refused?: string } {
     if (exported.length === 0) return { shortfalls: [] };
+    const unmeasured = exportsUnmeasuredOf(plan, exported);
+    if (unmeasured !== undefined) return { shortfalls: [], refused: unmeasured };
     const T = plan.run.duration.ticks;
     // window cycle 0's amounts are the final history of the run of one window cycle, as the plan's own verdict reads them
     if (k === 0) {
         const first: RecordedSpan = { window_cycles: 1, raw: new Map(), final: through.final_history };
         return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => finalAmountOf(first, filler, item), T, LCM_STABILITY_TOLERANCE) };
     }
-    if (hasAlwaysEnabled(plan)) return { shortfalls: [], refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" };
     const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, raw_transfers: true, without_transitions: true });
     if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} window cycles parts from the recording` };
     const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };

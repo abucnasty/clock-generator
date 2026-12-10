@@ -10,7 +10,8 @@ import {
     type BlueprintGenerationResult, type BuildRun, type GenerateClockOptions, type SimulationStabilityCheck, type UnclockedRun,
     checkedClock, clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, windowsFromHistory,
 } from "./unclocked-run";
-import { cycleExportShortfalls, exportsOf } from "./takt-cycle-exports";
+import { SimulatorExecutionError } from "./core-check";
+import { cycleExportShortfalls, exportsOf, exportsUnmeasuredOf } from "./takt-cycle-exports";
 
 /**
  * A Takt clock made again from the planning run, for a build whose planned windows lose hands as built: an output inserter
@@ -225,6 +226,8 @@ export interface CycleVerdict {
     check: SimulationStabilityCheck;
     /** Why no verdict could be made for the cycle; the step then makes no clock */
     refused?: string;
+    /** The refusal as the step's log code */
+    code?: "exports_with_always_enabled" | "cycle_verdict_refused";
 }
 
 /**
@@ -236,11 +239,14 @@ export interface CycleVerdict {
 export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: ArmSets, k: number): CycleVerdict {
     const own = plan.run.stability_check;
     const expected = own.expected_output_items;
-    const refused = (why: string): CycleVerdict => ({ check: { ...own, holds: false }, refused: why });
+    const refused = (why: string, code: CycleVerdict["code"] = "cycle_verdict_refused"): CycleVerdict => ({ check: { ...own, holds: false }, refused: why, code });
+    // before any run: no window cycle's exports can be measured on such a build, the first one's neither
+    const exported = exportsOf(plan, arms);
+    const unmeasured = exportsUnmeasuredOf(plan, exported);
+    if (unmeasured !== undefined) return refused(unmeasured, "exports_with_always_enabled");
     if (discovery.stability_check.repeat_window_cycles !== undefined) return refused("the planning recording has a repeat");
     const stock = discovery.machine_stock!;
     const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
-    const exported = exportsOf(plan, arms);
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
     const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
@@ -297,7 +303,7 @@ export interface TaktStepOutcome {
 
 /** The step's outcomes, as its log event gives them */
 export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "other_arms" | "other_windows" | "other_output" | "no_steady_cycle"
-    | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built";
+    | "exports_with_always_enabled" | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built" | "final_history_refused";
 
 /**
  * The step: the plan recorded over its first window cycles, its steady cycle found, that cycle's windows with the room a clock
@@ -306,7 +312,7 @@ export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "o
  */
 export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOptions, attempt: TaktStepAttempt): TaktStepOutcome {
     const count = plan.config.overrides?.terminal_swing_count ?? null;
-    const outcome = made(plan, options);
+    const outcome = madeOrRefused(plan, options);
     const kept = outcome.kept !== null;
     const transform = "hand_rest" as const;
     emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
@@ -350,6 +356,19 @@ export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: Ar
     return { discovery, arms };
 }
 
+/**
+ * The step's outcome, where the core refuses a final history of one of its runs too: no clock, and the reason, so that the
+ * fallback stays. The plan's own run asked for the same history and was given it, so the refusal is the step's runs' alone.
+ */
+function madeOrRefused(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
+    try {
+        return made(plan, options);
+    } catch (error) {
+        if (!(error instanceof SimulatorExecutionError) || !error.message.startsWith("final_history refused: ")) throw error;
+        return { kept: null, reason: `the core refused a final history of the step's runs: ${error.message}`, code: "final_history_refused", steady_cycle: null };
+    }
+}
+
 function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
     const none = (code: TaktStepCode, reason: string, steady_cycle: number | null = null, inserter?: string): TaktStepOutcome =>
         ({ kept: null, reason, code, steady_cycle, ...(inserter !== undefined && { inserter }) });
@@ -361,7 +380,7 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
     const k = steadyCycleOf(discovery.machine_stock!, arms);
     if (k === null) return none("no_steady_cycle", "no steady window cycle in the recording");
     const verdict = cycleVerdictOf(plan, discovery, arms, k);
-    if (verdict.refused !== undefined) return none("cycle_verdict_refused", verdict.refused, k);
+    if (verdict.refused !== undefined) return none(verdict.code ?? "cycle_verdict_refused", verdict.refused, k);
     if (!verdict.check.holds) return none("cycle_verdict_fails", `the planning verdict of window cycle ${k} does not hold`, k);
     // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
     const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
