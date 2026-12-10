@@ -149,13 +149,21 @@ describe('an empty infinity chest that keeps what a belt pickup gives it', () =>
         if (parsed.success) expect(parsed.data.chests![0]).toEqual({ type: 'infinity-chest', id: 1, item_filter: [], remove_unfiltered_items: false });
     });
 
-    it('still asks for removal when only a machine output, or a belt arm that moves nothing, feeds it', () => {
+    it('still asks for removal when only a machine output, or a belt arm with no filters that moves nothing, feeds it', () => {
         const machineFed = fedBy(['iron-plate', 'iron-plate']);
         machineFed.inserters = [machineFed.inserters[1], { ...machineFed.inserters[2], sink: { type: 'chest', id: 1 } }];
-        for (const config of [machineFed, fedBy(['iron-plate', 'iron-plate'], ['copper-plate']), fedBy(['', ''])]) {
+        for (const config of [machineFed, fedBy(['', ''])]) {
             const parsed = ConfigSchema.safeParse(config);
             expect(parsed.success).toBe(false);
             if (!parsed.success) expect(parsed.error.issues[0].message).toBe('Chest 1: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.');
         }
+    });
+
+    it('leaves a belt arm whose filters name only an item its belt does not carry to the check, which names its filters', () => {
+        const parsed = ConfigSchema.safeParse(fedBy(['iron-plate', 'iron-plate'], ['copper-plate']));
+        expect(parsed.success ? null : parsed.error.issues[0].message).toBeNull();
+        if (parsed.success) expect(() => validateConfig(parsed.data)).toThrow('Inserter 1 takes from Belt 1 and drops into Chest 1, which gets no '
+            + 'item: the filters of Inserter 1 name copper plate, and Belt 1 carries iron plate. A belt pickup into a chest moves one item, so this '
+            + 'build cannot be clocked. Set the filters of Inserter 1 to iron plate only.');
     });
 });

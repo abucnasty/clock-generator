@@ -1,9 +1,9 @@
 import { assertSupportedInserterKind, beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { BeltPickupSinkError, BeltPickupSinkInserter, OUT_OF_SCOPE } from "./errors";
+import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
-import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer } from "./belt-buffer";
+import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
 
@@ -61,6 +61,7 @@ interface BeltPickupSinkConfig {
     inserters: readonly ScopedInserter[];
     belts?: readonly Pick<BeltConfig, "id" | "lanes">[];
     chests?: readonly ChestConfig[];
+    machines?: readonly { id: number; recipe?: string }[];
 }
 
 /**
@@ -96,30 +97,170 @@ function beltPickupDropsInto(config: BeltPickupSinkConfig, chest: ChestConfig | 
         && prototype.inventory_type !== "with_custom_stack_size";
 }
 
+/** What a chest that a belt pickup may drop into holds, for the rule that a belt pickup into a chest moves one item */
+type OneItemChest = Pick<BeltPickupSinkInserter, "chest_kind" | "chest_item" | "chest_items">;
+
+/**
+ * What a chest that a belt pickup may drop into holds: the item of a chest of one item, or of an infinity chest that a belt
+ * pickup gives one item; the items of an infinity chest that two or more items reach; no item for a chest of one item with
+ * none set, or for an empty infinity chest whose belt pickups' whitelists name only items their belts do not carry. Null
+ * for a chest the rule does not judge.
+ */
+function oneItemChestOf(config: BeltPickupSinkConfig, chest: ChestConfig): OneItemChest | null {
+    if (chest.type === "infinity-chest") {
+        const verdict = infinityBeltVerdict(config, chest);
+        if (verdict?.kind === "buffer") return { chest_kind: "holds", chest_item: verdict.item, chest_items: [verdict.item] };
+        if (verdict?.kind === "several") return { chest_kind: "several", chest_item: null, chest_items: verdict.items };
+        if (verdict === null && isBeltChestOfNoItem(config, chest)) return { chest_kind: "no-item", chest_item: null, chest_items: [] };
+        return null;
+    }
+    if (chest.type === "buffer-chest" && beltPickupDropsInto(config, chest)) {
+        // the editor's new chest has an empty item; rows as written may leave it out
+        return typeof chest.item_filter !== "string" || chest.item_filter === "" ? { chest_kind: "unset", chest_item: null, chest_items: [] }
+            : { chest_kind: "holds", chest_item: chest.item_filter, chest_items: [chest.item_filter] };
+    }
+    return null;
+}
+
+/** What the refusal of an inserter for the items it would move into a chest says of it */
+type OneItemProblem = Omit<BeltPickupSinkInserter, "inserter_id" | "belt_id" | "sink" | "reason" | "then" | "also_filters"> & { reason: "items" };
+
+/**
+ * The refusal of an inserter that takes from a belt into a chest a belt pickup may drop into, when it would move an item
+ * other than the chest's one item, or any item into a chest with none: null for an inserter that moves only the chest's
+ * item, and for an idle one. What it moves is its whitelist where it has one, else the items of its belt that its filters
+ * leave in. Filters that are a blacklist are refused into a chest of an item even when they leave only that item in, with
+ * a whitelist of the item as the fix. A blacklist without filters is not refused for that, but its fix still says
+ * whitelist: filters set with the mode kept would be a blacklist.
+ */
+function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: OneItemChest): OneItemProblem | null {
+    const blacklisting = inserter.filter_mode === "blacklist";
+    const leavesOut = blacklisting && (inserter.filters?.length ?? 0) > 0;
+    const whitelist = !blacklisting && (inserter.filters?.length ?? 0) > 0 ? [...inserter.filters!] : null;
+    const moves = whitelist ?? beltPickupItemsOf(config, inserter);
+    const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const belt_items = [...new Set((belt?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ""))];
+    const refused = chest.chest_kind === "holds"
+        ? moves.some(item => item !== chest.chest_item) || leavesOut
+        : moves.length > 0;
+    if (!refused) return null;
+    // a chest of no item that other inserters drop into keeps nothing once this one is removed: the core takes no belt pickup
+    // into it, and the parse asks removal on for what else drops into it
+    const others = chest.chest_kind !== "no-item" ? [] : [...config.inserters.entries()]
+        .filter(([, other]) => other !== inserter && other.sink.type === "chest" && other.sink.id === inserter.sink.id);
+    const idle_arms = others.filter(([, other]) => other.source.type === "belt").map(([index, other]) => other.id ?? index + 1);
+    const fed = others.some(([, other]) => other.source.type !== "belt");
+    return { reason: "items", ...chest, belt_items, whitelist, ...(blacklisting && { blacklist: true }),
+        ...(idle_arms.length > 0 && { idle_arms }), ...(fed && { chest_fed: true }) };
+}
+
+/**
+ * The one item of `items` that the inserters taking from the chest need, or null where they need none of them or more
+ * than one: the whitelist of each such inserter, or else the ingredients of the machine it feeds. An inserter into
+ * anything else, or into a machine whose recipe is not known, names no item.
+ */
+function consumerItemOf(config: BeltPickupSinkConfig, chest: ChestConfig, items: readonly string[]): string | null {
+    const needs = new Set<string>();
+    for (const taker of config.inserters) {
+        if (taker.source.type !== "chest" || taker.source.id !== chest.id) continue;
+        if (taker.filter_mode !== "blacklist" && (taker.filters?.length ?? 0) > 0) {
+            taker.filters!.forEach(item => needs.add(item));
+            continue;
+        }
+        if (taker.sink.type !== "machine") continue;
+        const recipe = config.machines?.find(machine => machine.id === taker.sink.id)?.recipe;
+        try {
+            FactorioDataService.findRecipe(recipe ?? "")?.ingredients.forEach(ingredient => needs.add(ingredient.name));
+        } catch {
+            // no game data: no item is known
+        }
+    }
+    const needed = items.filter(item => needs.has(item));
+    return needed.length === 1 ? needed[0] : null;
+}
+
+/**
+ * The fix of an infinity chest that a belt pickup cannot drop into, as its refusal asks: removal off and no filter rows.
+ * The chest is then judged as a chest of what the belt pickups give it, so the refusal of the inserter that would remain
+ * is said with the chest's fix (null where none would). Where two or more items would reach the chest and its consumers
+ * need one of them, the refusal names that item.
+ */
+function afterInfinityFix(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: ChestConfig): OneItemProblem | null {
+    const kept = { ...chest, remove_unfiltered_items: false, item_filter: [] } as ChestConfig;
+    const fixed = { ...config, chests: config.chests?.map(it => it.id === chest.id ? kept : it) };
+    const oneItem = oneItemChestOf(fixed, kept);
+    const problem = oneItem === null ? null : oneItemProblem(fixed, inserter, oneItem);
+    if (problem?.chest_kind !== "several") return problem;
+    const consumer_item = consumerItemOf(config, chest, problem.chest_items ?? []);
+    return consumer_item === null ? problem : { ...problem, consumer_item };
+}
+
+/**
+ * Whether the fix of a named inserter leaves it moving `item` once the item is put on its belt: its fix keeps its filters
+ * (a chest's fix alone, the item of a chest with no item set alone, or a new sink for one refused for its sink), and its
+ * filters do not leave the item out
+ */
+function movesPutItem(named: BeltPickupSinkInserter, inserter: ScopedInserter, item: string): boolean {
+    const keepsFilters = named.reason === undefined ? true
+        : named.reason === "removes" || named.reason === "filters" ? named.then === undefined
+        : itemsFixKeepsFilters(named);
+    return keepsFilters && !filtersExclude({ filters: inserter.filters ? [...inserter.filters] : undefined,
+        filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined }, item);
+}
+
+/**
+ * The supply fixes of the named inserters, judged as every fix of the text leaves the build: an inserter whose belt lacks
+ * its chest's item is told to put the item on the belt only where no other named inserter on that belt would then move it
+ * too. Otherwise it is told to move or be removed.
+ */
+function withoutBreakingPuts(found: { named: BeltPickupSinkInserter; inserter: ScopedInserter }[]): BeltPickupSinkInserter[] {
+    return found.map(({ named }) => {
+        if (named.reason !== "items" || named.chest_kind !== "holds" || named.belt_items!.includes(named.chest_item!)) return named;
+        const breaks = found.some(other => other.named !== named && other.named.belt_id === named.belt_id
+            && movesPutItem(other.named, other.inserter, named.chest_item!));
+        return breaks ? { ...named, no_put: true } : named;
+    });
+}
+
 /**
  * The refusal of the inserters that take from a belt and drop where a belt pickup cannot (onto a belt, into an infinity
- * chest that removes unfiltered items or has filters, or into a chest that is no chest of N slots), all of them named by
- * their ids, or null when there are none. The simulator's belt pickup drops into a machine or into a chest of N slots
- * only. An inserter from a belt into a chest that carries nothing is left alone; one from a belt onto a belt is always
- * refused, as the simulator never builds it.
+ * chest that removes unfiltered items or has filters, or into a chest that is no chest of N slots), and of those that
+ * would move more than one item into a chest, or an item other than the chest's: all of them named by their ids, or null
+ * when there are none. The simulator's belt pickup drops into a machine or into a chest of N slots only, and a belt
+ * pickup into a chest moves the chest's one item. An inserter from a belt into a chest it cannot drop into that carries
+ * nothing is left alone; one from a belt onto a belt is always refused, as the simulator never builds it.
  */
 export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupSinkError | null {
-    const found: BeltPickupSinkInserter[] = [];
+    const found: { named: BeltPickupSinkInserter; inserter: ScopedInserter }[] = [];
     config.inserters.forEach((inserter, index) => {
         if (inserter.source.type !== "belt" || inserter.sink.type === "machine") return;
         const chest = inserter.sink.type === "chest" ? config.chests?.find(it => it.id === inserter.sink.id) : undefined;
+        const named = { inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
+            sink: { type: inserter.sink.type === "belt" ? "belt" as const : "chest" as const, id: inserter.sink.id } };
+        const oneItem = chest === undefined ? null : oneItemChestOf(config, chest);
+        if (oneItem !== null) {
+            const problem = oneItemProblem(config, inserter, oneItem);
+            if (problem !== null) found.push({ named: { ...named, ...problem }, inserter });
+            return;
+        }
         if (inserter.sink.type === "chest" && beltPickupDropsInto(config, chest)) return;
         let reason: BeltPickupSinkInserter["reason"];
+        let more: Pick<BeltPickupSinkInserter, "then" | "also_filters"> = {};
         if (chest?.type === "infinity-chest") {
             // an infinity chest takes what the belt moves past the inserter's filters: an arm that moves nothing is left alone
             if (beltPickupItemsOf(config, inserter).length === 0) return;
             const verdict = infinityBeltVerdict(config, chest);
-            if (verdict?.kind === "removes" || verdict?.kind === "filters") reason = verdict.kind;
+            if (verdict?.kind === "removes" || verdict?.kind === "filters") {
+                reason = verdict.kind;
+                // one that removes and has filter rows is told to clear them too; the chest so fixed may still refuse the inserter
+                const also_filters = verdict.kind === "removes" && infinityBeltVerdict(config, { ...chest, remove_unfiltered_items: false })?.kind === "filters";
+                const then = afterInfinityFix(config, inserter, chest);
+                more = { ...(also_filters && { also_filters }), ...(then !== null && { then }) };
+            }
         } else if (inserter.sink.type !== "belt" && !carriesFromBeltIntoChest(config, inserter)) return;
-        found.push({ inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
-            sink: { type: inserter.sink.type === "belt" ? "belt" : "chest", id: inserter.sink.id }, ...(reason && { reason }) });
+        found.push({ named: { ...named, ...(reason && { reason }), ...more }, inserter });
     });
-    return found.length === 0 ? null : new BeltPickupSinkError(found, config.chests);
+    return found.length === 0 ? null : new BeltPickupSinkError(withoutBreakingPuts(found), config.chests);
 }
 
 /**

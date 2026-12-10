@@ -195,6 +195,8 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
         const plain = errorOf(ConfigSchema.parse(wide));
         expect(plain).not.toBeNull();
         expect(errorOf(beltBuffered(wide))).toBe(plain);
+        expect(plain).toBe("Inserter 1 takes from Belt 1 and drops into Chest 1, which holds iron plate. A belt pickup into a chest moves one "
+            + "item, so this build cannot be clocked. Set the filters of Inserter 1 to iron plate only.");
     });
 });
 
