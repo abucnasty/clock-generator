@@ -446,6 +446,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
 
     // the status of each drop of the config's `output_lines`, as the install takes them (one of the three install sites)
     let mut lines_statuses: Option<Vec<crate::output_belt_config::DropStatus>> = None;
+    // the member for a config that states `output_lines`; for one of the hand section where asked
+    let lines_asked = input.config.output_lines.is_some() || input.members.output_lines;
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
     let (mut world, labels) = if planning {
@@ -459,13 +461,13 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
         // install site: the cold run of one copy
         if copies.is_none() && o.output_belt == Some(true) {
-            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses;
+            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
         }
         // the rows' lanes, before the first tick (`on_context`: installSharedLanes)
         if let Some(c) = copies {
             // `installSharedLanes` ends with the config's output belt; both read the copies record's config where given.
             // Install site: the run of the copies
-            lines_statuses = crate::copies::install(&mut world, &mut labels, input.config, c)?.statuses;
+            lines_statuses = crate::copies::install(&mut world, &mut labels, input.config, c)?.statuses.filter(|_| lines_asked);
             // what the lanes verdict reads (`copyLaneTakes`'s recorders), where asked, and where a run asked at ends reads
             // what the copies made at each (`go_on_at`)
             if input.members.copies || o.go_on_at.is_some() {
@@ -589,7 +591,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         // and drops every kept lean-step seal, so no wake mark or seal kept from the prepare outlives the install
         // install site: the planned run of one copy
         if copies.is_none() && o.output_belt == Some(true) {
-            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses;
+            lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;

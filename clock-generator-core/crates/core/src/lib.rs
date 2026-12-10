@@ -82,7 +82,7 @@ pub mod output_belt_config {
     };
 }
 pub mod output_belt_hands {
-    pub use crate::world::belts::output_belt_hands::{Blocker, DropHand, Evidence, HandRecord, Hands, OutputHand};
+    pub use crate::world::belts::output_belt_hands::{Blocker, DropHand, Evidence, HandRecord, Hands, OutputHand, StackRecord};
 }
 pub mod part {
     pub use crate::session::part::answer;

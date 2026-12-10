@@ -865,7 +865,8 @@ pub struct Installed {
 /// at: no belt where the config states no output belt, a number of the section is above its output inserters' count, or
 /// an output inserter does not drop on a turbo belt with stacks of 4 (the run keeps each drop tile's own lane). The
 /// config's `output_lines` in place of `output_belt`: installed where they hold one copy; lines of more copies are not
-/// installed in a run of one copy (the copies run them), and that run gives no status
+/// installed in a run of one copy (the copies run them), and that run gives no status. The hand section's installed
+/// drops have the status `hand`
 pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config) -> Res<Outcome> {
     if config.output_lines.is_some() {
         let graph = graph_of(config)?.expect("stated");
@@ -889,7 +890,7 @@ pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config)
     // `installOutputBeltOfOneCopy` keeps the item it takes away (the setpoint's): an output loss of it shuts the end
     let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
-    Ok(Outcome { installed: Some(installed), statuses: None })
+    Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
 
 /// `installOutputBelt` (output-belt-run.ts 301-304, from `installSharedLanes`) into a world of the copies at tick 0, with
@@ -914,7 +915,7 @@ pub fn install_copies(world: &mut World, labels: &mut Labels, config: &Config, c
     let installed = put_output_belt(world, labels, &g, &outputs, config)?;
     let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
-    Ok(Outcome { installed: Some(installed), statuses: None })
+    Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
 
 /// `putOutputBelt` (output-belt-run.ts 295-315): each number's output inserter gets, in each lane of its belt, a drop
@@ -1116,6 +1117,20 @@ pub fn graph_copies_refused(config: &Config) -> Res<()> {
     Ok(())
 }
 
+/// The status `hand` of each drop of the hand section, by its number's output inserter and copy, by inserter then copy
+fn hand_statuses_of(g: &Geometry, outputs: &[u64]) -> Res<Vec<DropStatus>> {
+    let k = outputs.len() as i64;
+    let mut found: Vec<DropStatus> = Vec::new();
+    for (at, _, _) in &join_of(g)?.drops {
+        let entry = DropStatus { inserter: outputs[(at - 1).rem_euclid(k) as usize], copy: ((at - 1).div_euclid(k) + 1) as u64, status: Status::Hand };
+        if !found.iter().any(|d| d.inserter == entry.inserter && d.copy == entry.copy) {
+            found.push(entry);
+        }
+    }
+    found.sort_by_key(|d| (d.inserter, d.copy));
+    Ok(found)
+}
+
 /// The preflight: for each inserter and copy, the status the config makes its drop eligible for, from the config alone.
 /// `graph` is eligibility, not coverage: a run can still refuse a component. A refusal the config shows is a fallback of
 /// every drop of the component; the imported fallback records are carried, also where no line installs; a marked drop
@@ -1155,10 +1170,8 @@ pub fn preflight(config: &Config) -> Res<Vec<DropStatus>> {
     } else if config.output_belt.is_some() {
         let section = section_of(config)?.expect("stated");
         let outputs = output_inserters_of(config)?;
-        let k = outputs.len() as i64;
-        let join = join_of(&geometry(&section, copy_spacing_of(config)?)?)?;
-        for (at, _, _) in &join.drops {
-            put(&mut found, DropStatus { inserter: outputs[(at - 1).rem_euclid(k) as usize], copy: ((at - 1).div_euclid(k) + 1) as u64, status: Status::Hand });
+        for entry in hand_statuses_of(&geometry(&section, copy_spacing_of(config)?)?, &outputs)? {
+            put(&mut found, entry);
         }
         copies = 0;
     } else {
@@ -1297,34 +1310,41 @@ pub fn judged_window(last: i64, window_cycle_ticks: f64) -> (i64, i64) {
 }
 
 /// The answer's `output_lines` member: each drop's status, the judged window, and every hand of the installed drops
-/// that started before the window's end, its ticks counted from `origin` and each tick at or after the end given as
-/// null (what had not come by then)
+/// that started before the window's end as it stood then (`HandRecord::at`): its ticks counted from `origin`, each event at
+/// or after the end left out (null, or a stack not yet put). Every event carries its tick, so a reader cuts it back to any
+/// earlier end exactly.
 pub fn lines_member(statuses: &[DropStatus], window: (i64, i64), records: &[crate::output_belt_hands::HandRecord], origin: i64, ids: &[String], config: &Config) -> Value {
     use crate::output_belt_hands::Blocker;
     let (from, to) = window;
-    let tick = |t: Option<i64>| t.map(|t| t - origin).filter(|&t| t < to);
+    let tick = |t: Option<i64>| t.map(|t| t - origin);
     let id = |l: usize| ids.get(l).cloned().unwrap_or_default();
     let terminal_lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.clone()).unwrap_or_default();
+    let terminal = |l: usize| {
+        let line = id(l);
+        match terminal_lanes.iter().find(|t| t.line == line) {
+            Some(t) => serde_json::json!({"line": line, "belt": t.belt, "lane": t.lane}),
+            None => serde_json::json!({"line": line}),
+        }
+    };
     let hands: Vec<Value> = records
         .iter()
         .filter(|r| r.arrival - origin < to)
         .map(|r| {
-            let (blocked, held) = (tick(r.blocked), tick(r.held));
-            let join = r.join.filter(|_| blocked.is_some() || held.is_some()).map(|j| match j {
+            let r = r.at(to + origin);
+            let join = r.join.map(|j| match j {
                 Blocker::SideLoad { sender, receiver } => serde_json::json!({"kind": "side_load", "sender": id(sender), "receiver": id(receiver)}),
                 Blocker::Splitter { input, output } => serde_json::json!({"kind": "splitter", "input": id(input), "output": id(output)}),
                 Blocker::End { line } => serde_json::json!({"kind": "end", "line": id(line)}),
             });
-            let terminal = r.terminal.map(|l| {
-                let line = id(l);
-                match terminal_lanes.iter().find(|t| t.line == line) {
-                    Some(t) => serde_json::json!({"line": line, "belt": t.belt, "lane": t.lane}),
-                    None => serde_json::json!({"line": line}),
-                }
-            });
+            let stacks: Vec<Value> = r
+                .stacks
+                .iter()
+                .map(|s| serde_json::json!({"put": s.put - origin, "merged": tick(s.merged), "terminal": s.terminal.map(terminal)}))
+                .collect();
             serde_json::json!({
-                "inserter": r.inserter, "copy": r.copy, "line": id(r.line), "terminal": terminal, "arrival": r.arrival - origin, "stacks": r.stacks,
-                "last": tick(r.last), "blocked": blocked, "held": held, "join": join, "crossed": tick(r.crossed),
+                "inserter": r.inserter, "copy": r.copy, "line": id(r.line), "arrival": r.arrival - origin, "stacks": stacks,
+                "last": tick(r.last), "blocked": tick(r.blocked), "free_cadence": r.free_cadence, "queued": tick(r.queued), "held": tick(r.held),
+                "join": join, "crossed": tick(r.crossed),
             })
         })
         .collect();

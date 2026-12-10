@@ -144,8 +144,8 @@ impl OutputBelt {
         for (k, (line, position)) in put.into_iter().enumerate() {
             let id = self.next_id;
             self.next_id += 1;
-            if let Some(Some(r)) = owners.as_ref().map(|o| o[k]) {
-                self.hands.evidence.as_mut().expect("recorded").stack_owner.insert(id, r);
+            if let Some(Some(owner)) = owners.as_ref().map(|o| o[k]) {
+                self.hands.evidence.as_mut().expect("recorded").stack_of.insert(id, owner);
             }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
@@ -192,6 +192,9 @@ impl OutputBelt {
                 continue;
             }
             if position < 0 {
+                if position > stack.position - STEP {
+                    self.note_slow(stack.id);
+                }
                 if let Some(next) = feeds {
                     let length = self.lines[next].length;
                     insert(&mut self.lines[next], JoinStack { id: stack.id, position: length + position });
@@ -321,43 +324,11 @@ impl OutputBelt {
     /// OutputBeltRun.landing: where a stack put down on number `at`'s drop tile in this tick lands, or None
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
-        let &(_, line, spot) = self.drops.iter().find(|d| d.0 == at).unwrap_or_else(|| panic!("Number {at} drops on no point of the output belt"));
-        let length = self.lines[line].length;
-        let mut positions: Vec<i64> = self.lines[line].stacks.iter().map(|s| s.position).collect();
-        positions.extend(self.put.iter().filter(|p| p.0 == line).map(|p| p.1));
-        if spot - STEP >= 0 && spot + GAP <= length {
-            // the landing stays on the drop's line, as the hand section's drops always do
-            positions.sort();
-            let landing = Self::landing_among(spot, &positions)?;
-            return Some((line, landing));
-        }
-        // a spot near the line's ends: the stacks of the lines it joins in-line count too, and the landing goes onto the
-        // line that holds it, so that no put leaves its line
-        let (low, high) = (spot - STEP - GAP, spot + GAP + STEP);
-        let add = |positions: &mut Vec<i64>, l: usize, offset: i64| {
-            let on = self.lines[l].stacks.iter().map(|s| s.position).chain(self.put.iter().filter(|p| p.0 == l).map(|p| p.1));
-            positions.extend(on.map(|p| p + offset).filter(|p| *p >= low && *p <= high));
-        };
-        let (mut l, mut offset) = (line, 0);
-        while let Some(next) = self.lines[l].feeds {
-            offset -= self.lines[next].length;
-            l = next;
-            add(&mut positions, l, offset);
-            if offset < low {
-                break;
-            }
-        }
-        let (mut l, mut offset) = (line, 0);
-        while let Some(&up) = self.lines[l].ups.first() {
-            offset += self.lines[l].length;
-            l = up;
-            add(&mut positions, l, offset);
-            if offset > high {
-                break;
-            }
-        }
-        positions.sort();
+        let (line, spot) = self.drop_of(at);
+        let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
+        positions.sort_unstable();
         let mut landing = Self::landing_among(spot, &positions)?;
+        // a landing past the line's ends goes onto the line that holds it, so that no put leaves its line
         let mut l = line;
         while landing >= self.lines[l].length {
             let &up = self.lines[l].ups.first()?;
@@ -374,6 +345,53 @@ impl OutputBelt {
             }
         }
         Some((l, landing))
+    }
+
+    /// The line and spot of number `at`'s drop
+    fn drop_of(&self, at: i64) -> (usize, i64) {
+        let &(_, line, spot) = self.drops.iter().find(|d| d.0 == at).unwrap_or_else(|| panic!("Number {at} drops on no point of the output belt"));
+        (line, spot)
+    }
+
+    /// The stacks a put at `spot` on `line` can meet, in that line's positions, with their ids (None: a put of this tick):
+    /// every stack of the line, and those of the lines it joins in-line within the collision range, a step and a gap
+    /// either side of the landing's reach
+    fn nearby(&self, line: usize, spot: i64) -> Vec<(i64, Option<i64>)> {
+        let of = |l: usize, offset: i64| {
+            self.lines[l].stacks.iter().map(move |s| (s.position + offset, Some(s.id))).chain(self.put.iter().filter(move |p| p.0 == l).map(move |p| (p.1 + offset, None)))
+        };
+        let mut found: Vec<(i64, Option<i64>)> = of(line, 0).collect();
+        let (low, high) = (spot - STEP - GAP, spot + GAP + STEP);
+        let (mut l, mut offset) = (line, 0);
+        while low < offset {
+            let Some(next) = self.lines[l].feeds else { break };
+            offset -= self.lines[next].length;
+            l = next;
+            found.extend(of(l, offset).filter(|p| p.0 >= low && p.0 <= high));
+        }
+        let (mut l, mut offset) = (line, self.lines[line].length);
+        while offset <= high {
+            let Some(&up) = self.lines[l].ups.first() else { break };
+            found.extend(of(up, offset).filter(|p| p.0 >= low && p.0 <= high));
+            offset += self.lines[up].length;
+            l = up;
+        }
+        found
+    }
+
+    /// A refused put of number `at` of record `r` at free cadence: without the hand's own stacks that moved a full step every
+    /// tick since their put, the put would land
+    fn refused_at_free_cadence(&self, at: i64, r: usize) -> bool {
+        let Some(e) = self.hands.evidence.as_ref() else { return false };
+        let (line, spot) = self.drop_of(at);
+        let near = self.nearby(line, spot);
+        let own_free = |id: Option<i64>| id.is_some_and(|id| e.stack_of.get(&id).is_some_and(|o| o.0 == r) && !e.slowed.contains(&id));
+        if !near.iter().any(|p| own_free(p.1)) {
+            return false;
+        }
+        let mut others: Vec<i64> = near.into_iter().filter(|p| !own_free(p.1)).map(|p| p.0).collect();
+        others.sort_unstable();
+        Self::landing_among(spot, &others).is_some()
     }
 
     /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending): a step before the spot, then a
@@ -482,11 +500,19 @@ impl OutputBelt {
     fn note_hold(&mut self, line: usize, id: i64) {
         let Some(e) = self.hands.evidence.as_mut() else { return };
         e.held_lines[line] = true;
-        if let Some(&r) = e.stack_owner.get(&id) {
-            if e.records[r].held.is_none() {
+        e.slowed.insert(id);
+        if let Some(&(r, k)) = e.stack_of.get(&id) {
+            if e.records[r].held.is_none() && e.records[r].stacks[k].merged.is_none() {
                 e.records[r].held = Some(e.now);
                 e.new_holds.push((r, line));
             }
+        }
+    }
+
+    /// A stack moved less than a step in this tick, with no hold of its hand
+    fn note_slow(&mut self, id: i64) {
+        if let Some(e) = self.hands.evidence.as_mut() {
+            e.slowed.insert(id);
         }
     }
 
@@ -496,9 +522,9 @@ impl OutputBelt {
         if e.merge_ahead[line] {
             return;
         }
-        if let Some(r) = e.stack_owner.remove(&id) {
+        if let Some(&(r, k)) = e.stack_of.get(&id) {
             let now = e.now;
-            e.made_merges(r, now, line);
+            e.made_merges(r, k, now, line);
         }
     }
 
@@ -561,7 +587,7 @@ impl OutputBelt {
         let new_hand = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
         self.hands.arrive(traffic, tick);
         let copy = self.hands.drops.iter().find(|d| d.traffic == traffic).map_or(0, |d| d.copy);
-        let line = self.drops.iter().find(|d| d.0 == at).map_or(0, |d| d.1);
+        let line = self.drop_of(at).0;
         let e = self.hands.evidence.as_mut().expect("recorded");
         let Some(k) = e.named.iter().position(|n| n.0 == traffic) else {
             // a drop of a component that is not recorded
@@ -574,31 +600,35 @@ impl OutputBelt {
         if new_hand || e.named[k].3.is_none() {
             let inserter = e.named[k].1;
             e.records.push(crate::output_belt_hands::HandRecord {
-                traffic, inserter, copy, line, arrival: tick, stacks: 0, last: None, blocked: None, held: None, join: None, crossed: None,
-                terminal: e.terminal_of[line],
+                traffic, inserter, copy, line, arrival: tick, stacks: vec![], last: None, blocked: None, free_cadence: false, queued: None, held: None,
+                join: None, crossed: None,
             });
-            e.made.push((0, tick));
             e.named[k].3 = Some(e.records.len() - 1);
         }
         let r = e.named[k].3.expect("a record");
-        if !self.put_down(at, tick) {
-            let join = self.blocker(line);
+        let Some(landing) = self.landing(at, tick) else {
+            let free = self.refused_at_free_cadence(at, r);
+            let join = (!free).then(|| self.blocker(line));
             let record = &mut self.hands.evidence.as_mut().expect("recorded").records[r];
             if record.blocked.is_none() {
                 record.blocked = Some(tick);
+                record.free_cadence = free;
+            }
+            if let Some(join) = join {
+                record.queued.get_or_insert(tick);
                 record.join.get_or_insert(join);
             }
             return false;
-        }
-        let landed = self.put.last().expect("just put").0;
+        };
+        self.put.push(landing);
         self.hands.placed(traffic, tick, held, stack);
         let done = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
         let e = self.hands.evidence.as_mut().expect("recorded");
-        e.records[r].stacks += 1;
-        if e.merge_ahead[landed] {
-            *e.put_owner.last_mut().expect("put_down keeps an owner for each put") = Some(r);
-        } else {
-            e.made_merges(r, tick, landed);
+        let s = e.records[r].stacks.len();
+        e.records[r].stacks.push(crate::output_belt_hands::StackRecord { put: tick, merged: None, terminal: None });
+        e.put_owner.push(Some((r, s)));
+        if !e.merge_ahead[landing.0] {
+            e.made_merges(r, s, tick, landing.0);
         }
         if done {
             e.records[r].last = Some(tick);
