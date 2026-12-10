@@ -36,10 +36,13 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
     });
 
-    it('says an inserter takes spoiled or fresh items first, and that the clock does not model spoiling', () => {
+    it('says an inserter takes spoiled items first, and that the clock does not model spoiling', () => {
         const spoiled = 'inserter:spoiled-first' as string as NoteCode;
-        const fresh = 'inserter:fresh-first' as string as NoteCode;
         expect(noteText({ code: spoiled })).toBe('it takes spoiled items first. The clock does not model spoiling.');
+    });
+
+    it('says an inserter takes fresh items first, and that the clock does not model spoiling', () => {
+        const fresh = 'inserter:fresh-first' as string as NoteCode;
         expect(noteText({ code: fresh })).toBe('it takes fresh items first. The clock does not model spoiling.');
     });
 

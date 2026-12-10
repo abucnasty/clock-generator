@@ -826,10 +826,12 @@ describe("an entity of a blueprint", () => {
             ],
         });
 
-        it("is kept as the blueprint gives it", () => {
-            const [first, second] = read(priorities({})).entities;
-            expect(first).toHaveProperty("spoil_priority", "spoiled-first");
-            expect(second).toHaveProperty("spoil_priority", "fresh-first");
+        it("is kept as the blueprint gives it, when it takes spoiled items first", () => {
+            expect(read(priorities({})).entities[0]).toHaveProperty("spoil_priority", "spoiled-first");
+        });
+
+        it("is kept as the blueprint gives it, when it takes fresh items first", () => {
+            expect(read(priorities({})).entities[1]).toHaveProperty("spoil_priority", "fresh-first");
         });
 
         it("is left out where the blueprint has none", () => {
