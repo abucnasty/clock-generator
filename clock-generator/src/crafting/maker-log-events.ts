@@ -4,7 +4,7 @@ import { isNotChecked, type SharedLaneLoss } from "./shared-lane-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialVerdict, TrialCount } from "./disturbance-trial";
 import type { Logger } from "../common/logger";
-import { clockLanesOf, clockRunOf, MAKER_LOG_FORMAT, reasonOf, reasonOfError, repeatCheckOn, runOfOneCopyOf, timedCheck, type MakerLogEvent, type MakerReason } from "./maker-log";
+import { clockLanesOf, clockRunOf, MAKER_LOG_FORMAT, reasonOf, reasonOfError, repeatCheckOn, runOfOneCopyOf, taktStepOf, timedCheck, type MakerLogEvent, type MakerReason } from "./maker-log";
 import { repeatCheckOf } from "./repeat-check";
 import { jobLaneLoadsOf } from "./shared-lane-log";
 import { wakeUpsCountOf } from "./wake-ledger";
@@ -226,5 +226,16 @@ export function resultEvents(config: Config, result: Pick<ClockAlternativesResul
     return [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : []), ...result.alternatives.flatMap((alternative, index) =>
         [clockEvent(config, alternative, index, index === result.selected_index), windowsEvent(alternative),
             ...(shared ? [laneFactsEvent(alternative)] : []),
-            timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])])];
+            timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])]),
+        ...result.alternatives.filter(alternative => alternative.id.startsWith("takt_batches")).map(taktListedEvent)];
+}
+
+/**
+ * The `takt_listed` event of a listed Takt clock: what the window room step noted of the clock it kept, found by the listed
+ * result's windows (`noteTaktStep`); the note is null where the listed clock is not one the step kept
+ */
+function taktListedEvent(alternative: ClockAlternative): MakerLogEvent {
+    const note = taktStepOf(alternative.result.clock_windows);
+    return note === undefined ? { event: "takt_listed", id: alternative.id, note: null, cause: "not_noted" }
+        : { event: "takt_listed", id: alternative.id, note, cause: null };
 }

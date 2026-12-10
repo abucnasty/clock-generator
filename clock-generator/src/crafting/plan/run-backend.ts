@@ -117,7 +117,8 @@ export function runBackendCounts(): RunCounts | undefined {
  * of any live member in them
  */
 export function requestOf(config: Config, options: RunOptions, members?: Record<string, boolean>): { text: string; config_text: string; options_text: string; live: string[] } {
-    const { logger: _logger, ...entered } = options;
+    // the raw transfer records and the transitions left out are members asked for or not (`membersAsked`), not options of the run
+    const { logger: _logger, raw_transfers: _raw_transfers, without_transitions: _without_transitions, ...entered } = options;
     const config_made = encodeCorpus(configForSimulator(config));
     const options_made = encodeCorpus(entered);
     return {

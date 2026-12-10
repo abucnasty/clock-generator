@@ -22,9 +22,10 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-7`
+## Format `maker-log-8`
 
 
+`maker-log-8` added the events `takt_step` and `takt_listed`. The events of `maker-log-7` are as they were.
 `maker-log-7` keeps the one-copy timetable, lane loads, fills and claimed stacks. The detailed hand-condition observations were retired.
 
 A field's name and meaning do not change. A new field, a field less or a changed meaning is a new format number.
@@ -45,7 +46,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-7","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-8","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -244,6 +245,40 @@ whole build. There is one event for each proposal, in the order of the belts and
 
 ```json
 {"job":"config-ACCUMULATOR_320","event":"not_made","id":"shifted-swings","reason":{"code":"no_search_pick","search":"phase_shifted_batch"}}
+```
+
+### `takt_step`: one each time a whole-tick Takt Batches call runs the window room step
+
+The step runs where the planned clock and its fallbacks do not hold as built. It makes the clock again from the planning run's
+first steady window cycle, with room after each output window for the rest of a hand that its machine fills only after the window.
+This event says what the step did. It does not say that its clock was listed: a later remake or fallback can replace it (`takt_listed`).
+
+| Field | Meaning |
+| --- | --- |
+| `attempt` | the call: `{"call":"primary"}`, or `{"call":"higher_swings"}` or `{"call":"lower_swings"}` with `swings`, the output swings of that call |
+| `count` | the output swings each output cycle the plan was made at, where the config sets them; else `null` |
+| `steady_cycle` | the window cycle the windows are read off; `null` where the step stopped before it found one |
+| `transform` | the room added: `hand_rest` |
+| `kept` | whether the step's clock replaced the fallback's |
+| `outcome` | what came of it, as a code: `kept`, `not_applicable` (no output inserter whose hand fills after its window, or not a whole-tick window cycle), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `exports_with_always_enabled` (the build exports and has an inserter always enabled, so no window cycle's export amounts can be measured), `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built`, `final_history_refused` (the core refused a final history of one of the step's runs) |
+
+```json
+{"job":"config-ACCUMULATOR_320","event":"takt_step","attempt":{"call":"higher_swings","swings":2},"count":2,"steady_cycle":null,"transform":"hand_rest","kept":false,"outcome":"not_applicable"}
+```
+
+### `takt_listed`: one for each listed Takt Batches clock
+
+What the window room step kept of the listed clock, found by the listed clock's windows. `note` is `null` with `cause`
+`not_noted` where the listed clock is not one the step kept.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | the listed clock's id (`takt_batches_observed`, `takt_batches_observed_swings_N`, `takt_batches_swings_N`) |
+| `note` | `attempt`, `count`, `steady_cycle` and `transform`, as in `takt_step`; or `null` |
+| `cause` | `null` with a note; `not_noted` without one |
+
+```json
+{"job":"config-ACCUMULATOR_320","event":"takt_listed","id":"takt_batches_observed","note":null,"cause":"not_noted"}
 ```
 
 ### `ticks`: one a job

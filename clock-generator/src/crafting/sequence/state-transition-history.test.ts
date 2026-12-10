@@ -74,6 +74,8 @@ describe("a run's sealed state transition history, read back", () => {
         try {
             askingMembers({transitions: true}, (answer, request) => {
                 if (!answer.transitions || answer.transitions.refused) return;
+                // a run that asks its final history without its transitions (the Takt window room step's recordings) has no history to read
+                if (request.members?.final_history && !request.members.transitions) return;
                 let registry = registries.get(request.config);
                 if (!registry) {
                     registry = createEntityRegistryFromConfig(decodeCorpus(request.config) as Config);
