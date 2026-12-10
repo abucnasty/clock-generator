@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 import type { Config } from "../../../src/config";
+import { ConfigSchema } from "../../../src/config/schema";
 import { cellOf } from "../../../src/config/inserter-scope";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
@@ -177,8 +178,8 @@ const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality 
  */
 const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
 /**
- * Deferred by the manager (2026-12-10) to a follow-up piece, with the first sample that differs: the four recorded
- * pickups of BELT_PICKUP_NOT_ADMITTED, each by its one recording.
+ * Not admitted, with the first sample that differs: the four recorded pickups of BELT_PICKUP_NOT_ADMITTED, each by its
+ * one recording. All four are long-handed inserters on a moving turbo belt.
  */
 const DEFERRED: Record<string, { sample: number; what: string; core: string; game: string }> = {
     "matrix/turbo-s1-moving-lboth/14": { sample: 34, what: "held count", core: "1", game: "0" },
@@ -264,6 +265,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
             return made;
         };
         const inserter = (made: Config) => made.inserters[0] as Config["inserters"][number] & { source: { near_lane?: number; pickup_layout?: string; pickup_length?: number } };
+        /** A gear assembler fed by the inserter, with no filter, from a moving turbo belt of the two items; it takes iron plates only */
+        const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"]): Config => ConfigSchema.parse({
+            setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) }],
+            inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality }],
+        }) as Config;
         const cases: [name: string, config: Config, runs: boolean, outcome: string][] = [
             ["recorded and admitted", config({}), true, "admitted"],
             ["recorded and not admitted", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }), false, "refused"],
@@ -287,6 +295,10 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 made => { delete inserter(made).source.near_lane; }), true, "admitted"],
             ["the same with the item on lane 2: the far lane, which differs from the game", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "far" },
                 made => { delete inserter(made).source.near_lane; }), false, "refused"],
+            // a machine that takes one of the belt's two items, and no filter: the item on one lane
+            ["two items on the belt, of which its machine takes one", machineFed("fast-inserter", "normal"), true, "admitted"],
+            ["the same with the far lane's item, which differs from the game for a legendary long-handed inserter", machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"]), false, "refused"],
+            ["the same with a legendary long-handed inserter and the near lane's item", machineFed("long-handed-inserter", "legendary"), true, "admitted"],
             // legacy support: the legendary stack inserter beyond what was recorded for the others
             ["the legendary stack inserter with two items and no filter", config({ kind: "stack-inserter", quality: "legendary", hand: 16 }, made => {
                 made.belts[0].lanes[1]!.ingredient = "copper-plate";
@@ -324,6 +336,11 @@ describe("the product's own lanes give the recorded hands", () => {
             expect(differing).toEqual(Object.keys(DEFERRED).filter(id => all("matrix", is({ belt, supply })).some(trace => trace.id === id)));
         }, 600_000);
     }
+    // a pickup beside an underground belt's entrance or exit (a reach of half a tile), and one of an item on one lane
+    test.each(["underground", "one-lane"] as const)("%s", set => {
+        const differing = all(set).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
+        expect(differing).toEqual(Object.keys(DEFERRED).filter(id => id.startsWith(`${set}/`)));
+    }, 600_000);
 });
 
 describe("regressions, each tied to the held counts and departure samples of its traces", () => {

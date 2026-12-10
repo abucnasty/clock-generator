@@ -128,9 +128,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null, recorded_hands: [10, 12] }]);
         }
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size: 11 } })))).toBe(
-            "Not tested: Inserter 1 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by an inserter other than the legendary stack "
-            + "inserter is compared with the game for one inserter on a full lane, with hands of 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 "
-            + "and 16); elsewhere the clock may not match the game.");
+            "Not tested: Inserter 1 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
     });
 
     it("include another inserter on a lane that the copies share, or that is not full", () => {
@@ -162,9 +160,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(config))).toBe(
             "Not tested: Inserter 1 picks up iron plate from belt 1 with a 12-item hand. Belt pickup timing is calibrated with 16-item hands on 4-item belt "
             + "stacks only; at other belt stack sizes and hand sizes it has not been compared with the game, so the clock may not match the game. "
-            + "Inserter 3 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by an inserter other than the legendary stack inserter is "
-            + "compared with the game for one inserter on a full lane, with hands of 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16); "
-            + "elsewhere the clock may not match the game.");
+            + "Inserter 3 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
     });
 
     it("never throw on a half-made build: an unknown recipe or belt takes nothing", () => {
@@ -218,8 +214,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
                 scope: "build",
                 title: "Not tested: belt pickup outside the game recordings",
                 what: `The inserter that takes iron plate picks up iron plate from the iron plate belt with ${stack_size === 11 ? "an" : "a"} ${stack_size}-item hand.`,
-                why: "Belt pickup by an inserter other than the legendary stack inserter is compared with the game for one inserter on a full lane, "
-                    + "with hands of 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16).",
+                why: "Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16).",
                 explanation: "The clock may not match the game: its rate, stability and wakeups are worked out from pickup timing "
                     + "never checked there.",
             }]);
@@ -234,6 +229,21 @@ describe("a generation with a belt pickup outside the calibration", () => {
         expect(alternatives.length).toBeGreaterThan(0);
         expect(alternatives.flatMap(it => it.insights).filter(it => it.id.startsWith("belt-pickup-not-"))).toEqual([]);
         expect(warned).toEqual([]);
+    });
+
+    it("by a bulk inserter in two copies that share the belt's lanes: a clock, with the warning that such a lane was not recorded", () => {
+        const { warned, logger } = warnings();
+        const both = [{ ingredient: "iron-plate", stack_size: 4 }, { ingredient: "iron-plate", stack_size: 4 }];
+        const config = { ...gears({ lanes: both, feeder: { prototype: "bulk-inserter" } }) };
+        config.setpoint = { ...config.setpoint, copies: 2 };
+        const { alternatives } = generateClockAlternatives(config, { logger });
+        expect(alternatives.length).toBeGreaterThan(0);
+        for (const alternative of alternatives) {
+            expect(alternative.insights.filter(it => it.id.startsWith("belt-pickup-not-")).map(it => [it.id, it.what])).toEqual([
+                ["belt-pickup-not-recorded", "The inserter that takes iron plate picks up iron plate from the iron plate belt on a lane that the copies share."],
+            ]);
+        }
+        expect(warned.filter(message => message.startsWith("Not tested:"))).toHaveLength(1);
     });
 
     it("is not told about a build inside the calibration", () => {
