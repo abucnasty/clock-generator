@@ -946,29 +946,40 @@ function linesInstalled(run: RunOfCopies): boolean {
     return run.output_lines?.statuses.some(it => it.status === "graph") === true;
 }
 
+/** `deliveredRunOf` of each run read so far: a run is read once for each end, and never changed */
+const delivered_runs = new WeakMap<RunOfCopies, RunOfCopies>();
+
 /**
  * The run as its output lines deliver: each output inserter's items of a hand that met a queue (`queuedHandsOf`) counted at
  * the tick the hand crossed its merges, not at its puts, and not at all where it had not crossed by the judged window's end;
- * the items of a hand that met no queue at their puts (free travel). The run as it is where no line installed.
+ * the items of a hand that met no queue at their puts (free travel). The run as it is where no line installed. Made once
+ * for each run, with the queued hands gathered once by inserter and copy.
  */
 export function deliveredRunOf(run: RunOfCopies): RunOfCopies {
     if (run.lines_member === undefined || !linesInstalled(run)) return run;
+    const known = delivered_runs.get(run);
+    if (known !== undefined) return known;
     const queued = queuedHandsOf(run.lines_member, run.to);
-    if (queued.length === 0) return run;
-    const made = run.made.map(entry => {
-        if (entry.kind !== "output_inserter") return entry;
-        // each put of a queued hand of this inserter and copy, to the tick its hand crossed
-        const crossing = new Map<number, number | null>();
-        for (const hand of queued.filter(it => it.inserter === entry.id && it.copy === entry.copy + 1)) for (const put of hand.puts) crossing.set(put, hand.crossed);
-        if (crossing.size === 0) return entry;
+    // each put of a queued hand, by inserter and copy, to the tick its hand crossed
+    const crossings = new Map<string, Map<number, number | null>>();
+    for (const hand of queued.filter(it => it.puts.length > 0)) {
+        const key = `${hand.inserter}|${hand.copy}`;
+        const crossing = crossings.get(key) ?? new Map<number, number | null>();
+        for (const put of hand.puts) crossing.set(put, hand.crossed);
+        crossings.set(key, crossing);
+    }
+    const delivered = crossings.size === 0 ? run : { ...run, made: run.made.map(entry => {
+        const crossing = entry.kind === "output_inserter" ? crossings.get(`${entry.id}|${entry.copy + 1}`) : undefined;
+        if (crossing === undefined) return entry;
         const counts = entry.counts.flatMap(it => {
             if (!crossing.has(it.tick)) return [it];
             const at = crossing.get(it.tick)!;
             return at === null ? [] : [{ tick: at, amount: it.amount }];
         }).sort((a, b) => a.tick - b.tick);
         return { ...entry, counts };
-    });
-    return { ...run, made };
+    }) };
+    delivered_runs.set(run, delivered);
+    return delivered;
 }
 
 /**
@@ -1058,20 +1069,16 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     const run = copiesRunOf(config, layout, windows, window_cycle, window_cycles, logger, ends);
     // a clock is never taken to hold on a run with nothing judged
     if (!(run.to > run.from)) throw new Error("the run of the output belt has no whole window cycle to judge");
-    // each copy's output inserter furthest behind its target
-    const furthest = new Map<number, BehindTarget>();
-    const delivered = deliveredRunOf(run);
-    for (const behind of behindTargetIn(delivered, rates)) if (behind.kind === "output_inserter" && !furthest.has(behind.copy)) furthest.set(behind.copy, behind);
     // output lines of which no component installed: judged as a build with no output belt is, with their statuses
     if (config.output_belt === undefined && !linesInstalled(run)) {
         return { losses: [], fast_check_passes: true, simulated: false, longer_run: false, lanes: [], ...(run.output_lines !== undefined && { output_lines: run.output_lines }) };
     }
     let reference: RunOfCopies | undefined;
     const referenceOf = () => reference ??= copiesRunOf(withoutOutputBelt(config), layout, windows, window_cycle, window_cycles, logger, ends);
-    const found = [...furthest.values()].flatMap(behind => {
-        if (!joinIsTheCause(behind, referenceOf(), rates)) return [];
+    const delivered = deliveredRunOf(run);
+    const found = joinCausedBehind(delivered, referenceOf, rates, () => false).map(behind => {
         const { loss, facts } = outputBeltLossOf(config, delivered, referenceOf(), rates, ends.item, behind, window_cycle_ticks);
-        return [{ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }];
+        return { loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts };
     });
     const copies_made = judgedCopiesMade([{ made: copiesMadeIn(run), losses: found.length }]);
     const output_lines = linesJudgedIn(config, run, referenceOf, rates);
@@ -1347,6 +1354,20 @@ function targetSwingsInCycleOf(run: RunOfCopies, rates: TargetRates, copy: numbe
 }
 
 /**
+ * The output inserter that names each copy's loss on its output belt or output lines: of the copy's output inserters behind
+ * their target in `run` (`behindTargetIn`, the furthest first), the first whose shortfall the belt or the lines make
+ * (`joinIsTheCause` against `reference`, asked only where one is behind). None for a copy `named` already has a loss for.
+ */
+function joinCausedBehind(run: RunOfCopies, reference: () => RunOfCopies, rates: TargetRates, named: (copy: number) => boolean): BehindTarget[] {
+    const chosen = new Map<number, BehindTarget>();
+    for (const behind of behindTargetIn(run, rates)) {
+        if (behind.kind !== "output_inserter" || chosen.has(behind.copy) || named(behind.copy)) continue;
+        if (joinIsTheCause(behind, reference(), rates)) chosen.set(behind.copy, behind);
+    }
+    return [...chosen.values()];
+}
+
+/**
  * Whether the output belt makes a copy's entity further behind: by more than one craft or hand (the measure of
  * behindTargetIn) against the same run with each output inserter dropping on a tile of its own (`reference`)
  */
@@ -1390,13 +1411,8 @@ export function judgedWithLines(config: Config, run: RunOfCopies, found: JudgedL
     item: string | null, window_cycle_ticks: number, line_losses: boolean): { losses: JudgedLoss[]; lines?: OutputLinesEvidence } {
     let losses = found;
     if (line_losses && reference !== undefined && rates !== null && item !== null && linesInstalled(run)) {
-        const named = (behind: BehindTarget) => found.some(it => it.loss.copy === behind.copy);
-        const furthest = new Map<number, BehindTarget>();
         const delivered = deliveredRunOf(run);
-        for (const behind of behindTargetIn(delivered, rates)) {
-            if (behind.kind === "output_inserter" && !furthest.has(behind.copy)) furthest.set(behind.copy, behind);
-        }
-        losses = [...found, ...[...furthest.values()].filter(behind => !named(behind) && joinIsTheCause(behind, reference(), rates))
+        losses = [...found, ...joinCausedBehind(delivered, reference, rates, copy => found.some(it => it.loss.copy === copy))
             .map(behind => outputBeltLossOf(config, delivered, reference(), rates, item, behind, window_cycle_ticks))];
     }
     const lines = linesJudgedIn(config, run, reference, rates);
