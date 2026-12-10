@@ -388,13 +388,21 @@ describe("a belt pickup into a chest", () => {
             expect(() => validateConfig(config)).not.toThrow();
         });
 
-        it.each([
-            { name: "removes unfiltered items", chest: removes },
-            { name: "removes unfiltered items and makes another item", chest: { ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] } },
-        ])("refuses one that $name, saying to turn removal off", ({ chest }) => {
-            expect(beltPickupSinkRefusal(throughChest(chest))?.message).toBe(textA());
-            expect(insertersScopeProblem(throughChest(chest))).toBe(textA());
-            expect(() => validateConfig(throughChest(chest))).toThrow(textA());
+        it("refuses one that removes unfiltered items, saying to turn removal off", () => {
+            expect(beltPickupSinkRefusal(throughChest(removes))?.message).toBe(textA());
+            expect(insertersScopeProblem(throughChest(removes))).toBe(textA());
+            expect(() => validateConfig(throughChest(removes))).toThrow(textA());
+        });
+
+        it("refuses one that removes unfiltered items and makes another item, saying to turn removal off and clear its filters", () => {
+            const config = throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] });
+            const says = "Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest that removes unfiltered items and has filters. "
+                + "A belt pickup can drop into an infinity chest only when the chest keeps the items. A belt pickup can drop into an infinity "
+                + "chest only when the chest has no filters. This build cannot be clocked. Turn off \"Remove unfiltered items\" on Chest 1. "
+                + "Clear the filters of Chest 1.";
+            expect(beltPickupSinkRefusal(config)?.message).toBe(says);
+            expect(insertersScopeProblem(config)).toBe(says);
+            expect(() => validateConfig(config)).toThrow(says);
         });
 
         it("names only the carrying arm when an idle arm drops into the same chest that removes", () => {
@@ -697,6 +705,14 @@ describe("a belt pickup into a chest", () => {
             const removed = (config: Config, id: number): Config => ({ ...config, inserters: config.inserters.filter(it => it.id !== id) });
             const chestItem = (config: Config, item: string): Config => ({ ...config,
                 chests: config.chests!.map(it => it.id === 1 ? { ...it, item_filter: item } as typeof it : it) });
+            const chestOf = (config: Config, id: number, change: object): Config => ({ ...config,
+                chests: config.chests!.map(it => it.id === id ? { ...it, ...change } as typeof it : it) });
+            const removalOff = (config: Config, id: number) => chestOf(config, id, { remove_unfiltered_items: false });
+            const removalOn = (config: Config, id: number) => chestOf(config, id, { remove_unfiltered_items: true });
+            const rowsCleared = (config: Config, id: number) => chestOf(config, id, { item_filter: [] });
+            const twoBelt = { id: 2, type: "turbo-transport-belt", lanes: [lane, copper] };
+            const idleBelt3 = { ...idleBelt, id: 3 };
+            const ironRows = { type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] };
             /** The item put on the belt: on its first lane, beside what it carries, or on every lane */
             const onBelt = (config: Config, id: number, item: string, every: boolean): Config => ({ ...config,
                 belts: config.belts!.map(it => it.id === id
@@ -722,7 +738,19 @@ describe("a belt pickup into a chest", () => {
                 + "and move or remove those whose belts do not carry it.";
             const list = (appositive: string) => `Inserters 1 and 5 take from a belt: Inserter 1 takes from Belt 1 and drops into Chest 1${appositive}; `
                 + `Inserter 5 takes from Belt 2 and drops into Chest 1${appositive}. ${movesOne}`;
-            const rows: { name: string; build: () => Config; says: string; repairs: Record<string, (config: Config) => Config> }[] = [
+            const removeText = "A belt pickup can drop into an infinity chest only when the chest keeps the items.";
+            const rowsText = "A belt pickup can drop into an infinity chest only when the chest has no filters.";
+            const turnOff = (chest: number) => `Turn off "Remove unfiltered items" on Chest ${chest}.`;
+            /** Arm 1 of two items into chest 1 of iron plate, beside the arms into chest 4 */
+            const mixed = (rest: string) => `Inserters ${rest.includes("Inserter 6") ? "1, 5 and 6" : "1 and 5"} take from a belt: Inserter 1 takes `
+                + `from Belt 1 and drops into Chest 1, which holds iron plate; ${rest}.`;
+            /** Arm 7 whitelisted to copper plate off empty belt 2, beside idle arm 6 off empty belt 3, into chest 4, an empty infinity chest */
+            const noItemBeside = (filters: string[], more: object[] = []): Config => throughChest(steel48, { inserters: [{ ...armInto(7, 2, 4), filters },
+                armInto(6, 3, 4), ...more], belts: [idleBelt, idleBelt3], chests: [{ id: 4, ...empty }] });
+            const noItem7 = (named: string) => `Inserter 7 takes from Belt 2 and drops into Chest 4, which gets no item: the filters of Inserter 7 name `
+                + `${named}, and Belt 2 carries no item.`;
+            const remove7 = "or remove Inserters 6 and 7.";
+            const rows: { name: string; build: () => Config; says: string; repairs: Record<string, (config: Config) => Config>; checks?: boolean }[] = [
                 { name: "a whitelist of two items into a chest of iron plate",
                     build: () => throughChest(steel48, { filters: ["iron-plate", "copper-plate"] }), says: filterFix,
                     repairs: { "a whitelist of iron plate": config => filtersOf(config, [1], ["iron-plate"]) } },
@@ -758,6 +786,8 @@ describe("a belt pickup into a chest", () => {
                         "both copper plate": config => filtersOf(config, [1, 5], ["copper-plate"]),
                         "both iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(config, [1, 5], ["iron-plate"]), 5, 1),
                         "both iron plate, Inserter 5 removed": config => removed(filtersOf(config, [1, 5], ["iron-plate"]), 5),
+                        "both copper plate, Inserter 1 moved to Belt 2": config => movedTo(filtersOf(config, [1, 5], ["copper-plate"]), 1, 2),
+                        "both copper plate, Inserter 1 removed": config => removed(filtersOf(config, [1, 5], ["copper-plate"]), 1),
                     } },
                 { name: "a blacklist off a belt of two items into an infinity chest",
                     build: () => offFilterMode(beltFed(empty, { lanes: two, filters: ["stone"] }), "blacklist"),
@@ -771,6 +801,8 @@ describe("a belt pickup into a chest", () => {
                     repairs: {
                         "both iron plate": config => filtersOf(config, [1, 5], ["iron-plate"], true),
                         "both copper plate": config => filtersOf(config, [1, 5], ["copper-plate"], true),
+                        "both iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(config, [1, 5], ["iron-plate"], true), 5, 1),
+                        "both iron plate, Inserter 5 removed": config => removed(filtersOf(config, [1, 5], ["iron-plate"], true), 5),
                     } },
                 { name: "an arm of iron plate into a chest with no item set",
                     build: () => throughChest(blank), says: `${route(1, 1, 1, unset)} ${movesOne} Set the item of Chest 1 to iron plate.`,
@@ -822,6 +854,8 @@ describe("a belt pickup into a chest", () => {
                     repairs: {
                         "iron plate": config => filtersOf(chestItem(config, "iron-plate"), [1, 5], ["iron-plate"], true),
                         "copper plate": config => filtersOf(chestItem(config, "copper-plate"), [1, 5], ["copper-plate"], true),
+                        "iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(chestItem(config, "iron-plate"), [1, 5], ["iron-plate"], true), 5, 1),
+                        "iron plate, Inserter 5 removed": config => removed(filtersOf(chestItem(config, "iron-plate"), [1, 5], ["iron-plate"], true), 5),
                     } },
                 { name: "a whitelist of copper plate and stone off a belt of iron plate into an empty infinity chest",
                     build: () => beltFed(empty, { filters: ["copper-plate", "stone"] }),
@@ -849,18 +883,146 @@ describe("a belt pickup into a chest", () => {
                     repairs: {
                         "both iron plate": config => filtersOf(config, [1, 5], ["iron-plate"]),
                         "both copper plate": config => filtersOf(config, [1, 5], ["copper-plate"]),
+                        "both iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(config, [1, 5], ["iron-plate"]), 5, 1),
                         "both iron plate, Inserter 5 removed": config => removed(filtersOf(config, [1, 5], ["iron-plate"]), 5),
+                        "both copper plate, Inserter 1 moved to Belt 2": config => movedTo(filtersOf(config, [1, 5], ["copper-plate"]), 1, 2),
+                        "both copper plate, Inserter 1 removed": config => removed(filtersOf(config, [1, 5], ["copper-plate"]), 1),
                     } },
+                // round 3, finding 1: a blacklist with no filters moves what an arm without filters moves, and its fix is a whitelist
+                { name: "an empty blacklist off a belt of iron and copper plate into a chest of iron plate",
+                    build: () => offFilterMode(throughChest(steel48, { lanes: two, filters: [] }), "blacklist"),
+                    says: `${route(1, 1, 1, holdsIron)} ${movesOne} Set the filters of Inserter 1 to a whitelist of iron plate only.`,
+                    repairs: { "a whitelist of iron plate": config => filtersOf(config, [1], ["iron-plate"], true) }, checks: true },
+                { name: "an empty blacklist off a belt of two items into an infinity chest",
+                    build: () => offFilterMode(beltFed(empty, { lanes: two, filters: [] }), "blacklist"),
+                    says: `${route(1, 1, 1, ", which gets iron plate and copper plate")} ${movesOne} Set the filters of Inserter 1 to a whitelist of `
+                        + "one of iron plate and copper plate.",
+                    repairs: { "iron plate": config => filtersOf(config, [1], ["iron-plate"], true),
+                        "copper plate": config => filtersOf(config, [1], ["copper-plate"], true) } },
+                { name: "an empty blacklist off a belt of two items beside an arm of copper plate into a chest with no item set",
+                    build: () => offFilterMode(throughChest(blank, { lanes: two, filters: [], ...arm5() }), "blacklist"),
+                    says: `${list(unset)} ${shared("Set the item of Chest 1, and let only that item reach it", "a whitelist of that item")}`,
+                    repairs: {
+                        "iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(chestItem(config, "iron-plate"), [1, 5], ["iron-plate"], true), 5, 1),
+                        "iron plate, Inserter 5 removed": config => removed(filtersOf(chestItem(config, "iron-plate"), [1, 5], ["iron-plate"], true), 5),
+                        "copper plate": config => filtersOf(chestItem(config, "copper-plate"), [1, 5], ["copper-plate"], true),
+                    } },
+                // round 3, finding 2: the text covers every arm into the chest, so its removal path leaves no chest the parse asks removal for
+                { name: "a whitelist of copper plate off an empty belt beside an idle arm into an empty infinity chest",
+                    build: () => noItemBeside(["copper-plate"]),
+                    says: `${noItem7("copper plate")} ${movesOne} Put copper plate on Belt 2, ${remove7}`,
+                    repairs: { ...putOn(2, "copper-plate"), "Inserters 6 and 7 removed": config => removed(removed(config, 7), 6) }, checks: true },
+                { name: "a whitelist of copper plate and stone off an empty belt beside an idle arm into an empty infinity chest",
+                    build: () => noItemBeside(["copper-plate", "stone"]),
+                    says: `${noItem7("copper plate and stone")} ${movesOne} Put one of copper plate and stone on Belt 2, and set the filters of Inserter 7 `
+                        + `to that item only; ${remove7}`,
+                    repairs: { ...putOn(2, "copper-plate", config => filtersOf(config, [7], ["copper-plate"])),
+                        "Inserters 6 and 7 removed": config => removed(removed(config, 7), 6) }, checks: true },
+                { name: "a whitelist of copper plate off an empty belt beside a machine's output into an empty infinity chest",
+                    build: () => withArm(offBelt2(beltFed(empty, { belts: [idleBelt], filters: ["copper-plate"] })), 4, () => ({ sink: { type: "chest", id: 1 } })),
+                    says: `${route(1, 2, 1, ", which gets no item: the filters of Inserter 1 name copper plate, and Belt 2 carries no item")} ${movesOne} `
+                        + 'Put copper plate on Belt 2, or remove Inserter 1 and turn on "Remove unfiltered items" on Chest 1.',
+                    repairs: { ...putOn(2, "copper-plate"), "Inserter 1 removed, removal on": config => removalOn(removed(config, 1), 1) } },
+                { name: "a whitelist of copper plate off an empty belt beside an idle arm and a machine's output into an empty infinity chest",
+                    build: () => withArm(offBelt2(beltFed(empty, { belts: [idleBelt, idleBelt3], filters: ["copper-plate"], inserters: [armInto(6, 3, 1)] })),
+                        4, () => ({ sink: { type: "chest", id: 1 } })),
+                    says: `${route(1, 2, 1, ", which gets no item: the filters of Inserter 1 name copper plate, and Belt 2 carries no item")} ${movesOne} `
+                        + 'Put copper plate on Belt 2, or remove Inserters 1 and 6, and turn on "Remove unfiltered items" on Chest 1.',
+                    repairs: { ...putOn(2, "copper-plate"), "Inserters 1 and 6 removed, removal on": config => removalOn(removed(removed(config, 1), 6), 1) } },
+                { name: "two arms whose filters give an empty infinity chest no item, beside an idle arm",
+                    build: () => beltFed(empty, { filters: ["copper-plate"], inserters: [{ ...armInto(5, 2, 1), filters: ["stone"] }, armInto(6, 3, 1)],
+                        belts: [copperBelt, idleBelt3] }),
+                    says: `${list(", which gets no item")} ${shared("Let one item reach Chest 1", "that item")}`,
+                    repairs: {
+                        "both iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(config, [1, 5], ["iron-plate"]), 5, 1),
+                        "both iron plate, Inserter 5 removed": config => removed(filtersOf(config, [1, 5], ["iron-plate"]), 5),
+                        "both copper plate, Inserter 1 moved to Belt 2": config => movedTo(filtersOf(config, [1, 5], ["copper-plate"]), 1, 2),
+                        "both copper plate, Inserter 1 removed": config => removed(filtersOf(config, [1, 5], ["copper-plate"]), 1),
+                    } },
+                // round 3, finding 3: the chest is judged as the text leaves it, so an arm of two items gets its filter fix in the same message
+                { name: "an arm of two items beside an arm off its own belt of two items into an infinity chest that removes",
+                    build: () => throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 2, 4)], belts: [twoBelt],
+                        chests: [{ id: 4, ...removes }] }),
+                    says: `${mixed("Inserter 5 takes from Belt 2 and drops into Chest 4, an infinity chest that removes unfiltered items")} ${removeText} `
+                        + `A belt pickup into a chest moves one item. This build cannot be clocked. ${turnOff(4)} Set the filters of Inserter 1 to iron `
+                        + "plate only. Set the filters of Inserter 5 to one of iron plate and copper plate.",
+                    repairs: {
+                        "iron plate": config => filtersOf(removalOff(config, 4), [1, 5], ["iron-plate"]),
+                        "copper plate at Inserter 5": config => filtersOf(filtersOf(removalOff(config, 4), [1], ["iron-plate"]), [5], ["copper-plate"]),
+                    }, checks: true },
+                { name: "an arm of two items beside an arm of two items into an infinity chest with filters",
+                    build: () => throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 2, 4)], belts: [twoBelt],
+                        chests: [{ id: 4, ...ironRows }] }),
+                    says: `${mixed("Inserter 5 takes from Belt 2 and drops into Chest 4, an infinity chest with filters")} ${rowsText} `
+                        + "A belt pickup into a chest moves one item. This build cannot be clocked. Clear the filters of Chest 4. Set the filters of "
+                        + "Inserter 1 to iron plate only. Set the filters of Inserter 5 to one of iron plate and copper plate.",
+                    repairs: {
+                        "iron plate": config => filtersOf(rowsCleared(config, 4), [1, 5], ["iron-plate"]),
+                        "copper plate at Inserter 5": config => filtersOf(filtersOf(rowsCleared(config, 4), [1], ["iron-plate"]), [5], ["copper-plate"]),
+                    }, checks: true },
+                { name: "an arm of two items beside two arms of one item each into an infinity chest with filters",
+                    build: () => throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 1, 4), armInto(6, 2, 4)],
+                        belts: [copperBelt], chests: [{ id: 4, ...ironRows }] }),
+                    says: `${mixed("Inserter 5 takes from Belt 1 and drops into Chest 4, an infinity chest with filters; Inserter 6 takes from Belt 2 and "
+                        + "drops into Chest 4, an infinity chest with filters")} ${rowsText} A belt pickup into a chest moves one item. This build cannot be `
+                        + "clocked. Clear the filters of Chest 4. Set the filters of Inserter 1 to iron plate only. Let one item reach Chest 4: set the "
+                        + "filters of Inserters 5 and 6 to that item only, and move or remove those whose belts do not carry it.",
+                    repairs: {
+                        "iron plate, Inserter 6 moved to Belt 1": config => movedTo(filtersOf(filtersOf(rowsCleared(config, 4), [1], ["iron-plate"]), [5, 6], ["iron-plate"]), 6, 1),
+                        "iron plate, Inserter 6 removed": config => removed(filtersOf(filtersOf(rowsCleared(config, 4), [1], ["iron-plate"]), [5, 6], ["iron-plate"]), 6),
+                        "copper plate, Inserter 5 moved to Belt 2": config => movedTo(filtersOf(filtersOf(rowsCleared(config, 4), [1], ["iron-plate"]), [5, 6], ["copper-plate"]), 5, 2),
+                        "copper plate, Inserter 5 removed": config => removed(filtersOf(filtersOf(rowsCleared(config, 4), [1], ["iron-plate"]), [5, 6], ["copper-plate"]), 5),
+                    }, checks: true },
+                { name: "an unfiltered arm off a belt of two items into an infinity chest that removes",
+                    build: () => throughChest(removes, { lanes: two, filters: null }),
+                    says: `${route(1, 1, 1, ", an infinity chest that removes unfiltered items")} ${removeText} A belt pickup into a chest moves one item. `
+                        + `This build cannot be clocked. ${turnOff(1)} Set the filters of Inserter 1 to one of iron plate and copper plate.`,
+                    repairs: { "iron plate": config => filtersOf(removalOff(config, 1), [1], ["iron-plate"]),
+                        "copper plate": config => filtersOf(removalOff(config, 1), [1], ["copper-plate"]) } },
+                { name: "an unfiltered arm off a belt of two items into an infinity chest with filters",
+                    build: () => beltFed(ironRows, { lanes: two, filters: null }),
+                    says: `${route(1, 1, 1, ", an infinity chest with filters")} ${rowsText} A belt pickup into a chest moves one item. This build cannot be `
+                        + "clocked. Clear the filters of Chest 1. Set the filters of Inserter 1 to one of iron plate and copper plate.",
+                    repairs: { "iron plate": config => filtersOf(rowsCleared(config, 1), [1], ["iron-plate"]),
+                        "copper plate": config => filtersOf(rowsCleared(config, 1), [1], ["copper-plate"]) } },
+                { name: "an arm into an infinity chest that removes unfiltered items and has filters",
+                    build: () => throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] }),
+                    says: `${route(1, 1, 1, ", an infinity chest that removes unfiltered items and has filters")} ${removeText} ${rowsText} This build `
+                        + `cannot be clocked. ${turnOff(1)} Clear the filters of Chest 1.`,
+                    repairs: { "removal off, filters cleared": config => rowsCleared(removalOff(config, 1), 1) }, checks: true },
             ];
 
-            it.each(rows)("$name", ({ build, says, repairs }) => {
+            it.each(rows)("$name", ({ build, says, repairs, checks }) => {
                 const config = build();
                 expect(beltPickupSinkRefusal(config)?.message).toBe(says);
                 for (const [repair, apply] of Object.entries(repairs)) {
                     const repaired = apply(config);
                     expect(beltPickupSinkRefusal(repaired)?.message ?? null, repair).toBeNull();
                     expect(insertersScopeProblem(repaired), repair).toBeNull();
+                    // the parse of the repaired rows asks nothing of a chest, as for removal on an empty infinity chest
+                    const parsed = ConfigSchema.safeParse(repaired);
+                    expect(parsed.success ? [] : parsed.error.issues.filter(issue => issue.path[0] === "chests").map(issue => issue.message), repair).toEqual([]);
+                    // Check passes where the build feeds its machine whatever the repair
+                    if (checks) expect(() => validateConfig(ConfigSchema.parse(repaired)), repair).not.toThrow();
                 }
+            });
+
+            it("names an unfiltered arm on the same belt in a second step, with a text of its own that clears it", () => {
+                const config = throughChest(steel48, { inserters: [armInto(5, 2, 1), armInto(6, 2, 5)], belts: [copperBelt],
+                    chests: [{ id: 5, ...steel48, item_filter: "copper-plate" }] });
+                expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [5], message: supplyFix });
+                const step = filtersOf(onBelt(config, 2, "iron-plate", false), [5], ["iron-plate"]);
+                expect(beltPickupSinkRefusal(step)).toMatchObject({ inserter_ids: [6], message: "Inserter 6 takes from Belt 2 and drops into Chest 5, "
+                    + `which holds copper plate. ${movesOne} Set the filters of Inserter 6 to copper plate only.` });
+                const repaired = filtersOf(step, [6], ["copper-plate"]);
+                expect(beltPickupSinkRefusal(repaired)).toBeNull();
+                expect(insertersScopeProblem(repaired)).toBeNull();
+            });
+
+            it("asks for removal in the parse when the base text's removal is followed beside an idle arm", () => {
+                const parsed = ConfigSchema.safeParse(removed(noItemBeside(["copper-plate"]), 7));
+                expect(parsed.success ? [] : parsed.error.issues.map(issue => issue.message))
+                    .toEqual(["Chest 4: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter."]);
             });
 
             it.each([
@@ -873,11 +1035,27 @@ describe("a belt pickup into a chest", () => {
                 { name: "a blacklist kept as a blacklist of the chest's item",
                     left: () => offFilterMode(filtersOf(chestItem(throughChest(blank, { lanes: two, filters: ["stone"] }), "iron-plate"), [1], ["iron-plate"]),
                         "blacklist") },
+                { name: "an empty blacklist given filters of the chest's item, its mode kept",
+                    left: () => filtersOf(offFilterMode(throughChest(steel48, { lanes: two, filters: [] }), "blacklist"), [1], ["iron-plate"]) },
+                { name: "Inserter 5 off its own belt of two items, once removal is off on Chest 4 and Inserter 1 is filtered",
+                    left: () => filtersOf(removalOff(throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 2, 4)],
+                        belts: [twoBelt], chests: [{ id: 4, ...removes }] }), 4), [1], ["iron-plate"]) },
+                { name: "Inserter 5 off its own belt of two items, once the filters of Chest 4 are cleared and Inserter 1 is filtered",
+                    left: () => filtersOf(rowsCleared(throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [armInto(5, 2, 4)],
+                        belts: [twoBelt], chests: [{ id: 4, ...ironRows }] }), 4), [1], ["iron-plate"]) },
+                { name: "a chest that removes and has filters, once removal is off",
+                    left: () => removalOff(throughChest({ ...removes, item_filter: [{ item_name: "copper-plate", request_count: 10 }] }), 1) },
                 { name: "a chest with no item set, once the empty belt carries the arm's item",
                     left: () => onBelt(offBelt2(throughChest(blank, { filters: ["copper-plate"], belts: [idleBelt] })), 2, "copper-plate", true) },
             ])("keeps the refusal for half a repair: $name", ({ left }) => {
                 expect(beltPickupSinkRefusal(left())).not.toBeNull();
             });
+        });
+
+        it("leaves an empty blacklist off a belt of the chest's item alone", () => {
+            const config = offFilterMode(throughChest(steel48, { filters: [] }), "blacklist");
+            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(insertersScopeProblem(config)).toBeNull();
         });
 
         it("leaves a whitelist of the chest's item on a belt of two items alone", () => {

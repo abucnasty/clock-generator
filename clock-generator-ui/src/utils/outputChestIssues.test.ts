@@ -100,6 +100,19 @@ describe('an empty infinity chest that a belt pickup fills', () => {
         expect(blocking[0]).toMatchObject({ id: 'inserter-scope', text: says });
     });
 
+    it('asks for nothing once the refusal of an arm whose filters give it no item, beside an idle arm, is followed', () => {
+        // Inserter 7 whitelists copper plate off empty Belt 2, Inserter 6 has no filters off empty Belt 3, and Inserter 2 takes from the chest
+        const idle = [belt(2, ''), belt(3, '')];
+        const named = { ...beltArm(7, 2, 4), filters: ['copper-plate'] };
+        const arms = [named, beltArm(6, 3, 4), route(2, 4, null)];
+        expect(outputChestIssues([keeps], arms, idle)).toEqual([]);
+        // the text: Put copper plate on Belt 2, or remove Inserters 6 and 7
+        expect(outputChestIssues([keeps], arms, [belt(2, 'copper-plate'), belt(3, '')])).toEqual([]);
+        expect(outputChestIssues([keeps], arms.filter(arm => arm.id !== 7 && arm.id !== 6), idle)).toEqual([]);
+        // Inserter 7 removed alone, as the text before asked: the panel asks for removal
+        expect(outputChestIssues([keeps], arms.filter(arm => arm.id !== 7), idle).map(issue => issue.kind)).toEqual(['removal-disabled']);
+    });
+
     it('treats a chest added in the form, with removal off, as such a chest, and drops its blank row', () => {
         const added = addChest({ ...createDefaultConfig(), chests: [], belts }, ChestType.INFINITY_CHEST);
         const chest = { ...added.chests[0], remove_unfiltered_items: false } as ChestFormData;

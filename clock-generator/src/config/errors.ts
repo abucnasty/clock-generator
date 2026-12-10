@@ -276,8 +276,19 @@ export interface BeltPickupSinkInserter {
     belt_items?: string[];
     /** For `items`, the inserter's whitelist, or null without one */
     whitelist?: string[] | null;
-    /** For `items`, set when the inserter's filters are a blacklist */
+    /** For `items`, set when the inserter's filter mode is a blacklist, with filters or without: its fix sets a whitelist */
     blacklist?: boolean;
+    /** For `items` into a chest of no item, the other inserters that take from a belt into the chest: none of them moves an item */
+    idle_arms?: number[];
+    /** For `items` into a chest of no item, set when an inserter that takes from no belt drops into the chest */
+    chest_fed?: boolean;
+    /** For `removes`, set when the chest also has filter rows: its fix clears them too */
+    also_filters?: boolean;
+    /**
+     * For `removes` and `filters`, the inserter's refusal for its items once the chest is fixed (removal off, no filter
+     * rows), said in the same text so that the fixes, followed, clear the refusal
+     */
+    then?: Omit<BeltPickupSinkInserter, 'inserter_id' | 'belt_id' | 'sink' | 'then' | 'also_filters'>;
 }
 
 /** The words of the rule that a belt pickup into a chest moves one item */
@@ -314,7 +325,12 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
      * carries, so an item put beside another, or a move to a belt of two items, keeps the refusal without them.
      */
     const supply = (it: BeltPickupSinkInserter, chest: string): string => {
-        const remove = `; or remove Inserter ${it.inserter_id}.`;
+        // an infinity chest of no item keeps nothing once this inserter is removed: the belt pickups into it that move nothing go
+        // with it, and what else drops into it needs removal on
+        const removed = [it.inserter_id, ...(it.idle_arms ?? [])].sort((a, b) => a - b);
+        const removeOnly = `remove ${removed.length === 1 ? 'Inserter' : 'Inserters'} ${listed(removed)}`
+            + `${it.chest_fed ? `${removed.length === 1 ? '' : ','} and turn on "Remove unfiltered items" on ${chest}` : ''}.`;
+        const remove = `; or ${removeOnly}`;
         if (it.chest_kind === 'holds') {
             const put = item(it.chest_item!);
             return `Put ${put} on Belt ${it.belt_id} or move Inserter ${it.inserter_id} to a belt that carries it, `
@@ -324,12 +340,15 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
         const moves = it.whitelist ?? [];
         if (moves.length === 1) {
             return it.chest_kind === 'unset' ? `Put ${item(moves[0])} on Belt ${it.belt_id}, and set the item of ${chest} to ${item(moves[0])}${remove}`
-                : `Put ${item(moves[0])} on Belt ${it.belt_id}, or remove Inserter ${it.inserter_id}.`;
+                : `Put ${item(moves[0])} on Belt ${it.belt_id}, or ${removeOnly}`;
         }
         return `Put ${oneOf(moves)} on Belt ${it.belt_id}, ${it.chest_kind === 'unset' ? `set the item of ${chest} to that item, and ` : 'and '}`
             + `set the filters of Inserter ${it.inserter_id} ${filtersTo(it)} that item only${remove}`;
     };
-    /** The fix of one inserter; a filter fix as [the item, the words after it] so that those of one item join */
+    /**
+     * The fix of one inserter: a sentence, or a filter fix as an object of `filters`, the words after "Set the filters of
+     * Inserter N", and `id`, the inserter's id, so that the filter fixes of one item join
+     */
     const fixOf = (it: BeltPickupSinkInserter): string | { filters: string; id: number } => {
         const belt = it.belt_items!;
         const moves = it.whitelist ?? belt;
@@ -422,7 +441,8 @@ export class BeltPickupSinkError extends Error {
         const route = (it: BeltPickupSinkInserter, alone = false) => {
             const { belt_id, sink, reason } = it;
             const drop = sink.type === 'belt' ? `onto Belt ${sink.id}` : `into ${nameOf(sink)}`;
-            const appositive = reason === 'items' ? oneItem.appositive(it, alone) : reason ? SINK_REASONS[reason].route : '';
+            const appositive = reason === 'items' ? oneItem.appositive(it, alone)
+                : reason ? `${SINK_REASONS[reason].route}${it.also_filters ? ' and has filters' : ''}` : '';
             return `takes from Belt ${belt_id} and drops ${drop}${appositive}`;
         };
         const ruleOf = (all: BeltPickupSinkInserter[]) => all.every(it => it.sink.type === 'belt')
@@ -449,9 +469,10 @@ export class BeltPickupSinkError extends Error {
             }
             return `${opening(inserters.every(it => it.sink.type === 'belt'))} ${ruleOf(inserters)} Make each of them ${fix}`;
         }
-        // with a reason: one inserter keeps its reason's sentence; a list states each rule once, in the order chest or belt,
-        // removes, filters, items, says once that the build cannot be clocked, then gives the fixes in the same order
-        const single = inserters.length === 1 ? inserters[0].reason : undefined;
+        // with a reason: one inserter keeps its reason's sentence; a list, or one inserter with more than one rule, states each
+        // rule once, in the order chest or belt, removes, filters, items, says once that the build cannot be clocked, then gives
+        // the fixes in the same order. The refusal for its items that an inserter keeps once its chest is fixed is an items fix.
+        const single = inserters.length === 1 && inserters[0].then === undefined && !inserters[0].also_filters ? inserters[0].reason : undefined;
         if (single !== undefined && single !== 'items') {
             const chest = nameOf(inserters[0].sink);
             return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${SINK_REASONS[single].rule} ${SINK_REASONS[single].fix(chest)}`;
@@ -464,17 +485,19 @@ export class BeltPickupSinkError extends Error {
             fixes.push(`Make ${plain.length === 1 ? 'Inserter' : 'Inserters'} ${ids(plain)} ${fix}`);
         }
         for (const reason of ['removes', 'filters'] as const) {
-            const named = inserters.filter(it => it.reason === reason);
+            const named = inserters.filter(it => it.reason === reason || (reason === 'filters' && it.also_filters));
             if (named.length === 0) continue;
             rules.push(SINK_REASONS[reason].mixed);
             fixes.push(SINK_REASONS[reason].fix(listed([...new Set(named.map(it => nameOf(it.sink)))])));
         }
-        const items = inserters.filter(it => it.reason === 'items');
+        const items = inserters.flatMap((it): BeltPickupSinkInserter[] => it.reason === 'items' ? [it]
+            : it.then ? [{ inserter_id: it.inserter_id, belt_id: it.belt_id, sink: it.sink, ...it.then }] : []);
         if (items.length > 0) {
             rules.push(ONE_ITEM.mixed);
             fixes.push(...oneItem.fixes(items));
         }
-        return `${opening(false)} ${rules.join(' ')} This build cannot be clocked. ${fixes.join(' ')}`;
+        const head = inserters.length === 1 ? `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}.` : opening(false);
+        return `${head} ${rules.join(' ')} This build cannot be clocked. ${fixes.join(' ')}`;
     }
 }
 
