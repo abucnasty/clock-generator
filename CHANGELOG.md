@@ -29,6 +29,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint asks a drill's ore before a lane it feeds through a splitter
 - ui: pasting a blueprint asks for a belt lane a circuit-set machine shares with another drop
 - ui: a cut section shows a settled empty lane as empty
+- ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
 - generation: a clock whose planning run moves no items is no longer offered, with its reason

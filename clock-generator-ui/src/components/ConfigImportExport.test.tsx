@@ -457,6 +457,21 @@ describe('a pasted blueprint', () => {
         expect((await pastePrompt()).textContent).toMatch(/copy one blueprint of it/);
     });
 
+    it('says that labs are not supported for a blueprint of an inserter into a lab, from the real import, and opens no dialog', async () => {
+        const entities = [
+            { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: 0.5 } },
+            // an inserter's direction is the side it picks up from: 0 north
+            { entity_number: 2, name: 'inserter', position: { x: 0.5, y: 1.5 }, direction: 0 },
+            { entity_number: 3, name: 'lab', position: { x: 0.5, y: 3.5 } },
+        ];
+        Render();
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never));
+        // settled: the prompt or the confirm dialog is shown
+        await screen.findByRole('dialog', { name: /^(Paste from Factorio|Confirm Import from Factorio)$/ });
+        expect.soft(screen.queryByText('Labs are not supported yet. This build cannot be clocked.')).not.toBeNull();
+        expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull();
+    });
+
     it('gives its own prompt, not the Sidecar\'s, where the worker throws', async () => {
         validate.mockRejectedValue(new Error('Invalid machine at index 0: bad'));
         Render();
