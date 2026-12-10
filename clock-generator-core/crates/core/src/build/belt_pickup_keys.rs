@@ -114,8 +114,8 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
             }
         }
     }
-    // no recording has one lane backed up and the other moving
-    if supplies.len() == 2 && carried.iter().all(|l| l.2.is_some()) {
+    // no recording has one lane backed up and the other moving; a lane that states no end is built as a dead end
+    if carried.iter().any(|l| l.2 == Some(false)) && carried.iter().any(|l| l.2 != Some(false)) {
         return refused();
     }
     let admitted_at = |at: f64| supplies.iter().all(|&backed| admitted(p.kind, p.quality, at, belt, stacks[0], backed, p.layout, lanes));
@@ -205,6 +205,11 @@ mod tests {
         mixed.lanes.iter_mut().for_each(|l| l.1 = 1.0);
         assert_eq!(refusal(&mixed), None);
         mixed.lanes[1].2 = Some(false);
+        assert!(refusal(&mixed).is_some());
+        // a lane that states no end is built as a dead end: beside an infinite end it differs too, in either order
+        mixed.lanes[0].2 = None;
+        assert!(refusal(&mixed).is_some());
+        (mixed.lanes[0].2, mixed.lanes[1].2) = (Some(false), None);
         assert!(refusal(&mixed).is_some());
         // the item on one lane: the other lane's end is not the pickup's
         mixed.lanes[1] = ("copper-plate", 1.0, Some(false));

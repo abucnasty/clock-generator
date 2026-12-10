@@ -8,10 +8,10 @@ is still held against its recording; the table of the keys that run is `inserter
 
 | Set | Folder | Traces | Samples kept | What varies |
 |---|---|---|---|---|
-| matrix | `matrix/` | 1,760 | 0 to 600 | 5 kinds, 5 qualities, hands (stack inserter 16, 15, 4; bulk 12, 10; the others 4, 1), 4 belt tiers, belt stacks 1 to 4, moving and backed-up; the item on both lanes; a straight belt |
+| matrix | `matrix/` | 1,760 | 0 to 600 | 5 kinds, 5 qualities, hands (stack inserter 16, 15, 4; bulk 12, 10; the others 4, 1), 4 belt tiers, belt stacks 1 to 4, moving and under backpressure; the item on both lanes; a straight belt |
 | underground | `underground/` | 40 | 0 to 600 | the pickup tile is an underground belt's entrance or exit; turbo, belt stack 4, normal and legendary of each kind |
 | one lane | `one-lane/` | 40 | 0 to 600 | the item on the near lane only, or on the far lane only; turbo, belt stack 4 |
-| window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; backed-up turbo, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
+| window | `window/` | 12 | 0 to 600 | a circuit condition open 2 or 3 ticks in every 6; turbo under backpressure, belt stacks 1 and 4; legendary and normal bulk inserter, legendary stack inserter |
 | start phase | `start-phase/` | 320 | 0 to the first delivery plus 10 | the inserter let go at each of eight following ticks; moving belts of the four tiers, belt stack 4 |
 | sparse | `sparse/` | 120 | 0 to 3,000 | one stack on each lane every 20 to 60 ticks (a lane that is not saturated); moving turbo belt, belt stacks 1 and 4 |
 
@@ -22,9 +22,9 @@ Each file is one game: `{game, recorder, traces}`. The fields of a trace are lis
 
 - **Samples and updates.** Sample t shows the game after its update t - 1. The inserter is held by script until sample
   0, so update 0 is its first. The replay's read after update u is held against sample u + 1.
-- **Positions.** In 1/256 tile from the end of the pickup piece's lane, counted down to 0. The lines upstream of the
-  pickup piece follow on: one tile of belt on a straight belt; at an underground end every line the recorder wrote (at
-  an exit: the tunnel, the entrance's half tile and the belt before it).
+- **Positions.** In 1/256 tile from where the lane leaves the pickup tile, counted down to 0. The lines upstream of
+  the pickup tile follow on: one tile of belt on a straight belt; at an underground belt's entrance or exit every line
+  the recorder wrote (at an exit: the tunnel, the entrance's half tile and the belt before it).
 - **Feeds.** A stack first seen in sample u + 1 is fed before update u at its position there plus the belt's step. No
   stack was taken in the update it came onto the watched line (the cutter stops on a gain with nothing lost).
 - **Order in an update.** The control is set, the arrivals are fed, the chest is emptied, then the tick runs: the stacks

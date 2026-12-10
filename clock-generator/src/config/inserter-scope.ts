@@ -109,8 +109,9 @@ const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary st
  * the game; a test gives its own.
  *
  * An inserter that carries nothing off the belt never picks up: it is admitted with no key. A lane that states no end
- * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies; so must one whose
- * two lanes end differently.
+ * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies. Two lanes of which
+ * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
+ * recorded: refused.
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): BeltPickupCell {
     if (beltPickupCalibrationOf(facts) !== null) return { outcome: "legacy" };
@@ -135,7 +136,8 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const lanes: BeltPickupKey["lanes"] = carried.length === 2 ? "both"
         : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
     const supplies = [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
-    if (supplies.length === 2 && carried.every(lane => lane.end === "dead_end" || lane.end === "infinite")) {
+    // a lane that states no end is built as a dead end: beside an infinite end the two differ
+    if (carried.some(lane => lane.end === "infinite") && carried.some(lane => lane.end !== "infinite")) {
         return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
     }
     const keysAt = (at: number): BeltPickupKey[] => supplies.map(supply => ({ kind: facts.prototype, quality: facts.quality, hand: at, belt: facts.belt!, stack: stacks[0], supply, layout: facts.layout, lanes }));
