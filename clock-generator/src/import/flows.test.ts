@@ -1401,6 +1401,13 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             expect(furnace(flows)?.recipe).toBeNull();
         });
 
+        it("gives nothing while the drill's ore is still asked", () => {
+            const flows = flowsFor([...build(), ...drill], { answers: ORE });
+            expect(flows.questions.map((q) => q.key)).toContain("drill-ore:31");
+            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(furnace(flows)?.recipe).toBeNull();
+        });
+
         it("gives the belt's item where the drill's ore is the same item", () => {
             const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: "iron-ore" } });
             expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-ore"]);

@@ -460,13 +460,11 @@ export function flowsOf(
 
     // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
     const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
-    // every lane such a drop runs onto through splitters and side loads (both lanes where the drop's lane is not read): on
-    // another line, such a lane is not read as empty
+    // every lane such a drop runs onto through splitters and side loads: on another line, such a lane is not read as empty
     const wiredReach = new Set<string>();
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
-        if (!wiredArms.has(d.inserter) || piece === undefined) continue;
-        for (const l of d.line.value === null ? [1, 2] : [d.line.value]) walkLane(piece, l, wiredReach, () => {});
+        if (wiredArms.has(d.inserter) && piece !== undefined && d.line.value !== null) walkLane(piece, d.line.value, wiredReach, () => {});
     }
 
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
@@ -918,9 +916,10 @@ export function flowsOf(
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
                     } else if (wiredFrom) {
                         // what a wired circuit-recipe machine drops on another line reaches this lane: it is not read as
-                        // empty, and it is asked
+                        // empty, and it is asked unless its line waits for a drill
                         items = takers;
                         source = "takers";
+                        wait = waiting;
                     } else if (fed) {
                         items = new Set();
                         source = "other-lane";

@@ -19,6 +19,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
 - ui: an infinity chest filled from a belt shows the item it holds
 - ui: a pasted blueprint reads furnace recipes and pickup lanes through a chest of one item
+- ui: pasting a blueprint asks for a belt lane that a circuit-set machine feeds further up
 
 ### Fixed
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
