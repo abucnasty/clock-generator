@@ -530,7 +530,10 @@ export interface OutputLinesDelivery {
     line: string;
     /** The hands the plan puts down for it in the window (its drops' target transfers, routed by the lines), where the reader was given the rates */
     expected?: number;
-    /** The hands started in the window whose every stack made its merges before the window's end */
+    /**
+     * The hands whose every stack made its merges in the window: a hand that met a queue by its crossing (the verdict's
+     * count, `deliveredRunOf`), one that met no queue where it started in the window
+     */
     crossed: number;
     /**
      * The hands started in the window, placed before its end and not crossed by then, that met no queue (no queue refusal, no
@@ -694,8 +697,9 @@ export interface OutputLinesReading {
  * The core's `output_lines` member read over the window `[from, to)`: every hand cut back to `to` from the ticks of its
  * events, so a reading at an earlier end of a ladder run is the reading of a run stopped there.
  * - `waits`: queue delay only. A refusal at free cadence (the hand's own stacks moving off freely) is none.
- * - `deliveries`: by terminal line, the hands started in the window crossed by `to` at the terminal their stacks reached;
- *   the hands in free travel at `to` at their planned terminal, apart (`free_travel`).
+ * - `deliveries`: by terminal line, at the terminal their stacks reached, the hands crossed in the window: a hand that met a
+ *   queue at its crossing (one started before `from` included), as the verdict counts it; one that met no queue where it
+ *   started in the window. The hands in free travel at `to` at their planned terminal, apart (`free_travel`).
  * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
 export function outputLinesEvidenceOf(member: any, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
@@ -739,10 +743,17 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], rea
                 waits.push({ inserter: hand.inserter, copy: hand.copy, line: hand.line, ...where, start: Math.min(...starts), recovery: recovery ?? "open", join: hand.join });
             }
         }
-        if (terminal === null || hand.arrival < from) continue;
+        if (terminal === null) continue;
+        // a hand that met a queue counts at its crossing, as the verdict counts it (`deliveredRunOf`): one started before the
+        // window and crossed in it counts; one that met no queue counts by its start, as the verdict counts it at its puts
+        if (starts.length > 0) {
+            if (hand.crossed !== null && hand.crossed >= from) deliveryOf(terminal).crossed++;
+            continue;
+        }
+        if (hand.arrival < from) continue;
         if (hand.crossed !== null) deliveryOf(terminal).crossed++;
         // placed by the end and met no queue: in free travel, not crossed and not short
-        else if (hand.last !== null && starts.length === 0) deliveryOf(terminal).free_travel++;
+        else if (hand.last !== null) deliveryOf(terminal).free_travel++;
     }
     waits.sort((a, b) => a.start - b.start);
     const misses = missed === undefined ? null : missed.map(key => {

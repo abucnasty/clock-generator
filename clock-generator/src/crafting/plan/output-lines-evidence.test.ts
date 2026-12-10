@@ -73,8 +73,10 @@ describe("the output lines' evidence read over a window", () => {
         // by 400: the held hand (placed at 303) has not made its merge: neither crossed nor in free travel
         expect(outputLinesEvidenceOf(member, [0, 400], { section }).deliveries).toEqual([{ ...drain, crossed: 3, free_travel: 0 }]);
         expect(outputLinesEvidenceOf(member, [0, 500], { section }).deliveries).toEqual([{ ...drain, crossed: 4, free_travel: 0 }]);
-        // only the hands started in the window
-        expect(outputLinesEvidenceOf(member, [150, 500], { section }).deliveries).toEqual([{ ...drain, crossed: 2, free_travel: 0 }]);
+        // a hand that met a queue at its crossing: the one started at 100 and crossed at 150 counts, as the verdict counts it;
+        // a hand that met no queue only where it started in the window (200, not 10)
+        expect(outputLinesEvidenceOf(member, [150, 500], { section }).deliveries).toEqual([{ ...drain, crossed: 3, free_travel: 0 }]);
+        expect(outputLinesEvidenceOf(member, [151, 500], { section }).deliveries).toEqual([{ ...drain, crossed: 2, free_travel: 0 }]);
     });
 
     it("expects the hands of the plan's transfers routed by the lines, with no observed hand read", () => {
