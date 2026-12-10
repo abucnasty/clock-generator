@@ -624,6 +624,11 @@ export interface RunOptions {
     /** Ask the core for its raw transfer records too (`BuildRun.raw_transfers`), the log the final history is made from; it changes no run */
     raw_transfers?: true;
     /**
+     * Leave out the state transitions, for a run whose callers read its final history but not its transitions (the Takt window
+     * room step's recordings); its `state_transition_history` is not to be read. It changes no run
+     */
+    without_transitions?: true;
+    /**
      * Whether the run records the transfers of its inserters and the transitions of its states (default true). A run
      * whose caller reads only what the machines and inserters held (`machine_stock`) and its stability check's chests
      * does not need them, and the histories of a long run are the largest part of what it keeps alive while it runs.

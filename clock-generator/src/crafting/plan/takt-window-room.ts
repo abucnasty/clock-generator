@@ -242,7 +242,7 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
     const exported = exportsOf(plan, arms);
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
-    const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true,
+    const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k)) return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
@@ -289,7 +289,7 @@ export interface TaktStepOutcome {
     kept: BlueprintGenerationResult | null;
     /** Why, as a sentence for the logger line */
     reason: string;
-    /** Why, as the log's code (a reason is a code, never a sentence), with the inserter a Keep refusal names */
+    /** What came of it, as the log's code, with the inserter a Keep refusal names */
     code: TaktStepCode;
     inserter?: string;
     steady_cycle: number | null;
@@ -310,7 +310,7 @@ export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOp
     const kept = outcome.kept !== null;
     const transform = "hand_rest" as const;
     emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
-        reason: { code: outcome.code, ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) } }));
+        outcome: outcome.code, ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
     plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, `
         + `steady window cycle ${outcome.steady_cycle ?? "none"}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
     if (outcome.kept !== null && outcome.steady_cycle !== null) {
@@ -321,7 +321,7 @@ export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOp
 
 /** The planning run made again with the plan's own inputs over the first window cycles (0 to 9), each tick's stock recorded */
 export function discoveryRunOf(plan: UnclockedRun): BuildRun {
-    return runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true });
+    return runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true, without_transitions: true });
 }
 
 /** The arms of a plan read off its recording: the roster is the keys of the recording's windows, the outputs those of the target */

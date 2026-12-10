@@ -83,7 +83,7 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
         return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => finalAmountOf(first, filler, item), T, LCM_STABILITY_TOLERANCE) };
     }
     if (hasAlwaysEnabled(plan)) return { shortfalls: [], refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" };
-    const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, raw_transfers: true });
+    const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, raw_transfers: true, without_transitions: true });
     if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} window cycles parts from the recording` };
     const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };
     const shorter = span(before, k), longer = span(through, k + 1);

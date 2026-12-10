@@ -103,7 +103,7 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
 export function membersAsked(options: RunOptions, unread = false, periodicStock = false): Record<string, boolean> {
     // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
     const planning = options.cold_start !== true;
-    return { ...((!unread || planning) && { final_history: true, transitions: true }), shadow: true, transfer_plan: true,
+    return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
         ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
@@ -123,11 +123,12 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
         const shares = answer?.transfer_plan?.crafting_shares?.refused;
         if (shares !== undefined) return `crafting_shares refused: ${shares}`;
     }
-    for (const member of [...(unread ? [] : ["final_history", "transitions"]), "stock"]) {
+    const histories = unread ? [] : options.without_transitions === true ? ["final_history"] : ["final_history", "transitions"];
+    for (const member of [...histories, "stock"]) {
         const refused = answer?.[member]?.refused;
         if (refused !== undefined) return `${member} refused: ${refused}`;
     }
-    for (const member of [...(unread ? [] : ["final_history", "transitions"]), "shadow", "transfer_plan"]) {
+    for (const member of [...histories, "shadow", "transfer_plan"]) {
         if (answer?.[member] === undefined) return `${member} not given`;
     }
     if (options.machine_stock === true && answer.stock === undefined) return "stock not given";

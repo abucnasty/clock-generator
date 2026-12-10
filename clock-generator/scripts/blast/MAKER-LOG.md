@@ -260,10 +260,10 @@ This event says what the step did. It does not say that its clock was listed: a 
 | `steady_cycle` | the window cycle the windows are read off; `null` where the step stopped before it found one |
 | `transform` | the room added: `hand_rest` |
 | `kept` | whether the step's clock replaced the fallback's |
-| `reason` | why, as a code: `kept`, `not_applicable` (no output inserter whose hand fills after its window, or not a whole-tick window cycle), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built` |
+| `outcome` | what came of it, as a code: `kept`, `not_applicable` (no output inserter whose hand fills after its window, or not a whole-tick window cycle), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built` |
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"takt_step","attempt":{"call":"higher_swings","swings":2},"count":2,"steady_cycle":null,"transform":"hand_rest","kept":false,"reason":{"code":"not_applicable"}}
+{"job":"config-ACCUMULATOR_320","event":"takt_step","attempt":{"call":"higher_swings","swings":2},"count":2,"steady_cycle":null,"transform":"hand_rest","kept":false,"outcome":"not_applicable"}
 ```
 
 ### `takt_listed`: one for each listed Takt Batches clock
