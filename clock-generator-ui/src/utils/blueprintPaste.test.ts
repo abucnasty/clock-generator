@@ -5,6 +5,7 @@ import {
     questionText, readText, SHARING_ANSWER_TEXT, speedText,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
+import { workerAnswerOfEntities } from '../test/madeBuild';
 
 const name = (id: string) => ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
 
@@ -53,6 +54,16 @@ describe('the blueprint paste\'s words', () => {
         const entities = [{ entity_number: 1, name: 'recycler' }, { entity_number: 2, name: 'recycler', row: { list: 'machines' as const, id: 1 } }];
         const notes = [{ code: 'recycler:no-target' as NoteCode, entity_number: 1 }, { code: 'recycler:no-target' as NoteCode, entity_number: 2 }];
         expect(notReadText([], name, leftOutRows(notes, entities))).toBe('Not read: 1 × recycler (its results go into nothing the site reads).');
+    });
+
+    it('names in what is not read the machine the world keeps where a chest shares its entity number, as its box does', () => {
+        // the checker's probe: the world keeps the first entity of a number, the machine, and draws its box
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } },
+            { entity_number: 1, name: 'wooden-chest', position: { x: 20.5, y: 20.5 }, direction: 4 },
+        ]);
+        expect(pasted.layout.not_clocked.map(box => box.name)).toEqual(['assembling-machine-2']);
+        expect(notReadText(pasted.ignored, name, leftOutRows(pasted.notes, pasted.entities))).toBe('Not read: 1 × assembling-machine-2 (it has no recipe).');
     });
 
     it('says an inserter takes spoiled items first, and that the clock does not model spoiling', () => {

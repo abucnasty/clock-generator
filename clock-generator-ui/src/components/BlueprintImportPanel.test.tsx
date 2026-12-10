@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ImportQuestion } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
-import { BlueprintImportPanel, BlueprintMachineValues } from './BlueprintImportPanel';
+import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
 import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
 import { pictureOf } from '../utils/questionLayoutFeed';
@@ -529,6 +529,24 @@ describe('the machines that are not clocked', () => {
         ], [[1, 1, 2, 1]]));
         expect(within(container).queryByRole('img', { name: 'not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.' })).not.toBeNull();
         expect(within(container).queryByRole('img', { name: /not read/ })).toBeNull();
+    });
+
+    /** The checker's probe: a chest shares the machine's entity number, and the world keeps the first entity of a number, the machine */
+    const SHARED_NUMBER = [
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 1, name: 'wooden-chest', position: { x: 20.5, y: 20.5 }, direction: 4 },
+    ];
+
+    it('names the machine the world keeps where a chest shares its entity number, in its box and in what is not read', () => {
+        const { container } = draw(workerAnswerOfEntities(SHARED_NUMBER));
+        expect(within(container).queryByRole('img', { name: /not clocked: it has no recipe/ })).not.toBeNull();
+        const notRead = /Not read: 1 × ([^(]*) \(it has no recipe\)/.exec(container.textContent ?? '');
+        expect(notRead?.[1]).toMatch(/^assembling.machine.2$/i);
+    });
+
+    it('names the machine the world keeps where a chest shares its entity number, in its note', () => {
+        const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(SHARED_NUMBER)} />);
+        expect(container.querySelector('[data-note="machine:no-recipe"]')?.textContent).toMatch(/^assembling.machine.2: not clocked: it has no recipe\.$/i);
     });
 
     it('draws the same machines as before where every machine is clocked, and no mark', () => {

@@ -120,16 +120,27 @@ const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
 };
 
 /**
+ * Each entity by its entity number. Where two entities of the paste share a number, the first: the one the import keeps, and
+ * the one its notes and its boxes are about
+ */
+export function entitiesByNumber<T extends Pick<ImportEntity, 'entity_number'>>(entities: readonly T[]): Map<number, T> {
+    const byNumber = new Map<number, T>();
+    for (const entity of entities) if (!byNumber.has(entity.entity_number)) byNumber.set(entity.entity_number, entity);
+    return byNumber;
+}
+
+/**
  * The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name. An entity with a row
  * of the lists is read, so a note of it is not a reason here (a recycler with a recipe can have a recycler note)
  */
 export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name' | 'row'>[]): { name: string; count: number; reason: string }[] {
-    const nameOf = new Map(entities.filter(entity => entity.row === undefined).map(entity => [entity.entity_number, entity.name]));
+    const entityOf = entitiesByNumber(entities);
     const counts = new Map<string, { name: string; count: number; reason: string }>();
     for (const note of notes) {
         const reason = NOT_READ_REASONS[note.code];
-        const name = nameOf.get(note.entity_number);
-        if (reason === undefined || name === undefined) continue;
+        const entity = entityOf.get(note.entity_number);
+        if (reason === undefined || entity === undefined || entity.row !== undefined) continue;
+        const name = entity.name;
         const row = counts.get(`${name}\n${reason}`) ?? { name, count: 0, reason };
         counts.set(`${name}\n${reason}`, { ...row, count: row.count + 1 });
     }
