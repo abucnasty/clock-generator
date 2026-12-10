@@ -5,6 +5,10 @@ import { sideDropKey, sideDropLookup, sideDrops, type SideDropCell } from "../..
 import { FactorioDataService } from "../../../src/data/factorio-data-service";
 import { fullResearchHandSize } from "../../../src/entities/inserter/metadata/inserter-spec";
 import type { Config } from "../../../src/config";
+import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
+import { EntityId } from "../../../src/entities/entity-id";
+import { assertIsInserter } from "../../../src/entities/entity";
+import { handSizeFor } from "../../../src/entities/inserter/inserter";
 
 /**
  * An inserter of every kind and quality that drops from the side onto an empty moving lane, on the four belt tiers at
@@ -164,6 +168,31 @@ describe("the hand onto a belt", () => {
     test("a stack inserter's is cut to whole belt stacks", () => {
         expect([2, 3, 4].map(stack => [15, 16].map(size => hand("stack-inserter", size, stack)))).toEqual([[14, 16], [15, 15], [12, 16]]);
         expect(hand("stack-inserter", 3, 4)).toBe(3);
+    });
+});
+
+describe("the TypeScript registry gives an inserter the hand and the drop ticks the core gives it", () => {
+    const both = (kind: string, size: number, belt: string, stack: number) => {
+        const config = configOfCell({ kind, quality: "normal", hand: size, belt, stack });
+        const built = askPartsOfConfig(config, []).build;
+        const entity = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
+        assertIsInserter(entity);
+        return {
+            registry: [handSizeFor(entity, IRON), entity.metadata.animation.drop_duration.ticks],
+            core: [handOf(built, INSERTER, IRON), built.inserters.find(it => it.id === INSERTER)!.plan_drop_ticks],
+        };
+    };
+
+    test.each([["bulk-inserter", [10, 12]], ["inserter", [1, 4]], ["long-handed-inserter", [1, 4]], ["fast-inserter", [1, 4]], ["stack-inserter", [4, 15, 16]]] as const)("%s", (kind, sizes) => {
+        for (const belt of BELTS) for (const stack of [1, 2, 3, 4]) for (const size of sizes) {
+            const { registry, core } = both(kind, size, belt, stack);
+            expect(registry, `${kind} hand ${size}, ${belt} stack ${stack}`).toEqual(core);
+        }
+    });
+
+    test("the registry's bulk hand of 12 on a turbo lane of belt stack 4 is 12, dropped in 21 ticks; a stack inserter's of 15 is 12, in 3", () => {
+        expect(both("bulk-inserter", 12, "turbo-transport-belt", 4).registry).toEqual([12, 21]);
+        expect(both("stack-inserter", 15, "turbo-transport-belt", 4).registry).toEqual([12, 3]);
     });
 });
 
