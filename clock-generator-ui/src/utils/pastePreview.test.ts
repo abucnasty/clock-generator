@@ -251,3 +251,67 @@ describe('a pasted blueprint', () => {
         expect(applyPaste(form, pasted(), { ...all, target: false }).setpoint).toBe(form.setpoint);
     });
 });
+
+describe('the output lines on Apply', () => {
+    // a graph of one drop onto one line that ends in a loader: config belt 1, lane 1
+    const graph = () => ({
+        lines: [{ id: '1/2', length: 256, end: 'loader' as const, entity: 1, line: 2 }],
+        side_loads: [], splitters: [],
+        drops: [{ inserter: 1, copy: 1, entity: 8, line: '1/2', spot: 128 }],
+        terminal_lanes: [{ line: '1/2', belt: 1, lane: 1, physical: 2 as const }],
+        copies: 1, fallbacks: [],
+    });
+    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] };
+    const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [ironBelt], output_lines: graph(), output_lines_item: 'iron-plate' });
+    const iron = { item: 'iron-plate', items_per_second: 15, copies: 1 };
+    const handSection = { side_belts: [] } as unknown as ConfigFormData['output_belt'];
+    const formWith = (lines?: ConfigFormData['output_lines']): ConfigFormData => ({
+        ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }] })],
+        ...(lines !== undefined && { output_lines: lines }), output_belt: handSection,
+    });
+
+    it('replacing inserters and belts clears both old sections and attaches the incoming graph at its item and copies', () => {
+        const next = applyPaste(formWith({ fallbacks: [{ inserter: 9, copy: 1, entity: null, rule: 'drop-no-rule', reason: 'old' }] }), pasted(), { ...none, inserters: true, belts: true });
+        expect(next.output_lines).toEqual(graph());
+        expect(next.output_belt).toBeUndefined();
+    });
+
+    it('refuses the incoming graph where its item is not the setpoint item: its drops are fallbacks with the reason', () => {
+        const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, item: 'copper-plate' });
+        expect(next.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
+            reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate (rule graph-refused).' }] });
+    });
+
+    it('refuses the incoming graph at copies other than the import\'s', () => {
+        const next = applyPaste(formWith(), pasted(), { ...all }, { ...iron, copies: 3 });
+        expect(next.output_lines).toMatchObject({ fallbacks: [{ inserter: 1, rule: 'graph-refused', reason: expect.stringMatching(/hold 1 copy .*asks for 3/) }] });
+    });
+
+    it('refuses the incoming graph where Apply keeps the current belts, and attaches none where it keeps the inserters', () => {
+        expect(applyPaste(formWith(), pasted(), { ...none, inserters: true }).output_lines).toMatchObject({ fallbacks: [{ rule: 'graph-refused' }] });
+        const beltsOnly = applyPaste(formWith(graph()), pasted(), { ...none, belts: true });
+        expect(beltsOnly.output_lines).toBeUndefined();
+        expect(beltsOnly.output_belt).toBeUndefined();
+    });
+
+    it('keeps the old sections where Apply keeps inserters and belts', () => {
+        const next = applyPaste(formWith(graph()), pasted(), { ...none, machines: true });
+        expect(next.output_lines).toEqual(graph());
+        expect(next.output_belt).toBe(handSection);
+    });
+
+    it('a target-only Apply to another item removes the saved graph with its reason, and to the same item keeps it', () => {
+        const other = applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' });
+        expect(other.output_lines).toEqual({ fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'graph-refused',
+            reason: 'The output lines are not applied: the output lines carry iron-plate, and the setpoint item is copper-plate (rule graph-refused).' }] });
+        expect(applyPaste(formWith(graph()), empty(), { ...none, target: true }, { ...iron, items_per_second: 30 }).output_lines).toEqual(graph());
+        const fallbacks = { fallbacks: [{ inserter: 1, copy: 1, entity: 8, rule: 'drop-no-rule' as const, reason: 'kept' }] };
+        expect(applyPaste(formWith(fallbacks), empty(), { ...none, target: true }, { ...iron, item: 'copper-plate' }).output_lines).toEqual(fallbacks);
+    });
+
+    it('never removes or restores a mark on the rows', () => {
+        const marked = { id: 1, source: { type: 'chest' as const, id: 1 }, sink: { type: 'belt' as const, id: 1, drop_capture: { status: 'side-loaded' as const, tiles: 2 } } };
+        const next = applyPaste(formWith(), { ...pasted(), inserters: [marked] }, { ...all }, { ...iron, item: 'copper-plate' });
+        expect(next.inserters[0].sink).toMatchObject({ drop_capture: { status: 'side-loaded', tiles: 2 } });
+    });
+});

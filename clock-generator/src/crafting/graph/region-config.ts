@@ -20,8 +20,9 @@ import { FeasibilityError } from "../../config/errors";
 import { gcdNumberSigned } from "../../data-types/fraction";
 import { assertFeasible, graphOf } from "../feasibility/assert-feasible";
 import type { RegionOrbit } from "./regions";
+import { plannedOutputLinesOf } from "../../config/output-lines-plan";
 
-export type RegionCutRefusal = "output_belt" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export" | "infeasible";
+export type RegionCutRefusal = "output_belt" | "output_lines" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export" | "infeasible";
 
 export type RegionCut =
     | {
@@ -62,6 +63,9 @@ function rateOver(rate: Config["setpoint"]["items_per_second"], n: number): Conf
 export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): RegionCut {
     const refuse = (reason: RegionCutRefusal, detail: string): RegionCut => ({ kind: "not_cut", reason, detail });
     if (config.output_belt !== undefined) return refuse("output_belt", "the output belt names output inserters by their number among all copies");
+    // output lines a component of which may install name their drops by inserter and copy over the whole build; a section of
+    // fallbacks only, or one no drop of which is eligible, is cut as before (output-lines-plan.ts)
+    if (plannedOutputLinesOf(config) !== null) return refuse("output_lines", "the output lines name the drops of every copy of the build, by inserter and copy");
     const keys = inserterKeysOf(config);
     const anchor_machine = orbit.anchor[0];
     const anchor_arms = orbit.anchor.filter(node => node.startsWith("inserter:"));

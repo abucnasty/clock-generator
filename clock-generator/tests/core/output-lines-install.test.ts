@@ -18,6 +18,8 @@ import { runBuild } from '../../src/crafting/plan/unclocked-run';
 import { copiesRequestOf } from '../../src/crafting/plan/run-backend';
 import { ladderInputsOf } from '../../src/crafting/shared-lane-verdict';
 import { copiesSpanSeamInput } from '../../src/crafting/shared-lane-model';
+import { outputLinesEligibilityOf, plannedOutputLinesOf } from '../../src/config/output-lines-plan';
+import { laneCapacityIssues } from '../../src/config/lane-capacity-validator';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SECTION = path.join(ROOT, 'src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json');
@@ -190,4 +192,37 @@ describe('the status gate of a run of the copies reads the config its install re
             close();
         }
     });
+});
+
+test.skipIf(coreMissing() !== undefined)('planning asks the add-on\'s preflight: eligibility, which a run can still refuse', async () => {
+    const { config } = frozenRun();
+    // the validator refuses a line with no way on: the config goes to the preflight as the run would get it
+    const parsed = withSection(config, broken(RIGHT_LOADER)) as unknown as Config;
+    // the core's preflight through the registered add-on: both drops eligible, from the config alone
+    const planned = plannedOutputLinesOf(parsed)!;
+    expect([planned.evidence, planned.drops.map(drop => drop.inserter), [...planned.inserters]]).toEqual(['preflight', [3, 4], [3, 4]]);
+    // with copies other than the lines hold, the core refuses the config: no lines are planned
+    expect(plannedOutputLinesOf({ ...parsed, setpoint: { ...parsed.setpoint, copies: 2 } })).toBeNull();
+});
+
+test.skipIf(coreMissing() !== undefined)('weighs a graph drop and a fallback drop that leave by one lane together, by the add-on\'s preflight', async () => {
+    // the iron plate sample at 160 a second, both drops on the left lane: inserter 3 runs on the lines and drains by the
+    // left lane, inserter 4 falls back and drops onto the same lane by its belt row; each is 80 of the lane's 120
+    const sample = JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json'), 'utf8'));
+    const { output_belt: _hand, ...without } = sample;
+    const section = JSON.parse(fs.readFileSync(SECTION, 'utf8'));
+    const config = await parseConfig(JSON.stringify({
+        ...without,
+        setpoint: { ...without.setpoint, items_per_second: 160 },
+        inserters: without.inserters.map((inserter: Record<string, any>, index: number) =>
+            index === 2 ? { ...inserter, sink: { ...inserter.sink, drop: { lane: 1, position: 0 } } }
+                : index === 3 ? { ...inserter, sink: { ...inserter.sink, drop: { lane: 1, position: 1 } } } : inserter),
+        output_lines: {
+            lines: [{ id: 'drop', length: 256, feeds: 'drain' }, { id: 'drain', length: 128, end: 'loader' }], side_loads: [], splitters: [],
+            drops: [{ ...section.drops[0], line: 'drop' }], terminal_lanes: [{ line: 'drain', belt: 1, lane: 1, physical: 1 }], copies: 1,
+            fallbacks: [{ inserter: 4, copy: 1, entity: null, rule: 'drop-no-rule', reason: 'example' }],
+        },
+    })) as Config;
+    expect(outputLinesEligibilityOf(config)!.map(it => [it.inserter, it.eligible])).toEqual([[3, 'graph'], [4, 'fallback']]);
+    expect(laneCapacityIssues(config)).toEqual([{ kind: 'drop', belt_id: 1, lanes: [1], inserter_ids: [3, 4], items_per_second: 160, capacity_per_second: 120, copies: 1 }]);
 });

@@ -29,6 +29,8 @@ import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
 import { worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
+import { outputLinesProblems } from "../config/output-lines";
+import { deadEndEdges, walkOutputLines, wayOnEdges, type OutputWalk } from "./output-walk";
 
 // ---------------------------------------------------------------- the data each step takes, from the game data
 
@@ -203,7 +205,7 @@ const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y
 /** Collects notes once each, and sorts them by entity number, code, lane and field */
 class Notes {
     private readonly byKey = new Map<string, ImportNote>();
-    add(code: NoteCode, entity_number: number, extra: { lane?: 1 | 2; field?: string; value?: number } = {}): void {
+    add(code: NoteCode, entity_number: number, extra: { lane?: 1 | 2; field?: string; value?: number; reason?: string } = {}): void {
         const key = `${entity_number}|${code}|${extra.lane ?? ""}|${extra.field ?? ""}`;
         if (this.byKey.has(key)) return;
         this.byKey.set(key, {
@@ -211,8 +213,13 @@ class Notes {
             ...(extra.lane !== undefined && { lane: extra.lane }),
             ...(extra.field !== undefined && { field: extra.field }),
             ...(extra.value !== undefined && { value: extra.value }),
+            ...(extra.reason !== undefined && { reason: extra.reason }),
             please_check: isPleaseCheck(code),
         });
+    }
+    /** Takes out the notes of a code about an entity */
+    remove(code: NoteCode, entity_number: number): void {
+        for (const [key, note] of this.byKey) if (note.code === code && note.entity_number === entity_number) this.byKey.delete(key);
     }
     /** A note for a value whose basis is not a read of the game */
     based(basis: Basis, field: GeometryNoteField, entity_number: number, lane?: 1 | 2): void {
@@ -273,16 +280,30 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         selectedInserters: new Set(kept.flatMap(u => u.inserters)),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
+        ...wholeEdgesOfPaste(worldOf(decoded.entities, worldDataOf(data))),
     });
     return {
         ...cut,
         ...model,
         selection: { units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes },
-        whole: { machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities },
+        whole: {
+            machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
+            output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
+        },
     };
 }
 
-type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & { target: string; selectedInserters: ReadonlySet<number> };
+/** The whole paste's transport edges that a cut's line ends follow (output-walk.ts) */
+const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world), wholeDeadEnds: deadEndEdges(world) });
+
+type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
+    target: string;
+    selectedInserters: ReadonlySet<number>;
+    /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
+    wholeEdges: ReadonlySet<string>;
+    /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
+    wholeDeadEnds: ReadonlySet<string>;
+};
 
 function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, cut?: Cut): ImportBuild {
     // (a) each step's data, built from the game data and typed as the step takes it
@@ -638,6 +659,43 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const listed = researched.build;
     const suggested = suggestedTargetOf(undefined, listed.machines, { inserters: listed.inserters, belts: listed.belts }, { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] });
 
+    // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
+    const walkTarget = cut?.target ?? inputs.setpoint?.item ?? O.toNullable(suggested)?.target.item ?? "";
+    const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
+    const beltIds = new Map(ids.belts.map((b) => [b.id, b]));
+    const walked = walkOutputLines({
+        world, geometry, flows, read: entityOf, geometryData, target: walkTarget,
+        stack: Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus),
+        inserters: keptInserters.map((i) => ({ id: i.id, entity_number: i.entity_number, marked: i.sink.type === "belt" && dropOf.get(i.entity_number)?.side_load_tiles.value != null })),
+        sourceOf: (piece, physical) => {
+            const first = lineOfPiece.get(piece);
+            const belt = first === undefined ? null : beltOfLine.get(first) ?? null;
+            const at = belt === null ? -1 : (beltIds.get(belt)?.lane_lines ?? []).indexOf(physical);
+            return { belt, lane: at < 0 ? null : at + 1, physical };
+        },
+        nameOf: (id) => {
+            const name = own(data.names?.item, id) ?? id.replace(/-/g, " ");
+            return name.charAt(0).toLowerCase() + name.slice(1);
+        },
+        ...(cut !== undefined && { whole_edges: cut.wholeEdges, whole_dead_ends: cut.wholeDeadEnds }),
+    });
+    const lines = outputLinesOf(walked, listed.belts, listed.inserters, new Map(keptInserters.map((i) => [i.id, i.entity_number])));
+    for (const fallback of lines.fallbacks) {
+        if (fallback.entity === null) continue;
+        notes.remove("drop:side-loaded", fallback.entity);
+        notes.add("drop:output-line-fallback", fallback.entity, { reason: fallback.reason });
+    }
+    for (const entity of lines.dropped) notes.remove("drop:side-loaded", entity);
+    // the suggestion again with the lines it was walked for: the lanes at their ends hold it where a part of them may install
+    const suggestion = lines.section !== null && "drops" in lines.section && O.toNullable(suggested)?.target.item === walkTarget
+        ? suggestedTargetOf(undefined, listed.machines, { inserters: listed.inserters, belts: listed.belts, output_lines: lines.section }, { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] })
+        : suggested;
+    // the chests of the loaders that end the written lines are their ends: no longer untouched
+    for (const loader of lines.loaders) {
+        const chest = world.piece(loader)?.loader?.chest;
+        if (chest != null && untouched.delete(chest)) notes.remove("chest:untouched", chest);
+    }
+
     // ------------------------------------------------ what is read and what is not
     const counts = new Map<ReadKind, number>();
     const ignored = new Map<string, number>();
@@ -708,7 +766,9 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         inserters: listed.inserters,
         belts: listed.belts,
         chests: listed.chests ?? [],
-        suggested_target: O.toNullable(suggested),
+        suggested_target: O.toNullable(suggestion),
+        output_lines: lines.section,
+        output_lines_item: lines.section === null ? null : walkTarget,
         copy_offset: geometry.copy_offset.value === null ? null : { x: geometry.copy_offset.value.x, y: geometry.copy_offset.value.y },
         research: researched.block,
         questions,
@@ -894,4 +954,44 @@ export function writeOutputLines(inputs: OutputLinesWriterInputs): OutputLinesWr
     const written = new Set(drops.flatMap(drop => drop.entity === null ? [] : [drop.entity]));
     const notes = inputs.notes.filter(note => !(note.code === "drop:side-loaded" && written.has(note.entity_number)));
     return { inserters, belts, output_lines, notes };
+}
+
+/**
+ * The section of a walk: each component written and checked on its own, a component the checks refuse written as
+ * fallbacks (`graph-refused`) with one sentence that the check refused them, then every kept component and every
+ * fallback written as one section. Null where the walk gives no line and no fallback.
+ */
+export function outputLinesOf(walked: OutputWalk, belts: BeltConfig[], inserters: InserterConfig[], inserter_entities: ReadonlyMap<number, number>): {
+    section: OutputLines | null;
+    fallbacks: OutputLinesFallback[];
+    /** The inserters with a drop on the written lines, by entity number */
+    dropped: number[];
+    /** The loaders that end the written lines, by entity number */
+    loaders: number[];
+} {
+    const fallbacks: OutputLinesFallback[] = [...walked.fallbacks];
+    const graph: OutputLinesWalk = { lines: [], side_loads: [], splitters: [], drops: [], copies: 1, fallbacks: [] };
+    const terminal_sources = new Map<string, OutputLineSource>();
+    const dropped: number[] = [];
+    const loaders: number[] = [];
+    for (const component of walked.components) {
+        const alone = writeOutputLines({ belts, inserters, notes: [], inserter_entities, terminal_sources: component.terminal_sources, graph: component.walk });
+        const problems = alone.output_lines === undefined ? [] : outputLinesProblems(alone.output_lines, { inserters, belts });
+        if (problems.length > 0) {
+            // the check's own words name lines by entity number: the note says only that the check refused them
+            const reason = "The check of the output lines found a problem in this line, so it is not modelled.";
+            for (const d of component.drops) fallbacks.push({ inserter: d.inserter, copy: 1, entity: d.entity, rule: "graph-refused", reason });
+            continue;
+        }
+        graph.lines.push(...component.walk.lines);
+        graph.side_loads.push(...component.walk.side_loads);
+        graph.splitters.push(...component.walk.splitters);
+        graph.drops.push(...component.walk.drops);
+        for (const [id, source] of component.terminal_sources) terminal_sources.set(id, source);
+        dropped.push(...component.drops.map((d) => d.entity));
+        loaders.push(...component.loaders);
+    }
+    graph.fallbacks = fallbacks.sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
+    const written = writeOutputLines({ belts, inserters, notes: [], inserter_entities, terminal_sources, graph });
+    return { section: written.output_lines ?? null, fallbacks: graph.fallbacks, dropped, loaders };
 }

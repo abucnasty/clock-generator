@@ -441,7 +441,8 @@ const hasOtherInput = (world: BuildWorld, piece: BeltPiece, from: BeltPiece | nu
 type EndCase = { ends: [LaneEnd, LaneEnd]; bases: [Basis, Basis] };
 const both = (end: LaneEnd, basis: Basis): EndCase => ({ ends: [end, end], bases: [basis, basis] });
 
-function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, loader: BeltPiece, before: BeltPiece): boolean {
+/** Whether a loader at the end of a line removes every item it takes: see `laneEnds` */
+export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, loader: BeltPiece, before: BeltPiece): boolean {
     if (loader.end !== "input" || !loader.loader || loader.loader.chest === null) return false;
     const chest = world.entity(loader.loader.chest);
     const settings = read.get(loader.loader.chest)?.infinity;

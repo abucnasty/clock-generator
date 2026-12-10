@@ -1,6 +1,7 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config/schema";
 import type { ResearchBlock } from "../config/research-block";
+import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
 
@@ -77,6 +78,8 @@ export const NOTE_CODES = [
     // the belt pickups the generator refuses, and the drops whose items side-load onto another belt
     "pickup:bend", "pickup:splitter", "pickup:unsupported", "pickup:inline", "pickup:side-loaded",
     "drop:side-loaded",
+    // a drop the output lines hold as a fallback: its words name what the walk of the lines could not read
+    "drop:output-line-fallback",
     // a filter row the blueprint holds with no item: an inserter's or a loader's filters, a wagon's or car's slots, a splitter's filter
     "filter-no-item:filters", "filter-no-item:inventory", "filter-no-item:splitter",
     // a chest whose limit leaves it no slot: it is left out, with the inserters at it; a voiding chest that only throttles drop into: left out with them;
@@ -99,6 +102,8 @@ export interface ImportNote {
     field?: string;
     /** A number the words show: the tiles of a side-loading drop */
     value?: number;
+    /** The words of an output-line fallback: one plain sentence on what of the lines is not modelled (its rule is the fallback's) */
+    reason?: string;
     please_check: boolean;
 }
 
@@ -245,6 +250,9 @@ export interface ImportWhole {
     chests: ChestConfig[];
     layout: ImportLayout;
     entities: ImportEntity[];
+    /** The whole paste's own output lines and the item they were walked for (see `ImportBuild`) */
+    output_lines: OutputLines | null;
+    output_lines_item: string | null;
 }
 
 export interface ImportBuild {
@@ -257,6 +265,13 @@ export interface ImportBuild {
     chests: ChestConfig[];
     /** The setpoint the machines suggest; null where they have no final product */
     suggested_target: SuggestedTarget | null;
+    /**
+     * The output lines of the build (config/output-lines.ts), walked from the drops of `output_lines_item`: written only
+     * where an output drop side-loads or a marked drop falls back; null where not
+     */
+    output_lines: OutputLines | null;
+    /** The item the output lines were walked for: the setpoint's, else the one the machines suggest; null with no section */
+    output_lines_item: string | null;
     /** The step from one copy to the next, where the paste shows copies at one spacing */
     copy_offset: { x: number; y: number } | null;
     research: ResearchBlock;

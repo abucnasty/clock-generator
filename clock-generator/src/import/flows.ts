@@ -158,6 +158,8 @@ export type BuildFlows = {
      * entity number. A furnace that several recipes fit is not one of them: its input lane is asked with their ingredients
      */
     no_product: number[];
+    /** Each inserter that drops onto a belt piece, by entity number, with the items its hand can hold there: one item where its source, filters and sink give one */
+    drop_hands: DropHand[];
 };
 
 /**
@@ -187,6 +189,8 @@ export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number):
     if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true || flow.unsettled === true) return false;
     return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
 }
+/** The items an inserter that drops onto a belt can carry: its whitelist met with what its source gives; empty where nothing is known */
+export type DropHand = { inserter: number; items: string[] };
 
 // ---------------------------------------------------------------- small helpers
 
@@ -1128,6 +1132,9 @@ export function flowsOf(
             if (item === undefined) chest.delete(n);
             else chest.set(n, new Set([item]));
         }
+        const drop_hands: DropHand[] = inserters.filter((ins) => ins.sink?.target === "belt")
+            .map((ins) => ({ inserter: ins.n, items: sortedOf(handItems(ins) ?? new Set()) }))
+            .sort((a, b) => a.inserter - b.inserter);
         const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0).map(([n, set]) => ({ entity_number: n, items: sortedOf(set) })).sort((a, b) => a.entity_number - b.entity_number);
 
         questions.sort((a, b) => compareText(a.type, b.type) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
@@ -1144,6 +1151,7 @@ export function flowsOf(
             unread,
             questions,
             no_product: noProduct.sort((a, b) => a - b),
+            drop_hands,
         };
         return { flows, asked: new Set(questions.map((q) => q.key)), fills };
     }

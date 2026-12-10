@@ -1,4 +1,5 @@
 import type { ResearchBlock } from 'clock-generator/browser';
+import { outputLinesAtSetpoint, refusedOutputLines } from 'clock-generator/light';
 import type { ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';
@@ -95,6 +96,43 @@ function withCopyOffset<Setpoint extends { copy_offset?: { x: number; y: number 
     return offset ? { ...kept, copy_offset: { ...offset } } : kept;
 }
 
+type OutputLinesSection = NonNullable<ConfigFormData['output_lines']>;
+
+/** The item a saved graph carries: the ingredient of each config belt lane its terminal lanes name (several where they differ) */
+function itemsOfSection(section: OutputLinesSection, belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[]): string[] {
+    if (!('terminal_lanes' in section)) return [];
+    const items = section.terminal_lanes.map(lane => belts.find(belt => belt.id === lane.belt)?.lanes[lane.lane - 1]?.ingredient ?? '');
+    return [...new Set(items)];
+}
+
+/**
+ * The output lines after Apply:
+ * - Apply replaces inserters or belts: both old sections go, and the incoming section is attached where Apply imports the
+ *   rows it names (a graph: inserters and belts; fallbacks alone: inserters) and its item and copies are the resulting
+ *   setpoint's; else a graph is refused, its drops written as fallbacks whose words are the refusal (`outputLinesAtSetpoint`).
+ * - Apply keeps both: the old sections stay. A saved graph whose terminal lanes carry another item than the resulting
+ *   setpoint item, or that holds other copies, is refused the same way (a target-only Apply); `{ fallbacks }` stays.
+ */
+function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean,
+    setpoint: { item: string; copies: number }, belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[]): Pick<ConfigFormData, 'output_belt' | 'output_lines'> {
+    const section = (lines: OutputLinesSection | null) => lines === null ? {} : { output_lines: lines };
+    if (replacing('inserters') || replacing('belts')) {
+        const incomingLines = incoming.output_lines ?? null;
+        if (incomingLines === null || !replacing('inserters')) return {};
+        if (!('drops' in incomingLines)) return section(incomingLines);
+        if (!replacing('belts')) {
+            return section(refusedOutputLines(incomingLines, 'The output lines are not applied: Apply kept the current belts, which the ends of the lines do not name (rule graph-refused).'));
+        }
+        return section(outputLinesAtSetpoint(incomingLines, incoming.output_lines_item ?? null, setpoint));
+    }
+    const kept = { ...(current.output_belt !== undefined && { output_belt: current.output_belt }) };
+    const saved = current.output_lines;
+    if (saved === undefined) return kept;
+    // the section states no item: a saved graph carries the item of the belt lanes its ends name
+    const items = itemsOfSection(saved, belts);
+    return { ...kept, ...section(outputLinesAtSetpoint(saved, items.length === 0 ? null : items.join(' and '), setpoint)) };
+}
+
 /**
  * Apply the exact preview policy as one edit, leaving retained form rows and their UI identity untouched. A pasted
  * blueprint also writes its research block and the step between copies, and marks its machines as the blueprint's.
@@ -108,8 +146,14 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     // a block describes the rows a blueprint gave: rows from another source leave no block behind
     const rest = { ...current };
     if (!blueprint && categories.some(replacing)) delete rest.research;
+    // the output sections are written out explicitly: neither stays by the spread of the current form
+    delete rest.output_belt;
+    delete rest.output_lines;
+    const belts = replacing('belts') ? incoming.belts : current.belts;
+    const lines = outputLinesAfterPaste(current, incoming, replacing, setpoint, belts);
     return {
         ...rest,
+        ...lines,
         setpoint: blueprint ? withCopyOffset(setpoint, blueprint.copy_offset) : setpoint,
         ...(research !== null && { research }),
         machines: replacing('machines')

@@ -32,6 +32,15 @@ describe('the blueprint paste\'s words', () => {
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
     });
 
+    it('shows an output-line fallback as a sentence, then its reason, in place of the side-loaded words', () => {
+        const fast = noteText({ code: 'drop:output-line-fallback', reason: 'Only turbo belts are modelled there; this line uses fast transport belts.' });
+        expect(fast).toBe('its drop is not on the output lines. Only turbo belts are modelled there; this line uses fast transport belts.');
+        expect(fast).not.toMatch(/ordinary drop|known limit/i);
+        const loader = noteText({ code: 'drop:output-line-fallback', reason: 'A loader puts items onto this line; that is not modelled.' });
+        expect(loader).toBe('its drop is not on the output lines. A loader puts items onto this line; that is not modelled.');
+        expect(noteText({ code: 'drop:output-line-fallback' })).toBe('its drop is not on the output lines.');
+    });
+
     it('asks each question by the label of its entity, never by a place', () => {
         const question = (kind: ImportQuestion['kind'], label: string, lane?: 1 | 2): ImportQuestion => ({ key: 'k', kind, subject: { label, entity_number: 9, ...(lane && { lane }) }, candidates: [] });
         expect(questionText(question('drill-ore', 'Drill 1'))).toBe('Drill 1 mines');

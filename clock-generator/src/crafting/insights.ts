@@ -24,6 +24,7 @@ import { buildToNameOf } from "./build-names";
 import type { BuildRegions } from "./graph/build-regions";
 import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
+import { plannedOutputLinesOf } from "../config/output-lines-plan";
 
 /** Facts of one machine of the build, for explaining what its limits allow */
 export interface MachineFactsEntry {
@@ -614,8 +615,10 @@ export function outputLineNotJudgedInsights(config: Config): ClockInsight[] {
     } catch {
         return [];
     }
+    // a drop that the output lines plan is on a stated line: the run of the lines judges it (output-lines-plan.ts)
+    const on_lines = plannedOutputLinesOf(config)?.inserters ?? new Set<number>();
     const geometry = (belt_id: number) => config.inserters.filter(inserter => inserter.sink.type === "belt" && inserter.sink.id === belt_id)
-        .every(inserter => inserter.sink.type === "belt" && inserter.sink.drop !== undefined);
+        .every(inserter => inserter.sink.type === "belt" && (inserter.sink.drop !== undefined || on_lines.has(inserter.id ?? config.inserters.indexOf(inserter) + 1)));
     const belts = [...new Set(lanes.map(lane => lane.belt_id))].filter(belt_id => !geometry(belt_id)).sort((a, b) => a - b);
     const build = belts.length === 0 ? NO_BUILD : buildToNameOf(config);
     return belts.map(belt_id => {

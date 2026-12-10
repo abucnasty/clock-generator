@@ -1,12 +1,11 @@
-// The whole generation of a sample with its hand section written as `output_lines`: the same clocks, verdicts and
-// assessments as with `output_belt`, every value compared but the `output_lines` members a config with output lines gets
+// The whole generation of a sample with its hand section written as `output_lines`: the same clocks, verdicts, assessments
+// and insights as with `output_belt`, every value compared but the `output_lines` members a config with output lines gets
 // (output-lines-parity.test.ts asserts them). Iron plate runs the lines in its runs of one copy; military science runs
-// them in its runs of the copies and their loss trials.
-//
-// Three places still read the hand section alone, and give a config with output lines more: the cut of a region
-// (graph/region-config.ts `cutRegionConfig` refuses only `output_belt`: one more alternative, `coordinated_sources_region`),
-// and two insights (insights.ts `outputLineNotJudgedInsights` and the drop spacing insight: `output-line-not-judged-<n>`
-// and `drop-spacing`). Those are planning's and the advisories' to settle; this test pins them as they stand.
+// them in its runs of the copies and their loss trials. Planning reads the lines as it reads the hand section where the
+// core's preflight finds their drops eligible (config/output-lines-plan.ts): the region cut is refused, and the drop
+// spacing and the line-not-judged insights leave the drops on the lines to the run. One insight more where the lines show
+// it: military science's side belts all join one lane of each output belt, which the lines' end lanes carry exactly at the
+// target (`lanes-exactly-full`); the hand section's planning weighs the sum of the drops onto the belt.
 import fs from 'fs';
 import path from 'path';
 import { expect, test } from 'vitest';
@@ -21,8 +20,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const CONVERTED = path.join(ROOT, 'src/entities/belt/join/fixtures/converted-output-lines');
 
 const SAMPLES = [
-    { name: 'iron plate', section: 'iron-plate-80-car-chest.json', config: 'smelting/iron-plate/iron-plate-80-car-chest.json', copies: 1 },
-    { name: 'military science', section: 'military-240.json', config: 'science/military/military-240.json', copies: 5 },
+    { name: 'iron plate', section: 'iron-plate-80-car-chest.json', config: 'smelting/iron-plate/iron-plate-80-car-chest.json', full: false },
+    { name: 'military science', section: 'military-240.json', config: 'science/military/military-240.json', full: true },
 ];
 
 /** A value with every member named `output_lines` left out, at any depth */
@@ -33,9 +32,6 @@ function withoutLines(value: unknown): unknown {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'output_lines').map(([key, it]) => [key, withoutLines(it)]));
 }
 
-/** The insights a config with output lines gets beside the hand section's, while their gates read `output_belt` alone */
-const ADDED_INSIGHT = /^(output-line-not-judged-\d+|drop-spacing)$/;
-
 test.skipIf(coreMissing() !== undefined).each(SAMPLES)('$name: the generation gives the same clocks with the lines as with the hand section', async sample => {
     const text = fs.readFileSync(path.join(ROOT, 'resources/config-samples', sample.config), 'utf8');
     const { output_belt: _output_belt, ...without } = JSON.parse(text);
@@ -45,12 +41,12 @@ test.skipIf(coreMissing() !== undefined).each(SAMPLES)('$name: the generation gi
     expect(by_hand.alternatives.length).toBeGreaterThan(0);
     expect([by_lines.why_not_stable, by_lines.selected_index]).toEqual([by_hand.why_not_stable, by_hand.selected_index]);
     const ids = (it: typeof by_hand) => it.alternatives.map(alternative => alternative.id);
-    // the region's alternative, after every other: the cut of a region refuses the hand section only
-    expect(ids(by_lines)).toEqual([...ids(by_hand), ...(sample.copies > 1 ? ['coordinated_sources_region'] : [])]);
+    expect(ids(by_lines)).toEqual(ids(by_hand));
     by_hand.alternatives.forEach((hand, at) => {
         const { insights, ...rest } = withoutLines(by_lines.alternatives[at]) as typeof hand;
         const { insights: hand_insights, ...hand_rest } = withoutLines(hand) as typeof hand;
         expect(firstDifference(hand_rest, rest)).toBeUndefined();
-        expect(firstDifference(hand_insights, insights?.filter(insight => !ADDED_INSIGHT.test(insight.id)))).toBeUndefined();
+        expect(firstDifference(hand_insights, insights?.filter(insight => insight.id !== 'lanes-exactly-full'))).toBeUndefined();
+        expect(insights?.some(insight => insight.id === 'lanes-exactly-full')).toBe(sample.full);
     });
 }, 600_000);

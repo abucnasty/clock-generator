@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { loadCore, openCoreJob } from '../../src/core-node';
 import { currentRunBackend, installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
+import { registerOutputLinesPreflight } from '../../src/config/output-lines-plan';
 
 const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
 
@@ -101,8 +102,10 @@ export function watchNativeTicks() {
 
 /** Each test gets fresh counters on the same native job. */
 export function openCoreForTests(): { watch(): void; read(): TestOnCore; close(): void } {
-    const job = openCoreJob(loadCore(coreAddonFile()));
+    const binding = loadCore(coreAddonFile());
+    const job = openCoreJob(binding);
     const backend: RunBackend = { core: job.call };
+    registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
     open_call = job.call.run;
     installed = backend;
     return {

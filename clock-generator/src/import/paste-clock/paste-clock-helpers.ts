@@ -5,6 +5,7 @@
  */
 import type { FactorioData } from "../../data/factorio-data-types";
 import { gcdNumberSigned } from "../../data-types/fraction";
+import { outputLinesAtSetpoint } from "../../config/output-lines-at-setpoint";
 import type { SetpointRate } from "../../config/setpoint-rate";
 import { withConfigFormat } from "../../config/format";
 import { parseConfig } from "../../config/loader";
@@ -184,14 +185,20 @@ export function pasteSetpointOf(sample: SampleSetpoint, units: number): PasteSet
     return { item: sample.item, ...counts, copies: 1, items_per_second: denominator === 1 ? numerator : { numerator, denominator } };
 }
 
-/** The configuration of a paste: the setpoint, the import's five lists and its research block, as the paste writes them */
+/**
+ * The configuration of a paste: the setpoint, the import's five lists, its output lines and its research block, as the paste
+ * writes them. The output lines run only at the item and copies they were walked for; else their drops are fallbacks (Apply's rule).
+ */
 export function pasteConfigOf(build: ImportBuild, setpoint: PasteSetpoint): Raw {
+    const section = build.output_lines === null ? null : outputLinesAtSetpoint(build.output_lines, build.output_lines_item, setpoint);
+    const lines = section === null ? {} : { output_lines: section };
     return withConfigFormat({
         setpoint: { ...setpoint, ...(build.copy_offset !== null && { copy_offset: { ...build.copy_offset } }) },
         machines: build.machines,
         drills: { configs: build.drills },
         inserters: build.inserters,
         belts: build.belts,
+        ...lines,
         chests: build.chests,
         research: build.research,
     });

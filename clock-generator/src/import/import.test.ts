@@ -1078,22 +1078,24 @@ describe("an inserter that drops onto a belt that side-loads onto a belt running
     const outcomeOf = (receiver: Raw[]) => importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...receiver, ...side, ...arm] } }), NO_RESEARCH, DATA);
     const notes = (receiver: Raw[]) => {
         const build = buildOf(outcomeOf(receiver), "side load");
-        return { side: notesOf(build, "drop:side-loaded"), unread: notesOf(build, "unread:side-load-tiles") };
+        // the paste states no target item and has no machine to suggest one: the walk reads no output line, and the marked drop is a fallback whose note names it in place of the side-loaded note
+        const rules = (build.output_lines?.fallbacks ?? []).map((f) => f.rule);
+        return { side: notesOf(build, "drop:side-loaded"), fallback: notesOf(build, "drop:output-line-fallback"), rules, unread: notesOf(build, "unread:side-load-tiles") };
     };
 
-    it("onto an underground exit with its entrance: notes the side-loaded drop and no unread side-load tiles", () => {
+    it("onto an underground exit with its entrance: notes the side-loaded drop as a fallback and no unread side-load tiles", () => {
         const exit: Raw[] = [
             { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
             { entity_number: 2, name: "turbo-underground-belt", position: { x: 4.5, y: 0.5 }, direction: 4, type: "output" },
         ];
-        expect(notes(exit)).toEqual({ side: [6], unread: [] });
+        expect(notes(exit)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
     });
 
-    it("onto a straight belt with a belt behind it: notes the side-loaded drop and no unread side-load tiles", () => {
+    it("onto a straight belt with a belt behind it: notes the side-loaded drop as a fallback and no unread side-load tiles", () => {
         const straight: Raw[] = [
             { entity_number: 1, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
             { entity_number: 2, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
         ];
-        expect(notes(straight)).toEqual({ side: [6], unread: [] });
+        expect(notes(straight)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
     });
 });

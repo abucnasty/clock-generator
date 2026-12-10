@@ -143,6 +143,7 @@ const flowsWith = (part: FlowsPart = {}): BuildFlows => ({
     unread: [],
     questions: [],
     no_product: [],
+    drop_hands: [],
     ...part,
 });
 

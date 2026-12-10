@@ -4,7 +4,9 @@ import * as O from "fp-ts/Option";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
 import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
-import { dropLanesOf, lanesCapacityOf } from "./lane-capacity-validator";
+import { dropLanesOf, lanesCapacityOf, outputLinesLoads } from "./lane-capacity-validator";
+import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
+import type { OutputLines } from "./output-lines";
 import { outputItemOf as mainProductOf, renameRecipeToItem } from "./setpoint-item";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
@@ -35,6 +37,8 @@ export interface SuggestedTarget {
 export interface PastedOutputs {
     inserters: readonly InserterConfig[];
     belts: readonly BeltConfig[];
+    /** The output lines the import walked for the product: where a part of them may install, the lanes at their ends hold the suggestion */
+    output_lines?: OutputLines;
 }
 
 /** The rest of a paste, for the engine's most for the whole build */
@@ -179,9 +183,12 @@ function outputBeltOf(product: string, machines: readonly MachineConfiguration[]
  * The rate is the total for all the copies (the setpoint's `items_per_second`); a suggestion is always for copies 1 with
  * every selected machine in it, and the conversion to copies keeps the rate, so the total is what the belt takes.
  */
-function heldToOutputBelt(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs): SuggestedTarget {
+function heldToOutputBelt(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs, planned: Planned | null): SuggestedTarget {
     const product = suggestion.target.item;
-    const belt = outputBeltOf(product, machines, outputs);
+    // the output lines hold the drops they plan to the lanes at their ends: the belt the drops are put on does not
+    const belt = planned !== null && planned.lines.inserters.size > 0 && outputs.inserters.every((inserter, index) =>
+        inserter.sink.type !== "belt" || inserter.source.type !== "machine" || planned.lines.inserters.has(inserter.id ?? index + 1))
+        ? null : outputBeltOf(product, machines, outputs);
     // what the machines make, from their facts too: a sidecar that holds its suggestion to the belt exports the belt's rate
     const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
     // a suggestion below the belt's rate is not the belt's doing, and stays as it is
@@ -191,6 +198,56 @@ function heldToOutputBelt(suggestion: SuggestedTarget, machines: readonly Machin
         target: { ...suggestion.target, items_per_second: belt.items_per_second },
         belt_limit: { belt_id: belt.belt_id, machines_per_second: made },
     };
+}
+
+/** The paste as a config at what the machines make, with the output lines it was walked for, and what of them may install */
+interface Planned {
+    config: Config;
+    lines: PlannedOutputLines;
+}
+
+/**
+ * The paste at the machines' rate with its output lines, where the core finds a drop of them eligible (output-lines-plan.ts);
+ * null where it states none, the schema refuses it, or no drop is eligible
+ */
+function plannedOf(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs, rest: PastedRest | undefined): Planned | null {
+    if (outputs.output_lines === undefined || outputs.belts.length === 0) return null;
+    const product = suggestion.target.item;
+    const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
+    const parsed = ConfigSchema.safeParse({
+        setpoint: { item: product, items_per_second: made, copies: suggestion.target.copies }, overrides: {},
+        machines, inserters: outputs.inserters, belts: outputs.belts, chests: rest?.chests ?? [],
+        ...(rest !== undefined && rest.drills.length > 0 && { drills: { configs: rest.drills } }),
+        output_lines: outputs.output_lines,
+    });
+    if (!parsed.success) return null;
+    const config = parsed.data as Config;
+    const lines = plannedOutputLinesOf(config);
+    return lines === null ? null : { config, lines };
+}
+
+/**
+ * A suggestion held to the lanes at the ends of the output lines: the rate at which the drops the lines plan fill the set
+ * of ends they reach that is fullest (`outputLinesLoads`: each end lane once, a shut end carrying nothing), where that is
+ * below the suggestion. The belt named is the one of that set's first end.
+ */
+function heldToOutputLines(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], planned: Planned | null): SuggestedTarget {
+    if (planned === null) return suggestion;
+    let loads;
+    try {
+        loads = outputLinesLoads(planned.config, planned.lines).filter(load => load.items_per_second.getNumerator > 0);
+    } catch {
+        // a paste the planner cannot plan
+        return suggestion;
+    }
+    if (loads.length === 0) return suggestion;
+    const made = planned.config.setpoint.items_per_second as number;
+    const fullest = loads.reduce((most, load) => load.capacity_per_second.multiply(most.items_per_second).subtract(most.capacity_per_second.multiply(load.items_per_second)).getNumerator < 0 ? load : most);
+    const carried = fullest.capacity_per_second.divide(fullest.items_per_second).toDecimal() * made;
+    if (!(carried < suggestion.target.items_per_second)) return suggestion;
+    const { build_limit: _build, ...rest_of } = suggestion;
+    return { ...rest_of, target: { ...suggestion.target, items_per_second: carried },
+        belt_limit: { belt_id: fullest.belt_id, machines_per_second: suggestion.belt_limit?.machines_per_second ?? Math.max(made, machinesRateOf(suggestion.target.item, machines)) } };
 }
 
 /** What the pasted machines whose main product it is make of a product together at their maximum (rule 6 above) */
@@ -243,7 +300,11 @@ export function suggestedTargetOf(raw: unknown, machines: readonly MachineConfig
             inferSuggestedTarget(machines),
             O.map((target): SuggestedTarget => ({ target, source: "inferred" })),
         )),
-        O.map(suggestion => outputs === undefined ? suggestion : heldToOutputBelt(suggestion, machines, outputs)),
+        O.map(suggestion => {
+            if (outputs === undefined) return suggestion;
+            const planned = plannedOf(suggestion, machines, outputs, rest);
+            return heldToOutputLines(heldToOutputBelt(suggestion, machines, outputs, planned), machines, planned);
+        }),
         O.map(suggestion => outputs === undefined || rest === undefined ? suggestion : heldToBuild(suggestion, machines, outputs, rest)),
     );
 }

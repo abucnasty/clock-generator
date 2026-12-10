@@ -4,6 +4,8 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import ironSample from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import ironLines from '../../../clock-generator/src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json?raw';
 import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
@@ -1066,6 +1068,42 @@ describe('a pasted blueprint', () => {
         expect({ notes: second.notes, research: second.research, read: second.read, ignored: second.ignored, copy_offset: second.copy_offset, entities: second.entities, speeds: second.speeds })
             .toEqual({ notes: direct.notes, research: direct.research, read: direct.read, ignored: direct.ignored, copy_offset: direct.copy_offset, entities: direct.entities, speeds: direct.speeds });
         expect(second.guidance).toEqual(Option.none);
+    });
+
+    it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {
+        // two units of gears, each dropping onto a tile of belt and a curve that side-load onto its own output line into a voiding loader
+        const unit = (dy: number, first: number) => [
+            ...[0, 1, 2, 3, 4].map(k => ({ entity_number: first + k, name: 'turbo-transport-belt', position: { x: k + 0.5, y: dy + 0.5 }, direction: 4 })),
+            { entity_number: first + 5, name: 'turbo-loader', position: { x: 6, y: dy + 0.5 }, direction: 4, type: 'input' },
+            { entity_number: first + 6, name: 'infinity-chest', position: { x: 7.5, y: dy + 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            { entity_number: first + 7, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 1.5 }, direction: 0 },
+            { entity_number: first + 8, name: 'stack-inserter', position: { x: 1.5, y: dy + 2.5 }, direction: 8 },
+            { entity_number: first + 9, name: 'assembling-machine-3', position: { x: 1.5, y: dy + 4.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: first + 10, name: 'fast-inserter', position: { x: 1.5, y: dy + 6.5 }, direction: 8 },
+            { entity_number: first + 11, name: 'infinity-chest', position: { x: 1.5, y: dy + 7.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
+            { entity_number: first + 12, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 4 },
+        ];
+        const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14)], version: 562949954076673 } });
+        const research = { ...noResearch, bonuses: { ...noResearch.bonuses, belt_stack_size_bonus: 3 } };
+        const whole = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {} } });
+        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {}, selection: [10] } });
+        if (whole.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
+        const dropsOf = (lines: unknown) => (lines as { drops: { entity: number }[] }).drops.map(drop => drop.entity);
+        expect([dropsOf(whole.output_lines), whole.output_lines_item]).toEqual([[9, 22], 'iron-gear-wheel']);
+        expect([dropsOf(cut.output_lines), cut.output_lines_item]).toEqual([[9], 'iron-gear-wheel']);
+        expect([dropsOf(cut.whole?.output_lines), cut.whole?.output_lines_item]).toEqual([[9, 22], 'iron-gear-wheel']);
+    });
+
+    it('plans the output lines from the core module it was given: every drop of the iron plate lines eligible', async () => {
+        // the engine module the worker loaded (a fresh one per test), whose planning reads the preflight the worker registered
+        const engine = await import('clock-generator/browser');
+        // the sample with its hand section left out
+        const without = JSON.parse(ironSample);
+        delete without.output_belt;
+        const config = ConfigSchema.parse({ ...without, output_lines: JSON.parse(ironLines) });
+        const eligibility = engine.outputLinesEligibilityOf(config);
+        expect(eligibility?.map(row => row.eligible)).toEqual(['graph', 'graph']);
+        expect(engine.plannedOutputLinesOf(config)?.evidence).toBe('preflight');
     });
 
     it('gives the units, the parts, the selection and the whole paste of a selection, its lists checked as the cut\'s are', async () => {

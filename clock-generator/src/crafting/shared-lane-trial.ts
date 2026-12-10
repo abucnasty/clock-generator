@@ -33,6 +33,7 @@ import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { deciderBuildOrderOf } from "./trial";
+import { plannedOutputLinesOf } from "../config/output-lines-plan";
 
 /** A copy that is not back at the expected output after a trial on the copies */
 export interface CopyShortAfterLoss {
@@ -202,7 +203,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         ...(count !== null && { trial_counts: [count] }),
                         ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
-                            loss.kind === "output" && under.output_belt !== undefined && loss.item === under.setpoint.item, buildToNameOf(config)) };
+                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && loss.item === under.setpoint.item, buildToNameOf(config)) };
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
             }
