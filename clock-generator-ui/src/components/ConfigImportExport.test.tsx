@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { coreAssets } from '../test/coreWasm';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configFormatProblem, Option } from 'clock-generator/light';
@@ -209,6 +209,32 @@ describe('a pasted blueprint', () => {
         const original = blueprintAnswer(lastBlueprintQuery());
         if (original.kind !== 'build' || Option.isNone(original.suggested_target)) throw new Error('no suggested build');
         expect(next.setpoint.items_per_second).toEqual(targetToFill(original.suggested_target.value).items_per_second);
+    });
+
+    it('applies a repeated-unit candidate without the original paste\'s output lines, and the whole build with them', async () => {
+        const graph = { lines: [{ id: '1/1', length: 128, end: 'loader' as const }], side_loads: [], splitters: [],
+            drops: [{ inserter: 1, copy: 1, entity: 1, line: '1/1', spot: 64 }], terminal_lanes: [{ line: '1/1', belt: 1, lane: 1, physical: 1 as const }], copies: 1, fallbacks: [] };
+        const withGraph = async (split: boolean) => {
+            answerWithSplits([2]);
+            const inner = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                const answer = await inner(query);
+                return query.kind === 'pasted-blueprint' && answer.kind === 'build' ? { ...answer, output_lines: graph, output_lines_item: 'utility-science-pack' } : answer;
+            });
+            const { user } = Render();
+            await pasteText(twoUnitScaffold.trim());
+            const dialog = await dialogOpen();
+            await within(dialog).findByRole('radio', { name: 'Whole build: 2 machines' });
+            if (split) await user.click(within(dialog).getByRole('radio', { name: '1 unit × 2 copies: 1 machines' }));
+            await user.click(apply());
+            const next = vi.mocked(props.onApplyPaste).mock.calls.at(-1)![0];
+            cleanup();
+            return next;
+        };
+        expect((await withGraph(false)).output_lines).toEqual(graph);
+        const candidate = await withGraph(true);
+        expect(candidate.setpoint.copies).toBe(2);
+        expect(candidate.output_lines).toBeUndefined();
     });
 
     it('restores the original paste, with the chests the unit leaves out, when Whole build is chosen again', async () => {
@@ -955,6 +981,45 @@ describe('a pasted blueprint', () => {
             const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
             expect(next.machines).toHaveLength(3);
             for (const field of ['whole', 'units', 'parts', 'selection']) expect(field in next).toBe(false);
+        });
+
+        it('applies the output lines of the view it applies: the cut\'s own graph for a part, the whole paste\'s for the whole', async () => {
+            const graphOf = (entity: number) => ({ lines: [{ id: `${entity}/1`, length: 128, end: 'loader' as const }], side_loads: [], splitters: [],
+                drops: [{ inserter: 1, copy: 1, entity, line: `${entity}/1`, spot: 64 }], terminal_lanes: [{ line: `${entity}/1`, belt: 1, lane: 1, physical: 1 as const }],
+                copies: 1, fallbacks: [] });
+            const CUT = graphOf(100), WHOLE = graphOf(63);
+            const answersOfWhole = answersOf([]);
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return worker(query);
+                const answers = { ...(query.inputs.selection ? answersOfPart2 : answersOfWhole), ...query.inputs.answers };
+                const answer = await worker({ ...query, inputs: { ...query.inputs, answers } });
+                if (answer.kind !== 'build') return answer;
+                // each view's graph is walked for the item it suggests, which the dialog fills in as the setpoint
+                const item = Option.isSome(answer.suggested_target) ? answer.suggested_target.value.target.item : '';
+                return query.inputs.selection
+                    ? { ...answer, output_lines: CUT, output_lines_item: item, whole: answer.whole === null ? null : { ...answer.whole, output_lines: WHOLE, output_lines_item: item } }
+                    : { ...answer, output_lines: WHOLE, output_lines_item: item };
+            });
+            const applied = async (part: boolean) => {
+                const { user } = Render();
+                await pasteText(made);
+                const dialog = await dialogOpen();
+                await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
+                if (part) {
+                    await user.click(radio(dialog, PART_2));
+                    await within(dialog).findByText('Section 2 picked: 3 machines');
+                }
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                const next = vi.mocked(props.onApplyPaste).mock.calls.at(-1)![0];
+                cleanup();
+                return next;
+            };
+            const cut = await applied(true);
+            expect([cut.machines.length, cut.output_lines]).toEqual([3, CUT]);
+            const whole = await applied(false);
+            expect([whole.machines.length, whole.output_lines]).toEqual([7, WHOLE]);
         });
 
         it('brings back the answered rows of the whole paste when it is chosen again after a part', async () => {

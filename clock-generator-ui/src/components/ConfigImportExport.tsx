@@ -664,8 +664,10 @@ export function ConfigImportExport({
 
     const handleConfirmImport = useCallback(() => {
         if (!pendingImport) return;
+        // a repeated-unit candidate replaces the original rows: it carries its own output lines, never the original paste's
         const incoming = candidate ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
             belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+            output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item,
             fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
         const selections = candidate ? { ...importSelections, target: true } : importSelections;
         const policy = candidate ? 'complete-candidate' : 'selected-parts';

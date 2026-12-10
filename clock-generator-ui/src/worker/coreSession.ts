@@ -197,6 +197,12 @@ export interface CoreJob {
     stats(): CoreStats;
 }
 
+/** The output lines' preflight of a config's text, on a session of its own (no job): what planning reads before a run */
+export function preflightOf(module: WebAssembly.Module): (config: string) => string {
+    let session: CoreSession | undefined;
+    return config => (session ??= coreOf(module)).outputLinesPreflight(config);
+}
+
 /** Opens a job in a new instance of the module; throws where the core refuses the data */
 export function openCoreJob(module: WebAssembly.Module, dataText: string, radiusText?: string): CoreJob {
     const session = coreOf(module);

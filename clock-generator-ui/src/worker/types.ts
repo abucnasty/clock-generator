@@ -541,6 +541,12 @@ export interface PastedEntities {
     guidance: Option.Option<string>;
     /** The target output the paste suggests, worked out from the machines */
     suggested_target: Option.Option<SuggestedTarget>;
+    /**
+     * The output lines a pasted blueprint's import walked (its `output_lines`) and the item it walked them for; absent or null
+     * where the paste has none. Apply attaches them only where it imports the rows they name (pastePreview.ts)
+     */
+    output_lines?: ImportBuild['output_lines'];
+    output_lines_item?: ImportBuild['output_lines_item'];
 }
 
 /**
@@ -552,7 +558,7 @@ export type PastedBlueprint = PastedEntities
     & { whole: PastedWhole | null };
 
 /** The whole paste's lists and layout, each list checked against its schema, kept where a selection is cut: the picture draws these */
-export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests'> & Pick<ImportBuild, 'layout' | 'entities'>;
+export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item'> & Pick<ImportBuild, 'layout' | 'entities'>;
 
 /**
  * What the main thread, which loads none of the engine, asks of it. One worker answers these, so they are not held

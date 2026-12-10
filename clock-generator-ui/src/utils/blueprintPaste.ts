@@ -189,7 +189,7 @@ const FIELD_WORDS: Record<string, string> = {
     'lane-item': 'what the lane holds',
 };
 
-const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded'>, string> = {
+const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback'>, string> = {
     'world:unknown-name': 'not read: the site has no data for it.',
     'world:bad-entity': 'not read: the blueprint gives it no place or direction the site can use.',
     'world:duplicate-number': 'not read: another entity of the blueprint has its number.',
@@ -255,8 +255,12 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 };
 
 /** The words of a note, after the name of its entity */
-export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value'>): string {
+export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'reason'>): string {
     const lane = note.lane === undefined ? '' : ` (lane ${note.lane})`;
+    // a drop the output lines hold as a fallback: the import's words name what its walk of the lines could not read
+    if (note.code === 'drop:output-line-fallback') {
+        return note.reason === undefined ? 'its drop is not on the output lines.' : `its drop is not on the output lines: ${note.reason}`;
+    }
     if (note.code === 'drop:side-loaded') {
         return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
     }

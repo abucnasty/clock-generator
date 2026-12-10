@@ -19,7 +19,7 @@ import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
-import { openCoreJob, type CoreJob } from './coreSession';
+import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { taskCountsOf } from './coreTally';
 
 type ClockGenerator = typeof import('clock-generator/browser');
@@ -57,6 +57,7 @@ async function handleInitialize(factorioData: string, assets: CoreAssets | undef
         clockGenerator = await import('clock-generator/browser');
         dropCoreJob();
         coreAssets = assets;
+        registerPreflight();
         gameDataText = factorioData;
 
         const parsed = JSON.parse(factorioData);
@@ -433,6 +434,9 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.chests, 'chest'),
         guidance: Option.none,
         suggested_target: Option.fromNullable(outcome.suggested_target),
+        // the output lines of this view, walked on its own entities: Apply attaches these, never the other view's
+        output_lines: outcome.output_lines,
+        output_lines_item: outcome.output_lines_item,
         questions: outcome.questions,
         notes: outcome.notes,
         read: outcome.read,
@@ -454,6 +458,8 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
             chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.whole.chests, 'chest'),
             layout: outcome.whole.layout,
             entities: outcome.whole.entities,
+            output_lines: outcome.whole.output_lines,
+            output_lines_item: outcome.whole.output_lines_item,
         },
     };
 }
@@ -590,6 +596,11 @@ function handleQuery(requestId: number, query: EngineQuery): void {
 const now = () => performance.now();
 
 /** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
+/** Planning reads the output lines by the core's preflight (clock-generator config/output-lines-plan.ts), on a session of its own */
+function registerPreflight(): void {
+    clockGenerator.registerOutputLinesPreflight(coreAssets === undefined ? undefined : preflightOf(coreAssets.module));
+}
+
 function dropCoreJob(): void {
     const open = coreJob;
     coreJob = undefined;
@@ -733,7 +744,10 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
                 request.confirmationCut, request.reportCuts);
             break;
         case 'query':
-            if (request.core) coreAssets = request.core;
+            if (request.core && request.core !== coreAssets) {
+                coreAssets = request.core;
+                registerPreflight();
+            }
             handleQuery(request.requestId, request.query);
             break;
     }
