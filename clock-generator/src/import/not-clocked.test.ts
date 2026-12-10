@@ -16,7 +16,10 @@ const DATA = JSON.parse(fs.readFileSync(path.join(ENGINE, "resources/data-filter
 const RESEARCH = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 
 /** The codes of the reasons a machine gets no row, as plain strings */
-const NOT_CLOCKED = ["ids-problem:no-machine-data", "circuit:wired-recipe", "furnace:no-product", "machine:no-recipe", "ids:crusher", "machine:no-clock"];
+const NOT_CLOCKED = [
+    "ids-problem:no-machine-data", "circuit:wired-recipe", "recycler:no-target", "recycler:two-targets", "recycler:no-data", "furnace:no-product",
+    "machine:no-recipe", "ids:crusher", "machine:no-clock",
+];
 
 const paste = (entities: object[], wires: number[][] = [], inputs: Partial<ImportInputs> = {}, data: FactorioData = DATA): ImportBuild => {
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562949954076673, entities, wires } as unknown as FactorioBlueprint });
@@ -95,5 +98,16 @@ describe("a machine that two rules leave out", () => {
         expect(notClockedNotes(build, 1)).toHaveLength(1);
         expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "ids-problem:no-machine-data" })]);
         expect(build).toMatchObject({ layout: { not_clocked: [{ entity_number: 1, code: "ids-problem:no-machine-data" }] } });
+    });
+});
+
+describe("a recycler that the import leaves out", () => {
+    // a recycler with no recipe, whose results go into nothing
+    const build = paste([{ entity_number: 1, name: "recycler", position: { x: 1, y: 2 } }]);
+
+    it("gets one note, its recycler note, and not that it has no recipe", () => {
+        expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "recycler:no-target" })]);
+        expect(build.notes.filter(n => n.code as string === "machine:no-recipe")).toEqual([]);
+        expect(build).toMatchObject({ layout: { not_clocked: [{ entity_number: 1, name: "recycler", code: "recycler:no-target" }] } });
     });
 });

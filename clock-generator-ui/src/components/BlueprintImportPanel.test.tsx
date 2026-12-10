@@ -515,6 +515,22 @@ describe('the machines that are not clocked', () => {
         expect(onSelectUnits).not.toHaveBeenCalled();
     });
 
+    it('gives a recycler the import leaves out its recycler note as its one reason, in its box and in what is not read', () => {
+        const { container } = draw(workerAnswerOfEntities([{ entity_number: 1, name: 'recycler', position: { x: 1, y: 2 } }]));
+        expect(within(container).queryByRole('img', { name: 'not clocked: its results go into nothing the site reads.' })).not.toBeNull();
+        expect(container.textContent).toContain('(its results go into nothing the site reads)');
+        expect(container.textContent).not.toContain('it has no recipe');
+    });
+
+    it('names a machine whose recipe a wired circuit sets "not clocked" with its reason, and no "not read" in front of it', () => {
+        const { container } = draw(workerAnswerOfEntities([
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable', control_behavior: { set_recipe: true } },
+            { entity_number: 2, name: 'constant-combinator', position: { x: 1.5, y: 4.5 } },
+        ], [[1, 1, 2, 1]]));
+        expect(within(container).queryByRole('img', { name: 'not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.' })).not.toBeNull();
+        expect(within(container).queryByRole('img', { name: /not read/ })).toBeNull();
+    });
+
     it('draws the same machines as before where every machine is clocked, and no mark', () => {
         const { container } = show(<BlueprintImportPanel pasted={settledMadeBuild()} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={() => {}} />);
         expect(within(container).getAllByRole('button', { name: /^Machine \d+$/ })).toHaveLength(7);

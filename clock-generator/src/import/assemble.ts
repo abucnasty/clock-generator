@@ -146,7 +146,7 @@ export const CIRCUIT_NOTES: Record<BuildFlows["circuit_set"][number]["sets"], No
 export const LEFT_OUT_DRILL_NOTES: Record<BuildFlows["left_out_drills"][number]["reason"], NoteCode> = {
     "no-target": "drill:no-target", "two-targets": "drill:two-targets", "onto-belt": "drill:onto-belt", "no-ore-item": "drill:no-ore-item", "no-data": "drill:no-data",
 };
-export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number]["reason"]>, NoteCode> = {
+export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number]["reason"]>, NotClockedCode> = {
     "no-target": "recycler:no-target", "two-targets": "recycler:two-targets", "no-data": "recycler:no-data",
 };
 export const SPEED_UNREAD_NOTES: Record<SpeedUnreadReason, NoteCode> = {
@@ -204,13 +204,15 @@ const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y
 
 /**
  * The crafting machines of the ids' types that get no row, by entity number, each with the first reason that holds, in the
- * order of the ids' loop: no data row, a recipe a wired circuit sets, no recipe (a furnace the flows name as making nothing
- * known, else any machine), then the numbering rule (the crusher, else any machine).
+ * order of the ids' loop: no data row, a recipe a wired circuit sets, no recipe (a recycler whose results go nowhere the
+ * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
+ * else any machine).
  */
 function notClockedOf(world: BuildWorld, entityOf: ReadonlyMap<number, BlueprintEntityRead>, flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
     const rows = new Set(ids.machines.map((m) => m.entity_number));
     const noData = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
     const wired = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
+    const recycler = new Map(flows.recyclers.flatMap((r) => r.reason === null ? [] : [[r.entity_number, RECYCLER_NOTES[r.reason]] as const]));
     const noProduct = new Set(flows.no_product);
     const furnaceRecipe = new Set(flows.machines.filter((m) => typeof m.recipe === "string" && m.recipe !== "").map((m) => m.entity_number));
     const crushers = new Set(ids.differences.filter((d) => d.code === "crusher").map((d) => d.entity_number));
@@ -219,7 +221,7 @@ function notClockedOf(world: BuildWorld, entityOf: ReadonlyMap<number, Blueprint
         if (wired.has(n)) return "circuit:wired-recipe";
         const recipe = entityOf.get(n)?.recipe;
         const hasRecipe = type === "furnace" ? furnaceRecipe.has(n) : typeof recipe === "string" && recipe !== "";
-        if (!hasRecipe) return noProduct.has(n) ? "furnace:no-product" : "machine:no-recipe";
+        if (!hasRecipe) return recycler.get(n) ?? (noProduct.has(n) ? "furnace:no-product" : "machine:no-recipe");
         return crushers.has(n) ? "ids:crusher" : "machine:no-clock";
     };
     return [...world.entities]

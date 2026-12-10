@@ -110,15 +110,21 @@ const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
     'circuit:wired-recipe': 'a circuit wire sets its recipe',
     // a crafting machine that gets no row: it is not clocked, and its box says why
     'ids-problem:no-machine-data': 'the site has no data for it',
+    'recycler:no-target': 'its results go into nothing the site reads',
+    'recycler:two-targets': 'its results go where two entities are',
+    'recycler:no-data': 'the site has no data for where its results go',
     'furnace:no-product': 'what it makes is not known',
     'machine:no-recipe': 'it has no recipe',
     'ids:crusher': 'the site makes no clock for it',
     'machine:no-clock': 'the site makes no clock for it',
 };
 
-/** The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name */
-export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name'>[]): { name: string; count: number; reason: string }[] {
-    const nameOf = new Map(entities.map(entity => [entity.entity_number, entity.name]));
+/**
+ * The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name. An entity with a row
+ * of the lists is read, so a note of it is not a reason here (a recycler with a recipe can have a recycler note)
+ */
+export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name' | 'row'>[]): { name: string; count: number; reason: string }[] {
+    const nameOf = new Map(entities.filter(entity => entity.row === undefined).map(entity => [entity.entity_number, entity.name]));
     const counts = new Map<string, { name: string; count: number; reason: string }>();
     for (const note of notes) {
         const reason = NOT_READ_REASONS[note.code];
@@ -288,10 +294,13 @@ export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'rea
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
 }
 
-/** The words of the box of a machine that is not clocked: its note's words, which say "not clocked" */
+/**
+ * The words of the box of a machine that is not clocked: "not clocked: " and its note's words, with a "not read: " in front
+ * of them taken off
+ */
 export function notClockedText(code: NoteCode): string {
     const words = noteText({ code });
-    return words.startsWith('not clocked') ? words : `not clocked: ${words}`;
+    return words.startsWith('not clocked') ? words : `not clocked: ${words.replace(/^not read: /, '')}`;
 }
 
 /** The notes the dialog groups in one line: the entities the site has no data for */

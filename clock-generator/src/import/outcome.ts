@@ -153,7 +153,8 @@ export interface LayoutHeldBack {
 
 /** The codes of the one reason a crafting machine gets no row, in the order they are tested */
 export const NOT_CLOCKED_CODES = [
-    "ids-problem:no-machine-data", "circuit:wired-recipe", "furnace:no-product", "machine:no-recipe", "ids:crusher", "machine:no-clock",
+    "ids-problem:no-machine-data", "circuit:wired-recipe", "recycler:no-target", "recycler:two-targets", "recycler:no-data", "furnace:no-product",
+    "machine:no-recipe", "ids:crusher", "machine:no-clock",
 ] as const satisfies readonly NoteCode[];
 export type NotClockedCode = (typeof NOT_CLOCKED_CODES)[number];
 
