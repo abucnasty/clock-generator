@@ -210,7 +210,7 @@ export function steadyCycleOf(stock: Pick<StockRecording, "inserters">, arms: Ar
 }
 
 /** Whether two recordings have equal cells and output in each of the cycles 0 to `through` */
-function sameCyclesThrough(a: StockRecording, b: StockRecording, arms: ArmSets, through: number): boolean {
+export function sameCyclesThrough(a: StockRecording, b: StockRecording, arms: ArmSets, through: number): boolean {
     const only = new Set(arms.roster), T = arms.window_cycle;
     const ca = cellsByCycle(handsOfStock(a, only), T), cb = cellsByCycle(handsOfStock(b, only), T);
     for (let k = 0; k <= through; k++) {
@@ -310,25 +310,44 @@ export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOp
     return outcome;
 }
 
-function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
-    const none = (reason: string, steady_cycle: number | null = null): TaktStepOutcome => ({ kept: null, reason, steady_cycle });
-    if (!taktWindowRoomApplies(plan)) return none("no output inserter whose hand fills after its window, or not a whole-tick window cycle");
-    if (plan.planning_inputs === undefined) return none("the planning run's options are not known");
-    const T = plan.run.duration.ticks;
-    const discovery = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true });
+/** The planning run made again with the plan's own inputs over the first window cycles (0 to 9), each tick's stock recorded */
+export function discoveryRunOf(plan: UnclockedRun): BuildRun {
+    return runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true });
+}
+
+/** The arms of a plan read off its recording: the roster is the keys of the recording's windows, the outputs those of the target */
+export function armSetsOf(plan: UnclockedRun, discovery: BuildRun): ArmSets {
     const roster = Array.from(windowsFromHistory(discovery.final_history, discovery.entity_registry, discovery.always_enabled_by_config).keys()).sort();
-    const base = Array.from(plan.unslacked_windows.keys()).sort();
-    if (JSON.stringify(roster) !== JSON.stringify(base)) return none("the recording clocks other arms than the plan");
-    const arms: ArmSets = { roster, outputs: new Set(Array.from(outputArmsOf(plan.config, discovery.entity_registry)).filter(id => roster.includes(id))), window_cycle: T };
+    return { roster, outputs: new Set(Array.from(outputArmsOf(plan.config, discovery.entity_registry)).filter(id => roster.includes(id))),
+        window_cycle: plan.run.duration.ticks };
+}
+
+/** The recording of a plan and its arms, where its first window cycle is the plan's own run; else why not */
+export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: ArmSets; refused?: undefined } | { refused: string } {
+    if (plan.planning_inputs === undefined) return { refused: "the planning run's options are not known" };
+    const T = plan.run.duration.ticks;
+    const discovery = discoveryRunOf(plan);
+    const arms = armSetsOf(plan, discovery);
+    if (JSON.stringify(arms.roster) !== JSON.stringify(Array.from(plan.unslacked_windows.keys()).sort())) return { refused: "the recording clocks other arms than the plan" };
     // the recording's first cycle is the plan's own run
     const cycle_0 = windowsOfCycle(discovery, T, 0);
     const same = (a: ReadonlyMap<string, OpenRange[]>, b: ReadonlyMap<string, OpenRange[]>) =>
         a.size === b.size && Array.from(a).every(([id, ranges]) => JSON.stringify((b.get(id) ?? []).map(r => [r.start_inclusive, r.end_inclusive]))
             === JSON.stringify(ranges.map(r => [r.start_inclusive, r.end_inclusive])));
-    if (!same(cycle_0, plan.unslacked_windows)) return none("the recording's first window cycle has other windows than the plan");
+    if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first window cycle has other windows than the plan" };
     if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) {
-        return none("the recording's first window cycle moves another output than the plan");
+        return { refused: "the recording's first window cycle moves another output than the plan" };
     }
+    return { discovery, arms };
+}
+
+function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
+    const none = (reason: string, steady_cycle: number | null = null): TaktStepOutcome => ({ kept: null, reason, steady_cycle });
+    if (!taktWindowRoomApplies(plan)) return none("no output inserter whose hand fills after its window, or not a whole-tick window cycle");
+    const found = discoveryOf(plan);
+    if (found.refused !== undefined) return none(found.refused);
+    const { discovery, arms } = found;
+    const T = arms.window_cycle;
     const k = steadyCycleOf(discovery.machine_stock!, arms);
     if (k === null) return none("no steady window cycle in the recording");
     const verdict = cycleVerdictOf(plan, discovery, arms, k);
