@@ -1253,6 +1253,19 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
 
     it("gives nothing where a second belt brings another item", () => {
         const flows = flowsFor([...build(), ...secondArm], { answers: { ...ORE, "lane-item:8:1": "copper-ore", "lane-item:8:2": "copper-ore" } });
+        expect(flows.lanes.filter((l) => l.line === 8).map((l) => l.items)).toEqual([["copper-ore"], ["copper-ore"]]);
+        expect(furnace(flows)?.recipe).toBeNull();
+    });
+
+    it("gives nothing where the furnace's own plates come back to the chest on a belt", () => {
+        // inserter 21 takes furnace 6's output onto belt 22, which runs west and turns north under arm 7, into the chest;
+        // inserter 33 drops iron ore from infinity chest 32 onto the belt's other lane
+        const loop = [...build(), ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(21, "stack-inserter", 4.5, 2.5, { direction: 0 }),
+            ent(22, "turbo-transport-belt", 4.5, 3.5, { direction: 12 }), ent(23, "turbo-transport-belt", 3.5, 3.5, { direction: 12 }),
+            ent(8, "turbo-transport-belt", 2.5, 3.5, { direction: 0 }), ent(9, "turbo-transport-belt", 2.5, 2.5, { direction: 0 }),
+            ent(33, "stack-inserter", 4.5, 4.5, { direction: 8 }), ent(32, "infinity-chest", 4.5, 5.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
+        const flows = flowsFor(loop, { answers: ORE });
+        expect(flows.lanes.filter((l) => l.line === 8).flatMap((l) => l.items)).toContain("iron-ore");
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
@@ -1285,6 +1298,15 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             expect(furnace(flows)?.recipe).toBeNull();
         });
 
+        it("by the output rule onto a belt that already brings the chest's item: the furnace fed from the chest gets no recipe", () => {
+            // inserter 30 drops iron ore from infinity chest 31 onto belt 8's other lane, known from the first pass
+            const ore = [ent(30, "stack-inserter", 1.5, 4.5, { direction: 12 }), ent(31, "infinity-chest", 0.5, 4.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
+            const flows = flowsFor(late({ inventory: { filters: [filter("copper-plate")] } }, ore), { answers: ORE });
+            expect(furnace(flows, 16)).toMatchObject({ recipe: "copper-plate", how: "output" });
+            expect(flows.lanes.filter((l) => l.line === 8).flatMap((l) => l.items)).toEqual(expect.arrayContaining(["iron-ore", "copper-plate"]));
+            expect(furnace(flows)?.recipe).toBeNull();
+        });
+
         it("by an input: the furnace fed from the chest gets no recipe", () => {
             // belt 12 of copper ore runs south at x 10.5; inserter 11 takes from it into furnace 16
             const input = [ent(11, "stack-inserter", 9.5, 4.5, { direction: 4 }), ent(12, "turbo-transport-belt", 10.5, 4.5, { direction: 8 }),
@@ -1311,11 +1333,13 @@ describe("the lane a pickup into a chest takes in a cut", () => {
     const keep = { infinity: { filters: [], remove_unfiltered_items: false } };
     /** Arm 7 takes copper plate off the belt into steel chest 8 on its west side, so that the belt's lanes are asked */
     const copperArm = [ent(7, "stack-inserter", -0.5, 1.5, { direction: 4, use_filters: true, filters: [filter("copper-plate")] }), ent(8, "steel-chest", -1.5, 1.5)];
-    const rolesOf = (entities: BlueprintEntityRead[], answers: Record<string, string>, selected: number[] = [3]) => {
+    const cutOf = (entities: BlueprintEntityRead[], answers: Record<string, string>, selected: number[] = [3]) => {
         const world = worldOf(entities, WORLD_DATA);
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-        return cutLaneRoles(geometry, flowsOf(world, geometry, entities, { answers }, DATA), entities, RAW as unknown as FactorioData, new Set(selected));
+        const flows = flowsOf(world, geometry, entities, { answers }, DATA);
+        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set(selected)) };
     };
+    const rolesOf = (entities: BlueprintEntityRead[], answers: Record<string, string>, selected: number[] = [3]) => cutOf(entities, answers, selected).roles;
     const FAR_IRON = { "lane-item:1:1": "copper-plate", "lane-item:1:2": "iron-plate" };
 
     it.each([["a plain chest", "steel-chest", {}], ["an infinity chest a belt fills", "infinity-chest", keep]] as const)("takes the lane of the item that %s holds", (_, chest, extra) => {
@@ -1331,7 +1355,9 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, use_filters: true, filters: [filter("iron-plate")], filter_mode: "blacklist" }),
             ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
         const answers = { "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate", "lane-item:8:1": "iron-plate" };
-        const roles = rolesOf(build("steel-chest", {}, {}, more), answers, [7]);
+        const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
+        expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual(["iron-plate"]);
+        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-plate"]);
         expect(roles.filter((r) => r.line === 8 && r.role === "takes" && r.item === "iron-plate")).toEqual([]);
     });
 });
