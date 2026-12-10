@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { FactorioData } from "./data/factorio-data-types";
 import { installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type RunBackend } from './crafting/plan/run-backend';
+import { registerOutputLinesPreflight } from './config/output-lines-plan';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
 export interface CoreBinding {
@@ -66,6 +67,7 @@ export function openNativeSession(): () => void {
     }
     invalidateJobs.add(invalidate);
     installRunBackend(owner);
+    registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
     return () => {
         if (closed) return;
         closed = true;
@@ -78,6 +80,9 @@ export function openNativeSession(): () => void {
 
 /** Pure package imports need no binary. A process that simulates shares its job until exit. */
 export function useNativeSimulator(): (data: FactorioData) => void {
+    // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
+    let binding: CoreBinding | undefined;
+    registerOutputLinesPreflight(config => (binding ??= loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE)).outputLinesPreflight(config));
     registerRunBackend(() => {
         const close = openNativeSession();
         process.once('exit', close);

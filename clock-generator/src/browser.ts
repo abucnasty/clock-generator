@@ -96,7 +96,7 @@ export {
 } from './config/inserter-coverage-validator';
 export { insertersScopeProblem, beltPickupSinkRefusal } from './config/inserter-scope';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from './config/pickup-calibration';
-export { laneCapacityIssues, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning } from './config/lane-capacity-validator';
+export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning } from './config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from './entities/traits/build-traits';
 export { copyGapNeededNote } from './config/drop-spacing';
@@ -411,4 +411,6 @@ export type { SetpointRate } from "./config/setpoint-rate";
 
 export { SimulatorExecutionError } from "./crafting/plan/core-check";
 export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend";
+export { registerOutputLinesPreflight, plannedOutputLinesOf, outputLinesEligibilityOf } from "./config/output-lines-plan";
+export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "./config/output-lines-plan";
 export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";

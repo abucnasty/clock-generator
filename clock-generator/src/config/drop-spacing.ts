@@ -7,6 +7,7 @@ import { copySpacingOf, outputBeltGeometry, STRAIGHT_TILE } from "./output-belt"
 import type { Config } from "./schema";
 import { buildToNameOf } from "../crafting/build-names";
 import { beltNameInText, inserterNameInText, insertersInSentence, NO_BUILD, theName, type BuildToName } from "../crafting/entity-name";
+import { plannedOutputLinesOf } from "./output-lines-plan";
 
 // ============================================================================
 // Where the drops of output inserters land on a shared belt
@@ -187,9 +188,12 @@ export function dropLines(config: Config): DropLine[] {
     // inserters are not all there
     const unknown = new Set<number>();
     const stated = statedDropsOf(config);
+    const on_lines = plannedOutputLinesOf(config)?.inserters;
     config.inserters.forEach((inserter, index) => {
         const sink = inserter.sink;
         if (sink.type !== "belt" || sink.drop_capture !== undefined) return;
+        // a drop on the output lines is judged by the run of the lines, where the hands meet on them
+        if (on_lines?.has(inserter.id ?? index + 1) === true) return;
         const belt = config.belts.find(it => it.id === sink.id);
         if (belt === undefined) return;
         const id = inserter.id ?? index + 1;
@@ -251,8 +255,11 @@ export function dropLines(config: Config): DropLine[] {
  */
 export function uncheckedDrops(config: Config): number[] {
     const stated = statedDropsOf(config);
+    // the output lines judge their drops in the run: those are not left out of a check
+    const on_lines = plannedOutputLinesOf(config)?.inserters;
     return config.inserters.flatMap((inserter, index) => {
         const id = inserter.id ?? index + 1;
+        if (on_lines?.has(id) === true) return [];
         return inserter.sink.type === "belt" && (inserter.sink.drop_capture !== undefined || stated?.get(id)?.side_loaded === true) ? [id] : [];
     });
 }

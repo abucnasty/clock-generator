@@ -14,6 +14,8 @@ import { capitalized, lanesInSentence, type BuildToName } from '../crafting/enti
 import { describeLanes, formatRate, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';
 import { dropSideLane } from './drop-side';
 import { Config } from './schema';
+import { endsOfDrops, plannedOutputLinesOf, type PlannedOutputLines } from './output-lines-plan';
+import { outputLineDropKey } from '../entities/belt/join/output-line';
 
 // ============================================================================
 // Belt lane capacity
@@ -83,7 +85,7 @@ export function lanesCapacityOf(belt: Config['belts'][number], lanes: readonly n
  * belt that lists one lane is held to the lane its side gives (drop-side.ts) in `side_lanes` where the side is known and
  * the configuration states no output belt. The plan is made once for both.
  */
-function laneFlowsOf(config: Config): LaneFlow[] {
+function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set()): LaneFlow[] {
     const read_sides = config.output_belt === undefined;
     const registry = createEntityRegistryFromConfig(config);
     const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
@@ -105,7 +107,8 @@ function laneFlowsOf(config: Config): LaneFlow[] {
             }
             const sink = inserter.sink;
             const onto = sink.type === 'belt' ? config.belts.find(it => it.id === sink.id) : undefined;
-            if (onto !== undefined && sink.type === 'belt') {
+            // a drop on the output lines is held to the lanes at their ends (`outputLinesLoads`), not to the belt it drops on
+            if (onto !== undefined && sink.type === 'belt' && !on_lines.has(inserter_id)) {
                 const side = read_sides && onto.lanes.length === 1 ? dropSideLane(inserter, sink) : null;
                 const lanes = dropLanesOf(onto, sink, item.item_name);
                 if (lanes.length > 0) flows.push({ inserter_id, belt_id: onto.id, kind: 'drop', lanes, side_lanes: side !== null ? [side] : lanes, items_per_second });
@@ -121,6 +124,110 @@ function laneFlowsOf(config: Config): LaneFlow[] {
  */
 export function laneLoads(config: Config): LaneLoad[] {
     return loadsOf(laneFlowsOf(config), config);
+}
+
+/** The inserters whose every drop is eligible for the output lines (output-lines-plan.ts): their drops are planned on the lines */
+const onLinesOf = (config: Config): ReadonlySet<number> => plannedOutputLinesOf(config)?.inserters ?? new Set();
+
+/**
+ * The loads the capacity checks weigh (the refusal, the lanes exactly full, the lanes shared by copies): those of
+ * `laneLoadsWithSides` with the drops the output lines plan left to `outputLinesLoads`, which holds them to the lanes at
+ * the lines' ends. The checked lanes keep `laneLoads`: the sum of the drops onto a belt, as for a hand section.
+ */
+function capacityLoadsOf(config: Config): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
+    const flows = laneFlowsOf(config, onLinesOf(config));
+    return { loads: loadsOf(flows, config), side_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: flow.side_lanes })), config) };
+}
+
+/** The most end lanes of one part of the output lines whose every set is weighed; a part with more is weighed whole */
+const MOST_ENDS_WEIGHED = 12;
+
+/**
+ * What the drops the output lines plan ask of the lanes at their ends, every copy's drop together: the lines are the
+ * build's own, so the copies are not multiplied again. A drop reaches the ends `endsOfDrops` gives it; each end is one
+ * physical lane, counted once however many routes reach it (a priority splitter whose outputs join again), and a shut
+ * end carries nothing away. A drop that legacy planning keeps (a fallback) and that puts items on a config lane an end
+ * names shares that end with the lines' drops: it reaches the ends of its lanes, and a lane of it that no end names as
+ * itself, with each copy the lines do not hold. For each set of ends that the drops reaching only it use whole, the
+ * drops' items a second against what those ends carry: a split of the drops over their ends fits only where every set
+ * fits (each drop's rate is one copy's, from the transfer plan). A set that holds no drop of the lines is legacy
+ * planning's own. Ordered by belt, then lanes. None where no drop is planned on the lines.
+ */
+export function outputLinesLoads(config: Config, planned: PlannedOutputLines | null = plannedOutputLinesOf(config)): LaneLoad[] {
+    if (planned === null) return [];
+    const rates = new Map<number, Fraction>();
+    for (const flow of laneFlowsOf(config)) {
+        if (flow.kind === 'drop') rates.set(flow.inserter_id, (rates.get(flow.inserter_id) ?? fraction(0)).add(flow.items_per_second));
+    }
+    const reached = endsOfDrops(planned);
+    const terminal = new Map(planned.line.terminal_lanes.map(lane => [lane.line, lane]));
+    const shut = new Set(planned.line.layout.lines.filter(line => line.end === 'shut').map(line => line.id));
+    // a config lane that no end names, by its own key
+    const LANE = 'lane:';
+    const laneKey = (belt: number, lane: number) => `${LANE}${belt}/${lane}`;
+    const laneOf = (key: string): { belt: number; lane: number } | undefined => {
+        if (!key.startsWith(LANE)) return terminal.get(key);
+        const [belt, lane] = key.slice(LANE.length).split('/').map(Number);
+        return { belt, lane };
+    };
+    const capacityOf = (key: string): Fraction => {
+        const lane = laneOf(key);
+        const belt = lane === undefined ? undefined : config.belts.find(it => it.id === lane.belt);
+        return shut.has(key) || lane === undefined || belt === undefined ? fraction(0) : lanesCapacityOf(belt, [lane.lane]);
+    };
+    type Weighed = { inserter: number; ends: string[]; rate: Fraction; lines: boolean };
+    const weighed: Weighed[] = planned.drops.map(drop => ({ inserter: drop.inserter, ends: reached.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [], rate: rates.get(drop.inserter) ?? fraction(0), lines: true }))
+        .filter(it => it.ends.length > 0);
+    // the drops legacy planning keeps, each with the copies the lines do not hold, that share an end with the lines' drops
+    const endsOfLane = new Map<string, string[]>();
+    for (const [end, lane] of terminal) endsOfLane.set(`${lane.belt}/${lane.lane}`, [...(endsOfLane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
+    const copies = config.setpoint.copies;
+    const legacy = laneFlowsOf(config, planned.inserters).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
+        const held = planned.drops.filter(drop => drop.inserter === flow.inserter_id).length;
+        return {
+            inserter: flow.inserter_id, lines: false, rate: flow.items_per_second.multiply(fraction(Math.max(0, copies - held))),
+            ends: [...new Set(flow.lanes.flatMap(lane => endsOfLane.get(`${flow.belt_id}/${lane}`) ?? [laneKey(flow.belt_id, lane)]))].sort(),
+        };
+    }).filter(it => it.rate.getNumerator > 0);
+    const touched = new Set(weighed.flatMap(it => it.ends));
+    for (let added = true; added;) {
+        added = false;
+        for (const it of legacy) {
+            if (weighed.includes(it) || !it.ends.some(end => touched.has(end))) continue;
+            weighed.push(it);
+            for (const end of it.ends) touched.add(end);
+            added = true;
+        }
+    }
+    // the parts of the lines: drops that share an end are in one part
+    const parts: { ends: Set<string>; drops: Weighed[] }[] = [];
+    for (const it of weighed) {
+        const touching = parts.filter(part => it.ends.some(end => part.ends.has(end)));
+        const merged = { ends: new Set([...it.ends, ...touching.flatMap(part => [...part.ends])]), drops: [it, ...touching.flatMap(part => part.drops)] };
+        for (const part of touching) parts.splice(parts.indexOf(part), 1);
+        parts.push(merged);
+    }
+    const loads: LaneLoad[] = [];
+    for (const part of parts) {
+        const ends = [...part.ends].sort();
+        const sets = ends.length > MOST_ENDS_WEIGHED ? [ends]
+            : Array.from({ length: 2 ** ends.length - 1 }, (_, k) => ends.filter((_, at) => ((k + 1) >> at) & 1));
+        for (const set of sets) {
+            const held = part.drops.filter(it => it.ends.every(end => set.includes(end)));
+            // a set wider than its drops reach is weighed by the smaller set they use whole; one of legacy drops only is legacy planning's
+            if (!held.some(it => it.lines) || new Set(held.flatMap(it => it.ends)).size !== set.length) continue;
+            const lanes = set.map(laneOf).filter(lane => lane !== undefined);
+            const belt_id = lanes[0]?.belt ?? config.inserters.find((it, index) => (it.id ?? index + 1) === held[0].inserter)!.sink.id;
+            loads.push({
+                kind: 'drop', belt_id,
+                lanes: [...new Set(lanes.filter(lane => lane.belt === belt_id).map(lane => lane.lane))].sort((a, b) => a - b),
+                inserter_ids: [...new Set(held.map(it => it.inserter))].sort((a, b) => a - b),
+                items_per_second: held.reduce((sum, it) => sum.add(it.rate), fraction(0)),
+                capacity_per_second: set.reduce((sum, end) => sum.add(capacityOf(end)), fraction(0)),
+            });
+        }
+    }
+    return loads.sort((a, b) => a.belt_id - b.belt_id || a.lanes.length - b.lanes.length || (a.lanes[0] ?? 0) - (b.lanes[0] ?? 0));
 }
 
 /**
@@ -190,7 +297,9 @@ const asIssue = (load: LaneLoad, copies: number): LaneCapacityIssue => ({
 
 /** The lanes one unit's inserters ask for more than they carry, which refuse the config */
 export function laneCapacityIssues(config: Config): LaneCapacityIssue[] {
-    return overCapacity(laneLoads(config), fraction(1)).map(load => asIssue(load, config.setpoint.copies));
+    // the loads of the output lines are every copy's already: an issue of them is told as of one copy
+    return [...overCapacity(capacityLoadsOf(config).loads, fraction(1)).map(load => asIssue(load, config.setpoint.copies)),
+        ...overCapacity(outputLinesLoads(config), fraction(1)).map(load => asIssue(load, 1))];
 }
 
 /**
@@ -210,7 +319,7 @@ export function lanesSharedByCopies(config: Config): LaneCapacityIssue[] {
     if (!above(copies, fraction(1))) return [];
     const facts = laneFactsOfConfig(config);
     const shared = (load: LaneLoad) => load.kind === 'drop' && !onePerCopy(facts, asListed(config, load));
-    const { loads, side_loads } = laneLoadsWithSides(config);
+    const { loads, side_loads } = capacityLoadsOf(config);
     // what one unit is refused for is told by the refusal, which reads a belt that lists one lane as both lanes
     const refused = overCapacity(loads.filter(shared), fraction(1));
     const touches = (load: LaneLoad) => refused.some(other => other.belt_id === load.belt_id && other.kind === load.kind
@@ -253,12 +362,13 @@ function oneForEachBelt(config: Config, over: LaneLoad[]): LaneLoad[] {
 /** The drops, within capacity in one unit and over it with no copy, whose copies together fill a set of lanes exactly */
 export function lanesExactlyFull(config: Config): LaneCapacityIssue[] {
     const copies = fraction(config.setpoint.copies);
-    const full = laneLoads(config).filter(load => load.kind === 'drop'
+    const full = capacityLoadsOf(config).loads.filter(load => load.kind === 'drop'
         && load.items_per_second.multiply(copies).subtract(load.capacity_per_second).getNumerator === 0);
     // a set of lanes whose subset is already exactly full is not told again
     const alone = full.filter(load => !full.some(other => other !== load && other.belt_id === load.belt_id
         && other.lanes.length < load.lanes.length && other.lanes.every(lane => load.lanes.includes(lane))));
-    return alone.map(load => asIssue(load, config.setpoint.copies));
+    const lines_full = outputLinesLoads(config).filter(load => load.items_per_second.subtract(load.capacity_per_second).getNumerator === 0);
+    return [...alone.map(load => asIssue(load, config.setpoint.copies)), ...lines_full.map(load => asIssue(load, 1))];
 }
 
 /**
