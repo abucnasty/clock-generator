@@ -276,11 +276,11 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 made.setpoint.item = "water-barrel";
             }), true, "admitted"],
             ["a hand not recorded where no recorded hand is admitted", config({ quality: "rare", hand: 11, lanes: "near" }), false, "refused"],
-            ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1].stack_size = 2; }), false, "refused"],
+            ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
             ["a layout that was not recorded for this inserter", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
             ["an underground side with a quality that was not recorded", config({ quality: "rare", layout: "side-exit" }), false, "refused"],
             ["two lanes that end differently: both supplies must run", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
-                made => { made.belts[0].lanes[1].lane_end = { kind: "infinite" }; }), false, "refused"],
+                made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
             ["a lane end that the config does not know, of a pickup that runs backed up only", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
             ["an item on one lane with no near lane named: lane 1 is the near one", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "near" },
@@ -289,7 +289,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 made => { delete inserter(made).source.near_lane; }), false, "refused"],
             // legacy support: the legendary stack inserter beyond what was recorded for the others
             ["the legendary stack inserter with two items and no filter", config({ kind: "stack-inserter", quality: "legendary", hand: 16 }, made => {
-                made.belts[0].lanes[1].ingredient = "copper-plate";
+                made.belts[0].lanes[1]!.ingredient = "copper-plate";
                 delete made.inserters[0].filters;
             }), true, "legacy"],
             ["the legendary stack inserter at an underground exit, over the hood", config({ kind: "stack-inserter", quality: "legendary", hand: 20, stack: 2 },
