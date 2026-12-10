@@ -110,6 +110,15 @@ export function firstDifference(game: ReplayHand[], core: Replayed): string | nu
 
 /** A turbo belt's speed in 1/256 tile a tick */
 const TURBO = 32;
+/**
+ * How the geometry cases were captured (probe.lua, cases.ts GO and TICKS): one feed into the empty chest, the samples
+ * logged, no clear of the chest, and how a sample stands to the tick the core makes. The replay reads its schedule here.
+ */
+export const GEOMETRY_CAPTURE = {
+    feed: { sample: 40, amount: 64 }, samples: [38, 190] as [number, number], clears: [] as number[],
+    order: "a sample shows the world after the tick of its number; a write at sample u is made before the tick that sample u + 1 shows",
+};
+
 /** The slots of a line of the probe */
 const SLOTS = 8;
 
@@ -162,7 +171,8 @@ export function replayedCase(spec: DropCase, belt_stack: number, go: number, tic
     first_tick ??= askPartsOfConfig(config, [{ tick: {} }]).answers[0] as number;
     const seeded = first_tick - 1;
     const seed: PartStep = { seed_drop: { inserter: INSERTER, tick: seeded, positions: lineAt(spec, 0, go + ticks), spot_ticks: GEOMETRY[spec.approach]!.spot * (UNITS / TURBO) } };
-    return replayed(config, go + ticks, [seed], u => u === go ? [{ container_add: { container: CHEST, item: IRON, quantity: 64 } }] : [], along => along);
+    if (go !== GEOMETRY_CAPTURE.feed.sample || go + ticks !== GEOMETRY_CAPTURE.samples[1]) throw new Error(`${spec.name}: a run outside the geometry capture schedule`);
+    return replayed(config, GEOMETRY_CAPTURE.samples[1], [seed], u => u === GEOMETRY_CAPTURE.feed.sample ? [{ container_add: { container: CHEST, item: IRON, quantity: GEOMETRY_CAPTURE.feed.amount } }] : [], along => along);
 }
 
 export { sideDropKey };

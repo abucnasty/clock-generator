@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { askPartsOfConfig, handOf, type PartDrop, type PartHand, type PartStock } from "../core-part";
-import { CHEST, configOfCell, firstDifference, INSERTER, recordedHands, replayedHands } from "./belt-drop-kinds";
+import { CHEST, configOfCell, firstDifference, GEOMETRY_CAPTURE, INSERTER, recordedHands, replayedHands, type Replayed, type ReplayHand } from "./belt-drop-kinds";
+import { ALL_RUNS } from "../../game/mechanics/belt-drop-timing/cases";
+import { loadRecording } from "../../game/mechanics/belt-drop-timing/recording";
 import { sideDropKey, sideDropLookup, sideDrops, type SideDropCell } from "../../game/mechanics/belt-drop-timing/side-drops";
 import { FactorioDataService } from "../../../src/data/factorio-data-service";
 import { fullResearchHandSize } from "../../../src/entities/inserter/metadata/inserter-spec";
@@ -134,6 +136,21 @@ describe("the replay steps", () => {
         expect(() => askPartsOfConfig(configOfCell(cell), [{ drops: { inserter: INSERTER } }])).toThrow("drops asked with no watch_drops before it");
     });
 
+    test("the items a hand holds at the end are compared, and items that leave a hand without a drop are a difference", () => {
+        const game: ReplayHand[] = [{ pickup: 41, held: 4, drops: [[50, 2, 0, 1], [51, 2, 0, 1]] }];
+        const same: Replayed = { hands: structuredClone(game), pending: 2, unowned: 0 };
+        expect(firstDifference(game, same)).toBeNull();
+        // the core's hand is empty at the end although only 2 of its 4 items were put down
+        expect(firstDifference(game, { ...same, pending: 0 })).toBe("hand 1: the game holds 2 at the end, the core 0");
+        expect(firstDifference(game, { ...same, pending: 3 })).toBe("hand 1: the game holds 2 at the end, the core 3");
+        // an earlier hand of the core that ended with items not put down
+        const two: ReplayHand[] = [{ pickup: 41, held: 4, drops: [[50, 2, 0, 4]] }, { pickup: 60, held: 4, drops: [[70, 2, 0, 4]] }];
+        const lost: Replayed = { hands: [{ pickup: 41, held: 4, drops: [[50, 2, 0, 4]] }, { pickup: 60, held: 4, drops: [[70, 2, 0, 4]] }], pending: 0, unowned: 0 };
+        expect(firstDifference(two, lost)).toBeNull();
+        lost.hands[0]!.held = 5; two[0]!.held = 5;
+        expect(firstDifference(two, lost)).toBe("hand 1: 1 of the core's 5 items left the hand without a drop");
+    });
+
     test("a hand the core holds at the end is its last hand, compared as far as it went", () => {
         const game = recordedHands(cell);
         const core = replayedHands(cell, manifest);
@@ -168,6 +185,26 @@ describe("the hand onto a belt", () => {
     test("a stack inserter's is cut to whole belt stacks", () => {
         expect([2, 3, 4].map(stack => [15, 16].map(size => hand("stack-inserter", size, stack)))).toEqual([[14, 16], [15, 15], [12, 16]]);
         expect(hand("stack-inserter", 3, 4)).toBe(3);
+    });
+});
+
+describe("the capture schedule of the geometry cases", () => {
+    test("one feed of 64 plates at sample 40, samples 38 to 190, no clears: every recorded pickup and drop of the kinds runs lies in it", () => {
+        expect(GEOMETRY_CAPTURE).toEqual({
+            feed: { sample: 40, amount: 64 }, samples: [38, 190], clears: [],
+            order: "a sample shows the world after the tick of its number; a write at sample u is made before the tick that sample u + 1 shows",
+        });
+        for (const name of ["kinds-1", "kinds-3", "kinds-4"]) {
+            const run = ALL_RUNS.find(it => it.name === name)!;
+            expect([run.go, run.go + run.ticks]).toEqual([GEOMETRY_CAPTURE.feed.sample, GEOMETRY_CAPTURE.samples[1]]);
+            const hands = Object.values(loadRecording(name).scenarios).flatMap(scenario => scenario.hands);
+            expect(hands.length).toBeGreaterThan(0);
+            expect(hands.every(hand => hand.pickup > GEOMETRY_CAPTURE.feed.sample && hand.pickup <= GEOMETRY_CAPTURE.samples[1])).toBe(true);
+            expect(hands.flatMap(hand => hand.drops).every(drop => drop[0] > GEOMETRY_CAPTURE.feed.sample && drop[0] <= GEOMETRY_CAPTURE.samples[1])).toBe(true);
+            // the pickup is in the sample after the feed, and no hand holds more than the feed
+            expect(Math.min(...hands.map(hand => hand.pickup))).toBe(GEOMETRY_CAPTURE.feed.sample + 1);
+            expect(Math.max(...hands.map(hand => hand.held))).toBeLessThanOrEqual(GEOMETRY_CAPTURE.feed.amount);
+        }
     });
 });
 
@@ -216,6 +253,27 @@ describe("the TypeScript registry gives an inserter the hand and the drop ticks 
             const { registry, core } = both(kind, size, belt, stack);
             expect(registry, `${kind} hand ${size}, ${belt} stack ${stack}`).toEqual(core);
         }
+    });
+
+    test("an item that stacks to 10 caps the hand on both sides: a bulk inserter's hand of 12 is 10, a stack inserter's of 16 is 8 on belt stack 4", () => {
+        const hands = (kind: string, size: number) => {
+            const config = configOfCell({ kind, quality: "normal", hand: size, belt: "turbo-transport-belt", stack: 4 });
+            config.belts[0]!.lanes[1]!.ingredient = "water-barrel";
+            config.inserters[0]!.filters = ["water-barrel"];
+            (config.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
+            config.setpoint.item = "water-barrel";
+            const built = askPartsOfConfig(config, []).build;
+            const entity = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));
+            assertIsInserter(entity);
+            return {
+                registry: [handSizeFor(entity, "water-barrel"), entity.metadata.animation.drop_duration.ticks],
+                core: [handOf(built, INSERTER, "water-barrel"), built.inserters.find(it => it.id === INSERTER)!.plan_drop_ticks],
+            };
+        };
+        expect(FactorioDataService.findItemOrThrow("water-barrel").stack_size).toBe(10);
+        // 10 single items on a turbo lane: 17 ticks, as the table of the planner's ticks gives a hand of 10
+        expect(hands("bulk-inserter", 12)).toEqual({ registry: [10, 17], core: [10, 17] });
+        expect(hands("stack-inserter", 16)).toEqual({ registry: [8, 2], core: [8, 2] });
     });
 
     test("the registry's bulk hand of 12 on a turbo lane of belt stack 4 is 12, dropped in 21 ticks; a stack inserter's of 15 is 12, in 3", () => {
