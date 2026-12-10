@@ -1365,6 +1365,71 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
+    it("gives nothing where another inserter whitelists the belt's item out of a chest whose items are not known", () => {
+        // inserter 7 takes from steel chest 32, which nothing fills, into the chest, and whitelists iron ore
+        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...only("iron-ore") }), ent(32, "steel-chest", 2.5, 2.5)];
+        const flows = flowsFor([...build(), ...other], { answers: ORE });
+        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        expect(furnace(flows)?.recipe).toBeNull();
+    });
+
+    it("gives the belt's item where another inserter's blacklist holds back the other item it would bring", () => {
+        // inserter 7 would bring copper ore from infinity chest 32 into the chest, but blacklists it
+        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...only("copper-ore", "blacklist") }),
+            ent(32, "infinity-chest", 2.5, 2.5, { infinity: { filters: [filter("copper-ore")], remove_unfiltered_items: false } })];
+        const flows = flowsFor([...build(), ...other], { answers: ORE });
+        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-ore"]);
+        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: "iron-ore" });
+    });
+
+    describe("where electric mining drill 31 puts its ore straight into the chest", () => {
+        const drill = [ent(31, "electric-mining-drill", 2.5, 2.5)];
+
+        it("publishes no item for a chest that two belt items reach, and the selected pickup keeps its near lane", () => {
+            const entities = [...build(), ...drill];
+            const world = worldOf(entities, WORLD_DATA);
+            const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": "iron-ore", "lane-item:1:2": "copper-ore" }, setpoint: { item: "copper-ore" } }, DATA);
+            expect(flows.drills.map((d) => [d.target, d.ore?.item])).toEqual([[{ kind: "chest", entity_number: 4 }, "copper-ore"]]);
+            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: "iron-ore" }]);
+        });
+
+        it("gives nothing where the drill's ore is another item than the belt's", () => {
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: "copper-ore" } });
+            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(furnace(flows)?.recipe).toBeNull();
+        });
+
+        it("gives the belt's item where the drill's ore is the same item", () => {
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: "iron-ore" } });
+            expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-ore"]);
+            expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: "iron-ore" });
+        });
+    });
+
+    describe("where an arm at a wired circuit-recipe machine drops on a lane that reaches the belt through a splitter", () => {
+        // inserter 22 drops from assembling machine 23, whose recipe a wired circuit sets, onto lane 1 of belt 21, which
+        // runs south through splitter 20 onto belt 1
+        const upstream = [ent(20, "turbo-splitter", 1, -0.5, { direction: 8 }), ent(21, "turbo-transport-belt", 0.5, -1.5, { direction: 8 }),
+            ent(22, "stack-inserter", -0.5, -1.5, { direction: 12 }), ent(23, "assembling-machine-3", -2.5, -1.5, { control_behavior: { set_recipe: true }, wired: true })];
+        const entities = [...build(), ...upstream];
+
+        it("gives nothing, and asks that lane of the belt, where only the other lane is answered", () => {
+            const world = worldOf(entities, WORLD_DATA);
+            expect(geometryOf(world, entities, GEOMETRY_DATA).drops.filter((d) => d.inserter === 22).map((d) => [d.piece, d.line.value])).toEqual([[21, 1]]);
+            const flows = flowsFor(entities, { answers: { "lane-item:1:2": "iron-ore" } });
+            expect(flows.questions.map((q) => q.key)).toContain("lane-item:1:1");
+            expect(flows.lanes.find((l) => l.line === 1 && l.lane === 1)?.source).not.toBe("other-lane");
+            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(furnace(flows)?.recipe).toBeNull();
+        });
+
+        it("gives the belt's item where both lanes are answered", () => {
+            expect(furnace(flowsFor(entities, { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: "iron-ore" });
+        });
+    });
+
     describe("where a second item reaches it only once another furnace's recipe is found", () => {
         /**
          * Belt 8 runs north at x 2.5 from y 4.5 to the arm 7 pickup at y 2.5. Inserter 14 drops onto it from cargo wagon 15;

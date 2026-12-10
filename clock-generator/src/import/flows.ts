@@ -296,9 +296,7 @@ export function flowsOf(
         mirror: world.entity(end.inserter)?.mirror ?? false,
     }));
     const dropBasis = new Map(geometry.drops.map((d) => [d.inserter, d.line.basis]));
-    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
     const wiredArms = new Set(geometry.ends.filter((end) => atCircuitRecipe(end.source)).map((end) => end.inserter));
-    const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
 
     // ------------------------------------------------------------ where a drill and a recycler put what they make
     const sinksAt = (point: Point): { sinks: number[]; belt: boolean } => {
@@ -460,6 +458,17 @@ export function flowsOf(
         }
     };
 
+    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them
+    const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
+    // every lane such a drop runs onto through splitters and side loads (both lanes where the drop's lane is not read): on
+    // another line, such a lane is not read as empty
+    const wiredReach = new Set<string>();
+    for (const d of geometry.drops) {
+        const piece = world.piece(d.piece);
+        if (!wiredArms.has(d.inserter) || piece === undefined) continue;
+        for (const l of d.line.value === null ? [1, 2] : [d.line.value]) walkLane(piece, l, wiredReach, () => {});
+    }
+
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
     // an infinity chest with removal off and no filter row that an inserter from a belt drops into: a chest of the one item
     // its feeds bring it, as the engine reads such a chest (config/belt-buffer.ts)
@@ -579,6 +588,18 @@ export function flowsOf(
             }
             return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
         };
+        /**
+         * What an inserter that takes from no belt brings: what its source is known to hold, past its filters. Null where
+         * that is not known: its filters a circuit sets, its source's items are not known, or its source is a plain chest,
+         * a car or a wagon (what such a chest holds is read from its takers' whitelists, which a whitelist alone would then
+         * make known)
+         */
+        const feedOf = (ins: Inserter): Set<string> | null => {
+            const src = ins.source;
+            if (src === null || circuitFilters.has(ins.n) || (src.target === "chest" && protoOf(src.entity_number) !== "infinity-container")) return null;
+            const holds = sourceItems(ins);
+            return holds === null ? null : new Set([...holds].filter((x) => lets(ins, x)));
+        };
         /** The inserters that take from a belt into a belt-fed infinity chest */
         const beltArmsInto = (n: number): Inserter[] => inserters.filter((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === n
             && ins.source !== null && world.piece(ins.source.entity_number) !== undefined);
@@ -597,12 +618,18 @@ export function flowsOf(
             }
             // an arm at a wired circuit-recipe machine that drops into the chest brings what the blueprint cannot show
             if (geometry.ends.some((end) => wiredArms.has(end.inserter) && end.sink?.target === "chest" && end.sink.entity_number === n)) return { kind: "unknown" };
-            const others = new Set<string>(chest.get(n) ?? []);
+            const others = new Set<string>();
             for (const ins of inserters) {
                 if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null || world.piece(ins.source.entity_number) !== undefined) continue;
-                const hand = circuitFilters.has(ins.n) ? null : handItems(ins);
-                if (hand === null) return { kind: "unknown" };
-                for (const x of hand) others.add(x);
+                const brings = feedOf(ins);
+                if (brings === null) return { kind: "unknown" };
+                for (const x of brings) others.add(x);
+            }
+            for (const d of drillRules) {
+                if (d.target?.entity_number !== n) continue;
+                const ore = oreOf.get(d.entity_number);
+                if (ore === undefined) return { kind: "unknown" };
+                others.add(ore.item);
             }
             if (items.size >= 2 || (items.size === 1 && [...others].some((x) => !items.has(x)))) return { kind: "none" };
             return items.size === 1 ? { kind: "item", item: [...items][0] } : { kind: "unknown" };
@@ -871,6 +898,8 @@ export function flowsOf(
                     return set;
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
+                const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
+                const wiredFrom = !wiredLane && line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
@@ -887,6 +916,11 @@ export function flowsOf(
                         const marks = new Set<Tag>();
                         for (const p of readPieces) for (const t of tags.get(laneKey(p, l)) ?? []) marks.add(t);
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
+                    } else if (wiredFrom) {
+                        // what a wired circuit-recipe machine drops on another line reaches this lane: it is not read as
+                        // empty, and it is asked
+                        items = takers;
+                        source = "takers";
                     } else if (fed) {
                         items = new Set();
                         source = "other-lane";
@@ -908,7 +942,6 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt };
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
                 if (source !== "answered" && source !== "other-lane" && !wait && items.size !== 1 && !wiredLane) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
                 }
@@ -934,7 +967,7 @@ export function flowsOf(
             const line = lineAt.get(piece);
             if (line === undefined) return false;
             return ([1, 2] as const).some((l) => !applied.has(`lane-item:${line.first}:${l}`) && !filled.has(`lane-item:${line.first}:${l}`)
-                && (unreadFed.has(laneKey(piece, l)) || line.pieces.some((p) => wiredDrops.has(laneKey(p, l)))));
+                && (unreadFed.has(laneKey(piece, l)) || line.pieces.some((p) => wiredReach.has(laneKey(p, l)))));
         };
         const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineAt.get(ins.source!.entity_number)?.first ?? -1)
             || unreadAt(ins.source!.entity_number)));
@@ -974,7 +1007,12 @@ export function flowsOf(
                     ? { entity_number: e.entity_number, recipe: found.recipe, how: found.how, ...(found.via !== undefined ? { via: found.via } : {}) }
                     : { entity_number: e.entity_number, recipe: null, how: null };
             });
-        for (const [n, item] of latched) chestSet(n).add(item);
+        // a belt-fed infinity chest holds its one item, or none: a drill's ore put into one with no item is not its item
+        for (const n of beltChests) {
+            const item = latched.get(n);
+            if (item === undefined) chest.delete(n);
+            else chest.set(n, new Set([item]));
+        }
         const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0).map(([n, set]) => ({ entity_number: n, items: sortedOf(set) })).sort((a, b) => a.entity_number - b.entity_number);
 
         questions.sort((a, b) => compareText(a.type, b.type) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
