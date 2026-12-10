@@ -759,6 +759,19 @@ describe("a belt pickup into a chest", () => {
                         "both iron plate, Inserter 5 moved to Belt 1": config => movedTo(filtersOf(config, [1, 5], ["iron-plate"]), 5, 1),
                         "both iron plate, Inserter 5 removed": config => removed(filtersOf(config, [1, 5], ["iron-plate"]), 5),
                     } },
+                { name: "a blacklist off a belt of two items into an infinity chest",
+                    build: () => offFilterMode(beltFed(empty, { lanes: two, filters: ["stone"] }), "blacklist"),
+                    says: `${route(1, 1, 1, ", which gets iron plate and copper plate")} ${movesOne} Set the filters of Inserter 1 to a whitelist of `
+                        + "one of iron plate and copper plate.",
+                    repairs: { "iron plate": config => filtersOf(config, [1], ["iron-plate"], true),
+                        "copper plate": config => filtersOf(config, [1], ["copper-plate"], true) } },
+                { name: "a blacklist beside an arm of copper plate into an infinity chest",
+                    build: () => offFilterMode(beltFed(empty, { lanes: two, filters: ["stone"], ...arm5() }), "blacklist"),
+                    says: `${list(", which gets iron plate and copper plate")} ${shared("Let one item reach Chest 1", "a whitelist of that item")}`,
+                    repairs: {
+                        "both iron plate": config => filtersOf(config, [1, 5], ["iron-plate"], true),
+                        "both copper plate": config => filtersOf(config, [1, 5], ["copper-plate"], true),
+                    } },
                 { name: "an arm of iron plate into a chest with no item set",
                     build: () => throughChest(blank), says: `${route(1, 1, 1, unset)} ${movesOne} Set the item of Chest 1 to iron plate.`,
                     repairs: { "chest of iron plate": config => chestItem(config, "iron-plate") } },
@@ -766,6 +779,11 @@ describe("a belt pickup into a chest", () => {
                     build: () => throughChest(blank, { filters: ["copper-plate"] }),
                     says: `${route(1, 1, 1, unset)} ${movesOne} Set the item of Chest 1 to iron plate, and the filters of Inserter 1 to iron plate only.`,
                     repairs: { "chest and filters of iron plate": config => filtersOf(chestItem(config, "iron-plate"), [1], ["iron-plate"]) } },
+                { name: "a blacklist off a belt of iron plate into a chest with no item set",
+                    build: () => offFilterMode(throughChest(blank, { filters: ["stone"] }), "blacklist"),
+                    says: `${route(1, 1, 1, unset)} ${movesOne} Set the item of Chest 1 to iron plate, and the filters of Inserter 1 to a whitelist of `
+                        + "iron plate only.",
+                    repairs: { "chest and whitelist of iron plate": config => filtersOf(chestItem(config, "iron-plate"), [1], ["iron-plate"], true) } },
                 { name: "an unfiltered arm off a belt of two items into a chest with no item set",
                     build: () => throughChest(blank, { lanes: two, filters: null }),
                     says: `${route(1, 1, 1, unset)} ${movesOne} Set the item of Chest 1 to one of iron plate and copper plate, and the filters of `
