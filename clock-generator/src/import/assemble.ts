@@ -958,8 +958,8 @@ export function writeOutputLines(inputs: OutputLinesWriterInputs): OutputLinesWr
 
 /**
  * The section of a walk: each component written and checked on its own, a component the checks refuse written as
- * fallbacks (`graph-refused`) with the first problem's words, then every kept component and every fallback written as one
- * section. Null where the walk gives no line and no fallback.
+ * fallbacks (`graph-refused`) with one sentence that the check refused them, then every kept component and every
+ * fallback written as one section. Null where the walk gives no line and no fallback.
  */
 export function outputLinesOf(walked: OutputWalk, belts: BeltConfig[], inserters: InserterConfig[], inserter_entities: ReadonlyMap<number, number>): {
     section: OutputLines | null;

@@ -102,7 +102,7 @@ export interface ImportNote {
     field?: string;
     /** A number the words show: the tiles of a side-loading drop */
     value?: number;
-    /** The words of an output-line fallback: what the walk could not read, by entity and rule */
+    /** The words of an output-line fallback: one plain sentence on what of the lines is not modelled (its rule is the fallback's) */
     reason?: string;
     please_check: boolean;
 }
