@@ -662,6 +662,27 @@ describe("a belt pickup into a chest", () => {
             }
         });
 
+        it("joins the filter fixes of one item", () => {
+            const config = throughChest(steel48, { filters: ["iron-plate", "copper-plate"], inserters: [{ ...armInto(5, 1, 1), filters: ["copper-plate"] }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 5], message: "Inserters 1 and 5 take from a belt: Inserter 1 "
+                + "takes from Belt 1 and drops into Chest 1, which holds iron plate; Inserter 5 takes from Belt 1 and drops into Chest 1, which holds "
+                + `iron plate. ${movesOne} Set the filters of Inserters 1 and 5 to iron plate only.` });
+        });
+
+        it("lists an empty infinity chest whose arm's filters give it no item in short", () => {
+            const config = beltFed(empty, { filters: ["copper-plate", "stone"], inserters: [{ ...armInto(5, 1, 4), filters: ["iron-plate", "copper-plate"] }],
+                chests: [{ id: 4, ...steel48 }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 5], message: "Inserters 1 and 5 take from a belt: Inserter 1 "
+                + "takes from Belt 1 and drops into Chest 1, which gets no item; Inserter 5 takes from Belt 1 and drops into Chest 4, which holds "
+                + `iron plate. ${movesOne} Set the filters of Inserters 1 and 5 to iron plate only.` });
+        });
+
+        it("reads a chest of one item whose item is left out of the rows as written as one with no item set", () => {
+            const config = raw({ type: "buffer-chest", storage_size: 48, prototype: "steel-chest" });
+            expect(beltPickupSinkRefusal(config)?.message).toBe("Inserter 1 takes from Belt 1 and drops into Chest 1, which has no item set. "
+                + `${movesOne} Set the item of Chest 1 to iron plate.`);
+        });
+
         it("leaves a whitelist of the chest's item on a belt of two items alone", () => {
             const config = throughChest(steel48, { lanes: [lane, copper], filters: ["iron-plate"] });
             expect(beltPickupSinkRefusal(config)).toBeNull();

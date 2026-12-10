@@ -326,7 +326,8 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
                 return `Set the item of ${nameOf(it.sink)} to ${oneOf(belt)}, and the filters of Inserter ${it.inserter_id} to that item.`;
             default:
                 if (belt.length === 0) return supply(it, oneOf(moves), false);
-                return `Set the filters of Inserter ${it.inserter_id} to ${belt.length === 1 ? `${item(belt[0])} only` : oneOf(belt)}.`;
+                return belt.length === 1 ? { filters: `to ${item(belt[0])} only.`, id: it.inserter_id }
+                    : `Set the filters of Inserter ${it.inserter_id} to ${oneOf(belt)}.`;
         }
     };
     /** The fixes of the inserters, in the order they are named, with those of one filter fix joined and one fix for a chest of a choice */

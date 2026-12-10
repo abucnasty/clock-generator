@@ -114,7 +114,8 @@ function oneItemChestOf(config: BeltPickupSinkConfig, chest: ChestConfig): OneIt
         return null;
     }
     if (chest.type === "buffer-chest" && beltPickupDropsInto(config, chest)) {
-        return chest.item_filter === "" ? { chest_kind: "unset", chest_item: null, chest_items: [] }
+        // the editor's new chest has an empty item; rows as written may leave it out
+        return typeof chest.item_filter !== "string" || chest.item_filter === "" ? { chest_kind: "unset", chest_item: null, chest_items: [] }
             : { chest_kind: "holds", chest_item: chest.item_filter, chest_items: [chest.item_filter] };
     }
     return null;
