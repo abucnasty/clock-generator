@@ -10,6 +10,8 @@ describe("why the selected clock does not meet goal 1, as a generation says it",
         const generated = generateClockAlternatives(await loadConfigFromFile(path.join(__dirname, "../../tests/configs/issue-100-electromagnetic-science-buffer-chest.json")),
             { logger: quiet });
         expect(generated.alternatives.every(it => it.verdict === "unstable" && it.assessment.items_per_second === 0)).toBe(true);
+        // every inserter is always enabled: each clock listed has no enable windows, so the note tells the unclocked run
+        expect(generated.alternatives.every(it => it.ranking.no_enable_windows === true)).toBe(true);
         expect(generated.alternatives[generated.selected_index].result.stability_check.as_built?.full_output_chests).toEqual([{
             chest_id: 1, chest_type: "buffer-chest", name: "Chest 1", item: "electromagnetic-science-pack", item_label: "electromagnetic science pack",
             held: 9600, capacity: 9600, inserter_ids: [1, 2],
@@ -18,8 +20,8 @@ describe("why the selected clock does not meet goal 1, as a generation says it",
             cause: "output chest full",
             message: "No clock holds the setpoint of 48 a second: The buffer chest that holds electromagnetic science pack fills up. Nothing takes any "
                 + "electromagnetic science pack out of it, so it holds 9,600 of 9,600 and the inserters (1 and 2) that drop electromagnetic science pack into a chest "
-                + "have nowhere to drop. The closest, Takt Batches: 2 output swings each "
-                + "output cycle, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
+                + "have nowhere to drop. No clock with enable windows was made. "
+                + "The unclocked run moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
                 + "generate again. Not made: Time-Division Windows (only "
                 + "made where every inserter takes from a machine or a chest; inserter 5 takes from a belt); Phase-Shifted Batch (no Phase-Shifted Batch passes the clock-only check); "
                 + "Round-Robin Polling, metered takers (cannot bound the enable windows of inserter 3: the taker does not use the metered enable window); "
