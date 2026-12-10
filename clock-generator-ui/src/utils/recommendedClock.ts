@@ -1,5 +1,5 @@
 import type { Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, signalsKey } from 'clock-generator/light';
+import { combineClockAlternativeRuns, nearerWithoutWindows, signalsKey } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { shownRateOf } from './shownRate';
@@ -35,13 +35,14 @@ export const RECOMMENDED_COPY = {
     backToRecommended: 'Back to recommended',
     backWhileGenerating: 'Back to best so far',
     unstableDivider: 'Clocks that are not Stable',
-    /** The head of the column of each clock's place in the engine's order, and its help: the seven keys, in order */
+    /** The head of the column of each clock's place in the engine's order, and its help: the eight keys, in order */
     rank: 'Rank',
     rankLead: 'The clocks are ranked by these, in order. Each one decides only between clocks that are equal on the ones before it.',
     rankKeys: (start: JudgedStart) => [
         'It holds the setpoint and has recovery. On a build with a deadlock risk, it holds the setpoint. After these come '
             + 'clocks rounded to whole ticks that run at most 0.1% fast, then clocks whose recovery could not be tried, then '
             + 'stable clocks over the setpoint, then all other clocks.',
+        'Of all other clocks, a clock with no enable windows comes after every clock with enable windows.',
         'It is nearer to the setpoint, over or under it.',
         `It holds its output from ${startNameOf(start)}.`,
         'It has fewer wakeups. On a build with a loop of machines, the average over 12 start points is compared.',
@@ -49,7 +50,7 @@ export const RECOMMENDED_COPY = {
         'It goes back to its rate in fewer window cycles after a supply stop or an output blockage.',
         'It has fewer enable windows.',
     ],
-    rankTie: 'Clocks that are equal on all seven keep the order they were made in.',
+    rankTie: 'Clocks that are equal on all eight keep the order they were made in.',
     rankFirst: 'Rank 1 is the recommended clock.',
     runSearched: 'The slower searches for fewer wakeups were run.',
     runSearchedWhenNeeded: 'The slower searches were only run if no other clock held the rate and had recovery, apart from the two that can still find fewer wakeups on a short clock.',
@@ -86,6 +87,8 @@ export const RECOMMENDED_COPY = {
     nearest: ' This one runs nearest to it.',
     nearestAt: (itsRate: string) => ` This one runs nearest to it, at ${itsRate}/s.`,
     nearestHolds: (start: JudgedStart) => ` Of the equally near clocks, it is the one that holds its output from ${startNameOf(start)}.`,
+    /** In place of a claim that the pick is the nearest of all clocks, where a clock with no enable windows was nearer */
+    nearestWithWindows: 'Of the clocks with enable windows, this one is nearest to the setpoint.',
     stableOver: (itsRate: string, percent: string) => ` This one is stable and runs over it, at ${itsRate}/s (${percent} over): `
         + 'a stable clock over the setpoint is picked before a clock nearer to it that is unstable or runs under it.',
 };
@@ -99,7 +102,7 @@ function othersText(others: number): string {
 const wakeUpsKey = (wakeUps: number | null) => wakeUps === null ? null : Math.round(wakeUps * 1000);
 
 /** Rate off the target as the selection compares it: to a thousandth of an item a second */
-const offTargetKey = (rateOffTarget: number) => Math.round(Math.abs(rateOffTarget) * 1000);
+export const offTargetKey = (rateOffTarget: number) => Math.round(Math.abs(rateOffTarget) * 1000);
 
 export function pickRuleOf(config: Config): PickRule {
     return {
@@ -156,13 +159,17 @@ export function fewestDecidersReason(
 function reasonOf(alternatives: PickableClock[], pick: PickableClock, start: JudgedStart): string {
     const { ranking } = pick;
     const rate = sentenceFigure(pick.assessment.items_per_second - ranking.rate_off_target);
+    // a clock with no enable windows was nearer: the pick is the nearest of the clocks with windows only, which the engine's
+    // own order says (the pick then has windows and is in the last tier)
+    const nearerWithout = nearerWithoutWindows(alternatives.map(it => it.ranking), alternatives.indexOf(pick));
     if (pick.assessment.disturbance_trial === null && pick.assessment.start_dependence?.verdict !== 'start-dependent') {
-        return `Recommended by the engine's rule at ${sentenceFigure(shownRateOf(pick))}/s. No usable recovery result is available.`;
+        return `Recommended by the engine's rule at ${sentenceFigure(shownRateOf(pick))}/s. No usable recovery result is available.`
+            + (nearerWithout ? ` ${RECOMMENDED_COPY.nearestWithWindows}` : '');
     }
     // on a build with a deadlock risk a clock that holds the rate meets it, recovering or not; elsewhere it is Stable
     const deadlock = pick.deadlockRisk !== null;
     if (!ranking.meets_target_rate) {
-        return nearestReason(alternatives, pick, rate, deadlock, start);
+        return nearestReason(alternatives, pick, rate, deadlock, start, nearerWithout);
     }
     const recovery = pick.verdict === 'no recovery' ? RECOMMENDED_COPY.recoveryDoesNotDecide : '';
     const others = alternatives.filter(other => other !== pick && other.ranking.meets_target_rate);
@@ -211,10 +218,11 @@ function tieOf(pick: PickableClock, others: PickableClock[]): string {
 }
 
 /** Why the pick when no clock qualifies: actual modeled-start rate and sampled starts remain distinct. */
-function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate: string, deadlock: boolean, start: JudgedStart): string {
+function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate: string, deadlock: boolean, start: JudgedStart, nearerWithout: boolean): string {
     const { ranking } = pick;
+    const withWindows = nearerWithout ? ` ${RECOMMENDED_COPY.nearestWithWindows}` : '';
     if (pick.assessment.start_dependence?.verdict === 'start-dependent') {
-        return `No clock qualifies under the engine's ranking rule. This one is assessed at ${sentenceFigure(shownRateOf(pick))}/s and reaches the setpoint from only some sampled starts. See Model and tested starts.`;
+        return `No clock qualifies under the engine's ranking rule. This one is assessed at ${sentenceFigure(shownRateOf(pick))}/s and reaches the setpoint from only some sampled starts. See Model and tested starts.${withWindows}`;
     }
     const lead = RECOMMENDED_COPY.noneHolds(rate, deadlock);
     if (ranking.stable_above_target === true) {
@@ -224,6 +232,7 @@ function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate:
     const counted = ranking.wake_ups_per_minute !== null;
     const near = offTargetKey(ranking.rate_off_target);
     if (near === 0) {
+        if (nearerWithout) return lead + withWindows;
         // at the rate as the selection compares it, so holding the output decided, then the wake-ups
         // the rate it shows: on a loss on a shared lane, what all the copies made, not the target
         return lead + (ranking.holds_expected_output
@@ -231,9 +240,11 @@ function nearestReason(alternatives: PickableClock[], pick: PickableClock, rate:
             : RECOMMENDED_COPY.atRateRuns(sentenceFigure(shownRateOf(pick)), counted));
     }
     const itsRate = sentenceFigure(shownRateOf(pick));
-    const holdsOverEquallyNear = ranking.holds_expected_output && alternatives.some(other => other !== pick
+    // a pick with windows is compared with the clocks with windows only: one with none comes after it, holding or not
+    const compared = ranking.no_enable_windows === true ? alternatives : alternatives.filter(other => other.ranking.no_enable_windows !== true);
+    const holdsOverEquallyNear = ranking.holds_expected_output && compared.some(other => other !== pick
         && offTargetKey(other.ranking.rate_off_target) === near && !other.ranking.holds_expected_output);
-    return lead + (itsRate === rate ? RECOMMENDED_COPY.nearest : RECOMMENDED_COPY.nearestAt(itsRate))
+    return lead + (nearerWithout ? withWindows : itsRate === rate ? RECOMMENDED_COPY.nearest : RECOMMENDED_COPY.nearestAt(itsRate))
         + (holdsOverEquallyNear ? RECOMMENDED_COPY.nearestHolds(start) : '');
 }
 

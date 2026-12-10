@@ -1,0 +1,101 @@
+// @vitest-environment happy-dom
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { belt, build, infinityChest, inserter, machine } from './test/fixtures';
+import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
+import { LEGACY_BUILD_KEY } from './utils/buildLibrary';
+import { serializeConfig } from './hooks/usePersistedConfigForm';
+import { MessageProvider } from './components/Messages';
+import type { ClockAlternativeView, WorkerRequest, WorkerResponse } from './worker/types';
+import App from './App';
+
+/** The plan of the check the worker passes */
+const VALIDATION = { output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
+
+/** The clock the worker's plan gives */
+const planned = vi.hoisted(() => ({ view: undefined as unknown }));
+
+// The page with no engine: a saved build is read as it is, the lookups know one recipe, and the worker passes every check and
+// plans the one clock of `planned`, with no task
+vi.mock('./worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
+vi.mock('./worker/engineClient', () => ({
+    askEngine: async (query: { kind: string; config?: Record<string, unknown> }) => {
+        if (query.kind === 'saved-config') {
+            const { format: _format, ...form } = query.config!;
+            void _format;
+            return { problem: null, form };
+        }
+        if (query.kind === 'lookups') {
+            return { recipeNames: ['iron-gear-wheel'], hiddenRecipes: [], itemNames: ['iron-plate', 'iron-gear-wheel'], resourceNames: [],
+                names: { item: {}, recipe: {} }, recipes: new Map([['iron-gear-wheel', { ingredients: ['iron-plate'], results: ['iron-gear-wheel'] }]]),
+                craftingMachines: { machines: [], recipeCategories: {} } };
+        }
+        return new Promise(() => {});
+    },
+    createSimulationWorker: () => {
+        const worker = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: unknown) => setTimeout(() => worker.onmessage?.({ data: data as WorkerResponse }));
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                if (message.type === 'validate') send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                if (message.type === 'plan') {
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', context: {}, assumptions: { startDependenceRequested: false }, tasks: [] });
+                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [planned.view] } });
+                }
+            },
+        };
+        return worker;
+    },
+    loadFactorioData: () => Promise.resolve('{}'),
+}));
+vi.mock('./utils/resultsStore', () => ({
+    openResultsStore: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
+    readShownMarker: () => null, writeShownMarker: () => {},
+}));
+
+/** A clock as the worker posts it: with its blueprint, and with no enable windows when `none` */
+function clock(none: boolean): ClockAlternativeView {
+    const view = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
+    // the parts of a posted clock a kept result does not carry, empty
+    const history = { total_duration_ticks: 60, entities: [] };
+    return { ...view, blueprintString: '0eNoBAAAA', install: { book: false, wiring: [], drills: [], lines: {} }, transferHistory: history, stateTransitionHistory: history,
+        ranking: { ...view.ranking, ...(none && { no_enable_windows: true }) } } as unknown as ClockAlternativeView;
+}
+
+beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    localStorage.clear();
+    sessionStorage.clear();
+    // a gear wheel from a belt of iron plates into a chest
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+        machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+    })));
+});
+
+/** Opens the page on its saved build and generates; gives once the clock is on screen */
+async function generated(view: ClockAlternativeView) {
+    planned.view = view;
+    render(<MessageProvider><App /></MessageProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Generate' }, { timeout: 5000 }));
+    await waitFor(() => expect(document.querySelector('[data-result-card] [data-clock-name]')).not.toBeNull(), { timeout: 5000 });
+}
+
+const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });
+const copyAction = () => screen.queryAllByRole('button').filter(button => /^Copy/.test(button.textContent ?? ''));
+
+describe('the page\'s blueprint of a selected clock with no enable windows', () => {
+    it('is not offered: no Install guide, no Copy', async () => {
+        await generated(clock(true));
+        expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: false, copy: false });
+    });
+
+    // control
+    it('is offered for a clock with enable windows', async () => {
+        await generated(clock(false));
+        expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: true, copy: true });
+    });
+});

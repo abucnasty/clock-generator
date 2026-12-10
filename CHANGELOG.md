@@ -32,6 +32,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
+- generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
+- ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 
 ## [0.33.0] - 2026-12-09
 

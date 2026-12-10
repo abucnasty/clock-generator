@@ -27,7 +27,7 @@ import type { ExportShortfall } from "./export-delivery";
 import type { ResultsTaken } from "./results-taken";
 import type { FullOutputChest } from "./full-output-chests";
 import type { ClockInsight } from "./insights";
-import type { ClockRanking } from "./rank";
+import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "./rank";
 import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "./trial";
 
 export type WhyNotStableCause = "taker order" | "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "nothing holds";
@@ -69,6 +69,8 @@ export interface WhyNotStableClock {
     meets_target_rate: boolean;
     /** Stable over the target rate, which the selection picks where none meets goal 1 (`ClockRanking.stable_above_target`) */
     stable_above_target?: boolean;
+    /** The clock's whole ranking, as the selection reads it; absent from a clock made without it, which reads as one with enable windows */
+    ranking?: ClockRanking;
     assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses"> & {
         disturbance_trial: (Pick<DisturbanceTrialVerdict, "survives" | "broken_by" | "not_tried" | "trial_counts">
             & { on_copies?: Pick<CopiesTrialVerdict, "trial_counts"> }) | null;
@@ -101,7 +103,7 @@ export interface WhyNotStableClock {
 export function whyNotStableClockOf(clock: {
     label: string;
     verdict: ClockVerdict;
-    ranking: Pick<ClockRanking, "meets_target_rate" | "stable_above_target">;
+    ranking: ClockRanking;
     assessment: WhyNotStableClock["assessment"];
     belt?: ClockBelt | null;
     as_built: AsBuiltStabilityCheck | null | undefined;
@@ -114,6 +116,7 @@ export function whyNotStableClockOf(clock: {
         verdict: clock.verdict,
         meets_target_rate: clock.ranking.meets_target_rate,
         ...(clock.ranking.stable_above_target === true && { stable_above_target: true }),
+        ranking: clock.ranking,
         assessment: clock.assessment,
         moving_belt: clock.belt?.kind === "moving",
         ...(as_built?.failed_pickup_phases !== undefined && { failed_pickup_phases: as_built.failed_pickup_phases }),
@@ -293,25 +296,42 @@ function noRecovery(clock: WhyNotStableClock): WhyNotStable {
  * combineClockAlternativeRuns), and one that holds the target and does not recover is told by noRecovery, so no clock
  * holds the target here
  */
-function nothingHolds(clock: WhyNotStableClock, build: WhyNotStableBuild): WhyNotStable {
+function nothingHolds(clock: WhyNotStableClock, build: WhyNotStableBuild, nearer_without_windows: boolean): WhyNotStable {
     return {
         cause: "nothing holds",
-        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build)}${notMadeOf(build.not_made)}`,
+        message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second. ${nearestOf(clock, build, nearer_without_windows)}${notMadeOf(build.not_made)}`,
     };
 }
 
-/** The clock nearest to the target, with how far it is off, or the stable clock over it that is selected before nearer ones */
-function nearestOf(clock: WhyNotStableClock, build: WhyNotStableBuild): string {
+/**
+ * The clock nearest to the target, with how far it is off, or the stable clock over it that is selected before nearer ones.
+ * A clock with no enable windows is told as the unclocked run, and its rate only where its as-built check counted it (the
+ * rate of a clock with no as-built check is its planning run's). Where a clock with no enable windows was nearer than the
+ * selected one (`nearer_without_windows`), the selected one is the closest of the clocks with enable windows.
+ */
+function nearestOf(clock: WhyNotStableClock, build: WhyNotStableBuild, nearer_without_windows: boolean): string {
     const rate = clock.assessment.items_per_second;
     const off = rate - build.target_items_per_second;
+    const no_windows = clock.ranking?.no_enable_windows === true;
+    const checked = clock.as_built_output !== undefined;
     if (clock.stable_above_target === true) {
-        return `The recommended one, ${clock.label}, is stable and moves ${figure(rate)} a second, ${figure(off)} `
-            + `(${Number((off / build.target_items_per_second * 100).toFixed(2))}%) over the target: a stable clock over the target `
+        const rate_part = no_windows && !checked ? ""
+            : ` and moves ${figure(rate)} a second, ${figure(off)} (${Number((off / build.target_items_per_second * 100).toFixed(2))}%) over the target`;
+        return `The recommended one, ${clock.label}, is stable${rate_part}: a stable clock over the target `
             + "is picked before a clock nearer to it that is unstable or runs under it.";
     }
+    if (no_windows) {
+        if (!checked) {
+            return "No clock with enable windows was made, and the unclocked run was not checked.";
+        }
+        return clock.ranking !== undefined && distanceFromSetpointKey(clock.ranking) === 0
+            ? `No clock with enable windows was made. The unclocked run moves ${figure(rate)} a second, at the target, but does not hold it.`
+            : `No clock with enable windows was made. The unclocked run moves ${figure(rate)} a second, ${figure(Math.abs(off))} ${off < 0 ? "under" : "over"} the target.`;
+    }
+    const closest = nearer_without_windows ? "The closest clock with enable windows" : "The closest";
     return Math.abs(off) < MIN_OFF_TARGET
-        ? `The closest, ${clock.label}, moves ${figure(rate)} a second from the modeled start, and does not keep it up from every start.`
-        : `The closest, ${clock.label}, moves ${figure(rate)} a second, ${figure(Math.abs(off))} ${off < 0 ? "under" : "over"} the target.`;
+        ? `${closest}, ${clock.label}, moves ${figure(rate)} a second from the modeled start, and does not keep it up from every start.`
+        : `${closest}, ${clock.label}, moves ${figure(rate)} a second, ${figure(Math.abs(off))} ${off < 0 ? "under" : "over"} the target.`;
 }
 
 /** " Not made: ...", the clocks of the list that could not be made with their reasons; empty when the list is */
@@ -339,7 +359,7 @@ function fullChestSentence(chest: FullOutputChest, build: WhyNotStableBuild): st
  * The failing clock's run ended with a chest it puts its output into full, and nothing takes from it: the rate falls
  * short because of the chest, whatever else the clock does
  */
-function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild): WhyNotStable | null {
+function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild, nearer_without_windows: boolean): WhyNotStable | null {
     if (clock.full_output_chests.length === 0) {
         return null;
     }
@@ -351,7 +371,7 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild): Wh
     return {
         cause: "output chest full",
         message: `No clock holds the setpoint of ${build.target_rate_text ?? figure(build.target_items_per_second)} a second: ${clock.full_output_chests.map(chest => fullChestSentence(chest, build)).join(" ")} `
-            + `${nearestOf(clock, build)} ${advice}${notMadeOf(build.not_made.filter(it => it.only_where_nothing_holds !== true))}`,
+            + `${nearestOf(clock, build, nearer_without_windows)} ${advice}${notMadeOf(build.not_made.filter(it => it.only_where_nothing_holds !== true))}`,
     };
 }
 
@@ -446,11 +466,14 @@ export function whyNotStable(clocks: readonly WhyNotStableClock[], selected_inde
     }
     // a clock that does not recover is told so when it holds the target itself, not another rate
     const at_target = Math.abs(clock.assessment.items_per_second - build.target_items_per_second) < MIN_OFF_TARGET;
-    return outputChestFull(clock, build)
+    // the selected clock is the nearest of the clocks with enable windows only, where one with none was nearer
+    const rankings = clocks.map(it => it.ranking);
+    const nearer_without_windows = rankings.every((it): it is ClockRanking => it !== undefined) && nearerWithoutWindows(rankings, selected_index);
+    return outputChestFull(clock, build, nearer_without_windows)
         ?? exportBeltShort(clock, at_target, build)
         ?? resultsNotTaken(clock, at_target, build)
         ?? sharedLaneShort(clock)
         ?? takerOrder(clock, build)
         ?? movingLanePhases(clock, build)
-        ?? (clock.verdict === "no recovery" && at_target ? noRecovery(clock) : nothingHolds(clock, build));
+        ?? (clock.verdict === "no recovery" && at_target ? noRecovery(clock) : nothingHolds(clock, build, nearer_without_windows));
 }

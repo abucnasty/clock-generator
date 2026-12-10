@@ -563,6 +563,24 @@ describe('tasks alongside the primary alternative', () => {
     });
 });
 
+describe('the blueprint of the selected clock', () => {
+    const withBlueprint = (id: string, noWindows: boolean) => {
+        const view = selectionClock(id, 1);
+        return { ...view, blueprintString: `blueprint of ${id}`, ranking: { ...view.ranking, ...(noWindows && { no_enable_windows: true }) } } as ClockAlternativeView;
+    };
+
+    it('is none for a clock with no enable windows, and its own for a clock with enable windows', async () => {
+        await initialize();
+        generate();
+        planSelection([withBlueprint('none', true)]);
+        expect(latest().alternatives.map(it => it.id)).toEqual(['none']);
+        expect(latest().blueprintString).toBeNull();
+        generate();
+        planSelection([withBlueprint('windows', false)]);
+        expect(latest().blueprintString).toBe('blueprint of windows');
+    });
+});
+
 describe('worker startup failure recovery through the hook', () => {
     /**
      * A Check pending while a generation runs: Cancel replaces the busy worker 0 and resends that same check once, to a
