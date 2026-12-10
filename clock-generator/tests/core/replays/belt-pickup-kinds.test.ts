@@ -113,6 +113,23 @@ describe("the fixture", () => {
     });
 });
 
+describe("the recorder and the cutter", () => {
+    const folder = `${__dirname}/../../game/mechanics/belt-pickup/fixtures/kinds`;
+    test("every place the recorder writes for a pickup is a layout of the cutter, the straight belt too", () => {
+        const recorder = fs.readFileSync(`${folder}/record-belt-pickups.js`, "utf8");
+        const written = /const at = opt\.at \?\? "(\w+)";\s*if \(!\[([^\]]+)\]\.includes\(at\)/.exec(recorder);
+        expect(written).not.toBeNull();
+        const places: string[] = JSON.parse(`[${written![2]}]`);
+        expect(places).toContain(written![1]);
+        const cutter = /^LAYOUT = \{(.+)\}$/m.exec(fs.readFileSync(`${folder}/cut-fixture.py`, "utf8"));
+        expect(cutter).not.toBeNull();
+        // a recording made before the recorder wrote the place has none: a straight belt
+        const layouts = Object.fromEntries(cutter![1].split(", ").map(pair => pair.split(": ").map(part => part.replaceAll('"', ""))));
+        expect(layouts).toEqual({ None: "side-straight", belt: "side-straight", entrance: "side-entrance", exit: "side-exit" });
+        expect(places.filter(place => layouts[place] === undefined)).toEqual([]);
+    });
+});
+
 describe("the replay steps on a hand-made lane", () => {
     const INSERTER = "inserter:1";
     const key: KindKey = { kind: "stack-inserter", quality: "legendary", hand: 16, belt: "turbo-transport-belt", stack: 4, supply: "backed", layout: "side-straight", lanes: "both" };
@@ -351,6 +368,35 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(configForSimulator(mixed).belts[0].lanes.map(lane => lane.lane_end?.kind)).toEqual(unstated === 0 ? ["dead_end", "infinite"] : ["infinite", "dead_end"]);
             expect(through(mixed)).toEqual([false, false, false]);
             expect(cellOf(mixed, mixed.inserters[0])).toMatchObject({ outcome: "refused", reason: "not recorded" });
+        });
+
+        // a lane with a consumption has an infinite end where it states none (lane-facts.ts)
+        const exported = { consumption_per_second: 2 };
+        const ended = (kind: string) => ({ lane_end: { kind } });
+        test.each([
+            ["a dead end beside an export lane", [ended("dead_end"), exported], false],
+            ["an export lane beside a dead end", [exported, ended("dead_end")], false],
+            ["a lane that states no end beside an export lane", [{}, exported], false],
+            ["an export lane beside a lane that states no end", [exported, {}], false],
+            ["an infinite end beside an export lane", [ended("infinite"), exported], true],
+            ["an export lane beside an infinite end", [exported, ended("infinite")], true],
+            ["two export lanes", [exported, exported], true],
+        ] as const)("an export lane's end is infinite: %s", (_name, lanes, runs) => {
+            const made = ConfigSchema.parse({
+                setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+                machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
+                belts: [{ id: 1, type: "fast-transport-belt", strategy: "export", lanes: lanes.map(lane => ({ ingredient: "iron-plate", stack_size: 1, ...lane })) }],
+                inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", quality: "legendary", stack_size: 4 }],
+            }) as Config;
+            // the schema keeps a lane's consumption only on an export belt
+            expect(made.belts[0].lanes.map(lane => "consumption_per_second" in lane)).toEqual(lanes.map(lane => lane === exported));
+            const registryRuns = () => {
+                try { createEntityRegistryFromConfig(made); return true; } catch (error) {
+                    if (String(error).includes("is not supported yet")) return false;
+                    throw error;
+                }
+            };
+            expect({ generator: generatorRuns(made), registry: registryRuns(), core: coreRuns(configForSimulator(made)) }).toEqual({ generator: runs, registry: runs, core: runs });
         });
     });
 });
