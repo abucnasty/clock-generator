@@ -1396,3 +1396,11 @@ fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize],
 #[cfg(test)]
 #[path = "output_belt_form_tests.rs"]
 mod form_tests;
+
+#[cfg(test)]
+#[path = "output_lines_preflight_tests.rs"]
+mod preflight_tests;
+
+#[cfg(test)]
+#[path = "output_lines_model_tests.rs"]
+mod model_tests;
