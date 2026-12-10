@@ -1,0 +1,363 @@
+{
+ "format": 1,
+ "setpoint": {
+  "item": "supercapacitor",
+  "items_per_second": 10.0,
+  "copies": 1
+ },
+ "machines": [
+  {
+   "id": 1,
+   "recipe": "supercapacitor",
+   "productivity": 150,
+   "crafting_speed": 30.0,
+   "prototype": "electromagnetic-plant",
+   "quality": "legendary",
+   "recipe_quality": "normal",
+   "position": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "id": 2,
+   "recipe": "supercapacitor",
+   "productivity": 150,
+   "crafting_speed": 30.0,
+   "prototype": "electromagnetic-plant",
+   "quality": "legendary",
+   "recipe_quality": "normal",
+   "position": {
+    "x": 12,
+    "y": 0
+   }
+  },
+  {
+   "id": 3,
+   "recipe": "superconductor",
+   "productivity": 150,
+   "crafting_speed": 40.0,
+   "prototype": "electromagnetic-plant",
+   "quality": "legendary",
+   "recipe_quality": "normal",
+   "position": {
+    "x": 6,
+    "y": 10
+   }
+  },
+  {
+   "id": 4,
+   "recipe": "holmium-plate",
+   "productivity": 150,
+   "crafting_speed": 40.0,
+   "prototype": "foundry",
+   "quality": "legendary",
+   "recipe_quality": "normal",
+   "position": {
+    "x": 6,
+    "y": 20
+   }
+  }
+ ],
+ "inserters": [
+  {
+   "id": 1,
+   "source": {
+    "type": "machine",
+    "id": 4
+   },
+   "sink": {
+    "type": "machine",
+    "id": 1
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 2.5,
+    "y": 16.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 2,
+   "source": {
+    "type": "machine",
+    "id": 4
+   },
+   "sink": {
+    "type": "machine",
+    "id": 2
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 10.5,
+    "y": 16.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 3,
+   "source": {
+    "type": "machine",
+    "id": 4
+   },
+   "sink": {
+    "type": "machine",
+    "id": 3
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 6.5,
+    "y": 17.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 4,
+   "source": {
+    "type": "machine",
+    "id": 3
+   },
+   "sink": {
+    "type": "machine",
+    "id": 1
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 3.5,
+    "y": 6.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 5,
+   "source": {
+    "type": "machine",
+    "id": 3
+   },
+   "sink": {
+    "type": "machine",
+    "id": 2
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 9.5,
+    "y": 6.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 6,
+   "source": {
+    "type": "belt",
+    "id": 1,
+    "near_lane": 1,
+    "pickup_length": 1,
+    "pickup_layout": "side-straight",
+    "pickup_capture": {
+     "status": "supported",
+     "model": "belt",
+     "model_version": 2,
+     "entity_type": "transport-belt",
+     "entity_name": "turbo-transport-belt"
+    }
+   },
+   "sink": {
+    "type": "machine",
+    "id": 1
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 1.5,
+    "y": -3.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 7,
+   "source": {
+    "type": "belt",
+    "id": 2,
+    "near_lane": 1,
+    "pickup_length": 1,
+    "pickup_layout": "side-straight",
+    "pickup_capture": {
+     "status": "supported",
+     "model": "belt",
+     "model_version": 2,
+     "entity_type": "transport-belt",
+     "entity_name": "turbo-transport-belt"
+    }
+   },
+   "sink": {
+    "type": "machine",
+    "id": 2
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 13.5,
+    "y": -3.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 8,
+   "source": {
+    "type": "belt",
+    "id": 3,
+    "near_lane": 1,
+    "pickup_length": 1,
+    "pickup_layout": "side-straight",
+    "pickup_capture": {
+     "status": "supported",
+     "model": "belt",
+     "model_version": 2,
+     "entity_type": "transport-belt",
+     "entity_name": "turbo-transport-belt"
+    }
+   },
+   "sink": {
+    "type": "machine",
+    "id": 3
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 4.5,
+    "y": 13.5
+   },
+   "direction": 0
+  },
+  {
+   "id": 9,
+   "source": {
+    "type": "machine",
+    "id": 1
+   },
+   "sink": {
+    "type": "belt",
+    "id": 4,
+    "belt_direction": 4
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": -0.5,
+    "y": -1.5
+   },
+   "direction": 4
+  },
+  {
+   "id": 10,
+   "source": {
+    "type": "machine",
+    "id": 2
+   },
+   "sink": {
+    "type": "belt",
+    "id": 4,
+    "belt_direction": 4
+   },
+   "prototype": "stack-inserter",
+   "quality": "legendary",
+   "stack_size": 16,
+   "position": {
+    "x": 11.5,
+    "y": -1.5
+   },
+   "direction": 4
+  }
+ ],
+ "belts": [
+  {
+   "id": 1,
+   "type": "turbo-transport-belt",
+   "lanes": [
+    {
+     "ingredient": "battery",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    },
+    {
+     "ingredient": "electronic-circuit",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "turbo-transport-belt",
+   "lanes": [
+    {
+     "ingredient": "battery",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    },
+    {
+     "ingredient": "electronic-circuit",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "turbo-transport-belt",
+   "lanes": [
+    {
+     "ingredient": "plastic-bar",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    },
+    {
+     "ingredient": "copper-plate",
+     "stack_size": 4,
+     "lane_end": {
+      "kind": "dead_end"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "turbo-transport-belt",
+   "lanes": [
+    {
+     "ingredient": "supercapacitor",
+     "stack_size": 4
+    },
+    {
+     "ingredient": "supercapacitor",
+     "stack_size": 4
+    }
+   ]
+  }
+ ],
+ "chests": []
+}
