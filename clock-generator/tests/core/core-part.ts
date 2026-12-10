@@ -120,16 +120,22 @@ export interface PartAnswer {
 }
 
 /**
+ * The options of a part request. `any_belt_pickup`: the build with no belt pickup refused for its inserter, for a replay
+ * of a game recording of a pickup that the core does not run yet.
+ */
+export interface PartOptions { competing_takers_order?: unknown; configured_controls?: boolean; any_belt_pickup?: boolean }
+
+/**
  * The core's answer to the steps on the world of `config` (raw, as a config file holds it; null for lone parts); throws
  * on a refusal. `options.competing_takers_order`: the build made with the takers of one machine in that order, as a run
  * makes it.
  */
-export function askCorePart(config: unknown, steps: PartStep[], options: { competing_takers_order?: unknown; configured_controls?: boolean } = {}): PartAnswer {
+export function askCorePart(config: unknown, steps: PartStep[], options: PartOptions = {}): PartAnswer {
     return askPartsOfConfig(config === null ? null : ConfigSchema.parse(config) as Config, steps, options);
 }
 
 /** A part of an already-built input; callers that construct an entity directly do not run setpoint validation. */
-export function askPartsOfConfig(config: Config | null, steps: PartStep[], options: {competing_takers_order?: unknown; configured_controls?: boolean} = {}): PartAnswer {
+export function askPartsOfConfig(config: Config | null, steps: PartStep[], options: PartOptions = {}): PartAnswer {
     let config_text = 'null';
     if (config !== null) {
         const made = encodeCorpus(config);

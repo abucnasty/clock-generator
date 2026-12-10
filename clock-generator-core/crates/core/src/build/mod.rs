@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod copies;
+mod belt_pickup_keys;
 mod controls;
 mod description;
 pub(crate) mod output_belt;
@@ -424,6 +425,8 @@ struct BeltLaneOf {
     item: String,
     stack: f64,
     dead_end: Option<bool>,
+    /// The end the config states on the lane itself (true a dead end), which no rebuild with other lane ends changes
+    stated_end: Option<bool>,
     /// `consumption_per_second` of an export lane (items a second taken off it outside the build)
     consumption: Option<f64>,
 }
@@ -492,7 +495,7 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             } else {
                 stated[k]
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, stated_end: l.lane_end.as_ref().and_then(|e| match e.kind.as_str() { "dead_end" => Some(true), "infinite" => Some(false), _ => None }), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })
@@ -538,6 +541,8 @@ fn lane_length(layout: &str, lane: usize, exposed: f64) -> f64 {
 struct Inserter {
     id: String,
     number: u64,
+    /// Its prototype and quality
+    kind: (String, String),
     /// Its place in the config's list (the order of the planner graph's edges)
     listed: usize,
     source: (String, u64),
@@ -752,6 +757,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     Ok(Inserter {
         id,
         number,
+        kind: (prototype.to_string(), quality.to_string()),
         listed: index,
         source: (c.source.kind.clone(), c.source.id),
         sink: (c.sink.kind.clone(), c.sink.id),
@@ -966,7 +972,13 @@ pub struct Build {
 }
 
 pub fn build_of(config: &Config, data: &FactorioGameData) -> Res<Build> {
-    build_with_lane_ends(config, data, false, None)
+    build_with_lane_ends(config, data, false, None, true)
+}
+
+/// The build with no belt pickup refused for its inserter (belt_pickup_keys.rs): for a replay of a game recording of a
+/// pickup that the core does not run yet. No run builds this way.
+pub fn build_of_any_belt_pickup(config: &Config, data: &FactorioGameData) -> Res<Build> {
+    build_with_lane_ends(config, data, false, None, false)
 }
 
 /// A generator run requires a fuel route. A component replay can supply its own stock.
@@ -982,16 +994,16 @@ pub fn build_for_run(config: &Config, data: &FactorioGameData) -> Res<Build> {
 
 /// Fuel belongs to the original machine even when a partial copy omits its fuel inserter.
 pub fn build_of_copies(expanded: &Config, original: &Config, data: &FactorioGameData) -> Res<Build> {
-    build_with_lane_ends(expanded, data, false, Some(original))
+    build_with_lane_ends(expanded, data, false, Some(original), true)
 }
 
 /// The build of the config with every lane's end a dead end (`withEveryLaneEnd(config, "dead_end")`; a lane with a
 /// consumption it leaves as it is)
 pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameData) -> Res<Build> {
-    build_with_lane_ends(config, data, true, None)
+    build_with_lane_ends(config, data, true, None, true)
 }
 
-fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>) -> Res<Build> {
+fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
     let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;
@@ -1063,6 +1075,22 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         }
     }
     let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts)).collect::<Res<Vec<_>>>()?;
+    // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
+    for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
+        let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
+        let pickup = belt_pickup_keys::BeltPickup {
+            kind: &a.kind.0,
+            quality: &a.kind.1,
+            belt_speed: b.speed,
+            layout: &src.layout,
+            near_lane: src.near_lane,
+            lanes: b.lanes.iter().map(|l| (l.item.as_str(), l.stack, l.stated_end)).collect(),
+            items: a.items.iter().map(String::as_str).zip(a.hands.iter().copied()).collect(),
+        };
+        if let Some(why) = belt_pickup_keys::refusal(&pickup) {
+            return Err(format!("Inserter {}: {why}", a.number));
+        }
+    }
     // orderByMachineDependencies: depth = 0 without takers of its sink machine, else 1 + the deepest of them
     let takers_of = |sink: &(String, u64)| -> Vec<usize> {
         (0..listed.len()).filter(|&k| sink.0 == "machine" && listed[k].source == *sink).collect()

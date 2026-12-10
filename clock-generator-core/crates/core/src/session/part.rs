@@ -998,26 +998,27 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
 }
 
 /// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
-fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
+fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool, bool), String> {
     let value: crate::serialization::OrderedJsonValue = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
     let options = value.object().ok_or("part: expected an options object")?;
-    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls") {
+    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls" && k != "any_belt_pickup") {
         return Err(format!("part: unsupported option {key}"));
     }
-    let controlled = options.get("configured_controls").map(|v| v.scalar().as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
-    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
+    let flag = |name: &str| options.get(name).map(|v| v.scalar().as_bool().ok_or(format!("part: {name} must be boolean"))).transpose().map(|v| v.unwrap_or(false));
+    // any_belt_pickup: the build with no belt pickup refused for its inserter, for a replay of a game recording
+    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, flag("configured_controls")?, flag("any_belt_pickup")?))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
 pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[OrderedJsonValue], data: &config::FactorioGameData, radius: &RadiusTable) -> Result<String, String> {
-    let (order, controlled) = part_options(options_text)?;
+    let (order, controlled, any_belt_pickup) = part_options(options_text)?;
     let mut listed = Vec::new();
     let built = match config {
         None if controlled => return Err("part: configured controls without a config".into()),
         None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
         None => None,
         Some(cfg) => {
-            let build = config::build_of(cfg, data)?;
+            let build = if any_belt_pickup { crate::build::build_of_any_belt_pickup(cfg, data)? } else { config::build_of(cfg, data)? };
             if steps.iter().any(|step| step.get("timeline_start").is_some()) { listed = build.inserters_listed(); }
             Some(config::world_of_in(&build, data, radius, controlled, order, &[])?)
         }

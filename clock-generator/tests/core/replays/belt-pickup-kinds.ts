@@ -116,7 +116,7 @@ export function replayKindTrace(trace: KindTrace, options: Record<string, unknow
         at.push(steps.length);
         steps.push({ hand: { inserter: INSERTER, swing: true } }, { line: { inserter: INSERTER, lane: 0 } }, { line: { inserter: INSERTER, lane: 1 } });
     }
-    const { build, answers } = askPartsOfConfig(configOfKey(trace.key, trace.near), steps, options);
+    const { build, answers } = askPartsOfConfig(configOfKey(trace.key, trace.near), steps, { any_belt_pickup: true, ...options });
     const expected = expectedSwings(trace);
     let first: Difference | null = null;
     const held: number[] = [0], swings: (number | null)[] = [null];
@@ -138,4 +138,52 @@ export function replayKindTrace(trace: KindTrace, options: Record<string, unknow
         }
     }
     return { first, held, swings, reach: build.inserters[0].belt_pickup!.lengths };
+}
+
+/** A delivered hand of a held-count series: the ticks from the hand before's last grab to its first grab (-1 for the first), its grabs counted from its first, and its size */
+export type DeliveredHand = [gap: number, grabs: string, size: number];
+
+/** The delivered hands of a held-count series, in order */
+export function deliveredHands(held: number[]): DeliveredHand[] {
+    const out: DeliveredHand[] = [];
+    let grabs: number[] = [], last_grab = -1, last_of_hand_before = -1;
+    for (let sample = 1; sample < held.length; sample++) {
+        if (held[sample] > held[sample - 1]) { grabs.push(sample); last_grab = sample; }
+        else if (held[sample] < held[sample - 1]) {
+            out.push([last_of_hand_before < 0 ? -1 : grabs[0] - last_of_hand_before, grabs.map(grab => grab - grabs[0]).join(","), held[sample - 1]]);
+            last_of_hand_before = last_grab; grabs = [];
+        }
+    }
+    return out;
+}
+
+/**
+ * The held counts of a key on the lanes the product builds for it (a dead end's standing stacks, or a full stream), not on
+ * the fed lane of the replay: the lanes of the build as a run makes them, the sink chest emptied before each tick. `phases`: the stream phase of
+ * each lane, 0 to 7 (a moving lane), as a run tries them.
+ */
+export function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [number, number] | null): number[] {
+    const steps: PartStep[] = [];
+    if (phases) for (const lane of [0, 1]) steps.push({ seed_phase: { inserter: INSERTER, lane, phase: phases[lane] } });
+    const first = steps.length;
+    for (let tick = 0; tick < ticks; tick++) steps.push({ container_set: { container: CHEST, item: IRON, quantity: 0 } }, { tick: {} }, { hand: { inserter: INSERTER } });
+    // the build with no pickup refused, so that a key that is not admitted can be shown to differ here too
+    const { answers } = askPartsOfConfig(configOfKey(trace.key, trace.near), steps, { any_belt_pickup: true });
+    return [0, ...answers.slice(first).filter((_, k) => k % 3 === 2).map(answer => (answer as PartHand).quantity)];
+}
+
+/**
+ * Whether the product's lanes give the hands of a recording: the recording's delivered hands after its second (the start
+ * is the fed lane's) are a run of the product's, on a backed-up lane as built, on a moving lane with one of the eight
+ * stream phases on both lanes.
+ */
+export function productLanesGiveTheHands(trace: KindTrace): boolean {
+    const game = deliveredHands(trace.held).slice(2).map(hand => hand.join("/"));
+    if (game.length < 2) return false;
+    const tries: ([number, number] | null)[] = trace.key.supply === "backed" ? [null] : [0, 1, 2, 3, 4, 5, 6, 7].map(phase => [phase, phase]);
+    return tries.some(phases => {
+        const core = deliveredHands(heldOnProductLanes(trace, 3000, phases)).slice(2).map(hand => hand.join("/"));
+        for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return true;
+        return false;
+    });
 }

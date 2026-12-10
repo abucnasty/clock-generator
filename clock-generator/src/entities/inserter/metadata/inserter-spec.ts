@@ -151,6 +151,103 @@ export function beltPickupCalibrated(prototype: string, quality: string): boolea
     return beltPickupCalibrationOf({ prototype, quality }) !== null;
 }
 
+/** How a belt lane is supplied where an inserter takes from it: a full stream that moves, or stacks that stand at a dead end */
+export type BeltPickupSupply = "moving" | "backed";
+
+/**
+ * One belt pickup as the game recordings name it: the inserter, the hand it takes an item with, the belt and its belt
+ * stack size, how the lane is supplied, the pickup layout, and whether the item is on both lanes or on the lane near to
+ * or far from the inserter only.
+ */
+export interface BeltPickupKey {
+    readonly kind: string;
+    readonly quality: string;
+    readonly hand: number;
+    readonly belt: string;
+    readonly stack: number;
+    readonly supply: BeltPickupSupply;
+    readonly layout: string;
+    readonly lanes: "both" | "near" | "far";
+}
+
+/**
+ * The belt pickups recorded in the game (Factorio 2.1.24) for every inserter, and which of them the simulator runs.
+ * The recordings and their replay: tests/core/replays/belt-pickup-kinds.test.ts.
+ *
+ * Recorded beside a straight belt with the item on both lanes: each of these kinds, in each quality, with each of its
+ * hands below (the last is the hand that all the research gives), on each of the four belts, in belt stacks of 1 to 4,
+ * on a moving and on a backed-up lane. Recorded beside an underground belt's entrance and exit, and beside a straight
+ * belt with the item on one lane (near or far): normal and legendary quality, the research hand, a turbo belt, belt
+ * stacks of 4, both supplies.
+ *
+ * A recorded pickup is admitted (the simulator runs it) unless BELT_PICKUP_NOT_ADMITTED lists it. The core holds the
+ * same table (clock-generator-core, build/belt_pickup_keys.rs); a test sends every key through both.
+ */
+export const BELT_PICKUP_RECORDED_HANDS: Readonly<Record<string, readonly number[]>> = {
+    "inserter": [1, 4],
+    "long-handed-inserter": [1, 4],
+    "fast-inserter": [1, 4],
+    "bulk-inserter": [10, 12],
+    "stack-inserter": [4, 15, 16],
+};
+export const BELT_PICKUP_RECORDED_QUALITIES: readonly string[] = ["normal", "uncommon", "rare", "epic", "legendary"];
+export const BELT_PICKUP_RECORDED_BELTS: readonly string[] = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
+export const BELT_PICKUP_RECORDED_STACKS: readonly number[] = [1, 2, 3, 4];
+/** The pickup layouts recorded for another inserter than the legendary stack inserter */
+export const BELT_PICKUP_RECORDED_LAYOUTS: readonly string[] = ["side-straight", "side-entrance", "side-exit"];
+
+export function beltPickupKeyText(key: BeltPickupKey): string {
+    return `${key.quality} ${key.kind} hand ${key.hand}, ${key.belt} stack ${key.stack}, ${key.supply}, ${key.layout}, ${key.lanes}`;
+}
+
+/**
+ * The recorded pickups in which the simulator's hand differs from the game's, by their key text: not admitted. The
+ * first sample that differs in each is in the replay's report.
+ */
+export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
+    "rare long-handed-inserter hand 4, turbo-transport-belt stack 1, moving, side-straight, both",
+    "rare long-handed-inserter hand 4, turbo-transport-belt stack 2, moving, side-straight, both",
+    "rare long-handed-inserter hand 4, turbo-transport-belt stack 3, moving, side-straight, both",
+    "legendary long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-straight, far",
+];
+
+/** The hands recorded for a kind in a layout and lane use: every recorded hand beside a straight belt with both lanes, else the research hand */
+export function beltPickupRecordedHands(kind: string, layout: string, lanes: BeltPickupKey["lanes"]): readonly number[] {
+    const hands = BELT_PICKUP_RECORDED_HANDS[kind] ?? [];
+    return layout === "side-straight" && lanes === "both" ? hands : hands.slice(-1);
+}
+
+/** Whether the game recordings hold this pickup */
+export function beltPickupKeyRecorded(key: BeltPickupKey): boolean {
+    if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(key.layout) || (key.layout !== "side-straight" && key.lanes !== "both")) return false;
+    if (!beltPickupRecordedHands(key.kind, key.layout, key.lanes).includes(key.hand)) return false;
+    if (key.layout === "side-straight" && key.lanes === "both") {
+        return BELT_PICKUP_RECORDED_QUALITIES.includes(key.quality) && BELT_PICKUP_RECORDED_BELTS.includes(key.belt)
+            && BELT_PICKUP_RECORDED_STACKS.includes(key.stack);
+    }
+    return (key.quality === "normal" || key.quality === "legendary") && key.belt === "turbo-transport-belt" && key.stack === 4;
+}
+
+/** Whether the simulator runs this pickup: recorded, and not in the list of the pickups that differ from the game */
+export function beltPickupKeyAdmitted(key: BeltPickupKey, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): boolean {
+    return beltPickupKeyRecorded(key) && !not_admitted.includes(beltPickupKeyText(key));
+}
+
+/** Every recorded pickup, each once */
+export function beltPickupRecordedKeys(): BeltPickupKey[] {
+    const keys: BeltPickupKey[] = [];
+    const places: [string, BeltPickupKey["lanes"]][] = [["side-straight", "both"], ["side-entrance", "both"], ["side-exit", "both"], ["side-straight", "near"], ["side-straight", "far"]];
+    for (const [layout, lanes] of places) for (const kind of Object.keys(BELT_PICKUP_RECORDED_HANDS)) for (const quality of BELT_PICKUP_RECORDED_QUALITIES) {
+        for (const hand of beltPickupRecordedHands(kind, layout, lanes)) for (const belt of BELT_PICKUP_RECORDED_BELTS) for (const stack of BELT_PICKUP_RECORDED_STACKS) {
+            for (const supply of ["moving", "backed"] as const) {
+                const key = { kind, quality, hand, belt, stack, supply, layout, lanes };
+                if (beltPickupKeyRecorded(key)) keys.push(key);
+            }
+        }
+    }
+    return keys;
+}
+
 /**
  * The belt speeds the right-bend upstream pickup (pickup_layout "bend-right-upstream") is calibrated on: one evidence
  * row beside BELT_PICKUP_CALIBRATED, turbo belts, the only belt its curved lane lengths were measured on

@@ -317,8 +317,11 @@ describe('a captured inserter kind, quality and filter mode', () => {
         { name: 'the stack and fast inserters exported', refusal: null,
             kept: [{ prototype: 'stack-inserter', quality: 'legendary' }, { prototype: 'fast-inserter', quality: 'normal' }] },
         { name: 'a normal long-handed belt pickup', input: { prototype: 'long-handed-inserter', quality: 'normal', stack_size: 4 },
-            kept: [{ prototype: 'long-handed-inserter', quality: 'normal' }, {}],
-            refusal: 'Inserter 1: picking up from a belt with a normal long-handed-inserter is not supported yet' },
+            kept: [{ prototype: 'long-handed-inserter', quality: 'normal' }, {}], refusal: null },
+        // an item on one lane was recorded in the game with normal and legendary inserters only
+        { name: 'an epic long-handed belt pickup', input: { prototype: 'long-handed-inserter', quality: 'epic', stack_size: 4 },
+            kept: [{ prototype: 'long-handed-inserter', quality: 'epic' }, {}],
+            refusal: 'Inserter 1: picking up from a belt with an epic long-handed-inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet' },
         { name: 'a blacklist on the output inserter', output: blacklist, kept: [{}, blacklist],
             refusal: 'Inserter 2: `filter_mode` "blacklist" is refused' },
     ])('keeps $name through a file, save and reload, and refuses it live and in Check only when out of scope', async ({ input, output, kept, refusal }) => {

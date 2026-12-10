@@ -1,10 +1,15 @@
-import { assertSupportedInserterKind, beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
+import {
+    assertSupportedInserterKind, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_RECORDED_BELTS, BELT_PICKUP_RECORDED_HANDS, BELT_PICKUP_RECORDED_LAYOUTS, BELT_PICKUP_RECORDED_STACKS,
+    beltPickupCalibrationOf, beltPickupKeyAdmitted, beltPickupKeyRecorded, beltPickupRecordedHands, beltPickupRecordedKeys, configuredHandSize,
+    type BeltPickupKey, type BeltPickupSupply,
+} from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
+import { machineFuelOf } from "./supplied-fuel";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
@@ -14,26 +19,192 @@ interface ScopedInserter {
     sink: { type: string; id: number };
     prototype?: string;
     quality?: string;
+    stack_size?: number;
     filters?: readonly string[];
     filter_mode?: string;
 }
 
+/** What the lookup of a belt pickup reads of the build: the belt with its lanes, and the sinks that say which items the inserter carries */
+export interface BeltPickupCellConfig {
+    belts?: readonly (Pick<BeltConfig, "id" | "lanes"> & { type?: string })[];
+    machines?: readonly { id: number; recipe?: string; prototype?: string; fuel?: unknown }[];
+    chests?: readonly ChestConfig[];
+}
+
+/** A belt pickup as the lookup judges it: the inserter, its belt, and the items it carries off it */
+export interface BeltPickupFacts {
+    prototype: string;
+    quality: string;
+    /** The hand the config gives the inserter, before an item's stack size cuts it */
+    hand: number;
+    /** The belt's prototype, null when the build does not say */
+    belt: string | null;
+    /** The pickup layout; a pickup that states none is beside a straight belt */
+    layout: string;
+    near_lane: number | undefined;
+    /** The lanes of the belt in the config's order, each with the end it states (null for none, or an unknown one) */
+    lanes: readonly { item: string; stack: number; end: "dead_end" | "infinite" | null }[];
+    /** The items the inserter carries */
+    items: readonly string[];
+}
+
+/** Why a belt pickup is refused: the part of the combination that the game recordings do not hold, or do not match */
+export type BeltPickupRefusal = "kind" | "layout" | "belt tier" | "unknown" | "mixed lanes" | "hand" | "not matched" | "not recorded";
+
 /**
- * The refusal of a belt pickup by an inserter whose kind is not in the calibration row (inserter-spec.ts
- * BELT_PICKUP_CALIBRATED: the legendary stack inserter), null for any other inserter. Belt pickup timing was calibrated
- * on the legendary stack inserter only; other kinds and qualities keep working on chests and machines,
- * where their swing comes from the game data. A prototype or quality the model does not run at all is refused for that
- * instead.
+ * What the simulator does with a belt pickup.
+ *  - `legacy`: the legendary stack inserter, in every layout, lane use, filter state and hand it ran before the other
+ *    inserters were recorded. Decided first; nothing below applies to it.
+ *  - `admitted`: the game recordings hold this pickup and the simulator matches them.
+ *  - `hand not recorded`: the hand is none of the recorded ones, and the same pickup is admitted at a recorded hand: it
+ *    runs with the "not tested" warning.
+ *  - `refused`: any other, with the text.
  */
-function beltPickupKindProblem(inserter: ScopedInserter): string | null {
-    if (inserter.source.type !== "belt" || beltPickupCalibrationOf(inserter) !== null) return null;
+export type BeltPickupCell =
+    | { outcome: "legacy" }
+    | { outcome: "admitted"; keys: BeltPickupKey[] }
+    | { outcome: "hand not recorded"; item: string; hand: number; recorded_hands: readonly number[] }
+    | { outcome: "refused"; reason: BeltPickupRefusal; problem: string };
+
+/** The hand an inserter takes an item with: its own, cut to what the item stacks to (effectiveHandSize, inserter.ts, with no belt lane) */
+function pickupHandOf(hand: number, item: string): number {
+    try {
+        return Math.min(hand, FactorioDataService.findItemOrThrow(item).stack_size);
+    } catch {
+        return hand;
+    }
+}
+
+const QUALITY_ORDER = ["normal", "uncommon", "rare", "epic", "legendary"];
+
+/**
+ * The admitted pickup nearest to one that is refused: the same kind, layout, lane use and supply, with as few of hand,
+ * belt stack, quality and belt changed as can be (in that order of preference), and the nearest value of each.
+ */
+function nearestAdmitted(wanted: readonly BeltPickupKey[], not_admitted: readonly string[]): BeltPickupKey | null {
+    const first = wanted[0];
+    const steps = (key: BeltPickupKey) => [
+        Math.abs(key.hand - first.hand), Math.abs(key.stack - first.stack),
+        Math.abs(QUALITY_ORDER.indexOf(key.quality) - QUALITY_ORDER.indexOf(first.quality)),
+        Math.abs(BELT_PICKUP_RECORDED_BELTS.indexOf(key.belt) - BELT_PICKUP_RECORDED_BELTS.indexOf(first.belt)),
+    ];
+    let best: { key: BeltPickupKey; cost: number[] } | null = null;
+    for (const key of beltPickupRecordedKeys()) {
+        if (key.kind !== first.kind || key.layout !== first.layout || key.lanes !== first.lanes || key.supply !== first.supply) continue;
+        if (!wanted.every(it => beltPickupKeyAdmitted({ ...key, supply: it.supply }, not_admitted))) continue;
+        const by_field = steps(key);
+        // fewest fields changed, then the cheapest fields (the hand before the belt stack, the quality, the belt), then the smallest steps
+        const cost = [by_field.filter(step => step > 0).length, ...by_field.map(step => Number(step > 0)).reverse(), ...by_field];
+        const differs = best === null ? -1 : cost.findIndex((value, k) => value !== best!.cost[k]);
+        if (best === null || (differs >= 0 && cost[differs] < best.cost[differs])) best = { key, cost };
+    }
+    return best?.key ?? null;
+}
+
+const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary stack inserter";
+
+/**
+ * The lookup of a belt pickup: what the simulator does with it (BeltPickupCell). The core's build decides the same
+ * from the same table (build/belt_pickup_keys.rs). `not_admitted` is the list of the recorded pickups that differ from
+ * the game; a test gives its own.
+ *
+ * An inserter that carries nothing off the belt never picks up: it is admitted with no key. A lane that states no end
+ * (or an unknown one) may be moving or backed up, so the pickup must be admitted with both supplies; so must one whose
+ * two lanes end differently.
+ */
+export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): BeltPickupCell {
+    if (beltPickupCalibrationOf(facts) !== null) return { outcome: "legacy" };
+    const kind = `${facts.quality} ${facts.prototype}`;
+    const carried = facts.lanes.filter(lane => lane.item !== "" && facts.items.includes(lane.item));
+    const items = [...new Set(carried.map(lane => lane.item))];
+    const stacks = [...new Set(carried.map(lane => lane.stack))].sort((a, b) => a - b);
+    const hand = items.length === 0 ? facts.hand : pickupHandOf(facts.hand, items[0]);
+    const refused = (reason: BeltPickupRefusal, why: string, advice: string = LEGENDARY_STACK_INSERTER_ADVICE): BeltPickupCell => ({
+        outcome: "refused", reason,
+        problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${hand}, belt stack ${stacks.join(" and ") || "none"}, `
+            + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
+    });
+    const not_recorded = (what: string) => `this combination is not in the game recordings (${what})`;
+    if (BELT_PICKUP_RECORDED_HANDS[facts.prototype] === undefined) return refused("kind", not_recorded(`no ${facts.prototype}`));
+    if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(facts.layout)) return refused("layout", not_recorded(`no pickup layout "${facts.layout}" for this inserter`));
+    if (facts.belt === null) return refused("unknown", not_recorded("the build does not say which belt this is"));
+    if (!BELT_PICKUP_RECORDED_BELTS.includes(facts.belt)) return refused("belt tier", not_recorded(`no ${facts.belt}`));
+    if (carried.length === 0) return { outcome: "admitted", keys: [] };
+    if (items.length > 1) return refused("mixed lanes", not_recorded(`it takes ${items.join(" and ")} off the two lanes; one item was recorded`));
+    if (stacks.length > 1) return refused("mixed lanes", not_recorded("the two lanes carry different belt stack sizes"));
+    const lanes: BeltPickupKey["lanes"] = carried.length === 2 ? "both"
+        : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
+    const supplies = [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
+    const keysAt = (at: number): BeltPickupKey[] => supplies.map(supply => ({ kind: facts.prototype, quality: facts.quality, hand: at, belt: facts.belt!, stack: stacks[0], supply, layout: facts.layout, lanes }));
+    const admittedAt = (at: number) => keysAt(at).every(key => beltPickupKeyAdmitted(key, not_admitted));
+    const recorded_hands = beltPickupRecordedHands(facts.prototype, facts.layout, lanes);
+    const nearestText = (wanted: readonly BeltPickupKey[]) => {
+        const nearest = nearestAdmitted(wanted, not_admitted);
+        return nearest === null ? LEGENDARY_STACK_INSERTER_ADVICE
+            : `The nearest supported combination: ${/^[aeiou]/.test(nearest.quality) ? "an" : "a"} ${nearest.quality} ${nearest.kind} with hand ${nearest.hand} on belt stack ${nearest.stack} of a ${nearest.belt}`;
+    };
+    if (recorded_hands.includes(hand)) {
+        const keys = keysAt(hand);
+        if (admittedAt(hand)) return { outcome: "admitted", keys };
+        if (keys.every(beltPickupKeyRecorded)) return refused("not matched", "this combination does not match the game recordings", nearestText(keys));
+        return refused("not recorded", not_recorded(facts.layout === "side-straight" && lanes === "both"
+            ? BELT_PICKUP_RECORDED_STACKS.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`
+            : "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4"), nearestText(keys));
+    }
+    if (recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
+    return refused("hand", not_recorded(`no hand of ${hand}, and this combination is not supported with a recorded hand`),
+        recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
+}
+
+/** Whether a sink takes an item, as far as the build shows: a machine its ingredients and fuel, a chest what its filter lets in; yes where it does not show */
+function sinkMayTake(config: BeltPickupCellConfig, inserter: ScopedInserter, item: string): boolean {
+    try {
+        if (inserter.sink.type === "machine") {
+            const machine = config.machines?.find(it => it.id === inserter.sink.id);
+            if (machine === undefined || machine.recipe === undefined) return true;
+            return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it => it.name === item)
+                || machineFuelOf(machine as Parameters<typeof machineFuelOf>[0], config as Parameters<typeof machineFuelOf>[1]) === item;
+        }
+        if (inserter.sink.type === "chest") {
+            const chest = config.chests?.find(it => it.id === inserter.sink.id);
+            return chest === undefined || chest.type === "infinity-chest" || chestAcceptsItem(chest, item);
+        }
+    } catch {
+        // a build half made: the item stays
+    }
+    return true;
+}
+
+/**
+ * The lookup of an inserter of a config (cellOfFacts), null for one that does not take from a belt. The items it
+ * carries are the lane items its filters leave in and, without filters, its sink takes.
+ */
+export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): BeltPickupCell | null {
+    if (inserter.source.type !== "belt") return null;
     const prototype = inserter.prototype ?? InserterType.STACK_INSERTER;
     const quality = inserter.quality ?? DEFAULT_INSERTER_QUALITY;
+    if (beltPickupCalibrationOf({ prototype, quality }) !== null) return { outcome: "legacy" };
     assertSupportedInserterKind(prototype, quality);
-    const kind = `${quality} ${prototype}`;
-    return `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} is not supported yet: belt pickup timing `
-        + "is calibrated on the legendary stack inserter only. Other kinds and qualities work on chests and "
-        + "machines; take from this belt with a legendary stack inserter";
+    const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const filtered = (inserter.filters?.length ?? 0) > 0;
+    const items = beltPickupItemsOf({ ...config, inserters: [] }, inserter).filter(item => filtered || sinkMayTake(config, inserter, item));
+    return cellOfFacts({
+        prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
+        layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane,
+        lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
+            end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" ? lane.lane_end.kind : null })),
+        items,
+    }, not_admitted);
+}
+
+/**
+ * The refusal of a belt pickup that the simulator does not run (cellOf), null for any other inserter. The legendary
+ * stack inserter is never refused here. A prototype or quality the model does not run at all is refused for that
+ * instead.
+ */
+function beltPickupKindProblem(config: BeltPickupCellConfig, inserter: ScopedInserter): string | null {
+    const cell = cellOf(config, inserter);
+    return cell?.outcome === "refused" ? cell.problem : null;
 }
 
 /**
@@ -51,17 +222,14 @@ function filterModeProblem(inserter: ScopedInserter): string | null {
  * legendary stack inserter, or filters that are a blacklist. Without this the first would run with the legendary stack
  * inserter's belt timing and the second would move the items it should leave.
  */
-export function assertInserterInScope(id: number, inserter: ScopedInserter): void {
-    const problem = beltPickupKindProblem(inserter) ?? filterModeProblem(inserter);
+export function assertInserterInScope(id: number, inserter: ScopedInserter, config: BeltPickupCellConfig = {}): void {
+    const problem = (config.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter);
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
 /** The config's belts and chests the belt-to-non-machine check reads; a build half made leaves them out */
-interface BeltPickupSinkConfig {
+interface BeltPickupSinkConfig extends BeltPickupCellConfig {
     inserters: readonly ScopedInserter[];
-    belts?: readonly Pick<BeltConfig, "id" | "lanes">[];
-    chests?: readonly ChestConfig[];
-    machines?: readonly { id: number; recipe?: string }[];
 }
 
 /**
@@ -275,7 +443,7 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
     for (const [index, inserter] of config.inserters.entries()) {
         const id = inserter.id ?? index + 1;
         try {
-            const problem = pickupOutOfScopeProblem(inserter.source) ?? beltPickupKindProblem(inserter) ?? filterModeProblem(inserter);
+            const problem = pickupOutOfScopeProblem(inserter.source) ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
             if (problem) return `Inserter ${id}: ${problem}`;
         } catch (error) {
             return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;

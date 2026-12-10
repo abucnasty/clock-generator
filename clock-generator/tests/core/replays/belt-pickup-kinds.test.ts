@@ -1,14 +1,23 @@
 import fs from "fs";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import type { Config } from "../../../src/config";
+import { cellOf } from "../../../src/config/inserter-scope";
+import { configForSimulator } from "../../../src/crafting/plan/core-config";
+import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
  * Belt pickup by every inserter kind, against the game: each trace of the fixture (2,292 recordings of Factorio 2.1.24:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
- * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace passes when
+ * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
  * no sample differs.
+ *
+ * The one pass condition: the table of the pickups that the simulator runs (inserter-spec.ts) lists a key when, and only
+ * when, every recording that decides its admission matches; a key outside the table is refused by the generator and by
+ * the core; the legendary stack inserter keeps generating whatever its recordings say (LEGACY_NOT_MATCHED lists those
+ * that differ).
  *
  * BELT_PICKUP_KINDS_REPORT=<file> writes, per trace, the first sample that differs and what differs there.
  */
@@ -158,12 +167,163 @@ describe("the replay steps on a hand-made lane", () => {
     });
 });
 
-describe("every trace matches the game", () => {
+/** The sets whose traces decide a key's admission: a sparse lane is one that no config states, so its traces are witnesses of the part-hand rule only */
+const ADMISSION_SETS: KindSet[] = ["matrix", "underground", "one-lane", "start-phase", "window"];
+const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality === "legendary";
+/**
+ * Legacy, not matched: the recordings of the legendary stack inserter in which the simulator differs from the game. It
+ * keeps generating there, as before the other inserters were recorded, and is never refused: a fast belt, belt stacks
+ * of 2, backed up, hands of 16 and 15 (the lane stock of sample 34).
+ */
+const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
+/**
+ * Deferred by the manager (2026-12-10) to a follow-up piece, with the first sample that differs: the four recorded
+ * pickups of BELT_PICKUP_NOT_ADMITTED, each by its one recording.
+ */
+const DEFERRED: Record<string, { sample: number; what: string; core: string; game: string }> = {
+    "matrix/turbo-s1-moving-lboth/14": { sample: 34, what: "held count", core: "1", game: "0" },
+    "matrix/turbo-s2-moving-lboth/14": { sample: 32, what: "held count", core: "2", game: "0" },
+    "matrix/turbo-s3-moving-lboth/14": { sample: 32, what: "held count", core: "3", game: "0" },
+    "one-lane/turbo-s4-moving-l1/3": { sample: 42, what: "held count", core: "0", game: "4" },
+};
+
+/** What the generator does with the config of a key: its lookup's outcome */
+const generatorRuns = (config: Config) => cellOf(config, config.inserters[0])?.outcome !== "refused";
+/** What the core's ordinary build does with the same config */
+function coreRuns(config: Config): boolean {
+    try {
+        askPartsOfConfig(config, []);
+        return true;
+    } catch (error) {
+        if (String(error).includes("picking up from a belt with") && String(error).includes("is not supported yet")) return false;
+        throw error;
+    }
+}
+
+describe("every trace against the game, by what the simulator does with its key", () => {
     for (const set of KIND_SETS) describe(set, () => {
         for (const trace of kindTraces(set)) test(`${trace.id}: ${keyText(trace.key)}`, () => {
-            expect(verdict(trace)).toBe("match");
+            const deferred = DEFERRED[trace.id];
+            if (deferred) {
+                // a key that matches must be in the table: this recording still differs, at the sample the follow-up piece names
+                expect(beltPickupKeyAdmitted(trace.key), "a deferred key is not admitted").toBe(false);
+                expect(replayed(trace).first).toEqual(deferred);
+            } else if (LEGACY_NOT_MATCHED.includes(trace.id)) {
+                expect(isLegacy(trace.key)).toBe(true);
+                expect(replayed(trace).first).toMatchObject({ sample: 34, what: "lane stock" });
+            } else {
+                expect(verdict(trace)).toBe("match");
+            }
         });
     });
+});
+
+describe("the table of the belt pickups that the simulator runs", () => {
+    const keysOf = (sets: KindSet[]) => new Map(sets.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.key] as const));
+
+    test("its recorded keys are the keys of the recordings, each once", () => {
+        const recorded = beltPickupRecordedKeys().map(beltPickupKeyText);
+        expect(new Set(recorded).size).toBe(recorded.length);
+        expect([...recorded].sort()).toEqual([...keysOf(["matrix", "underground", "one-lane"]).keys()].sort());
+        // the start-phase, window and sparse recordings add no key of their own
+        for (const key of keysOf(["start-phase", "window", "sparse"]).keys()) expect(recorded).toContain(key);
+    });
+
+    test("a key is admitted when, and only when, every recording that decides its admission matches", () => {
+        const differing = new Map<string, string[]>();
+        for (const trace of ADMISSION_SETS.flatMap(set => kindTraces(set))) {
+            if (replayed(trace).first !== null) differing.set(keyText(trace.key), [...(differing.get(keyText(trace.key)) ?? []), trace.id]);
+        }
+        const not_matched = [...differing.keys()].sort();
+        const legacy = not_matched.filter(text => text.startsWith("legendary stack-inserter "));
+        expect(not_matched.filter(text => !legacy.includes(text))).toEqual([...BELT_PICKUP_NOT_ADMITTED].sort());
+        expect([...differing.values()].flat().sort()).toEqual([...Object.keys(DEFERRED), ...LEGACY_NOT_MATCHED].sort());
+        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
+        for (const key of beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))) {
+            expect(beltPickupKeyAdmitted({ ...key, supply: "backed" }), beltPickupKeyText(key)).toBe(true);
+        }
+    });
+
+    test("the generator and the core's build decide the same for every recorded key: admitted runs, deferred is refused, the legendary stack inserter runs", () => {
+        const near_of = new Map(ADMISSION_SETS.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.near] as const));
+        const counts = { runs: 0, refused: 0 };
+        for (const key of beltPickupRecordedKeys() as KindKey[]) {
+            const config = configOfKey(key, near_of.get(keyText(key))!);
+            const expected = isLegacy(key) || beltPickupKeyAdmitted(key);
+            expect([generatorRuns(config), coreRuns(config)], keyText(key)).toEqual([expected, expected]);
+            counts[expected ? "runs" : "refused"]++;
+        }
+        expect(counts).toEqual({ runs: 1836, refused: 4 });
+    });
+
+    describe("one config of each outcome through both", () => {
+        const key = (fields: Partial<KindKey> = {}): KindKey => ({ kind: "bulk-inserter", quality: "normal", hand: 12, belt: "turbo-transport-belt", stack: 4, supply: "moving", layout: "side-straight", lanes: "both", ...fields });
+        const config = (fields: Partial<KindKey>, change: (config: Config) => void = () => {}) => {
+            const made = configOfKey(key(fields), 0);
+            change(made);
+            return made;
+        };
+        const inserter = (made: Config) => made.inserters[0] as Config["inserters"][number] & { source: { near_lane?: number; pickup_layout?: string; pickup_length?: number } };
+        const cases: [name: string, config: Config, runs: boolean, outcome: string][] = [
+            ["recorded and admitted", config({}), true, "admitted"],
+            ["recorded and not admitted", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }), false, "refused"],
+            ["a hand that was not recorded", config({ hand: 11 }), true, "hand not recorded"],
+            ["an override above the research hand", config({ kind: "stack-inserter", hand: 20 }), true, "hand not recorded"],
+            ["a hand that the item's stack size cuts to a recorded one", config({ hand: 20 }, made => {
+                made.belts[0].lanes.forEach(lane => { lane.ingredient = "water-barrel"; });
+                made.inserters[0].filters = ["water-barrel"];
+                (made.chests![0] as { item_filter: unknown }).item_filter = "water-barrel";
+                made.setpoint.item = "water-barrel";
+            }), true, "admitted"],
+            ["a hand not recorded where no recorded hand is admitted", config({ quality: "rare", hand: 11, lanes: "near" }), false, "refused"],
+            ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1].stack_size = 2; }), false, "refused"],
+            ["a layout that was not recorded for this inserter", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
+            ["an underground side with a quality that was not recorded", config({ quality: "rare", layout: "side-exit" }), false, "refused"],
+            ["two lanes that end differently: both supplies must run", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
+                made => { made.belts[0].lanes[1].lane_end = { kind: "infinite" }; }), false, "refused"],
+            ["a lane end that the config does not know, of a pickup that runs backed up only", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
+                made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
+            ["an item on one lane with no near lane named: lane 1 is the near one", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "near" },
+                made => { delete inserter(made).source.near_lane; }), true, "admitted"],
+            ["the same with the item on lane 2: the far lane, which differs from the game", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "far" },
+                made => { delete inserter(made).source.near_lane; }), false, "refused"],
+            // legacy support: the legendary stack inserter beyond what was recorded for the others
+            ["the legendary stack inserter with two items and no filter", config({ kind: "stack-inserter", quality: "legendary", hand: 16 }, made => {
+                made.belts[0].lanes[1].ingredient = "copper-plate";
+                delete made.inserters[0].filters;
+            }), true, "legacy"],
+            ["the legendary stack inserter at an underground exit, over the hood", config({ kind: "stack-inserter", quality: "legendary", hand: 20, stack: 2 },
+                made => { inserter(made).source.pickup_layout = "over-hood-exit"; inserter(made).source.pickup_length = 0.5; }), true, "legacy"],
+        ];
+        test.each(cases)("%s", (_name, made, runs, outcome) => {
+            expect(cellOf(made, made.inserters[0])?.outcome).toBe(outcome);
+            expect([generatorRuns(made), coreRuns(made)]).toEqual([runs, runs]);
+        });
+
+        test("a lane that states no end: the generator judges both supplies, and the core gets the end that the lane's role gives", () => {
+            const unstated = (fields: Partial<KindKey>) => config(fields, made => { made.belts[0].lanes.forEach(lane => { delete lane.lane_end; }); });
+            const refused = unstated({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 });
+            expect([generatorRuns(refused), coreRuns(refused)]).toEqual([false, false]);
+            const runs = unstated({});
+            expect(generatorRuns(runs)).toBe(true);
+            // the raw build has no end for the lane; the config the core is sent states it (configForSimulator)
+            expect(() => coreRuns(runs)).toThrow("whose end the config does not state");
+            expect(configForSimulator(runs).belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
+            expect(coreRuns(configForSimulator(runs))).toBe(true);
+        });
+    });
+});
+
+describe("the product's own lanes give the recorded hands", () => {
+    // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
+    // matrix key that runs gives, on those lanes, the delivered hands of its recording (their sizes, the ticks of their
+    // grabs and the ticks between them); the three deferred matrix keys do not.
+    for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const supply of ["backed", "moving"] as const) {
+        test(`${belt}, ${supply}`, () => {
+            const differing = all("matrix", is({ belt, supply })).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
+            expect(differing).toEqual(Object.keys(DEFERRED).filter(id => all("matrix", is({ belt, supply })).some(trace => trace.id === id)));
+        }, 600_000);
+    }
 });
 
 describe("regressions, each tied to the held counts and departure samples of its traces", () => {
@@ -202,10 +362,11 @@ describe("regressions, each tied to the held counts and departure samples of its
 afterAll(() => {
     const file = process.env.BELT_PICKUP_KINDS_REPORT;
     if (!file) return;
-    const rows = ["trace\tkey\tresult\tsample\twhat\tcore\tgame"];
+    const rows = ["trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key"];
     for (const set of KIND_SETS) for (const trace of kindTraces(set)) {
         const { first } = replayed(trace);
-        rows.push([trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? ""].join("\t"));
+        const runs = isLegacy(trace.key) ? "legacy" : beltPickupKeyAdmitted(trace.key) ? "admitted" : "refused";
+        rows.push([trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", runs].join("\t"));
     }
     fs.writeFileSync(file, rows.join("\n") + "\n");
 });
