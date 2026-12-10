@@ -15,31 +15,87 @@ interface Link {
     target: string;
 }
 
-const INLINE = /\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
-const DEFINITION = /^ {0,3}\[([^\]]+)\]:\s*(<[^>]*>|\S+)/;
+const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>]*>|\S+)?/;
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+const TITLE = /^\s*(?:"[^"]*"|'[^']*'|\([^)]*\))/;
 
-/** The relative link targets of a Markdown text, with their lines; fenced code and code spans left out */
+/**
+ * The destination of an inline link that starts at `start`, just after its `](`, as written, or undefined when no `)`
+ * closes it. A destination is `<...>`, or a run without spaces whose parentheses balance (`missing(v1).md`); a backslash
+ * escapes the next character. A title may follow it.
+ */
+function inlineDestination(line: string, start: number): string | undefined {
+    let at = start;
+    while (line[at] === ' ' || line[at] === '\t') at++;
+    let target = '';
+    if (line[at] === '<') {
+        const end = line.indexOf('>', at);
+        if (end < 0) return undefined;
+        target = line.slice(at, end + 1);
+        at = end + 1;
+    } else {
+        let depth = 0;
+        for (; at < line.length; at++) {
+            const char = line[at];
+            if (char === '\\' && at + 1 < line.length) {
+                target += line[++at];
+                continue;
+            }
+            if (/\s/.test(char)) break;
+            if (char === '(') depth++;
+            else if (char === ')' && depth-- === 0) break;
+            target += char;
+        }
+    }
+    const rest = line.slice(at).replace(TITLE, '');
+    return /^\s*\)/.test(rest) ? target : undefined;
+}
+
+/** The inline link and image targets of a line, as written */
+function inlineTargets(line: string): string[] {
+    const targets: string[] = [];
+    for (let at = line.indexOf(']('); at >= 0; at = line.indexOf('](', at + 2)) {
+        const target = inlineDestination(line, at + 2);
+        if (target !== undefined) targets.push(target);
+    }
+    return targets;
+}
+
+/**
+ * The relative link targets of a Markdown text, with their lines; fenced code and code spans left out. A fence closes only
+ * on a fence of its own character, at least as long, with nothing after it.
+ */
 function relativeLinks(text: string): Link[] {
     const links: Link[] = [];
+    const lines = text.split('\n');
     let fence: string | undefined;
-    text.split('\n').forEach((raw, index) => {
-        const opening = /^\s*(`{3,}|~{3,})/.exec(raw);
-        if (opening) {
-            if (fence === undefined) fence = opening[1][0];
-            else if (opening[1][0] === fence) fence = undefined;
+    lines.forEach((raw, index) => {
+        const marker = FENCE.exec(raw);
+        if (fence !== undefined) {
+            if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && marker[2].trim() === '') fence = undefined;
             return;
         }
-        if (fence !== undefined) return;
+        if (marker && !(marker[1][0] === '`' && marker[2].includes('`'))) {
+            fence = marker[1];
+            return;
+        }
         const line = raw.replace(/(`+)[\s\S]*?\1/g, '');
-        const targets = [...line.matchAll(INLINE)].map(match => match[1]);
+        const found = inlineTargets(line).map(target => ({ line: index + 1, target }));
         const definition = DEFINITION.exec(line);
         // a footnote ([^1]: text) is not a link
-        if (definition && !definition[1].startsWith('^')) targets.push(definition[2]);
-        for (const written of targets) {
+        if (definition && !definition[1].startsWith('^')) {
+            if (definition[2] !== undefined) found.push({ line: index + 1, target: definition[2] });
+            else {
+                // the destination may stand on the next line
+                const next = /^\s*(<[^>]*>|\S+)/.exec(lines[index + 1] ?? '');
+                if (next) found.push({ line: index + 2, target: next[1] });
+            }
+        }
+        for (const { line: at, target: written } of found) {
             const target = written.replace(/^<(.*)>$/, '$1');
             if (target === '' || target.startsWith('#') || target.startsWith('/')) continue;
             if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
-            links.push({ line: index + 1, target });
+            links.push({ line: at, target });
         }
     });
     return links;
@@ -109,5 +165,42 @@ describe('relative links in Markdown', () => {
             '[^1]: A footnote, not a link.',
         ].join('\n');
         expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:4 -> no-such-reference.ts']);
+    });
+
+    it('read a target with parentheses whole', () => {
+        const text = [
+            'The [first version](missing(v1).md) and the [second](missing(v2).md "a (title)") are gone.',
+            'The [checks](user-labels.test.ts) (a note in parentheses) are here.',
+        ].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:1 -> missing(v1).md', 'topic.md:1 -> missing(v2).md']);
+    });
+
+    it('read a reference destination on the line after its label', () => {
+        const text = [
+            'See the [checks][live] and the [gone file][dead].',
+            '',
+            '[live]:',
+            '  user-labels.test.ts',
+            '[dead]:',
+            '  no-such-next-line.ts',
+        ].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:6 -> no-such-next-line.ts']);
+    });
+
+    it('read nothing inside a fence, whatever the length of the fences inside it', () => {
+        const text = [
+            '````md',
+            '```md',
+            '[inside](no-such-file-inside.md)',
+            '```',
+            '[still inside](no-such-file-still-inside.md)',
+            '````',
+            '~~~~',
+            '~~~',
+            '[in a tilde fence](no-such-file-in-tildes.md)',
+            '~~~~',
+            'The [dead one](no-such-file-after.md) is found.',
+        ].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:11 -> no-such-file-after.md']);
     });
 });
