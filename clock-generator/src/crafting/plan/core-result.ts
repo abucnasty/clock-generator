@@ -29,6 +29,7 @@ import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick
 import { reportFill, type FillReport } from "../fill-report";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
 import { timelineOf } from "./core-timeline";
+import { handOfItem, traitsOf } from "../../entities/traits/traits-of";
 import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
 
 /** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
@@ -667,6 +668,18 @@ function handAt(hand: any, to: number): HandAt {
         queued, held, join: queued === null && held === null ? null : (hand.join ?? null) as OutputLinesJoin | null, crossed: by(hand.crossed) };
 }
 
+/**
+ * The hands of the core's member that met a queue before tick `to` (a queue refusal of a put, or a placed stack held before
+ * a merge), as they stood then: each with the puts of its stacks and the tick it crossed (null where not before `to`). The
+ * graph judge counts a hand of these as delivered at its crossing, not at its puts; a hand that met no queue is in free
+ * travel after its placement and counts at its puts.
+ */
+export function queuedHandsOf(member: any, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
+    if (member === null || typeof member !== "object" || !Array.isArray(member.hands)) return [];
+    return (member.hands as any[]).filter(it => Number(it.arrival) < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
+        .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
+}
+
 /** What the reader is given beside the member: the lines to route the planned hands by and the target rates; the keys judged missed */
 export interface OutputLinesReading {
     /** The config's `output_lines`, for the planned routing and the terminal lanes */
@@ -959,10 +972,32 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     if (answer.output_lines !== undefined && answer.output_lines !== null) {
         const member = answer.output_lines;
         const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
+        const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters as string[]));
         Object.defineProperty(built, BUILT_LINES, { enumerable: false, value: outputLinesEvidenceOf(member, [Number(member.window[0]), Number(member.window[1])],
-            section !== undefined && Array.isArray(section.lines) ? { section } : {}) });
+            section !== undefined && Array.isArray(section.lines) ? { section, rateOf } : {}) });
     }
     return built;
+}
+
+/**
+ * The target rate of each output inserter of a run of one copy, by its number, from the plan's transfers: the setpoint item's
+ * transfers of the output cycle in hands of the inserter's hand, over the cycle's ticks (the rate judge's `targetRatesOf`
+ * from the plan the run was given)
+ */
+function plannedRatesOf(config: Config, entries: readonly [EntityId, EntityTransferCount][], total_duration_ticks: Fraction, output_ids: ReadonlySet<string>):
+    (inserter: number) => { items_per_second: number; hand: number } | undefined {
+    const traits = traitsOf(config);
+    const seconds = total_duration_ticks.divide(60);
+    const item = config.setpoint.item;
+    const rates = new Map<number, { items_per_second: number; hand: number }>();
+    for (const [key, transfer] of entries) {
+        if (!output_ids.has(key.id)) continue;
+        const of_target = transfer.item_transfers.find(it => it.item_name === item);
+        if (of_target === undefined) continue;
+        const hand = handOfItem(traits, key.id, item);
+        rates.set(key.number, { items_per_second: of_target.transfer_count.multiply(hand).divide(seconds).toDecimal(), hand });
+    }
+    return inserter => rates.get(inserter);
 }
 
 /** The core's loops of a run, through the ledger's own bookkeeping (`beginTickLoop`), one loop each as TypeScript's steps begin them */

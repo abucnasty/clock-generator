@@ -116,7 +116,9 @@ test.skipIf(coreMissing() !== undefined)('the ordinary run of one copy carries t
     expect(lines!.deliveries.length).toBeGreaterThan(0);
     expect(lines!.deliveries.every(delivery => delivery.crossed > 0 && delivery.belt !== undefined)).toBe(true);
     // each terminal with the hands the plan puts down there over the window: the planned transfers of its inserter
-    expect(lines!.deliveries.every(delivery => delivery.expected !== undefined && delivery.expected > 0)).toBe(true);
+    // 80 a second from two output inserters, 40 each in hands of 16, over the window's 720 ticks: 30 hands at each terminal
+    expect(lines!.window[1] - lines!.window[0]).toBe(720);
+    expect(lines!.deliveries.map(delivery => [delivery.line, delivery.expected])).toEqual([[LEFT_LOADER, 30], [RIGHT_LOADER, 30]]);
     expect(lines!.misses).toBeNull();
     // a run of the hand section has none
     expect(outputLinesOfRun(runBuild(await parseConfig(text), { logger: quiet, output_belt: true }))).toBeUndefined();

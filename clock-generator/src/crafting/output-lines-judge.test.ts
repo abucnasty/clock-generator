@@ -6,8 +6,8 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
 import { outputLinesEvidenceOf } from "./plan/core-result";
-import { copiesSpanOf, copyLaneTakes, judgeSharedLanes, ladderInputsOf, ladderRunOf, linesJudgedIn, runAlone, sharedLaneRunsOf, shortfallsSpanOf, type RunOfCopies,
-    type TargetRates } from "./shared-lane-verdict";
+import { copiesSpanOf, copyLaneTakes, deliveredRunOf, judgedWithLines, judgeSharedLanes, ladderInputsOf, ladderRunOf, linesJudgedIn, runAlone, sharedLaneRunsOf,
+    shortfallsSpanOf, type JudgedLoss, type RunOfCopies, type TargetRates } from "./shared-lane-verdict";
 
 /**
  * Two copies of a row of three automation science assemblers, 28 tiles apart, at 160 a second (80 each, the sample's
@@ -265,5 +265,53 @@ describe("a queue after placement, read by the graph judge", () => {
     it("counts two hands placed before the end and in free travel there as delivered: no miss", () => {
         const { run, reference } = runOf("free");
         expect(linesJudgedIn(config, run, () => reference, rates)?.misses).toEqual([]);
+    });
+});
+
+describe("the manager's rulings on the graph's losses, by a judged run of two copies whose every hand of inserter 2 is held at its merge", () => {
+    // two copies, each with its own buffer side-loading onto the line into a loader; inserter 2 of each drops on its buffer
+    const section: OutputLines = {
+        lines: [{ id: "buffer 1", length: 512 }, { id: "buffer 2", length: 512 }, { id: "line", length: 256, feeds: "drain" }, { id: "drain", length: 128, end: "loader" }],
+        side_loads: [1, 2].map(copy => ({ sender: `buffer ${copy}`, receiver: "line", side: "downstream" as const, onto: "belt" as const })),
+        splitters: [],
+        drops: [1, 2].map(copy => ({ inserter: 2, copy, entity: null, line: `buffer ${copy}`, spot: 448 })),
+        terminal_lanes: [{ line: "drain", belt: 7, lane: 1, physical: 1 }],
+        copies: 2,
+        fallbacks: [],
+    };
+    const config = { setpoint: { item: "iron-plate", copies: 2 }, inserters: [{ id: 2, sink: { type: "belt", id: 7 } }], belts: [{ id: 7, lanes: [{ ingredient: "iron-plate" }] }],
+        output_lines: section } as unknown as Config;
+    const join = (copy: number) => ({ kind: "side_load", sender: `buffer ${copy}`, receiver: "line" } as const);
+    // ten hands of one stack of 4 a copy, one every 60 ticks; each held at its merge 10 ticks after its put and crossed 130 ticks
+    // after it: the last two of each copy cross only after the window's end at 600
+    const hands = [1, 2].flatMap(copy => Array.from({ length: 10 }, (_, k) => {
+        const tick = 60 * k, crossed = tick + 130 < 600 ? tick + 130 : null;
+        return { inserter: 2, copy, line: `buffer ${copy}`, arrival: tick, stacks: [{ put: tick, merged: crossed, terminal: crossed === null ? null : { line: "drain", belt: 7, lane: 1 } }],
+            last: tick, blocked: null, free_cadence: false, queued: null, held: tick + 10, join: join(copy), crossed };
+    }));
+    const member = { statuses: [1, 2].map(copy => ({ inserter: 2, copy, status: "graph" })), window: [0, 600], hands };
+    const made = [0, 1].map(copy => ({ copy, kind: "output_inserter" as const, id: 2, counts: Array.from({ length: 10 }, (_, k) => ({ tick: 60 * k, amount: 4 })) }));
+    const reference: RunOfCopies = { shortfalls: [], made, from: 0, to: 600, window_cycles: 1, holds: ["whole"] };
+    const run: RunOfCopies = { ...reference, output_lines: outputLinesEvidenceOf(member, [0, 600]), lines_member: member };
+    const rates: TargetRates = { crafts_per_second: new Map(), output_inserters: new Map([[2, { items_per_second: 4, hand: 4 }]]), takers: new Map() };
+    // an input loss of copy 2 the lanes judge found in the run
+    const input_loss = { loss: { copy: 2, belt_id: 1, lane: 1, on_output_belt: false }, facts: {} } as unknown as JudgedLoss;
+    const misses = [{ inserter: 2, copy: 1, join: join(1), tick: 10 }, { inserter: 2, copy: 2, join: join(2), tick: 10 }];
+
+    it("delivers each hand at its crossing: two hands of each copy short at the window's end", () => {
+        const delivered = deliveredRunOf(run).made.map(it => it.counts.map(count => count.tick));
+        expect(delivered).toEqual([0, 1].map(() => [130, 190, 250, 310, 370, 430, 490, 550]));
+    });
+
+    it("gives a copy that already has a loss no graph loss of its own, and another copy its graph loss; the misses go by inserter and copy", () => {
+        const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
+        expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2]]);
+        expect(lines?.misses).toEqual(misses);
+    });
+
+    it("at a rate judge's exit where nothing grew: no loss, and the misses attributed", () => {
+        const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60, false);
+        expect(losses).toEqual([]);
+        expect(lines?.misses).toEqual(misses);
     });
 });
