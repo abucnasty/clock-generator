@@ -21,7 +21,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: an infinity chest filled from a belt shows the item it holds
 - ui: a pasted blueprint reads furnace recipes and pickup lanes through a chest of one item
 - ui: pasting a blueprint asks for a belt lane that a circuit-set machine feeds further up
-- ui: pasting a blueprint asks the export rate of a belt lane only once the lane's item is known, and never for an empty lane
+- ui: pasting a blueprint asks the secondary setpoint of a belt lane only once the lane's item is known, and never for an empty lane
 - ui: a cut section shows a lane's supply field only for a known item its pickup takes
 - ui: a pasted blueprint reads furnace recipes past inserters whose filters block everything
 - ui: pasting a blueprint asks for a belt lane that an inserter with circuit-set filters drops on
