@@ -24,7 +24,7 @@ import * as assemble from "./assemble";
 import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
 import { geometryOf } from "./geometry";
-import { importBlueprint, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
+import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
 import { drillsOf, pasteConfigOf, pasteSetpointOf, samePoint, settleAnswers, type Asked, type End, type Point, type Raw, type ReadFile, type ReadLane } from "./paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
 
@@ -551,6 +551,74 @@ describe("filters", () => {
         expect(notesOf(build, "filter-no-item:inventory")).toEqual([5]);
         expect(notesOf(build, "filter-no-item:splitter")).toEqual([900]);
         for (const code of ["filter-no-item:filters", "filter-no-item:inventory", "filter-no-item:splitter"] as const) expect(build.notes.find((n) => n.code === code)!.please_check).toBe(true);
+    });
+});
+
+describe("an inserter set to take spoiled or fresh items first", () => {
+    const steel = unpack(runOf("steel").text).blueprint.entities;
+    const SPOILED = "inserter:spoiled-first" as string as NoteCode;
+    const FRESH = "inserter:fresh-first" as string as NoteCode;
+    const numbersOf = (build: ImportBuild, code: string) => build.notes.filter((n) => (n.code as string) === code).map((n) => n.entity_number);
+    const spoiled = changed("steel", (es) => { entity(es, 8).spoil_priority = "spoiled-first"; });
+    const fresh = changed("steel", (es) => { entity(es, 8).spoil_priority = "fresh-first"; });
+
+    it("is noted, with no please check, when it takes spoiled items first", () => {
+        expect(spoiled.notes).toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first", entity_number: 8, please_check: false }));
+    });
+
+    it("is noted once, on that inserter only, when it takes spoiled items first", () => {
+        expect(numbersOf(spoiled, "inserter:spoiled-first")).toEqual([8]);
+    });
+
+    it("is noted, with no please check, when it takes fresh items first", () => {
+        expect(fresh.notes).toContainEqual(expect.objectContaining({ code: "inserter:fresh-first", entity_number: 8, please_check: false }));
+    });
+
+    it("is noted once, on that inserter only, when it takes fresh items first", () => {
+        expect(numbersOf(fresh, "inserter:fresh-first")).toEqual([8]);
+    });
+
+    it("gives no note of the other setting", () => {
+        expect(spoiled.notes).not.toContainEqual(expect.objectContaining({ code: "inserter:fresh-first" }));
+        expect(fresh.notes).not.toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first" }));
+    });
+
+    it("keeps its row as it is without the setting", () => {
+        expect(insertersAt(spoiled, steel, 8)).toStrictEqual(insertersAt(runOf("steel").outcome, steel, 8));
+        expect(insertersAt(fresh, steel, 8)).toStrictEqual(insertersAt(runOf("steel").outcome, steel, 8));
+    });
+
+    it("gives each inserter its own note when one paste holds both settings", () => {
+        const other = runOf("steel").outcome.entities.find((e) => e.row?.list === "inserters" && e.entity_number !== 8)!.entity_number;
+        const both = changed("steel", (es) => {
+            entity(es, 8).spoil_priority = "spoiled-first";
+            entity(es, other).spoil_priority = "fresh-first";
+        });
+        expect(both.notes).toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first", entity_number: 8, please_check: false }));
+        expect(both.notes).toContainEqual(expect.objectContaining({ code: "inserter:fresh-first", entity_number: other, please_check: false }));
+        expect(numbersOf(both, "inserter:spoiled-first")).toEqual([8]);
+        expect(numbersOf(both, "inserter:fresh-first")).toEqual([other]);
+    });
+
+    it("gives no note for another text value", () => {
+        const other = changed("steel", (es) => { entity(es, 8).spoil_priority = "toString"; });
+        expect(other.notes.filter((n) => (n.code as string).startsWith("inserter:"))).toEqual([]);
+    });
+
+    it("has codes that are not marked please check", () => {
+        expect(isPleaseCheck(SPOILED)).toBe(false);
+        expect(isPleaseCheck(FRESH)).toBe(false);
+    });
+
+    it("that is left out, as nothing stands at its drop, has only its left-out note", () => {
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [
+            { entity_number: 1, name: "infinity-chest", position: { x: 0.5, y: 0.5 } },
+            // it takes from the chest north of it and drops onto the empty tile south of it
+            { entity_number: 2, name: "inserter", position: { x: 0.5, y: 1.5 }, direction: 0, spoil_priority: "spoiled-first" },
+        ] } });
+        const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "left out");
+        expect(notesOf(build, "inserter-left-out:drop")).toEqual([2]);
+        expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first" }));
     });
 });
 

@@ -561,6 +561,9 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         const ends = endsOf.get(i.entity_number);
         if (ends) notes.based(ends.basis, "inserter-ends", i.entity_number);
         const filters = e.use_filters ? itemsOfFilters(e.filters, () => notes.add("filter-no-item:filters", e.entity_number)).map((row) => row.item as string) : [];
+        // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
+        if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
+        if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
         return {
             id: i.id,
             source,
