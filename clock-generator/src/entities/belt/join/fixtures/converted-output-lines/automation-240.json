@@ -1,0 +1,489 @@
+{
+  "lines": [
+    {
+      "id": "side belt of copy 1 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 1 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 2 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 2 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 3 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 3 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 4 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 4 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 6 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 6 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 7 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 7 right lane",
+      "length": 551
+    },
+    {
+      "id": "side belt of copy 8 left lane",
+      "length": 362
+    },
+    {
+      "id": "side belt of copy 8 right lane",
+      "length": 551
+    },
+    {
+      "id": "stretch 1 left lane: the tile of the side load of copy 1",
+      "length": 128,
+      "feeds": "stretch 1 left lane: side load of copy 1 to side load of copy 2"
+    },
+    {
+      "id": "stretch 1 left lane: side load of copy 1 to side load of copy 2",
+      "length": 2304,
+      "feeds": "stretch 1 left lane: side load of copy 2 to side load of copy 3"
+    },
+    {
+      "id": "stretch 1 left lane: side load of copy 2 to side load of copy 3",
+      "length": 2304,
+      "feeds": "stretch 1 left lane: side load of copy 3 to side load of copy 4"
+    },
+    {
+      "id": "stretch 1 left lane: side load of copy 3 to side load of copy 4",
+      "length": 2304,
+      "feeds": "stretch 1 left lane: side load of copy 4 to its side load onto stretch 2"
+    },
+    {
+      "id": "stretch 1 left lane: side load of copy 4 to its side load onto stretch 2",
+      "length": 295
+    },
+    {
+      "id": "stretch 1 right lane: the tile of the side load of copy 1",
+      "length": 128,
+      "feeds": "stretch 1 right lane: side load of copy 1 to side load of copy 2"
+    },
+    {
+      "id": "stretch 1 right lane: side load of copy 1 to side load of copy 2",
+      "length": 2304,
+      "feeds": "stretch 1 right lane: side load of copy 2 to side load of copy 3"
+    },
+    {
+      "id": "stretch 1 right lane: side load of copy 2 to side load of copy 3",
+      "length": 2304,
+      "feeds": "stretch 1 right lane: side load of copy 3 to side load of copy 4"
+    },
+    {
+      "id": "stretch 1 right lane: side load of copy 3 to side load of copy 4",
+      "length": 2304,
+      "feeds": "stretch 1 right lane: side load of copy 4 to its side load onto stretch 2"
+    },
+    {
+      "id": "stretch 1 right lane: side load of copy 4 to its side load onto stretch 2",
+      "length": 106
+    },
+    {
+      "id": "stretch 2 left lane: the tile of the side load of stretch 1",
+      "length": 128,
+      "feeds": "stretch 2 left lane: the tile of the side load of stretch 1 (its tunnel half)"
+    },
+    {
+      "id": "stretch 2 left lane: side load of stretch 1 to drop of copy 5",
+      "length": 1792,
+      "feeds": "stretch 2 left lane: drop of copy 5 to side load of copy 6"
+    },
+    {
+      "id": "stretch 2 left lane: drop of copy 5 to side load of copy 6",
+      "length": 2705,
+      "feeds": "stretch 2 left lane: side load of copy 6 to side load of copy 7"
+    },
+    {
+      "id": "stretch 2 left lane: side load of copy 6 to side load of copy 7",
+      "length": 2304,
+      "feeds": "stretch 2 left lane: side load of copy 7 to side load of copy 8"
+    },
+    {
+      "id": "stretch 2 left lane: side load of copy 7 to side load of copy 8",
+      "length": 2304,
+      "feeds": "stretch 2 left lane: side load of copy 8 to the splitter's right input"
+    },
+    {
+      "id": "stretch 2 left lane: side load of copy 8 to the splitter's right input",
+      "length": 3840,
+      "feeds": "the splitter's right input, left lane"
+    },
+    {
+      "id": "stretch 2 right lane: the tile of the side load of stretch 1",
+      "length": 128,
+      "feeds": "stretch 2 right lane: the tile of the side load of stretch 1 (its tunnel half)"
+    },
+    {
+      "id": "stretch 2 right lane: side load of stretch 1 to drop of copy 5",
+      "length": 1792,
+      "feeds": "stretch 2 right lane: drop of copy 5 to side load of copy 6"
+    },
+    {
+      "id": "stretch 2 right lane: drop of copy 5 to side load of copy 6",
+      "length": 2705,
+      "feeds": "stretch 2 right lane: side load of copy 6 to side load of copy 7"
+    },
+    {
+      "id": "stretch 2 right lane: side load of copy 6 to side load of copy 7",
+      "length": 2304,
+      "feeds": "stretch 2 right lane: side load of copy 7 to side load of copy 8"
+    },
+    {
+      "id": "stretch 2 right lane: side load of copy 7 to side load of copy 8",
+      "length": 2304,
+      "feeds": "stretch 2 right lane: side load of copy 8 to the splitter's right input"
+    },
+    {
+      "id": "stretch 2 right lane: side load of copy 8 to the splitter's right input",
+      "length": 3840,
+      "feeds": "the splitter's right input, right lane"
+    },
+    {
+      "id": "stretch 3 left lane: the tile of the drop of copy 9",
+      "length": 256,
+      "feeds": "stretch 3 left lane: drop of copy 9 to the splitter's left input"
+    },
+    {
+      "id": "stretch 3 left lane: drop of copy 9 to the splitter's left input",
+      "length": 3807,
+      "feeds": "the splitter's left input, left lane"
+    },
+    {
+      "id": "stretch 3 right lane: the tile of the drop of copy 9",
+      "length": 256,
+      "feeds": "stretch 3 right lane: drop of copy 9 to the splitter's left input"
+    },
+    {
+      "id": "stretch 3 right lane: drop of copy 9 to the splitter's left input",
+      "length": 3429,
+      "feeds": "the splitter's left input, right lane"
+    },
+    {
+      "id": "stretch 4 left lane: the splitter's right output to side load of stretch 5",
+      "length": 256,
+      "feeds": "stretch 4 left lane: side load of stretch 5 to the infinite end"
+    },
+    {
+      "id": "stretch 4 left lane: side load of stretch 5 to the infinite end",
+      "length": 256,
+      "feeds": "the infinite end's loader, left lane"
+    },
+    {
+      "id": "stretch 4 right lane: the splitter's right output to side load of stretch 5",
+      "length": 256,
+      "feeds": "stretch 4 right lane: side load of stretch 5 to the infinite end"
+    },
+    {
+      "id": "stretch 4 right lane: side load of stretch 5 to the infinite end",
+      "length": 256,
+      "feeds": "the infinite end's loader, right lane"
+    },
+    {
+      "id": "stretch 5 left lane: the splitter's left output to its side load onto stretch 4",
+      "length": 2066
+    },
+    {
+      "id": "stretch 5 right lane: the splitter's left output to its side load onto stretch 4",
+      "length": 3011
+    },
+    {
+      "id": "the splitter's right input, left lane",
+      "length": 179
+    },
+    {
+      "id": "the splitter's right input, right lane",
+      "length": 179
+    },
+    {
+      "id": "the splitter's left input, left lane",
+      "length": 179
+    },
+    {
+      "id": "the splitter's left input, right lane",
+      "length": 179
+    },
+    {
+      "id": "the splitter's right output, left lane",
+      "length": 128,
+      "feeds": "stretch 4 left lane: the splitter's right output to side load of stretch 5"
+    },
+    {
+      "id": "the splitter's right output, right lane",
+      "length": 128,
+      "feeds": "stretch 4 right lane: the splitter's right output to side load of stretch 5"
+    },
+    {
+      "id": "the splitter's left output, left lane",
+      "length": 128,
+      "feeds": "stretch 5 left lane: the splitter's left output to its side load onto stretch 4"
+    },
+    {
+      "id": "the splitter's left output, right lane",
+      "length": 128,
+      "feeds": "stretch 5 right lane: the splitter's left output to its side load onto stretch 4"
+    },
+    {
+      "id": "stretch 2 left lane: the tile of the side load of stretch 1 (its tunnel half)",
+      "length": 128,
+      "feeds": "stretch 2 left lane: side load of stretch 1 to drop of copy 5"
+    },
+    {
+      "id": "stretch 2 right lane: the tile of the side load of stretch 1 (its tunnel half)",
+      "length": 128,
+      "feeds": "stretch 2 right lane: side load of stretch 1 to drop of copy 5"
+    },
+    {
+      "id": "the infinite end's loader, left lane",
+      "length": 128,
+      "end": "loader"
+    },
+    {
+      "id": "the infinite end's loader, right lane",
+      "length": 128,
+      "end": "loader"
+    }
+  ],
+  "side_loads": [
+    {
+      "sender": "side belt of copy 1 left lane",
+      "receiver": "stretch 1 right lane: the tile of the side load of copy 1",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 1 right lane",
+      "receiver": "stretch 1 right lane: the tile of the side load of copy 1",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 2 left lane",
+      "receiver": "stretch 1 right lane: side load of copy 1 to side load of copy 2",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 2 right lane",
+      "receiver": "stretch 1 right lane: side load of copy 1 to side load of copy 2",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 3 left lane",
+      "receiver": "stretch 1 right lane: side load of copy 2 to side load of copy 3",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 3 right lane",
+      "receiver": "stretch 1 right lane: side load of copy 2 to side load of copy 3",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 4 left lane",
+      "receiver": "stretch 1 right lane: side load of copy 3 to side load of copy 4",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 4 right lane",
+      "receiver": "stretch 1 right lane: side load of copy 3 to side load of copy 4",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "stretch 1 left lane: side load of copy 4 to its side load onto stretch 2",
+      "receiver": "stretch 2 left lane: the tile of the side load of stretch 1",
+      "side": "downstream",
+      "onto": "underground-entrance"
+    },
+    {
+      "sender": "stretch 1 right lane: side load of copy 4 to its side load onto stretch 2",
+      "receiver": "stretch 2 left lane: the tile of the side load of stretch 1",
+      "side": "upstream",
+      "onto": "underground-entrance"
+    },
+    {
+      "sender": "side belt of copy 6 left lane",
+      "receiver": "stretch 2 right lane: drop of copy 5 to side load of copy 6",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 6 right lane",
+      "receiver": "stretch 2 right lane: drop of copy 5 to side load of copy 6",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 7 left lane",
+      "receiver": "stretch 2 right lane: side load of copy 6 to side load of copy 7",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 7 right lane",
+      "receiver": "stretch 2 right lane: side load of copy 6 to side load of copy 7",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 8 left lane",
+      "receiver": "stretch 2 right lane: side load of copy 7 to side load of copy 8",
+      "side": "upstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "side belt of copy 8 right lane",
+      "receiver": "stretch 2 right lane: side load of copy 7 to side load of copy 8",
+      "side": "downstream",
+      "onto": "underground-exit"
+    },
+    {
+      "sender": "stretch 5 left lane: the splitter's left output to its side load onto stretch 4",
+      "receiver": "stretch 4 right lane: the splitter's right output to side load of stretch 5",
+      "side": "upstream",
+      "onto": "belt"
+    },
+    {
+      "sender": "stretch 5 right lane: the splitter's left output to its side load onto stretch 4",
+      "receiver": "stretch 4 right lane: the splitter's right output to side load of stretch 5",
+      "side": "downstream",
+      "onto": "belt"
+    }
+  ],
+  "splitters": [
+    {
+      "inputs": {
+        "left": [
+          "the splitter's left input, left lane",
+          "the splitter's left input, right lane"
+        ],
+        "right": [
+          "the splitter's right input, left lane",
+          "the splitter's right input, right lane"
+        ]
+      },
+      "outputs": {
+        "left": [
+          "the splitter's left output, left lane",
+          "the splitter's left output, right lane"
+        ],
+        "right": [
+          "the splitter's right output, left lane",
+          "the splitter's right output, right lane"
+        ]
+      },
+      "input_priority": "right",
+      "output_priority": "right"
+    }
+  ],
+  "drops": [
+    {
+      "inserter": 2,
+      "copy": 1,
+      "entity": null,
+      "line": "side belt of copy 1 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 2,
+      "entity": null,
+      "line": "side belt of copy 2 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 3,
+      "entity": null,
+      "line": "side belt of copy 3 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 4,
+      "entity": null,
+      "line": "side belt of copy 4 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 5,
+      "entity": null,
+      "line": "stretch 2 right lane: side load of stretch 1 to drop of copy 5",
+      "spot": 128
+    },
+    {
+      "inserter": 2,
+      "copy": 6,
+      "entity": null,
+      "line": "side belt of copy 6 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 7,
+      "entity": null,
+      "line": "side belt of copy 7 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 8,
+      "entity": null,
+      "line": "side belt of copy 8 right lane",
+      "spot": 423
+    },
+    {
+      "inserter": 2,
+      "copy": 9,
+      "entity": null,
+      "line": "stretch 3 left lane: the tile of the drop of copy 9",
+      "spot": 128
+    }
+  ],
+  "terminal_lanes": [
+    {
+      "line": "the infinite end's loader, left lane",
+      "belt": 2,
+      "lane": 1,
+      "physical": 1
+    },
+    {
+      "line": "the infinite end's loader, right lane",
+      "belt": 2,
+      "lane": 1,
+      "physical": 2
+    }
+  ],
+  "copies": 9,
+  "fallbacks": []
+}

@@ -477,13 +477,7 @@ impl Belts {
     /// quantity before the stack leaves it, `stack` the lane's stack size
     pub fn traffic_try_place_held(&mut self, traffic: usize, tick: i64, spot_ticks: f64, held: f64, stack: f64) -> bool {
         let Some(at) = self.traffics[traffic].output_drop else { return self.traffics[traffic].try_place(tick, spot_ticks) };
-        let belt = self.output_belt.as_mut().expect("an output belt drop without its run");
-        belt.hands.arrive(traffic, tick);
-        if !belt.put_down(at, tick) {
-            return false;
-        }
-        belt.hands.placed(traffic, tick, held, stack);
-        true
+        self.output_belt.as_mut().expect("an output belt drop without its run").try_place_held(traffic, at, tick, held, stack)
     }
 
     /// LaneTraffic.tryPlace, or OutputBeltDrop's: a stack put down on the output belt

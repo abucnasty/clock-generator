@@ -9,6 +9,7 @@
 
 use crate::belts::Traffic;
 use crate::config::{Config, Labels};
+use crate::contracts::output_lines::{FallbackRule, LineEnd, OutputDrop, OutputLinesGraph, OutputSplitter, ReceivingEntity, SideLoadSide, SplitterPriority};
 use crate::input::OrderedJsonValue;
 use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
 use crate::world::{Drop, World};
@@ -550,11 +551,19 @@ struct LayoutSideLoad {
     entity: Layout,
 }
 
+/// A splitter of the join's layout by its lines (`[side][lane]`, side 0 left), its priorities as a side
+struct LayoutSplitter {
+    inputs: [[String; 2]; 2],
+    outputs: [[String; 2]; 2],
+    input_priority: usize,
+    output_priority: usize,
+}
+
 /// What the join gives: the layout, each number's drop (line, spot) in the Map's order, the loader lines
 struct Join {
     lines: Vec<LayoutLine>,
     side_loads: Vec<LayoutSideLoad>,
-    splitter: Option<(usize, usize)>,
+    splitters: Vec<LayoutSplitter>,
     drops: Vec<(i64, String, i64)>,
     infinite_end_lines: Vec<String>,
 }
@@ -662,7 +671,18 @@ fn join_of(g: &Geometry) -> Res<Join> {
         };
         set_drop(drop.copy, lines.0[line].id.clone(), spot);
     }
-    Ok(Join { lines: lines.0, side_loads, splitter: g.splitter, drops, infinite_end_lines })
+    let pair = |kind: &str, side: &str| [0, 1].map(|lane| format!("the splitter's {side} {kind}, {} lane", LANES[lane]));
+    let splitters = g
+        .splitter
+        .iter()
+        .map(|&(input_priority, output_priority)| LayoutSplitter {
+            inputs: [pair("input", "left"), pair("input", "right")],
+            outputs: [pair("output", "left"), pair("output", "right")],
+            input_priority,
+            output_priority,
+        })
+        .collect();
+    Ok(Join { lines: lines.0, side_loads, splitters, drops, infinite_end_lines })
 }
 
 /// join-rules.ts `SIDE_LOAD_POINT`: the point on the receiving line, or None where the hood shuts the lane
@@ -709,23 +729,21 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         }
     }
     let mut splitters = Vec::new();
-    if let Some((input_priority, output_priority)) = join.splitter {
-        let pair = |kind: &str, side: &str| -> Res<[usize; 2]> {
-            Ok([index(&format!("the splitter's {side} {kind}, left lane"))?, index(&format!("the splitter's {side} {kind}, right lane"))?])
-        };
+    for (k, spec) in join.splitters.iter().enumerate() {
+        let pair = |names: &[String; 2]| -> Res<[usize; 2]> { Ok([index(&names[0])?, index(&names[1])?]) };
         let s = JoinSplitter {
-            inputs: [pair("input", "left")?, pair("input", "right")?],
-            outputs: [pair("output", "left")?, pair("output", "right")?],
-            input_priority,
-            output_priority,
+            inputs: [pair(&spec.inputs[0])?, pair(&spec.inputs[1])?],
+            outputs: [pair(&spec.outputs[0])?, pair(&spec.outputs[1])?],
+            input_priority: spec.input_priority,
+            output_priority: spec.output_priority,
         };
         for side in 0..2 {
             for lane in 0..2 {
                 let l = s.inputs[side][lane];
-                if lines[l].feeds.is_some() || lines[l].end != End::None || lines[l].side.is_some() {
+                if lines[l].feeds.is_some() || lines[l].end != End::None || lines[l].side.is_some() || lines[l].splitter_input.is_some() {
                     return Err(format!("line {} is a splitter's input and has a way on of its own", ids[l]));
                 }
-                lines[l].splitter_input = Some((0, lane));
+                lines[l].splitter_input = Some((k, lane));
             }
         }
         splitters.push(s);
@@ -844,40 +862,60 @@ pub struct Installed {
 }
 
 /// `installOutputBeltOfOneCopy` (`oneCopyOutputBelt`, then `putOutputBelt`) into a one-copy world at the tick it stands
-/// at: None where the config states no output belt, a number of the section is above its output inserters' count, or
-/// an output inserter does not drop on a turbo belt with stacks of 4 (the run keeps each drop tile's own lane)
-pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config) -> Res<Option<Installed>> {
-    let Some(section) = section_of(config)? else { return Ok(None) };
+/// at: no belt where the config states no output belt, a number of the section is above its output inserters' count, or
+/// an output inserter does not drop on a turbo belt with stacks of 4 (the run keeps each drop tile's own lane). The
+/// config's `output_lines` in place of `output_belt`: installed where they hold one copy; lines of more copies are not
+/// installed in a run of one copy (the copies run them), and that run gives no status. The hand section's installed
+/// drops have the status `hand`
+pub fn install_one_copy(world: &mut World, labels: &mut Labels, config: &Config) -> Res<Outcome> {
+    if config.output_lines.is_some() {
+        let graph = graph_of(config)?.expect("stated");
+        if graph.copies > 1 {
+            return Ok(Outcome { installed: None, statuses: None });
+        }
+        return install_lines(world, labels, config, &graph);
+    }
+    let none = Outcome { installed: None, statuses: None };
+    let Some(section) = section_of(config)? else { return Ok(none) };
     let outputs = output_inserters_of(config)?;
     let g = geometry(&section, copy_spacing_of(config)?)?;
     let numbers = g.drops.iter().map(|d| d.copy).chain(g.side_loads.iter().filter_map(|l| if let Sender::Copy(c) = l.sender { Some(c) } else { None }));
     if numbers.into_iter().any(|n| n > outputs.len() as i64) {
-        return Ok(None);
+        return Ok(none);
     }
     if !outputs.iter().all(|&n| on_a_modelled_belt(config, n)) {
-        return Ok(None);
+        return Ok(none);
     }
     let installed = put_output_belt(world, labels, &g, &outputs, config)?;
     // `installOutputBeltOfOneCopy` keeps the item it takes away (the setpoint's): an output loss of it shuts the end
     let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
-    Ok(Some(installed))
+    Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
 
 /// `installOutputBelt` (output-belt-run.ts 301-304, from `installSharedLanes`) into a world of the copies at tick 0, with
-/// the one-copy config: None where it states no output belt. `putOutputBelt`'s asserts are refusals with their text: a
+/// the one-copy config: no belt where it states no output belt. `putOutputBelt`'s asserts are refusals with their text: a
 /// number whose inserter the run does not hold (in `put_output_belt`), a sink that is no turbo belt with stacks of 4.
-pub fn install_copies(world: &mut World, labels: &mut Labels, config: &Config) -> Res<Option<Installed>> {
+/// The config's `output_lines` in place of `output_belt`: refused where they hold other copies than the run's `copies`.
+pub fn install_copies(world: &mut World, labels: &mut Labels, config: &Config, copies: usize) -> Res<Outcome> {
     if world.tick != 0 {
         return Err("The output belt goes in before the first tick".into());
     }
-    let Some(section) = section_of(config)? else { return Ok(None) };
+    if config.output_lines.is_some() {
+        let graph = graph_of(config)?.expect("stated");
+        let stated = !(graph.lines.is_empty() && graph.drops.is_empty());
+        if stated && graph.copies != copies as u64 {
+            return Err(format!("The output lines hold {} copies, and the run of the copies runs {copies}. The run takes the output lines only at the copies they hold.", graph.copies));
+        }
+        return install_lines(world, labels, config, &graph);
+    }
+    let Some(section) = section_of(config)? else { return Ok(Outcome { installed: None, statuses: None }) };
     let outputs = output_inserters_of(config)?;
     let g = geometry(&section, copy_spacing_of(config)?)?;
     let installed = put_output_belt(world, labels, &g, &outputs, config)?;
     let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
     world.belts.output_belt.as_mut().expect("just put in").ends.item = item;
-    Ok(Some(installed))
+    Ok(Outcome { installed: Some(installed), statuses: Some(hand_statuses_of(&g, &outputs)?) })
 }
 
 /// `putOutputBelt` (output-belt-run.ts 295-315): each number's output inserter gets, in each lane of its belt, a drop
@@ -917,6 +955,472 @@ fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs
     Ok(Installed { loaders, ids })
 }
 
+/// The status of one drop by its effective inserter id and copy (from 1): of the preflight (what the config makes it
+/// eligible for) or of a run (what it was)
+#[derive(Debug, Clone, PartialEq)]
+pub enum Status {
+    /// A drop of `output_lines` that installs (the preflight: that may install)
+    Graph,
+    /// A drop of the hand section, `output_belt`
+    Hand,
+    /// A drop off the lines: an imported record, a component the config shows the model has no rule for, or one the run
+    /// refused
+    Fallback { rule: FallbackRule, reason: String, entity: Option<u64> },
+    /// A marked output drop with no section
+    Legacy,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DropStatus {
+    pub inserter: u64,
+    pub copy: u64,
+    pub status: Status,
+}
+
+/// The rule's word in `output_lines.fallbacks` (config/output-lines.ts `OUTPUT_LINE_FALLBACK_RULES`)
+pub fn rule_word(rule: FallbackRule) -> &'static str {
+    match rule {
+        FallbackRule::DropNoRule => "drop-no-rule",
+        FallbackRule::LoaderEndNotModelled => "loader-end-not-modelled",
+        FallbackRule::SplitterPriorityNone => "splitter-priority-none",
+        FallbackRule::SplitterSeveral => "splitter-several",
+        FallbackRule::SplitterFiltered => "splitter-filtered",
+        FallbackRule::BeltNotModelled => "belt-not-modelled",
+        FallbackRule::PickupFromLine => "pickup-from-line",
+        FallbackRule::OtherFeed => "other-feed",
+        FallbackRule::CycleNoEnd => "cycle-no-end",
+        FallbackRule::GraphRefused => "graph-refused",
+        FallbackRule::RuntimeRefused => "runtime-refused",
+    }
+}
+
+impl DropStatus {
+    /// `{inserter, copy, <field>, rule?, reason?, entity?}`: the preflight names its field `eligible`, a run's `status`
+    pub fn value(&self, field: &str) -> Value {
+        let mut entry = serde_json::Map::new();
+        entry.insert("inserter".into(), self.inserter.into());
+        entry.insert("copy".into(), self.copy.into());
+        let word = match &self.status {
+            Status::Graph => "graph",
+            Status::Hand => "hand",
+            Status::Fallback { .. } => "fallback",
+            Status::Legacy => "legacy",
+        };
+        entry.insert(field.into(), word.into());
+        if let Status::Fallback { rule, reason, entity } = &self.status {
+            entry.insert("rule".into(), rule_word(*rule).into());
+            entry.insert("reason".into(), reason.clone().into());
+            entry.insert("entity".into(), entity.map_or(Value::Null, Value::from));
+        }
+        Value::Object(entry)
+    }
+}
+
+/// The effective ids of the config's inserters whose belt drop is marked (`sink.drop_capture`)
+fn marked_inserters(config: &Config) -> Vec<u64> {
+    config.inserters.iter().enumerate().filter(|(_, a)| a.sink.kind == "belt" && a.sink.drop_capture.is_some()).map(|(k, a)| a.id.unwrap_or(k as u64 + 1)).collect()
+}
+
+/// `setpoint.copies`
+fn setpoint_copies(config: &Config) -> Res<f64> {
+    config.setpoint.get("copies").and_then(Value::as_f64).ok_or_else(|| "setpoint.copies".to_string())
+}
+
+/// The section's lines by component: lines joined in-line, by a side load or by a splitter are of one. By line, the
+/// component's number (from 0, in the order of the lines)
+fn components_of(graph: &OutputLinesGraph) -> Vec<usize> {
+    let n = graph.lines.len();
+    let index = |id: &str| graph.lines.iter().position(|l| l.id == id);
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn root(parent: &mut [usize], mut k: usize) -> usize {
+        while parent[k] != k {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        k
+    }
+    let mut join = |a: Option<usize>, b: Option<usize>| {
+        if let (Some(a), Some(b)) = (a, b) {
+            let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+            if ra != rb {
+                parent[ra.max(rb)] = ra.min(rb);
+            }
+        }
+    };
+    for (k, line) in graph.lines.iter().enumerate() {
+        join(Some(k), line.feeds.as_deref().and_then(index));
+    }
+    for load in &graph.side_loads {
+        join(index(&load.sender), index(&load.receiver));
+    }
+    for splitter in &graph.splitters {
+        let all: Vec<&String> = splitter.inputs.left.iter().chain(&splitter.inputs.right).chain(&splitter.outputs.left).chain(&splitter.outputs.right).collect();
+        for pair in all.windows(2) {
+            join(index(pair[0]), index(pair[1]));
+        }
+    }
+    let mut numbers: Vec<Option<usize>> = vec![None; n];
+    let mut next = 0;
+    (0..n)
+        .map(|k| {
+            let r = root(&mut parent, k);
+            *numbers[r].get_or_insert_with(|| {
+                next += 1;
+                next - 1
+            })
+        })
+        .collect()
+}
+
+/// The rule the config shows a component falls back by, and its words: more than one splitter, a splitter with no
+/// priority, or a drop onto a belt the model does not have
+fn component_rule(graph: &OutputLinesGraph, components: &[usize], component: usize, config: &Config) -> Option<(FallbackRule, String)> {
+    let line_of = |id: &str| graph.lines.iter().position(|l| l.id == id);
+    let splitters: Vec<&OutputSplitter> =
+        graph.splitters.iter().filter(|s| line_of(&s.inputs.left[0]).is_some_and(|l| components[l] == component)).collect();
+    if splitters.len() > 1 {
+        return Some((FallbackRule::SplitterSeveral, format!("The output lines join {} splitters. The model runs one splitter on a line.", splitters.len())));
+    }
+    if splitters.iter().any(|s| s.input_priority == SplitterPriority::None || s.output_priority == SplitterPriority::None) {
+        return Some((FallbackRule::SplitterPriorityNone, "A splitter on the output lines has no priority. The model runs a splitter with its priorities set.".into()));
+    }
+    let drops = graph.drops.iter().filter(|d| line_of(&d.line).is_some_and(|l| components[l] == component));
+    for drop in drops {
+        if !on_a_modelled_belt(config, drop.inserter) {
+            return Some((FallbackRule::BeltNotModelled, format!("Inserter {} drops onto a belt the model does not have: it runs turbo belts with stacks of 4.", drop.inserter)));
+        }
+    }
+    None
+}
+
+/// The section's full form, where the config states one (a `{ fallbacks }` section states none)
+fn graph_of(config: &Config) -> Res<Option<OutputLinesGraph>> {
+    let Some(lines) = &config.output_lines else { return Ok(None) };
+    let graph = lines.decoded()?;
+    Ok(Some(graph))
+}
+
+/// Refuses a graph whose copies are not the setpoint's: the lines hold the copies the import read
+pub fn graph_copies_refused(config: &Config) -> Res<()> {
+    let Some(graph) = graph_of(config)? else { return Ok(()) };
+    if graph.lines.is_empty() && graph.drops.is_empty() {
+        return Ok(());
+    }
+    let copies = setpoint_copies(config)?;
+    if graph.copies as f64 != copies {
+        return Err(format!(
+            "The output lines hold {} {}, and the setpoint asks for {copies}. The run takes the output lines only at the copies they hold.",
+            graph.copies,
+            if graph.copies == 1 { "copy" } else { "copies" }
+        ));
+    }
+    Ok(())
+}
+
+/// The status `hand` of each drop of the hand section, by its number's output inserter and copy, by inserter then copy
+fn hand_statuses_of(g: &Geometry, outputs: &[u64]) -> Res<Vec<DropStatus>> {
+    let k = outputs.len() as i64;
+    let mut found: Vec<DropStatus> = Vec::new();
+    for (at, _, _) in &join_of(g)?.drops {
+        let entry = DropStatus { inserter: outputs[(at - 1).rem_euclid(k) as usize], copy: ((at - 1).div_euclid(k) + 1) as u64, status: Status::Hand };
+        if !found.iter().any(|d| d.inserter == entry.inserter && d.copy == entry.copy) {
+            found.push(entry);
+        }
+    }
+    found.sort_by_key(|d| (d.inserter, d.copy));
+    Ok(found)
+}
+
+/// The preflight: for each inserter and copy, the status the config makes its drop eligible for, from the config alone.
+/// `graph` is eligibility, not coverage: a run can still refuse a component. A refusal the config shows is a fallback of
+/// every drop of the component; the imported fallback records are carried, also where no line installs; a marked drop
+/// that no section states is `legacy`. By inserter, then copy.
+pub fn preflight(config: &Config) -> Res<Vec<DropStatus>> {
+    let mut found: Vec<DropStatus> = Vec::new();
+    let put = |found: &mut Vec<DropStatus>, entry: DropStatus| {
+        match found.iter().position(|d| d.inserter == entry.inserter && d.copy == entry.copy) {
+            // a fallback goes before any other entry for the key
+            Some(k) => {
+                if matches!(entry.status, Status::Fallback { .. }) {
+                    found[k] = entry;
+                }
+            }
+            None => found.push(entry),
+        }
+    };
+    let copies;
+    if let Some(lines) = &config.output_lines {
+        graph_copies_refused(config)?;
+        let graph = lines.decoded()?;
+        copies = graph.copies;
+        for f in &graph.fallbacks {
+            put(&mut found, DropStatus { inserter: f.inserter, copy: f.copy, status: Status::Fallback { rule: f.rule, reason: f.reason.clone(), entity: f.entity } });
+        }
+        let components = components_of(&graph);
+        let rules: Vec<Option<(FallbackRule, String)>> =
+            (0..components.iter().copied().max().map_or(0, |m| m + 1)).map(|c| component_rule(&graph, &components, c, config)).collect();
+        for drop in &graph.drops {
+            let component = graph.lines.iter().position(|l| l.id == drop.line).map(|l| components[l]).ok_or(format!("output_lines: no line {}", drop.line))?;
+            let status = match &rules[component] {
+                None => Status::Graph,
+                Some((rule, reason)) => Status::Fallback { rule: *rule, reason: reason.clone(), entity: drop.entity },
+            };
+            put(&mut found, DropStatus { inserter: drop.inserter, copy: drop.copy, status });
+        }
+    } else if config.output_belt.is_some() {
+        let section = section_of(config)?.expect("stated");
+        let outputs = output_inserters_of(config)?;
+        for entry in hand_statuses_of(&geometry(&section, copy_spacing_of(config)?)?, &outputs)? {
+            put(&mut found, entry);
+        }
+        copies = 0;
+    } else {
+        copies = setpoint_copies(config)?.ceil().max(1.0) as u64;
+    }
+    // a marked drop counts as covered only where the lines state it; with no section it is legacy
+    if config.output_belt.is_none() {
+        for inserter in marked_inserters(config) {
+            for copy in 1..=copies.max(1) {
+                put(&mut found, DropStatus { inserter, copy, status: Status::Legacy });
+            }
+        }
+    }
+    found.sort_by_key(|d| (d.inserter, d.copy));
+    Ok(found)
+}
+
+/// The preflight of a config's JSON text, as the add-on and the WASM session give it to the worker:
+/// `{"ok":true,"preflight":[{inserter, copy, eligible, rule?, reason?, entity?}, ...]}`, or `{"ok":false,"refused":...}`
+pub fn preflight_text(config: &str) -> String {
+    let made = serde_json::from_str::<crate::serialization::OrderedJsonValue>(config)
+        .map_err(|e| format!("config: {e}"))
+        .and_then(|input| crate::contracts::config::config_of_input(&input))
+        .and_then(|config| preflight(&config));
+    match made {
+        Ok(statuses) => serde_json::json!({"ok": true, "preflight": statuses.iter().map(|s| s.value("eligible")).collect::<Vec<_>>()}).to_string(),
+        Err(why) => serde_json::json!({"ok": false, "refused": why, "panic": false}).to_string(),
+    }
+}
+
+/// What an install of a config's output section gives: the run of its belt where one goes in, and for `output_lines`
+/// the status of each drop as the run takes it (the preflight's, with the components the run refused as fallbacks)
+pub struct Outcome {
+    pub installed: Option<Installed>,
+    pub statuses: Option<Vec<DropStatus>>,
+}
+
+/// The output lines of a config installed into a world at the tick it stands at: the components the preflight finds
+/// eligible, each refused whole where the run cannot take one of its drops (a `runtime-refused` record for every drop of
+/// it, made before any traffic changes). The keys: drops by effective inserter id and copy, `inserter:<id>` of copy c at
+/// (c - 1) * 100000 + id; numbers as the hand section gives them where the inserter is an output inserter.
+fn install_lines(world: &mut World, labels: &mut Labels, config: &Config, graph: &OutputLinesGraph) -> Res<Outcome> {
+    let mut statuses = preflight(config)?;
+    let components = components_of(graph);
+    let component_of = |line: &str| graph.lines.iter().position(|l| l.id == line).map(|l| components[l]);
+    let outputs = output_inserters_of(config).unwrap_or_default();
+    let k = outputs.len() as i64;
+    let number_of = |inserter: u64, copy: u64, at: usize| -> i64 {
+        match outputs.iter().position(|&o| o == inserter) {
+            Some(j) => (copy as i64 - 1) * k + j as i64 + 1,
+            None => (graph.copies as i64) * k + at as i64 + 1,
+        }
+    };
+    let eligible = |s: &[DropStatus], inserter: u64, copy: u64| s.iter().any(|d| d.inserter == inserter && d.copy == copy && d.status == Status::Graph);
+    let count = components.iter().copied().max().map_or(0, |m| m + 1);
+    let mut kept = vec![false; count];
+    for c in 0..count {
+        let drops: Vec<&OutputDrop> = graph.drops.iter().filter(|d| component_of(&d.line) == Some(c)).collect();
+        if drops.is_empty() || !drops.iter().all(|d| eligible(&statuses, d.inserter, d.copy)) {
+            continue;
+        }
+        let mut refusal = None;
+        for d in &drops {
+            let label = format!("inserter:{}", (d.copy - 1) * 100_000 + d.inserter);
+            let Some(i) = labels.inserters.iter().position(|(l, _)| *l == label) else {
+                refusal = Some(format!("The run holds no inserter {} of copy {}, whose drop the output lines state.", d.inserter, d.copy));
+                break;
+            };
+            match &world.inserters[i].drop {
+                Drop::Belt { at_spot: false, .. } => {}
+                Drop::Belt { .. } => {
+                    refusal = Some(format!("Inserter {} of copy {} drops at a spot on a lane the copies share.", d.inserter, d.copy));
+                    break;
+                }
+                _ => {
+                    refusal = Some(format!("Inserter {} of copy {} does not drop onto a belt in the run.", d.inserter, d.copy));
+                    break;
+                }
+            }
+        }
+        if refusal.is_none() {
+            // the component's own model: a layout the join model cannot move is refused here, before the run
+            let only = join_of_graph(graph, &components, &[c], &number_of)?;
+            if let Err(e) = model_of(&only, world.tick) {
+                refusal = Some(format!("The model cannot run these output lines: {e}."));
+            }
+        }
+        match refusal {
+            None => kept[c] = true,
+            Some(reason) => {
+                for d in drops {
+                    let entry = DropStatus { inserter: d.inserter, copy: d.copy, status: Status::Fallback { rule: FallbackRule::RuntimeRefused, reason: reason.clone(), entity: d.entity } };
+                    if let Some(s) = statuses.iter_mut().find(|s| s.inserter == d.inserter && s.copy == d.copy) {
+                        *s = entry;
+                    }
+                }
+            }
+        }
+    }
+    let keep: Vec<usize> = (0..count).filter(|&c| kept[c]).collect();
+    if keep.is_empty() {
+        return Ok(Outcome { installed: None, statuses: Some(statuses) });
+    }
+    let join = join_of_graph(graph, &components, &keep, &number_of)?;
+    let (mut belt, loaders, ids) = model_of(&join, world.tick)?;
+    let mut named: Vec<(usize, u64, i64)> = Vec::new();
+    let mut numbers: Vec<(i64, u64, u64)> =
+        graph.drops.iter().enumerate().filter(|(_, d)| component_of(&d.line).is_some_and(|c| kept[c])).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.inserter, d.copy)).collect();
+    numbers.sort_unstable();
+    for (at, inserter, copy) in numbers {
+        let label = format!("inserter:{}", (copy - 1) * 100_000 + inserter);
+        let i = labels.inserters.iter().position(|(l, _)| *l == label).expect("checked above");
+        let Drop::Belt { traffics, .. } = &world.inserters[i].drop else { unreachable!("checked above") };
+        for &t in traffics {
+            let speed = world.belts.traffics[t].speed;
+            world.belts.traffics[t] = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, output_drop: Some(at) };
+            belt.hands.add_drop(t, copy as i64);
+            named.push((t, inserter, at));
+        }
+    }
+    belt.record_evidence(&named);
+    let item = config.setpoint.get("item").and_then(Value::as_str).and_then(|name| world.items.iter().position(|i| i == name));
+    belt.ends.item = item;
+    world.belts.output_belt = Some(belt);
+    labels.output_belt_lines = ids.clone();
+    Ok(Outcome { installed: Some(Installed { loaders, ids }), statuses: Some(statuses) })
+}
+
+/// The judged window `[from, to)` of a run whose last tick is `last`, as the copies judge reads its run (`copiesViewOf`,
+/// shared-lane-verdict.ts): the whole window cycles of the second half of the run
+pub fn judged_window(last: i64, window_cycle_ticks: f64) -> (i64, i64) {
+    let start = |k: f64| (k * window_cycle_ticks - 1e-9).ceil() as i64;
+    let first = (last as f64 / 2.0 / window_cycle_ticks).ceil();
+    let end = ((last as f64 + 1.0) / window_cycle_ticks + 1e-9).floor();
+    (start(first), start(end))
+}
+
+/// The answer's `output_lines` member: each drop's status, the judged window, and every hand of the installed drops
+/// that started before the window's end as it stood then (`HandRecord::at`): its ticks counted from `origin`, each event at
+/// or after the end left out (null, or a stack not yet put). Every event carries its tick, so a reader cuts it back to any
+/// earlier end exactly.
+pub fn lines_member(statuses: &[DropStatus], window: (i64, i64), records: &[crate::output_belt_hands::HandRecord], origin: i64, ids: &[String], config: &Config) -> Value {
+    use crate::output_belt_hands::Blocker;
+    let (from, to) = window;
+    let tick = |t: Option<i64>| t.map(|t| t - origin);
+    let id = |l: usize| ids.get(l).cloned().unwrap_or_default();
+    let terminal_lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.clone()).unwrap_or_default();
+    let terminal = |l: usize| {
+        let line = id(l);
+        match terminal_lanes.iter().find(|t| t.line == line) {
+            Some(t) => serde_json::json!({"line": line, "belt": t.belt, "lane": t.lane}),
+            None => serde_json::json!({"line": line}),
+        }
+    };
+    let hands: Vec<Value> = records
+        .iter()
+        .filter(|r| r.arrival - origin < to)
+        .map(|r| {
+            let r = r.at(to + origin);
+            let join = r.join.map(|j| match j {
+                Blocker::SideLoad { sender, receiver } => serde_json::json!({"kind": "side_load", "sender": id(sender), "receiver": id(receiver)}),
+                Blocker::Splitter { input, output } => serde_json::json!({"kind": "splitter", "input": id(input), "output": id(output)}),
+                Blocker::End { line } => serde_json::json!({"kind": "end", "line": id(line)}),
+            });
+            let stacks: Vec<Value> = r
+                .stacks
+                .iter()
+                .map(|s| serde_json::json!({"put": s.put - origin, "merged": tick(s.merged), "terminal": s.terminal.map(terminal)}))
+                .collect();
+            serde_json::json!({
+                "inserter": r.inserter, "copy": r.copy, "line": id(r.line), "arrival": r.arrival - origin, "stacks": stacks,
+                "last": tick(r.last), "blocked": tick(r.blocked), "free_cadence": r.free_cadence, "queued": tick(r.queued), "held": tick(r.held),
+                "join": join, "crossed": tick(r.crossed),
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "statuses": statuses.iter().map(|s| s.value("status")).collect::<Vec<_>>(),
+        "window": [from, to],
+        "hands": hands,
+    })
+}
+
+/// The join's layout of the section's components `keep`: its lines, side loads (the hood's side as the join's
+/// `downstream`), splitters with their priorities as sides, and drops by number; the loader lines as the infinite ends
+fn join_of_graph(graph: &OutputLinesGraph, components: &[usize], keep: &[usize], number_of: &dyn Fn(u64, u64, usize) -> i64) -> Res<Join> {
+    let kept = |id: &str| graph.lines.iter().position(|l| l.id == id).is_some_and(|l| keep.contains(&components[l]));
+    let lines: Vec<LayoutLine> = graph
+        .lines
+        .iter()
+        .filter(|l| kept(&l.id))
+        .map(|l| LayoutLine {
+            id: l.id.clone(),
+            length: l.length,
+            feeds: l.feeds.clone(),
+            end: l.end.map(|e| match e {
+                LineEnd::Shut => End::Shut,
+                LineEnd::Loader => End::Loader,
+            }),
+        })
+        .collect();
+    let side_loads = graph
+        .side_loads
+        .iter()
+        .filter(|s| kept(&s.sender))
+        .map(|s| LayoutSideLoad {
+            sender: s.sender.clone(),
+            receiver: s.receiver.clone(),
+            downstream: s.side == SideLoadSide::Downstream,
+            entity: match s.onto {
+                ReceivingEntity::Belt => Layout::Straight,
+                ReceivingEntity::UndergroundExit => Layout::Exit,
+                ReceivingEntity::UndergroundEntrance => Layout::Entrance,
+            },
+        })
+        .collect();
+    let side = |p: SplitterPriority| -> Res<usize> {
+        match p {
+            SplitterPriority::Left => Ok(0),
+            SplitterPriority::Right => Ok(1),
+            SplitterPriority::None => Err("output_lines: a splitter with no priority".into()),
+        }
+    };
+    let splitters = graph
+        .splitters
+        .iter()
+        .filter(|s| kept(&s.inputs.left[0]))
+        .map(|s| {
+            Ok(LayoutSplitter {
+                inputs: [s.inputs.left.clone(), s.inputs.right.clone()],
+                outputs: [s.outputs.left.clone(), s.outputs.right.clone()],
+                input_priority: side(s.input_priority)?,
+                output_priority: side(s.output_priority)?,
+            })
+        })
+        .collect::<Res<Vec<_>>>()?;
+    let drops = graph.drops.iter().enumerate().filter(|(_, d)| kept(&d.line)).map(|(at, d)| (number_of(d.inserter, d.copy, at), d.line.clone(), d.spot)).collect();
+    let infinite_end_lines = lines.iter().filter(|l| l.end == Some(End::Loader)).map(|l| l.id.clone()).collect();
+    Ok(Join { lines, side_loads, splitters, drops, infinite_end_lines })
+}
+
 #[cfg(test)]
 #[path = "output_belt_form_tests.rs"]
 mod form_tests;
+
+#[cfg(test)]
+#[path = "output_lines_preflight_tests.rs"]
+mod preflight_tests;
+
+#[cfg(test)]
+#[path = "output_lines_model_tests.rs"]
+mod model_tests;

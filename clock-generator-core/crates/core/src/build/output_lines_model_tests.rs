@@ -1,0 +1,165 @@
+//! The output lines of the import's fixtures as the join model runs them: a put on any spot of any line, by a line's
+//! boundary included, lands on a line (fixture c2, whose stacks cross into an underground belt); the merge order of the
+//! senders onto one receiving line reversed in both `lines` and `side_loads` still runs (fixture k); and drops whose side
+//! loads land on two lanes of one belt do not compete (fixture h).
+use super::*;
+use crate::contracts::output_lines::OutputLines;
+use crate::output_belt_hands::HandRecord;
+use crate::output_belt::{GAP, STEP};
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/src/import/fixtures/output-lines");
+
+fn fixture(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(format!("{FIXTURES}/{name}/output_lines.json")).expect("the fixture")).expect("JSON")
+}
+
+fn graph_of_value(value: &Value) -> OutputLinesGraph {
+    serde_json::from_value::<OutputLines>(value.clone()).expect("the section").decoded().expect("the full form")
+}
+
+/// The model of every line of the section, each drop numbered by its place in `drops` (from 1), its hands recorded as the
+/// hands of traffic `100 + number`
+fn model(value: &Value) -> OutputBelt {
+    let graph = graph_of_value(value);
+    let components = components_of(&graph);
+    let all: Vec<usize> = (0..components.iter().copied().max().map_or(0, |m| m + 1)).collect();
+    let join = join_of_graph(&graph, &components, &all, &|_, _, at| at as i64 + 1).expect("a join");
+    let (mut belt, _, _) = model_of(&join, 0).expect("a model");
+    let named: Vec<(usize, u64, i64)> = graph.drops.iter().enumerate().map(|(at, d)| (100 + at + 1, d.inserter, at as i64 + 1)).collect();
+    for (at, d) in graph.drops.iter().enumerate() {
+        belt.hands.add_drop(100 + at + 1, d.copy as i64);
+    }
+    belt.record_evidence(&named);
+    belt
+}
+
+/// Each drop of `numbers` puts a hand of 16 (stacks of 4) down every `every` ticks from tick 1, a stack a tick where the
+/// belt takes it, a hand starting only once the last is down; the records of the hands at `until`
+fn hands(belt: &mut OutputBelt, numbers: &[i64], every: i64, until: i64) -> Vec<HandRecord> {
+    let mut held: Vec<f64> = vec![0.0; numbers.len()];
+    for tick in 1..=until {
+        for (k, &at) in numbers.iter().enumerate() {
+            if held[k] == 0.0 && (tick - 1) % every == 0 {
+                held[k] = 16.0;
+            }
+            if held[k] > 0.0 && belt.try_place_held(100 + at as usize, at, tick, held[k], 4.0) {
+                held[k] -= 4.0;
+            }
+        }
+    }
+    belt.hand_records(until)
+}
+
+#[test]
+fn a_put_on_every_spot_by_a_line_boundary_lands_on_a_line_and_its_hands_cross_to_the_loader() {
+    // c2: a lane runs 128 on its belt, 768 through an underground belt and on to a loader
+    let section = fixture("c2");
+    let lines: Vec<(String, i64)> = graph_of_value(&section).lines.iter().map(|l| (l.id.clone(), l.length)).collect();
+    for (id, length) in lines {
+        for spot in [0, 1, STEP - 1, STEP, length / 2, length - GAP - 1, length - GAP, length - STEP, length - 1] {
+            if !(0..length).contains(&spot) {
+                continue;
+            }
+            let mut moved = section.clone();
+            moved["drops"][0]["line"] = Value::from(id.clone());
+            moved["drops"][0]["spot"] = Value::from(spot);
+            let mut belt = model(&moved);
+            let records = hands(&mut belt, &[1], 64, 4000);
+            // a hand of 16 every 64 ticks on an open lane: every hand started before the last 400 ticks is down and
+            // has crossed to the loader
+            assert!(records.len() >= 60, "{id} at {spot}: {} hands", records.len());
+            // the belt takes a stack of a hand only as the one before has moved on (by a line's start, where no line is
+            // upstream, a tick later): a put it refuses there is down within three ticks
+            assert!(records.iter().all(|r| r.blocked.is_none_or(|b| r.last.is_some_and(|l| l - b <= 3))), "{id} at {spot}: {records:?}");
+            assert!(records.iter().filter(|r| r.arrival < 3600).all(|r| r.last.is_some() && r.crossed.is_some()), "{id} at {spot}: {records:?}");
+        }
+    }
+}
+
+/// Fixture k with the two senders onto line 2/1 in the other order, in both `lines` and `side_loads`
+fn reversed(mut section: Value) -> Value {
+    let lines = section["lines"].as_array_mut().unwrap();
+    let (a, b) = (lines.iter().position(|l| l["id"] == "6/2").unwrap(), lines.iter().position(|l| l["id"] == "6/1").unwrap());
+    lines.swap(a, b);
+    section["side_loads"].as_array_mut().unwrap().swap(0, 1);
+    section
+}
+
+#[test]
+fn the_merge_order_reversed_in_both_lines_and_side_loads_runs() {
+    let section = fixture("k");
+    let other = reversed(section.clone());
+    assert_ne!(section, other);
+    for value in [&section, &other] {
+        let mut belt = model(value);
+        let records = hands(&mut belt, &[1], 48, 3000);
+        assert!(records.len() >= 60, "{} hands", records.len());
+        assert!(records.iter().filter(|r| r.arrival < 2600).all(|r| r.crossed.is_some()), "{records:?}");
+    }
+}
+
+#[test]
+fn the_side_loads_of_fixture_b_take_its_three_drops_to_the_loader() {
+    let mut belt = model(&fixture("b"));
+    let records = hands(&mut belt, &[1, 2, 3], 96, 3000);
+    for at in 1..=3u64 {
+        let of: Vec<&HandRecord> = records.iter().filter(|r| r.inserter == at).collect();
+        assert!(of.len() >= 30, "inserter {at}: {} hands", of.len());
+        assert!(of.iter().filter(|r| r.arrival < 2600).all(|r| r.crossed.is_some()), "inserter {at}: {of:?}");
+    }
+}
+
+#[test]
+fn drops_that_side_load_onto_two_lanes_of_one_belt_do_not_compete() {
+    // h: inserter 1's side belt lands on lane 2/1, inserter 2's on lane 2/2, from the opposite sides of belt 2
+    let alone = hands(&mut model(&fixture("h")), &[1], 32, 2000);
+    let together = hands(&mut model(&fixture("h")), &[1, 2], 32, 2000);
+    let of_one = |records: &[HandRecord]| records.iter().filter(|r| r.inserter == 1).map(|r| (r.arrival, r.last, r.blocked, r.held, r.crossed)).collect::<Vec<_>>();
+    assert_eq!(of_one(&together), of_one(&alone));
+    assert!(together.iter().filter(|r| r.inserter == 2).count() >= 50);
+}
+
+const TWO_BELTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/src/entities/belt/join/fixtures/two-belts-of-fixture-i.json");
+const SAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/config-samples/science/automation/automation-240.json");
+
+/// The terminal lanes a hand's stacks reached by the window's end
+fn terminals(hand: &Value) -> Vec<&Value> {
+    hand["stacks"].as_array().unwrap().iter().map(|s| &s["terminal"]).filter(|t| !t.is_null()).collect()
+}
+
+#[test]
+fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its_own_belt() {
+    // fixture i twice: inserters 1 to 8 on the lines of belt 1, inserters 9 to 16 on a copy of them that ends on belt 2
+    let section: Value = serde_json::from_str(&std::fs::read_to_string(TWO_BELTS).expect("the fixture")).expect("JSON");
+    let mut value: Value = serde_json::from_str(&std::fs::read_to_string(SAMPLE).expect("the sample")).expect("JSON");
+    let object = value.as_object_mut().expect("an object");
+    object.remove("format");
+    object.remove("output_belt");
+    object["setpoint"]["copies"] = Value::from(1);
+    object.insert("output_lines".into(), section.clone());
+    let config = crate::config::config_of_value(value).expect("the config decodes");
+    let graph = graph_of_value(&section);
+    let components = components_of(&graph);
+    let all: Vec<usize> = (0..components.iter().copied().max().map_or(0, |m| m + 1)).collect();
+    let (_, _, ids) = model_of(&join_of_graph(&graph, &components, &all, &|_, _, at| at as i64 + 1).expect("a join"), 0).expect("a model");
+    let mut belt = model(&section);
+    let numbers: Vec<i64> = (1..=16).collect();
+    let records = hands(&mut belt, &numbers, 96, 3000);
+    let statuses: Vec<DropStatus> = graph.drops.iter().map(|d| DropStatus { inserter: d.inserter, copy: d.copy, status: Status::Graph }).collect();
+    let window = judged_window(3000, 96.0);
+    let member = lines_member(&statuses, window, &records, 0, &ids, &config);
+    assert_eq!(member["window"], serde_json::json!([window.0, window.1]));
+    assert_eq!(member["statuses"].as_array().unwrap().len(), 16);
+    let hands = member["hands"].as_array().unwrap();
+    for inserter in 1..=16u64 {
+        let of: Vec<&Value> = hands.iter().filter(|h| h["inserter"] == inserter).collect();
+        assert!(of.len() >= 20, "inserter {inserter}: {} hands", of.len());
+        let belt = if inserter <= 8 { 1 } else { 2 };
+        assert!(of.iter().flat_map(|h| terminals(h)).all(|t| t["belt"] == belt), "inserter {inserter}: {:?}", of[0]["stacks"]);
+    }
+    // both lanes of both belts have their hands
+    let mut lanes: Vec<(u64, u64)> = hands.iter().flat_map(|h| terminals(h)).map(|t| (t["belt"].as_u64().unwrap(), t["lane"].as_u64().unwrap())).collect();
+    lanes.sort_unstable();
+    lanes.dedup();
+    assert_eq!(lanes, vec![(1, 1), (1, 2), (2, 1), (2, 2)]);
+}

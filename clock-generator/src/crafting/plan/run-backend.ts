@@ -296,13 +296,13 @@ export function copiesRequestOf(input: CopiesSeamInput, members?: Record<string,
         live: [...made.live, ...layout.live.map(at => `copies${at.slice(1)}`)],
     };
 }
-function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last_tick: number; output_belt: OutputBeltRun | undefined } {
+function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last_tick: number; output_belt: OutputBeltRun | undefined; output_lines: unknown } {
     const copies = answer?.copies;
     if (copies === undefined || copies === null || typeof copies !== "object") throw new Error("the core's answer has no copies");
     if (copies.refused !== undefined) throw new Error(`the core's copies refused: ${String(copies.refused)}`);
     if (copies.run_last_tick === undefined) throw new Error("the core's copies have no run_last_tick");
     const taken = copiesTakesOf(copies);
-    return { made: taken.made as ReturnType<typeof madeAtEndsOf>, last_tick: Number(copies.run_last_tick), output_belt: taken.output_belt };
+    return { made: taken.made as ReturnType<typeof madeAtEndsOf>, last_tick: Number(copies.run_last_tick), output_belt: taken.output_belt, output_lines: answer.output_lines };
 }
 
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any) => T): T {
@@ -326,24 +326,34 @@ export function aloneLaneRun(input: AloneSeamInput): ReturnType<typeof aloneRead
     return hookRun("alone", input, answer => aloneReadOf(answer, input.ids, input.taker_ids));
 }
 
-export function copiesSpanRun<S>(input: CopiesSeamInput, read: (made: ReturnType<typeof madeAtEndsOf>, last_tick: number, belt: OutputBeltRun | undefined) => S): S {
+export function copiesSpanRun<S>(input: CopiesSeamInput,
+    read: (made: ReturnType<typeof madeAtEndsOf>, last_tick: number, belt: OutputBeltRun | undefined, output_lines: unknown) => S): S {
     return hookRun("span", input, answer => {
         const span = spanPartsOf(answer);
-        return read(span.made, span.last_tick, span.output_belt);
+        return read(span.made, span.last_tick, span.output_belt, span.output_lines);
     });
 }
 
-export function copiesTakesRun(input: CopiesSeamInput): ReturnType<typeof copiesTakesOf> {
-    return hookRun("takes", input, answer => copiesTakesOf(answer.copies));
+/** `copiesTakesOf` of the answer's `copies`, with the answer's `output_lines` member where the config states the lines */
+function takesWithLinesOf(answer: any): ReturnType<typeof copiesTakesOf> & { output_lines?: unknown } {
+    return { ...copiesTakesOf(answer.copies), ...(answer.output_lines !== undefined && { output_lines: answer.output_lines }) };
+}
+
+export function copiesTakesRun(input: CopiesSeamInput): ReturnType<typeof copiesTakesOf> & { output_lines?: unknown } {
+    return hookRun("takes", input, takesWithLinesOf);
 }
 
 export type LadderSeamInput = CopiesSeamInput;
 export interface LadderParts<S, F> {
     input: () => LadderSeamInput;
     window_cycles: readonly number[];
-    /** `output_belt`: the belt's hands done by `last_tick`, where the config states an output belt (`outputBeltOf`) */
-    spanOf(made: ReturnType<typeof madeAtEndsOf>, last_tick: number, output_belt: OutputBeltRun | undefined): S;
-    fourOf(taken: ReturnType<typeof copiesTakesOf>): F;
+    /**
+     * `output_belt`: the belt's hands done by `last_tick`, where the config states an output belt or its output lines installed
+     * (`outputBeltOf`); `output_lines`: the core's member of the output lines, where the config states them (its reader cuts it
+     * to the end's window)
+     */
+    spanOf(made: ReturnType<typeof madeAtEndsOf>, last_tick: number, output_belt: OutputBeltRun | undefined, output_lines: unknown): S;
+    fourOf(taken: ReturnType<typeof copiesTakesOf> & { output_lines?: unknown }): F;
 }
 function ladderRequestOf(input: LadderSeamInput, window_cycles: readonly number[], stop_at: number | null, members: Record<string, boolean>) {
     const go_on_at = { window_cycles: [...window_cycles], stop_at };
@@ -357,15 +367,24 @@ interface LadderMade<S, F> {
     /** A refusal, an answer that makes nothing, or an error of the judge's: where it came (`at` the call) */
     refused?: { reason: string; at: number; panic: boolean };
 }
+/** Whether a config states output lines with a drop on them: the run of the copies installs what of them the run can take */
+export function statesOutputLines(config: { output_lines?: unknown }): boolean {
+    const section = config.output_lines as { drops?: unknown[] } | undefined;
+    return section !== undefined && Array.isArray(section.drops) && section.drops.length > 0;
+}
+
 function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: LadderSeamInput, parts: LadderParts<S, F>,
     judge: (span: S, count: number, index: number) => boolean, onEntry?: (span: S, index: number, call: number) => void): LadderMade<S, F> {
     const spans: S[] = [];
     let stop_at: number | null = 0;
     let calls = 0;
     let last: any;
-    // a config with an output belt: every call asks the `copies` member, whose belt hands, cut back to each end's tick, are the
-    // span's (`copies_at_ends` gives no hands)
-    const belt = (input.config as { output_belt?: unknown }).output_belt != null;
+    // a config with an output belt or output lines: every call asks the `copies` member, whose belt hands, cut back to each
+    // end's tick, are the span's (`copies_at_ends` gives no hands). Output lines of which no component installs give no hands:
+    // the ladder goes on without the line
+    const stated = (input.config as { output_belt?: unknown }).output_belt != null;
+    const lines = statesOutputLines(input.config as { output_lines?: unknown });
+    const belt = stated || lines;
     for (;;) {
         const members: Record<string, boolean> = stop_at === null || belt ? { copies: true, shadow: true } : { shadow: true };
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
@@ -374,12 +393,13 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
         if (last?.ok !== true) return { result: { spans }, calls, stop: "refused", last, refused: { reason: String(last?.refused ?? "no answer"), at: calls, panic: last?.panic === true } };
         const entries = last.copies_at_ends;
         if (!Array.isArray(entries)) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies_at_ends not given", at: calls, panic: false } };
-        if (belt && last.copies?.output_belt === undefined) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies.output_belt not given", at: calls, panic: false } };
+        if (stated && last.copies?.output_belt === undefined) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies.output_belt not given", at: calls, panic: false } };
+        const hands = belt ? last.copies?.output_belt : undefined;
         // a rerun from tick 0 reaches the same ends: only the new ones are judged
         for (let index = 0; index < entries.length; index++) {
             const entry = entries[index];
             const last_tick = Number(entry.last_tick);
-            const span = parts.spanOf(madeAtEndsOf(entry.made), last_tick, belt ? outputBeltOf(last.copies.output_belt, last_tick) : undefined);
+            const span = parts.spanOf(madeAtEndsOf(entry.made), last_tick, hands !== undefined ? outputBeltOf(hands, last_tick) : undefined, last.output_lines);
             onEntry?.(span, index, calls);
             if (index < spans.length) continue;
             spans.push(span);
@@ -392,7 +412,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
             if (last.copies === undefined || last.copies?.refused !== undefined) {
                 return { result: { spans }, calls, stop: "refused", last, refused: { reason: `copies ${last.copies === undefined ? "not given" : `refused: ${String(last.copies.refused)}`}`, at: calls, panic: false } };
             }
-            return { result: { spans, four: parts.fourOf(copiesTakesOf(last.copies)) }, calls, stop: "full", last };
+            return { result: { spans, four: parts.fourOf(takesWithLinesOf(last)) }, calls, stop: "full", last };
         }
         stop_at = entries.length > stop_at && stop_at + 1 < parts.window_cycles.length ? stop_at + 1 : null;
     }

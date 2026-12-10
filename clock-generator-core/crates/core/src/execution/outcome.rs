@@ -163,6 +163,9 @@ pub struct RunOutcome {
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
     pub copies_at_ends: Option<Vec<serde_json::Value>>,
+    /// Where the config states `output_lines`: each drop's status, the judged window and the hands of the installed drops
+    /// (build/output_belt.rs `lines_member`)
+    pub output_lines: Option<Value>,
     /// The span's Activations, where `Members::wake_activations` asked for them: `[tick, inserter id, cause]` each in the
     /// order made, `tick` the span's tick it was made in from 0 (the index the stock records that tick at)
     pub wake_activations: Option<Vec<Value>>,

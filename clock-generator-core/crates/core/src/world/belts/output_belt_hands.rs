@@ -31,6 +31,130 @@ pub struct Hands {
     pub drops: Vec<DropHand>,
     /// `OutputBeltRun.hands`: by copy, in the order copies were first done (the Map's)
     pub done: Vec<(i64, Vec<OutputHand>)>,
+    /// What each hand met on the way to its end, where the run records it (an installed `output_lines` section)
+    pub evidence: Option<Box<Evidence>>,
+}
+
+/// The join that holds a hand: a side load (its sender and receiver lines), a splitter (its input and the output it
+/// gives onto), or the end of a line; lines by their index in the model
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocker {
+    SideLoad { sender: usize, receiver: usize },
+    Splitter { input: usize, output: usize },
+    End { line: usize },
+}
+
+/// One stack of a hand: the tick it was put down, the tick it made the last merge of its way (where its way has none,
+/// its put) and the line with an end that merge took it to
+#[derive(Debug, Clone, PartialEq)]
+pub struct StackRecord {
+    pub put: i64,
+    pub merged: Option<i64>,
+    pub terminal: Option<usize>,
+}
+
+/// One hand of a named drop, from its first placement attempt. Every event carries its tick, so the record as it stood
+/// at an earlier tick is `at` that tick
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandRecord {
+    pub traffic: usize,
+    /// The effective inserter id and the copy (from 1)
+    pub inserter: u64,
+    pub copy: i64,
+    /// The line it drops on
+    pub line: usize,
+    /// Its first placement attempt
+    pub arrival: i64,
+    /// Its stacks put down, in order
+    pub stacks: Vec<StackRecord>,
+    /// The tick its last stack went down, once the hand is done
+    pub last: Option<i64>,
+    /// The first put of one of its stacks that the belt refused (raw)
+    pub blocked: Option<i64>,
+    /// That first refusal was at free cadence: only the hand's own stacks, each moving a full step every tick since its
+    /// put, stood in the way
+    pub free_cadence: bool,
+    /// The first refused put that was not at free cadence: the start of a queue delay
+    pub queued: Option<i64>,
+    /// The first tick a stack of it, put down, stood in a queue before its last merge
+    pub held: Option<i64>,
+    /// The join at the head of the queue at the first of `queued` and `held`
+    pub join: Option<Blocker>,
+    /// The tick its every stack had made the merges of its way (where its way has none, its placement), once done
+    pub crossed: Option<i64>,
+}
+
+impl HandRecord {
+    /// The record as it stood before tick `to`: every event at or after it left out
+    pub fn at(&self, to: i64) -> HandRecord {
+        let by = |t: Option<i64>| t.filter(|&t| t < to);
+        let stacks = self
+            .stacks
+            .iter()
+            .filter(|s| s.put < to)
+            .map(|s| {
+                let merged = by(s.merged);
+                StackRecord { put: s.put, merged, terminal: s.terminal.filter(|_| merged.is_some()) }
+            })
+            .collect();
+        let (blocked, queued, held) = (by(self.blocked), by(self.queued), by(self.held));
+        HandRecord {
+            stacks,
+            last: by(self.last),
+            blocked,
+            free_cadence: self.free_cadence && blocked.is_some(),
+            queued,
+            held,
+            join: self.join.filter(|_| queued.is_some() || held.is_some()),
+            crossed: by(self.crossed),
+            ..self.clone()
+        }
+    }
+}
+
+/// The hands' records, and what the model keeps to make them
+#[derive(Debug, Clone, Default)]
+pub struct Evidence {
+    pub records: Vec<HandRecord>,
+    /// The named drops: traffic, effective inserter id, the drop's number, and the record of its hand in hand
+    pub(crate) named: Vec<(usize, u64, i64, Option<usize>)>,
+    /// By line: whether a merge (a side load or a splitter) lies on its way on, and the line with an end it reaches
+    /// where its way on has no splitter
+    pub(crate) merge_ahead: Vec<bool>,
+    pub(crate) terminal_of: Vec<Option<usize>>,
+    /// The record and stack of each stack in `put` not yet given to the model (None: a stack of no recorded hand)
+    pub(crate) put_owner: Vec<Option<(usize, usize)>>,
+    /// The record and stack of each recorded stack on the lines, by its id (a stack taken off the lines leaves it)
+    pub(crate) stack_of: std::collections::HashMap<i64, (usize, usize)>,
+    /// The stacks on the lines that moved less than a step in some tick, by id
+    pub(crate) slowed: std::collections::HashSet<i64>,
+    /// The tick the model is moving, and the stacks that moved less than a step in that tick, by id
+    pub(crate) now: i64,
+    pub(crate) held_now: std::collections::HashSet<i64>,
+    /// The records first held in this tick, with the line the stack stood on
+    pub(crate) new_holds: Vec<(usize, usize)>,
+}
+
+impl Evidence {
+    /// Stack `k` of record `r` made its last merge (or, with none on its way, was put down) in tick `tick` onto `line`
+    pub(crate) fn made_merges(&mut self, r: usize, k: usize, tick: i64, line: usize) {
+        let stack = &mut self.records[r].stacks[k];
+        if stack.merged.is_none() {
+            stack.merged = Some(tick);
+            stack.terminal = self.terminal_of[line];
+        }
+        self.crossed_if_done(r);
+    }
+
+    /// The hand crosses once it is done and its every stack has made its merges
+    pub(crate) fn crossed_if_done(&mut self, r: usize) {
+        let record = &mut self.records[r];
+        if let (Some(last), None) = (record.last, record.crossed) {
+            if record.stacks.iter().all(|s| s.merged.is_some()) {
+                record.crossed = Some(record.stacks.iter().filter_map(|s| s.merged).fold(last, i64::max));
+            }
+        }
+    }
 }
 
 impl Hands {

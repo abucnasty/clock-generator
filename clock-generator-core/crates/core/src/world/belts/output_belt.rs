@@ -136,17 +136,29 @@ impl OutputBelt {
         for &(line, position) in &put {
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
         }
-        for (line, position) in put {
+        let owners = self.hands.evidence.as_mut().map(|e| {
+            e.now = self.done + 1;
+            e.held_now.clear();
+            std::mem::take(&mut e.put_owner)
+        });
+        for (k, (line, position)) in put.into_iter().enumerate() {
             let id = self.next_id;
             self.next_id += 1;
+            if let Some(Some(owner)) = owners.as_ref().map(|o| o[k]) {
+                self.hands.evidence.as_mut().expect("recorded").stack_of.insert(id, owner);
+            }
             insert(&mut self.lines[line], JoinStack { id, position });
         }
         for k in 0..self.order.len() {
             let line = self.order[k];
             self.move_line(line);
         }
-        for line in &mut self.lines {
-            if line.end == End::Opening {
+        self.trace_new_holds();
+        for l in 0..self.lines.len() {
+            if self.lines[l].end == End::Opening {
+                let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
+                taken.into_iter().for_each(|id| self.forget(id));
+                let line = &mut self.lines[l];
                 line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
                 line.end = End::Loader;
             }
@@ -166,6 +178,7 @@ impl OutputBelt {
                 // a side head lands or a splitter's head goes onto an output; else it stands at its line's end
                 let gone = if side.is_some() { self.land(l, stack) } else { self.hand_over(l, stack) };
                 if !gone {
+                    self.note_hold(l, stack.id);
                     keep.push(JoinStack { id: stack.id, position: 0 });
                 }
                 continue;
@@ -179,15 +192,22 @@ impl OutputBelt {
                 position = stack.position.min(position.max(ahead + GAP));
             }
             if end == End::Loader && position < LOADER_TAKE_POSITION {
+                self.forget(stack.id);
                 continue;
             }
             if position < 0 {
+                if position > stack.position - STEP {
+                    self.note_slow(stack.id);
+                }
                 if let Some(next) = feeds {
                     let length = self.lines[next].length;
                     insert(&mut self.lines[next], JoinStack { id: stack.id, position: length + position });
                     continue;
                 }
                 position = 0;
+            }
+            if position > stack.position - STEP {
+                self.note_hold(l, stack.id);
             }
             keep.push(JoinStack { id: stack.id, position });
         }
@@ -232,16 +252,22 @@ impl OutputBelt {
             line = self.lines[line].ups[0];
         }
         insert(&mut self.lines[line], JoinStack { id: stack.id, position: spot });
+        self.note_merge(line, stack.id);
         true
     }
 
     /// join-model.ts `receivingLane`: the positions from `low` to `high`, ascending
     fn receiving_lane(&self, receiver: usize, low: i64, high: i64) -> Vec<i64> {
+        self.receiving_stacks(receiver, low, high).into_iter().map(|(position, _)| position).collect()
+    }
+
+    /// `receiving_lane` with each stack's id
+    fn receiving_stacks(&self, receiver: usize, low: i64, high: i64) -> Vec<(i64, i64)> {
         let mut positions = Vec::new();
-        let add = |positions: &mut Vec<i64>, line: usize, offset: i64| {
+        let add = |positions: &mut Vec<(i64, i64)>, line: usize, offset: i64| {
             for s in &self.lines[line].stacks {
                 if s.position + offset >= low && s.position + offset <= high {
-                    positions.push(s.position + offset);
+                    positions.push((s.position + offset, s.id));
                 }
             }
         };
@@ -288,6 +314,7 @@ impl OutputBelt {
             }
             if let Some(spot) = spot {
                 insert(&mut self.lines[output], JoinStack { id: stack.id, position: spot });
+                self.note_merge(output, stack.id);
                 return true;
             }
         }
@@ -306,21 +333,118 @@ impl OutputBelt {
     /// OutputBeltRun.landing: where a stack put down on number `at`'s drop tile in this tick lands, or None
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
+        let (line, spot) = self.drop_of(at);
+        let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
+        positions.sort_unstable();
+        self.landing_on(line, spot, &positions)
+    }
+
+    /// Where a stack put down at `spot` on `line` lands among the stacks at `positions` (ascending, in `line`'s positions): the
+    /// line that holds the landing and the position on it, or None where the put is refused. The one decision of a put and of
+    /// its free cadence (`refused_at_free_cadence`).
+    /// - `landing_among`.
+    /// - The start of the way on: a landing within a step of the start of the last line of the way on, where that line can
+    ///   hold its stacks (`start_of_way`), stands there after its next step (a landing past it stands there now). Every other stack is then behind
+    ///   the spot (a stack at or before the spot puts the landing a gap behind it), so one within a gap of the start refuses
+    ///   the put: a landing a gap behind it is a gap or more past the spot. The way is walked only for a landing less than a
+    ///   step into its line: the start of the way is never after the line's own.
+    /// - A landing past the line's ends goes onto the line that holds it, so that no put leaves its line; where no line holds
+    ///   it, the put is refused.
+    fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<(usize, i64)> {
+        let mut landing = Self::landing_among(spot, positions)?;
+        if landing < STEP {
+            let (floor, holds) = self.start_of_way(line);
+            if landing < floor || (holds && landing - STEP < floor) {
+                if positions.iter().any(|&position| position < floor + GAP) {
+                    return None;
+                }
+                landing = landing.max(floor);
+            }
+        }
+        let mut l = line;
+        while landing >= self.lines[l].length {
+            let &up = self.lines[l].ups.first()?;
+            landing -= self.lines[l].length;
+            l = up;
+        }
+        while landing < 0 {
+            l = self.lines[l].feeds.expect("a landing at or after the start of the way on");
+            landing += self.lines[l].length;
+        }
+        Some((l, landing))
+    }
+
+    /// The start of the last line on `line`'s way on along its feeds, in `line`'s positions (0 where it feeds none), and
+    /// whether that line can hold its stacks at its start: a dead end, a side-load sender or a splitter input (the merge can
+    /// refuse its head, which is not known at the put). A loader's line does not, shut or not: its end is the loader's.
+    fn start_of_way(&self, line: usize) -> (i64, bool) {
+        let (mut l, mut offset) = (line, 0);
+        for _ in 0..self.lines.len() {
+            let Some(next) = self.lines[l].feeds else { break };
+            offset -= self.lines[next].length;
+            l = next;
+        }
+        let last = &self.lines[l];
+        (offset, matches!(last.end, End::None | End::Shut) && !self.ends.loaders.contains(&l))
+    }
+
+    /// The line and spot of number `at`'s drop
+    fn drop_of(&self, at: i64) -> (usize, i64) {
         let &(_, line, spot) = self.drops.iter().find(|d| d.0 == at).unwrap_or_else(|| panic!("Number {at} drops on no point of the output belt"));
-        let mut positions: Vec<i64> = self.lines[line].stacks.iter().map(|s| s.position).collect();
-        positions.extend(self.put.iter().filter(|p| p.0 == line).map(|p| p.1));
-        positions.sort();
+        (line, spot)
+    }
+
+    /// The stacks a put at `spot` on `line` can meet, in that line's positions, with their ids (None: a put of this tick):
+    /// every stack of the line, and those of the lines it joins in-line within the collision range, a step and a gap
+    /// either side of the landing's reach
+    fn nearby(&self, line: usize, spot: i64) -> Vec<(i64, Option<i64>)> {
+        let of = |l: usize, offset: i64| {
+            self.lines[l].stacks.iter().map(move |s| (s.position + offset, Some(s.id))).chain(self.put.iter().filter(move |p| p.0 == l).map(move |p| (p.1 + offset, None)))
+        };
+        let mut found: Vec<(i64, Option<i64>)> = of(line, 0).collect();
+        let (low, high) = (spot - STEP - GAP, spot + GAP + STEP);
+        let (mut l, mut offset) = (line, 0);
+        while low < offset {
+            let Some(next) = self.lines[l].feeds else { break };
+            offset -= self.lines[next].length;
+            l = next;
+            found.extend(of(l, offset).filter(|p| p.0 >= low && p.0 <= high));
+        }
+        let (mut l, mut offset) = (line, self.lines[line].length);
+        while offset <= high {
+            let Some(&up) = self.lines[l].ups.first() else { break };
+            found.extend(of(up, offset).filter(|p| p.0 >= low && p.0 <= high));
+            offset += self.lines[up].length;
+            l = up;
+        }
+        found
+    }
+
+    /// A refused put of number `at` of record `r` at free cadence: without the hand's own stacks that moved a full step every
+    /// tick since their put, the put would land
+    fn refused_at_free_cadence(&self, at: i64, r: usize) -> bool {
+        let Some(e) = self.hands.evidence.as_ref() else { return false };
+        let (line, spot) = self.drop_of(at);
+        let near = self.nearby(line, spot);
+        let own_free = |id: Option<i64>| id.is_some_and(|id| e.stack_of.get(&id).is_some_and(|o| o.0 == r) && !e.slowed.contains(&id));
+        if !near.iter().any(|p| own_free(p.1)) {
+            return false;
+        }
+        let mut others: Vec<i64> = near.into_iter().filter(|p| !own_free(p.1)).map(|p| p.0).collect();
+        others.sort_unstable();
+        self.landing_on(line, spot, &others).is_some()
+    }
+
+    /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending): a step before the spot, then a
+    /// gap behind each stack that it would reach; None where that is a gap or more past the spot
+    fn landing_among(spot: i64, positions: &[i64]) -> Option<i64> {
         let mut landing = spot - STEP;
-        for position in positions {
+        for &position in positions {
             if position <= landing + STEP {
                 landing = landing.max(position + GAP);
             }
         }
-        if landing >= spot + GAP {
-            None
-        } else {
-            Some((line, landing))
-        }
+        (landing < spot + GAP).then_some(landing)
     }
 
     /// `OutputBeltRun.key` as words: the run brought up to the tick, then the stacks not yet
@@ -379,12 +503,235 @@ impl OutputBelt {
         self.ends.pending.extend(loaders.into_iter().map(|line| (line, End::Loader)));
     }
 
+    /// Records each hand of the named drops (`(traffic, inserter, number)`) from here: what it met on its way
+    pub fn record_evidence(&mut self, named: &[(usize, u64, i64)]) {
+        let n = self.lines.len();
+        let mut merge_ahead = vec![false; n];
+        let mut terminal_of = vec![None; n];
+        for start in 0..n {
+            let mut l = start;
+            for _ in 0..=n {
+                let line = &self.lines[l];
+                if line.side.is_some() || line.splitter_input.is_some() {
+                    merge_ahead[start] = true;
+                }
+                if line.splitter_input.is_some() {
+                    break;
+                }
+                match (line.feeds, line.side) {
+                    (Some(next), _) => l = next,
+                    (None, Some((receiver, _))) => l = receiver,
+                    (None, None) => {
+                        terminal_of[start] = Some(l);
+                        break;
+                    }
+                }
+            }
+        }
+        self.hands.evidence = Some(Box::new(crate::output_belt_hands::Evidence {
+            named: named.iter().map(|&(traffic, inserter, at)| (traffic, inserter, at, None)).collect(),
+            merge_ahead,
+            terminal_of,
+            ..Default::default()
+        }));
+    }
+
+    /// A stack moved less than a step in this tick, or stood held at a merge: a hold of its hand where it has a merge to make
+    fn note_hold(&mut self, line: usize, id: i64) {
+        let Some(e) = self.hands.evidence.as_mut() else { return };
+        e.held_now.insert(id);
+        e.slowed.insert(id);
+        if let Some(&(r, k)) = e.stack_of.get(&id) {
+            if e.records[r].held.is_none() && e.records[r].stacks[k].merged.is_none() {
+                e.records[r].held = Some(e.now);
+                e.new_holds.push((r, line));
+            }
+        }
+    }
+
+    /// A stack moved less than a step in this tick, with no hold of its hand
+    fn note_slow(&mut self, id: i64) {
+        if let Some(e) = self.hands.evidence.as_mut() {
+            e.held_now.insert(id);
+            e.slowed.insert(id);
+        }
+    }
+
+    /// A stack left the lines (a loader took it): the evidence keeps no more of it
+    fn forget(&mut self, id: i64) {
+        if let Some(e) = self.hands.evidence.as_mut() {
+            e.stack_of.remove(&id);
+            e.slowed.remove(&id);
+        }
+    }
+
+    /// A stack landed or went onto a splitter's output on `line`: where no merge lies ahead of it, it made its merges
+    fn note_merge(&mut self, line: usize, id: i64) {
+        let Some(e) = self.hands.evidence.as_mut() else { return };
+        if e.merge_ahead[line] {
+            return;
+        }
+        if let Some(&(r, k)) = e.stack_of.get(&id) {
+            let now = e.now;
+            e.made_merges(r, k, now, line);
+        }
+    }
+
+    /// The join of each hold first seen in this tick, traced once the tick's movement is done
+    fn trace_new_holds(&mut self) {
+        let Some(holds) = self.hands.evidence.as_mut().map(|e| std::mem::take(&mut e.new_holds)) else { return };
+        for (r, line) in holds {
+            let join = self.blocker(line);
+            let record = &mut self.hands.evidence.as_mut().expect("recorded").records[r];
+            record.join.get_or_insert(join);
+        }
+    }
+
+    /// The join at the head of the queue a stack on `l` stands in: downstream along the feeds; at a side load, on into the
+    /// receiving lane where the stacks of it that refuse the sender's head stood held in the tick (moved less than a step),
+    /// else that side load; at a splitter, on into the output of the first side (the output priority's first) whose stack
+    /// the input's head meets stood held, else that splitter; at the last, the end of the line
+    pub fn blocker(&self, mut l: usize) -> crate::output_belt_hands::Blocker {
+        use crate::output_belt_hands::Blocker;
+        let held = |id: i64| self.hands.evidence.as_ref().is_some_and(|e| e.held_now.contains(&id));
+        for _ in 0..=self.lines.len() {
+            let line = &self.lines[l];
+            if let Some((receiver, point)) = line.side {
+                // the landing of the sender's head (where a refused head stands, at 0) among the receiving lane's held stacks alone
+                let head = line.stacks.first().map_or(0, |s| s.position);
+                let mut spot = point - STEP + head;
+                let near: Vec<i64> = self.receiving_stacks(receiver, spot - GAP, point + GAP - 1).into_iter().filter(|s| held(s.1)).map(|s| s.0).collect();
+                let mut moved = true;
+                while moved {
+                    moved = false;
+                    for &position in &near {
+                        if spot - GAP < position && (position <= spot || position <= point) {
+                            spot = position + GAP;
+                            moved = true;
+                        }
+                    }
+                }
+                if spot > point + GAP - 1 {
+                    l = receiver;
+                    continue;
+                }
+                return Blocker::SideLoad { sender: l, receiver };
+            }
+            if let Some((s, lane)) = line.splitter_input {
+                let splitter = &self.splitters[s];
+                let sides = [splitter.output_priority, 1 - splitter.output_priority];
+                match sides.iter().map(|&side| splitter.outputs[side][lane]).find(|&o| self.last_on_path(o).is_some_and(held)) {
+                    Some(output) => {
+                        l = output;
+                        continue;
+                    }
+                    None => return Blocker::Splitter { input: l, output: splitter.outputs[splitter.output_priority][lane] },
+                }
+            }
+            match line.feeds {
+                Some(next) => l = next,
+                None => return Blocker::End { line: l },
+            }
+        }
+        Blocker::End { line: l }
+    }
+
+    /// The id of the stack a hand-over onto `output` meets (`hand_over`'s `last`): the last on it, else the last on its way on
+    fn last_on_path(&self, output: usize) -> Option<i64> {
+        if let Some(last) = self.lines[output].stacks.last() {
+            return Some(last.id);
+        }
+        let mut next = self.lines[output].feeds;
+        while let Some(n) = next {
+            if let Some(last) = self.lines[n].stacks.last() {
+                return Some(last.id);
+            }
+            next = self.lines[n].feeds;
+        }
+        None
+    }
+
+    /// OutputBeltDrop.tryPlace with the hand's bookkeeping (world/belts/output_belt_hands.rs): traffic `traffic` of the drop of
+    /// number `at` puts a stack down in this tick; `held` the hand's quantity before the stack leaves it, `stack` the lane's
+    /// stack size
+    pub fn try_place_held(&mut self, traffic: usize, at: i64, tick: i64, held: f64, stack: f64) -> bool {
+        if self.hands.evidence.is_none() {
+            self.hands.arrive(traffic, tick);
+            if !self.put_down(at, tick) {
+                return false;
+            }
+            self.hands.placed(traffic, tick, held, stack);
+            return true;
+        }
+        let new_hand = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
+        self.hands.arrive(traffic, tick);
+        let copy = self.hands.drops.iter().find(|d| d.traffic == traffic).map_or(0, |d| d.copy);
+        let line = self.drop_of(at).0;
+        let e = self.hands.evidence.as_mut().expect("recorded");
+        let Some(k) = e.named.iter().position(|n| n.0 == traffic) else {
+            // a drop of a component that is not recorded
+            if !self.put_down(at, tick) {
+                return false;
+            }
+            self.hands.placed(traffic, tick, held, stack);
+            return true;
+        };
+        if new_hand || e.named[k].3.is_none() {
+            let inserter = e.named[k].1;
+            e.records.push(crate::output_belt_hands::HandRecord {
+                traffic, inserter, copy, line, arrival: tick, stacks: vec![], last: None, blocked: None, free_cadence: false, queued: None, held: None,
+                join: None, crossed: None,
+            });
+            e.named[k].3 = Some(e.records.len() - 1);
+        }
+        let r = e.named[k].3.expect("a record");
+        let Some(landing) = self.landing(at, tick) else {
+            let free = self.refused_at_free_cadence(at, r);
+            let join = (!free).then(|| self.blocker(line));
+            let record = &mut self.hands.evidence.as_mut().expect("recorded").records[r];
+            if record.blocked.is_none() {
+                record.blocked = Some(tick);
+                record.free_cadence = free;
+            }
+            if let Some(join) = join {
+                record.queued.get_or_insert(tick);
+                record.join.get_or_insert(join);
+            }
+            return false;
+        };
+        self.put.push(landing);
+        self.hands.placed(traffic, tick, held, stack);
+        let done = !self.hands.drops.iter().any(|d| d.traffic == traffic && d.in_hand);
+        let e = self.hands.evidence.as_mut().expect("recorded");
+        let s = e.records[r].stacks.len();
+        e.records[r].stacks.push(crate::output_belt_hands::StackRecord { put: tick, merged: None, terminal: None });
+        e.put_owner.push(Some((r, s)));
+        if !e.merge_ahead[landing.0] {
+            e.made_merges(r, s, tick, landing.0);
+        }
+        if done {
+            e.records[r].last = Some(tick);
+            e.named[k].3 = None;
+            e.crossed_if_done(r);
+        }
+        true
+    }
+
+    /// The records of the hands, the model brought up to the tick
+    pub fn hand_records(&mut self, tick: i64) -> Vec<crate::output_belt_hands::HandRecord> {
+        self.advance_to(tick);
+        self.hands.evidence.as_ref().map_or_else(Vec::new, |e| e.records.clone())
+    }
+
     /// OutputBeltRun.putDown
     pub fn put_down(&mut self, at: i64, tick: i64) -> bool {
         match self.landing(at, tick) {
             None => false,
             Some(landing) => {
                 self.put.push(landing);
+                if let Some(e) = self.hands.evidence.as_mut() {
+                    e.put_owner.push(None);
+                }
                 true
             }
         }
@@ -394,6 +741,10 @@ impl OutputBelt {
 #[cfg(test)]
 #[path = "output_belt_join_replay.rs"]
 mod join_replay;
+
+#[cfg(test)]
+#[path = "output_belt_evidence_tests.rs"]
+mod evidence_tests;
 
 #[cfg(test)]
 mod tests {

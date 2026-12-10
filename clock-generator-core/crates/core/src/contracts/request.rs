@@ -122,6 +122,9 @@ pub struct Members {
     /// `wake_activations`: the span's update list observed, each Activation it made with its cause (world/scheduling.rs
     /// `Event`); observing changes no state, so the run is the same without it
     pub wake_activations: bool,
+    /// `output_lines` of a run of the hand section (`output_belt`): each installed drop's status `hand`, the judged window
+    /// and no hands. A config that states `output_lines` gives the member unasked
+    pub output_lines: bool,
 }
 
 pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, String> {
@@ -149,6 +152,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "plan_marks" => &mut m.plan_marks,
             "drops" => &mut m.drops,
             "wake_activations" => &mut m.wake_activations,
+            "output_lines" => &mut m.output_lines,
             _ => return Err(format!("members.{name}: not a member the core returns")),
         };
         *field = on;

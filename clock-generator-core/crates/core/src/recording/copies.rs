@@ -207,7 +207,12 @@ impl CopiesRecord {
         Value::Array(made)
     }
 
-    /// One tick, after the inserters' update and before the machines
+    /// The last tick recorded (`run_last_tick`)
+    pub fn run_last_tick(&self) -> i64 {
+        self.run_last_tick
+    }
+
+        /// One tick, after the inserters' update and before the machines
     pub fn tick(&mut self, world: &mut World) {
         if let Some(trace) = &mut self.trace { trace.after_inserters(world); }
         let tick = world.tick;

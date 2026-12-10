@@ -141,6 +141,8 @@ struct Answer<'a> {
     drops: Option<&'a Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     copies_at_ends: Option<&'a [Value]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_lines: Option<&'a Value>,
 }
 
 /// One complete run answer. Optional members are written only when the recording produced them.
@@ -180,6 +182,7 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
         output_block_rows: o.output_block_rows.as_deref(),
         drops: o.drops.as_ref(),
         copies_at_ends: o.copies_at_ends.as_deref(),
+        output_lines: o.output_lines.as_ref(),
     };
     serde_json::to_string(&answer).expect("an answer serializes")
 }

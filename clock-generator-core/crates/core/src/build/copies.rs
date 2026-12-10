@@ -202,6 +202,8 @@ pub struct Copies {
     pub record_ends: Option<Option<(String, Vec<u64>)>>,
     /// Replay the exact final lane keys, accounting and cuts, optionally exercising the full warm-up.
     pub lane_observation: Option<LaneObservation>,
+    /// The copies the run holds: the config's own and its later copies
+    pub copies: usize,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -232,7 +234,7 @@ impl Copies {
         let read_output_key = layout.get("read_output_key").map(|v| v.scalar().as_bool().ok_or("copies: read_output_key must be boolean")).transpose()?.unwrap_or(false);
         let lane_observation = layout.get("lane_observation").map(OrderedJsonValue::decode).transpose().map_err(|e| format!("lane observation: {e}"))?;
         let record_ends = layout.get("record_ends").map(OrderedJsonValue::decode).transpose().map_err(|e| format!("copies record ends: {e}"))?;
-        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, record_ends, lane_observation })
+        Ok(Copies { all, rows: rows_of(layout)?, record, trace, read_output_key, record_ends, lane_observation, copies: 1 + later.len() })
     }
 
     /// The config the install of the shared lanes and the output belt reads (`installSharedLanes(context, clocked,
@@ -408,13 +410,12 @@ pub fn install_shared_lanes(world: &mut World, labels: &Labels, config: &Config,
 }
 
 /// `installSharedLanes` whole on a World of the config with its copies at tick 0: the rows' lanes, then the output belt
-/// (`installOutputBelt`, output-belt-run.ts 301-304), both from the config it reads (`Copies::install_config`). A run
-/// of the copies calls this before its first tick.
-pub fn install(world: &mut World, labels: &mut Labels, run: &Config, copies: &Copies) -> Res<()> {
+/// (`installOutputBelt`, output-belt-run.ts 301-304), both from the config it reads (`Copies::install_config`), the
+/// output lines at the copies the run holds (`1 + later.len()`). A run of the copies calls this before its first tick.
+pub fn install(world: &mut World, labels: &mut Labels, run: &Config, copies: &Copies) -> Res<crate::output_belt_config::Outcome> {
     let config = copies.install_config(run);
     install_shared_lanes(world, labels, config, &copies.rows)?;
-    crate::output_belt_config::install_copies(world, labels, config)?;
-    Ok(())
+    crate::output_belt_config::install_copies(world, labels, config, copies.copies)
 }
 
 /// The fed lanes of a run of the copies made once before the run: a lane its feeders do

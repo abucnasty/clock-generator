@@ -1,0 +1,78 @@
+{
+  "lines": [
+    {
+      "id": "stretch 1 left lane: the tile of the drop of copy 2",
+      "length": 256,
+      "feeds": "stretch 1 left lane: drop of copy 2 to drop of copy 1"
+    },
+    {
+      "id": "stretch 1 left lane: drop of copy 2 to drop of copy 1",
+      "length": 2304,
+      "feeds": "stretch 1 left lane: drop of copy 1 to the infinite end"
+    },
+    {
+      "id": "stretch 1 left lane: drop of copy 1 to the infinite end",
+      "length": 2599,
+      "feeds": "the infinite end's loader, left lane"
+    },
+    {
+      "id": "stretch 1 right lane: the tile of the drop of copy 2",
+      "length": 256,
+      "feeds": "stretch 1 right lane: drop of copy 2 to drop of copy 1"
+    },
+    {
+      "id": "stretch 1 right lane: drop of copy 2 to drop of copy 1",
+      "length": 2304,
+      "feeds": "stretch 1 right lane: drop of copy 1 to the infinite end"
+    },
+    {
+      "id": "stretch 1 right lane: drop of copy 1 to the infinite end",
+      "length": 2410,
+      "feeds": "the infinite end's loader, right lane"
+    },
+    {
+      "id": "the infinite end's loader, left lane",
+      "length": 128,
+      "end": "loader"
+    },
+    {
+      "id": "the infinite end's loader, right lane",
+      "length": 128,
+      "end": "loader"
+    }
+  ],
+  "side_loads": [],
+  "splitters": [],
+  "drops": [
+    {
+      "inserter": 3,
+      "copy": 1,
+      "entity": null,
+      "line": "stretch 1 left lane: drop of copy 2 to drop of copy 1",
+      "spot": 77
+    },
+    {
+      "inserter": 4,
+      "copy": 1,
+      "entity": null,
+      "line": "stretch 1 right lane: the tile of the drop of copy 2",
+      "spot": 179
+    }
+  ],
+  "terminal_lanes": [
+    {
+      "line": "the infinite end's loader, left lane",
+      "belt": 1,
+      "lane": 1,
+      "physical": 1
+    },
+    {
+      "line": "the infinite end's loader, right lane",
+      "belt": 1,
+      "lane": 2,
+      "physical": 2
+    }
+  ],
+  "copies": 1,
+  "fallbacks": []
+}

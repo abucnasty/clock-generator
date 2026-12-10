@@ -14,6 +14,8 @@ export interface CoreBinding {
     batchThreadCount?(): number;
     closeJob(handle: number): boolean;
     jobSizes(handle: number): string;
+    /** The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone */
+    outputLinesPreflight(config: string): string;
     panicCaughtForTest(): string;
 }
 

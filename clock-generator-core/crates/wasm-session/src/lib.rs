@@ -159,6 +159,17 @@ pub extern "C" fn run_job(handle: u32) -> usize {
     answer(text)
 }
 
+/// The output lines' preflight of the config text in the input (the add-on's `outputLinesPreflight`; the answer's length)
+#[no_mangle]
+pub extern "C" fn output_lines_preflight() -> usize {
+    hooked();
+    let text = match String::from_utf8(take_input()) {
+        Err(_) => refused("config: not UTF-8", false),
+        Ok(config) => engine::output_belt_config::preflight_text(&config),
+    };
+    answer(text)
+}
+
 #[no_mangle]
 pub extern "C" fn close_job(handle: u32) -> u32 {
     JOBS.with(|jobs| jobs.borrow_mut().open.remove(&handle).is_some() as u32)
