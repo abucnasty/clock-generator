@@ -36,7 +36,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 
 ### Fixed
-- generation: Takt Batches clocks no longer fall short where an output hand outgrows its machine
+- generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
 
 ## [0.33.0] - 2026-12-09
 
