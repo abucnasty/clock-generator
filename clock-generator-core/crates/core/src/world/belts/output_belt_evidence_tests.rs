@@ -232,3 +232,73 @@ fn a_hand_crossing_a_splitter_after_a_cutoff_reads_at_the_cutoff_as_the_run_stop
     assert_eq!(early.stacks.iter().map(|s| (s.put, s.merged, s.terminal)).collect::<Vec<_>>(), vec![(1, None, None), (2, None, None)]);
     assert_eq!(late.at(4), early);
 }
+
+/// Round 3, finding 2: a put at the start of a line with no feed, one unit from a stack already on it. The landing a step
+/// before the spot is past the line's start, so the stack stands at the start: one unit from the other, not a gap. The put
+/// is refused (a gap behind the stack would be a gap or more past the spot).
+#[test]
+fn a_put_at_the_start_of_a_line_with_no_feed_keeps_a_gap_from_a_stack_on_it() {
+    let lines = vec![line(512, None, End::Shut)];
+    let mut belt = belt_of(lines, &[(0, &[1])], vec![], vec![0], (1, 0, 0));
+    assert!(!belt.put_down(1, 0), "put down one unit from a stack: {:?}", belt.put);
+    assert!(belt.put.is_empty());
+}
+
+/// Round 3, finding 2: the same with the stack put down in the same tick by another drop (at 33, landing at 1)
+#[test]
+fn a_put_at_the_start_of_a_line_with_no_feed_keeps_a_gap_from_a_stack_put_in_the_same_tick() {
+    let lines = vec![line(512, None, End::Shut)];
+    let mut belt = belt_of(lines, &[], vec![], vec![0], (1, 0, STEP + 1));
+    belt.drops.push((2, 0, 0));
+    assert!(belt.put_down(1, 0));
+    assert_eq!(belt.put, vec![(0, 1)]);
+    assert!(!belt.put_down(2, 0), "put down one unit from a stack of this tick: {:?}", belt.put);
+    assert_eq!(belt.put, vec![(0, 1)]);
+}
+
+/// Round 3, finding 3: a side load at 67 onto a receiving line with a shut end. A stack of the receiver stands held at 0;
+/// another moves freely from 99 to 67 in the tick the hand's stack comes to the side load, and is what refuses its landing:
+/// without it the stack would land at 64, a gap behind the held one. The blocker is the side load, not the end of the
+/// receiving line, though a stack of that line stood held in the tick.
+#[test]
+fn a_side_head_refused_by_a_receiver_stack_moving_freely_is_blocked_by_the_side_load() {
+    let mut lines = vec![line(512, None, End::None), line(256, None, End::Shut)];
+    lines[0].side = Some((1, 67));
+    let mut belt = belt_of(lines, &[(1, &[0, 99])], vec![], vec![1, 0], (1, 0, 40));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    // without the moving stack the head lands at 64
+    let mut alone = belt.clone();
+    alone.lines[1].stacks.retain(|s| s.position == 0);
+    drop_a_hand(&mut alone, 0, 4.0, -1, &[], 1);
+    alone.advance_to(1);
+    assert_eq!(alone.lines[1].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), vec![0, 64]);
+    drop_a_hand(&mut belt, 0, 4.0, -1, &[], 3);
+    let hand = the_hand(&mut belt, 3);
+    assert_eq!(hand.held, Some(1));
+    assert_eq!(hand.join, Some(Blocker::SideLoad { sender: 0, receiver: 1 }));
+}
+
+/// Round 3, should-fix: the stacks the evidence keeps by id are the stacks on the lines; those a loader took leave them
+#[test]
+fn the_evidence_keeps_only_the_stacks_on_the_lines() {
+    let lines = vec![line(512, Some(1), End::None), line(128, None, End::Loader)];
+    let mut belt = belt_of(lines, &[], vec![], vec![1, 0], (1, 0, 448));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    // a hand of 16 every 20 ticks for 2000 ticks: 400 stacks, each taken by the loader within 20 ticks of its put
+    let mut held = 0.0;
+    for tick in 0..2000 {
+        if tick % 20 == 0 {
+            held = 16.0;
+        }
+        if held > 0.0 && belt.try_place_held(TRAFFIC, 1, tick, held, 4.0) {
+            held -= 4.0;
+        }
+    }
+    belt.advance_to(2100);
+    assert!(belt.lines.iter().all(|l| l.stacks.is_empty()));
+    let e = belt.hands.evidence.as_ref().expect("recorded");
+    assert_eq!(e.records.len(), 100);
+    assert_eq!((e.stack_of.len(), e.slowed.len()), (0, 0));
+}

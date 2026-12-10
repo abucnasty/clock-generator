@@ -5,7 +5,9 @@ import type { OutputLines } from "../config/output-lines";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { copiesSpanOf, copyLaneTakes, judgeSharedLanes, ladderInputsOf, ladderRunOf, runAlone, sharedLaneRunsOf, shortfallsSpanOf } from "./shared-lane-verdict";
+import { outputLinesEvidenceOf } from "./plan/core-result";
+import { copiesSpanOf, copyLaneTakes, judgeSharedLanes, ladderInputsOf, ladderRunOf, linesJudgedIn, runAlone, sharedLaneRunsOf, shortfallsSpanOf, type RunOfCopies,
+    type TargetRates } from "./shared-lane-verdict";
 
 /**
  * Two copies of a row of three automation science assemblers, 28 tiles apart, at 160 a second (80 each, the sample's
@@ -218,5 +220,50 @@ describe("output lines the run of the copies does not take", () => {
         const { windows: ranges, window_cycles, ends } = ladderInputsOf(config, windows, WINDOW_CYCLE);
         expect(() => copyLaneTakes(config, ranges, WINDOW_CYCLE, { rows: [], copies: { later: [] } }, window_cycles, quiet, ends))
             .toThrow(/The output lines hold 2 copies, and the run of the copies runs 1\. The run takes the output lines only at the copies they hold\./);
+    });
+});
+
+describe("a queue after placement, read by the graph judge", () => {
+    // one copy: inserter 2 drops on a buffer that side-loads onto a line into a loader
+    const section: OutputLines = {
+        lines: [{ id: "buffer", length: 512 }, { id: "line", length: 256, feeds: "drain" }, { id: "drain", length: 128, end: "loader" }],
+        side_loads: [{ sender: "buffer", receiver: "line", side: "downstream", onto: "belt" }],
+        splitters: [],
+        drops: [{ inserter: 2, copy: 1, entity: null, line: "buffer", spot: 448 }],
+        terminal_lanes: [{ line: "drain", belt: 2, lane: 1, physical: 1 }],
+        copies: 1,
+        fallbacks: [],
+    };
+    const config = { output_lines: section } as unknown as Config;
+    const join = { kind: "side_load", sender: "buffer", receiver: "line" } as const;
+    const drain = { line: "drain", belt: 2, lane: 1 };
+    /**
+     * Ten hands of one stack of 4, one every 60 ticks from tick 0: each put down at its first try. The last two (`end`) are
+     * placed before the window's end at 600: `held`, they stand held at the merge from 10 ticks after their put and cross only
+     * after 600; else they are in free travel there.
+     */
+    const runOf = (end: "held" | "free"): { run: RunOfCopies; reference: RunOfCopies } => {
+        const hands = Array.from({ length: 10 }, (_, k) => {
+            const tick = 60 * k, late = k >= 8, held = late && end === "held";
+            return { inserter: 2, copy: 1, line: "buffer", arrival: tick, stacks: [{ put: tick, merged: late ? null : tick + 20, terminal: late ? null : drain }], last: tick,
+                blocked: null, free_cadence: false, queued: null, held: held ? tick + 10 : null, join: held ? join : null, crossed: late ? null : tick + 20 };
+        });
+        const member = { statuses: [{ inserter: 2, copy: 1, status: "graph" }], window: [0, 600], hands };
+        // the items each hand put down, at its put: what the run of the copies counts of the inserter
+        const made = [{ copy: 0, kind: "output_inserter" as const, id: 2, counts: hands.map(hand => ({ tick: hand.arrival, amount: 4 })) }];
+        const reference: RunOfCopies = { shortfalls: [], made, from: 0, to: 600, window_cycles: 1, holds: [] };
+        return { run: { ...reference, output_lines: outputLinesEvidenceOf(member, [0, 600]), lines_member: member }, reference };
+    };
+    // 4 items a second in hands of 4: ten hands over the 600 ticks
+    const rates: TargetRates = { crafts_per_second: new Map(), output_inserters: new Map([[2, { items_per_second: 4, hand: 4 }]]), takers: new Map() };
+
+    it("counts two hands placed before the end and held at the merge past it short: more than one hand short of the reference, a miss", () => {
+        const { run, reference } = runOf("held");
+        expect(linesJudgedIn(config, run, () => reference, rates)?.misses).toEqual([{ inserter: 2, copy: 1, join, tick: 490 }]);
+    });
+
+    it("counts two hands placed before the end and in free travel there as delivered: no miss", () => {
+        const { run, reference } = runOf("free");
+        expect(linesJudgedIn(config, run, () => reference, rates)?.misses).toEqual([]);
     });
 });

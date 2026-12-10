@@ -1090,7 +1090,7 @@ function outputBeltLossOf(config: Config, run: RunOfCopies, reference: RunOfCopi
  * more than one hand beyond the run without the output lines (`joinIsTheCause`, the run made only where one is behind). Its
  * misses are null where the lines did not install or no run without them can be made.
  */
-function linesJudgedIn(config: Config, run: RunOfCopies, reference: (() => RunOfCopies) | undefined, rates: TargetRates | null): OutputLinesEvidence | undefined {
+export function linesJudgedIn(config: Config, run: RunOfCopies, reference: (() => RunOfCopies) | undefined, rates: TargetRates | null): OutputLinesEvidence | undefined {
     if (run.output_lines === undefined || run.lines_member === undefined) return run.output_lines;
     const section = routingOf(config);
     const judged = reference !== undefined && rates !== null && linesInstalled(run);
