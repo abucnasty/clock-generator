@@ -302,3 +302,28 @@ fn the_evidence_keeps_only_the_stacks_on_the_lines() {
     assert_eq!(e.records.len(), 100);
     assert_eq!((e.stack_of.len(), e.slowed.len()), (0, 0));
 }
+
+/// Round 3, finding 2 with free cadence: a refused put is at free cadence only where it would land without the hand's own
+/// free stacks by the same landing rule, the start of a line with no feed included. The hand's own stack at 20 (free) and
+/// another stack at 50: without the own stack, the landing at the line's start is within a gap of the other, so the put is
+/// still refused, by the other stack, and that is no free cadence
+#[test]
+fn a_put_refused_at_a_line_start_by_another_stack_is_no_free_cadence() {
+    let lines = vec![line(512, None, End::Shut)];
+    let mut belt = belt_of(lines, &[], vec![], vec![0], (1, 0, 10));
+    belt.hands.add_drop(TRAFFIC, 1);
+    belt.record_evidence(&[(TRAFFIC, 2, 1)]);
+    assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
+    belt.advance_to(1);
+    // the hand's stack set free at 20, and another stack at 50
+    let own = belt.lines[0].stacks[0].id;
+    belt.lines[0].stacks[0].position = 20;
+    belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
+    let other = belt.next_id;
+    belt.next_id += 1;
+    belt.lines[0].stacks.push(JoinStack { id: other, position: 50 });
+    assert!(!belt.try_place_held(TRAFFIC, 1, 1, 4.0, 4.0));
+    let hand = the_hand(&mut belt, 1);
+    assert_eq!((hand.blocked, hand.free_cadence), (Some(1), false));
+    assert_eq!(hand.queued, Some(1));
+}

@@ -5,7 +5,7 @@ import type { OutputLines } from "../config/output-lines";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { outputLinesEvidenceOf } from "./plan/core-result";
+import { outputLinesEvidenceOf, queuedHandsOf } from "./plan/core-result";
 import { copiesSpanOf, copyLaneTakes, deliveredRunOf, judgedWithLines, judgeSharedLanes, ladderInputsOf, ladderRunOf, linesJudgedIn, runAlone, sharedLaneRunsOf,
     shortfallsSpanOf, type JudgedLoss, type RunOfCopies, type TargetRates } from "./shared-lane-verdict";
 
@@ -303,6 +303,14 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         expect(delivered).toEqual([0, 1].map(() => [130, 190, 250, 310, 370, 430, 490, 550]));
     });
 
+    it("counts a hand put before the window and crossed in it: a standing queue nets out over the window", () => {
+        const late: RunOfCopies = { ...run, from: 120 };
+        const inWindow = (of: RunOfCopies) => of.made.map(it => it.counts.filter(count => count.tick >= of.from && count.tick < of.to).length);
+        // puts at 120 to 540 against crossings at 130 to 550 (the hands put at 0 and 60 carried in, those at 480 and 540 out)
+        expect(inWindow(deliveredRunOf(late))).toEqual(inWindow(late));
+        expect(inWindow(late)).toEqual([8, 8]);
+    });
+
     it("gives a copy that already has a loss no graph loss of its own, and another copy its graph loss; the misses go by inserter and copy", () => {
         const { losses, lines } = judgedWithLines(config, run, [input_loss], () => reference, rates, "iron-plate", 60, true);
         expect(losses.map(it => [it.loss.copy, it.loss.on_output_belt === true, it.loss.inserter_id ?? null])).toEqual([[2, false, null], [1, true, 2]]);
@@ -313,5 +321,20 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         const { losses, lines } = judgedWithLines(config, run, [], () => reference, rates, "iron-plate", 60, false);
         expect(losses).toEqual([]);
         expect(lines?.misses).toEqual(misses);
+    });
+});
+
+describe("the delivered count of a run of the copies the core made", () => {
+    it("finds each put of a hand that met a queue among the items the run counted, at the same tick, and moves it", () => {
+        const config = twoCopies(false);
+        const { windows: ranges, window_cycles, ends } = ladderInputsOf(config, windows, WINDOW_CYCLE);
+        const { run } = copiesSpanOf(config, { rows: [], copies: { later: ["whole"] } }, ranges, WINDOW_CYCLE, window_cycles, quiet, ends);
+        const queued = queuedHandsOf(run.lines_member, run.to);
+        expect(queued.length).toBeGreaterThan(0);
+        for (const hand of queued) {
+            const counted = run.made.find(it => it.kind === "output_inserter" && it.id === hand.inserter && it.copy + 1 === hand.copy)!.counts.map(it => it.tick);
+            expect(hand.puts.filter(put => !counted.includes(put))).toEqual([]);
+        }
+        expect(deliveredRunOf(run).made).not.toEqual(run.made);
     });
 });

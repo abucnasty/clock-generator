@@ -336,21 +336,7 @@ impl OutputBelt {
         let (line, spot) = self.drop_of(at);
         let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
         positions.sort_unstable();
-        let mut landing = Self::landing_among(spot, &positions)?;
-        // the start of the last line of the way on, where a line with no feed holds its stacks (in the drop line's
-        // positions): a landing past it stands there, a gap clear of every stack within a gap of it, or the put is refused
-        let floor = self.start_of_way(line);
-        if landing < floor {
-            landing = floor;
-            for &position in &positions {
-                if position < landing + GAP {
-                    landing = landing.max(position + GAP);
-                }
-            }
-            if landing >= spot + GAP {
-                return None;
-            }
-        }
+        let mut landing = self.landing_on(line, spot, &positions)?;
         // a landing past the line's ends goes onto the line that holds it, so that no put leaves its line
         let mut l = line;
         while landing >= self.lines[l].length {
@@ -363,6 +349,26 @@ impl OutputBelt {
             landing += self.lines[l].length;
         }
         Some((l, landing))
+    }
+
+    /// Where a stack put down at `spot` on `line` lands among the stacks at `positions` (ascending, in `line`'s positions):
+    /// `landing_among`, then at the start of the last line of the way on, where a line with no feed holds its stacks, a
+    /// landing past it stands there, a gap clear of every stack within a gap of it, or the put is refused
+    fn landing_on(&self, line: usize, spot: i64, positions: &[i64]) -> Option<i64> {
+        let mut landing = Self::landing_among(spot, positions)?;
+        let floor = self.start_of_way(line);
+        if landing < floor {
+            landing = floor;
+            for &position in positions {
+                if position < landing + GAP {
+                    landing = landing.max(position + GAP);
+                }
+            }
+            if landing >= spot + GAP {
+                return None;
+            }
+        }
+        Some(landing)
     }
 
     /// The start of the last line on `line`'s way on along its feeds, in `line`'s positions (0 where it feeds none)
@@ -420,7 +426,7 @@ impl OutputBelt {
         }
         let mut others: Vec<i64> = near.into_iter().filter(|p| !own_free(p.1)).map(|p| p.0).collect();
         others.sort_unstable();
-        Self::landing_among(spot, &others).is_some()
+        self.landing_on(line, spot, &others).is_some()
     }
 
     /// Where a stack put down at `spot` lands among the stacks at `positions` (ascending): a step before the spot, then a
