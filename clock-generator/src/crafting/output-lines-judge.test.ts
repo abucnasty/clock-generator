@@ -94,6 +94,12 @@ describe("a build of two copies whose output lines hold copy 2 back at its merge
         expect(misses.length).toBeGreaterThan(0);
         expect(misses.every(miss => miss.copy === 2 && OUTPUT_INSERTERS.includes(miss.inserter))).toBe(true);
         expect(misses[0].join).toEqual({ kind: "side_load", sender: "buffer of copy 2", receiver: "output line at copy 2" });
+        // each terminal line with the hands the plan puts down there and fewer crossed: the drain takes copy 2's other two
+        // short, its own line all of copy 2's first
+        const deliveries = new Map(judgement.output_lines!.deliveries.map(delivery => [delivery.line, delivery]));
+        expect([...deliveries.keys()].sort()).toEqual(["drain", "own line of copy 2"]);
+        expect(deliveries.get("drain")!.expected).toBeGreaterThan(deliveries.get("drain")!.crossed + 1);
+        expect(deliveries.get("own line of copy 2")!.expected).toBeGreaterThan(0);
         const verdict = verdictWithCopies({ config, windows, window_cycle_ticks: WINDOW_CYCLE, expected_output_items: 0 }, () => true, false, "test", quiet,
             { sharedLanes: () => judgement, trials: () => { throw new Error("no trials"); } });
         expect(verdict.holds).toBe(false);

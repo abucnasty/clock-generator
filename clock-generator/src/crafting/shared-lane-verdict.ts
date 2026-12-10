@@ -1515,6 +1515,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 all = [...found, ...lines];
             }
         }
+        if (rates === undefined && run.output_lines !== undefined) rates = ends === null ? null : targetRatesOf(config, ends);
         const lines = linesJudgedIn(run, reference, rates ?? null);
         judged_runs.push({ run, losses: all.length, ...(lines !== undefined && { lines }) });
         return all;
