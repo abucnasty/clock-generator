@@ -4,8 +4,8 @@
 // targets with a scheme (`https:`, `mailto:`), targets that start with `/`, and links to an anchor of the same file.
 // Anchors themselves are not checked: `simulator.md#lanes` passes when `simulator.md` exists.
 // The reader is hand-written and fails closed: a link form it cannot read for sure (a destination over several lines, a
-// fence or a reference definition inside a block quote, a reference definition with no destination, a relative HTML
-// `href` or `src`) fails the test as `file:line: unsupported link form (...)`, never a silent skip.
+// fence or a reference definition inside a block quote, a reference definition with no destination, a fence that does not
+// close, a relative HTML `href` or `src`) fails the test as `file:line: unsupported link form (...)`, never a silent skip.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,8 @@ interface Unsupported {
     form: string;
 }
 
-const DEFINITION = /^\s*\[([^\]]+)\]:[ \t]*(<[^>]*>|\S+)?/;
+/** A reference definition, also on the line of a list marker */
+const DEFINITION = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?\[([^\]]+)\]:[ \t]*(<[^>]*>|\S+)?/;
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const TITLE = /^\s*(?:"[^"]*"|'[^']*'|\([^)]*\))/;
 const QUOTE = /^(?:[ \t]*> ?)+/;
@@ -119,6 +120,7 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
     const contents: (string | null)[] = [];
     const quoted: boolean[] = [];
     let fence: string | undefined;
+    let fenceLine = 0;
     // a fence inside a block quote: reported once, its lines skipped to its close or the end of the quote
     let quotedFence: string | undefined;
     text.split('\n').forEach((raw, index) => {
@@ -139,6 +141,7 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
         }
         if (opensFence(marker)) {
             fence = marker[1];
+            fenceLine = index + 1;
             return;
         }
         const content = quote ? raw.slice(quote[0].length) : raw;
@@ -151,6 +154,8 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
         contents[index] = content;
         quoted[index] = quote !== null;
     });
+    // in a list item a fence ends with the item: the reader cannot tell where
+    if (fence !== undefined) unsupported.push({ line: fenceLine, form: 'a fence that does not close' });
     const lines = withoutCodeSpans(contents, quoted);
     lines.forEach((line, index) => {
         if (line === null) return;
@@ -359,6 +364,16 @@ describe('relative links in Markdown', () => {
             'topic.md:2: unsupported link form (an HTML link)',
             'topic.md:4: unsupported link form (an HTML link)',
         ]);
+    });
+
+    it('fail on a fence that does not close before the end of the file, as an unsupported link form', () => {
+        const text = ['- A step:', '', '  ```sh', '  npm test', '', '[dead](no-such-after-open-fence.md)'].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:3: unsupported link form (a fence that does not close)']);
+    });
+
+    it('read a reference definition on the line of a list marker', () => {
+        const text = ['See the [label][ref] and the [other][more].', '', '- [ref]: no-such-in-item.md', '1. [more]: no-such-in-number.md'].join('\n');
+        expect(deadLinks(text, __dirname, 'topic.md')).toEqual(['topic.md:3 -> no-such-in-item.md', 'topic.md:4 -> no-such-in-number.md']);
     });
 
     it('read an inline link on one line of a block quote', () => {
