@@ -23,6 +23,7 @@ import { currentRunMemo } from "./plan/run-memo";
 import { graphOf } from "./feasibility/assert-feasible";
 import { machineLoopsOf } from "./candidates/loop-windows";
 import { fillsAreObserved } from "./fill-report";
+import { taktWindowRoomApplies, taktWindowRoomClock } from "./plan/takt-window-room";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */
 export function terminalCountForAlternativePlanning(result: Pick<BlueprintGenerationResult, 'used_terminal_swing_count' | 'swing_backoff_report' | 'primitive_round_robin_polling' | 'secondary_planning'>): number {
@@ -105,7 +106,10 @@ function generatePlannedClock(given: Config, given_options: GenerateClockOptions
         return grouped;
     }
     const from_entry = clockWithPickupsFromTheirEntry(made, plan, options);
-    return from_entry === null ? planned : withoutGhostWakeUps(made, from_entry, options);
+    const fallback = from_entry === null ? planned : withoutGhostWakeUps(made, from_entry, options);
+    // last, where no maker above holds as built: the clock made from the steady cycle with room for the late output hands
+    if (options.takt_window_room === undefined || fallback.stability_check.as_built?.holds === true) return fallback;
+    return taktWindowRoomClock(plan, options, options.takt_window_room).kept ?? fallback;
 }
 
 const SILENT: Logger = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
@@ -127,6 +131,8 @@ function noPlannedMakerCanHold(plan: UnclockedRun, options: GenerateClockOptions
     try {
         const own = plan.run.stability_check;
         if (own.holds) return false;
+        // the Takt window room step makes its clock from the steady cycle, whose verdict is its own
+        if (options.takt_window_room !== undefined && taktWindowRoomApplies(plan)) return false;
         if (arithmeticWindowsOf({ ...plan, logger: SILENT }) !== null) return false;
         if (!roundRobinPollingRefusedBeforeAnyCheck(plan, { ...options, logger: SILENT })) return false;
         if (plan.run.pickups_from_the_take > 0) {

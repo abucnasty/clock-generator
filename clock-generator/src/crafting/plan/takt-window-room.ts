@@ -1,0 +1,343 @@
+import type { Config } from "../../config";
+import { OpenRange } from "../../data-types";
+import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import type { StockRecording } from "../machine-stock";
+import { emitMakerLog, noteTaktStep, type TaktStepAttempt } from "../maker-log";
+import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
+import type { InventoryTransfer } from "../sequence/inventory-transfer";
+import { targetInsertersOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
+import {
+    type BlueprintGenerationResult, type BuildRun, type GenerateClockOptions, type SimulationStabilityCheck, type UnclockedRun,
+    checkedClock, clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, windowsFromHistory,
+} from "./unclocked-run";
+import { cycleExportShortfalls, exportsOf } from "./takt-cycle-exports";
+
+/**
+ * A Takt clock made again from the planning run, for a build whose planned windows lose hands as built: an output inserter
+ * whose hand is larger than what its machine holds at its output block fills the rest of its hand only after its window,
+ * and the machine waits at its block while its inputs drop. The windows are read off the planning run's first steady window
+ * cycle (its first window cycle can move more than the target while the machines fill), and each such output inserter's
+ * windows get room after them for the rest of its hand: the ticks its machine takes to make it (`handRestOf`).
+ *
+ * The clock replaces the fallback's only where it is kept (`keptClockCheck`): every arm of the plan stays gated, no output
+ * inserter is enabled more than half the window cycle, the planning verdict of the steady cycle holds and the clock holds as built.
+ */
+
+/** The planning run is recorded over this many window cycles to find its steady one: cycles 0 to 9, a steady cycle at most 8 */
+const DISCOVERY_WINDOW_CYCLES = 10;
+/** An output inserter is enabled at most this share of the window cycle */
+export const OUTPUT_DUTY_CEILING = 0.5;
+/** The prefix of the step's logger line */
+export const TAKT_WINDOW_ROOM_LOG = "Takt window room:";
+
+// ---------- the arms of a build ----------
+
+export interface ArmSets {
+    /** Every arm the plan clocks: the keys of its windows over the planning history */
+    roster: string[];
+    /** The roster's output inserters of the target machines */
+    outputs: Set<string>;
+    window_cycle: number;
+}
+
+/** The output inserters of the target machines, as the clock-only check finds them (trial.ts, firstClockSpan) */
+export function outputArmsOf(config: Config, registry: ReadableEntityRegistry): Set<string> {
+    const target = targetItemOf(config.setpoint);
+    return new Set(targetMachinesOf(target, registry).flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+}
+
+// ---------- the room for the rest of a hand ----------
+
+export interface HandRest {
+    hand: number;
+    /** What the machine holds at its output block: the smaller of the item's stack and the block */
+    held: number;
+    /** The ticks the machine takes to make the rest of the hand, crafts rounded up (planning/controls.rs, ticks_to_produce_stack) */
+    ticks: number;
+}
+
+/** The rest of an output inserter's hand above what its machine holds at its output block; null where the hand is not larger */
+export function handRestOf(registry: ReadableEntityRegistry, inserter_id: string): HandRest | null {
+    const inserter = registry.getAll().find(entity => entity.entity_id.id === inserter_id);
+    if (inserter === undefined || !Entity.isInserter(inserter)) return null;
+    const machine = registry.getAll().find(entity => entity.entity_id.id === (inserter as Inserter).source.entity_id.id);
+    if (machine === undefined || !Entity.isMachine(machine)) return null;
+    const output = (machine as Machine).output;
+    const hand = handSizeFor(inserter as Inserter, output.item_name);
+    const held = Math.min(output.outputBlock.max_stack_size, output.outputBlock.ingredients_blocked_at);
+    if (hand <= held) return null;
+    const amount = output.amount_per_craft.toDecimal();
+    const ticks_per_craft = (machine as Machine).metadata.recipe.energy_required / (machine as Machine).metadata.crafting_speed * 60;
+    return { hand, held, ticks: Math.ceil(Math.ceil((hand - held) / amount) * ticks_per_craft) };
+}
+
+/** The output inserters that get the room: those whose hand is larger than what their machine holds at its block */
+export function handRestArmsOf(config: Config, registry: ReadableEntityRegistry): Map<string, HandRest> {
+    return new Map(Array.from(outputArmsOf(config, registry)).flatMap(id => {
+        const rest = handRestOf(registry, id);
+        return rest === null ? [] : [[id, rest] as const];
+    }));
+}
+
+/** Whether the step can apply to a plan: a whole-tick window cycle with whole swings, and an output inserter with room to get */
+export function taktWindowRoomApplies(plan: UnclockedRun): boolean {
+    const { run } = plan;
+    return Number.isInteger(run.duration.ticks) && run.duration.exact_ticks === undefined
+        && run.output_cycle_plan.fractional_swings_enabled !== true && handRestArmsOf(plan.config, run.entity_registry).size > 0;
+}
+
+// ---------- windows over a cycle ----------
+
+const mod = (x: number, n: number) => ((x % n) + n) % n;
+
+/** The merged union of ranges on a cycle of T ticks, a range that wraps past T split at T */
+export function cyclicUnion(ranges: readonly { start: number; end: number }[], T: number): { start: number; end: number }[] {
+    const on = new Uint8Array(T);
+    for (const r of ranges) {
+        if (r.end - r.start + 1 >= T) return [{ start: 0, end: T - 1 }];
+        for (let t = r.start; t <= r.end; t++) on[mod(t, T)] = 1;
+    }
+    const out: { start: number; end: number }[] = [];
+    for (let t = 0; t < T; t++) {
+        if (on[t] === 1 && (t === 0 || on[t - 1] === 0)) out.push({ start: t, end: t });
+        if (on[t] === 1) out[out.length - 1].end = t;
+    }
+    return out;
+}
+
+/** The ticks of the cycle a list of ranges covers, a wrapped run counted once */
+export function dutyOf(ranges: readonly { start: number; end: number }[], T: number): number {
+    return cyclicUnion(ranges, T).reduce((sum, r) => sum + r.end - r.start + 1, 0);
+}
+
+/** Gated: a range list that is not empty, with at least one enabled and one disabled tick a window cycle */
+export function gatedOn(ranges: readonly { start: number; end: number }[] | undefined, T: number): boolean {
+    if (ranges === undefined || ranges.length === 0) return false;
+    const duty = dutyOf(ranges, T);
+    return duty > 0 && duty < T;
+}
+
+/** Each named arm's windows lengthened at the end by its room, on the cycle, merged; the other arms' as they are */
+export function withRoomAfter(windows: ReadonlyMap<string, OpenRange[]>, room: ReadonlyMap<string, number>, T: number): Map<string, OpenRange[]> {
+    return new Map(Array.from(windows, ([id, ranges]) => {
+        const ticks = room.get(id);
+        if (ticks === undefined || ranges.length === 0) return [id, ranges];
+        const merged = cyclicUnion(ranges.map(r => ({ start: r.start_inclusive, end: r.end_inclusive + ticks })), T);
+        return [id, merged.map(r => OpenRange.from(r.start, r.end))];
+    }));
+}
+
+/** The windows of the transfers that start in window cycle k of a planning history, ticks from the cycle's start */
+export function windowsOfCycle(run: Pick<BuildRun, "final_history" | "entity_registry" | "always_enabled_by_config">, T: number, k: number): Map<string, OpenRange[]> {
+    const cycle = new Map<EntityId, InventoryTransfer[]>(Array.from(run.final_history.entries(), ([id, transfers]) => [id, transfers
+        .filter(t => t.tick_range.start_inclusive >= k * T && t.tick_range.start_inclusive < (k + 1) * T)
+        .map(t => ({ ...t, tick_range: OpenRange.from(t.tick_range.start_inclusive - k * T, Math.min(T - 1, t.tick_range.end_inclusive - k * T)) }))]));
+    return windowsFromHistory(new InventoryTransferHistory(cycle), run.entity_registry, run.always_enabled_by_config);
+}
+
+// ---------- one cycle bin ----------
+
+/** Window cycle k is the stock indices [k·T, (k + 1)·T): what a run of k + 1 window cycles simulates beyond a run of k */
+export const cycleOfIndex = (index: number, T: number): number => Math.floor(index / T);
+
+export interface Hand { inserter: string; item: string; items: number; drop: number }
+
+/** Every completed hand of the inserters named, from what each held after each tick: it ends at the index its drop empties it */
+export function handsOfStock(stock: Pick<StockRecording, "inserters">, only: ReadonlySet<string>): Hand[] {
+    const hands: Hand[] = [];
+    for (const series of stock.inserters) {
+        if (!only.has(series.inserter_id)) continue;
+        let open: { item: string; items: number } | null = null;
+        let previous = 0;
+        series.held.forEach((held, index) => {
+            if (held > 0 && open === null) open = { item: series.held_item[index], items: held };
+            if (held > 0 && open !== null) open.items = Math.max(open.items, held);
+            if (previous > 0 && held === 0 && open !== null) {
+                hands.push({ inserter: series.inserter_id, item: open.item, items: open.items, drop: index });
+                open = null;
+            }
+            previous = held;
+        });
+    }
+    return hands;
+}
+
+export type Cells = Map<string, { hands: number; items: number }>;
+
+/** Hands and items per inserter and item, a map for each window cycle (`cycleOfIndex`) */
+export function cellsByCycle(hands: readonly Hand[], T: number): Map<number, Cells> {
+    const out = new Map<number, Cells>();
+    for (const hand of hands) {
+        const cycle = cycleOfIndex(hand.drop, T);
+        const cells = out.get(cycle) ?? new Map();
+        const key = `${hand.inserter}|${hand.item}`;
+        const cell = cells.get(key) ?? { hands: 0, items: 0 };
+        cell.hands += 1; cell.items += hand.items;
+        cells.set(key, cell); out.set(cycle, cells);
+    }
+    return out;
+}
+
+/** The items the output inserters dropped in window cycle k, a drop being a fall of the hand (as the long run counts them) */
+export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, T: number, k: number, first_tick_drops = 0): number {
+    let items = k === 0 ? first_tick_drops : 0;
+    for (const series of stock.inserters) {
+        if (!outputs.has(series.inserter_id)) continue;
+        for (let t = Math.max(1, k * T); t < Math.min(series.held.length, (k + 1) * T); t++) {
+            if (series.held[t] < series.held[t - 1]) items += series.held[t - 1] - series.held[t];
+        }
+    }
+    return items;
+}
+
+const sameCells = (a: Cells | undefined, b: Cells | undefined) => {
+    const text = (cells: Cells | undefined) => JSON.stringify(Array.from(cells ?? new Map()).sort(([x], [y]) => x.localeCompare(y)));
+    return text(a) === text(b);
+};
+
+/** The first recorded window cycle k ≤ last whose cells and output equal cycle k + 1's; null where there is none */
+export function steadyCycleOf(stock: Pick<StockRecording, "inserters">, arms: ArmSets, last = DISCOVERY_WINDOW_CYCLES - 2): number | null {
+    const cells = cellsByCycle(handsOfStock(stock, new Set(arms.roster)), arms.window_cycle);
+    for (let k = 0; k <= last; k++) {
+        if (sameCells(cells.get(k), cells.get(k + 1))
+            && outputOfCycle(stock, arms.outputs, arms.window_cycle, k) === outputOfCycle(stock, arms.outputs, arms.window_cycle, k + 1)) return k;
+    }
+    return null;
+}
+
+/** Whether two recordings have equal cells and output in each of the cycles 0 to `through` */
+function sameCyclesThrough(a: StockRecording, b: StockRecording, arms: ArmSets, through: number): boolean {
+    const only = new Set(arms.roster), T = arms.window_cycle;
+    const ca = cellsByCycle(handsOfStock(a, only), T), cb = cellsByCycle(handsOfStock(b, only), T);
+    for (let k = 0; k <= through; k++) {
+        if (!sameCells(ca.get(k), cb.get(k)) || outputOfCycle(a, arms.outputs, T, k) !== outputOfCycle(b, arms.outputs, T, k)) return false;
+    }
+    return true;
+}
+
+// ---------- the planning verdict of cycle k ----------
+
+export interface CycleVerdict {
+    check: SimulationStabilityCheck;
+    /** Why no verdict could be made for the cycle; the step then makes no clock */
+    refused?: string;
+}
+
+/**
+ * The planning verdict of window cycle k of a plan, one measure for each part of the core's verdict: the output of the cycle
+ * within the tolerance, no export short over the cycle, no full output chest where a run of k + 1 window cycles ends, and no
+ * repeat on any run. At k = 0 it is the plan's own verdict.
+ */
+export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: ArmSets, k: number): CycleVerdict {
+    const own = plan.run.stability_check;
+    const expected = own.expected_output_items;
+    const refused = (why: string): CycleVerdict => ({ check: { ...own, holds: false }, refused: why });
+    if (discovery.stability_check.repeat_window_cycles !== undefined) return refused("the planning recording has a repeat");
+    if (k === 0) return { check: { ...own } };
+    const stock = discovery.machine_stock!;
+    const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k);
+    const exported = exportsOf(plan, arms);
+    // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
+    const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true,
+        ...(exported.length > 0 && { raw_transfers: true as const }) });
+    if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
+    if (!sameCyclesThrough(through.machine_stock!, stock, arms, k)) return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
+    const exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
+        && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1));
+    if (exports.refused !== undefined) return refused(exports.refused);
+    const full = through.stability_check.full_output_chests ?? [];
+    const { full_output_chests: _full, export_shortfalls: _short, repeat_window_cycles: _repeat, repeat_output_items: _items, as_built: _built, ...rest } = own;
+    const holds = Math.abs(actual - expected) <= LCM_STABILITY_TOLERANCE && exports.shortfalls.length === 0 && full.length === 0;
+    return { check: { ...rest, holds, actual_output_items: actual,
+        ...(full.length > 0 && { full_output_chests: full }), ...(exports.shortfalls.length > 0 && { export_shortfalls: exports.shortfalls }) } };
+}
+
+const silent = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
+
+// ---------- Keep ----------
+
+export type KeepRefusal = "empty_windows" | "no_windows" | "always_enabled" | "over_ceiling";
+
+/**
+ * Whether a made clock keeps every arm of its plan gated and its output inserters within the ceiling, read on the windows it
+ * exported (`clock_windows`: a loop's windows may have replaced those it was made with). An arm with no list or an empty one
+ * is always enabled as built (trial.ts, buildAsBuiltConfig). Null where it does.
+ */
+export function keptClockRefusal(clock_windows: BlueprintGenerationResult["clock_windows"], roster: readonly string[], outputs: ReadonlySet<string>,
+    T: number): { refusal: KeepRefusal; inserter: string } | null {
+    for (const id of roster) {
+        const ranges = clock_windows[id];
+        if (ranges === undefined) return { refusal: "no_windows", inserter: id };
+        if (ranges.length === 0) return { refusal: "empty_windows", inserter: id };
+        if (!gatedOn(ranges, T)) return { refusal: "always_enabled", inserter: id };
+    }
+    for (const id of outputs) {
+        const ranges = clock_windows[id];
+        if (ranges !== undefined && dutyOf(ranges, T) > OUTPUT_DUTY_CEILING * T) return { refusal: "over_ceiling", inserter: id };
+    }
+    return null;
+}
+
+// ---------- the step ----------
+
+export interface TaktStepOutcome {
+    /** The clock the step kept; null where it made none or did not keep it */
+    kept: BlueprintGenerationResult | null;
+    reason: string;
+    steady_cycle: number | null;
+}
+
+/**
+ * The step: the plan recorded over its first window cycles, its steady cycle found, that cycle's windows with the room a clock
+ * gets and the room for the rest of each late hand, checked as built on a plan of its own whose verdict is the cycle's. The
+ * fallback's result is left as it was made.
+ */
+export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOptions, attempt: TaktStepAttempt): TaktStepOutcome {
+    const count = plan.config.overrides?.terminal_swing_count ?? null;
+    const outcome = made(plan, options);
+    const kept = outcome.kept !== null;
+    const transform = "hand_rest" as const;
+    emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept, reason: outcome.reason }));
+    plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, `
+        + `steady window cycle ${outcome.steady_cycle ?? "none"}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
+    if (outcome.kept !== null && outcome.steady_cycle !== null) {
+        noteTaktStep(outcome.kept.clock_windows, { attempt, count, steady_cycle: outcome.steady_cycle, transform });
+    }
+    return outcome;
+}
+
+function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
+    const none = (reason: string, steady_cycle: number | null = null): TaktStepOutcome => ({ kept: null, reason, steady_cycle });
+    if (!taktWindowRoomApplies(plan)) return none("no output inserter whose hand fills after its window, or not a whole-tick window cycle");
+    if (plan.planning_inputs === undefined) return none("the planning run's options are not known");
+    const T = plan.run.duration.ticks;
+    const discovery = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true });
+    const roster = Array.from(windowsFromHistory(discovery.final_history, discovery.entity_registry, discovery.always_enabled_by_config).keys()).sort();
+    const base = Array.from(plan.unslacked_windows.keys()).sort();
+    if (JSON.stringify(roster) !== JSON.stringify(base)) return none("the recording clocks other arms than the plan");
+    const arms: ArmSets = { roster, outputs: new Set(Array.from(outputArmsOf(plan.config, discovery.entity_registry)).filter(id => roster.includes(id))), window_cycle: T };
+    // the recording's first cycle is the plan's own run
+    const cycle_0 = windowsOfCycle(discovery, T, 0);
+    const same = (a: ReadonlyMap<string, OpenRange[]>, b: ReadonlyMap<string, OpenRange[]>) =>
+        a.size === b.size && Array.from(a).every(([id, ranges]) => JSON.stringify((b.get(id) ?? []).map(r => [r.start_inclusive, r.end_inclusive]))
+            === JSON.stringify(ranges.map(r => [r.start_inclusive, r.end_inclusive])));
+    if (!same(cycle_0, plan.unslacked_windows)) return none("the recording's first window cycle has other windows than the plan");
+    if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) {
+        return none("the recording's first window cycle moves another output than the plan");
+    }
+    const k = steadyCycleOf(discovery.machine_stock!, arms);
+    if (k === null) return none("no steady window cycle in the recording");
+    const verdict = cycleVerdictOf(plan, discovery, arms, k);
+    if (verdict.refused !== undefined) return none(verdict.refused, k);
+    // the plan the clock is checked on: its own verdict object, the steady cycle's
+    const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: verdict.check } as BuildRun };
+    const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
+    const rest = new Map(Array.from(handRestArmsOf(plan.config, plan.run.entity_registry)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
+    const windows = withRoomAfter(room.windows, rest, T);
+    const result = checkedClock(own, { ...room, windows, as_built_run: null }, windows, options);
+    const refusal = keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T);
+    if (refusal !== null) return none(`${refusal.inserter} ${refusal.refusal.replace(/_/g, " ")}`, k);
+    if (!verdict.check.holds) return none(`the planning verdict of window cycle ${k} does not hold`, k);
+    if (result.stability_check.as_built?.holds !== true) return none("the clock does not hold as built", k);
+    return { kept: result, reason: "holds as built", steady_cycle: k };
+}

@@ -1,0 +1,95 @@
+import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
+import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../export-delivery";
+import type { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
+import { type BuildRun, type RawTransferRecord, type UnclockedRun, LCM_STABILITY_TOLERANCE, runBuild } from "./unclocked-run";
+import type { ArmSets } from "./takt-window-room";
+
+/**
+ * The export amounts of one window cycle k ≥ 1 of a planning run, as the core counts a window cycle's: each filler's final-history
+ * amounts by item (a hand counts when its swing back ends, with what it took). They are the difference of the final histories of
+ * runs of exactly k + 1 and k window cycles, used only where that difference is additive (`cycleAmountsOf`).
+ */
+
+/** The belts the build exports onto, with their fillers */
+export function exportsOf(plan: UnclockedRun, arms: Pick<ArmSets, "outputs">): ExportedItem[] {
+    return exportedItemsOf(plan.run.entity_registry, arms.outputs);
+}
+
+/** Whether the build has an inserter always enabled, whose final-history windows the core rewrites from the plan */
+export function hasAlwaysEnabled(plan: UnclockedRun): boolean {
+    return plan.run.always_enabled_by_config.size > 0 || alwaysEnabledInserters(plan.run.entity_registry).length > 0;
+}
+
+export interface FillerItem { filler: string; item: string }
+
+/** What a run of n window cycles gives the amounts of: its raw records and its final history */
+export interface RecordedSpan {
+    window_cycles: number;
+    raw: ReadonlyMap<string, readonly RawTransferRecord[]>;
+    final: Pick<InventoryTransferHistory, "entries">;
+}
+
+export type CycleAmounts = { amounts: Map<string, number>; lost?: undefined }
+    | { amounts?: undefined; lost: { filler: string; item: string; window_cycles: number; amount: number; why: "not_a_prefix" | "trimmed" } };
+
+const keyOf = (filler: string, item: string) => `${filler}|${item}`;
+const finalAmountOf = (span: RecordedSpan, filler: string, item: string) => {
+    let sum = 0;
+    for (const [id, transfers] of span.final.entries()) {
+        if (id.id !== filler) continue;
+        for (const t of transfers) if (t.item_name === item) sum += t.amount;
+    }
+    return sum;
+};
+const recordsOf = (span: RecordedSpan, filler: string, item: string) => (span.raw.get(filler) ?? []).filter(r => r.item === item);
+
+/**
+ * The amounts of window cycle k per filler and item, where the difference of two runs is additive: the shorter run's raw records
+ * are the longer run's that end by k·T, record for record, and neither final history lost an amount (its trim drops a window with
+ * its amount). The amount is then the longer run's records that end in (k·T, (k + 1)·T]. The first filler and item that is not
+ * additive is returned as lost.
+ */
+export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, window_cycle: number, pairs: readonly FillerItem[]): CycleAmounts {
+    const k = shorter.window_cycles;
+    const amounts = new Map<string, number>();
+    for (const { filler, item } of pairs) {
+        const short = recordsOf(shorter, filler, item), long = recordsOf(longer, filler, item);
+        const prefix = long.filter(r => r.end <= k * window_cycle);
+        const same = (a: RawTransferRecord, b: RawTransferRecord) => a.item === b.item && a.start === b.start && a.end === b.end && a.amount === b.amount;
+        if (prefix.length !== short.length || !prefix.every((r, i) => same(r, short[i]))) {
+            return { lost: { filler, item, window_cycles: k, amount: Math.abs(prefix.reduce((s, r) => s + r.amount, 0) - short.reduce((s, r) => s + r.amount, 0)), why: "not_a_prefix" } };
+        }
+        for (const span of [shorter, longer]) {
+            const raw = recordsOf(span, filler, item).reduce((s, r) => s + r.amount, 0);
+            const final = finalAmountOf(span, filler, item);
+            if (raw !== final) return { lost: { filler, item, window_cycles: span.window_cycles, amount: raw - final, why: "trimmed" } };
+        }
+        amounts.set(keyOf(filler, item), long.filter(r => r.end > k * window_cycle && r.end <= (k + 1) * window_cycle).reduce((s, r) => s + r.amount, 0));
+    }
+    return { amounts };
+}
+
+/**
+ * The export shortfalls of window cycle k of a plan, by the core's arithmetic over the cycle's amounts; `through` is the plan's
+ * run of exactly k + 1 window cycles made with its raw records. Refused where the amounts cannot be measured.
+ */
+export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly ExportedItem[], k: number, through: BuildRun,
+    sameCyclesBefore: (run: BuildRun) => boolean): { shortfalls: ExportShortfall[]; refused?: string } {
+    if (exported.length === 0) return { shortfalls: [] };
+    if (hasAlwaysEnabled(plan)) return { shortfalls: [], refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" };
+    const T = plan.run.duration.ticks;
+    const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, raw_transfers: true });
+    if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} window cycles parts from the recording` };
+    const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };
+    const shorter = span(before, k), longer = span(through, k + 1);
+    if (shorter === null || longer === null) return { shortfalls: [], refused: "the core gave no raw transfer records" };
+    const pairs = exported.flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
+    const measured = cycleAmountsOf(shorter, longer, T, pairs);
+    if (measured.lost !== undefined) {
+        const { filler, item, window_cycles, amount, why } = measured.lost;
+        return { shortfalls: [], refused: `the export amounts of ${filler} (${item}) are not additive over ${window_cycles} window cycles: ${amount} ${why === "trimmed" ? "lost to the trim" : "outside the prefix"}` };
+    }
+    return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => measured.amounts.get(keyOf(filler, item)) ?? 0, T, LCM_STABILITY_TOLERANCE) };
+}
+
+const silent = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };

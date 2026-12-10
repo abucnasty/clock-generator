@@ -419,7 +419,7 @@ export function withFuelHandRoomWhereNeeded(
 function primaryDefinition(config: Config, options: GenerateClockOptions, report?: (detail: string) => void): AlternativeDefinition {
     const generate = (belt_config: Config, fuel_hand_room: boolean = false) => generateClockWithSwingBackoff(
         { ...belt_config, overrides: { ...belt_config.overrides, derive_clock_windows: false } },
-        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, on_progress_detail: report });
+        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, on_progress_detail: report, takt_window_room: { call: "primary" } });
     const result = withFuelHandRoomWhereNeeded(() => generate(config), () => takesFuelOffABelt(config) ? generate(config, true) : undefined);
     if (result.exhaust !== undefined) {
         return { id: RESULTS_IN_TURN_ID, label: nameOf("exhaust"), description: RESULTS_IN_TURN_DESCRIPTION, strategy: "exhaust", run: () => result };
@@ -686,7 +686,7 @@ function alternativeDefinitionsFor(
             offers_output_count: true as const,
             description: `${TAKT_BATCHES} with a longer output cycle: the output inserter takes ${higher} hands each output cycle instead of `
                 + `${swings} while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows.`,
-            run: () => withSwings(higher, quiet),
+            run: () => withSwings(higher, { ...quiet, takt_window_room: { call: "higher_swings", swings: higher } }),
             no_shared_windows: true as const,
         })),
         ...lower_counts.map(lower => ({
@@ -697,7 +697,7 @@ function alternativeDefinitionsFor(
             description: `${TAKT_BATCHES} with the output inserter limited to ${lower} swing${lower === 1 ? "" : "s"} each output cycle `
                 + `instead of ${swings}. The output machine buffers more between swings; useful when the higher swing count `
                 + "is unstable.",
-            run: () => withSwings(lower, quiet),
+            run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
             no_shared_windows: true as const,
         })),
         {
