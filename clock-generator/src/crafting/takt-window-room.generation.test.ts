@@ -132,7 +132,7 @@ describe("a Takt clock whose output hands fill after their windows", () => {
     }, 120_000);
 
     it("is clocked on every arm of its plan, gated, and moves the plan's steady cycle as built", () => {
-        const result = generateClockWithSwingBackoff(mock, primary({ logger: quiet }));
+        const result = generateClockWithSwingBackoff(mock, primary({ ...STEP, logger: quiet }));
         const T = arms.window_cycle;
         expect(Object.keys(result.clock_windows).sort()).toEqual(expect.arrayContaining(arms.roster));
         for (const id of arms.roster) expect(gated(result.clock_windows[id], T), id).toBe(true);
@@ -166,7 +166,7 @@ describe("a Takt clock whose output hands fill after their windows", () => {
 
     it("reads its windows off the planning run's steady cycle, whose planning verdict holds", () => {
         expect(k).toBeGreaterThanOrEqual(1);
-        const result = generateClockWithSwingBackoff(mock, primary({ logger: quiet }));
+        const result = generateClockWithSwingBackoff(mock, primary({ ...STEP, logger: quiet }));
         const plan = unclockedRun(mock, { logger: quiet });
         const steady = clockOfWindows(plan, windowsOfCycle(recording, k), { lane_hand_room: "always" }).windows;
         for (const id of arms.roster.filter(id => !arms.outputs.has(id))) {
