@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOTE_CODES, type ImportNote, type ImportProblem, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
+import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
     BLUEPRINT_COPY_STEPS, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, entityName, isJsonText, leftOutRows, noteText, notReadText, numbersUsedText, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText,
@@ -34,6 +34,13 @@ describe('the blueprint paste\'s words', () => {
         }
         expect(noteText({ code: 'drop:side-loaded', value: 3 })).toMatch(/3 tile belt buffer/);
         expect(noteText({ code: 'unread:lane-end', lane: 2 })).toMatch(/end of its lane \(lane 2\)/);
+    });
+
+    it('says an inserter takes spoiled or fresh items first, and that the clock does not model spoiling', () => {
+        const spoiled = 'inserter:spoiled-first' as string as NoteCode;
+        const fresh = 'inserter:fresh-first' as string as NoteCode;
+        expect(noteText({ code: spoiled })).toBe('it takes spoiled items first. The clock does not model spoiling.');
+        expect(noteText({ code: fresh })).toBe('it takes fresh items first. The clock does not model spoiling.');
     });
 
     it('shows an output-line fallback as a sentence, then its reason, in place of the side-loaded words', () => {

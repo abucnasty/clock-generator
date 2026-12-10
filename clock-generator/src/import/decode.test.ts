@@ -816,6 +816,32 @@ describe("an entity of a blueprint", () => {
             filter: { item: "iron-plate", quality: "uncommon", comparator: "≥" },
         });
     });
+
+    describe("an inserter's spoil priority", () => {
+        const priorities = (third: Record<string, unknown>) => blueprintText({
+            item: "blueprint", version: VERSION_2_1_25_10, entities: [
+                { ...ENTITY, entity_number: 1, spoil_priority: "spoiled-first" },
+                { ...ENTITY, entity_number: 2, position: { x: 1.5, y: -1.5 }, spoil_priority: "fresh-first" },
+                { ...ENTITY, entity_number: 3, position: { x: 2.5, y: -1.5 }, ...third },
+            ],
+        });
+
+        it("is kept as the blueprint gives it", () => {
+            const [first, second] = read(priorities({})).entities;
+            expect(first).toHaveProperty("spoil_priority", "spoiled-first");
+            expect(second).toHaveProperty("spoil_priority", "fresh-first");
+        });
+
+        it("is left out where the blueprint has none", () => {
+            expect(read(priorities({})).entities[2]).not.toHaveProperty("spoil_priority");
+        });
+
+        it("that is not text is passed over, and the blueprint is still read", () => {
+            const outcome = decodeBlueprint(priorities({ spoil_priority: 3 }));
+            expect(outcome.kind).not.toBe("problem");
+            expect(read(priorities({ spoil_priority: 3 })).entities[2]).not.toHaveProperty("spoil_priority");
+        });
+    });
 });
 
 describe("the outcome of a text", () => {

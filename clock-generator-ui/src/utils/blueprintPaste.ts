@@ -256,6 +256,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',
     'chest:untouched': 'left out: no inserter takes from it or drops into it.',
+    'inserter:spoiled-first': 'it takes spoiled items first. The clock does not model spoiling.',
+    'inserter:fresh-first': 'it takes fresh items first. The clock does not model spoiling.',
 };
 
 /** The words of a note, after the name of its entity */

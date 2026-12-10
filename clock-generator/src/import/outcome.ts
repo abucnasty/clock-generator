@@ -88,6 +88,8 @@ export const NOTE_CODES = [
     // a chest whose limit leaves it no slot: it is left out, with the inserters at it; a voiding chest that only throttles drop into: left out with them;
     // a chest that no inserter touches, nor a drill or a machine's own results fill: left out, and not counted as read
     "chest:no-slots", "chest:throttle", "chest:untouched",
+    // an inserter set to take spoiled or fresh items first: the clock does not model spoiling, so its row is as without the setting
+    "inserter:spoiled-first", "inserter:fresh-first",
 ] as const;
 export type NoteCode = (typeof NOTE_CODES)[number];
 

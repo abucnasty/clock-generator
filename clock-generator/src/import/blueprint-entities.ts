@@ -83,6 +83,8 @@ export type BlueprintEntityRead = {
     filter?: SplitterFilterRead;
     /** Kept as the blueprint gives it, for the circuit notes */
     control_behavior?: Record<string, unknown>;
+    /** An inserter's `spoil_priority` (`spoiled-first` or `fresh-first`), with no default here; only a text value is kept */
+    spoil_priority?: string;
     /** True where one of the blueprint's wires has the entity at either end; no key where none does */
     wired?: true;
 };

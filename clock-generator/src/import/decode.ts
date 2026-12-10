@@ -180,6 +180,9 @@ function readEntity(raw: unknown): BlueprintEntityRead {
     const outputPriority = optional(entity, "output_priority", requireString);
     const filter = optional(entity, "filter", readSplitterFilter);
     const controlBehavior = optional(entity, "control_behavior", requireRecord);
+    // an inserter's spoil priority is kept only as text: any other value is passed over, and the blueprint is still read
+    const spoil = field(entity, "spoil_priority");
+    const spoilPriority = typeof spoil === "string" ? spoil : undefined;
 
     return {
         entity_number: entityNumber as number,
@@ -204,6 +207,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         ...(outputPriority !== undefined ? { output_priority: outputPriority } : {}),
         ...(filter !== undefined ? { filter } : {}),
         ...(controlBehavior !== undefined ? { control_behavior: controlBehavior } : {}),
+        ...(spoilPriority !== undefined ? { spoil_priority: spoilPriority } : {}),
     };
 }
 
