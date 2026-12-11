@@ -19,8 +19,8 @@ cannot supply facts that the old capture omitted.
 | `front-exit` | 0.5 tile | Downstream, facing back into an exit |
 | `over-hood-exit` | 0.5 tile | Upstream, reaching across an exit's hood |
 | `bend-right-upstream` | Line 1: 295/256 tile, line 2: 106/256 tile | Opposite the outflow of a right bend |
-| `bend-right-open-side`, `bend-right-terminal` | Line 1: 295/256 tile, line 2: 106/256 tile | On the open side or at the end of a right bend |
-| `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | Line 1: 106/256 tile, line 2: 295/256 tile | Opposite the outflow, on the open side, or at the end of a left bend |
+| `bend-right-open-side`, `bend-right-terminal` | Line 1: 295/256 tile, line 2: 106/256 tile | On the open side or at the dead end of a right bend |
+| `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | Line 1: 106/256 tile, line 2: 295/256 tile | Opposite the outflow, on the open side, or at the dead end of a left bend |
 
 Layout supplies `pickup_length` when length is omitted; an explicit conflicting length is rejected. Manual
 half-tile configs without a layout must choose one. The UI offers these choices for each belt-fed inserter.
