@@ -34,7 +34,7 @@ While a drill still holds anything after dropping, it waits, and its bars stand 
 
 A drill disabled by its circuit neither drops nor mines, and keeps what it holds and both bars, also while an inserter takes from the chest it waits on. Its circuit reaches it in the same tick as an inserter's: a constant combinator wired to both, they act in the same tick after it changes, the drill built first or last.
 
-The state the game shows for a drill is recorded tick by tick (`tests/game/mechanics/drill-status/`): `disabled_by_control_behavior` from the last tick it mines before its circuit switches it off to the last tick it is off, and `waiting_for_space_in_destination` while it holds an item its destination has no room for (a full chest, a machine at its stop). The timing of reported status in the drill-fed machine replays is still open (A24-3). A drill disabled by script (`disabled_by_script`) is not modelled.
+The state the game shows for a drill is recorded tick by tick (`tests/game/mechanics/drill-status/`): `disabled_by_control_behavior` from the last tick it mines before its circuit switches it off to the last tick it is off, and `waiting_for_space_in_destination` while it holds an item its destination has no room for (a full chest, a machine at its stop). A drill disabled by script (`disabled_by_script`) is not modelled.
 
 A drill that reads its resources (Read resources, on by default on a wired drill) puts the ore under it on its own circuit wire, so "Anything > 0" is always true there and the drill is never disabled. A clock's drill is set to Enable if Anything > 0 with Read resources off, as the clock's wiring line says.
 
@@ -86,6 +86,7 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
 ## Known limits
 
 - In the simulator, drills feeding chests or belts still update before inserters. In the recorded builds, inserters act before the drill.
+- The timing of reported drill status in the drill-fed machine replays is still open (A24-3).
 - A chest drill's windows are made from the takes the plan gives its takers: the steel wagon's ore taker takes 320 ore a window cycle in the clock-only run where the plan gives it 160. The clock-only check, the disturbance trials and the fallback decide goal 1; the windows can be longer than they need where the plan undercounts.
 - The recording harness wires a clocked drill to the built drill that drops into the machine the config's drill does, in each copy of the build (since 0.22.0; before, only in a build with one drill). A drill into a chest (a car, a cargo wagon, a rocket silo) is wired to the built drill that drops into the chest the config's does, found through the inserters that move items of it; where the config has two chests of one type the match cannot tell them apart and the harness refuses the clock.
 
