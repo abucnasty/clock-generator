@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { judgeArmTrace, judgeRow2, type Row2Tick } from "./missing-recordings-clock-row2";
+import { judgeArmTrace, judgeRow2, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
 
 const period = 120;
 const windows = {stone: [{start: 8, end: 32}], brick: [{start: 74, end: 85}]};
+
+it("budgets the 2,880-tick clock from the steady floor and the prefilled block", () => {
+    expect(row2ProtocolTiming(2880)).toEqual({steadyBound: 9360, recoverBound: 6000, dropBound: 4000, cap: 39440});
+});
 
 function trace(ticks = 3 * period, stone = 16): Row2Tick[] {
     const arm = (t: number, name: "stone" | "brick", count: number) => {

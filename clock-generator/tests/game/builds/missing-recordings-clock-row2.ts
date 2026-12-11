@@ -17,6 +17,16 @@ const FILL_CAP = FILL_WINDOW * 2;
 const TOTAL_CAP = 54_000;
 const MINUTE = 3600;
 
+export function row2ProtocolTiming(period: number) {
+    const samePhaseLookback = period * Math.max(1, Math.floor(MINUTE / period));
+    const steadyBound = Math.max(8000, MINUTE + samePhaseLookback + period);
+    const recoverBound = 6000;
+    const dropBound = 4000;
+    // One period covers up to period - 1 ticks of tail alignment and the strict Lua cap.
+    const cap = steadyBound + 2 * MINUTE + 2 * (dropBound + recoverBound) + period;
+    return {steadyBound, recoverBound, dropBound, cap};
+}
+
 export interface ArmTick {
     held: number;
     x: number;
@@ -101,6 +111,7 @@ export function judgeArmTrace(trace: readonly Row2Tick[], name: "stone" | "brick
 export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const {trace, protocol} = report;
     const {period, target, windows, planned} = identity;
+    const {steadyBound, recoverBound} = row2ProtocolTiming(period);
     const summary = runSummary(protocol, identity);
     const [cut, block] = summary.disturbances;
     const from = (tick: number | undefined) => tick === undefined ? undefined : trace[tick];
@@ -156,9 +167,9 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
         && placed.t <= arrived.t && arrived.t <= picked.t && picked.t <= fed.t;
     const ordered = cut?.kind === "cut stone" && block?.kind === "block" && cut.recovered === block.start
         && [cut, block].every(loss => loss.drop !== undefined && loss.release === loss.drop && loss.recovered !== undefined
-            && loss.start < loss.drop && loss.release < loss.recovered && loss.recovered - loss.release <= 6000);
+            && loss.start < loss.drop && loss.release < loss.recovered && loss.recovered - loss.release <= recoverBound);
     const holds = runHolds(summary) && !protocol.error && ordered && period > 0 && identity.counted % period === 0
-        && summary.steady !== null && summary.steady <= 8000 && summary.baseline?.ticks === MINUTE && protocol.tail?.ticks === MINUTE
+        && summary.steady !== null && summary.steady <= steadyBound && summary.baseline?.ticks === MINUTE && protocol.tail?.ticks === MINUTE
         && trace.length === report.ended + 1 && trace.every((row, tick) => row.t === tick && row.powered)
         && trace.some(row => row.recipe === "stone-brick") && from(0)?.input === 0
         && cutHeld && full && restarted && report.block.prefilled > 0
@@ -171,14 +182,15 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
 
 export async function captureRow2(directory: string, options: HarnessOptions, scheduled: number[], identity: Row2Identity) {
     expect(scheduled).toEqual([1, 2]);
-    const cap = 8000 + 3600 + 3000 + 6000 + 15000 + 6000 + 3600 + identity.period;
+    const timing = row2ProtocolTiming(identity.period);
+    const {cap} = timing;
     const ticks = cap + 1;
     expect(TRIAL + SATURATION_CAP + FILL_CAP + ticks + 1000).toBeLessThanOrEqual(TOTAL_CAP);
     const captureOptions = {
         ...options, ticks,
         staged_start: {trial_build_ticks: TRIAL, saturation_cap_ticks: SATURATION_CAP,
             backpressure: {window_ticks: FILL_WINDOW, cap_ticks: FILL_CAP}},
-        lua: composeProbeSource(path.join(__dirname, "missing-recordings-clock-row2.lua"), {cap, ticks}),
+        lua: composeProbeSource(path.join(__dirname, "missing-recordings-clock-row2.lua"), {...timing, ticks}),
     };
     const session = await HarnessSession.start(captureOptions);
     const write = (file: string, contents: unknown) => fs.writeFileSync(path.join(directory, file), JSON.stringify(contents, null, 2) + "\n");

@@ -151,7 +151,8 @@ local output_block = {
 local finals = {{entity = furnace, worth = 1, unit_number = furnace.unit_number, recipe = "stone-brick", item = "stone-brick"}}
 steady.run{
     finals = finals, clock = clock, window = 3600, expected = 30, baseline = 3600,
-    cap = options.cap, steady_bound = 8000, recover_bound = 6000, drop_bound = 15000, tail = 3600,
+    cap = options.cap, steady_bound = options.steadyBound, recover_bound = options.recoverBound, drop_bound = options.dropBound,
+    tail = 3600,
     disturbances = {stone_cut, output_block}, report = report, output = "row2-clock.json",
     each_tick = observe,
     done = function()
