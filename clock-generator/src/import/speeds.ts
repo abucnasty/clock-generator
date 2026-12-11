@@ -152,7 +152,7 @@ type SpeedProblemCode =
 
 type SpeedProblem = { entity_number: number; problem: SpeedProblemCode };
 
-export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[] };
+export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[]; qualityModuleOwners?: number[] };
 
 // ---------------------------------------------------------------- the rules that are written down once
 
@@ -421,11 +421,16 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
 
     // ------------------------------------------------------------ the rows
     const rows: SpeedRow[] = [];
+    const qualityModuleOwners: number[] = [];
     for (const entity of world.entities) {
         const kind = receiverKind(entity);
         if (!kind) continue;
         const section = kind === "silo" ? data.rocket_silo : kind === "drill" ? data["mining-drill"] : data.crafting_machine;
         const row = rowOf(section, entity.name);
+        const modules = modulesOf(reads.get(entity.entity_number), row?.module_slots ?? 0, kind === "silo" ? null : MODULE_INVENTORY[kind]);
+        if (modules.items.some(held => rowOf(data.module, held.item)?.category === "quality")) {
+            qualityModuleOwners.push(entity.entity_number);
+        }
         if (!row || (kind !== "drill" && row.crafting_speed === undefined)) {
             problem(entity.entity_number, "no-data");
             continue;
@@ -434,10 +439,10 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
             problem(entity.entity_number, "not-placed");
             continue;
         }
-        rows.push(rowFor(entity, kind, row));
+        rows.push(rowFor(entity, kind, row, modules));
     }
 
-    function rowFor(entity: PlacedEntity, kind: "machine" | "silo" | "drill", row: ReceiverRow): SpeedRow {
+    function rowFor(entity: PlacedEntity, kind: "machine" | "silo" | "drill", row: ReceiverRow, own: Modules): SpeedRow {
         const read = reads.get(entity.entity_number);
         const quality = qualityOf(entity.entity_number, read ? read.quality : "normal");
         const flags = row.effect_receiver ?? {};
@@ -459,8 +464,6 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const markAll = (reason: UnreadReason) => fields.forEach(field => mark(field, reason));
 
         // the own modules
-        const slots = row.module_slots ?? 0;
-        const own = modulesOf(read, slots, kind === "silo" ? null : MODULE_INVENTORY[kind]);
         const ownQualities = own.items.map(held => qualityOf(entity.entity_number, held.quality));
         const ownEffects = own.items.map((held, i) => effectsOfModule(held.item, ownQualities[i]));
         if (own.bad) markAll("module-request");
@@ -594,7 +597,8 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
     }
 
     rows.sort((a, b) => a.entity_number - b.entity_number);
-    return { rows, problems: [...problems.values()].sort((a, b) => a.entity_number - b.entity_number || (a.problem < b.problem ? -1 : a.problem > b.problem ? 1 : 0)) };
+    return { rows, ...(qualityModuleOwners.length > 0 && { qualityModuleOwners }),
+        problems: [...problems.values()].sort((a, b) => a.entity_number - b.entity_number || (a.problem < b.problem ? -1 : a.problem > b.problem ? 1 : 0)) };
 }
 
 /** What kind of receiver a placed entity is: a crafting machine, a rocket silo, a mining drill that the configuration knows, or none */

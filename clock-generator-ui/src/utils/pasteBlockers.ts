@@ -1,9 +1,10 @@
-import type { ImportBuild } from 'clock-generator/browser';
-import { BLUEPRINT_FAILED_PROMPT, IMPORT_CAUSE_WORDS } from './blueprintPaste';
+import type { ImportBuild, RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import type { PastedBlueprint } from '../worker/types';
+import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | 'quality-module' | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'nothing';
     text: string;
     progress: boolean;
 }
@@ -20,6 +21,7 @@ export interface PasteState {
         asking: boolean;
         missingCircuitRecipes?: readonly number[];
         requesterBlockers?: ImportBuild['requester_blockers'];
+        pasteCauses?: ImportBuild['paste_causes'];
         choosingProduct?: boolean;
     } | null;
     itemLabel?: (item: string) => string;
@@ -40,6 +42,9 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
     for (const blocker of blueprint?.requesterBlockers ?? []) {
         causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
     }
+    for (const cause of blueprint?.pasteCauses ?? []) {
+        if (cause.code === 'quality-module') causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.qualityModule(cause.entity_number), progress: false });
+    }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (blueprint?.choosingProduct) causes.push({ code: 'product', text: IMPORT_CAUSE_WORDS.product, progress: false });
     if (blueprint?.asking) causes.push({ code: 'asking', text: IMPORT_CAUSE_WORDS.asking, progress: true });
@@ -47,4 +52,44 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });
     if (!writesSetpoint && !preview.counts.some(row => row.replacing)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
     return causes;
+}
+
+type Rows = Pick<PastedBlueprint, keyof RepeatedUnitConversionPlan['retained']>;
+type RepeatView = { plan: RepeatedUnitConversionPlan; source: Rows; result: Rows };
+
+/** Match every candidate row to its source row, then identify that row in the pasted geometry. */
+function mappedRows(pasted: PastedBlueprint, { plan, source, result }: RepeatView): Set<string> | null {
+    const lists = ['machines', 'drills', 'inserters', 'belts', 'chests'] as const;
+    const rowKeys = new Set(pasted.entities.flatMap(({ row }) => row ? [`${row.list}:${row.id}`] : []));
+    const kept = new Set<string>();
+    for (const list of lists) {
+        const entries = new Map(plan.retained[list].map(entry => [entry.resultId, entry]));
+        if (entries.size !== result[list].length || entries.size !== plan.retained[list].length) return null;
+        for (const { id } of result[list]) {
+            if (id === undefined) return null;
+            const entry = entries.get(id);
+            if (entry === undefined) return null;
+            const original = source[list][entry.sourceIndex]?.id;
+            if (original === undefined || (entry.sourceId !== undefined && entry.sourceId !== original)) return null;
+            const key = `${list}:${original}`;
+            if (!rowKeys.has(key) || kept.has(key)) return null;
+            kept.add(key);
+        }
+    }
+    return kept;
+}
+
+/** A cut can clear whole-paste causes only with original-entity evidence of exclusion. */
+export function selectedPasteCauses(pasted: PastedBlueprint, repeat: RepeatView | null): ImportBuild['paste_causes'] {
+    const causes = (pasted.whole ?? pasted).paste_causes ?? [];
+    const hasCut = pasted.selection !== null && pasted.whole !== null;
+    if (causes.length === 0 || (!hasCut && repeat === null)) return causes;
+    const keptRows = repeat === null ? null : mappedRows(pasted, repeat);
+    if (repeat !== null && keptRows === null) return causes;
+    const retained = entitiesByNumber(pasted.entities);
+    return causes.filter(cause => cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(number => {
+        const entity = retained.get(number);
+        if (entity === undefined) return !hasCut;
+        return keptRows === null || entity.row === undefined || keptRows.has(`${entity.row.list}:${entity.row.id}`);
+    }));
 }

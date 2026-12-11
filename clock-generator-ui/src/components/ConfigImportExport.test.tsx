@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { configFormatProblem, Option } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
+import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
@@ -107,6 +107,7 @@ describe('a pasted blueprint', () => {
     type BlueprintQuery = Extract<EngineQuery, { kind: 'pasted-blueprint' }>;
     const data = JSON.parse(factorioData) as FactorioData;
     const iron = ironScaffold.trim();
+    const qualityModule = { items: [{ id: { name: 'quality-module' }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }] };
     /** The worker's answer to a blueprint query, from the import itself */
     const blueprintAnswer = (query: BlueprintQuery) => {
         const outcome = importBlueprint(query.text, query.inputs, data);
@@ -220,7 +221,7 @@ describe('a pasted blueprint', () => {
                 .toEqual([expect.objectContaining({ item_name: 'iron-plate' })]);
         });
 
-        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean; blacklist?: boolean } = {}) {
+        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean; blacklist?: boolean; modules?: boolean } = {}) {
             const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) => ({ entity_number, name, position: { x, y }, ...fields });
             const stock = (name: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
             const arm = (isCircuit: boolean) => ({
@@ -241,7 +242,7 @@ describe('a pasted blueprint', () => {
                 at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: firstRecipe }),
                 at(11, 'infinity-chest', 20.5, -0.5, stock('iron-plate')),
                 at(12, 'fast-inserter', 20.5, 0.5, arm(true)),
-                at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel' }),
+                at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel', ...(settings.modules && qualityModule) }),
             ];
             if (settings.recipe) entities.push(
                 at(40, 'assembling-machine-2', 40.5, 2.5, {
@@ -420,7 +421,7 @@ describe('a pasted blueprint', () => {
             expect(lastBlueprintQuery().inputs).not.toMatchObject({ inserterFilters: { 12: ['iron-ore'] } });
         });
 
-        it('keeps Import gated while a filter edit is reread for a newly held setpoint item', async () => {
+        it.each([false, true])('keeps Import gated while a filter edit is reread for a newly held setpoint item (quality modules: %s)', async modules => {
             props.currentForm.setpoint = { item: 'iron-plate', items_per_second: 1, copies: 1 };
             props.target = props.currentForm.setpoint;
             const worker = validate.getMockImplementation()!;
@@ -430,7 +431,7 @@ describe('a pasted blueprint', () => {
                 return answer.kind === 'build' ? { ...answer, suggested_target: Option.none } : answer;
             });
             const { user } = Render();
-            await pasteText(blueprint({ singleProduct: true }));
+            await pasteText(blueprint({ singleProduct: true, modules }));
             const dialog = await dialogOpen();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             const releases: (() => void)[] = [];
@@ -438,22 +439,35 @@ describe('a pasted blueprint', () => {
                 if (query.kind === 'pasted-blueprint') await new Promise<void>(resolve => { releases.push(resolve); });
                 return worker(query);
             });
+            if (modules) {
+                // Start another edit before the held-item change. Its older reply will arrive after the re-ask.
+                await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
+            }
             clearSlot(dialog, /Filter 2: Stone/i);
             expect(lastBlueprintQuery().inputs.setpoint?.item).toBe('iron-plate');
-            expect(releases).toHaveLength(1);
+            const first = modules ? 1 : 0;
+            expect(releases).toHaveLength(first + 1);
             const setpoint = within(within(dialog).getByRole('group', { name: 'Setpoint' }));
             expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
             await typeInto(user, setpoint.getByRole('textbox', { name: 'Items per second' }), '2');
-            expect(releases).toHaveLength(1);
-            await act(async () => { releases[0](); });
-            expect(releases).toHaveLength(2);
+            expect(releases).toHaveLength(first + 1);
+            await act(async () => { releases[first](); });
+            expect(releases).toHaveLength(first + 2);
             expect(lastBlueprintQuery().inputs.setpoint?.item).not.toBe('iron-plate');
-            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: ['iron-plate'] } });
+            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [modules ? 'copper-ore' : 'iron-plate'] } });
             expect(apply().disabled).toBe(true);
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
-            await act(async () => { releases[1](); });
+            await act(async () => { releases[first + 1](); });
             await settled();
+            if (modules) {
+                await act(async () => { releases[0](); });
+                expect(slot(dialog, /Filter 1: copper-ore/)).toBeDefined();
+                expect(apply().disabled).toBe(true);
+                tryApply();
+                expect(props.onApplyPaste).not.toHaveBeenCalled();
+                return;
+            }
             await user.click(apply());
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1].filters).toEqual(['iron-plate']);
         });
@@ -720,7 +734,7 @@ describe('a pasted blueprint', () => {
      * of copper plates, an assembler of copper cable, an assembler of electronic circuits that takes the cable and iron plates
      * from an infinity chest beside it, and a chest for the circuits.
      */
-    function circuitCopies(copies: number, parallel = false): string {
+    function circuitCopies(copies: number, parallel = false, qualityOwner?: number): string {
         const entities: object[] = [];
         const add = (name: string, x: number, y: number, more: object = {}) => entities.push({ entity_number: entities.length + 1, name, position: { x, y }, ...more });
         const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } });
@@ -729,7 +743,7 @@ describe('a pasted blueprint', () => {
             // an inserter's direction is the side it picks up from: 0 north, 4 east
             add('infinity-chest', x, -1.5, plates('copper-plate'));
             add('fast-inserter', x, -0.5, { direction: 0 });
-            add('assembling-machine-2', x, 1.5, { recipe: 'copper-cable' });
+            add('assembling-machine-2', x, 1.5, { recipe: 'copper-cable', ...(copy === qualityOwner && qualityModule) });
             add('fast-inserter', x, 3.5, { direction: 0 });
             add('assembling-machine-2', x, 5.5, { recipe: 'electronic-circuit' });
             add('fast-inserter', x + 2, 5.5, { direction: 4 });
@@ -789,6 +803,163 @@ describe('a pasted blueprint', () => {
         });
         return send;
     }
+
+    describe('installed quality modules in a paste', () => {
+        const textOf = (options: { modules?: boolean; noRecipe?: boolean; unknownArm?: boolean; sectionOnly?: boolean; unitPicker?: boolean } = {}) => {
+            const section = (first: number, x: number, material: string, recipe: string, settings: object = {}) => [
+                { entity_number: first, name: 'infinity-chest', position: { x, y: -2.5 },
+                    infinity_settings: { filters: [{ index: 1, name: material, count: 50, mode: 'at-least' }] } },
+                { entity_number: first + 1, name: 'fast-inserter', position: { x, y: -1.5 }, direction: 0 },
+                { entity_number: first + 2, name: 'assembling-machine-2', position: { x, y: 0.5 }, recipe, ...settings },
+                { entity_number: first + 3, name: 'fast-inserter', position: { x, y: 2.5 }, direction: 0 },
+                { entity_number: first + 4, name: 'steel-chest', position: { x, y: 3.5 } },
+            ];
+            return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+                ...section(71, 0.5, 'copper-plate', 'copper-cable', {
+                    ...(options.modules && qualityModule), ...(options.noRecipe && { recipe: undefined }),
+                }).slice(0, options.unitPicker ? 3 : 5),
+                ...(!options.sectionOnly ? section(91, 20.5, 'iron-plate', 'iron-gear-wheel') : []),
+                ...(options.unknownArm ? [{ entity_number: 101, name: 'fast-inserter', position: { x: 3.5, y: 0.5 }, direction: 2 }] : []),
+            ] } } as never);
+        };
+        const message = (number = 73) => `Machine ${number} holds quality modules. Quality chance is not modelled yet.`;
+        const causesOf = (dialog: HTMLElement) => within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
+
+        it.each(['whole', 'cut'] as const)('returns the %s evidence through the real worker', async view => {
+            const send = await answerWithRealWorker();
+            const research = researchChoiceOf(openProfileStore(null).find('no-research')!);
+            const selection = view === 'cut' ? [93] : undefined;
+            const response = await send({ type: 'query', requestId: 72, query: {
+                kind: 'pasted-blueprint', text: textOf({ modules: true }), inputs: { research, answers: {}, selection },
+            } });
+            const paste_causes = [{ code: 'quality-module', entity_number: 73, dependencies: [74, 75] }];
+            expect(response).toMatchObject({ type: 'answer', answer: {
+                kind: 'build', paste_causes, whole: view === 'whole' ? null : { paste_causes },
+            } });
+        });
+
+        it.each([{ modules: true, sectionOnly: true }, { modules: true, noRecipe: true }])('blocks whole Apply with the original owner number for %o', async options => {
+            Render();
+            await pasteText(textOf(options));
+            const dialog = await dialogOpen();
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            expect(within(causesOf(dialog)).getByText(message())).toBeDefined();
+        });
+
+        it('applies a clean paste', async () => {
+            const { user } = Render();
+            await pasteText(textOf({ sectionOnly: true }));
+            await dialogOpen();
+            await user.click(apply());
+            expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the quality refusal after editing speed and acknowledging an omitted machine category', async () => {
+            const { user } = Render();
+            await pasteText(textOf({ modules: true, sectionOnly: true }));
+            const dialog = await dialogOpen();
+            await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 1' }), '2.5');
+            await user.click(within(dialog).getByRole('checkbox', { name: /^Machines \(/ }));
+            const crossing = within(dialog).getByRole('checkbox', { name: /^I understand these parts/ });
+            const cause = causesOf(dialog);
+            expect(within(cause).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+                message(), 'Select the box under the entity-number warning.',
+            ]);
+            await user.click(crossing);
+            expect(within(cause).getAllByRole('listitem').map(item => item.textContent)).toEqual([message()]);
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+        });
+
+        it.each(['owner', 'independent', 'dependent', 'unmapped'] as const)('uses the original sources of a repeated-unit split when it is %s', async scenario => {
+            const read = (query: BlueprintQuery) => {
+                const answer = blueprintAnswer(query);
+                // The importer test exercises this route across a belt and chest. Supply that worker evidence here
+                // so the two structurally identical units are still offered by the repeat planner.
+                return scenario === 'dependent' && answer.kind === 'build' ? { ...answer, paste_causes: [
+                    { code: 'quality-module' as const, entity_number: 12, dependencies: [5], unresolved: [] },
+                ] } : answer;
+            };
+            answerWithSplits([2], read);
+            const worker = validate.getMockImplementation()!;
+            const kept = vi.fn();
+            validate.mockImplementation(async (query: EngineQuery) => {
+                const answer = await worker(query);
+                if (query.kind !== 'repeated-unit-conversion') return answer;
+                const conversion: EngineAnswers['repeated-unit-conversion'] = answer;
+                if (conversion.kind !== 'available') return conversion;
+                for (const choice of conversion.splits) {
+                    if (choice.kind !== 'available') continue;
+                    kept(choice.plan.retained.machines.map(machine => machine.sourceId));
+                    if (scenario === 'unmapped') choice.plan.retained.machines.pop();
+                }
+                return conversion;
+            });
+            const { user } = Render();
+            await pasteText(circuitCopies(2, false, scenario === 'owner' ? 0 : 1));
+            const dialog = await dialogOpen();
+            if (scenario !== 'owner') {
+                // Restore matching speeds so the repeat proof chooses the first copy by order.
+                await typeInto(user, within(dialog).getByRole('textbox', { name: 'Speed, Machine 3' }), '0.75');
+            }
+            const split = await within(dialog).findByRole('radio', { name: '1 unit × 2 copies: 2 machines' });
+            expect(kept).toHaveBeenCalledWith([1, 2]);
+            if (scenario === 'independent') expect(apply().disabled).toBe(true);
+            await user.click(split);
+            if (scenario === 'independent') {
+                expect(apply().disabled).toBe(false);
+                await user.click(apply());
+                expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
+            } else {
+                expect(apply().disabled).toBe(true);
+                tryApply();
+                expect(props.onApplyPaste).not.toHaveBeenCalled();
+                expect(within(causesOf(dialog)).getByText(message(scenario === 'owner' ? 3 : 12))).toBeDefined();
+            }
+        });
+
+        it.each([false, true])('uses the selected section and its unresolved evidence (%s)', async unknownArm => {
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return incoming;
+                const answer = blueprintAnswer(query);
+                // Show the unit picker to exercise the importer's separate unit-selection path.
+                return answer.kind === 'build' ? { ...answer, products: [] } : answer;
+            });
+            const { user } = Render();
+            await pasteText(textOf({ modules: true, unknownArm, unitPicker: true }));
+            const dialog = await dialogOpen();
+            await user.click(await within(dialog).findByRole('radio', { name: /^Section 2: 1 machine/ }));
+            await vi.waitFor(() => expect(within(dialog).queryAllByText('Reading the blueprint again…')).toHaveLength(0));
+            expect(apply().disabled).toBe(unknownArm);
+            tryApply();
+            if (unknownArm) {
+                expect(props.onApplyPaste).not.toHaveBeenCalled();
+                expect(within(causesOf(dialog)).getByText(message())).toBeDefined();
+            } else {
+                expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
+            }
+        });
+
+        it('blocks the selected product that keeps the owner and applies the independent product', async () => {
+            const { user } = Render();
+            await pasteText(textOf({ modules: true }));
+            const dialog = await dialogOpen();
+            await user.click(await within(dialog).findByRole('radio', { name: /^copper.cable$/i }));
+            await within(dialog).findByText(/Selected product: copper.cable/i);
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            expect(within(causesOf(dialog)).getByText(message())).toBeDefined();
+            await user.click(within(dialog).getByRole('radio', { name: /^iron.gear.wheel$/i }));
+            await within(dialog).findByText(/Selected product: iron.gear.wheel/i);
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel']);
+        });
+    });
 
     describe('exact repeats without a suggested setpoint', () => {
         const openSetpoint = { item: 'iron-plate', items_per_second: 2.5, copies: 3 };
