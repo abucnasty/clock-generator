@@ -1,6 +1,8 @@
+import { recipeItemQuality } from "../data/item-key";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { Chest } from "../entities/chest/chest";
 import { itemsPutInto } from "../entities/chest/items-put-into";
+import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { BurnerEnergySource } from "../entities/machine/fuel/energy-source";
 import { modelledBurnerOf } from "../entities/traits/energy";
 import { filtersExclude } from "./inserter-filters";
@@ -17,8 +19,10 @@ function burnerOf(machine: Pick<MachineConfiguration, "prototype">) {
 }
 
 /** The results of a recipe; none for a recipe the data does not hold */
-function recipeResults(recipe: string): string[] {
-    return FactorioDataService.findRecipe(recipe)?.results.map(result => result.name) ?? [];
+function recipeResults(machine: MachineConfiguration | undefined): string[] {
+    if (machine === undefined) return [];
+    const recipe = FactorioDataService.findRecipe(machine.recipe);
+    return recipe === null ? [] : recipeWithItemQuality(recipe, recipeItemQuality(machine)).results.map(result => result.name);
 }
 
 /** What a drill mines; nothing for a resource the data does not hold */
@@ -36,7 +40,7 @@ function minedItem(resource: string): string | undefined {
  */
 export function fuelReachesMachine(config: SupplyConfig, machine: number, item: string): boolean {
     const visited = new Set<number>();
-    const machineOutputs = (id: number) => recipeResults(config.machines.find(m => m.id === id)?.recipe ?? "");
+    const machineOutputs = (id: number) => recipeResults(config.machines.find(m => m.id === id));
     const beltItems = (id: number) => config.belts.find(b => b.id === id)?.lanes.map(lane => lane.ingredient) ?? [];
 
     function carries(inserter: InserterConfig): boolean {

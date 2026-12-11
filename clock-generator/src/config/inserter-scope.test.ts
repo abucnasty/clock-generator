@@ -4,7 +4,7 @@ import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives, generateClockForConfig } from "../crafting/generate-blueprint";
+import { generateClockAlternatives, generateClockForConfig, generateQuietClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
@@ -1445,7 +1445,7 @@ describe("a belt pickup into a chest", () => {
 });
 
 describe("a belt pickup into rocket cargo", () => {
-    const silo = (quality: "normal" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
+    const silo = (quality: "normal" | "uncommon" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(item => lane(item, 4, "dead_end")) }],
@@ -1489,12 +1489,25 @@ describe("a belt pickup into rocket cargo", () => {
         });
     });
 
-    it("refuses uncommon rocket cargo even with recorded pickup geometry", () => {
+    it("admits recorded uncommon rocket cargo and keeps its item key", () => {
         const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"]);
         expect(beltPickupItemsOf(config, config.inserters[0])).toEqual(["iron-plate/uncommon"]);
+        expect(insertersScopeProblem(config)).toBeNull();
+        expect(toPlannerFacts(config).edges).toMatchObject([{ item: "iron-plate/uncommon", lands_in: "storage", hand: { by_item: 16 } }]);
+    });
+
+    it("refuses an uncommon belt item that matches the silo recipe", () => {
+        const config = silo("uncommon", ["low-density-structure/uncommon"]);
         expect(beltPickupSinkRefusal(config)).toMatchObject({
-            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
-            message: expect.stringContaining("This belt pickup into rocket cargo is not supported."),
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-recipe" })],
+            message: expect.stringContaining("This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked."),
+        });
+    });
+
+    it("refuses uncommon cargo on an unrecorded approach", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"], "bend-right-upstream");
+        expect(beltPickupSinkRefusal(config)).toMatchObject({
+            inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
         });
     });
 
@@ -1523,5 +1536,93 @@ describe("a belt pickup into rocket cargo", () => {
             filtered_items: new Set(["iron-plate"]), hand_sizes: new Map([["iron-plate", 16]]),
         });
         expect(registry!.getEntityById(EntityId.forChest(3))).toMatchObject({ items_put_in: ["iron-plate"] });
+    });
+});
+
+describe("inserters loading a rocket silo from a machine or chest", () => {
+    const gear = (qualified: boolean, from_chest: boolean) => {
+        const plate = qualified ? "iron-plate/uncommon" : "iron-plate";
+        const item = qualified ? "iron-gear-wheel/uncommon" : "iron-gear-wheel";
+        return ConfigSchema.parse({
+            setpoint: { item, items_per_second: 0.05, copies: 1 },
+            belts: [],
+            machines: [{ ...base().machines[0], ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }) }],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] },
+                { id: 2, type: "rocket-silo" },
+                ...(from_chest ? [{ id: 3, type: "buffer-chest", item_filter: item, storage_size: 1 }] : []),
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 2, source: from_chest ? { type: "chest", id: 3 } : { type: "machine", id: 1 },
+                    sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                ...(from_chest ? [{ id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 },
+                    prototype: "fast-inserter", stack_size: 1 }] : []),
+            ],
+        });
+    };
+
+    it.each([false, true])("clocks uncommon gear cargo like normal gear (from chest: %s)", from_chest => {
+        const normal = generateQuietClockAlternatives(gear(false, from_chest)).alternatives[0];
+        const uncommon = generateQuietClockAlternatives(gear(true, from_chest)).alternatives[0];
+        expect(normal.result.stability_check.expected_output_items).toBeGreaterThan(0);
+        expect(uncommon.result.stability_check.expected_output_items).toBe(normal.result.stability_check.expected_output_items);
+        expect(toPlannerFacts(gear(true, from_chest)).edges).toContainEqual(expect.objectContaining({
+            entity: "inserter:2", item: "iron-gear-wheel/uncommon", lands_in: "storage",
+        }));
+    });
+
+    it.each(["normal", "uncommon"] as const)("refuses %s low density structure in the silo recipe's input slots", quality => {
+        const qualified = quality === "uncommon";
+        const item = qualified ? "low-density-structure/uncommon" : "low-density-structure";
+        const inputs = ["copper-plate", "steel-plate", "plastic-bar"].map(name => qualified ? `${name}/uncommon` : name);
+        const gears = gear(qualified, false);
+        const config = ConfigSchema.parse({
+            ...gears,
+            setpoint: { item, items_per_second: 0.05, copies: 1 },
+            machines: [{ ...gears.machines[0], recipe: "low-density-structure" }],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: inputs.map(item_name => ({ item_name, request_count: 100 })) },
+                { id: 2, type: "rocket-silo", recipe_quality: quality },
+            ],
+            inserters: [
+                ...inputs.map((name, index) => ({ id: index + 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 },
+                    prototype: "fast-inserter", stack_size: 1, filters: [name] })),
+                { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+            ],
+        });
+        expect(() => generateQuietClockAlternatives(config)).toThrow(`chest:2: ${item} into a rocket silo's input slots (not ported)`);
+    });
+});
+
+describe("the schema for a recycler placing results into a silo", () => {
+    const recycler = (silo_quality: "normal" | "uncommon") => ConfigSchema.safeParse({
+        setpoint: { item: "scrap/uncommon", items_per_second: 0.1, copies: 1, counts: "destroyed" },
+        belts: [],
+        machines: [{ id: 1, recipe: "scrap-recycling", prototype: "recycler", crafting_speed: 1, productivity: 0,
+            recipe_quality: "uncommon", use_recipe_quality: true, result_target: { type: "chest", id: 2 } }],
+        chests: [
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "scrap/uncommon", request_count: 100 }] },
+            { id: 2, type: "rocket-silo", recipe_quality: silo_quality },
+            { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
+            { source: { type: "chest", id: 2 }, sink: { type: "chest", id: 3 } },
+        ],
+    });
+
+    it("accepts uncommon results as cargo in a silo with the normal recipe", () => {
+        expect(recycler("normal").success).toBe(true);
+    });
+
+    it("refuses uncommon results trapped in the uncommon recipe's input slots", () => {
+        expect(recycler("uncommon")).toMatchObject({
+            success: false,
+            error: { issues: [expect.objectContaining({
+                path: ["chests", 1, "recipe_quality"],
+                message: expect.stringContaining("whose rocket part recipe takes them at uncommon quality"),
+            })] },
+        });
     });
 });

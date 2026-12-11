@@ -4,7 +4,6 @@ use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::fraction::Fraction;
 use crate::config::{FactorioGameData, RadiusTable};
-use crate::game_data::item_key;
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
 use crate::serialization::OrderedJsonValue;
@@ -762,7 +761,6 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                         let recorded = a.kind.0 == "stack-inserter" && a.kind.1 == "legendary"
                             && src.layout == "side-straight" && b.speed == 60.0 && a.stack_size == 16.0
                             && a.hands.iter().all(|&hand| hand == 16.0)
-                            && a.items.iter().all(|item| item_key::split(item).is_ok_and(|(_, quality)| quality == "normal"))
                             && b.lanes.iter().filter(|lane| !lane.item.is_empty() && !silo.input_items.contains(&lane.item)).count() == 1
                             && b.lanes.iter().filter(|lane| a.items.contains(&lane.item))
                                 .all(|lane| lane.stack == 4.0 && lane.stated_end == Some(true));
