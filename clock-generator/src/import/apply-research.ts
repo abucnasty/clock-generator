@@ -8,10 +8,10 @@
  * The numbers it used and the base are the build's `research` block, so an imported build can take another profile
  * without its blueprint. Nothing here rounds, and nothing writes a row that the base does not name.
  */
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../common/rule-constants";
 import type { Config } from "../config/schema";
 import type { ResearchBase, ResearchBlock, ResearchBonuses } from "../config/research-block";
 import type { FactorioData } from "../data/factorio-data-types";
-import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../entities/drill/mining-drill-ext";
 
 /** The parts of a config that research changes */
 export type ResearchBuild = Pick<Config, "machines" | "drills" | "inserters" | "belts" | "chests">;

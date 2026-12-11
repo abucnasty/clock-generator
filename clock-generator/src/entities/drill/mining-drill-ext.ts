@@ -1,8 +1,7 @@
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../../common/rule-constants";
 import type { MiningDrill } from "./mining-drill";
 import type { Machine } from "../machine";
 import type { Item } from "../../data";
-
-export const DEFAULT_DIRECT_MACHINE_STOP_MARGIN = 64;
 
 /** The stock a drill can fill its machine to with the drill's configured margin. */
 export function miningDrillMaxInsertion(

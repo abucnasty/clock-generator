@@ -75,6 +75,7 @@ describe("the light entry", () => {
             "common/compare-by.ts",
             "common/enable-control-types.ts",
             "common/entity-types.ts",
+            "common/rule-constants.ts",
             "config/belt-buffer.ts",
             "config/copies-value.ts",
             "config/format.ts",
