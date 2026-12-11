@@ -48,6 +48,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog first names, in red, what stops the import or the clock
 - ui: a pasted blueprint's sections say how many parts the import leaves out, and why
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
+- ui: pasted blueprints keep inserters that can pick up beside parked cars
 
 ### Fixed
 - generation: inserters other than the stack inserter drop single items at the belt's ticks
