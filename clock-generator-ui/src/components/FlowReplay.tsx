@@ -53,7 +53,7 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     return <>
         <Box title={entity?.entityType === 'belt' ? `${entity.halfTitle ?? entity.label}. Select to highlight all connected inserter routes; physical belt contents are not recorded.` : entity?.halfTitle} sx={{ width, height: NODE_HEIGHT, boxSizing: 'border-box', bgcolor: tokens.surface.page, border: `2px solid ${color}`, borderRadius: 1, p: 1, overflow: 'hidden' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                {ins ? <InserterChipIcon value={ins} size={28} /> : <FactorioIcon name={icon} size={28} alt="" />}
+                {ins ? <InserterChipIcon value={ins} size={28} /> : <FactorioIcon name={icon} recipe={entity?.entityType === 'machine'} size={28} alt="" />}
                 <Typography variant="subtitle2" sx={{ fontSize: compact ? 17 : 13, whiteSpace: 'nowrap', color: ins ? tokens.text.primary : flowNodeTitleColor(tokens, role) }}>{label}</Typography>
             </Box>
             <Typography variant="caption" noWrap component="div" sx={{ height: 15, lineHeight: 1.25, visibility: compact ? 'hidden' : 'visible' }}>

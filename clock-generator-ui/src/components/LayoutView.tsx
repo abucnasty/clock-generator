@@ -185,7 +185,7 @@ export function LayoutView({ machines, inserters, belts, chests, drills, notCloc
     const selectedCombinator = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     const names = useMemo(() => new Map<string, BoxName>([
         // a machine is its recipe's picture, a drill its ore's, a chest its type's; the words stay as the name and the hover text
-        ...machines.map(machine => [`machine:${machine.id}`, { title: entityLabel('machine', machine.id), id: machine.id, icon: machine.recipe,
+        ...machines.map(machine => [`machine:${machine.id}`, { title: entityLabel('machine', machine.id), id: machine.id, icon: machine.recipe, recipe: true,
             corner: machineIconName(machine), detail: machine.recipe ? recipeLabel(machine.recipe) : undefined }] as const),
         ...drills.map(drill => [`drill:${drill.id}`, { title: entityLabel('drill', drill.id), id: drill.id, icon: drill.mined_item_name,
             corner: drill.type, detail: itemLabel(drill.mined_item_name) }] as const),

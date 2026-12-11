@@ -29,7 +29,7 @@ function RichIcon({ part }: { part: Extract<RichTextPart, { kind: 'icon' }> }) {
     return (
         <Box component="span" sx={slot}>
             <WithQuality quality={part.quality} size={ICON_PX}>
-                <FactorioIcon name={part.name} size={ICON_PX} alt={named} titled
+                <FactorioIcon name={part.name} recipe={recipe} size={ICON_PX} alt={named} titled
                     fallback={<GameName id={part.name} kind={recipe ? 'recipe' : 'item'} />} />
             </WithQuality>
         </Box>

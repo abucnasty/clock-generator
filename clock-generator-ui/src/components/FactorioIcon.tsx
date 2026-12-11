@@ -1,6 +1,7 @@
 import { Box } from '@mui/material';
 import { Block } from '@mui/icons-material';
 import { useState } from 'react';
+import recipePictures from '../data/recipePictures.json';
 import { useGameNames } from '../hooks/useGameNames';
 import { nameWithId } from '../utils/gameNames';
 
@@ -11,22 +12,27 @@ interface FactorioIconProps {
     alt?: string;
     /** Shows "Name (id)" on hover. For icons that stand alone and are not inside a Tooltip, which has its own text. */
     titled?: boolean;
+    /** The name is a recipe's: some, like filling a barrel, have a picture apart from the item of that name */
+    recipe?: boolean;
     /** Shown in place of the picture when the item has no icon; nothing by default */
     fallback?: React.ReactNode;
 }
+
+/** The recipes the game draws apart from the item of their name: public/icons has <name>-recipe.png for each */
+const OWN_PICTURE = new Set(recipePictures);
 
 /**
  * Displays a Factorio icon if available in public/icons folder.
  * Shows `fallback` (nothing by default) if the icon doesn't exist.
  */
-export function FactorioIcon({ name, size = 24, alt, titled = false, fallback = null }: FactorioIconProps) {
+export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, fallback = null }: FactorioIconProps) {
     const { iconLabel } = useGameNames();
     const label = iconLabel(name);
     // the path of the picture that failed to load
     const [failedPath, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention
     const iconName = name.toLowerCase().replace(/_/g, '-');
-    const iconPath = `/icons/${iconName}.png`;
+    const iconPath = `/icons/${recipe && OWN_PICTURE.has(iconName) ? `${iconName}-recipe` : iconName}.png`;
     // No item is a blocking marker. Render it inline so every picker can show it without a game sprite.
     if (iconName === 'no-item') {
         return <Block titleAccess={alt === '' ? undefined : titled ? nameWithId(label, name) : alt ?? label}

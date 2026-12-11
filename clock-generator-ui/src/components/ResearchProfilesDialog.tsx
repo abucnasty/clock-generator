@@ -252,7 +252,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
             </Typography>
             {recipes.map(recipe => <Box key={recipe} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '0 1 18rem', width: '18rem', minWidth: 0 }}>
-                    <FactorioIcon name={recipe} size={24} alt="" />
+                    <FactorioIcon name={recipe} recipe size={24} alt="" />
                     <Typography variant="body2" noWrap>{recipeLabel(recipe)}</Typography>
                 </Box>
                 <NumberField inputAriaLabel={recipeLabel(recipe)} value={bonuses.recipes[recipe].productivity_bonus} readOnly={readOnly} min={0} step={1} size="small"
