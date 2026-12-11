@@ -12,8 +12,8 @@ import {matchCopies} from "../../../src/verification/entity-copies";
 import {composeProbeSource} from "../helpers/probe-source";
 import {judgeAfterLoss} from "../helpers/run-judgement";
 import {withSearchFromEveryStart} from "../helpers/search-switch";
-import {clockHash, clockToRun, expectedNativeSummary, readRecordJob} from "./clock-controls";
-import {controlsFileOf, MISSING_RECORDING_CASES, scaffoldFile} from "./missing-recordings-clock-fixtures";
+import {clockHash, clockToRun, expectedNativeSummary, readRecordJob, type AnyNativeSummary} from "./clock-controls";
+import {controlsFileOf, MISSING_RECORDING_CASES, scaffoldFile, type MissingRecordingCase} from "./missing-recordings-clock-fixtures";
 import {captureRow3, ROW3} from "./missing-recordings-clock-row3";
 import {captureRow2, ROW2} from "./missing-recordings-clock-row2";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
@@ -34,6 +34,13 @@ const RECOVERY_CYCLES_TICKS = 3600;
 const LATE_RECORDING_TICKS = 3600;
 
 type Row = {t: number; p: number[]; s?: number[]};
+
+function expectKeptSummary(item: MissingRecordingCase, summary: AnyNativeSummary) {
+    if (process.env.BELT_CLOCK_CALIBRATE === "1") return;
+    const file = controlsFileOf(item);
+    const kept = expectedNativeSummary(path.join(__dirname, file), item.name);
+    if (kept) expect(summary, `the run is the one ${file} keeps for ${item.name}`).toEqual(kept);
+}
 
 describe.sequential("the selected clock of a record job from the staged start, with its losses", () => {
     for (const item of MISSING_RECORDING_CASES) {
@@ -78,7 +85,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
             }) + "\n");
             if (item.name === ROW2) {
                 expect(selected.result.subtick, "row 2 reads the whole-tick clock signal").toBeUndefined();
-                await captureRow2(directory, {
+                const summary = await captureRow2(directory, {
                     factorio: factorio!, save: save!, config, blueprint,
                     clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule},
                     out: path.join(directory, "recording.json"), work_dir: path.join(directory, "game"),
@@ -87,6 +94,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
                 }, scheduled, {clock: clockHash(exported), generationVerdict: selected.verdict, target, period,
                     counted: exported.schedule.counted_ticks, windows: selected.result.clock_windows ?? {},
                     planned: {stone: 2 * period * target / 60, brick: period * target / 60}});
+                expectKeptSummary(item, summary);
                 return;
             }
             if (item.name === ROW3) {
@@ -124,11 +132,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
 
             const summary = runSummary(run, {generationVerdict: selected.verdict, target: Math.round(target * 1e6) / 1e6, period}, target);
             fs.writeFileSync(path.join(directory, "summary.json"), JSON.stringify(summary) + "\n");
-            // the run of the pinned clock is the one the controls file keeps (BELT_CLOCK_CALIBRATE=1 records a new one)
-            if (process.env.BELT_CLOCK_CALIBRATE !== "1") {
-                const kept = expectedNativeSummary(path.join(__dirname, controlsFileOf(item)), item.name);
-                if (kept) expect(summary, `the run is the one ${controlsFileOf(item)} keeps for ${item.name}`).toEqual(kept);
-            }
+            expectKeptSummary(item, summary);
 
             // each copy by itself: its final machines, found as the harness finds the copies
             const finals = run.finals as {unit_number: number; worth: number}[];

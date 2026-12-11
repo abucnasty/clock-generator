@@ -9,6 +9,8 @@ import {inserterCraftingClockCases} from "./inserter-crafting-240-shared-signal-
 import {lithiumSiloCases} from "./lithium-plate-80-silo-chest-clock-fixtures";
 import {logisticDirectInsertClockCases} from "./logistic-science-240-direct-insert-clock-fixtures";
 import {grenadeClockCases} from "./grenade-clock-fixtures";
+import {CONTROLS_FILE} from "./missing-recordings-clock-fixtures";
+import {ROW2, ROW2_STOCK_STEP} from "./missing-recordings-clock-row2";
 
 /**
  * The game's run of each recorded clock, read from the controls files with no generation (these were checks of the generation tests of the
@@ -22,6 +24,16 @@ const holds = (file: string, name: string) => {
 };
 
 describe("the game's run of the recorded clock holds the target and recovers", () => {
+    test("the drill-belt sample holds only with its recorded stock difference", () => {
+        const control = readControls<RunControls>(CONTROLS_FILE).cases[ROW2];
+        expect(control).toBeDefined();
+        const {native, recorded, known_differences} = control;
+        expect(recorded.clock_sha256).toBe(ROW2_STOCK_STEP.clock);
+        expect(known_differences).toEqual({stock_guard: ROW2_STOCK_STEP.stock_guard});
+        expect(runHolds(native)).toBe(false);
+        expect(runHolds(native, known_differences)).toBe(true);
+    });
+
     test.each([
         ["productivity-module-80-chest-chain-clock-controls.json", "generated-one-copy"],
         ["utility-science-480-lds-foundry-chain-clock-controls.json", "generated-one-copy"],

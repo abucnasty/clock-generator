@@ -1295,3 +1295,18 @@ with `missing-recordings-clock.game.test.ts` and `start: "backpressure"` in its 
 ```bash
 MISSING_RECORDINGS_CAPTURE_DIR=.scratch/belt-chest npm run test:game -- tests/game/builds/missing-recordings-clock.game.test.ts -t 'electronic-circuit-2-belt-chest: config-'
 ```
+
+## The drill-to-belt stone brick sample, from ruling 60's start
+
+`STONE_BRICK_HALF_DRILL_BELT` makes 0.5 stone bricks per second over one copy. A big mining drill feeds the right lane of a turbo belt.
+The lock opened with that lane full and standing, and with the furnace and both windowed inserter hands empty. Two Factorio 2.1.24 runs
+from the backpressure start each took 31,106 ticks and gave the same summary. The clock made 24 net bricks in each judged 2,880-tick cycle.
+
+| Job | Clock (window cycle) | Loss | Ticks to fall below the baseline | Ticks to recover after release |
+| --- | --- | --- | ---: | ---: |
+| `STONE_BRICK_HALF_DRILL_BELT` | Coordinated Sources (2,880 ticks, `4d18b884`) | Stone cut | 1,309 | 3,505 |
+| | | Output block | 1,295 | 3,505 |
+
+The output block left five fewer bricks in the furnace's output stock. The lowest stock after the block was one brick, down from six
+in the baseline. The stock settled and stayed above zero. The run holds with this known stock difference, which is tied to the recorded
+clock in [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json).

@@ -266,6 +266,7 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
         expect(recording.start_game_tick, "the recorder started by the next tick").toBeLessThanOrEqual(played.tick + 1);
         expect(recording.sample_count).toBe(MINUTE);
         expect(judged.holds, "the selected clock held through both native disturbances").toBe(true);
+        return judged.summary;
     } finally {
         await session.close(false);
     }

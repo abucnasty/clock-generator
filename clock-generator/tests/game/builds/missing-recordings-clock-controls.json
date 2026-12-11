@@ -2463,6 +2463,106 @@
     "clock_sha256": "ecc4d93eb04408ad2e9c14d020c5a47211a06f64f8f310c57c3c6c828642d662"
    }
   },
+  "stone-brick-half-drill-belt": {
+   "recorded": {
+    "frozen_head": "ebbd851fd023d522a83d3a21539af11af803598a",
+    "note": "recorded from ruling 60's start (the harness's backpressure start); the second run gave the same summary",
+    "clock_sha256": "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453",
+    "clock_basis": "capture",
+    "capture": {
+     "validation_pr": 1036,
+     "control_head": "ebbd851fd023d522a83d3a21539af11af803598a",
+     "harness_head": "ebbd851fd023d522a83d3a21539af11af803598a",
+     "game_version": "2.1.24"
+    }
+   },
+   "native": {
+    "protocol": "trailing-minute",
+    "generationVerdict": "stable",
+    "target": 0.5,
+    "period": 2880,
+    "window": 3600,
+    "expected": 30,
+    "steady": 6480,
+    "baseline": {
+     "ticks": 3600,
+     "total": 25,
+     "expected": 30,
+     "min": 25,
+     "max": 32,
+     "held": false,
+     "meets": true,
+     "measured": {
+      "ticks": 2880,
+      "items": 24,
+      "expected": 24,
+      "stock_start": 8,
+      "stock_end": 8,
+      "net": 24
+     }
+    },
+    "disturbances": [
+     {
+      "kind": "cut stone",
+      "start": 10080,
+      "drop": 11389,
+      "release": 11389,
+      "recovered": 14894
+     },
+     {
+      "kind": "block",
+      "start": 14894,
+      "drop": 16189,
+      "release": 16189,
+      "recovered": 19694
+     }
+    ],
+    "stock": {
+     "lowest": 6,
+     "end": 3,
+     "holds": false,
+     "after": {
+      "from": 19694,
+      "t": [
+       20880,
+       23760
+      ],
+      "stock": [
+       3,
+       3
+      ],
+      "low": [
+       1,
+       1
+      ],
+      "settled": {
+       "from": 23760,
+       "lowest": 1,
+       "last": 3,
+       "falling": false,
+       "holds": false
+      }
+     }
+    },
+    "result": "holds",
+    "ended": 23760
+   },
+   "generation": {
+    "period": 2880,
+    "expected": 24,
+    "verdict": "stable",
+    "selection": {
+     "id": "coordinated_sources",
+     "holds": true,
+     "rate": 0.5,
+     "supply": "backed_up"
+    },
+    "clock_sha256": "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453"
+   },
+   "known_differences": {
+    "stock_guard": "Q449: the output block leaves a permanent step of -5 bricks in the furnace's output stock. The clock brings exactly 48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone (16 stone) the stone arm did not take while the furnace stood full, and the stock never reaches 0, so nothing rebuilds it. The simulator predicts the same level tick for tick (diagnosis-1). After the step the stock's lowest is 1 against the baseline's 6: a second block could starve the output. Net output, steady state and every recovery hold"
+   }
+  },
   "utility-science-120": {
    "recorded": {
     "pr": 864,
