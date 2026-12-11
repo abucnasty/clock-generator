@@ -10,7 +10,7 @@
  */
 
 export { ChestType, chestName } from "./common/entity-types";
-export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "./common/rule-constants";
+export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "./common/rule-constants";
 
 export { combinatorLetters } from "./crafting/combinator-letters";
 export type { CombinatorGroups, CombinatorLetter } from "./crafting/combinator-letters";

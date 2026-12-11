@@ -8,7 +8,7 @@
  * The numbers it used and the base are the build's `research` block, so an imported build can take another profile
  * without its blueprint. Nothing here rounds, and nothing writes a row that the base does not name.
  */
-import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../common/rule-constants";
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "../common/rule-constants";
 import type { Config } from "../config/schema";
 import type { ResearchBase, ResearchBlock, ResearchBonuses } from "../config/research-block";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -129,9 +129,8 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
 
     const drillBase = byId(base.drills);
     const stackInserter = data.inserter[STACK_INSERTER];
-    // The recorded force setups fit four stack inserter hands.
     const stopMargin = stackInserter === undefined ? undefined
-        : 4 * (1 + (stackInserter.stack_size_bonus ?? 0) + bonuses.bulk_inserter_capacity_bonus);
+        : drillStopMarginForResearch(stackInserter.stack_size_bonus ?? 0, bonuses.bulk_inserter_capacity_bonus);
     (build.drills?.configs ?? []).forEach((drill, index) => {
         const id = drill.id;
         const row = drillBase.get(id);
@@ -142,16 +141,17 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
             kind: "drill", id, actual: drill.productivity, absent: 0, expected,
             put: next => { next.drills!.configs[index] = { ...next.drills!.configs[index], productivity: expected }; },
         });
-        if (drill.target.type !== "machine" || stopMargin === undefined) return;
+        if (drill.target.type !== "machine" || stackInserter === undefined) return;
         const { stop_margin, ...target } = drill.target;
+        const expectedMargin = stopMargin ?? DEFAULT_DIRECT_MACHINE_STOP_MARGIN;
         writes.push({
-            kind: "drill-stop-margin", id, actual: stop_margin, expected: stopMargin,
+            kind: "drill-stop-margin", id, actual: stop_margin, expected: expectedMargin,
             // Legacy saves omit this even when their recorded profile would give a different value.
-            absent: stopMargin,
+            absent: expectedMargin,
             put: next => {
                 next.drills!.configs[index] = {
                     ...next.drills!.configs[index],
-                    target: { ...target, ...(stopMargin !== DEFAULT_DIRECT_MACHINE_STOP_MARGIN && { stop_margin: stopMargin }) },
+                    target: { ...target, ...(stopMargin !== undefined && { stop_margin: stopMargin }) },
                 };
             },
         });

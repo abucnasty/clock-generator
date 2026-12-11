@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigSchema } from "./config";
+import { ConfigSchema, MiningDrillConfigSchema } from "./config";
 import { ConfigPaths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
@@ -35,8 +35,7 @@ describe("the rules of the game", () => {
     });
 
     describe("the mining drill limit", () => {
-        // GOALS.md: the limit is the automated insertion limit + 64, and in practice the drill stops at a minimum of
-        // 114 items, the stack of stone (50) + 64. The function takes the larger of the stack and the limit, + 64.
+        // A drill adds its configured margin, or the default 64, to the larger of the stack and the insertion limit.
         const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
             setpoint: { item: recipe, items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
             machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
@@ -63,6 +62,14 @@ describe("the rules of the game", () => {
                 placement: { per_result: [{ into_machine_stop: stop }] },
             });
             expect(drillWindowTicks(drill, machine, 180)).toBe(ticks);
+        });
+
+        it("refuses a machine stop margin on a chest target", () => {
+            const [drill] = drillBuild("rail").drills!.configs;
+            const parsed = MiningDrillConfigSchema.safeParse({
+                ...drill, target: { type: "chest", id: 1, stop_margin: 20 },
+            });
+            expect(parsed.success).toBe(false);
         });
 
         // the function on the stone brick sample, whose furnaces have a limit of 70 for stone, above the stack

@@ -23,10 +23,8 @@ export { OutputBlock } from "./entities/machine/output/output-block";
 export { AutomatedInsertionLimit } from "./entities/machine/input/automated-insertion-limit";
 
 /**
- * 3. Mining drill limit (GOALS.md "Constraint Exceptions"): a drill fills a machine past the automated insertion limit,
- * to the limit + 64, and was observed to stop at 114 items at the least, the stack of stone + 64. The function takes
- * the stack where the limit is below it. Cases: `rules-of-the-game.test.ts`, the game's stops of the drills mechanics
- * family (114 on rail, 214 on landfill) and the stone brick sample, whose furnaces have a limit above the stack.
+ * 3. Mining drill limit: a drill fills a machine to the larger of the item's stack and the automated insertion limit,
+ * plus the configured stop margin. An omitted margin adds 64 items. See `rules-of-the-game.test.ts` for examples.
  * The drill's mechanics as a whole: docs/drills.md.
  */
 export { miningDrillMaxInsertion } from "./entities/drill/mining-drill-ext";

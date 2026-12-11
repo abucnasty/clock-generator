@@ -366,7 +366,8 @@ const DrillTargetMachineConfigSchema = z.object({
 /** A chest of any type the drill drops into, by its rules: slots and room, weight and routing for a silo */
 const DrillTargetChestConfigSchema = z.object({
     type: z.literal(TargetType.CHEST).describe("The drill puts its items into a chest."),
-    id: z.number().int().positive().describe("The id of the chest.")
+    id: z.number().int().positive().describe("The id of the chest."),
+    stop_margin: z.never({ error: "stop_margin requires a machine target" }).optional().describe("Machine targets only.")
 });
 
 const DrillTargetConfigSchema = z.discriminatedUnion("type", [DrillTargetMachineConfigSchema, DrillTargetChestConfigSchema]);

@@ -58,6 +58,10 @@ A drill fills a machine to the larger of the item's stack size and the automated
 
 Pasting a blueprint or applying a research profile sets the margin to four times the stack inserter's hand for that profile. No research gives a margin of 20 items. With stone, that gives a stop of 70 for rail and 170 for landfill. A margin of 64 gives stops of 114 and 214.
 
+Stone reaches 114 in the rail builds and 214 in `landfill-l45`, including its drill-last and moved variants. [Drills mechanics recordings](../tests/game/mechanics/drills/README.md)
+
+The force comparison leaves open the effects of varying only the bulk inserter bonus, changing research after building the receiver, researching inserter capacity on a new force, and putting the drill and receiver on separate forces.
+
 A recycler adds 64 items to the larger of the stack size and the automated insertion limit. The target takes the results its recipe uses. Other results stay in the recycler for inserters to remove. A full stack of any result waiting there stops the recycler. Its `result_target` names the target machine or container.
 
 ## Mining productivity
