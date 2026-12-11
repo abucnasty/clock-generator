@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import type { StorageLike } from '../utils/buildLibrary';
@@ -41,6 +41,24 @@ function openDialog(storage: StorageLike = memoryStorage().storage) {
     const onClose = vi.fn();
     const view = show(<ResearchProfilesDialog open onClose={onClose} recipeOptions={RECIPES} storage={storage} newId={counter()} />, { names: NAMES });
     return { ...view, onClose };
+}
+
+/** Creates template-based profiles through the same store used by the dialog. */
+function profilesNamed(...names: string[]) {
+    const memory = memoryStorage();
+    const store = openProfileStore(memory.storage, counter());
+    for (const name of names) {
+        const created = store.create(name, 'all-finite-research');
+        if (!created.ok) throw new Error(`Could not prepare profile ${name}: ${created.reason}`);
+        store.select(created.profile.id);
+    }
+    return memory;
+}
+
+function editNumber(field: HTMLElement, value: string) {
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
 }
 
 const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
@@ -110,20 +128,16 @@ describe('the dialog', () => {
         expect(memory.setItem).not.toHaveBeenCalled();
     });
 
-    it('leaves the dialog on All research after Remove, clears the old editor state, and chooses nothing', async () => {
-        const memory = memoryStorage();
-        const { user } = openDialog(memory.storage);
-        await makeProfile(user, 'Kept');
-        await makeProfile(user, 'Gone');
-        await user.clear(field('Inserter capacity'));
-        await user.type(field('Inserter capacity'), '2.5');
-        await user.tab();
+    it('leaves the dialog on All research after Remove, clears the old editor state, and chooses nothing', () => {
+        const memory = profilesNamed('Kept', 'Gone');
+        openDialog(memory.storage);
+        editNumber(field('Inserter capacity'), '2.5');
         expect(screen.getByText('Inserter capacity must be a whole number, 0 or more.')).toBeDefined();
-        await user.click(button('Add a recipe'));
+        fireEvent.click(button('Add a recipe'));
         expect(screen.getByRole('button', { name: 'Recipe to add' })).toBeDefined();
         memory.setItem.mockClear();
-        await user.click(button('Remove'));
-        await user.click(within(screen.getByRole('dialog', { name: 'Remove "Gone"?' })).getByRole('button', { name: 'Remove' }));
+        fireEvent.click(button('Remove'));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove "Gone"?' })).getByRole('button', { name: 'Remove' }));
         expect(profileBox().textContent).toContain('All research');
         expect(field('Mining productivity').value).toBe('30000');
         expect(field('Inserter capacity').value).toBe('3');
@@ -191,40 +205,36 @@ describe('the dialog', () => {
         expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'All research' }).checked).toBe(true);
     });
 
-    it('refuses an empty name, a name in use and a template\'s name in New, and says why', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Taken');
-        await user.click(button('New'));
-        const dialog = screen.getByRole('dialog', { name: 'New research profile' });
-        const create = within(dialog).getByRole('button', { name: 'Create' });
-        await user.click(create);
-        expect(within(dialog).getByText('Type a name.')).toBeDefined();
-        await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'taken');
-        await user.click(create);
-        expect(within(dialog).getByText('A profile with that name exists.')).toBeDefined();
-        await user.clear(within(dialog).getByRole('textbox', { name: 'Name' }));
-        await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'No Research');
-        await user.click(create);
-        expect(within(dialog).getByText('That is the name of a template.')).toBeDefined();
-        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    it('refuses an empty name, a name in use and a template\'s name in New, and says why', () => {
+        openDialog(profilesNamed('Taken').storage);
+        fireEvent.click(button('New'));
+        const dialog = within(screen.getByRole('dialog', { name: 'New research profile' }));
+        const create = dialog.getByRole('button', { name: 'Create' });
+        const name = dialog.getByRole('textbox', { name: 'Name' });
+        fireEvent.click(create);
+        expect(dialog.getByText('Type a name.')).toBeDefined();
+        fireEvent.change(name, { target: { value: 'taken' } });
+        fireEvent.click(create);
+        expect(dialog.getByText('A profile with that name exists.')).toBeDefined();
+        fireEvent.change(name, { target: { value: 'No Research' } });
+        fireEvent.click(create);
+        expect(dialog.getByText('That is the name of a template.')).toBeDefined();
+        fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
         expect(screen.queryByRole('dialog', { name: 'New research profile' })).toBeNull();
     });
 
-    it('renames a profile, and refuses a name in use', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Old');
-        await makeProfile(user, 'Other');
-        await user.click(button('Rename'));
-        const dialog = screen.getByRole('dialog', { name: 'Rename research profile' });
-        const name = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+    it('renames a profile, and refuses a name in use', () => {
+        openDialog(profilesNamed('Old', 'Other').storage);
+        fireEvent.click(button('Rename'));
+        const dialog = within(screen.getByRole('dialog', { name: 'Rename research profile' }));
+        const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
         expect(name.value).toBe('Other');
-        await user.clear(name);
-        await user.type(name, 'old');
-        await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
-        expect(within(dialog).getByText('A profile with that name exists.')).toBeDefined();
-        await user.clear(name);
-        await user.type(name, 'Renamed');
-        await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+        const rename = dialog.getByRole('button', { name: 'Rename' });
+        fireEvent.change(name, { target: { value: 'old' } });
+        fireEvent.click(rename);
+        expect(dialog.getByText('A profile with that name exists.')).toBeDefined();
+        fireEvent.change(name, { target: { value: 'Renamed' } });
+        fireEvent.click(rename);
         expect(profileBox().textContent).toContain('Renamed');
     });
 
@@ -381,39 +391,35 @@ describe('the dialog', () => {
         expect(screen.getAllByText('Set yours')).toHaveLength(2);
     });
 
-    it('keeps "Set yours" on the recipes of a profile until a recipe number is changed, added or removed', async () => {
-        const { user } = openDialog();
-        await makeProfile(user, 'Mine');
-        const section = () => within(screen.getByRole('region', { name: /Recipe productivity/ }));
-        expect(section().getByText('Set yours')).toBeDefined();
+    it('keeps "Set yours" on the recipes of a profile until a recipe number is changed, added or removed', () => {
+        openDialog(profilesNamed('Mine').storage);
+        const section = within(document.querySelector<HTMLElement>('section[aria-labelledby="research-profile-recipes"]')!);
+        const revert = () => {
+            fireEvent.click(button('Revert to template'));
+            fireEvent.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
+        };
+        expect(section.getByText('Set yours')).toBeDefined();
         expect(screen.getAllByText('Set yours')).toHaveLength(2);
-        await user.clear(field('Plastic bar'));
-        await user.type(field('Plastic bar'), '290');
-        await user.tab();
-        expect(section().queryByText('Set yours')).toBeNull();
-        await user.click(button('Revert to template'));
-        await user.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
-        expect(section().getByText('Set yours')).toBeDefined();
-        await user.click(button('Remove Plastic bar'));
-        expect(section().queryByText('Set yours')).toBeNull();
-        await user.click(button('Revert to template'));
-        await user.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
-        expect(section().getByText('Set yours')).toBeDefined();
-        await user.click(button('Add a recipe'));
-        await user.click(screen.getByRole('button', { name: 'Recipe to add' }));
-        const picker = screen.getByRole('dialog', { name: 'Choose a recipe for Recipe to add' });
-        await user.click(within(picker).getByRole('button', { name: 'Iron gear wheel' }));
-        await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-        expect(section().queryByText('Set yours')).toBeNull();
-        await user.click(button('Revert to template'));
-        await user.click(within(screen.getByRole('dialog', { name: /^Revert/ })).getByRole('button', { name: 'Revert' }));
-        expect(section().getByText('Set yours')).toBeDefined();
+        editNumber(section.getByLabelText('Plastic bar'), '290');
+        expect(section.queryByText('Set yours')).toBeNull();
+        revert();
+        expect(section.getByText('Set yours')).toBeDefined();
+        fireEvent.click(section.getByLabelText('Remove Plastic bar'));
+        expect(section.queryByText('Set yours')).toBeNull();
+        revert();
+        expect(section.getByText('Set yours')).toBeDefined();
+        fireEvent.click(section.getByText('Add a recipe', { selector: 'button' }));
+        fireEvent.click(section.getByRole('button', { name: 'Recipe to add' }));
+        const picker = within(screen.getByRole('dialog', { name: 'Choose a recipe for Recipe to add' }));
+        fireEvent.click(picker.getByRole('button', { name: 'Iron gear wheel' }));
+        fireEvent.click(picker.getByRole('button', { name: 'Apply' }));
+        expect(section.queryByText('Set yours')).toBeNull();
+        revert();
+        expect(section.getByText('Set yours')).toBeDefined();
         // mining keeps its own mark while its number is the template's
-        await user.clear(field('Mining productivity'));
-        await user.type(field('Mining productivity'), '25');
-        await user.tab();
+        editNumber(field('Mining productivity'), '25');
         expect(screen.getAllByText('Set yours')).toHaveLength(1);
-        expect(section().getByText('Set yours')).toBeDefined();
+        expect(section.getByText('Set yours')).toBeDefined();
     });
 
     it('shows no "Set yours" under Recipe productivity of No research', async () => {

@@ -9,7 +9,7 @@ import ironLines from '../../../clock-generator/src/entities/belt/join/fixtures/
 import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
     type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
@@ -31,16 +31,23 @@ import type { ClockAlternativeView } from './types';
 let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
+const SHARED_PLAN = 'the five-copy military plan';
 
-// each test starts a fresh worker and loads the game data into it, as the page does
-beforeEach(async () => {
+async function startWorker(responses: WorkerResponse[]) {
     vi.resetModules();
-    posted = [];
-    const port = { postMessage: (response: WorkerResponse) => posted.push(response), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
+    const port = { postMessage: (response: WorkerResponse) => responses.push(response), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
     vi.stubGlobal('self', port);
     await import('./simulation.worker');
-    send = async data => { await port.onmessage!({ data }); return posted.at(-1)!; };
-    expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
+    const request = async (data: WorkerRequest) => { await port.onmessage!({ data }); return responses.at(-1)!; };
+    expect(await request({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
+    return request;
+}
+
+// Independent cases get a fresh worker before the test installs any spies on its imports.
+beforeEach(async ({ task }) => {
+    if (task.suite?.name === SHARED_PLAN) return;
+    posted = [];
+    send = await startWorker(posted);
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -143,8 +150,8 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
 
 
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */
-async function primaryOf(config: Config, streamLogs = false) {
-    const completed = await send({ type: 'plan', runId: 1, config, streamLogs });
+async function primaryOf(config: Config, streamLogs = false, request = send) {
+    const completed = await request({ type: 'plan', runId: 1, config, streamLogs });
     expect(completed, completed.type === 'error' ? completed.message : undefined).toMatchObject({ type: 'primary-completed', runId: 1 });
     return completed as PrimaryCompletedResponse;
 }
@@ -846,45 +853,48 @@ it('says live whether the copies\' drops fit at the gap given, for the period es
     expect({ note: without.lanesExactlyFull !== null, inserters: without.lanesExactlyFullInserters }).toEqual({ note: true, inserters: [1, 2, 7, 8] });
 });
 
-// A real plan of five copies: about 2 s alone, over vitest's 5 s default on a loaded CI runner. Fewer copies make no shared-windows clock.
-it('passes on the clock made with shared windows after the clock it shares, with each clock\'s decider count', async () => {
-    const { primary } = await primaryOf(JSON.parse(militarySample) as Config);
-    expect(primary?.alternatives.map(it => [it.id, it.deciders])).toEqual([['round_robin_polling', 5]]);
-    expect(primary?.also?.flatMap(run => run.alternatives.map(it => [it.id, it.deciders, it.verdict]))).toEqual([['round_robin_polling_shared', 4, 'stable']]);
-}, 30_000);
-
-// a real plan of five copies, as above
-it('passes on what was checked on the shared lanes of each clock, and every lane of the build', async () => {
-    const { primary } = await primaryOf(JSON.parse(militarySample) as Config);
-    const [clock] = primary!.alternatives;
-    expect(clock.checkedLanes?.line).toMatchObject({ run_with_copies: true, copies: 5, plain_output_belts: 2 });
-    expect(clock.checkedLanes?.rows.map(row => [row.belt_id, row.lane, row.state.kind])).toEqual([
-        [1, 1, 'rate_fits'], [2, 1, 'rate_fits'], [3, 1, 'holds'], [3, 2, 'holds'], [4, 1, 'holds'], [4, 2, 'holds']]);
-    // the coal lanes are one per copy: in the list of lanes, with no row
-    expect(clock.assumptions.lanes?.map(lane => [lane.belt_id, lane.lane, lane.role, lane.sharing])).toEqual([
-        [1, 1, 'output', 'shared'], [2, 1, 'output', 'shared'], [3, 1, 'input', 'shared'], [3, 2, 'input', 'shared'], [4, 1, 'input', 'shared'],
-        [4, 2, 'input', 'shared'], [5, 1, 'input', 'per_copy'], [5, 2, 'input', 'per_copy'], [6, 1, 'input', 'per_copy'], [6, 2, 'input', 'per_copy']]);
-    // the machine each inserter that puts into one puts into, by the inserter's number: what a build of one copy names its inserters with
+describe(SHARED_PLAN, () => {
     const config = JSON.parse(militarySample) as Config;
-    const expected = config.inserters.flatMap((inserter, index) => inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : []);
-    expect(expected.length).toBeGreaterThan(0);
-    expect(Object.entries(clock.assumptions.machineOfInserter ?? {}).map(([id, machine]) => [Number(id), machine])).toEqual(expected);
-}, 30_000);
+    let primary: PrimaryCompletedResponse['primary'];
+    // Five copies are needed for the shared-windows clock. Both cases read the same posted response.
+    beforeAll(async () => {
+        try {
+            const request = await startWorker([]);
+            ({ primary } = await primaryOf(config, false, request));
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    }, 30_000);
+
+    it('passes on the clock made with shared windows after the clock it shares, with each clock\'s decider count', () => {
+        expect(primary?.alternatives.map(it => [it.id, it.deciders])).toEqual([['round_robin_polling', 5]]);
+        expect(primary?.also?.flatMap(run => run.alternatives.map(it => [it.id, it.deciders, it.verdict]))).toEqual([['round_robin_polling_shared', 4, 'stable']]);
+    });
+
+    it('passes on what was checked on the shared lanes of each clock, and every lane of the build', () => {
+        const [clock] = primary!.alternatives;
+        expect(clock.checkedLanes?.line).toMatchObject({ run_with_copies: true, copies: 5, plain_output_belts: 2 });
+        expect(clock.checkedLanes?.rows.map(row => [row.belt_id, row.lane, row.state.kind])).toEqual([
+            [1, 1, 'rate_fits'], [2, 1, 'rate_fits'], [3, 1, 'holds'], [3, 2, 'holds'], [4, 1, 'holds'], [4, 2, 'holds']]);
+        // the coal lanes are one per copy: in the list of lanes, with no row
+        expect(clock.assumptions.lanes?.map(lane => [lane.belt_id, lane.lane, lane.role, lane.sharing])).toEqual([
+            [1, 1, 'output', 'shared'], [2, 1, 'output', 'shared'], [3, 1, 'input', 'shared'], [3, 2, 'input', 'shared'], [4, 1, 'input', 'shared'],
+            [4, 2, 'input', 'shared'], [5, 1, 'input', 'per_copy'], [5, 2, 'input', 'per_copy'], [6, 1, 'input', 'per_copy'], [6, 2, 'input', 'per_copy']]);
+        // the machine each inserter that puts into one puts into, by the inserter's number: what a build of one copy names its inserters with
+        const expected = config.inserters.flatMap((inserter, index) => inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : []);
+        expect(expected.length).toBeGreaterThan(0);
+        expect(Object.entries(clock.assumptions.machineOfInserter ?? {}).map(([id, machine]) => [Number(id), machine])).toEqual(expected);
+    });
+});
 
 describe('a build that states no lane end', () => {
-    /** The military sample with no lane end stated: the engine gives each lane the end of its role */
-    const statingNothing = () => {
-        const sample = JSON.parse(militarySample) as Config;
-        const belts = sample.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => {
-            const stated: { lane_end?: unknown } = { ...lane };
-            delete stated.lane_end;
-            return stated;
-        }) }));
-        return { ...sample, belts } as Config;
-    };
-
     it('reads as backed up, loaded and generated', async () => {
-        const loaded = formDataToConfig(readSavedConfig(serializeConfig(configToFormData(statingNothing())))!);
+        const sample = straightTurboPickup(1);
+        const [belt] = sample.belts;
+        const lane = { ...belt.lanes[0] };
+        delete lane.lane_end;
+        const unstated: Config = { ...sample, belts: [{ ...belt, lanes: [lane] }] };
+        const loaded = formDataToConfig(readSavedConfig(serializeConfig(configToFormData(unstated)))!);
         const { primary } = await primaryOf(loaded);
         expect(primary?.alternatives.map(it => [it.beltLabel, it.backedUpBelts, it.replayReadsConfig])).toEqual([['backed-up', true, true]]);
     }, 30_000);
