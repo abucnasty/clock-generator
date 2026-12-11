@@ -3,7 +3,7 @@ use crate::contracts::config::Config;
 use crate::fraction::Fraction;
 use crate::game_data::FactorioGameData;
 use crate::plan::{PlanBuild, Setpoint, per_craft};
-use crate::world::World;
+use crate::world::{ControlKind, Pickup, World};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -315,6 +315,35 @@ pub(crate) struct Pacing {
     boundaries: Vec<Boundary>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CastingPort {
+    Producer(usize),
+    Consumer { pool: usize, amount: f64 },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CastingStock {
+    pub ports: Vec<Option<CastingPort>>,
+    pub pools: Vec<CastingPool>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CastingPool {
+    pub available: f64,
+    pub paid: f64,
+    boundary_flow: f64,
+}
+
+impl CastingStock {
+    pub fn advance(&mut self) {
+        for pool in &mut self.pools {
+            // A payout goes into the producer's box first. Casters can draw it on the next tick.
+            pool.available = (pool.available + pool.paid + pool.boundary_flow).max(0.0);
+            pool.paid = 0.0;
+        }
+    }
+}
+
 impl Pacing {
     pub fn of(layout: &Layout, build: &PlanBuild, target: &Setpoint, ticks: Fraction) -> Res<Self> {
         let wanted = match target.exact {
@@ -488,6 +517,55 @@ impl Pacing {
                 .ok_or_else(|| issue(Issue::InvalidPort))?;
             world.machines[index].powered_share = *share;
         }
+        world.machines_changed();
+        Ok(())
+    }
+
+    /// A free caster draws from the connected pool at each craft start. A pool with only paced
+    /// casters still uses the planning model.
+    pub fn start_free_casters(&self, world: &mut World, labels: &[String]) -> Res<()> {
+        let mut active = vec![false; self.pools.len()];
+        let mut ports = vec![None; world.machines.len()];
+        for machine in &self.machines {
+            let index = labels.iter().position(|id| id == &machine.id)
+                .ok_or_else(|| issue(Issue::InvalidPort))?;
+            let pool_of = |id: &str| self.pools.iter().position(|pool| pool.id == id)
+                .ok_or_else(|| issue(Issue::InvalidPort));
+            if let Some(input) = machine.inputs.first() {
+                let pool = pool_of(&input.pool)?;
+                let free = world.inserters.iter().any(|arm|
+                    matches!(arm.pickup, Pickup::Machine { machine, .. } if machine == index)
+                        && matches!(arm.control.kind, ControlKind::Always));
+                if free {
+                    active[pool] = true;
+                    world.machines[index].powered_share = 1.0;
+                }
+                ports[index] = Some(CastingPort::Consumer { pool, amount: input.amount.to_decimal() });
+            } else if let Some(output) = machine.outputs.first() {
+                ports[index] = Some(CastingPort::Producer(pool_of(&output.pool)?));
+            }
+        }
+        if !active.iter().any(|&active| active) {
+            return Ok(());
+        }
+        for port in &mut ports {
+            if port.is_some_and(|port| match port {
+                CastingPort::Producer(pool) | CastingPort::Consumer { pool, .. } => !active[pool],
+            }) {
+                *port = None;
+            }
+        }
+        let pools = self.pools.iter().zip(active).map(|(pool, active)| {
+            let boundary_flow = self.boundaries.iter().filter(|boundary| active && boundary.pool == pool.id).map(|boundary| {
+                let flow = boundary.units_per_tick.expect("a resolved fluid boundary").to_decimal();
+                match boundary.direction {
+                    Direction::Input => flow,
+                    Direction::Output => -flow,
+                }
+            }).sum();
+            CastingPool { available: 0.0, paid: 0.0, boundary_flow }
+        }).collect();
+        world.casting = Some(CastingStock { ports, pools });
         world.machines_changed();
         Ok(())
     }

@@ -21,9 +21,13 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
         ? Math.floor((clock.asBuilt?.first_judged_tick ?? 0) / clock.simulationDurationTicks) : 0;
     const replayed = !clock.replayReadsConfig ? withEveryLaneEnd({ ...config, overrides }, backedUp ? 'dead_end' : 'infinite')
         : overrides === config.overrides ? config : { ...config, overrides };
+    const wired = mode === 'clock' && clock.install ? new Set(clock.install.wiring.flat()) : null;
+    const windows = wired === null ? clock.clockWindows : Object.fromEntries(
+        Object.entries(clock.clockWindows).filter(([id]) => !id.startsWith('inserter:') || wired.has(Number(id.slice('inserter:'.length)))),
+    );
     return { config: replayed, mode,
         window_cycle_ticks: clock.simulationDurationTicks, terminal_swing_count: clock.terminalSwingCount,
-        windows: clock.clockWindows, inserter_clocks: clock.inserterClocks,
+        windows, inserter_clocks: clock.inserterClocks,
         ...(clock_tick !== undefined ? { settle_ticks: clock_tick } : settle > 0 ? { settle_window_cycles: settle } : {}) };
 }
 

@@ -7,6 +7,22 @@ const config = { belts, overrides: { kick_start_items: 0 } } as unknown as Confi
 /** The end of each lane of the replayed config */
 const endsOf = (replayed: Config | undefined) => replayed?.belts.flatMap(belt => belt.lanes.map(lane => lane.lane_end?.kind));
 const clock = { simulationDurationTicks: 100, terminalSwingCount: 2, clockWindows: {}, beltLabel: 'backed-up', fuelView: null } as ClockAlternativeView;
+it('replays only wired inserter windows when the saved clock includes its wiring', () => {
+    const clockWindows = {
+        'inserter:1': [{ start: 5, end: 10 }],
+        'inserter:2': [{ start: 15, end: 20 }],
+        'inserter:3': [{ start: 25, end: 30 }],
+        'drill:1': [{ start: 35, end: 40 }],
+    };
+    const installed = { ...clock, clockWindows, install: { book: false, wiring: [[1, 2]], drills: [[1]], lines: {} } };
+    expect(timelineRequestFor(config, installed, 'clock')?.windows).toEqual({
+        'inserter:1': clockWindows['inserter:1'],
+        'inserter:2': clockWindows['inserter:2'],
+        'drill:1': clockWindows['drill:1'],
+    });
+    expect(timelineRequestFor(config, installed, 'plan')?.windows).toEqual(clockWindows);
+    expect(timelineRequestFor(config, { ...clock, clockWindows }, 'clock')?.windows).toEqual(clockWindows);
+});
 it('reproduces the other belt choice for legacy results on every lane, a stated end too, without mutating the saved build', () => {
     expect(endsOf(timelineRequestFor(config, clock, 'clock')?.config)).toEqual(['dead_end', 'dead_end']);
     expect(timelineRequestFor(config, clock, 'clock')?.config.overrides).toEqual({ kick_start_items: 0 });

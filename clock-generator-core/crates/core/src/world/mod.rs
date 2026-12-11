@@ -59,6 +59,8 @@ pub struct World {
     pub items: Vec<String>,
     pub containers: Vec<Container>,
     pub machines: Vec<Machine>,
+    /// The connected pools that supply stock-driven casters.
+    pub(crate) casting: Option<crate::fluid::pacing::CastingStock>,
     /// In the context's order (the state key's)
     pub inserters: Vec<Inserter>,
     /// World.inserters: takers first, the order of the tick observers and Wakes
@@ -340,7 +342,7 @@ pub(crate) mod tests {
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_amount: 1.0,
             output_stack_size: 100.0, amount_per_bonus: 1.0, bonus_per_craft: 3.0, ingredients_blocked_at: 12.0,
-            output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None,
+            output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None, casting_input: None,
             target: None, counts_own_output: false,
             inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false }, InputView { item: 0, limit: 24.0, self_kept: false }],
             output_views: vec![(2, 12.0)], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
@@ -555,6 +557,7 @@ pub(crate) mod tests {
 
     fn world_of(machines: Vec<Machine>, containers: Vec<Container>) -> World {
         World {
+            casting: None,
             tick: 0, items: vec![], containers, machines, inserters: vec![], world_inserter_order: vec![], drills: vec![],
             sched: no_scheduling(), belts: Belts::default(), disturb: vec![], leads: None, transfers: None, states: None, copies_record: None,
             drops_record: None,

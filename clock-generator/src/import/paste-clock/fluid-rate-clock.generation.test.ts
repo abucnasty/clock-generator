@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import { fluidRateHandConfig } from "../../../tests/fixtures/fluid-rate-hand-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
+import type { Config } from "../../config/schema";
 import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";
 import { currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
-import { runClockOnBuild } from "../../crafting/trial";
+import { withRunMemo } from "../../crafting/plan/run-memo";
+import { loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "../index";
@@ -56,6 +58,80 @@ function transfersOf(run: ReturnType<typeof runClockOnBuild> | ReturnType<typeof
 }
 
 describe("a molten setpoint through a passive caster pool", () => {
+    it.each(["iron", "copper"] as const)("switches only the wired arms in the %s clock", async metal => {
+        const config = await parseConfig(JSON.stringify(buildConfig(metal)));
+        const clock = generateClockForConfig(config, { logger: quiet, verify_as_built: true });
+        const schedule = (clock.subtick ?? clock).schedule;
+        expect(schedule.inserter_combinators.flatMap(decider => decider.inserter_ids)).toEqual([1, 2]);
+        expect(clock.clock_windows["inserter:3"].length).toBeGreaterThan(0);
+        const counters = clock.stability_check.as_built!.counters!.inserters;
+        expect(counters.find(arm => arm.inserter_id === "inserter:1")!.switch_ons_per_minute).toBeGreaterThan(0);
+        expect(counters.find(arm => arm.inserter_id === "inserter:3")!.switch_ons_per_minute).toBe(0);
+    });
+
+    it("judges the same plate arm windows separately when the arm is wired", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const clock = generateClockForConfig(config, { logger: quiet, verify_as_built: true });
+        const windows = windowsOf(clock);
+        windows.set("inserter:3", [OpenRange.from(5, 5)]);
+        const unwired = withTrialWiring(config, () => new Set(["inserter:1", "inserter:2"]));
+        const wired = withTrialWiring(config, () => new Set(["inserter:1", "inserter:2", "inserter:3"]));
+        const margin = (build: Config) =>
+            loopWindowsMargin(build, windows, ["inserter:3"], clock.simulation_duration.ticks, quiet);
+
+        expect(margin(unwired)).toBeNull();
+        expect(margin(wired)).toBe("the enable windows of inserter:3 do not hold moved -1 tick");
+        withRunMemo(() => {
+            expect(margin(unwired)).toBeNull();
+            expect(margin(wired)).toBe("the enable windows of inserter:3 do not hold moved -1 tick");
+        });
+    });
+
+    async function sweep67Stock() {
+        const raw = buildConfig("iron", 24);
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            inserters: raw.inserters.map(arm => arm.id === 1 ? { ...arm, prototype: "fast-inserter", stack_size: 3 } : arm),
+        }));
+        const windows = {
+            "inserter:1": Array.from({ length: 4 }, (_, i) => ({ start: 1 + i * 5625, end: 1190 + i * 5625 })),
+            "inserter:2": Array.from({ length: 12 }, (_, i) => ({ start: 1 + i * 1875, end: 14 + i * 1875 })),
+        };
+        return simulateClockOnly(config, windows, 22500, 4, quiet, { main_clock_shift: 1875, warmup_window_cycles: 0 });
+    }
+
+    it("matches melter stock before calcite pickups in the 24 fluid/s clock", async () => {
+        const { machines, inserters } = await sweep67Stock();
+        const [melter, caster] = machines;
+        const calcite = inserters.find(arm => arm.inserter_id === "inserter:2")!;
+        const periodStart = 3 * 22500;
+        for (const [tick, measured, pipeRefill] of [
+            [3, 980, 0], [3753, 920, 0], [11253, 980, 0], [15003, 920, 0],
+            [5628, 629.316, 9.316], [16878, 629.316, 9.316],
+        ]) {
+            // The stock series samples after each tick. Use the sample before pickup, so same-tick payouts are excluded.
+            const sample = periodStart + tick - 2;
+            expect(calcite.held.slice(sample, sample + 2)).toEqual([0, 1]);
+            const pool = melter.fluid_produced![sample] - 20 * caster.crafts_started[sample];
+            const box = Math.max(0, pool - 320);
+            expect(Math.abs(box + pipeRefill - measured), `box before tick ${tick}: ${box}`).toBeLessThanOrEqual(0.04);
+        }
+    });
+
+    it("casts every 48 ticks while stocked and runs dry twice per cycle at 24 fluid/s", async () => {
+        const { machines } = await sweep67Stock();
+        const starts = machines[1].crafts_started;
+        const period = 22500;
+        const ticks = starts.flatMap((count, i) => count > (starts[i - 1] ?? 0) ? [i + 1] : [])
+            .filter(tick => tick > 3 * period);
+        const previous = [ticks.at(-1)! - period, ...ticks];
+        const gaps = ticks.map((tick, i) => tick - previous[i]);
+        expect(gaps).toHaveLength(450);
+        expect(gaps.filter(gap => gap === 48)).toHaveLength(446);
+        expect(gaps.filter(gap => gap < 48)).toEqual([47, 47]);
+        expect(gaps.filter(gap => gap > 48)).toEqual([499, 499]);
+    });
+
     it.each(["iron", "copper"] as const)("pastes the %s inserters one tile outside the foundries", metal => {
         const { build } = paste(metal);
         expect(build.inserters).toMatchObject([
@@ -118,6 +194,19 @@ describe("a molten setpoint through a passive caster pool", () => {
         const request = { kind: "prepare_only", config: JSON.stringify(config), options: '{"plan":true}' };
         const answer = JSON.parse(currentRunBackend()!.core.run(JSON.stringify(request)));
         expect(answer, answer.refused).toMatchObject({ ok: true, kind: "prepare_only", plan: { window_cycle_ticks: expect.any(Number) } });
+    });
+
+    it("checks molten iron with the unscheduled plate arm running free", async () => {
+        const raw = buildConfig("iron");
+        // A one-tick plate window would starve the draw if Check applied it to this unscheduled arm.
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            inserters: raw.inserters.map(arm => arm.id === 3 ? { ...arm, overrides: {
+                enable_control: { mode: "CLOCKED", ranges: [{ start: 1, end: 1 }] },
+            } } : arm),
+        }));
+        const check = coreFluidCheck(config);
+        expect(check.fluid_balance).toMatchObject({ verdict: "Steady", first: { met_quotas: true } });
     });
 
     it.each(["iron", "copper"] as const)("still refuses the unmodeled %s producer when the build consumes its fluid", async metal => {

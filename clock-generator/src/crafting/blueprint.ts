@@ -376,6 +376,17 @@ export interface ClockSchedule {
     inserter_combinators: { entity_number: number; inserter_ids: number[] }[];
 }
 
+/** A window decider has a connection to its group when it names their arms. */
+export function namesWindowInserters(
+    id: EntityId,
+    cycle: OutputCyclePlan,
+    inserter_clocks: ReadonlyMap<string, InserterClock>,
+    registry: ReadableEntityRegistry,
+): boolean {
+    return Entity.isInserter(registry.getEntityByIdOrThrow(id))
+        && (cycle.entity_transfer_map.has(id) || inserter_clocks.has(id.id));
+}
+
 /** A clock blueprint, whether some of its windows are checked against a modulo of the clock, and its schedule */
 export interface SignalPerInserterBlueprint {
     blueprint: FactorioBlueprint;
@@ -488,7 +499,7 @@ export function createSignalPerInserterBlueprint(
         const groups = { inserters: [] as number[][], drills: [] as number[][] };
         for (const entityId of sortedEntityIds) {
             const entity = entityRegistry.getEntityByIdOrThrow(entityId);
-            const described = cycle.entity_transfer_map.get(entityId) !== undefined || Entity.isDrill(entity) || inserter_clocks.get(entityId.id) !== undefined;
+            const described = Entity.isDrill(entity) || namesWindowInserters(entityId, cycle, inserter_clocks, entityRegistry);
             if (!described) {
                 continue;
             }

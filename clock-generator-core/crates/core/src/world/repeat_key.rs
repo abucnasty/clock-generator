@@ -125,6 +125,7 @@ struct SchedulerKey {
 #[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StateKey {
     belts: Vec<u64>,
+    fluid_stock: Vec<u64>,
     containers: Vec<ContainerKey>,
     machines: Vec<MachineKey>,
     hands: Vec<HandKey>,
@@ -195,6 +196,10 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             slots,
         }
     }));
+    key.fluid_stock.clear();
+    if let Some(casting) = &world.casting {
+        key.fluid_stock.extend(casting.pools.iter().flat_map(|pool| [progress_word(pool.available), progress_word(pool.paid)]));
+    }
     key.machines.clear();
     key.machines.extend(world.machines.iter().map(|m| {
         MachineKey {
@@ -303,6 +308,7 @@ pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u6
     project(world, false, controls, &mut key)?;
     let mut words = std::mem::take(&mut key.belts);
     key.entity_words(|part| words.extend_from_slice(part));
+    words.extend(key.fluid_stock);
     words.extend(key.controls);
     Ok(words)
 }

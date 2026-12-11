@@ -706,6 +706,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 discards_overflow: r.discards_overflow,
                 results: r.item_outputs().map(|o| (item(&o.name), o.stack.unwrap())).collect(),
                 by_products,
+                casting_input: None,
                 fluid_byproduct: r.fluid_byproduct.as_ref().map(|o| crate::world::FluidByproduct {
                     normal: o.amount, bonus: o.amount - o.ignored, produced: 0.0,
                 }),
@@ -916,6 +917,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     }
     let n = inserters.len();
     let world = World {
+        casting: None,
         tick: 0,
         items: items.iter().map(|s| s.to_string()).collect(),
         containers,

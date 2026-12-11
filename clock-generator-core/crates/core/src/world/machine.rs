@@ -146,6 +146,8 @@ pub struct Machine {
     pub results: Vec<(Item, f64)>,
     pub by_products: Vec<ByProduct>,
     pub fluid_byproduct: Option<FluidByproduct>,
+    /// Fluid required per start and the stock available on this machine's visit.
+    pub(crate) casting_input: Option<(f64, f64)>,
     // Ingress
     pub inputs: Vec<InputView>,
     pub output_views: Vec<(Item, f64)>,
@@ -476,6 +478,9 @@ impl Machine {
 
     // ---- Crafting ----
     fn can_start_craft(&self) -> bool {
+        if self.casting_input.is_some_and(|(amount, stock)| stock + 1e-9 < amount) {
+            return false;
+        }
         for need in &self.craft_needs {
             if self.inv(need.inventory).get(need.item) < need.required {
                 return false;
@@ -490,6 +495,9 @@ impl Machine {
 
     fn consume(&mut self, sched: &mut Scheduling) {
         self.crafts_started += 1;
+        if let Some((amount, stock)) = &mut self.casting_input {
+            *stock = (*stock - *amount).max(0.0);
+        }
         for k in 0..self.craft_takes.len() {
             let CraftNeed { inventory, item, required } = self.craft_takes[k];
             self.inv_mut(inventory).remove(item, required);

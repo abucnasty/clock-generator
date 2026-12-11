@@ -300,7 +300,7 @@ export function timeStudyWindowsClock(
     const window_cycle = duration.exact_ticks ?? duration.ticks;
     const planned_windows = clock.windows;
     const planned_stable = stability_check.holds;
-    const non_deriving_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
+    const non_deriving_config: Config = { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const planned_run = runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
         (n, total) => options.on_progress_detail?.(`Checking planned windows, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS, undefined, true);
     let planned_check = planned_run.check;
@@ -342,7 +342,7 @@ export function timeStudyWindowsClock(
     // without a moved swing that works there is nothing to export; plain observed windows are their own alternative
     const derived: Omit<TimeStudyWindows, "even_output_windows" | "search"> & { search?: SearchReport } = mode === "moved_output_swing"
         ? uneven ?? { windows: null, end_padding_ticks: null, verification: null, as_built: null }
-        : deriveClockWindows(config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.on_progress_detail);
+        : deriveClockWindows(plan.config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.on_progress_detail);
     const report: TimeStudyWindowsReport = {
         succeeded: derived.windows !== null,
         kept_planned_windows: false,

@@ -30,7 +30,7 @@ import { Chest } from "../../entities/chest/chest";
 import { TargetProductionRate } from "../target-production-rate";
 import { InserterHandContents } from "../../state";
 import Fraction, { fraction } from "../../data-types/fraction";
-import { ClockSchedule, createSignalPerInserterBlueprint, mergedClockTicks, SignalPerInserterBlueprint, SubtickClock } from "../blueprint";
+import { ClockSchedule, createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, SubtickClock } from "../blueprint";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { EntityTransferCountMap, SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { returnedTargetRefusal, TargetItem, targetInsertersOf, targetMachinesOf } from "../sequence/cycle/target-ends";
@@ -67,7 +67,7 @@ import { AlwaysOnReason, AlwaysOnReasons, alwaysOnReasonsOf, classifyEntities } 
 import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampledStart } from "./run-memo";
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from "./sampled-start-memo";
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
-import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
+import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows, withTrialWiring } from "../trial";
 
 export { SIMULATION_BUDGET_TICKS };
 
@@ -993,7 +993,19 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     ]) {
         item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(","));
     }
-    return { config, logger, run, unslacked_windows, item_names, entity_ids, planning_inputs };
+    const trial_config = withTrialWiring(config, (windows, clocks) => {
+        const { output_cycle_plan, entity_registry } = run;
+        const names = (id: EntityId) => namesWindowInserters(id, output_cycle_plan, clocks, entity_registry);
+        if (Array.from(windows.keys()).every(key => names(entity_ids.get(key)!))) {
+            return undefined;
+        }
+        const history = windowTransferHistory(windows, entity_ids, clocks, item_names);
+        const wired = new Set(Array.from(history.getAllTransfers().keys()).filter(names)
+            .flatMap(id => [id, ...(history.merged_entities.get(id.id) ?? [])]).map(id => id.id));
+        for (const [id, clock] of clocks) if (clock.own_clock) wired.add(id);
+        return wired;
+    });
+    return { config: trial_config, logger, run, unslacked_windows, item_names, entity_ids, planning_inputs };
 }
 
 /**
@@ -1242,13 +1254,7 @@ export function exportClock(
             output_cycle_plan,
             duration,
             recipe_lcm,
-            InventoryTransferHistory.removeDuplicateEntities(new InventoryTransferHistory(new Map(
-                Array.from(clocked.entries()).map(([key, ranges]) => [
-                    entity_ids.get(key)!,
-                    // the entities of the plan share a combinator whatever they carry; one outside it, by the items it carries
-                    ranges.map(tick_range => ({ item_name: inserter_clocks.has(key) ? item_names.get(key) ?? key : "", tick_range, amount: 0 })),
-                ])
-            ))),
+            windowTransferHistory(clocked, entity_ids, inserter_clocks, item_names),
             entity_registry,
             subtick_clock,
             use_modulo,
@@ -1309,6 +1315,21 @@ export function exportClock(
         ...(chest_drill_clock.drills.length > 0 ? { chest_drills: chest_drill_clock.drills } : {}),
         ...(Object.keys(always_on_reasons).length > 0 ? { always_on_reasons } : {}),
     };
+}
+
+function windowTransferHistory(
+    windows: ReadonlyMap<string, OpenRange[]>,
+    entity_ids: ReadonlyMap<string, EntityId>,
+    inserter_clocks: ReadonlyMap<string, InserterClock>,
+    item_names: ReadonlyMap<string, string>,
+): InventoryTransferHistory {
+    return InventoryTransferHistory.removeDuplicateEntities(new InventoryTransferHistory(new Map(
+        Array.from(windows, ([key, ranges]) => [
+            entity_ids.get(key)!,
+            // Planned arms can share a combinator regardless of what they carry. An arm on a separate clock groups by item.
+            ranges.map(tick_range => ({ item_name: inserter_clocks.has(key) ? item_names.get(key) ?? key : "", tick_range, amount: 0 })),
+        ]),
+    )));
 }
 
 /** The fuel clocks an exported clock settles on, with the plan of the fuel they keep up and the view of it being consumed */
