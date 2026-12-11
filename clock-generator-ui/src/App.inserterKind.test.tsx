@@ -67,11 +67,13 @@ let blobs: Blob[];
 beforeEach(() => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     blobs = [];
-    vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:saved'; }, revokeObjectURL: vi.fn() }));
+    // the saved file's text; URL itself stays, for the pictures the page loads
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => { blobs.push(blob as Blob); return 'blob:saved'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     localStorage.clear();
     sessionStorage.clear();
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** Opens the page, opens FILE through its build file input, and shows the List view */
 async function opened(): Promise<UserEvent> {
@@ -94,9 +96,11 @@ async function pick(user: UserEvent, name: string, choice: string) {
     await user.click(screen.getByRole('combobox', { name }));
     await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: choice }));
 }
-const pictures = (icon: Element) => [...icon.querySelectorAll('img')].map(img => img.getAttribute('src'));
-const rowIcon = (id: number) => pictures(document.getElementById(`entity-inserter-${id}`)!.querySelector('[role="img"]')!);
-const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
+// The icon's name and its quality pip. The page's game pictures do not load in the test page and hide themselves once
+// their load fails, so the asset is read from the name the icon gives it (InserterKindPicker.test reads the asset itself)
+const iconOf = (icon: Element) => [icon.getAttribute('aria-label'), ...[...icon.querySelectorAll('img')].map(img => img.getAttribute('src')).filter(src => src?.includes('/badge-'))];
+const rowIcon = (id: number) => iconOf(document.getElementById(`entity-inserter-${id}`)!.querySelector('[role="img"]')!);
+const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCase()}${grade.slice(1)} quality`, `/images/inserter-preview/badge-${grade}.png`];
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
 describe('a build file whose inserters omit kind and quality', () => {
@@ -110,8 +114,8 @@ describe('a build file whose inserters omit kind and quality', () => {
     });
 
     it.each([
-        { choice: ['Type, Inserter 2', 'Fast inserter'], saved: { prototype: 'fast-inserter' }, icon: assetOf('fast-inserter', 'legendary') },
-        { choice: ['Quality, Inserter 2', 'Rare'], saved: { quality: 'rare' }, icon: assetOf('stack-inserter', 'rare') },
+        { choice: ['Type, Inserter 2', 'Fast inserter'], saved: { prototype: 'fast-inserter' }, icon: assetOf('Fast inserter', 'legendary') },
+        { choice: ['Quality, Inserter 2', 'Rare'], saved: { quality: 'rare' }, icon: assetOf('Stack inserter', 'rare') },
     ])('in the List row, saves $saved with the other field still omitted', async ({ choice, saved: expected, icon }) => {
         const user = await opened();
         await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
@@ -124,8 +128,8 @@ describe('a build file whose inserters omit kind and quality', () => {
     });
 
     it.each([
-        { choice: ['Type, Inserter 2', 'Fast inserter'], saved: { prototype: 'fast-inserter' }, icon: assetOf('fast-inserter', 'legendary') },
-        { choice: ['Quality, Inserter 2', 'Rare'], saved: { quality: 'rare' }, icon: assetOf('stack-inserter', 'rare') },
+        { choice: ['Type, Inserter 2', 'Fast inserter'], saved: { prototype: 'fast-inserter' }, icon: assetOf('Fast inserter', 'legendary') },
+        { choice: ['Quality, Inserter 2', 'Rare'], saved: { quality: 'rare' }, icon: assetOf('Stack inserter', 'rare') },
     ])('in the edit dialog with Save, saves $saved with the other field still omitted', async ({ choice, saved: expected, icon }) => {
         const user = await opened();
         await user.click(screen.getByRole('button', { name: 'Diagram beta view' }));
@@ -137,7 +141,7 @@ describe('a build file whose inserters omit kind and quality', () => {
         fireEvent.click(node);
         const dialog = await screen.findByRole('dialog', { name: 'Inserter 2' });
         await pick(user, choice[0], choice[1]);
-        expect(pictures(document.getElementById('entity-edit-bar')!)).toEqual(icon);
+        expect(iconOf(document.getElementById('entity-edit-bar')!.querySelector('[role="img"]')!)).toEqual(icon);
         await user.click(within(dialog).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Inserter 2' })).toBeNull());
         await user.click(screen.getByRole('button', { name: 'List view' }));

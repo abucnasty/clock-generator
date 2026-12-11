@@ -59,10 +59,9 @@ interface InsertersFormProps {
 
 type RuleCopySource = CopyFromOption & { uuid: string };
 
-const InserterRow = memo(function InserterRow({ fullMetadata, focusRequest, refused, value, index, onUpdate, onRemove, ruleCopySources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
+const InserterRow = memo(function InserterRow({ focusRequest, refused, value, index, onUpdate, onRemove, ruleCopySources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
     focusRequest?: InsertersFormProps['focusRequest'];
     refused: boolean;
-    fullMetadata: string;
     index: number;
     count: number;
     onDuplicate: (index: number) => void;
@@ -124,7 +123,6 @@ const InserterRow = memo(function InserterRow({ fullMetadata, focusRequest, refu
                         }} />
                 }]}
                 summary={null}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, overflowWrap: 'anywhere' }}>{fullMetadata}</Typography>
                 {fields}
             </EntitySettings>} />}
     </EntityRow>;
@@ -148,10 +146,10 @@ function InsertersFormComponent({
     onDuplicate,
     onBulkUpdate,
 }: InsertersFormProps) {
-    const commonType = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
-    const commonQuality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
     const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row).type}`;
     const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row).quality}`;
+    const commonType = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
+    const commonQuality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
     const commonMetadata = inserters.length === 0 ? [] : [commonType ? typeText(inserters[0]) : null, commonQuality ? qualityText(inserters[0]) : null].filter(Boolean);
     const missingTypes = inserters.filter(row => row.prototype === undefined).length;
     const missingQualities = inserters.filter(row => row.quality === undefined).length;
@@ -250,7 +248,7 @@ function InsertersFormComponent({
                 onSelectAll={() => setSelection(new Set(inserters.map(row => row._uuid)))} onClear={clearSelection} onDone={finishBulkEdit} onReturnFocus={returnSelectionFocus} onApply={apply} />}
             <SortableList itemKeys={itemKeys} onReorder={onReorder}>
             {inserters.map((inserter, index) => (
-                <InserterRow key={inserter._uuid} refused={refusedIds?.has(inserter.id) ?? false} focusRequest={focusRequest?.id === inserter.id ? focusRequest : null} fullMetadata={`${typeText(inserter)} · ${qualityText(inserter)}`} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} itemNames={itemNames} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} ruleCopySources={ruleCopySources}
+                <InserterRow key={inserter._uuid} refused={refusedIds?.has(inserter.id) ?? false} focusRequest={focusRequest?.id === inserter.id ? focusRequest : null} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} itemNames={itemNames} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} ruleCopySources={ruleCopySources}
                     count={inserters.length} onDuplicate={duplicate} onReorder={onReorder}
                     selecting={selecting} checked={selected.has(inserter._uuid)} onSelect={selectRow} />
             ))}

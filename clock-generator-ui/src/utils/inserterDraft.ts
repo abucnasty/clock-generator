@@ -1,7 +1,7 @@
 import type { InserterFormData } from './configForm/formData';
 
 /** The fields the diagram's inserter dialog edits on its Config tab */
-const CONFIG_FIELDS = ['source', 'sink', 'stack_size', 'filters'] as const;
+const CONFIG_FIELDS = ['prototype', 'quality', 'source', 'sink', 'stack_size', 'filters'] as const;
 
 /** JSON of a value with the keys of its objects sorted, so that key order does not count */
 function sortedJson(value: unknown): string | undefined {
