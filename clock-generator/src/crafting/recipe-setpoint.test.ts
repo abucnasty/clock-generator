@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { configFormatProblem } from "../config/format";
+import type { Recipe } from "../data";
+import { itemPrototypeName, recipeItemQuality } from "../data/item-key";
 import { Machine } from "../entities/machine/machine";
+import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { generateClockAlternatives } from "./generate-blueprint";
+import { corePrepare } from "./plan/core-check";
 import { maxSwingsOfPreparedBuild } from "./plan/unclocked-run";
 import { targetItemOf } from "./sequence/cycle/target-ends";
 
@@ -84,12 +88,26 @@ describe("item quality in a direct config", () => {
         expect(recipe.output.name).toBe("iron-gear-wheel/uncommon");
         expect(targetItemOf(config.setpoint).item).toBe("iron-gear-wheel/uncommon");
         expect(maxSwingsOfPreparedBuild(config, quiet, false).toDecimal()).toBeGreaterThan(0);
+    });
 
+    it("prepares an opted-in assembler and a legacy assembler in the same config", async () => {
         const mixed = gearBuild(true);
-        mixed.machines.push({ ...gearBuild(false).machines[0], id: 2 });
-        const mixedConfig = await parseConfig(JSON.stringify(mixed));
-        expect(mixedConfig.machines.map(machine => Machine.fromConfig(machine).metadata.recipe.output.name))
-            .toEqual(["iron-gear-wheel/uncommon", "iron-gear-wheel"]);
+        const legacy = gearBuild(false);
+        mixed.machines.push({ ...legacy.machines[0], id: 2 });
+        mixed.chests.push({ ...legacy.chests[1], id: 3 });
+        const [feed, take] = legacy.inserters;
+        mixed.inserters.push(
+            { ...feed, id: 3, sink: { type: "machine", id: 2 } },
+            { ...take, id: 4, source: { type: "machine", id: 2 }, sink: { type: "chest", id: 3 } },
+        );
+        const config = await parseConfig(JSON.stringify(mixed));
+        const recipes = config.machines.map(machine => Machine.fromConfig(machine).metadata.recipe);
+        expect(recipes.map(recipe => [...recipe.inputsPerCraft.keys()])).toEqual([["iron-plate/uncommon"], ["iron-plate"]]);
+        expect(recipes.map(recipe => recipe.output.name)).toEqual(["iron-gear-wheel/uncommon", "iron-gear-wheel"]);
+        const { crafts } = corePrepare(config, false);
+        expect(crafts.map(([id]) => id)).toEqual(["machine:1", "machine:2"]);
+        expect(crafts[0][1]).toBeGreaterThan(0);
+        expect(crafts[1][1]).toBe(crafts[0][1]);
     });
 
     it("loads explicit normal keys as bare keys", async () => {
@@ -100,7 +118,11 @@ describe("item quality in a direct config", () => {
     });
 
     it("refuses an unknown item quality", async () => {
-        await expect(parseConfig(JSON.stringify(gearBuild(true, "/unknown")))).rejects.toThrow();
+        const config = {
+            setpoint: { item: "iron-gear-wheel/unknown", items_per_second: 1, copies: 1 },
+            machines: [], inserters: [], belts: [],
+        };
+        await expect(parseConfig(JSON.stringify(config))).rejects.toThrow("Configuration check failed at 'setpoint.item': Invalid input");
     });
 
     it("keeps the format-1 legacy recipe label and selected clock", async () => {
@@ -128,5 +150,39 @@ describe("item quality in a direct config", () => {
                 },
             },
         });
+    });
+});
+
+describe("item quality refusals", () => {
+    const recipe: Recipe = {
+        type: "recipe", name: "iron-gear-wheel", enabled: true, energy_required: 0.5,
+        allow_productivity: false, categories: ["crafting"],
+        ingredients: [{ type: "item", name: "iron-plate", amount: 2 }],
+        results: [{ type: "item", name: "iron-gear-wheel", amount: 1 }],
+    };
+
+    it("refuses an invalid item key", () => {
+        expect(() => itemPrototypeName("/uncommon")).toThrow("Invalid item key: /uncommon");
+    });
+
+    it("refuses an invalid item prototype name", () => {
+        const invalid = { ...recipe, ingredients: [{ ...recipe.ingredients[0], name: "iron/plate" }] };
+        expect(() => recipeWithItemQuality(invalid, "uncommon")).toThrow("Invalid item prototype name: iron/plate");
+    });
+
+    it("refuses an unknown opted-in recipe quality", () => {
+        expect(() => recipeItemQuality({ use_recipe_quality: true, recipe_quality: "unknown" }))
+            .toThrow("Invalid recipe quality: unknown");
+    });
+
+    it("refuses a non-normal quality when the recipe disables quality", () => {
+        expect(() => recipeWithItemQuality({ ...recipe, allow_quality: false }, "uncommon"))
+            .toThrow("Recipe iron-gear-wheel: quality is disabled");
+    });
+
+    it("refuses an unsupported recipe part quality override", () => {
+        const ingredient = { ...recipe.ingredients[0], quality_min: "uncommon" };
+        expect(() => recipeWithItemQuality({ ...recipe, ingredients: [ingredient] }, "uncommon"))
+            .toThrow("Recipe iron-gear-wheel: unsupported quality override on iron-plate");
     });
 });

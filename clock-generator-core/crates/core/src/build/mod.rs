@@ -1495,6 +1495,87 @@ mod tests {
         check_gear_trial(fixture, "iron-plate", "iron-gear-wheel", "iron-gear-wheel/uncommon");
     }
 
+    #[test]
+    fn mixed_gear_config_keeps_item_quality_per_machine() {
+        let mut fixture = gear_config("iron-plate/uncommon", "iron-gear-wheel/uncommon", true);
+        fixture["machines"][0]["use_recipe_quality"] = json!(true);
+        let mut legacy = gear_config("iron-plate", "iron-gear-wheel", false);
+        legacy["machines"][0]["id"] = json!(2);
+        legacy["chests"][1]["id"] = json!(3);
+        legacy["inserters"][0]["id"] = json!(3);
+        legacy["inserters"][0]["sink"]["id"] = json!(2);
+        legacy["inserters"][1]["id"] = json!(4);
+        legacy["inserters"][1]["source"]["id"] = json!(2);
+        legacy["inserters"][1]["sink"]["id"] = json!(3);
+        fixture["machines"].as_array_mut().unwrap().push(legacy["machines"][0].take());
+        fixture["chests"].as_array_mut().unwrap().push(legacy["chests"][1].take());
+        fixture["inserters"].as_array_mut().unwrap().append(legacy["inserters"].as_array_mut().unwrap());
+
+        let (world, labels, _, _) = gear_trial(fixture).expect("mixed config prepares");
+        assert_eq!(labels.machines, ["machine:1", "machine:2"]);
+        let recipes: Vec<_> = world.machines.iter().map(|machine| {
+            let inputs: Vec<_> = machine.inputs.iter().map(|input| world.items[input.item].as_str()).collect();
+            (inputs, world.items[machine.output_item.unwrap()].as_str())
+        }).collect();
+        assert_eq!(recipes, [
+            (vec!["iron-plate/uncommon"], "iron-gear-wheel/uncommon"),
+            (vec!["iron-plate"], "iron-gear-wheel"),
+        ]);
+    }
+
+    fn mock_gear_data() -> Value {
+        json!({
+            "item": {
+                "iron-plate": {"stack_size": 100},
+                "iron-gear-wheel": {"stack_size": 100}
+            },
+            "recipe": {"iron-gear-wheel": {
+                "ingredients": [{"type": "item", "name": "iron-plate", "amount": 2}],
+                "results": [{"type": "item", "name": "iron-gear-wheel", "amount": 1}]
+            }}
+        })
+    }
+
+    fn assert_gear_recipe_refusal(data: Value, quality: &str, expected: &str) {
+        let data = serde_json::from_value(data).expect("mock game data");
+        assert_eq!(recipe_of(&data, "iron-gear-wheel", Some(quality)).err().as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn refuses_an_invalid_item_key() {
+        let config = json!({
+            "setpoint": {"item": "/uncommon", "items_per_second": 1, "copies": 1},
+            "machines": [], "inserters": [], "belts": []
+        });
+        assert_eq!(config_of_value(config).err().as_deref(), Some("invalid item key: /uncommon"));
+    }
+
+    #[test]
+    fn refuses_an_invalid_item_prototype_name() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["ingredients"][0]["name"] = json!("iron/plate");
+        assert_gear_recipe_refusal(data, "uncommon", "invalid item prototype name: iron/plate");
+    }
+
+    #[test]
+    fn refuses_an_unknown_recipe_quality() {
+        assert_gear_recipe_refusal(mock_gear_data(), "unknown", "recipe iron-gear-wheel: invalid quality unknown");
+    }
+
+    #[test]
+    fn refuses_non_normal_quality_when_recipe_quality_is_disabled() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["allow_quality"] = json!(false);
+        assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: quality is disabled");
+    }
+
+    #[test]
+    fn refuses_an_unsupported_recipe_part_quality_override() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["ingredients"][0]["quality_min"] = json!("uncommon");
+        assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: unsupported quality override on iron-plate");
+    }
+
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 
     /// A stone furnace making iron plates from an infinity chest of `stock`, through an inserter of `filters`, its plates
