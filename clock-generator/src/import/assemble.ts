@@ -1126,6 +1126,7 @@ function assemble(
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
                 ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
+                ...(l.item === "" && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
                 target: l.role === "drops" && l.item !== "" && l.item === walkTarget,
             })),
         },

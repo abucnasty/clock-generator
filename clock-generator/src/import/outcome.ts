@@ -278,6 +278,8 @@ export interface ImportCutLane {
     item: string;
     /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
     empty?: true;
+    /** Present when this blank lane is reached by ore from a drill with an open question. */
+    awaits_drill_ore?: true;
     role: "takes" | "drops";
     /** The items a second of that lane at its belt type and the research */
     capacity: number;

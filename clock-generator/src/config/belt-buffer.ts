@@ -59,7 +59,7 @@ export function beltBufferItemsOf(config: BeltBufferConfig, chest_id: number): s
 }
 
 /** The filter rows that name an item: a missing list is none, and a blank row of the form is left out */
-function namedRows(chest: BeltBufferChest): unknown[] {
+export function namedRows(chest: BeltBufferChest): unknown[] {
     if (!Array.isArray(chest.item_filter)) return [];
     return chest.item_filter.filter(row => typeof (row as { item_name?: unknown })?.item_name !== "string"
         || (row as { item_name: string }).item_name.trim() !== "");

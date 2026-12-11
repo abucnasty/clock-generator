@@ -71,6 +71,8 @@ export type LaneFlow = {
     read_at: "pickup-pieces" | "whole-line";
     /** Present, and true, where a drop of an arm at a wired circuit-recipe machine reaches the lane: what it drops is not read */
     unread_drop?: true;
+    /** Present when the ore from a drill with an open question reaches this lane. */
+    awaits_drill_ore?: true;
     /**
      * Present, and true, on a lane read as empty beside a drop that is not settled: its line waits for a drill, or a feed
      * that the flows cannot read reaches it
@@ -605,7 +607,7 @@ export function flowsOf(
 
     // ------------------------------------------------------------ inserters and their ends
     type Inserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
-    // an arm at a machine whose recipe a wired circuit sets is not read: the lines it alone touches are not read, and no question asks about them
+    // An arm at a machine whose recipe a wired circuit sets is left out. Its drop can still prompt a question on a line the build uses.
     const atCircuitRecipe = (end: InserterEnds["source"]) => end !== null && end.target === "machine" && circuitRecipe.has(end.entity_number);
     const inserters: Inserter[] = geometry.ends.filter((end) => !atCircuitRecipe(end.source) && !atCircuitRecipe(end.sink)).map((end) => ({
         n: end.inserter,
@@ -866,20 +868,16 @@ export function flowsOf(
         }
     }
 
-    // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them, except one that a known drop
-    // shares (askWired below)
-    const wiredDrops = new Set(geometry.drops.filter((d) => wiredArms.has(d.inserter) && d.line.value !== null).map((d) => laneKey(d.piece, d.line.value!)));
-    // every lane such a drop runs onto through splitters and side loads, and those of them on another line than the drop's:
-    // such a lane is not read as empty, also where a wired drop on its own line hides that line's lane
+    // A wired recipe leaves the drop's item unknown on every lane it reaches, including on its own line.
     const wiredReach = new Set<string>();
     const wiredReachOther = new Set<string>();
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
         if (!wiredArms.has(d.inserter) || piece === undefined || d.line.value === null) continue;
-        const own = lineOfPiece.get(d.piece);
-        walkLane(piece, d.line.value, new Set(), (key) => {
+        const fromLine = lineOfPiece.get(d.piece);
+        walkLane(piece, d.line.value, new Set(), (key, reached) => {
             wiredReach.add(key);
-            if (lineOfPiece.get(Number(key.split(":")[0])) !== own) wiredReachOther.add(key);
+            if (lineOfPiece.get(reached.entity_number) !== fromLine) wiredReachOther.add(key);
         });
     }
 
@@ -1408,8 +1406,9 @@ export function flowsOf(
         for (const line of readLines) {
             const pickupPieces = line.pickups.map((p) => p.piece);
             const waiting = waitsForDrill(line);
+            const pickupArms = lineTakers.get(line.first) ?? [];
             const takers = new Set<string>();
-            for (const ins of lineTakers.get(line.first) ?? []) {
+            for (const ins of pickupArms) {
                 const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
                 if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
             }
@@ -1434,12 +1433,7 @@ export function flowsOf(
                     return set;
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
-                const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
-                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)));
                 const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
-                // asked as a wired lane: one that wiredFrom names, or one that a wired drop on its own line reaches beside a
-                // known drop, whose item is not known until the answer either
-                let askWired = wiredFrom;
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
@@ -1449,6 +1443,9 @@ export function flowsOf(
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
                 const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
+                // A wired drop from another line or sharing this lane with a known drop already needs an answer.
+                const askWiredFeed = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
+                const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
                 const feeds = (p: number) => knownFeeds.get(laneKey(p, l));
                 if (answer !== undefined && fuels.size > 0) {
                     const mismatch = pickupPieces.flatMap(p => [...(feeds(p)?.values() ?? [])]).find(feed => feed.item !== answer);
@@ -1464,7 +1461,6 @@ export function flowsOf(
                         for (const p of readPieces) for (const t of tags.get(laneKey(p, l)) ?? []) marks.add(t);
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
                     }
-                    askWired = wiredFrom || (unreadDrop && found.size > 0);
                     if (fuels.size > 0 || conflict !== undefined) {
                         const reached = new Set(pickupPieces.flatMap(p => [...(feeds(p)?.keys() ?? [])]));
                         const item = reached.size === 1 ? [...reached][0] : undefined;
@@ -1479,12 +1475,10 @@ export function flowsOf(
                             source = "takers";
                             wait = waiting && conflict === undefined;
                             fuelQuestion = true;
-                            if (!wait && fed && found.size === 0 && reached.size === 0 && !askWired) suggestion = suggestedFuel(line, l);
+                            if (!wait && fed && found.size === 0 && reached.size === 0 && !askWiredFeed) suggestion = suggestedFuel(line, l);
                         }
                     } else if (askWired) {
-                        // what a wired circuit-recipe machine drops on another line reaches this lane, or a wired drop
-                        // shares it with known drops: it is not read as empty or as the known drops on it, and it is
-                        // asked, also with one candidate, once its line waits for no drill
+                        // Ask even with one candidate, after any drill question for this line.
                         items = new Set([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
@@ -1514,10 +1508,12 @@ export function flowsOf(
                     }
                 }
                 const unsettled = source === "other-lane" && (waiting || line.pieces.some((p) => unreadFed.has(laneKey(p, l))));
+                const awaitsDrillOre = line.pieces.some((p) => drillReach.has(laneKey(p, l)));
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
-                    ...(unsettled && { unsettled: true as const }) };
+                    ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
                 lanes.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || ((items.size !== 1 || askWired) && (!wiredLane || askWired)))) {
+                const askItem = unreadDrop ? askWired : items.size !== 1;
+                if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || askItem)) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
                         ...(fuelQuestion ? { reason: "fuel" } : outsideFeed ? { reason: "outside-feed" } : {}),
                         ...(suggestion !== null && { suggested_fuel: suggestion }),

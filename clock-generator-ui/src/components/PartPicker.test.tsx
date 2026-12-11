@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
-import { PartPicker } from './PartPicker';
+import { PartPicker, ProductPicker } from './PartPicker';
 
 const NAMES = { item: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack', 'electronic-circuit': 'Electronic circuit', 'plastic-bar': 'Plastic bar' },
     recipe: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' } };
@@ -132,21 +132,6 @@ describe('the part picker', () => {
         expect(onAnswer).toHaveBeenLastCalledWith(lane.supply_key, String(lane.capacity));
     });
 
-    it('shows a settled empty lane as empty, and says only of a lane whose item is not settled that it is asked below', () => {
-        const unit = madeBuild({ selection: [100] });
-        const { line, place, role, capacity, target } = unit.selection!.lanes.find(row => row.role === 'takes')!;
-        const taken = { line, place, role, capacity, target };
-        const lanes = [{ ...taken, lane: 1 as const, item: '', empty: true as const }, { ...taken, lane: 2 as const, item: '' }];
-        const { container } = draw({ ...unit, selection: { ...unit.selection!, lanes } });
-        const settled = container.querySelector<HTMLElement>(`[data-cut-lane="drops:${taken.line}:1"]`)!;
-        expect(settled.textContent).toContain(`Takes from Belt ${taken.place}, lane 1`);
-        expect(within(settled).getByText('empty')).toBeDefined();
-        expect(settled.textContent).not.toContain('asked below');
-        const open = container.querySelector<HTMLElement>(`[data-cut-lane="drops:${taken.line}:2"]`)!;
-        expect(open.textContent).toContain('its item is asked below');
-        expect(within(open).queryByText('empty')).toBeNull();
-    });
-
     it('says a dropped lane is the setpoint of the part when it carries the target, and shows no row for an internal lane', () => {
         const part = draw(settledMadeBuild({ selection: [63, 68, 73, 78], setpoint: { item: 'advanced-circuit' } }));
         const drops = part.container.querySelector<HTMLElement>('[data-cut-lane^="drops:"]')!;
@@ -155,6 +140,38 @@ describe('the part picker', () => {
         // units 73 and 78 with unit 100: belt 2 lane 2 keeps droppers and a taker, so it is internal and has no row
         const across = draw(settledMadeBuild({ selection: [73, 78, 100] }));
         expect(across.container.textContent).not.toContain('Belt 2, lane 2');
+    });
+});
+
+describe('the cut lanes in section and product pickers', () => {
+    const unit = madeBuild({ selection: [100] });
+    const lane = { line: 24, place: 1, lane: 2 as const, role: 'takes' as const, item: '', capacity: 120, target: false };
+    const itemQuestion = (line: number, lane: 1 | 2): PastedBlueprint['questions'][number] => ({
+        key: `lane-item:${line}:${lane}`, kind: 'lane-item', subject: { label: 'Belt 1', entity_number: line, lane }, candidates: ['iron-plate'],
+    });
+    const drill: PastedBlueprint['questions'][number] = {
+        key: 'drill-ore:31', kind: 'drill-ore', subject: { label: 'Drill 1', entity_number: 31 }, candidates: ['iron-ore'],
+    };
+
+    it.each([
+        { name: 'a feed of unknown items', fields: {}, questions: [], label: 'item unknown' },
+        { name: 'a question for the other lane', fields: {}, questions: [itemQuestion(24, 1)], label: 'item unknown' },
+        { name: 'a question for another belt', fields: {}, questions: [itemQuestion(25, 2)], label: 'item unknown' },
+        { name: 'an item question for this lane', fields: {}, questions: [itemQuestion(24, 2)], label: 'its item is asked below' },
+        { name: 'a drill question for this lane', fields: { awaits_drill_ore: true as const }, questions: [drill], label: 'its item is asked below' },
+        { name: 'a settled empty lane', fields: { empty: true as const }, questions: [], label: 'empty' },
+        { name: 'a lane after its item was answered', fields: { item: 'electronic-circuit' }, questions: [], label: 'Electronic circuit' },
+    ])('shows $label for $name in both pickers', ({ fields, questions, label }) => {
+        const product = 'advanced-circuit';
+        const pasted = { ...unit, questions, selection: { ...unit.selection!, product, lanes: [{ ...lane, ...fields }] } };
+        const section = draw(pasted);
+        const byProduct = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
+        for (const { container } of [section, byProduct]) {
+            const row = within(container.querySelector<HTMLElement>('[data-cut-lane="drops:24:2"]')!);
+            expect(row.getByText('Takes from Belt 1, lane 2')).toBeDefined();
+            expect.soft(row.queryByText(label)).not.toBeNull();
+            expect(row.queryByRole('textbox', { name: 'Supply of Belt 1, lane 2' })).toBeNull();
+        }
     });
 });
 
