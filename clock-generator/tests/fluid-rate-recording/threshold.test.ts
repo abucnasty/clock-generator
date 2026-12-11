@@ -109,7 +109,7 @@ it("measures the arm feed limit separately from the stocked start limit at both 
             },
             cells: {
                 release: { first_delivery: { tick: run.threshold.start + 122 }, first_start: { tick: run.threshold.start + 140 } },
-                "stocked-2250": { outcome: "started", first_held_tick: run.threshold.start + 481, payouts: [] },
+                "stocked-2250": { outcome: "started", first_held_tick: run.threshold.start + 482, payouts: [] },
             },
         },
     });
@@ -120,8 +120,8 @@ it("separates a paid craft from a held craft and records partial and combined bo
     expect(judge(run).threshold).toMatchObject({
         cells: {
             "finish-1750": { outcome: "paid", payouts: [{ units: 500 }] },
-            "finish-1751": { outcome: "held", first_held_tick: run.threshold.start + 481, payouts: [] },
-            "bonus-1250": { outcome: "paid", payouts: [{ units: 1000, kind: "combined" }], held_payouts: [],
+            "finish-1751": { outcome: "held", first_held_tick: run.threshold.start + 482, payouts: [] },
+            "bonus-1250": { outcome: "paid", first_held_tick: null, payouts: [{ units: 1000, kind: "combined" }], held_payouts: [],
                 restock: { tick: run.threshold.start + 240, before: { ore: 0, calcite: 0 }, after: { ore: 50, calcite: 1 } } },
             "bonus-1251": { outcome: "partially-paid", payouts: [{ units: 500, kind: "ordinary" }, { units: 500, kind: "bonus" }], held_payouts: ["bonus"] },
         },

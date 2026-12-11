@@ -132,7 +132,8 @@ function scoreCell(cell, rows, start, metal, requireEvidence) {
                 const kind = paid === 2 ? "combined" : m.bonus < old.bonus ? "bonus" : "ordinary";
                 payouts.push({ ...phase, kind, units: paid * 500, progress: [old.progress, m.progress], bonus: [old.bonus, m.bonus] });
             }
-            if (firstHeld === null && (m.progress >= 1 || m.bonus >= 1)) firstHeld = tick;
+            // a full bar reads 1 for one tick before a normal payout; it is held when the next tick pays nothing
+            if (firstHeld === null && !paid && (old.progress >= 1 || old.bonus >= 1)) firstHeld = tick;
         }
     }
     const machine = rows.at(-1).data.machine;
