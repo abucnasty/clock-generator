@@ -4,7 +4,7 @@ import { machinePlacesResults } from './machine-prototype';
 import { InserterCoverageError, InserterCoverageIssue, InserterFixOption } from './errors';
 import { filtersExclude } from './inserter-filters';
 import { assertInsertersInScope } from './inserter-scope';
-import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem } from './output-transfer';
+import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem, recipeForItemTransfers } from './output-transfer';
 import { fuelReachesMachine, machineFuelOf } from './supplied-fuel';
 import { filterRowsOf, infinityBeltVerdict } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
@@ -75,7 +75,7 @@ function inserterCoversInputItem(
         const sourceMachine = machines.find((m) => m.id === source.id);
         if (!sourceMachine) return false;
         try {
-            const sourceRecipe = FactorioDataService.findRecipeOrThrow(sourceMachine.recipe);
+            const sourceRecipe = recipeForItemTransfers(sourceMachine);
             return sourceRecipe.results.some((r) => r.name === itemName);
         } catch {
             return false;
@@ -143,7 +143,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
     for (const machine of checkedMachines) {
         let recipe;
         try {
-            recipe = FactorioDataService.findRecipeOrThrow(machine.recipe);
+            recipe = recipeForItemTransfers(machine);
         } catch {
             // Recipe not found in data — skip this machine
             continue;
@@ -162,7 +162,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                 ) ||
                 drills.some((drill) => drillCoversInputItem(drill, machine.id, itemName)) ||
                 machines.some(source => source.result_target?.type === 'machine' && source.result_target.id === machine.id
-                    && FactorioDataService.findRecipeOrThrow(source.recipe).results.some(result => result.name === itemName));
+                    && recipeForItemTransfers(source).results.some(result => result.name === itemName));
 
             if (!covered) {
                 const fixOptions: InserterFixOption[] = [];
@@ -185,7 +185,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                     if (other.id === machine.id || alreadyConnected('machine', other.id)) continue;
                     let otherRecipe;
                     try {
-                        otherRecipe = FactorioDataService.findRecipeOrThrow(other.recipe);
+                        otherRecipe = recipeForItemTransfers(other);
                     } catch {
                         continue;
                     }
@@ -257,7 +257,7 @@ function coverageForMachines(config: Config, checkedMachines: MachineConfigurati
                 for (const other of machines) {
                     if (other.id === machine.id || alreadyConnected('machine', other.id)) continue;
                     try {
-                        const needs = FactorioDataService.findRecipeOrThrow(other.recipe).ingredients.some(item => item.name === itemName);
+                        const needs = recipeForItemTransfers(other).ingredients.some(item => item.name === itemName);
                         if (needs || machineFuelOf(other, config) === itemName)
                             fixOptions.push({ type: 'existing_connection', endpoint_type: 'machine', endpoint_id: other.id, item_name: itemName });
                     } catch { /* Unknown recipes cannot be offered as destinations. */ }

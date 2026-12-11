@@ -1,5 +1,6 @@
 import { ChestType } from "../../common/entity-types";
 import { RocketSiloConfig } from "../../config/schema";
+import { itemKey } from "../../data/item-key";
 import { EnrichedRecipe, FactorioDataService, ItemName, RocketSiloPrototype } from "../../data";
 import { EntityId } from "../entity-id";
 import { AutomatedInsertionLimit } from "../machine/input/automated-insertion-limit";
@@ -25,7 +26,7 @@ export class RocketSiloChest implements Chest {
         public readonly productivity: number,
         /** Its fixed recipe's at its crafting speed, which its input slots' limits are worked out with */
         public readonly overload_multiplier: OverloadMultiplier,
-        /** The automated insertion limit of each ingredient, empty when the ingredients go into the rocket inventory */
+        /** The automated insertion limit of each ingredient at the recipe's quality */
         public readonly input_limits: ReadonlyMap<ItemName, AutomatedInsertionLimit>,
         public readonly contents: readonly { item: ItemName; count: number }[],
         public readonly items_put_in: readonly ItemName[],
@@ -68,12 +69,10 @@ function fromConfig(config: RocketSiloConfig, items_put_in: readonly ItemName[] 
     const recipe_quality = config.recipe_quality ?? "normal";
     const crafting_speed = config.crafting_speed ?? prototype.crafting_speed;
     const overload = OverloadMultiplier.fromCraftingSpeed(crafting_speed, recipe.energy_required);
-    // the build's items are all of normal quality (level 0): they are the recipe's ingredients only for a recipe of that
-    // quality; for another the game puts them into the rocket inventory
-    const same_quality = FactorioDataService.findQualityOrThrow(recipe_quality).level === 0;
-    const input_limits = new Map<ItemName, AutomatedInsertionLimit>(same_quality
-        ? recipe.ingredients.map(ingredient => [ingredient.name, AutomatedInsertionLimit.fromIngredient(ingredient, overload)])
-        : []);
+    const input_limits = new Map<ItemName, AutomatedInsertionLimit>(recipe.ingredients.map(ingredient => {
+        const name = itemKey(ingredient.name, recipe_quality);
+        return [name, AutomatedInsertionLimit.fromIngredient({ ...ingredient, name }, overload)];
+    }));
     for (const content of config.contents ?? []) {
         FactorioDataService.findItemOrThrow(content.item);
     }

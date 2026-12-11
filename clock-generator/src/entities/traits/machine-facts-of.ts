@@ -1,3 +1,4 @@
+import { parseItemKey } from "../../data/item-key";
 import { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { Machine } from "../machine/machine";
 import { MachineType } from "../machine/machine-type";
@@ -80,7 +81,11 @@ export function computeMachineFacts(params: ComputeMachineFactsParams, target?: 
  */
 export function machineFactsOfEntity(machine: Machine): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = machine.metadata;
+    const qualified_part = recipe.outputs.find(part => part.name.includes("/"))
+        ?? recipe.raw.ingredients.find(part => part.name.includes("/"));
+    const recipe_quality = qualified_part && parseItemKey(qualified_part.name)?.quality;
     return machineFactsOf(machineTraitsOf({
         id: machine.entity_id.number, recipe: recipe.name, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
+        ...(recipe_quality !== undefined && { recipe_quality, use_recipe_quality: true }),
     }, recipe.output.name));
 }

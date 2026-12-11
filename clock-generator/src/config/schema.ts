@@ -18,7 +18,7 @@ import { readRecipeSetpointAsItem } from "./setpoint-item";
 import { reasonString } from "./setpoint-refusal";
 import { refusalOfFluidSetpoint, refusalOfSetpoint } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { ITEM_QUALITIES, itemKey, parseItemKey } from "../data/item-key";
+import { ITEM_QUALITIES, itemKey, itemPrototypeName, parseItemKey, recipeItemQuality } from "../data/item-key";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
@@ -29,25 +29,16 @@ import { beltBufferItemsOf, isBeltChestOfNoItem } from "./belt-buffer";
 import { drillBeltProblems } from "./drill-belt";
 
 /**
- * The results of a recipe that a rocket silo used as a machine's result target keeps in its input slots: those its fixed
- * recipe takes as ingredients, where that recipe is of normal quality, the quality of the build's items (recorded on a
- * recycler on scrap into a rocket silo, 2.1.21: processing units and low density structure filled its input slots to a
- * stack and 64, no inserter took them out, and the recycler stopped for good in 24 minutes; with the silo's recipe at
- * another quality every result went into its rocket inventory). None for any other container, from the game data.
+ * A machine's results are trapped in a silo's input slots when they match its fixed recipe's ingredient and quality.
  */
-function resultsTrappedInSilo(recipe: string, chest: { type: string; recipe_quality?: string } | undefined): string[] {
-    if (chest?.type !== ChestType.ROCKET_SILO) return [];
+function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloConfig): string[] {
     const silo_recipe = FactorioDataService.findRecipeOrThrow(FactorioDataService.findRocketSiloOrThrow(chest.type).fixed_recipe);
-    if (FactorioDataService.findQualityOrThrow(chest.recipe_quality ?? "normal").level !== 0) return [];
-    const ingredients = new Set(silo_recipe.ingredients.map(ingredient => ingredient.name));
-    let results: string[];
-    try {
-        results = FactorioDataService.findRecipeOrThrow(recipe).results.map(result => result.name);
-    } catch {
-        // an unknown recipe is refused where recipes are read
-        return [];
-    }
-    return results.filter(name => ingredients.has(name));
+    const ingredients = new Set(silo_recipe.ingredients.map(ingredient => itemKey(ingredient.name, chest.recipe_quality ?? "normal")));
+    const recipe = FactorioDataService.findRecipe(machine.recipe);
+    if (recipe === null) return []; // an unknown recipe is refused where recipes are read
+    const quality = recipeItemQuality(machine) ?? "normal";
+    return recipe.results.filter(result => result.type !== "fluid")
+        .map(result => itemKey(result.name, quality)).filter(name => ingredients.has(name));
 }
 
 // ============================================================================
@@ -1072,11 +1063,12 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
                     + "does not place its results itself: only a machine that does (a recycler) has a `result_target`; "
                     + "an inserter takes the results out of any other" });
         }
-        const trapped = machine.result_target.type === "chest" && FactorioDataService.isAvailable() ? resultsTrappedInSilo(machine.recipe, config.chests?.find(chest => chest.id === chest_id)) : [];
-        if (trapped.length > 0) {
+        const silo = machine.result_target.type === "chest" ? config.chests?.find(chest => chest.id === chest_id) : undefined;
+        const trapped = silo?.type === ChestType.ROCKET_SILO && FactorioDataService.isAvailable() ? resultsTrappedInSilo(machine, silo) : [];
+        if (silo?.type === ChestType.ROCKET_SILO && trapped.length > 0) {
             context.addIssue({ code: "custom", path: ["chests", config.chests!.findIndex(chest => chest.id === chest_id), "recipe_quality"],
-                message: `Machine ${machine.id} places ${trapped.join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
-                    + `${trapped.length === 1 ? "it" : "them"} at normal quality: ${trapped.length === 1 ? "it goes" : "they go"} into the silo's input slots, `
+                message: `Machine ${machine.id} places ${trapped.map(itemPrototypeName).join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
+                    + `${trapped.length === 1 ? "it" : "them"} at ${silo.recipe_quality ?? "normal"} quality: ${trapped.length === 1 ? "it goes" : "they go"} into the silo's input slots, `
                     + "where no inserter takes them out, and once those are full the machine stops for good. Set the silo's `recipe_quality` "
                     + "to another quality, so that every result goes into its rocket inventory." });
         }
