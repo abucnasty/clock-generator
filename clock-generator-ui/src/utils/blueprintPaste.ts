@@ -365,6 +365,7 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
+    qualityModule: (number: number) => `Machine ${number} holds quality modules. Quality chance is not modelled yet.`,
     requester: (blocker: NonNullable<ImportBuild['requester_blockers']>[number], itemLabel: (item: string) => string) => {
         const prefix = `Requester chest ${blocker.entity_number} cannot supply this build because`;
         if (blocker.reason === 'quality') {
