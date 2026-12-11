@@ -333,9 +333,9 @@ Stack inserters wait for a full hand and can drop stacks. See the single-copy be
 [fast inserters](resources/config-samples/intermediates/copper-cable/) and
 [long-handed inserters](resources/config-samples/intermediates/electronic-circuit/).
 
-`filters` are the items the inserter moves, a whitelist. An optional `filter_mode` says so with `"whitelist"`; a
-`"blacklist"`, naming the items to leave, is refused when there are filters. The blueprint import writes the
-prototype, the quality and a blacklist.
+`filters` lists the items to move when `filter_mode` is `"whitelist"`, the default.
+On supported belt pickups, a static `"blacklist"` skips the listed items.
+Blueprint import saves the inserter's prototype, quality and filters that are switched on.
 
 ```json
 {

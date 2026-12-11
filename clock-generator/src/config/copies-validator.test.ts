@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { findRepeatedUnits, validateCopies } from './copies-validator';
+import { planRepeatedUnitConversion } from './repeated-unit-conversion';
 import { parseConfig } from './loader';
 import { Config } from './schema';
 
@@ -38,6 +39,23 @@ const pair = (first: number, second: number) => [
 ];
 
 describe('validateCopies', () => {
+    it('distinguishes filters of opposite modes and keeps equivalent lists together', () => {
+        const first = { ...intoMachine(1, 1), filters: ['iron-plate'] };
+        const second = { ...intoMachine(1, 2), filters: ['iron-plate'], filter_mode: 'blacklist' as const };
+        const build = config({
+            machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
+            inserters: [first, second, outOfMachine(1, 2), outOfMachine(2, 2)],
+            belts: [belt(1, 'iron-plate'), belt(2, 'iron-gear-wheel')],
+        });
+        const signatures = () => new Set(findRepeatedUnits(build).units.map(unit => unit.signature)).size;
+        expect(signatures()).toBe(2);
+        expect(planRepeatedUnitConversion(build).kind).toBe('unavailable');
+        build.inserters[1] = { ...second, filter_mode: 'whitelist' };
+        expect(signatures()).toBe(1);
+        build.inserters[0] = { ...first, filters: undefined };
+        build.inserters[1] = { ...second, filters: [] };
+        expect(signatures()).toBe(1);
+    });
     // a config of several identical units is clocked as given: the copies are found, for the site's note, and not refused
     it('finds two identical machine-to-machine pairs and names the machines of each copy, and does not refuse them', () => {
         const c = config({

@@ -12,6 +12,7 @@ import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoIt
 import type { BeltConfig, ChestConfig } from "./schema";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
+import { itemKey, parseItemKey, recipeItemQuality } from "../data/item-key";
 import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
@@ -29,7 +30,7 @@ interface ScopedInserter {
 /** What the lookup of a belt pickup reads of the build: the belt with its lanes, and the sinks that say which items the inserter carries */
 export interface BeltPickupCellConfig {
     belts?: readonly (Pick<BeltConfig, "id" | "lanes"> & { type?: string })[];
-    machines?: readonly { id: number; recipe?: string; prototype?: string; fuel?: unknown }[];
+    machines?: readonly { id: number; recipe?: string; prototype?: string; fuel?: unknown; recipe_quality?: string; use_recipe_quality?: boolean }[];
     chests?: readonly ChestConfig[];
 }
 
@@ -193,7 +194,9 @@ function sinkMayTake(config: BeltPickupCellConfig, inserter: ScopedInserter, ite
         if (inserter.sink.type === "machine") {
             const machine = config.machines?.find(it => it.id === inserter.sink.id);
             if (machine === undefined || machine.recipe === undefined) return true;
-            return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it => it.name === item)
+            const quality = recipeItemQuality(machine);
+            return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it =>
+                (quality && it.type === "item" ? itemKey(it.name, quality) : it.name) === item)
                 || machineFuelOf(machine as Parameters<typeof machineFuelOf>[0], config as Parameters<typeof machineFuelOf>[1]) === item;
         }
         if (inserter.sink.type === "chest") {
@@ -208,7 +211,7 @@ function sinkMayTake(config: BeltPickupCellConfig, inserter: ScopedInserter, ite
 
 /**
  * The lookup of an inserter of a config (cellOfFacts), null for one that does not take from a belt. The items it
- * carries are the lane items its filters leave in and, without filters, its sink takes.
+ * carries are the lane items its filters leave in and its sink takes. An explicit whitelist is validated separately.
  */
 export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): BeltPickupCell | null {
     if (inserter.source.type !== "belt") return null;
@@ -222,8 +225,8 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
         const problem = pickupLayoutProblem(inserter.source, belt?.lanes.length);
         if (problem) return { outcome: "refused", reason: "layout", problem };
     }
-    const filtered = (inserter.filters?.length ?? 0) > 0;
-    const items = beltPickupItemsOf(config, inserter).filter(item => filtered || sinkMayTake(config, inserter, item));
+    const whitelist = inserter.filter_mode !== "blacklist" && (inserter.filters?.length ?? 0) > 0;
+    const items = beltPickupItemsOf(config, inserter).filter(item => whitelist || sinkMayTake(config, inserter, item));
     return cellOfFacts({
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane, pickup_lane_lines: inserter.source.pickup_lane_lines,
@@ -246,22 +249,23 @@ function beltPickupKindProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 }
 
 /**
- * The refusal of filters that are a blacklist, null for a whitelist. A blacklist without filters leaves nothing out,
- * so it moves what an inserter without filters moves, and is not refused.
+ * A nonempty blacklist needs a belt source. Qualified exclusions require a build that uses recipe quality.
  */
-function filterModeProblem(inserter: ScopedInserter): string | null {
-    if (inserter.filter_mode !== "blacklist" || (inserter.filters?.length ?? 0) === 0) return null;
-    return `\`filter_mode\` "blacklist" is refused: ${OUT_OF_SCOPE.blacklist_filters}. Set its filters to a whitelist of `
+function filterModeProblem(inserter: ScopedInserter, config: BeltPickupCellConfig | undefined): string | null {
+    if (inserter.filter_mode !== "blacklist" || !inserter.filters?.length) return null;
+    const qualified = config !== undefined && !config.machines?.some(machine => machine.use_recipe_quality === true)
+        && inserter.filters.some(item => (parseItemKey(item)?.quality ?? "normal") !== "normal");
+    if (!qualified && inserter.source.type === "belt") return null;
+    const reason = qualified ? OUT_OF_SCOPE.blacklist_filters : "this inserter does not pick up from a belt";
+    return `\`filter_mode\` "blacklist" is refused: ${reason}. Set its filters to a whitelist of `
         + "the items it moves, in the game and paste the blueprint again, or in the configuration";
 }
 
 /**
- * Refuses an inserter for what it is, not for where it takes from: a belt pickup by another kind or quality than the
- * legendary stack inserter, or filters that are a blacklist. Without this the first would run with the legendary stack
- * inserter's belt timing and the second would move the items it should leave.
+ * Checks the pickup cell when the build is available and refuses filter modes the source cannot use.
  */
-export function assertInserterInScope(id: number, inserter: ScopedInserter, config: BeltPickupCellConfig = {}): void {
-    const problem = (config.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter);
+export function assertInserterInScope(id: number, inserter: ScopedInserter, config?: BeltPickupCellConfig): void {
+    const problem = (config?.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter, config);
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
@@ -276,11 +280,10 @@ interface BeltPickupSinkConfig extends BeltPickupCellConfig {
  * inserter without an edge of the graph), so it is not refused.
  */
 function carriesFromBeltIntoChest(config: BeltPickupSinkConfig, inserter: ScopedInserter): boolean {
-    const belt = config.belts?.find(it => it.id === inserter.source.id);
     const chest = config.chests?.find(it => it.id === inserter.sink.id);
-    if (belt === undefined || chest === undefined) return false;
+    if (chest === undefined) return false;
     try {
-        return belt.lanes.some(lane => !filtersExclude({ filters: inserter.filters ? [...inserter.filters] : undefined, filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined }, lane.ingredient) && chestAcceptsItem(chest, lane.ingredient));
+        return beltPickupItemsOf(config, inserter).some(item => chestAcceptsItem(chest, item));
     } catch {
         return false;
     }
@@ -309,7 +312,7 @@ type OneItemChest = Pick<BeltPickupSinkInserter, "chest_kind" | "chest_item" | "
 /**
  * What a chest that a belt pickup may drop into holds: the item of a chest of one item, or of an infinity chest that a belt
  * pickup gives one item; the items of an infinity chest that two or more items reach; no item for a chest of one item with
- * none set, or for an empty infinity chest whose belt pickups' whitelists name only items their belts do not carry. Null
+ * none set, or for an empty infinity chest whose belt pickups' filters admit none of the belt items. Null
  * for a chest the rule does not judge.
  */
 function oneItemChestOf(config: BeltPickupSinkConfig, chest: ChestConfig): OneItemChest | null {
@@ -335,20 +338,18 @@ type OneItemProblem = Omit<BeltPickupSinkInserter, "inserter_id" | "belt_id" | "
  * The refusal of an inserter that takes from a belt into a chest a belt pickup may drop into, when it would move an item
  * other than the chest's one item, or any item into a chest with none: null for an inserter that moves only the chest's
  * item, and for an idle one. What it moves is its whitelist where it has one, else the items of its belt that its filters
- * leave in. Filters that are a blacklist are refused into a chest of an item even when they leave only that item in, with
- * a whitelist of the item as the fix. A blacklist without filters is not refused for that, but its fix still says
- * whitelist: filters set with the mode kept would be a blacklist.
+ * leave in.
  */
 function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: OneItemChest): OneItemProblem | null {
     const blacklisting = inserter.filter_mode === "blacklist";
-    const leavesOut = blacklisting && (inserter.filters?.length ?? 0) > 0;
+    const activeBlacklist = blacklisting && (inserter.filters?.length ?? 0) > 0;
     const whitelist = !blacklisting && (inserter.filters?.length ?? 0) > 0 ? [...inserter.filters!] : null;
     const moves = whitelist ?? beltPickupItemsOf(config, inserter);
     const belt = config.belts?.find(it => it.id === inserter.source.id);
     const belt_items = [...new Set((belt?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== ""))];
     const refused = chest.chest_kind === "holds"
-        ? moves.some(item => item !== chest.chest_item) || leavesOut
-        : moves.length > 0;
+        ? moves.some(item => item !== chest.chest_item)
+        : moves.length > 0 || (chest.chest_kind === "no-item" && activeBlacklist);
     if (!refused) return null;
     // a chest of no item that other inserters drop into keeps nothing once this one is removed: the core takes no belt pickup
     // into it, and the parse asks removal on for what else drops into it
@@ -474,6 +475,18 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
     return found.length === 0 ? null : new BeltPickupSinkError(withoutBreakingPuts(found), config.chests);
 }
 
+/** Check the belt items that survive the blacklist against the original chest before building either entity. */
+export function assertBlacklistedBeltSinks(config: BeltPickupSinkConfig): void {
+    const ids: number[] = [];
+    config.inserters.forEach((inserter, index) => {
+        if (inserter.source.type === "belt" && inserter.sink.type !== "machine"
+            && inserter.filter_mode === "blacklist" && inserter.filters?.length) ids.push(inserter.id ?? index + 1);
+    });
+    if (ids.length === 0) return;
+    const refusal = beltPickupSinkRefusal(config);
+    if (refusal?.inserter_ids.some(id => ids.includes(id))) throw refusal;
+}
+
 function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedInserter, chest: Extract<ChestConfig, { type: "rocket-silo" }>):
     "silo-recipe" | "silo-cargo-unproven" | null {
     const items = beltPickupItemsOf(config, inserter);
@@ -507,7 +520,7 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
             const source = inserter.source;
             const problem = pickupOutOfScopeProblem(source)
                 ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
-                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
+                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter, config);
             if (problem) return pickupProblemOf(id, source, problem);
         } catch (error) {
             return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;
@@ -518,8 +531,7 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
 
 /**
  * Refuses what is out of scope before a check that would explain the build in other terms: without the side stream
- * a side-loaded pickup lacks an ingredient, and the coverage check would ask for an inserter to bring it; a blacklist
- * read as the items to move leaves the rest without an inserter.
+ * a side-loaded pickup lacks an ingredient, and the coverage check would ask for an inserter to bring it.
  */
 export function assertInsertersInScope(config: BeltPickupSinkConfig): void {
     const beltToNonMachine = beltPickupSinkRefusal(config);

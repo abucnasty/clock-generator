@@ -47,6 +47,21 @@ const imported = {
 /** `imported` with these fields in place of its own */
 const importedWith = (fields: Record<string, unknown>) => ({ ...imported, ...fields }) as unknown as Config;
 
+it('keeps a qualified blacklist and recipe-quality opt-in through save and reopen', () => {
+    const config = importedWith({
+        machines: imported.machines.map(machine => ({ ...machine, use_recipe_quality: true })),
+        inserters: imported.inserters.map(arm => arm.id === 5
+            ? { ...arm, filters: ['iron-plate/uncommon', 'copper-plate'], filter_mode: 'blacklist' }
+            : arm),
+    });
+    const saved = JSON.stringify(configToFormData(config));
+    const reopened = formDataToConfig(readSavedConfig(saved)!);
+    expect(reopened.machines[0].use_recipe_quality).toBe(true);
+    expect(reopened.inserters[1]).toMatchObject({
+        filters: ['iron-plate/uncommon', 'copper-plate'], filter_mode: 'blacklist',
+    });
+});
+
 it('retains a straight front pickup, its supply and its two dead ends through the build form', () => {
     const config = ConfigSchema.parse(frontEndSample);
     const exported = ConfigSchema.parse(formDataToConfig(configToFormData(config)));

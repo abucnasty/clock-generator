@@ -9,6 +9,7 @@ import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
 import { chestLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { drillItemsInto, inferInserterItems, machineItemsInto } from './inferInserterItems';
+import { usesBlacklist } from './inserterFilters';
 import { assignFlowPorts, type FlowMeasurements } from './flowRouting';
 import { machineDetailLayout, outputLabelLayout, type FlowOutputItem } from './flowLabelLayout';
 
@@ -336,13 +337,17 @@ export function buildFlowGraph(
         // Machine output-route labels come from the engine's shared facts, not a second UI acceptance calculation.
         // Other sources retain the existing graph inference because they are outside this output-transfer slice.
         const machineOutput = inserter.source.type === 'machine' ? transferBySource.get(`machine:${inserter.source.id}`) : undefined;
+        const inferredFromRoute = () => inferInserterItems(inserter, machines, belts, chests, getRecipeInfo, inserters, undefined, drills);
+        const filters = inserter.filters ?? [];
         const inferred = machineOutput
             ? machineOutput.results.filter(result => result.inserters.some(route => route.inserter_id === inserter.id)).map(result => result.item_name)
             : inserter.source.type === 'machine'
                 ? []
-                : inserter.filters && inserter.filters.length > 0
-                    ? inserter.filters
-                    : inferInserterItems(inserter, machines, belts, chests, getRecipeInfo, inserters, undefined, drills);
+                : usesBlacklist(inserter)
+                    ? inserter.source.type === 'belt'
+                        ? [...new Set(inferredFromRoute().filter(item => !filters.includes(item)))]
+                        : []
+                    : filters.length > 0 ? filters : inferredFromRoute();
         const filterIcons = inferred.length > 0 ? (machineOutput ? inferred : inferred.slice(0, 3)) : undefined;
         const rule = describeEnableRule(inserter.overrides?.enable_control, { forcedAlways: inserter._forced_always });
         const height = Math.max(nodeHeight, INSERTER_NODE_HEIGHT + (rule.quiet ? 0 : INSERTER_CHIP_HEIGHT), measurements[inserterNodeId]?.height ?? 0);

@@ -113,7 +113,8 @@ export function InserterConfigPanel({
     // the items the inserter moves: its filters, else what the game would pick; a template's item picker starts on them
     const movedItems = useMemo<string[]>(() => {
         const filters = draft.filters?.filter(Boolean) ?? [];
-        return filters.length > 0 ? filters : inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills);
+        if (filters.length > 0 && draft.filter_mode !== 'blacklist') return filters;
+        return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills).filter(item => !filters.includes(item));
     }, [draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
 
     const copyFromOptions = useMemo<CopyFromOption[]>(() => {

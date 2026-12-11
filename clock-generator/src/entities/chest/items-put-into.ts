@@ -22,7 +22,7 @@ export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "mach
     const silo = config.chests?.some(chest => chest.id === chest_id && chest.type === "rocket-silo");
     for (const inserter of config.inserters) {
         if (inserter.sink.type !== "chest" || inserter.sink.id !== chest_id) continue;
-        if (silo && inserter.source.type === "belt") {
+        if ((silo || inserter.filter_mode === "blacklist") && inserter.source.type === "belt") {
             beltPickupItemsOf(config, inserter).forEach(item => items.add(item));
             continue;
         }

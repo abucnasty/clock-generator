@@ -337,8 +337,10 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
             case 'holds': return `, which holds ${item(it.chest_item!)}`;
             case 'several': return `, which gets ${items(it.chest_items!)}`;
             case 'unset': return ', which has no item set';
-            default: return alone ? `, which gets no item: the filters of Inserter ${it.inserter_id} name ${items(it.whitelist ?? [])}, and `
-                + `Belt ${it.belt_id} carries ${it.belt_items!.length === 0 ? 'no item' : items(it.belt_items!)}` : ', which gets no item';
+            default:
+                if (it.blacklist) return ", which gets no item through this inserter's blacklist";
+                return alone ? `, which gets no item: the filters of Inserter ${it.inserter_id} name ${items(it.whitelist ?? [])}, and `
+                    + `Belt ${it.belt_id} carries ${it.belt_items!.length === 0 ? 'no item' : items(it.belt_items!)}` : ', which gets no item';
         }
     };
     /**

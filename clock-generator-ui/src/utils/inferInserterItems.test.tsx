@@ -85,6 +85,8 @@ describe('automatic filters through containers', () => {
         { why: 'never advertises blocked slots as automatic filters, following the incoming route alone', chest: blockedCar, routes: true, supply: ['lithium'], inferred: ['lithium'] },
         { why: 'does not invent supply from the destination when the container has no contents or incoming route', chest: silo, routes: false, supply: [], inferred: [] },
         { why: 'follows an incoming route from a belt', chest: silo, incoming: { source: { type: 'belt', id: 1 } }, routes: true, supply: ['copper-plate'], inferred: [] },
+        { why: 'follows the cargo that survives an incoming blacklist', chest: silo, incoming: { source: { type: 'belt', id: 1 },
+            filters: ['iron-plate'], filter_mode: 'blacklist' }, routes: true, supply: ['copper-plate'], inferred: [] },
         { why: 'follows the filters of the incoming inserter', chest: silo, incoming: { source: { type: 'belt', id: 1 }, filters: ['lithium'] }, routes: true,
             supply: ['lithium'], inferred: ['lithium'] },
         { why: 'keeps rocket-part ingredients in the input inventory at normal recipe quality', chest: silo, incoming: rocketPartFilters, routes: true,

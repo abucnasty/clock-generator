@@ -60,6 +60,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
             ...(m.prototype !== undefined && prototypeSource !== undefined && { _prototype_source: prototypeSource }),
             ...(m.quality !== undefined && { quality: m.quality }),
             ...(m.recipe_quality !== undefined && { recipe_quality: m.recipe_quality }),
+            ...(m.use_recipe_quality !== undefined && { use_recipe_quality: m.use_recipe_quality }),
             ...(m.position !== undefined && { position: m.position }),
             ...(m.direction !== undefined && { direction: m.direction }),
             ...(m.mirror !== undefined && { mirror: m.mirror }),

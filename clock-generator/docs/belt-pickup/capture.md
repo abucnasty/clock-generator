@@ -86,11 +86,9 @@ establish support for an unsupported source.
 
 ## Inserter kind, quality and filter mode
 
-Sidecar 0.11.0 exports each inserter's `prototype` and `quality`, and `filter_mode` when its filters are a blacklist;
-filters that are switched off are not exported. Belt timing is calibrated on the legendary stack inserter alone, so a
-belt pickup by any other inserter is refused, and so is a blacklist (#260); other kinds and qualities keep working on
-chests and machines. A configuration without `prototype` reads every inserter as a legendary
-stack inserter and its filters as the items it moves.
+Sidecar 0.11.0 exports each inserter's `prototype` and `quality`, plus `filter_mode` when a blacklist is switched on.
+On supported belt pickups, a static blacklist skips the listed items.
+A configuration without `prototype` treats the inserter as a legendary stack inserter.
 
 ## Adding support later
 

@@ -45,6 +45,15 @@ describe('applyInserterFix', () => {
         expect(applyInserterFix(filtered, missingInput, newBelt).inserters).toHaveLength(filtered.inserters.length + 1);
     });
 
+    it('reads the polarity of a belt pickup before adding a replacement route', () => {
+        const once = applyInserterFix(form(), missingInput, newBelt);
+        const index = once.inserters.length - 1;
+        const permitted = edits.updateInserter(once, index, { filters: ['iron-plate'], filter_mode: 'blacklist' });
+        expect(applyInserterFix(permitted, missingInput, newBelt)).toBe(permitted);
+        const excluded = edits.updateInserter(once, index, { filters: ['copper-cable'], filter_mode: 'blacklist' });
+        expect(applyInserterFix(excluded, missingInput, newBelt).inserters).toHaveLength(excluded.inserters.length + 1);
+    });
+
     it('ignores repairs whose machine endpoints have been removed', () => {
         const before = form();
         expect(applyInserterFix(before, missingInput, { type: 'machine_to_machine', source_machine_id: 99, item_name: 'copper-cable' })).toBe(before);

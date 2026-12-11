@@ -32,7 +32,7 @@ describe('inserter filter edits', () => {
     });
     it('names a captured blacklist so in each view, never as filters set by hand', () => {
         const blacklist = { filters: ['a'], filter_mode: 'blacklist' };
-        expect(filtersLabel(blacklist, 'Auto', 'Explicit')).toBe('Blacklist, not supported');
+        expect(filtersLabel(blacklist, 'Auto', 'Explicit')).toBe('Blacklist');
         expect(filtersLabel({ filters: ['a'] }, 'Auto', 'Explicit')).toBe('Explicit');
         expect(filtersLabel({ filters: [], filter_mode: 'blacklist' }, 'Auto', 'Explicit')).toBe('Auto');
     });

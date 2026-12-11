@@ -63,7 +63,7 @@ function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue,
         const buffer = endpoint.type === 'chest' ? config.chests.find(chest => chest.id === endpoint.id) : undefined;
         const held = buffer ? beltBufferItemOf(buffer, config) : null;
         if (held !== null) return held === item && !filtersExclude(inserter, item);
-        if (inserter.filters?.length && !inserter.filters.includes(item)) return false;
+        if (inserter.source.type === 'belt' ? filtersExclude(inserter, item) : inserter.filters?.length && !inserter.filters.includes(item)) return false;
         if (endpoint.type === 'belt') return config.belts.some(belt => belt.id === endpoint.id && belt.lanes.some(lane => lane.ingredient === item));
         if (endpoint.type === 'chest') return config.chests.some(chest => chest.id === endpoint.id && (chest.type === ChestType.BUFFER_CHEST
             ? chest.item_filter === item : chest.type === ChestType.INFINITY_CHEST

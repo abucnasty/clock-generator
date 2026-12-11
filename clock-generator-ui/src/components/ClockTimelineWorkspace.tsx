@@ -55,7 +55,11 @@ function entityOptions(config: Config | null | undefined, clock: ClockAlternativ
     for (const chest of config?.chests ?? []) entities.set(`chest:${chest.id}`, { id: `chest:${chest.id}`, type: 'chest', items: chestConfigItems(chest, config ?? undefined), signals: [] });
     for (const [index, inserter] of (config?.inserters ?? []).entries()) {
         const id = `inserter:${inserter.id ?? index + 1}`;
-        if (!entities.has(id)) entities.set(id, { id, type: 'inserter', source: `${inserter.source.type}:${inserter.source.id}`, sink: `${inserter.sink.type}:${inserter.sink.id}`, items: inserter.filters ?? [], signals: [] });
+        if (entities.has(id)) continue;
+        const items = inserter.filter_mode === 'blacklist'
+            ? [...new Set(clock.transferHistory?.entities.find(entity => entity.entity_id === id)?.transfers.map(transfer => transfer.item_name))]
+            : inserter.filters ?? [];
+        entities.set(id, { id, type: 'inserter', source: `${inserter.source.type}:${inserter.source.id}`, sink: `${inserter.sink.type}:${inserter.sink.id}`, items, signals: [] });
     }
     for (const drill of config?.drills?.configs ?? []) {
         const id = `drill:${drill.id}`;

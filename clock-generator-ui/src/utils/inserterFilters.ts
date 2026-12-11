@@ -3,20 +3,19 @@ export function usesAutomaticFilters(filters: string[] | undefined): boolean {
     return !filters?.length;
 }
 
-/** Filters captured as a blacklist, naming the items the inserter leaves: the engine refuses them, so the form says so */
+/** An active blacklist names the items the inserter skips. */
 export function usesBlacklist(inserter: { filters?: string[]; filter_mode?: string }): boolean {
     return inserter.filter_mode === 'blacklist' && !usesAutomaticFilters(inserter.filters);
 }
 
-/** What to do about a captured blacklist; Automatic filters drop its mode with its items */
-export const BLACKLIST_NOTE = 'Blacklist · Not supported: use automatic filters, or set a whitelist in the game and paste the blueprint again';
+export const BLACKLIST_NOTE = 'The inserter skips the listed items.';
 
 /**
  * How a view names an inserter's filters, given its own words for Automatic and for filters set by hand. A captured
  * blacklist is named so in every view, so it is never taken for the items the inserter moves.
  */
 export function filtersLabel(inserter: { filters?: string[]; filter_mode?: string }, automatic: string, explicit: string): string {
-    return usesAutomaticFilters(inserter.filters) ? automatic : usesBlacklist(inserter) ? 'Blacklist, not supported' : explicit;
+    return usesAutomaticFilters(inserter.filters) ? automatic : usesBlacklist(inserter) ? 'Blacklist' : explicit;
 }
 
 function result(filters: string[], wasAutomatic: boolean) {

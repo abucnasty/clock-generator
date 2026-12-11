@@ -171,8 +171,8 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].prototype` | string | no | The prototype name of the inserter in the game data; the default is "stack-inserter". |
 | `inserters[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the inserter, which sets how fast its arm turns; the default is "legendary". |
 | `inserters[].stack_size` | integer > 0 | no | The number of items that the hand holds; the default is what all research gives. |
-| `inserters[].filters` | array of string | no | The names of the items that the inserter moves. |
-| `inserters[].filter_mode` | one of `whitelist`, `blacklist` | no | How the game reads the filters: "whitelist" (default); the generator refuses "blacklist". |
+| `inserters[].filters` | array of string | no | The items selected for a whitelist or excluded by a blacklist. |
+| `inserters[].filter_mode` | one of `whitelist`, `blacklist` | no | A whitelist (default) selects the listed items. On supported belt pickups, a static blacklist skips the listed items. An empty blacklist skips none. |
 | `inserters[].overrides` | object | no | Settings that replace what the generator chooses for this inserter. |
 | `inserters[].overrides.animation` | object | no | Settings that replace the movement times of the inserter. |
 | `inserters[].overrides.animation.pickup_duration_ticks` | integer > 0 | no | The number of ticks that the inserter takes to pick up items. |
