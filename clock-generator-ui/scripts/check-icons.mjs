@@ -1,7 +1,7 @@
 // Fails when public/icons lacks an icon the page always draws (see icon-names.mjs), or holds a file no name of the
-// page asks for. The names the game data offers but no icon is drawn for (mod items, hidden recipes, barrels) are fine.
+// page asks for. The names the game data offers but no icon is drawn for (the editor's and mods' items, hidden recipes) are fine.
 import { readdirSync } from 'node:fs';
-import { ICONS_DIR, iconNames, recyclingIcons } from './icon-names.mjs';
+import { ICONS_DIR, iconNames, recyclingIcons, unlistedFillRecipes } from './icon-names.mjs';
 
 const { requested, required } = iconNames();
 // leaving out the hidden files an OS puts there, like .DS_Store
@@ -25,6 +25,12 @@ if (missing.length > 0) {
 const withoutRecyclingIcon = recyclingIcons().filter(({ icon, item }) => present.has(item) && !present.has(icon)).map(({ icon }) => icon).sort();
 if (withoutRecyclingIcon.length > 0) {
     console.error(`Recycling recipes whose item has an icon but that have none: ${withoutRecyclingIcon.join(', ')}`);
+    failed = true;
+}
+
+const unlisted = unlistedFillRecipes().sort();
+if (unlisted.length > 0) {
+    console.error(`Recipes that fill a barrel and are not in src/data/recipePictures.json: ${unlisted.join(', ')}`);
     failed = true;
 }
 

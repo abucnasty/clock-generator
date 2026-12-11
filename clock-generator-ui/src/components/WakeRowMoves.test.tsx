@@ -14,7 +14,7 @@ it('identifies both endpoints and their different recipes, even when their machi
     }} />);
     const route = screen.getByRole('img', { name: 'Machine 2 · Nutrients from bioflux → Machine 4 · Pentapod egg' });
     // the badges and the recipes' icons are drawn for the eye; the route's name says them
-    expect(pictures(route)).toEqual(['/icons/biochamber.png', '/icons/nutrients-from-bioflux.png', '/icons/biochamber.png', '/icons/pentapod-egg.png']);
+    expect(pictures(route)).toEqual(['/icons/biochamber.png', '/icons/nutrients-from-bioflux.png', '/icons/biochamber.png', '/icons/pentapod-egg-recipe.png']);
     expect(within(route).getByText('Machine 2 → Machine 4')).toBeDefined();
 });
 

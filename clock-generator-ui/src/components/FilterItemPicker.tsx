@@ -103,7 +103,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                     onChange={(_, value: string) => { setCategory(value); setQuery(''); }} aria-label={words.categories}
                     variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ mt: 1, minHeight: 44, borderBottom: 1, borderColor: 'divider' }}>
                     {groups.map(group => <Tab key={group.id} value={group.id} aria-label={group.label}
-                        label={<Tooltip title={group.label}><Box component="span" sx={{ display: 'flex' }}><FactorioIcon name={group.icon} size={28} alt="" /></Box></Tooltip>}
+                        label={<Tooltip title={group.label}><Box component="span" sx={{ display: 'flex' }}><FactorioIcon name={group.icon} recipe={kind === 'recipe'} size={28} alt="" /></Box></Tooltip>}
                         sx={{ minWidth: 46, p: 0.75, minHeight: 44 }} />)}
                 </Tabs>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
@@ -115,7 +115,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                         {row.map(name => <Tooltip key={name} title={nameOf(name)}>
                             <ButtonBase ref={item === name ? selectedRef : undefined} aria-label={nameOf(name)} aria-pressed={item === name} onClick={() => setItem(name)}
                                 sx={slotStyles(item === name, '100%')}>
-                                <FactorioIcon name={name} size={28} alt="" fallback={<Typography variant="caption">{nameOf(name).slice(0, 2)}</Typography>} />
+                                <FactorioIcon name={name} recipe={kind === 'recipe'} size={28} alt="" fallback={<Typography variant="caption">{nameOf(name).slice(0, 2)}</Typography>} />
                             </ButtonBase>
                         </Tooltip>)}
                     </Fragment>)}
@@ -123,7 +123,7 @@ export function FilterItemPicker({ anchor, label, initialItem, initialQuantity =
                 </Box>
                 {kind === 'recipe' && allowCustom && query.trim() && shownItems.length === 0 && <Button size="small" onClick={() => onApply(query.trim(), 1)}>Use recipe ID “{query.trim()}”</Button>}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5, minWidth: 0 }}>
-                    {item && <FactorioIcon name={item} size={28} alt="" />}
+                    {item && <FactorioIcon name={item} recipe={kind === 'recipe'} size={28} alt="" />}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{item ? nameOf(item) : words.above}</Typography>
                         {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}

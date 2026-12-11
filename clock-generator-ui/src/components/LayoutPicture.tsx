@@ -183,6 +183,8 @@ export interface BoxName {
     id: number;
     /** The picture in the middle: a machine's recipe, a drill's ore, a chest's type */
     icon: string;
+    /** The picture is a recipe's, not an item's */
+    recipe?: boolean;
     /** The small picture in the corner: what the machine or the drill is */
     corner?: string;
     /** The words of the picture, shown where the game has no icon for it, and on hover */
@@ -198,7 +200,7 @@ function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
     return (
         <foreignObject x={px(box.x - span / 2)} y={px(box.y - spanHeight / 2)} width={px(span)} height={px(spanHeight)} pointerEvents="none" style={{ overflow: 'hidden' }}>
             <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FactorioIcon name={name.icon} size={iconSize} fallback={name.detail ? <span style={{ fontSize: 9.5, color: INK, textAlign: 'center', lineHeight: 1.1 }}>{name.detail}</span> : null} />
+                <FactorioIcon name={name.icon} recipe={name.recipe} size={iconSize} fallback={name.detail ? <span style={{ fontSize: 9.5, color: INK, textAlign: 'center', lineHeight: 1.1 }}>{name.detail}</span> : null} />
                 {name.corner && !small && <span style={{ position: 'absolute', right: 2, bottom: 2, display: 'flex' }}><FactorioIcon name={name.corner} size={cornerSize} alt="" /></span>}
                 <span style={{ position: 'absolute', left: 2, top: 2, minWidth: 12, padding: '0 3px', boxSizing: 'border-box', background: INK, color: '#ffffff', border: `1px solid ${RIM}`,
                     font: '700 10px/13px sans-serif', textAlign: 'center' }}>{name.id}</span>

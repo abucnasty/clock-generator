@@ -35,6 +35,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: recipe and item selectors show pictures for barrels and for melting iron and copper ore
 - ui: every inserter icon shows that inserter's own type and quality
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module
 - ui: remove the energy use check for biochambers with module and beacon bonuses

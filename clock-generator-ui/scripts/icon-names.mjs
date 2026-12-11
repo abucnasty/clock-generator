@@ -33,6 +33,32 @@ function dataNames(data) {
     return names;
 }
 
+/** The recipes the pickers list (a hidden one is found only by a typed search), and what they take and make */
+function craftedNames(data) {
+    const names = new Set();
+    for (const [name, recipe] of Object.entries(data.recipe)) {
+        if (recipe.hidden) {
+            continue;
+        }
+        names.add(name);
+        for (const product of [recipe.ingredients, recipe.results].filter(Array.isArray).flat()) {
+            names.add(product.name);
+        }
+    }
+    return names;
+}
+
+/** The recipes FactorioIcon draws with <name>-recipe.png, apart from the item of their name */
+const RECIPE_PICTURES = JSON.parse(readFileSync(path.join(SOURCE_DIR, 'data', 'recipePictures.json'), 'utf8'));
+const recipePictureFiles = RECIPE_PICTURES.map(name => `${iconFileName(name)}-recipe`);
+
+/** The recipes that fill a barrel, which the game draws apart from the barrel of their name, and recipePictures.json lacks */
+export function unlistedFillRecipes() {
+    const data = JSON.parse(readFileSync(FACTORIO_DATA_FILE, 'utf8'));
+    return Object.entries(data.recipe).filter(([name, recipe]) => recipe.subgroup === 'fill-barrel' && !recipe.hidden && !RECIPE_PICTURES.includes(name))
+        .map(([name]) => name);
+}
+
 /** What a drill can put out: the resources and what mining them yields */
 function minedNames(data) {
     const names = new Set(Object.keys(data.resource));
@@ -68,8 +94,8 @@ function sourceNames(known) {
 
 /**
  * The recycling recipes the page draws an icon for: each is the picture of the item it recycles with the recycling arrows
- * around it, so the page has one wherever it has the item's. Recycling recipes of items with no icon (barrels, hidden
- * and debug items) have none either.
+ * around it, so the page has one wherever it has the item's. Recycling recipes of items with no icon (the editor's) have
+ * none either.
  */
 export function recyclingIcons() {
     const data = JSON.parse(readFileSync(FACTORIO_DATA_FILE, 'utf8'));
@@ -81,17 +107,18 @@ export function recyclingIcons() {
 /**
  * `requested`: every icon file the page can ask for, which are the icons worth keeping.
  * `required`: the icons the page cannot do without, as it draws them for any config: the names in its own source, the
- * drills, the crafting machines (the Machine picker), and the resources and what they yield. The other names come from
- * the whole game data, mods and hidden recipes included, and many of them have no icon; FactorioIcon draws nothing for those.
+ * drills, the crafting machines (the Machine picker), the resources and what they yield, and the recipes the pickers list
+ * with what they take and make. The other names are hidden recipes and the editor's and mods' items, and many of them have
+ * no icon; FactorioIcon draws its fallback for those.
  */
 export function iconNames() {
     const data = JSON.parse(readFileSync(FACTORIO_DATA_FILE, 'utf8'));
     const names = dataNames(data);
     // FactorioIcon renders the No item marker as an inline SVG, so it needs no PNG asset.
     // the Machine picker draws every crafting machine of the data
-    const required = [...sourceNames(names), ...Object.keys(data['mining-drill']), ...Object.keys(data.crafting_machine ?? {}), ...minedNames(data)].filter(name => name !== 'no-item');
+    const required = [...sourceNames(names), ...Object.keys(data['mining-drill']), ...Object.keys(data.crafting_machine ?? {}), ...minedNames(data), ...craftedNames(data)].filter(name => name !== 'no-item');
     return {
-        requested: new Set([...names].map(iconFileName)),
-        required: new Set(required.map(iconFileName)),
+        requested: new Set([...[...names].map(iconFileName), ...recipePictureFiles]),
+        required: new Set([...required.map(iconFileName), ...recipePictureFiles]),
     };
 }
