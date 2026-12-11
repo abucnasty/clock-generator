@@ -69,6 +69,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
+- ui: the No clock card omits repeated rate comparisons and keeps distinct warnings
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
 - ui: the paste dialog first names, in red, what stops the import or the clock
 - ui: a pasted blueprint's sections say how many parts the import leaves out, and why
