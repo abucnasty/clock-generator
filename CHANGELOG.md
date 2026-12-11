@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: examples of bulk, fast and long-handed inserters taking from and dropping onto belts
 - ui: choose an inserter's type and quality in its List row and edit dialog
 - ui: pasted requester chests supply their requested items to inserters
 - ui: pasting a blueprint lets you pick the item for a belt lane fed from outside
@@ -23,6 +24,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
 - generation: set a fluid production rate to clock the inserters feeding its machines
 - ui: a pasted blueprint with more than one product asks which one to clock
+- ui: saved build files keep the fluid connections and storage read from the selected blueprint
 
 ### Changed
 - ui: every inserter icon shows that inserter's own type and quality

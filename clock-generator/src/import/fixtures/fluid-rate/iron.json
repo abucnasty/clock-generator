@@ -1,0 +1,11 @@
+{
+  "blueprint": {
+    "item": "blueprint",
+    "version": 562954249961472,
+    "entities": [
+      { "entity_number": 10, "name": "foundry", "position": { "x": 0.5, "y": 0.5 }, "recipe": "iron-ore-melting" },
+      { "entity_number": 20, "name": "pipe", "position": { "x": -0.5, "y": -2.5 } },
+      { "entity_number": 30, "name": "foundry", "position": { "x": 0.5, "y": -5.5 }, "recipe": "casting-iron" }
+    ]
+  }
+}

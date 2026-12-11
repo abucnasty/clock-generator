@@ -1,0 +1,360 @@
+{
+  "schema": 1,
+  "target": {
+    "item": "iron-gear-wheel",
+    "counts": "made",
+    "items_per_second": 2,
+    "copies": 1,
+    "per_copy": {
+      "numerator": 2,
+      "denominator": 1
+    }
+  },
+  "nodes": [
+    {
+      "key": "belt:1/lane:1",
+      "kind": "lane",
+      "entity": "belt:1",
+      "lane": {
+        "key": "belt:1/lane:1",
+        "belt": "belt:1",
+        "lane": 1,
+        "listed": true,
+        "item": "iron-plate",
+        "stack": 4,
+        "belt_prototype": "turbo-transport-belt",
+        "tiles_per_tick": 0.125,
+        "belt_speed": 60,
+        "items_per_second_ceiling": {
+          "numerator": 120,
+          "denominator": 1
+        },
+        "supply": "backed_up",
+        "export_per_second": null
+      },
+      "spoilage": {
+        "items": [],
+        "loss_limit_share": 0.75
+      }
+    },
+    {
+      "key": "belt:1/lane:2",
+      "kind": "lane",
+      "entity": "belt:1",
+      "lane": {
+        "key": "belt:1/lane:2",
+        "belt": "belt:1",
+        "lane": 2,
+        "listed": true,
+        "item": "iron-plate",
+        "stack": 4,
+        "belt_prototype": "turbo-transport-belt",
+        "tiles_per_tick": 0.125,
+        "belt_speed": 60,
+        "items_per_second_ceiling": {
+          "numerator": 120,
+          "denominator": 1
+        },
+        "supply": "backed_up",
+        "export_per_second": null
+      },
+      "spoilage": {
+        "items": [],
+        "loss_limit_share": 0.75
+      }
+    },
+    {
+      "key": "belt:2/lane:1",
+      "kind": "lane",
+      "entity": "belt:2",
+      "lane": {
+        "key": "belt:2/lane:1",
+        "belt": "belt:2",
+        "lane": 1,
+        "listed": true,
+        "item": "",
+        "stack": 1,
+        "belt_prototype": "turbo-transport-belt",
+        "tiles_per_tick": 0.125,
+        "belt_speed": 60,
+        "items_per_second_ceiling": {
+          "numerator": 30,
+          "denominator": 1
+        },
+        "supply": "moving",
+        "export_per_second": null
+      },
+      "spoilage": {
+        "items": [],
+        "loss_limit_share": 0.75
+      }
+    },
+    {
+      "key": "belt:2/lane:2",
+      "kind": "lane",
+      "entity": "belt:2",
+      "lane": {
+        "key": "belt:2/lane:2",
+        "belt": "belt:2",
+        "lane": 2,
+        "listed": true,
+        "item": "iron-gear-wheel",
+        "stack": 1,
+        "belt_prototype": "turbo-transport-belt",
+        "tiles_per_tick": 0.125,
+        "belt_speed": 60,
+        "items_per_second_ceiling": {
+          "numerator": 30,
+          "denominator": 1
+        },
+        "supply": "moving",
+        "export_per_second": null
+      },
+      "spoilage": {
+        "items": [],
+        "loss_limit_share": 0.75
+      }
+    },
+    {
+      "key": "machine:1",
+      "kind": "machine",
+      "entity": "machine:1",
+      "production": {
+        "kind": "recipe",
+        "recipe_or_resource": "iron-gear-wheel",
+        "prototype": "assembling-machine-3",
+        "prototype_type": "assembling-machine",
+        "speed": 1.25,
+        "energy_required": 0.5,
+        "ticks_per_craft": 24,
+        "crafts_per_tick": 0.041666666666666664,
+        "productivity": 0,
+        "bonus_per_craft": 0,
+        "ticks_per_bonus": 0,
+        "inputs": [
+          {
+            "item": "iron-plate",
+            "per_craft": 2,
+            "per_second": 5,
+            "per_tick": 0.08333333333333333
+          }
+        ],
+        "insertion_duration_ticks": 96,
+        "crafts_per_second": {
+          "numerator": 5,
+          "denominator": 2
+        }
+      },
+      "yield": {
+        "results": [
+          {
+            "item": "iron-gear-wheel",
+            "amount": 1,
+            "probability": 1,
+            "extra_count_fraction": 0,
+            "ignored_by_productivity": 0,
+            "expected_per_craft": 1,
+            "per_craft": {
+              "numerator": 1,
+              "denominator": 1
+            },
+            "per_second": {
+              "numerator": 5,
+              "denominator": 2
+            },
+            "main": true,
+            "stochastic": false
+          }
+        ],
+        "carry": "expected-with-carry",
+        "payouts_count_as_finishes": true
+      },
+      "input_limits": {
+        "overload_multiplier": 4,
+        "limits": [
+          {
+            "item": "iron-plate",
+            "limit": 8,
+            "kind": "ingredient"
+          }
+        ]
+      },
+      "output_block": {
+        "rule": "overload",
+        "per_result": [
+          {
+            "item": "iron-gear-wheel",
+            "rule": "overload",
+            "ingredients_blocked_at": 4,
+            "held_limit": 4,
+            "stack": 100
+          }
+        ]
+      },
+      "recipe_selection": "fixed",
+      "placement": null,
+      "energy": {
+        "source": "electric",
+        "energy_usage_kw": 375,
+        "energy_bonus": 0,
+        "burner": null,
+        "fuel_modelled": false,
+        "fuel": null
+      },
+      "spoilage": {
+        "items": [],
+        "loss_limit_share": 0.75
+      },
+      "loop": {
+        "self_ingredients": [],
+        "looping_ingredients": [],
+        "seeded": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "key": "inserter:1/iron-plate",
+      "via": "inserter",
+      "entity": "inserter:1",
+      "group": "inserter:1",
+      "item": "iron-plate",
+      "from": "belt:1/lane:1",
+      "to": "machine:1",
+      "from_lanes": [
+        "belt:1/lane:1",
+        "belt:1/lane:2"
+      ],
+      "lands_in": "ingredients",
+      "hand": {
+        "prototype": "bulk-inserter",
+        "quality": "legendary",
+        "by_item": 12,
+        "nominal": 12,
+        "research": 12,
+        "items": [
+          "iron-plate"
+        ],
+        "full_hand": {
+          "at_placing_source": false,
+          "elsewhere": false
+        },
+        "wait_for_full_hand": false,
+        "grab_less_to_match_belt_stack": false,
+        "max_belt_stack_size": 1
+      },
+      "rotation_ticks": 3,
+      "planned": {
+        "pickup": 4,
+        "drop": 1,
+        "cycle": 11,
+        "pickup_to_drop": 8,
+        "per_second": {
+          "numerator": 720,
+          "denominator": 11
+        }
+      },
+      "floor": {
+        "pickup": null,
+        "drop": 1,
+        "cycle": null
+      },
+      "floor_standing": {
+        "pickup": "measured",
+        "drop": "measured",
+        "cycle": "measured"
+      },
+      "ceiling": null,
+      "belt_pickup_calibrated": false,
+      "enable_latency_ticks": 2
+    },
+    {
+      "key": "inserter:2/iron-gear-wheel",
+      "via": "inserter",
+      "entity": "inserter:2",
+      "group": "inserter:2",
+      "item": "iron-gear-wheel",
+      "from": "machine:1",
+      "to": "belt:2/lane:2",
+      "from_lanes": [],
+      "lands_in": "lane",
+      "hand": {
+        "prototype": "bulk-inserter",
+        "quality": "legendary",
+        "by_item": 12,
+        "nominal": 12,
+        "research": 12,
+        "items": [
+          "iron-gear-wheel"
+        ],
+        "full_hand": {
+          "at_placing_source": false,
+          "elsewhere": false
+        },
+        "wait_for_full_hand": false,
+        "grab_less_to_match_belt_stack": false,
+        "max_belt_stack_size": 1
+      },
+      "rotation_ticks": 3,
+      "planned": {
+        "pickup": 1,
+        "drop": 21,
+        "cycle": 28,
+        "pickup_to_drop": 25,
+        "per_second": {
+          "numerator": 180,
+          "denominator": 7
+        }
+      },
+      "floor": {
+        "pickup": 1,
+        "drop": 12,
+        "cycle": 19
+      },
+      "floor_standing": {
+        "pickup": "measured",
+        "drop": "measured",
+        "cycle": "measured"
+      },
+      "output_lanes": [
+        {
+          "key": "belt:2/lane:2",
+          "speed": 60,
+          "belt": 2,
+          "lane": 2,
+          "stack": 1
+        }
+      ],
+      "ceiling": {
+        "numerator": 720,
+        "denominator": 19
+      },
+      "belt_pickup_calibrated": false,
+      "enable_latency_ticks": 2
+    }
+  ],
+  "capacity_groups": [
+    {
+      "group": "inserter:1",
+      "edges": [
+        {
+          "edge": "inserter:1/iron-plate",
+          "item": "iron-plate",
+          "hand": 12,
+          "floor_cycle": null
+        }
+      ]
+    },
+    {
+      "group": "inserter:2",
+      "edges": [
+        {
+          "edge": "inserter:2/iron-gear-wheel",
+          "item": "iron-gear-wheel",
+          "hand": 12,
+          "floor_cycle": 19
+        }
+      ]
+    }
+  ]
+}

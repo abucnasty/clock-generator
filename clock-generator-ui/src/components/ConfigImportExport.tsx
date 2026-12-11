@@ -362,6 +362,7 @@ export function ConfigImportExport({
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
     const selectedIncoming = candidate && pendingImport ? { ...pendingImport, machines: candidate.machines, inserters: candidate.inserters,
         belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+        fluid_topology: candidate.fluid_topology,
         output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item,
         fill: { ...pendingImport.fill!, values: candidate.setpoint } } : pendingImport;
     const selectedSelections = candidate || currentProduct ? { ...importSelections, target: true } : importSelections;
@@ -1193,6 +1194,7 @@ export function ConfigImportExport({
                             belts: candidate.belts,
                             chests: candidate.chests ?? [],
                             drills: candidate.drills?.configs ?? [],
+                            fluid_topology: candidate.fluid_topology,
                             fill: { ...pendingImport.fill!, values: candidate.setpoint },
                         });
                         // The explicit simplify action also accepts its displayed Copies change.

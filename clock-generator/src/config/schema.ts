@@ -21,6 +21,7 @@ import { FactorioDataService } from "../data/factorio-data-service";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
+import { FluidTopologySchema } from "./fluid-topology";
 import { ResearchBlockSchema } from "./research-block";
 import { withoutOutletWords } from "./infinite-end";
 import { beltBufferItemsOf, isBeltChestOfNoItem } from "./belt-buffer";
@@ -92,6 +93,8 @@ export const MachineConfigurationSchema = z.object({
     recipe_quality: MachineQualitySchema.optional().describe("The quality of the recipe that the machine makes, for labels only."),
     /** Where the machine stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
+    direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
+    mirror: z.boolean().optional().describe("Whether the machine is mirrored in the blueprint."),
     /**
      * The machine or container a machine that places its results itself (a recycler, by its prototype's game data) puts them
      * into: the one that stands at its result spot, as a drill's `target`. Each tick the machine puts what waits in its
@@ -963,6 +966,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
     output_lines: OutputLinesSchema.optional().describe("The output lines: the belt lines from the output inserters to where the items leave the build, "
         + "as the import reads them from the blueprint. The import writes this section; a config written by hand states output_belt instead. "
         + "A config states output_belt or output_lines, not both."),
+    fluid_topology: FluidTopologySchema.optional(),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
 }).superRefine((config, context) => {
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,

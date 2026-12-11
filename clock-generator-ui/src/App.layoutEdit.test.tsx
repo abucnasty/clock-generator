@@ -69,6 +69,22 @@ async function editSpeedFrom(view: 'Layout view' | 'Diagram beta view', choose: 
 }
 
 describe('the page\'s Layout view opens the edit dialog with the page\'s changes', () => {
+    it('shows a note when a changed machine makes imported fluid connections unusable', async () => {
+        const position = { x: 3.5, y: 0.5 };
+        const current = build({ machines: [machine(1, { prototype: 'foundry', position })] });
+        current.fluid_topology = {
+            prototype_version: '2.1.24', prototype_build: 87808, blueprint_version: '2.1.24.0',
+            machines: [{ entity_number: 10, machine_id: 1, prototype: 'foundry', recipe: 'casting-iron',
+                quality: 'normal', recipe_quality: 'normal', crafting_speed: 1, productivity: 0,
+                position, direction: 0, mirror: false, boxes: [] }],
+            systems: [], segments: [], connections: [], pumps: [], boundaries: [], diagnostics: [],
+        };
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(current));
+        render(<MessageProvider><App /></MessageProvider>);
+        const note = await screen.findByText('Dropped the imported fluid connections and storage because the machines changed.');
+        expect(note.closest('[role="alert"]')).not.toBeNull();
+    });
+
     it('saves an edit made from the Layout view to the build, as the same edit from the Diagram does', async () => {
         expect(savedSpeeds()).toEqual([1]);
         const { user, page } = await editSpeedFrom('Layout view', user => user.click(screen.getByRole('button', { name: 'Machine 1' })));

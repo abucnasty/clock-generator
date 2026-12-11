@@ -58,8 +58,8 @@ const throughSave = (form: ConfigFormData) => formDataToConfig(readSavedConfig(s
 describe('nothing is written that the user did not state', () => {
     const samples = Object.entries(ConfigPaths) as [string, string][];
 
-    it('has the 35 samples, the 9 examples among them', () => {
-        expect(samples).toHaveLength(35);
+    it('has 38 registered samples', () => {
+        expect(samples).toHaveLength(38);
     });
 
     it.each(samples)('%s: through the form, a share link and a saved build, only what the form wrote before, and nothing under belts', async (_name, file) => {

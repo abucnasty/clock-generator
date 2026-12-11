@@ -146,6 +146,10 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     // a block describes the rows a blueprint gave: rows from another source leave no block behind
     const rest = { ...current };
     if (!blueprint && categories.some(replacing)) delete rest.research;
+    if (replacing('machines')) {
+        delete rest.fluid_topology;
+        if (incoming.fluid_topology !== undefined) rest.fluid_topology = incoming.fluid_topology;
+    }
     // the output sections are written out explicitly: neither stays by the spread of the current form
     delete rest.output_belt;
     delete rest.output_lines;
