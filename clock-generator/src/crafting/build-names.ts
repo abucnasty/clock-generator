@@ -18,7 +18,7 @@ function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): 
 /**
  * The belts, inserters, chests and drills of the config as a text names them (entity-name.ts). An inserter's items are the
  * items it carries as the entity has them: its filters, or what its source has of what its sink takes; those it takes from
- * a belt in the belt's lane order. Where the entities cannot be made from the config, an inserter's items are its filters.
+ * a belt in the belt's lane order. Where the entities cannot be made from the config, only a whitelist names its carried items.
  */
 export function buildToNameOf(config: Config): BuildToName {
     let carried = new Map<number, readonly string[]>();
@@ -26,12 +26,13 @@ export function buildToNameOf(config: Config): BuildToName {
         const registry = createEntityRegistryFromConfig(config);
         carried = new Map(registry.getAll().filter(Entity.isInserter).map(inserter => [inserter.entity_id.number, [...inserter.filtered_items]] as const));
     } catch {
-        // the filters below
+        // Use explicit whitelist names when the build is unavailable.
     }
     const belts = config.belts.map(belt => ({ id: belt.id, lanes: belt.lanes.map(lane => lane.ingredient) }));
     const inserters = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
-        const items = [...new Set(carried.get(EntityId.forInserter(id).number) ?? inserter.filters ?? [])];
+        const whitelist = inserter.filter_mode === "blacklist" ? undefined : inserter.filters;
+        const items = [...new Set(carried.get(EntityId.forInserter(id).number) ?? whitelist ?? [])];
         const lanes = inserter.source.type === "belt" ? config.belts.find(belt => belt.id === inserter.source.id)?.lanes.map(lane => lane.ingredient) ?? [] : [];
         const place = (item: string) => lanes.includes(item) ? lanes.indexOf(item) : lanes.length;
         return { id, from: endOf(inserter.source.type), to: endOf(inserter.sink.type), items: [...items].sort((a, b) => place(a) - place(b)) };

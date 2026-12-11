@@ -9,7 +9,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -160,7 +160,43 @@ describe('a pasted blueprint', () => {
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
         const missingRecipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
 
-        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean } = {}) {
+        it('applies a static blacklist with an enable-only circuit and checks the applied build', async () => {
+            const send = await answerWithRealWorker();
+            const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
+                ({ entity_number, name, position: { x, y }, ...fields });
+            const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
+            const entities = [
+                at(1, 'infinity-chest', 0.5, -1.5, stock('iron-plate')),
+                at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
+                ...[0, 1, 2].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
+                at(6, 'stack-inserter', 1.5, 1.5, {
+                    direction: 0, quality: 'legendary', use_filters: true, filter_mode: 'blacklist',
+                    filters: [{ index: 1, name: 'copper-plate' }],
+                    control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } },
+                }),
+                at(7, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(8, 'stack-inserter', 1.5, 5.5, { quality: 'legendary', direction: 0 }),
+                at(9, 'steel-chest', 1.5, 6.5),
+                at(10, 'decider-combinator', 5.5, 1.5),
+            ];
+            refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
+            Render();
+            await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673,
+                wires: [[6, 1, 10, 1]] } } as never));
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('group', { name: /Inserter \d+ filters/ })).toBeNull();
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            tryApply();
+            const applied = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0][0]);
+            const arm = applied.inserters.find(inserter => inserter.source.type === 'belt');
+            expect(arm).toMatchObject({ filters: ['copper-plate'], filter_mode: 'blacklist' });
+            const checked = await send({ type: 'validate', requestId: 62, config: applied });
+            expect(checked).toMatchObject({ type: 'validated', requestId: 62 });
+            expect(checked.type === 'validated' && checked.validation.transfer_plan.entities.find(entity => entity.entity_number === arm?.id)?.item_transfers)
+                .toEqual([expect.objectContaining({ item_name: 'iron-plate' })]);
+        });
+
+        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean; blacklist?: boolean } = {}) {
             const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) => ({ entity_number, name, position: { x, y }, ...fields });
             const stock = (name: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
             const arm = (isCircuit: boolean) => ({
@@ -168,6 +204,7 @@ describe('a pasted blueprint', () => {
                 use_filters: true,
                 filters: isCircuit && settings.filters === 'empty' ? [{ index: 1 }] : [{ index: 1, name: 'iron-plate' }, { index: 2, name: 'stone' }],
                 ...(isCircuit && { control_behavior: { circuit_set_filters: true } }),
+                ...(isCircuit && settings.blacklist && { filter_mode: 'blacklist' }),
             });
             const firstInput = settings.singleProduct ? 'iron-plate' : 'copper-plate';
             const firstRecipe = settings.singleProduct ? 'iron-gear-wheel' : 'copper-cable';
@@ -224,6 +261,34 @@ describe('a pasted blueprint', () => {
             await settled();
             fireEvent.click(apply());
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['iron-plate'], ['copper-ore']]);
+        });
+
+        it.each([false, true])('keeps circuit blacklist edits or clears them to automatic: clear=%s', async clear => {
+            refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
+            const { user } = Render();
+            await pasteText(blueprint({ blacklist: true, singleProduct: true }));
+            const dialog = await dialogOpen();
+            expect(await within(dialog).findByText(/this inserter does not pick up from a belt/)).toBeDefined();
+            expect(apply().disabled).toBe(false);
+            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText('please check')).toBeDefined();
+            await pickItem(user, dialog, /Filter 1: iron-plate/, /copper-ore/);
+            clearSlot(dialog, /Filter 2: Stone/i);
+            if (clear) {
+                await settled();
+                clearSlot(dialog, /Filter 1: copper-ore/);
+            }
+            await settled();
+            expect(cause()).toBeNull();
+            expect(apply().disabled).toBe(false);
+            tryApply();
+            const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1];
+            if (clear) {
+                expect(applied.filters).toBeUndefined();
+                expect(applied.filter_mode).toBeUndefined();
+            } else {
+                expect(applied).toMatchObject({ filters: ['copper-ore'], filter_mode: 'blacklist' });
+            }
         });
 
         it('starts a circuit filter without usable saved items in automatic mode', async () => {

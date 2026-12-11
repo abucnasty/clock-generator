@@ -45,8 +45,11 @@ describe('inserterDetailLines', () => {
         expect(inserterDetailLines([{ ...stack(2), quality: undefined, overrides: { enable_control: { mode: 'ALWAYS' } } }], label))
             .toEqual(['Inserter 2: Legendary stack inserter (quality not in the blueprint; assumed), 16 items at a time, no filter, enable rule ALWAYS.']);
         expect(inserterDetailLines([stack(3, { overrides: { enable_control: { mode: 'AUTO' } } })], label)[0]).not.toContain('enable rule');
-        expect(inserterDetailLines([stack(4, { filters: ['a', 'b'], filter_mode: 'blacklist' })], label)[0]).toContain('a blacklist, which is not supported');
         expect(inserterDetailLines([stack(5, { prototype: 'not-an-inserter', stack_size: undefined })], label)[0]).toContain('capacity not known for this type');
+    });
+    it('names the exclusions for a blacklist', () => {
+        expect(inserterDetailLines([stack(4, { filters: ['iron-plate', 'copper-plate'], filter_mode: 'blacklist' })], label)[0])
+            .toContain('excludes iron plate, copper plate');
     });
     it('keeps an inserter without an id by its place in the list', () => {
         expect(inserterDetailLines([{ prototype: 'fast-inserter', quality: 'normal', stack_size: 4 }, { prototype: 'fast-inserter', quality: 'normal', stack_size: 4 }], label))

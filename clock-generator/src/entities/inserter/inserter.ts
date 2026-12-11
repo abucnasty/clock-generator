@@ -141,7 +141,7 @@ export class InserterFactory {
                 `Chest ${sink.id}: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.`);
         }
 
-        if(config.filters && config.filters.length > 0) {
+        if (config.filter_mode !== "blacklist" && config.filters?.length) {
             // a machine takes only its ingredients and fuel; a belt or a chest takes any item the filter names, such as
             // the spoilage an inserter clears off a machine, which no recipe lists
             config.filters.forEach(it => {
@@ -214,7 +214,7 @@ export class InserterFactory {
             config.source.type,
             config.sink.type,
             stack_size,
-            config.filters ?? [],
+            config.filter_mode === "blacklist" ? [...filtered_items] : config.filters ?? [],
             config.overrides?.animation ?? {},
             beltDropMetadata,
             { prototype, quality }
@@ -355,8 +355,11 @@ export function carriedItems(
     { source_items, sink_items } = inserterEndItems(config.source, config.sink, view),
 ): Set<ItemName> {
     const { source, sink, filters } = config;
-    const items = source.type === EntityType.BELT && sink.type === EntityType.CHEST && view.chestIsSilo(sink.id)
+    const belt_source = source.type === EntityType.BELT;
+    const items = belt_source && sink.type === EntityType.CHEST && view.chestIsSilo(sink.id)
         ? filteredBeltItems(source_items, config)
+        : belt_source && config.filter_mode === "blacklist"
+            ? filteredBeltItems([...sink_items].filter(item => source_items.has(item)), config)
         : filters?.length ? filters : [...sink_items].filter(item => source_items.has(item));
     const carried = new Set(items);
     return source.type === EntityType.BELT && source.near_lane !== undefined

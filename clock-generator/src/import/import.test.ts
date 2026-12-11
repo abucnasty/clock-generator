@@ -571,8 +571,16 @@ describe("filters", () => {
     const steel = unpack(runOf("steel").text).blueprint.entities;
 
     it("writes an inserter's filters only while it uses them, and a blacklist as its mode", () => {
-        const off = changed("steel", (es) => { entity(es, 8).use_filters = false; });
-        expect(insertersAt(off, steel, 8).filters).toBeUndefined();
+        const off = changed("steel", (es) => {
+            Object.assign(entity(es, 8), { use_filters: false, filter_mode: "blacklist" });
+        });
+        const empty = changed("steel", (es) => {
+            Object.assign(entity(es, 8), { use_filters: true, filters: [{ index: 1 }], filter_mode: "blacklist" });
+        });
+        for (const build of [off, empty]) {
+            expect(insertersAt(build, steel, 8)).not.toHaveProperty("filters");
+            expect(insertersAt(build, steel, 8)).not.toHaveProperty("filter_mode");
+        }
         const black = changed("steel", (es) => { entity(es, 8).filter_mode = "blacklist"; });
         expect(insertersAt(black, steel, 8)).toMatchObject({ filters: ["iron-plate"], filter_mode: "blacklist" });
         expect(insertersAt(runOf("steel").outcome, steel, 8).filter_mode).toBeUndefined();

@@ -70,6 +70,23 @@ describe("a run's saved inserters", () => {
         expect([menuBadge, pictures(picker.parentElement!).slice(0, 2)]).toEqual([fastRare, fastRare]);
     });
 
+    it('shows transferred items for a blacklisted belt pickup absent from the saved state history', async () => {
+        const saved = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
+            ...arm, source: { type: 'belt' as const, id: 1 }, filter_mode: 'blacklist' as const, filters: ['copper-plate'],
+        }) };
+        const stateTransitionHistory = portableFromSerializable({ entities: [], total_duration_ticks: 120 });
+        const selected = { cycleTicks: 120, simulationDurationTicks: 120, stateTransitionHistory, fuelView: fuel,
+            ranking: { meets_target_rate: false }, transferHistory: { total_duration_ticks: 120, entities: [{
+                entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
+                transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
+            }] } } as ClockAlternativeView;
+        const { user } = showTimeline({ config: saved, selected });
+        await user.click(screen.getByRole('combobox', { name: 'Inspect entity' }));
+        const option = await screen.findByRole('option', { name: /^Inserter 2\b/ });
+        expect(pictures(option)).toContain('/icons/iron-plate.png');
+        expect(pictures(option)).not.toContain('/icons/copper-plate.png');
+    });
+
     it.each([
         { id: 2, shown: fastRare },
         { id: 9, shown: assetOf('stack-inserter', 'epic') },

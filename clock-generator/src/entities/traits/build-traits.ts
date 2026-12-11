@@ -172,7 +172,7 @@ function inserterTraitsOf(
     const sink_lane_traits = sink.type === EntityType.BELT ? lanes.get(sink.id) ?? [] : [];
     const sink_lane_of = new Map<string, LaneTrait>();
     hands.belt_drop?.lane_of.forEach((lane, item) => sink_lane_of.set(item, sink_lane_traits[sink_lanes!.indexOf(lane)]));
-    const timing = inserterTiming(hand, config.filters ?? [], config.overrides?.animation ?? {}, {
+    const timing = inserterTiming(hand, config.filter_mode === "blacklist" ? [...items] : config.filters ?? [], config.overrides?.animation ?? {}, {
         source: source.type,
         sink: sink.type,
         source_lanes: source.type === EntityType.BELT ? lanes.get(source.id) ?? [] : [],

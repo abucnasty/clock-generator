@@ -4,7 +4,6 @@ import { expect, it, vi } from 'vitest';
 import { belt, infinityChest, inserter, machine, show } from '../test/fixtures';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { describeEnableRule } from '../utils/enableRuleLabel';
-import { BLACKLIST_NOTE } from '../utils/inserterFilters';
 import { DROP_ROUTE_READ_ONLY } from '../utils/inserterMetadata';
 import { InsertersForm } from './InsertersForm';
 
@@ -41,9 +40,11 @@ it.each([
     expect(screen.queryByText('Filters · Explicit')).toBeNull();
 });
 
-it('explains that captured blacklists are unsupported', () => {
-    showForm({ filter_mode: 'blacklist' });
-    expect(screen.getByText(BLACKLIST_NOTE)).toBeDefined();
+it('shows the exclusions and explains how the blacklist works', () => {
+    showForm({ source: { type: 'belt', id: 1 }, filter_mode: 'blacklist' });
+    expect(screen.getByText('Blacklist')).toBeDefined();
+    expect(screen.getByText('The inserter skips the listed items.')).toBeDefined();
+    expect(slotNames()).toContain('Filter 1: iron-plate');
 });
 
 it('keeps an imported drop destination read-only', () => {

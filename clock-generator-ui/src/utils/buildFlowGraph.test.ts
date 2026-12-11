@@ -97,6 +97,16 @@ const FIXTURES: Record<string, () => ConfigFormData> = {
 const graphs = (drawing?: Drawing) => Object.entries(FIXTURES).map(([name, fixture]) => ({ name, ...graph(fixture(), drawing) }));
 
 describe('buildFlowGraph', () => {
+    it('shows the carried item and names it in the label for a belt pickup with a blacklist', () => {
+        const config = form({ machines: 1, belts: 1 }, [{
+            ...inserter(1, { ...belt(1), near_lane: 2 }, machine(1)), filters: ['copper-plate'], filter_mode: 'blacklist',
+        }]);
+        config.machines[0] = machineRow(1, { recipe: 'iron-gear-wheel' });
+        const { nodes } = graph(config);
+        const node = nodes.find(candidate => candidate.id === 'inserter-1');
+        expect(node?.data.filterIcons).toEqual(['iron-plate']);
+        expect(node?.ariaLabel).toContain('takes iron-plate');
+    });
     it('says the game names in the nodes\' aria-labels while the data keeps the ids', () => {
         const label = (id: string) => `<${id}>`;
         const config = { ...form({ machines: 1, belts: 1 }, []), machines: [machineRow(1, { recipe: 'iron-gear-wheel' })] };

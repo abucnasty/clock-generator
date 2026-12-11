@@ -82,7 +82,7 @@ export function infinityBeltVerdict(config: BeltBufferConfig, chest: BeltBufferC
 
 /**
  * Whether the chest is an empty infinity chest that keeps what it is given (removal off, no filter row that names an item)
- * whose belt pickups move no item, while one of them has a whitelist: its filters name only items its belt does not carry.
+ * whose belt pickups move no item, while at least one pickup has an active filter.
  * The scope check judges such a chest as one that a belt pickup fills (inserter-scope.ts), so the parse and the page do
  * not ask for removal for it.
  */
@@ -90,7 +90,7 @@ export function isBeltChestOfNoItem(config: BeltBufferConfig, chest: BeltBufferC
     if (chest.type !== "infinity-chest" || chest.remove_unfiltered_items === true || namedRows(chest).length > 0) return false;
     if (beltBufferItemsOf(config, chest.id).length > 0) return false;
     return config.inserters.some(inserter => inserter.source.type === "belt" && inserter.sink.type === "chest" && inserter.sink.id === chest.id
-        && inserter.filter_mode !== "blacklist" && (inserter.filters?.length ?? 0) > 0);
+        && (inserter.filters?.length ?? 0) > 0);
 }
 
 /** Whether the chest is an infinity chest that keeps the one item a belt pickup gives it: a chest of that item */

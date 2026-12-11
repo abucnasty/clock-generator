@@ -4,10 +4,14 @@ import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
-import { cellOf } from "../../../src/config/inserter-scope";
+import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
+import { validateInserterCoverage } from "../../../src/config/inserter-coverage-validator";
+import { itemsPutInto } from "../../../src/entities/chest/items-put-into";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { validateConfig } from "../../../src/crafting/plan/validate-config";
 import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
+import { assertIsInserter } from "../../../src/entities/entity";
+import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
@@ -292,12 +296,165 @@ describe("the table of the belt pickups that the simulator runs", () => {
         };
         const inserter = (made: Config) => made.inserters[0] as Config["inserters"][number] & { source: { near_lane?: number; pickup_layout?: string; pickup_length?: number } };
         /** A gear assembler fed by the inserter, with no filter, from a moving turbo belt of the two items; it takes iron plates only */
-        const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"]): Config => ConfigSchema.parse({
+        const machineFed = (prototype: string, quality: string, items: [string, string] = ["iron-plate", "copper-plate"], fields: object = {}): Config => ConfigSchema.parse({
             setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: "iron-gear-wheel", crafting_speed: 1, productivity: 0 }],
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(ingredient => ({ ingredient, stack_size: 4, lane_end: { kind: "infinite" } })) }],
-            inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality }],
+            inserters: [
+                { id: 1, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype, quality, ...fields },
+                { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },
+            ],
+            chests: [{ id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }) as Config;
+        const excludesCopper = { filters: ["copper-plate"], filter_mode: "blacklist" };
+        test("a static blacklist carries only the accepted far-lane item and deposits it", () => {
+            const made = machineFed("stack-inserter", "legendary", ["copper-plate", "iron-plate"], excludesCopper);
+            expect(() => validateConfig(made)).not.toThrow();
+            const inserter = "inserter:1";
+            const steps: PartStep[] = [
+                { seed_fed: { inserter, lane: 0, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
+                { seed_fed: { inserter, lane: 1, dead_end: true, stacks: [[32, 4], [96, 4], [160, 4], [224, 4]] } },
+                ...Array.from({ length: 90 }, (): PartStep => ({ tick: {} })),
+                { input: { machine: "machine:1", item: "iron-plate" } },
+                { line: { inserter, lane: 0 } },
+            ];
+            let result: ReturnType<typeof askPartsOfConfig> | undefined;
+            expect(() => { result = askPartsOfConfig(made, steps); }).not.toThrow();
+            expect(result?.build.inserters.find(arm => arm.id === inserter)?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.answers.at(-2)).toBeGreaterThan(0);
+            expect(result?.answers.at(-1)).toHaveLength(4);
+        });
+
+        test("a static blacklist uses the non-legacy belt pickup cell", () => {
+            const fast = machineFed("fast-inserter", "normal", undefined, excludesCopper);
+            const long = machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"], { ...excludesCopper, stack_size: 1 });
+            expect(generatorRuns(fast)).toBe(true);
+            expect(() => askPartsOfConfig(fast, [])).not.toThrow();
+            expect(cellOf(long, long.inserters[0])).toMatchObject({ outcome: "refused", reason: "hand" });
+            expect(generatorRuns(long)).toBe(false);
+            expect(() => askPartsOfConfig(long, [])).toThrow(/picking up from a belt/);
+        });
+
+        test("a static blacklist preserves the near-lane order and leaves an all-excluded arm idle", () => {
+            const made = machineFed("stack-inserter", "legendary", ["copper-cable", "iron-plate"]);
+            made.machines[0].recipe = "electronic-circuit";
+            made.setpoint.item = "electronic-circuit";
+            const arm = made.inserters[0];
+            const items = () => {
+                const registry = createEntityRegistryFromConfig(made);
+                const built = registry.getEntityByIdOrThrow(EntityId.forInserter(1));
+                assertIsInserter(built);
+                const core = askPartsOfConfig(made, []).build.inserters.find(candidate => candidate.id === "inserter:1");
+                return [[...built.filtered_items], core?.hands.map(hand => hand.item)];
+            };
+            expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+            arm.filter_mode = "blacklist";
+            for (const filters of [["stone"], []]) {
+                arm.filters = filters;
+                expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+            }
+            made.belts.push({ ...made.belts[0], id: 2 });
+            made.inserters.push({ ...arm, id: 2, source: { ...arm.source, id: 2 }, filters: undefined, filter_mode: undefined });
+            arm.filters = ["copper-cable", "iron-plate"];
+            expect(() => validateConfig(made)).not.toThrow();
+            expect(items()).toEqual([[], []]);
+            const steps: PartStep[] = Array.from({ length: 60 }, (_, tick) => ({ pickup: { inserter: "inserter:1", tick } }));
+            const idle = askPartsOfConfig(made, steps);
+            expect(idle.answers).toEqual(steps.map(() => expect.objectContaining({ item: null, quantity: 0 })));
+            arm.filter_mode = undefined;
+            arm.filters = ["stone"];
+            expect(() => createEntityRegistryFromConfig(made)).toThrow(/not a valid item/);
+            expect(() => askPartsOfConfig(made, [])).toThrow(/filter stone is not taken/);
+        });
+
+        test("a static blacklist lets only reachable cargo into a rocket silo", () => {
+            const made = machineFed("stack-inserter", "legendary", ["iron-plate", "rocket-fuel"], {
+                id: 7, sink: { type: "chest", id: 3 }, filter_mode: "blacklist", filters: ["rocket-fuel"],
+                overrides: { enable_control: { mode: "ALWAYS" } },
+            });
+            made.inserters.push({ id: 8, source: { type: "chest", id: 8 }, sink: { type: "machine", id: 1 } });
+            made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
+            made.chests!.push({ id: 3, type: "rocket-silo", recipe_quality: "normal" },
+                { id: 8, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] });
+            expect(() => validateConfig(made)).not.toThrow();
+            expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => ["iron-plate", "rocket-fuel"] })).toEqual(["iron-plate"]);
+            const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
+            steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+            let result: ReturnType<typeof askPartsOfConfig> | undefined;
+            const cargo = { ...made, machines: [], inserters: [made.inserters[0]] };
+            expect(() => { result = askPartsOfConfig(cargo, steps, { configured_controls: true }); }).not.toThrow();
+            expect(result?.build.inserters[0].hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.answers.at(-1)).toBe(16);
+            made.inserters[0].filters = ["stone"];
+            expect(() => validateConfig(made)).toThrow(/feeds the rocket silo's recipe/);
+            expect(() => askPartsOfConfig(made, [])).toThrow(/rocket-fuel into a rocket silo's input slots/);
+        });
+
+        test.each(["steel-chest", "wooden-chest", "passive-provider-chest", "infinity-chest"] as const)(
+            "a blacklist supplies a %s with the one item it keeps", prototype => {
+                const infinity = prototype === "infinity-chest";
+                const made = machineFed("stack-inserter", "legendary", ["iron-plate", "copper-plate"], {
+                    ...excludesCopper, sink: { type: "chest", id: 3 }, overrides: { enable_control: { mode: "ALWAYS" } },
+                });
+                made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
+                made.chests!.push(infinity
+                    ? { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: false }
+                    : { id: 3, type: "buffer-chest", prototype, item_filter: "iron-plate", storage_size: prototype === "wooden-chest" ? 16 : 48 });
+                made.inserters.push({ id: 2, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } });
+                expect(() => validateConfig(ConfigSchema.parse(made))).not.toThrow();
+                expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => ["iron-plate", "copper-plate"] })).toEqual(["iron-plate"]);
+                const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
+                steps.push({ container: { container: "chest:3", item: "iron-plate" } });
+                const handedOff = infinity ? configForSimulator(made) : made;
+                const placement = { ...handedOff, machines: [], inserters: [handedOff.inserters[0]] };
+                const built = askPartsOfConfig(placement, steps, { configured_controls: true });
+                expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+                expect(built.answers.at(-1)).toBe(16);
+                if (infinity) {
+                    made.inserters[0].filters = [];
+                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_kind: "several" });
+                    expect(() => validateConfig(made)).toThrow(/gets iron plate and copper plate/);
+                    expect(() => askPartsOfConfig(configForSimulator(made), [])).toThrow(/infinity chest/);
+                    made.inserters[0].filters = ["copper-plate", "iron-plate"];
+                    expect(() => ConfigSchema.parse(made)).not.toThrow();
+                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_kind: "no-item" });
+                    expect(() => validateConfig(made)).toThrow(/gets no item/);
+                    expect(() => createEntityRegistryFromConfig(made)).toThrow(/gets no item/);
+                    expect(() => askPartsOfConfig(configForSimulator(made), [])).toThrow(/buffer|infinity chest/);
+                } else {
+                    made.inserters[0].filters = ["iron-plate"];
+                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: "iron-plate" });
+                    expect(() => createEntityRegistryFromConfig(made)).toThrow(/holds iron plate/);
+                    expect(() => askPartsOfConfig(made, [])).toThrow(/inserter:1.*copper-plate.*iron-plate/);
+                }
+            },
+        );
+
+        test.each([false, true])("a static blacklist controls the nutrients route through a buffer: %s", throughBuffer => {
+            const made = ConfigSchema.parse({
+                setpoint: { item: "jelly", items_per_second: 1, copies: 1 },
+                machines: [{ id: 1, recipe: "jellynut-processing", prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: "nutrients", stack_size: 4, lane_end: { kind: "infinite" } }] }],
+                chests: [
+                    { id: 2, type: "infinity-chest", item_filter: [{ item_name: "jellynut", request_count: 100 }] },
+                    { id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+                    ...(throughBuffer ? [{ id: 3, type: "buffer-chest", prototype: "steel-chest", item_filter: "nutrients", storage_size: 48 }] : []),
+                ],
+                inserters: [
+                    { id: 1, source: { type: "belt", id: 1 }, sink: { type: throughBuffer ? "chest" : "machine", id: throughBuffer ? 3 : 1 },
+                        filter_mode: "blacklist", filters: ["stone"] },
+                    { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 } },
+                    { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },
+                    ...(throughBuffer ? [{ id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } }] : []),
+                ],
+            });
+            expect(() => validateConfig(made)).not.toThrow();
+            const hands = askPartsOfConfig(made, []).build.inserters.find(arm => arm.id === "inserter:1")?.hands;
+            expect(hands).toEqual([{ item: "nutrients", hand: 16 }]);
+            made.inserters[0].filters = ["nutrients"];
+            expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: "nutrients" }));
+            expect(askPartsOfConfig(made, []).build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([]);
+        });
         const cases: [name: string, config: Config, runs: boolean, outcome: string][] = [
             ["recorded and admitted", config({}), true, "admitted"],
             ["rare long-handed, moving, belt stack 2", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }), true, "admitted"],

@@ -103,7 +103,8 @@ function beltSpec(belt: BeltConfig | undefined, nearLane: number | undefined): s
 
 function inserterLabel(inserter: InserterConfig): string {
     const filters = [...(inserter.filters ?? [])].sort().join(',');
-    return `inserter|${inserter.prototype ?? ''}|${inserter.quality ?? ''}|${inserter.stack_size ?? ''}|${filters}|${JSON.stringify(inserter.overrides ?? null)}`;
+    const effectiveFilters = filters && inserter.filter_mode === 'blacklist' ? `blacklist:${filters}` : filters;
+    return `inserter|${inserter.prototype ?? ''}|${inserter.quality ?? ''}|${inserter.stack_size ?? ''}|${effectiveFilters}|${JSON.stringify(inserter.overrides ?? null)}`;
 }
 
 /** The unit-node an inserter endpoint refers to, or the spec of what is outside the units */

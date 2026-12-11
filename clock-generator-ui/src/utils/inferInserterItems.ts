@@ -58,6 +58,10 @@ export function sourceItemsOf(
                     if (incoming.sink.type !== 'chest' || incoming.sink.id !== c.id) continue;
                     if (incoming.filters?.length) {
                         if (incoming.filter_mode !== 'blacklist') incoming.filters.filter(Boolean).forEach(item => items.add(item));
+                        else if (incoming.source.type === 'belt') {
+                            sourceItemsOf(incoming.source, machines, belts, chests)
+                                .filter(item => !incoming.filters?.includes(item)).forEach(item => items.add(item));
+                        }
                     } else {
                         // Container-to-container supply uses the source's starting contents, as the engine does.
                         const sourceChest = incoming.source.type === 'chest' ? chests.find(chest => chest.id === incoming.source.id) : undefined;

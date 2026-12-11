@@ -615,7 +615,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     let id = format!("inserter:{number}");
     match c.filter_mode.as_deref() {
         None | Some("whitelist") => {}
-        Some("blacklist") if c.filters.as_ref().is_none_or(Vec::is_empty) => {}
+        Some("blacklist") if c.source.kind == "belt" || c.filters.as_ref().is_none_or(Vec::is_empty) => {}
         Some(mode) => return Err(format!("Inserter {number}: `filter_mode` \"{mode}\" is refused")),
     }
     if c.source.kind == "belt" && c.sink.kind == "belt" {
@@ -685,14 +685,22 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         "chest" => {
             let ch = chest(c.sink.id)?;
             if ch.buffer.is_none() && ch.slots.is_none() && ch.filters.is_empty() && !ch.remove_unfiltered {
+                if c.source.kind == "belt" && has_blacklist(c) && filtered_belt_items(source_items.iter().map(String::as_str), c).next().is_none() {
+                    return Err(format!("{id}: no item reaches the infinity chest buffer {}", ch.id));
+                }
                 return Err(format!("{id}: an empty infinity chest as an output without remove unfiltered items"));
+            }
+            if let Some((held, _)) = ch.buffer.as_ref().filter(|_| c.source.kind == "belt" && has_blacklist(c)) {
+                if let Some(item) = filtered_belt_items(source_items.iter().map(String::as_str), c).find(|item| *item != held) {
+                    return Err(format!("{id}: {item} reaches {}, which holds {held}", ch.id));
+                }
             }
             source_items.iter().filter(|i| ch.accepts(i)).for_each(|i| add(&mut sink_items, i));
         }
         "belt" => source_items.iter().for_each(|i| add(&mut sink_items, i)),
         other => return Err(format!("{id}: a sink of type {other}")),
     }
-    let filters = c.filters.clone().unwrap_or_default();
+    let filters = if c.filter_mode.as_deref() == Some("blacklist") { Vec::new() } else { c.filters.clone().unwrap_or_default() };
     for f in &filters {
         let ok = match c.sink.kind.as_str() {
             "machine" => sink_items.contains(f),
@@ -708,7 +716,10 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     let silo_belt_pickup = c.source.kind == "belt" && c.sink.kind == "chest"
         && chest(c.sink.id)?.slots.as_ref().is_some_and(|s| s.silo.is_some());
     let chosen: Vec<String> = if silo_belt_pickup {
-        silo_belt_items(source_items.iter().map(String::as_str), &filters).map(str::to_owned).collect()
+        filtered_belt_items(source_items.iter().map(String::as_str), c).map(str::to_owned).collect()
+    } else if c.source.kind == "belt" && c.filter_mode.as_deref() == Some("blacklist") {
+        filtered_belt_items(sink_items.iter().filter(|i| source_items.contains(i)).map(String::as_str), c)
+            .map(str::to_owned).collect()
     } else if filters.is_empty() {
         sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect()
     } else {
@@ -939,9 +950,9 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
         }
     };
     for a in config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest) {
-        if silo && a.source.kind == "belt" {
+        if (silo || a.filter_mode.as_deref() == Some("blacklist")) && a.source.kind == "belt" {
             let lanes = config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).map(|l| l.ingredient.as_str());
-            silo_belt_items(lanes, a.filters.as_deref().unwrap_or_default()).for_each(&mut add);
+            filtered_belt_items(lanes, a).for_each(&mut add);
             continue;
         }
         if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
@@ -992,8 +1003,19 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
     items
 }
 
-fn silo_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, filters: &'a [String]) -> impl Iterator<Item = &'a str> {
-    items.filter(|item| !item.is_empty() && (filters.is_empty() || filters.iter().any(|filter| filter == item)))
+fn has_blacklist(arm: &InserterConfig) -> bool {
+    arm.filter_mode.as_deref() == Some("blacklist") && arm.filters.as_ref().is_some_and(|filters| !filters.is_empty())
+}
+
+fn filters_exclude(arm: &InserterConfig, item: &str) -> bool {
+    arm.filters.as_ref().filter(|filters| !filters.is_empty()).is_some_and(|filters| {
+        let listed = filters.iter().any(|filter| filter == item);
+        if has_blacklist(arm) { listed } else { !listed }
+    })
+}
+
+fn filtered_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, arm: &'a InserterConfig) -> impl Iterator<Item = &'a str> {
+    items.filter(|item| !item.is_empty() && !filters_exclude(arm, item))
 }
 
 /// Trace one fuel back from the machine's input hands. Finite chests need stock or an
@@ -1001,7 +1023,7 @@ fn silo_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, filters: &'a [
 fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, item: &str) -> bool {
     fn carries(config: &Config, data: &FactorioGameData, arm: &InserterConfig, item: &str, visited: &mut BTreeSet<u64>) -> bool {
         let filters = arm.filters.as_deref().unwrap_or_default();
-        if !filters.is_empty() && !filters.iter().any(|f| f == item) {
+        if filters_exclude(arm, item) {
             return false;
         }
         let source = arm.source.id;
@@ -1833,6 +1855,30 @@ mod tests {
         assert_eq!(ends([&infinite, &infinite], bulk()), Ok(vec![Some(true), Some(true)]));
         assert_eq!(ends([&export, &export], bulk()), Ok(vec![Some(false), Some(false)]));
         assert_eq!(ends([&infinite, &export], json!({})), Ok(vec![Some(true), Some(false)]));
+    }
+
+    #[test]
+    fn a_belt_blacklist_leaves_only_the_allowed_stock_for_a_buffer_and_its_consumer() {
+        let config = |exclusion: &str| config_of_value(json!({
+            "setpoint": {"item": "jelly", "items_per_second": 1, "copies": 1},
+            "machines": [{"id": 1, "recipe": "jellynut-processing", "prototype": "biochamber", "crafting_speed": 2, "productivity": 0}],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
+                {"ingredient": "nutrients", "stack_size": 4, "lane_end": {"kind": "infinite"}}
+            ]}],
+            "chests": [{"id": 3, "type": "buffer-chest", "prototype": "steel-chest", "item_filter": "nutrients", "storage_size": 48}],
+            "inserters": [
+                {"id": 1, "source": {"type": "belt", "id": 1}, "sink": {"type": "chest", "id": 3}, "filters": [exclusion], "filter_mode": "blacklist"},
+                {"id": 2, "source": {"type": "chest", "id": 3}, "sink": {"type": "machine", "id": 1}}
+            ]
+        })).unwrap();
+        let data = game_data();
+        let allowed = config("stone");
+        assert_eq!(items_put_into(&allowed, 3, &|_| vec![], &|_| None), ["nutrients"]);
+        assert!(fuel_reaches_machine(&allowed, &data, 1, "nutrients"));
+        let excluded = config("nutrients");
+        assert!(items_put_into(&excluded, 3, &|_| vec![], &|_| None).is_empty());
+        assert!(!fuel_reaches_machine(&excluded, &data, 1, "nutrients"));
+        assert!(build_for_run(&excluded, &data).err().unwrap().contains("missing input inserter for 'nutrients'"));
     }
 
     #[test]

@@ -578,13 +578,8 @@ export const InserterConfigSchema = z.object({
      * for a bulk inserter, 4 for the others); with it, it overrides that, as when a technology is not researched.
      */
     stack_size: z.number().int().positive().optional().describe("The number of items that the hand holds; the default is what all research gives."),
-    filters: z.array(ItemKeySchema).optional().describe("The names of the items that the inserter moves."),
-    /**
-     * How the game reads `filters`: "whitelist" (default), the items the inserter moves. "blacklist", the items it
-     * leaves, is refused when there are filters: the generator models a whitelist only. Kept so that a captured
-     * blacklist is refused rather than stripped and read as the items to move.
-     */
-    filter_mode: z.enum(["whitelist", "blacklist"]).optional().describe("How the game reads the filters: \"whitelist\" (default); the generator refuses \"blacklist\"."),
+    filters: z.array(ItemKeySchema).optional().describe("The items selected for a whitelist or excluded by a blacklist."),
+    filter_mode: z.enum(["whitelist", "blacklist"]).optional().describe("A whitelist (default) selects the listed items. On supported belt pickups, a static blacklist skips the listed items. An empty blacklist skips none."),
     overrides: InserterOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this inserter."),
     /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
     position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the blueprint."),
@@ -1047,7 +1042,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
     });
     config.chests?.forEach((chest, index) => {
         // a belt pickup that moves an item into it makes it a chest of that item (belt-buffer.ts), which the scope check judges;
-        // so does a belt pickup whose whitelist names only items its belt does not carry, which the scope check refuses
+        // so does a belt pickup whose active filters admit none of the belt items, which the scope check refuses
         if (chest.type === ChestType.INFINITY_CHEST && !chest.item_filter.length && !chest.remove_unfiltered_items
             && config.inserters.some(inserter => inserter.sink.type === TargetType.CHEST && inserter.sink.id === chest.id)
             && beltBufferItemsOf(config, chest.id).length === 0 && !isBeltChestOfNoItem(config, chest)) {
