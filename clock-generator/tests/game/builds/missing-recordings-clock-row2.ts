@@ -189,8 +189,11 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     // The record's known stock step (Q449): the stock guard gives way to a settled, flat level above zero; nothing else does
     const knownDifferences = identity.clock === ROW2_STOCK_STEP.clock ? {stock_guard: ROW2_STOCK_STEP.stock_guard} : undefined;
     const settled = summary.stock?.after?.settled;
+    // the tail's own readings must not fall either: at the record's period its second half holds one reading
+    const tailStock = summary.stock?.after?.stock ?? [];
+    const tailFlat = tailStock.length > 0 && tailStock[tailStock.length - 1] >= tailStock[0];
     const stockHolds = knownDifferences
-        ? runHolds({...summary, stock: null}) && settled != null && !settled.falling && settled.lowest > 0
+        ? runHolds({...summary, stock: null}) && settled != null && !settled.falling && settled.lowest > 0 && tailFlat
         : runHolds(summary);
     const holds = stockHolds && !protocol.error && ordered && period > 0 && identity.counted % period === 0
         && summary.steady !== null && summary.steady <= steadyBound && summary.baseline?.ticks === MINUTE && protocol.tail?.ticks === MINUTE
