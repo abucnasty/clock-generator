@@ -167,27 +167,36 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     });
 });
 
-describe("ruling 3: an inserter whose filters a circuit sets is an unknown feed", () => {
+describe("ruling 3: a circuit-set inserter uses its imported filter to supply a lane", () => {
     /** Inserter 45, whose filters constant combinator 50 sets by wire, drops onto lane 1 of belt 2 from infinity chest 46 of iron ore */
-    const circuit = [arm(45, -0.5, 1.5, 12, { control_behavior: { circuit_set_filters: true } }), infinity(46, -1.5, 1.5, stock("iron-ore"))];
+    const circuit = (filter: object = {}) => [
+        arm(45, -0.5, 1.5, 12, { ...filter, control_behavior: { circuit_set_filters: true } }),
+        infinity(46, -1.5, 1.5, stock("iron-ore")),
+    ];
 
-    it("does not read the lane as the known iron ore drop beside it, and infers no recipe from it", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit], {}, { wires: [[45, 1, 50, 1]] });
-        expect(keys(build)).toContain("lane-item:1:1");
-        expect(build.belts.flatMap(b => b.lanes)).toEqual([]);
-        expect(recipeOf(build)).not.toBe("iron-plate");
+    it("reads the shared lane as iron ore and infers the iron plate recipe with automatic filtering", () => {
+        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit()], {}, { wires: [[45, 1, 50, 1]] });
+        expect(keys(build)).toEqual([]);
+        expect(build.belts[0]?.lanes[0]?.ingredient).toBe("iron-ore");
+        expect(recipeOf(build)).toBe("iron-plate");
     });
 
-    it("does not read the lane as its chest's item where it is the lane's only drop", () => {
-        const build = paste([...BASE(), ...circuit], {}, { wires: [[45, 1, 50, 1]] });
-        expect(keys(build)).toContain("lane-item:1:1");
-        expect(build.belts.flatMap(b => b.lanes)).toEqual([]);
+    it("reads the chest's iron ore from the only drop and flags inserter 45's filters for checking", () => {
+        const build = paste([...BASE(), ...circuit()], {}, { wires: [[45, 1, 50, 1]] });
+        expect(keys(build)).toEqual([]);
+        expect(build.belts[0]?.lanes[0]?.ingredient).toBe("iron-ore");
+        expect(build.notes).toContainEqual({ code: "circuit:filters", entity_number: 45, please_check: true });
     });
 
     it("uses the answer for lane 1: the furnace takes the iron plate recipe (control)", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit], { "lane-item:1:1": "iron-ore" }, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit()], { "lane-item:1:1": "iron-ore" }, { wires: [[45, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
+    });
+
+    it("supplies nothing when the stored whitelist excludes the chest's iron ore (control)", () => {
+        const build = paste([...BASE(), ...circuit(only("copper-ore"))], {}, { wires: [[45, 1, 50, 1]] });
+        expect(allLanes(build).map(lane => lane.ingredient)).toEqual(["", ""]);
     });
 });
 
