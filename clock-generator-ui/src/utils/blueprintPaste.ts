@@ -121,14 +121,9 @@ const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
     'machine:no-clock': 'the site makes no clock for it',
 };
 
-/**
- * Each entity by its entity number. Where two entities of the paste share a number, the first: the one the import keeps, and
- * the one its notes and its boxes are about
- */
+/** The entries accepted by the import, indexed by blueprint number. */
 export function entitiesByNumber<T extends Pick<ImportEntity, 'entity_number'>>(entities: readonly T[]): Map<number, T> {
-    const byNumber = new Map<number, T>();
-    for (const entity of entities) if (!byNumber.has(entity.entity_number)) byNumber.set(entity.entity_number, entity);
-    return byNumber;
+    return new Map(entities.map(entity => [entity.entity_number, entity]));
 }
 
 /**
@@ -363,6 +358,19 @@ export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'rea
             : `${field}${lane}: the blueprint cannot show it, so the site took the usual value.`;
     }
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
+}
+
+export function duplicateNoteText(number: number, duplicate: NonNullable<ImportNote['duplicate']>, nameOf: (id: string) => string) {
+    const entries = [duplicate.kept, ...duplicate.dropped];
+    const label = (entry: typeof duplicate.kept) => {
+        const { x, y } = entry.position;
+        const tied = entries.some(other => other !== entry && other.name === entry.name && other.position.x === x && other.position.y === y);
+        return `${nameOf(entry.name)} at (${x}, ${y})${tied ? ` (entry ${entry.order})` : ''}`;
+    };
+    return {
+        summary: `Entity number ${number} is used more than once. The paste kept ${label(duplicate.kept)}.`,
+        dropped: duplicate.dropped.map(entry => `${label(entry)} was left out.`),
+    };
 }
 
 /**

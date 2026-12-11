@@ -4,6 +4,7 @@ import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
+import type { WorldEntityIdentity } from "./world";
 
 /**
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
@@ -22,7 +23,8 @@ export interface ImportInputs {
     setpoint?: { item?: string; copies?: number };
     /**
      * Blueprint entity numbers, each inside the unit to take (a machine, drill, chest or inserter of it). The cut takes each
-     * unit that holds one of them, whole. Absent, empty, only unknown numbers, or every unit: the whole paste.
+     * eligible unit that holds one of them, whole. A cut must have a machine row. Taking no units or every offered unit
+     * gives the whole paste.
      */
     selection?: readonly number[];
 }
@@ -116,6 +118,10 @@ export interface ImportNote {
     value?: number;
     /** The words of an output-line fallback: one plain sentence on what of the lines is not modelled (its rule is the fallback's) */
     reason?: string;
+    /** The original name of an invalid entry, which can have the same number as a valid entity. */
+    subject_name?: string;
+    /** The kept entry and the discarded valid entries of a duplicate number. */
+    duplicate?: { kept: WorldEntityIdentity; dropped: WorldEntityIdentity[] };
     please_check: boolean;
 }
 
@@ -311,11 +317,11 @@ export interface ImportBuild {
     /** The entities the import does not read, by prototype name */
     ignored: { name: string; count: number }[];
     layout: ImportLayout;
-    /** Every entity of the blueprint, by entity number: what the notes and questions name it by */
+    /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */
     speeds: ImportSpeed[];
-    /** The units and parts of the whole paste, whatever the selection is; both empty where the paste has fewer than two parts */
+    /** The units in selectable parts of the whole paste; both empty where fewer than two parts have a machine row */
     units: ImportUnit[];
     parts: ImportPart[];
     /** Null for the whole paste */

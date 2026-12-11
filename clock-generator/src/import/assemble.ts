@@ -22,13 +22,13 @@ import { decodeBlueprint } from "./decode";
 import { flowsOf, knownLaneItem, laneSettledEmpty, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
-import { worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
+import { admitWorldEntities, worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
 import { deadEndEdges, walkOutputLines, wayOnEdges, type OutputWalk } from "./output-walk";
 
@@ -211,7 +211,6 @@ const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y
  */
 function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
     const read = new Set(entities.map((e) => e.entity_number));
-    // as the ids read it: an entity of the number with a recipe, where two entities share a number
     const withRecipe = new Set(entities.filter((e) => typeof e.recipe === "string" && e.recipe !== "").map((e) => e.entity_number));
     const rows = new Set(ids.machines.map((m) => m.entity_number));
     const noData = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
@@ -237,7 +236,7 @@ function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[
 /** Collects notes once each, and sorts them by entity number, code, lane and field */
 class Notes {
     private readonly byKey = new Map<string, ImportNote>();
-    add(code: NoteCode, entity_number: number, extra: { lane?: 1 | 2; field?: string; value?: number; reason?: string } = {}): void {
+    add(code: NoteCode, entity_number: number, extra: Omit<ImportNote, "code" | "entity_number" | "please_check"> = {}): void {
         const key = `${entity_number}|${code}|${extra.lane ?? ""}|${extra.field ?? ""}`;
         if (this.byKey.has(key)) return;
         this.byKey.set(key, {
@@ -246,6 +245,8 @@ class Notes {
             ...(extra.field !== undefined && { field: extra.field }),
             ...(extra.value !== undefined && { value: extra.value }),
             ...(extra.reason !== undefined && { reason: extra.reason }),
+            ...(extra.subject_name !== undefined && { subject_name: extra.subject_name }),
+            ...(extra.duplicate !== undefined && { duplicate: extra.duplicate }),
             please_check: isPleaseCheck(code),
         });
     }
@@ -290,13 +291,20 @@ function itemsOfFilters(rows: readonly FilterRead[] | undefined, onMissing: () =
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
+    const { entities, invalid, duplicates } = admitWorldEntities(decoded.entities);
+    const worldData = worldDataOf(data);
+    const world = worldOf(entities, worldData);
     // the whole paste, before any cut: a selection cannot avoid the refusal
-    if (labsRefused(decoded.entities, data)) return { kind: "problem", problem: "labs" };
-    const whole = assemble(decoded.entities, inputs, data);
+    if (labsRefused(world, entities, data)) return { kind: "problem", problem: "labs" };
+    const inputNotes = new Notes();
+    for (const entry of invalid) inputNotes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
+    for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
+    const pasteNotes = inputNotes.list();
+    const { build: whole, allUnits } = assemble(entities, inputs, data, world, pasteNotes);
     const model = { units: whole.units, parts: whole.parts };
-    const kept = selectedUnits(model.units, inputs.selection);
+    const kept = selectedUnits(whole, inputs.selection);
     if (kept.length === 0) return whole;
-    const removed = removedEntities(model.units, kept);
+    const removed = removedEntities(allUnits, kept);
     const answers: Record<string, string> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
@@ -309,13 +317,16 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const machineIds = new Set(whole.entities.filter(e => keptMachines.has(e.entity_number) && e.row?.list === "machines").map(e => e.row!.id));
     const suggestion = O.toNullable(suggestedTargetOf(undefined, whole.machines.filter(m => machineIds.has(m.id))));
     const target = inputs.setpoint?.item ?? suggestion?.target.item ?? "";
-    const cut = assemble(decoded.entities.filter(e => !removed.has(e.entity_number)), { ...inputs, answers: { ...answers, ...inputs.answers } }, data, {
+    const cutEntities = entities.filter(e => !removed.has(e.entity_number));
+    const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
+    const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, {
         target,
         selectedInserters: new Set(kept.flatMap(u => u.inserters)),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
-        ...wholeEdgesOfPaste(worldOf(decoded.entities, worldDataOf(data))),
+        ...wholeEdgesOfPaste(world),
     });
+    if (cut.machines.length === 0) return whole;
     return {
         ...cut,
         ...model,
@@ -332,8 +343,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
  * candidate of it), or when labs are its only machines. A lab that no inserter reaches, beside other machines, is not read.
  * Read from the prototype type, so a biolab counts.
  */
-function labsRefused(entities: readonly BlueprintEntityRead[], data: FactorioData): boolean {
-    const world = worldOf(entities, worldDataOf(data));
+function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: FactorioData): boolean {
     const isLab = (entityNumber: number) => world.entity(entityNumber)?.prototype === "lab";
     if (!world.entities.some(e => e.prototype === "lab")) return false;
     if (!world.entities.some(e => e.placed && e.kind === "machine" && e.prototype !== "lab")) return true;
@@ -353,9 +363,11 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     wholeDeadEnds: ReadonlySet<string>;
 };
 
-function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, cut?: Cut): ImportBuild {
+function assemble(
+    entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
+    pasteNotes: readonly ImportNote[], cut?: Cut,
+): { build: ImportBuild; allUnits: ImportUnit[] } {
     // (a) each step's data, built from the game data and typed as the step takes it
-    const worldData: WorldData = worldDataOf(data);
     const geometryData: GeometryData = geometryDataOf(data);
     const flowsData: FlowsData = flowsDataOf(data);
     const speedData: SpeedData = speedDataOf(data);
@@ -363,7 +375,6 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
 
     const answers = inputs.answers ?? {};
     const flowsInputs: FlowsInputs = { answers, ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
-    const world: BuildWorld = worldOf(entities, worldData);
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows: BuildFlows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
@@ -378,6 +389,7 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     });
 
     const notes = new Notes();
+    for (const note of pasteNotes) notes.add(note.code, note.entity_number, note);
     const entityOf = new Map(entities.map((e) => [e.entity_number, e]));
     const speedOf = new Map(speeds.rows.map((row) => [row.entity_number, row]));
     const lineOf = new Map(geometry.lines.map((line) => [line.first, line]));
@@ -879,8 +891,12 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         },
         whole: null,
     };
-    if (cut === undefined) Object.assign(build, partsOf(build, world, geometry, flows));
-    return build;
+    if (cut !== undefined) return { build, allUnits: [] };
+    const { units, parts } = partsOf(build, world, geometry, flows);
+    const offered = new Set(parts.flatMap(part => part.units));
+    build.units = units.filter(unit => offered.has(unit.key));
+    build.parts = parts;
+    return { build, allUnits: units };
 }
 
 // ---------------------------------------------------------------- the output lines

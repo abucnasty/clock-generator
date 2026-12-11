@@ -3,7 +3,7 @@ import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, 
 import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
@@ -44,7 +44,6 @@ interface BlueprintImportPanelProps {
     onSelectUnits?: (units: readonly number[]) => void;
 }
 
-const DUPLICATE_NUMBER_NOTE = 'world:duplicate-number';
 const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
 
 /** What the layout has selected: a belt or a drill, by the number its question calls it by */
@@ -265,24 +264,27 @@ export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBluepr
     const entityOf = entitiesOf(pasted);
     const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note));
     if (notes.length === 0) return null;
-    // a duplicate-number note is about an entity the import leaves out: the later entities of that number, in paste order
-    const leftOut = new Map<number, ImportEntity[]>();
-    for (const entity of pasted.entities) {
-        if (entityOf.get(entity.entity_number) !== entity) leftOut.set(entity.entity_number, [...leftOut.get(entity.entity_number) ?? [], entity]);
-    }
-    const entityOfNote = (note: ImportNote) => note.code === DUPLICATE_NUMBER_NOTE
-        ? leftOut.get(note.entity_number)?.shift() ?? entityOf.get(note.entity_number)
-        : entityOf.get(note.entity_number);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOfNote(note)} />)}
+            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note}
+                entity={note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
         </Box>
     </Alert>;
 }
 
 function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | undefined }) {
     const { itemLabel } = useGameNames();
+    const { duplicate } = note;
+    if (duplicate !== undefined) {
+        const { summary, dropped } = duplicateNoteText(note.entity_number, duplicate, itemLabel);
+        return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
+            <Typography variant="body2" component="span">{summary}</Typography>
+            <Box component="ul" sx={{ pl: 2.5 }}>
+                {dropped.map((line, index) => <Typography key={duplicate.dropped[index].order} variant="body2" component="li">{line}</Typography>)}
+            </Box>
+        </Box>;
+    }
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}><FactorioIcon name={entity.name} size={18} /></Box>}

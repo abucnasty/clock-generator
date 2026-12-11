@@ -11,7 +11,7 @@ import { isBeltBuffer } from "../config/belt-buffer";
 const sorted = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 const members = (unit: ImportUnit) => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
 
-/** The whole paste's units, including arms and drills held back by an open belt question. */
+/** All physical units for cutting, and the parts that have at least one machine row. */
 export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows): { units: ImportUnit[]; parts: ImportPart[] } {
     const numberOf = new Map<string, number>(build.entities.flatMap(e => e.row ? [[`${e.row.list}:${e.row.id}`, e.entity_number] as const] : []));
     for (const i of build.layout.inserter_lines) if (i.held_back) numberOf.set(`held:${i.id}`, i.entity_number);
@@ -89,19 +89,24 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     }
     const partGroups = new Map<number, ImportUnit[]>();
     for (const unit of units) partGroups.set(rootOf(unit.key), [...(partGroups.get(rootOf(unit.key)) ?? []), unit]);
-    const parts = [...partGroups.values()].map(group => {
+    const clocked = clockedNumbers(build);
+    const parts = [...partGroups.values()].filter(group => group.some(unit => unit.machines.some(n => clocked.has(n)))).map(group => {
         const keys = sorted(group.map(u => u.key));
         for (const unit of group) unit.part = keys[0];
         return { key: keys[0], units: keys };
     }).sort((a, b) => a.key - b.key);
-    return parts.length < 2 ? { units: [], parts: [] } : { units, parts };
+    return { units, parts: parts.length < 2 ? [] : parts };
 }
 
-/** A request is a set of whole units. Unknowns and entities outside units have no effect. */
-export function selectedUnits(units: readonly ImportUnit[], request: readonly number[] = []): ImportUnit[] {
+const clockedNumbers = (build: ImportBuild) => new Set(build.entities.filter(e => e.row?.list === "machines").map(e => e.entity_number));
+
+/** A request can cut offered units only, and must retain at least one machine row. */
+export function selectedUnits(build: ImportBuild, request: readonly number[] = []): ImportUnit[] {
     const wanted = new Set(request);
-    const kept = units.filter(u => members(u).some(n => wanted.has(n)));
-    return kept.length === units.length ? [] : kept;
+    const kept = build.units.filter(u => members(u).some(n => wanted.has(n)));
+    if (kept.length === 0 || kept.length === build.units.length) return [];
+    const clocked = clockedNumbers(build);
+    return kept.some(unit => unit.machines.some(n => clocked.has(n))) ? kept : [];
 }
 
 /** Entities outside every unit stay in every cut, including every beacon and machine-free group. */
