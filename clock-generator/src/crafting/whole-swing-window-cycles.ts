@@ -4,6 +4,7 @@ import type { Config } from '../config/schema';
 import { fraction } from '../data-types/fraction';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
+import { OutputShareAllocationError } from './sequence/cycle/output-shares';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
 import type { SwingWindowCycleRejection, WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
@@ -24,7 +25,13 @@ export function* wholeSwingWindowCyclesBelow(
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
     for (let count = snapshot.terminal_swing_count - 1; count >= 1; count--) {
-        const plan = OutputCyclePlan.create(target, registry, config, fraction(count), { ...config.overrides, terminal_swing_count: count });
+        let plan: OutputCyclePlan;
+        try {
+            plan = OutputCyclePlan.create(target, registry, config, fraction(count), { ...config.overrides, terminal_swing_count: count });
+        } catch (error) {
+            if (config.overrides?.lcm === undefined && error instanceof OutputShareAllocationError) continue;
+            throw error;
+        }
         const computed_lcm = EntityTransferCountMap.lcm(plan.entity_transfer_map, config.overrides?.ignored_lcm_ingredients, target.exact_setpoint);
         const effective_lcm = config.overrides?.lcm ?? computed_lcm;
         const period = target.exact_setpoint && composedPeriod(plan.total_duration_ticks, effective_lcm, target.exact_setpoint);

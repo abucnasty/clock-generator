@@ -55,7 +55,7 @@ function oldOutputCapacityPerSecond(config: Config): number {
         .reduce((sum, machine) => sum + machine.output.production_rate.amount_per_second.toDecimal(), 0) * (config.setpoint.copies ?? 1);
 }
 
-/** machine-target-rates.ts computeMachineTargetRates before R21, line for line */
+/** The old entity reads of at-target rates on the current normalized transfer plan. */
 function oldComputeMachineTargetRates(config: Config): MachineTargetRate[] {
     assertOutputTransferGenerationSupported(config);
     validateCopies(config);
@@ -64,7 +64,7 @@ function oldComputeMachineTargetRates(config: Config): MachineTargetRate[] {
     assertInserterCoverage(config);
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
-    const cycle = OutputCyclePlan.create(target, registry, config, fraction(1));
+    const cycle = OutputCyclePlan.forRates(target, registry, config);
     const seconds = cycle.total_duration_ticks.divide(60);
     const taken = new Map<string, number>();
     const placing = new Map(registry.getAll().filter(Entity.isMachine).flatMap(machine =>

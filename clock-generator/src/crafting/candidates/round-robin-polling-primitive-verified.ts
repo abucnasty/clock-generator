@@ -4,6 +4,7 @@ import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import type { AlwaysOnReason } from "../enable-control-router";
+import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { unclockedRun, withInserterClocks, withRoomForRandomAmounts, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run";
 import type { PrimitiveRoundRobinPollingAttemptReport, PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
@@ -46,7 +47,8 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     let construction;
     try { construction = constructPrimitiveRoundRobinPolling(config); }
     catch (error) {
-        if (error instanceof RoundRobinPollingNotApplicable || error instanceof ClockWindowCycleLimitError) return refused(error.message);
+        if (error instanceof RoundRobinPollingNotApplicable || error instanceof ClockWindowCycleLimitError
+            || (error instanceof Error && reasonOfError(error).code === "output_share_limit")) return refused(error.message);
         throw error;
     }
     const ways = construction.attempts.filter(attempt => !attempt.options.share_windows && attempt.result.kind === "constructed");
@@ -58,7 +60,12 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     // This derived policy is internal. Original AUTO intent and every physical field remain untouched.
     const derived: Config = { ...config, overrides: { ...config.overrides,
         terminal_swing_count: construction.terminal_swing_count, lcm: construction.grouped_cycles } };
-    const made = unclockedRun(derived, options);
+    let made;
+    try { made = unclockedRun(derived, options); }
+    catch (error) {
+        if (error instanceof Error && reasonOfError(error).code === "output_share_limit") return refused(error.message);
+        throw error;
+    }
     const { run } = made;
     assert(plannedTerminalSwingCount(run.output_cycle_plan) === construction.terminal_swing_count, "primitive planner count changed");
     assert(run.duration.ticks === construction.window_cycle_ticks && run.recipe_lcm === construction.grouped_cycles, "primitive window cycle time/output cycles changed");

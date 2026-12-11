@@ -42,6 +42,21 @@ function roundedInputHands(): Config {
     };
 }
 
+function gearMachines(speeds: readonly number[], rate: number, count: number): Config {
+    const config = gearSetpoint({ numerator: rate, denominator: 1 }, 4);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: { terminal_swing_count: count },
+        machines: speeds.map((crafting_speed, index) => ({ ...config.machines[0], id: index + 1, crafting_speed })),
+        inserters: speeds.flatMap((_, index) => {
+            const id = index + 1;
+            return [{ ...input, id: 2 * id - 1, sink: { type: "machine", id } },
+                { ...output, id: 2 * id, source: { type: "machine", id } }];
+        }),
+    };
+}
+
 function typeScriptPlan(config: Config, equal_output_shares?: true) {
     const registry = createEntityRegistryFromConfig(config);
     const prepared = corePrepare(config, false);
@@ -65,6 +80,28 @@ function sharesOf(plan: OutputCyclePlan, lcm: number, takers: readonly Inserter[
         hands: [...takers].sort((a, b) => a.entity_id.number - b.entity_id.number).map(arm =>
             plan.entity_transfer_map.getOrThrow(arm.entity_id).total_transfer_count.multiply(lcm).toDecimal()),
     };
+}
+
+function ledgerOf(plan: OutputCyclePlan, lcm: number) {
+    return {
+        period: OutputCyclePlan.ticksOfCycles(plan, lcm),
+        requested: plannedTerminalSwingCount(plan),
+        transfers: Object.fromEntries([...plan.entity_transfer_map.values()].map(transfer => [
+            transfer.entity.entity_id.id,
+            Object.fromEntries(transfer.item_transfers.map(({ item_name, transfer_count }) => [item_name, transfer_count.multiply(lcm).toDecimal()])),
+        ])),
+    };
+}
+
+function expectLedgers(config: Config, period: number, requested: number, arm_hands: readonly number[]) {
+    const expected = { period, requested, transfers: Object.fromEntries(arm_hands.map((hands, index) =>
+        [`inserter:${index + 1}`, { [index % 2 === 0 && index < 2 * config.machines.length ? "iron-plate" : "iron-gear-wheel"]: hands }])) };
+    const registry = createEntityRegistryFromConfig(config);
+    const { output_cycle_plan } = plannedOutputCycleOf(config, registry, new Map(corePrepare(config, false).crafts), quiet);
+    const { recipe_lcm } = transferPlanOf(config, output_cycle_plan, registry);
+    const run = runBuild(config, { logger: quiet });
+    expect(ledgerOf(output_cycle_plan, recipe_lcm)).toEqual(expected);
+    expect(ledgerOf(run.output_cycle_plan, run.recipe_lcm)).toEqual(expected);
 }
 
 describe("same-recipe output shares", () => {
@@ -99,6 +136,28 @@ describe("same-recipe output shares", () => {
         const config = { ...fourGearMachines(), overrides: { terminal_swing_count: 1, lcm: 1 } };
         const reason = /Output shares.*4 hands.*44 ticks.*machine:1.*1 hand.*machine:2.*0 hands.*machine:3.*0 hands.*machine:4.*1 hand/;
         expect(() => plan(config)).toThrow(reason);
+    });
+
+    it("gives the residual hand to the machine with spare capacity", () => {
+        const config = gearMachines([0.475, 1.775], 4, 4);
+        // Free capacities of 1.9 and 7.1 hands in 480 ticks give a larger remainder to the first machine.
+        // Its whole cap is 1, so the second machine takes the residual and reaches its cap of 7.
+        expectLedgers(config, 480, 4, [4, 1, 28, 7]);
+    });
+
+    it("breaks a tied residual by machine ID when machines and transfers are reordered", () => {
+        const config = gearMachines([4, 4, 1.5], 6, 2);
+        const reordered = { ...config, machines: [...config.machines].reverse(), inserters: [...config.inserters].reverse() };
+        // The two fast machines tie for the last hand. Their caps are 8 each, and the slow machine's cap is 3.
+        for (const input of [config, reordered]) expectLedgers(input, 240, 2, [12, 3, 8, 2, 4, 1]);
+    });
+
+    it("plans whole hands for both takers using their shared two-hand quantum", () => {
+        const config = gearMachines([4, 2.5], 8, 4);
+        const two_takers = { ...config, inserters: [...config.inserters, { ...config.inserters[1], id: 5 }] };
+        // In 240 ticks the machine caps are 8 and 5. The shared quantum gives 4 hands to each machine
+        // instead of the 5 and 3 that would split one hand between the first machine's two takers.
+        expectLedgers(two_takers, 240, 4, [16, 2, 16, 4, 2]);
     });
 });
 

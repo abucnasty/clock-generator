@@ -4,7 +4,7 @@ import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fractio
 import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
-import { CodedError, reasonOf } from "../../maker-log";
+import { CodedError, reasonOf, type MakerReason } from "../../maker-log";
 import type { Balance } from "../../planner/balance";
 import { counterOverLimitOf, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
 import type { TargetProductionRate } from "../../target-production-rate";
@@ -110,12 +110,22 @@ function allocate(group: RecipeShare, limits: HandLimit[], demand: number, quant
     return entries.map(entry => entry.allocated * quantum);
 }
 
+/** A failed weighted allocation identifies the count that may be skipped by automatic planning. */
+export class OutputShareAllocationError extends CodedError {
+    constructor(message: string, reason: MakerReason, readonly terminal_swing_count: number) {
+        super(message, reason);
+    }
+}
+
 /** Native refusals keep the same message and maker reason as the TypeScript planner. */
 export function outputShareRefusal(message: string): CodedError | undefined {
     const match = /^Output shares cannot fit ([\d.e+/-]+) hands in ([\d.e+-]+) ticks/.exec(message);
-    return match === null ? undefined : new CodedError(message, reasonOf("output_share_limit", {
+    if (match === null) return undefined;
+    const reason = reasonOf("output_share_limit", {
         hands_required: match[1], window_cycle_ticks: Number(match[2]),
-    }));
+    });
+    const planned = / Planned at (\d+) whole output swings\.$/.exec(message);
+    return planned === null ? new CodedError(message, reason) : new OutputShareAllocationError(message, reason, Number(planned[1]));
 }
 
 function refusal(demand: Fraction, period: Fraction, limits: HandLimit[], why: string): CodedError {
@@ -183,7 +193,8 @@ export function checkEqualOutputTransfers(
 /** Try the ordinary repeat first. Where shares change its ingredients' LCM, try whole transfer batches and then longer repeats. */
 export function allocateOutputTransfers(
     target: TargetProductionRate, groups: RecipeShare[], swings: Fraction, ticks: Fraction, hand: number,
-    overrides: Partial<ConfigOverrides>, balance: (shares?: ReadonlyMap<string, Fraction>) => EntityTransferCountMap,
+    overrides: Partial<ConfigOverrides>, fractional_swings: boolean,
+    balance: (shares?: ReadonlyMap<string, Fraction>) => EntityTransferCountMap,
 ): EntityTransferCountMap {
     const legacy = balance();
     if (groups.length === 0) return legacy;
@@ -195,8 +206,12 @@ export function allocateOutputTransfers(
     let last: { demand: Fraction; period: Fraction; limits: HandLimit[] } | undefined;
     for (let cycles = first; Number.isSafeInteger(cycles) && cycles > 0; cycles += first) {
         const period = composedPeriod(ticks, cycles, exact);
-        if (periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!exact)
-            || counterOverLimitOf(period.toDecimal(), exact && ratioOf(period)) !== null) break;
+        if (periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!exact)) {
+            // The ordinary repeat is already too long. Pass it on for the existing duration rejection.
+            if (forced === undefined && !fractional_swings && cycles === first) return legacy;
+            break;
+        }
+        if (counterOverLimitOf(period.toDecimal(), exact && ratioOf(period)) !== null) break;
         const attempts = groups.map(group => ({
             group,
             demand: swings.multiply(group.machines.length).multiply(cycles),
@@ -222,7 +237,8 @@ export function allocateOutputTransfers(
     const group = groups[0];
     const attempted = last ?? { demand: swings.multiply(group.machines.length).multiply(first), period,
         limits: group.machines.map(machine => limitOf(machine, period, hand)) };
+    const whole_count = fractional_swings ? "" : ` Planned at ${swings.getNumerator} whole output swings.`;
     throw refusal(attempted.demand, attempted.period, attempted.limits, forced === undefined
-        ? `No balanced whole-hand repeat fits below the ${SIMULATION_BUDGET_TICKS}-tick period and counter limit.`
+        ? `No balanced whole-hand repeat fits below the ${SIMULATION_BUDGET_TICKS}-tick period and counter limit.${whole_count}`
         : `The forced repeat of ${forced} cycles must also fit the balanced transfers and the ${SIMULATION_BUDGET_TICKS}-tick limit.`);
 }

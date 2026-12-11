@@ -230,7 +230,7 @@ pub(super) fn check_equal_transfers(
 
 pub(super) fn allocate_output_transfers<'a>(
     groups: &[RecipeShare<'a>], swings: &Fraction, ticks: &Fraction, hand: f64, exact: Option<(f64, f64)>, overrides: &PlanOverrides,
-    balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
+    fractional_swings: bool, balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
 ) -> Res<Vec<Transfer>> {
     let legacy = balance(&HashMap::new())?;
     if groups.is_empty() {
@@ -247,8 +247,19 @@ pub(super) fn allocate_output_transfers<'a>(
     let mut last = None;
     while safe_positive(cycles) {
         let period = period_of(cycles)?;
-        if period.to_decimal() >= SIMULATION_BUDGET_TICKS ||
-            subtick_period(period.to_decimal(), exact.map(|_| period)).is_some_and(|(p, _)| p as f64 >= SIMULATION_BUDGET_TICKS) {
+        let over_period = if exact.is_some() {
+            period.numerator() as i128 >= period.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128
+        } else {
+            period.to_decimal() >= SIMULATION_BUDGET_TICKS
+        };
+        if over_period {
+            // Leave an already too-long ordinary repeat to the run's duration rejection.
+            if forced.is_none() && !fractional_swings && cycles == first {
+                return Ok(legacy);
+            }
+            break;
+        }
+        if subtick_period(period.to_decimal(), exact.map(|_| period)).is_some_and(|(p, _)| p as f64 >= SIMULATION_BUDGET_TICKS) {
             break;
         }
         let attempts = groups.iter().map(|group| Attempt::at(group, swings, cycles, period, hand)).collect::<Res<Vec<_>>>()?;
@@ -285,7 +296,14 @@ pub(super) fn allocate_output_transfers<'a>(
     }
     let attempt = match last { Some(attempt) => attempt, None => Attempt::at(&groups[0], swings, first, period_of(first)?, hand)? };
     let why = match forced {
-        None => format!("No balanced whole-hand repeat fits below the {SIMULATION_BUDGET_TICKS}-tick period and counter limit."),
+        None => {
+            let whole_count = if !fractional_swings {
+                format!(" Planned at {} whole output swings.", swings.numerator())
+            } else {
+                String::new()
+            };
+            format!("No balanced whole-hand repeat fits below the {SIMULATION_BUDGET_TICKS}-tick period and counter limit.{whole_count}")
+        }
         Some(cycles) => format!("The forced repeat of {cycles} cycles must also fit the balanced transfers and the {SIMULATION_BUDGET_TICKS}-tick limit."),
     };
     Err(attempt.refusal(&why))

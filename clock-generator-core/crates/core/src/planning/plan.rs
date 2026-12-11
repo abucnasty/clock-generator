@@ -1188,7 +1188,7 @@ pub fn plan_of(
         output_shares::check_equal_transfers(b, &groups, &swings, &total_duration_ticks, stack, s.exact, o, &equal)?;
         equal.transfers
     } else {
-        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o,
+        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings,
             |shares| Ok(balance(shares)?.transfers))?
     };
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),

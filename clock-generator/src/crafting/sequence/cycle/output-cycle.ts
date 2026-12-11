@@ -313,7 +313,8 @@ function createMadePlan(
         checkEqualOutputTransfers(config, target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks,
             output_stack_size, config_overrides, equal, swing_counts);
     } else {
-        swing_counts = allocateOutputTransfers(target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks, output_stack_size, config_overrides, transfers);
+        swing_counts = allocateOutputTransfers(target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks,
+            output_stack_size, config_overrides, fractional_swings, transfers);
     }
     const markPlan = (plan: OutputCyclePlan): OutputCyclePlan => {
         if (groups.length > 0) markMachineOutputShares(plan, equal_output_shares);

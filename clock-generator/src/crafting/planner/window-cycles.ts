@@ -18,6 +18,7 @@ import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../sequence/cycle/target-ends";
 import { SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../plan/clock-window-cycle-limit";
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
+import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../sequence/cycle/swing-distribution";
 import { TargetProductionRate } from "../target-production-rate";
 import { CycleMeasure, cycleMeasureOf } from "./composition";
@@ -87,7 +88,7 @@ interface PlannedCount {
 export interface PlannedWindowCycles {
     /** The choices of each group, in the order of the groups */
     readonly per_group: readonly (readonly WindowCycleChoice[])[];
-    /** The counts tried from the planned one down until one is under the limit, the planned one first */
+    /** The counts with a cycle plan, from the first tried down to the first under the limit. */
     readonly tried: readonly PlannedCount[];
     /** The main clock's count: the last of `tried` */
     readonly main: PlannedCount;
@@ -196,16 +197,36 @@ export function plannedWindowCyclesOf(
     // the planning run's count, then today's swing backoff while the window cycle is over the limit; the main clock's count
     // is the first under it, or the planned one where there is none
     const can_back_off = !forced;
-    const first = planned(OutputCyclePlan.create(target, registry, config, max_swings(false), overrides), "planned", false, max_swings(false));
-    const tried: PlannedCount[] = [first];
-    if (!under(first) && can_back_off) {
-        for (let count = first.swings - 1; count >= 1 && !under(tried[tried.length - 1]); count--) {
-            tried.push(atCount(count, "backed-off"));
+    let first_refusal: OutputShareAllocationError | undefined;
+    const tryWholeCount = (listed_as: WindowCycleListing, make: () => PlannedCount): PlannedCount | (RefusedCount & { swings: number }) => {
+        try {
+            return make();
+        } catch (error) {
+            if (!can_back_off || overrides.lcm !== undefined || !(error instanceof OutputShareAllocationError)) throw error;
+            first_refusal ??= error;
+            return { swings: error.terminal_swing_count, listed_as, fractional: false, refused: error.message };
+        }
+    };
+    const max_whole = max_swings(false);
+    const first = tryWholeCount("planned", () =>
+        planned(OutputCyclePlan.create(target, registry, config, max_whole, overrides), "planned", false, max_whole));
+    const listed_tried: ListedCount[] = [first];
+    const tried: PlannedCount[] = "refused" in first ? [] : [first];
+    if (can_back_off && ("refused" in first || !under(first))) {
+        for (let count = first.swings - 1; count >= 1; count--) {
+            const next = tryWholeCount("backed-off", () => atCount(count, "backed-off"));
+            listed_tried.push(next);
+            if ("refused" in next) continue;
+            tried.push(next);
+            if (under(next)) break;
         }
     }
     const main_at = Math.max(0, tried.findIndex(under));
-    const main: PlannedCount = { ...tried[main_at], listed_as: "main" };
+    const main_plan = tried[main_at];
+    if (main_plan === undefined) throw first_refusal!;
+    const main: PlannedCount = { ...main_plan, listed_as: "main" };
     tried[main_at] = main;
+    listed_tried[listed_tried.indexOf(main_plan)] = main;
 
     // an alternative's count whose cycle the cycle plan refuses is listed with the reason: today its run fails the same way
     const alternative = (swings: number | null, listed_as: WindowCycleListing, is_fractional: boolean, make: () => PlannedCount): ListedCount => {
@@ -218,8 +239,8 @@ export function plannedWindowCyclesOf(
     // the lists start from the counts the main run reports: its own where it planned at the first count, the counts of
     // the backoff where it backed off (generateClockWithSwingBackoff, terminalCountForAlternativePlanning)
     const item = { item: target.machine_production_rate.item, counts: target.counts };
-    const listed_from = main_at === 0 ? outputSwingsOf(main.cycle, registry, item) : main.swings;
-    const planned_from = main_at === 0 ? listed_from : first.swings;
+    const listed_from = main_plan === first ? outputSwingsOf(main.cycle, registry, item) : main.swings;
+    const planned_from = main_plan === first ? listed_from : first.swings;
     const { lower, higher } = swingCountsListed(listed_from, planned_from, forced, main.measure.main_window_cycle.toDecimal());
     const fractionalAt = (swings: Fraction, count_overrides: typeof overrides) => OutputCyclePlan.create(target, registry, config, swings,
         count_overrides, undefined, true);
@@ -246,7 +267,7 @@ export function plannedWindowCyclesOf(
         }
     });
     const counts: ListedCount[] = [
-        ...tried,
+        ...listed_tried,
         ...higher.map(count => alternative(count, "higher", false, () => atCount(count, "higher"))),
         ...lower.map(count => alternative(count, "lower", false, () => atCount(count, "lower"))),
         toggled,
