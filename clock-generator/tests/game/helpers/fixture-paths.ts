@@ -18,6 +18,8 @@ export const GameFixturePaths = {
     SAME_ITEM_CONFIG: path.join(PICKUP, "same-item/config.json"),
     SAME_ITEM_STRAIGHT_CONFIG: path.join(PICKUP, "same-item/straight-belt.json"),
     DIFFERENT_ITEMS: path.join(PICKUP, "different-items"),
+    /** The belt-pickup recordings of every inserter kind, cut into traces */
+    KINDS: path.join(PICKUP, "kinds"),
     DIFFERENT_ITEMS_CONFIG: path.join(PICKUP, "different-items/config.json"),
     FRONT_UNDERGROUND_ENTRANCE: path.join(PICKUP, "front-underground-entrance"),
     FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG: path.join(PICKUP, "front-underground-entrance/same-item-moving.json"),

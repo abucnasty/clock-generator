@@ -668,6 +668,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for (k, a) in inserters.iter().enumerate() {
         let lets = |i: &str| a.items.is_empty() || a.items.iter().any(|x| x == i);
         let mut arm = None;
+        let turning = a.turning.zip(a.belt_source.as_ref()).map(|(t, src)| {
+            let origin = if src.layout == "side-entrance" { 0.0 } else { 128.0 };
+            crate::world::belts::TurningArm::new(t.turn, t.extension, t.reach, t.drop, t.rest, origin, usize::from(src.near_lane.unwrap_or(1)) - 1)
+        });
         let pickup = match a.source.0.as_str() {
             "machine" => {
                 let mi = machine_index(a.source.1);
@@ -773,6 +777,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             after_swap: false,
             from_belt: a.source.0 == "belt",
             arm,
+            turning,
             pickup,
             drop,
             control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {

@@ -12,7 +12,7 @@ import type { StartDependence } from "./start-dependence";
 import type { WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { notTriedSentence, type SpareTime } from "./why-not-stable";
 import { FactorioDataService } from "../data";
-import { BELT_PICKUP_CALIBRATION, describeUncalibratedPickup, uncalibratedBeltPickups } from "../config/pickup-calibration";
+import { BELT_PICKUP_CALIBRATION, OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from "../config/pickup-calibration";
 import type { Config } from "../config/schema";
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from "../config/side-loaded-drop";
 import { chestName } from "../common/entity-types";
@@ -485,19 +485,35 @@ export function deadlockRiskInsight(risks: readonly SharedItemDeadlockRisk[], bu
  */
 export function beltPickupNotTestedInsights(config: Config): ClockInsight[] {
     const pickups = uncalibratedBeltPickups(config);
-    if (pickups.length === 0) {
-        return [];
+    const described = (list: typeof pickups) => list.map(pickup => describeUncalibratedPickup(pickup, { build: buildToNameOf(config), numbered: false })).join(" ");
+    const explanation = "The clock may not match the game: its rate, stability and wakeups are worked out from pickup timing "
+        + "never checked there.";
+    // the legendary stack inserter's pickups against its calibration; the other inserters' against their game recordings
+    const calibrated_kind = pickups.filter(pickup => pickup.recorded_hands === undefined);
+    const other = pickups.filter(pickup => pickup.recorded_hands !== undefined);
+    const insights: ClockInsight[] = [];
+    if (calibrated_kind.length > 0) {
+        insights.push({
+            id: "belt-pickup-not-tested",
+            scope: "build",
+            title: "Not tested: belt pickup outside 16-item hands on 4-item belt stacks",
+            what: described(calibrated_kind),
+            why: `${BELT_PICKUP_CALIBRATION}. At other belt stack sizes and hand sizes the simulator's pickup timing has not been `
+                + "compared with the game.",
+            explanation,
+        });
     }
-    return [{
-        id: "belt-pickup-not-tested",
-        scope: "build",
-        title: "Not tested: belt pickup outside 16-item hands on 4-item belt stacks",
-        what: pickups.map(pickup => describeUncalibratedPickup(pickup, { build: buildToNameOf(config), numbered: false })).join(" "),
-        why: `${BELT_PICKUP_CALIBRATION}. At other belt stack sizes and hand sizes the simulator's pickup timing has not been `
-            + "compared with the game.",
-        explanation: "The clock may not match the game: its rate, stability and wakeups are worked out from pickup timing "
-            + "never checked there.",
-    }];
+    if (other.length > 0) {
+        insights.push({
+            id: "belt-pickup-not-recorded",
+            scope: "build",
+            title: "Not tested: belt pickup outside the game recordings",
+            what: described(other),
+            why: `${OTHER_INSERTER_BELT_PICKUP}.`,
+            explanation,
+        });
+    }
+    return insights;
 }
 
 /**

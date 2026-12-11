@@ -9,7 +9,9 @@ pub(crate) mod output_belt;
 pub(crate) mod output_belt_hands;
 pub(crate) mod shared_lane;
 mod pickup_geometry;
+mod turning_arm;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
+pub use turning_arm::{TurningArm, PART_HAND_WAIT};
 
 use crate::keys::{inventory_words, word};
 use crate::output_belt::OutputBelt;
@@ -126,12 +128,18 @@ pub enum Stock {
     Moving { remaining: Vec<(f64, f64)>, speed: f64, length: f64, stack_size: f64, phase: f64, last_take_tick: f64 },
     /// SharedLaneReach: a stretch of a shared lane (an index into `shared_lanes`) from `edge - length` to `edge`
     Reach { lane: usize, edge: f64, length: f64, last_take_tick: f64 },
+    /// A lane that holds only the stacks it was given and fed (a replay of a game recording; no build makes one):
+    /// (position, count) stacks in ascending position, counted down to 0 at the lane's end. Each tick a stack moves
+    /// `speed` towards the end, never closer than a stack's spacing to the one ahead; a dead end stops the first at 0,
+    /// an open end lets a stack that passes 0 leave. The hand reaches the stacks before `length`
+    Fed { stacks: Vec<(f64, f64)>, speed: f64, length: f64, dead_end: bool, tick: i64, last_take_tick: f64 },
 }
 
 impl Stock {
     pub fn has_taken_at(&self, tick: i64) -> bool {
         match self {
-            Stock::Backpressure { last_take_tick, .. } | Stock::Moving { last_take_tick, .. } | Stock::Reach { last_take_tick, .. } => {
+            Stock::Backpressure { last_take_tick, .. } | Stock::Moving { last_take_tick, .. } | Stock::Reach { last_take_tick, .. }
+            | Stock::Fed { last_take_tick, .. } => {
                 *last_take_tick == tick as f64
             }
         }
@@ -152,6 +160,89 @@ impl Stock {
         }
     }
 
+    /// Every stack in reach that holds items, (position, count), from the lane's end upstream, into `out`
+    pub fn stacks_with(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<(f64, f64)>) {
+        out.clear();
+        match self {
+            Stock::Reach { lane, edge, length, .. } => {
+                let lane = &mut shared[*lane];
+                lane.advance_to(tick);
+                let low = *edge - *length;
+                out.extend(lane.stacks.iter().filter(|s| s.0 > low && s.0 <= *edge).map(|s| (*edge - s.0, s.1)));
+            }
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, .. } = self else { unreachable!() };
+                out.extend(stock.iter().filter(|s| s.0 < *length).copied());
+            }
+            Stock::Moving { .. } => out.extend(self.moving_snapshot(tick)),
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, .. } = self else { unreachable!() };
+                out.extend(stacks.iter().filter(|s| s.0 < *length).copied());
+            }
+        }
+    }
+
+    /// Takes up to `capacity` from the stack in reach at `position` (one `stacks_with` gave at this tick); nothing where
+    /// the stock was taken from in this tick or no stack stands there
+    pub fn take_from_with(&mut self, tick: i64, position: f64, capacity: f64, shared: &mut [SharedLane]) -> f64 {
+        if self.has_taken_at(tick) || capacity <= 0.0 {
+            return 0.0;
+        }
+        match self {
+            Stock::Reach { lane, edge, length, last_take_tick } => {
+                let lane = &mut shared[*lane];
+                lane.advance_to(tick);
+                let low = *edge - *length;
+                let Some(index) = lane.stacks.iter().position(|s| s.0 > low && s.0 <= *edge && *edge - s.0 == position) else { return 0.0 };
+                *last_take_tick = tick as f64;
+                lane.take_at(index, capacity)
+            }
+            Stock::Backpressure { .. } => {
+                self.advance_to(tick);
+                let Stock::Backpressure { stock, length, stack_size, last_take_tick, .. } = self else { unreachable!() };
+                let Some(index) = stock.iter().position(|s| s.0 < *length && s.0 == position) else { return 0.0 };
+                let taken = libm::fminimum(stock[index].1, capacity);
+                stock[index].1 -= taken;
+                *last_take_tick = tick as f64;
+                if stock[index].1 == 0.0 {
+                    stock.remove(index);
+                    let tail = stock[stock.len() - 1].0 + 64.0;
+                    stock.push((tail, *stack_size));
+                }
+                taken
+            }
+            Stock::Moving { .. } => {
+                let Stock::Moving { remaining, speed, stack_size, phase, last_take_tick, .. } = self else { unreachable!() };
+                let id = ((position + tick as f64 * *speed - *phase) / 64.0).round();
+                let count = remaining.iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or(*stack_size);
+                let taken = libm::fminimum(count, capacity);
+                if taken <= 0.0 {
+                    return 0.0;
+                }
+                match remaining.iter_mut().find(|e| e.0 == id) {
+                    Some(entry) => entry.1 = count - taken,
+                    None => remaining.push((id, count - taken)),
+                }
+                *last_take_tick = tick as f64;
+                taken
+            }
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, last_take_tick, .. } = self else { unreachable!() };
+                let Some(index) = stacks.iter().position(|s| s.0 < *length && s.0 == position) else { return 0.0 };
+                let taken = libm::fminimum(stacks[index].1, capacity);
+                stacks[index].1 -= taken;
+                *last_take_tick = tick as f64;
+                if stacks[index].1 == 0.0 {
+                    stacks.remove(index);
+                }
+                taken
+            }
+        }
+    }
+
     /// The next reachable stack of a stock that stands alone (not a reach)
     pub fn peek(&mut self, tick: i64) -> Option<(f64, f64)> {
         match self {
@@ -162,6 +253,11 @@ impl Stock {
                 stock.iter().rev().find(|s| s.0 < *length).copied()
             }
             Stock::Moving { .. } => self.candidate(tick).map(|(_, position, count)| (position, count)),
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, .. } = self else { unreachable!() };
+                stacks.iter().rev().find(|s| s.0 < *length).copied()
+            }
         }
     }
 
@@ -204,6 +300,21 @@ impl Stock {
                 *last_take_tick = tick as f64;
                 taken
             }
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, length, last_take_tick, .. } = self else { unreachable!() };
+                if *last_take_tick == tick as f64 || capacity <= 0.0 {
+                    return 0.0;
+                }
+                let Some(index) = (0..stacks.len()).rev().find(|&i| stacks[i].0 < *length) else { return 0.0 };
+                let taken = libm::fminimum(stacks[index].1, capacity);
+                stacks[index].1 -= taken;
+                *last_take_tick = tick as f64;
+                if stacks[index].1 == 0.0 {
+                    stacks.remove(index);
+                }
+                taken
+            }
         }
     }
 
@@ -232,12 +343,31 @@ impl Stock {
                 shared[*lane].advance_to(tick);
                 out.push((*last_take_tick == now) as u64);
             }
+            Stock::Fed { .. } => {
+                self.advance_to(tick);
+                let Stock::Fed { stacks, last_take_tick, .. } = self else { unreachable!() };
+                out.extend([(*last_take_tick == now) as u64, stacks.len() as u64]);
+                out.extend(stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            }
         }
         Ok(())
     }
 
     /// BackpressurePickupLane.advanceTo: the head clamps at its offset, each follower 64 behind its place
     fn advance_to(&mut self, tick: i64) {
+        if let Stock::Fed { stacks, speed, dead_end, tick: at, .. } = self {
+            assert!(tick >= *at, "A fed lane cannot move backwards in time");
+            for _ in *at..tick {
+                let mut ahead = if *dead_end { -STACK_SPACING } else { f64::NEG_INFINITY };
+                for s in stacks.iter_mut() {
+                    s.0 = libm::fminimum(s.0, libm::fmaximum(s.0 - *speed, ahead + STACK_SPACING));
+                    ahead = s.0;
+                }
+                stacks.retain(|s| s.0 >= 0.0);
+            }
+            *at = tick;
+            return;
+        }
         let Stock::Backpressure { stock, speed, head_offset, tick: at, .. } = self else { return };
         assert!(tick >= *at, "Backpressure pickup stock cannot move backwards in time");
         let travel = (tick - *at) as f64 * *speed;
@@ -248,6 +378,28 @@ impl Stock {
             s.0 = libm::fmaximum(s.0 - travel, *head_offset + index as f64 * 64.0);
         }
         *at = tick;
+    }
+
+    /// Puts one stack on a fed lane at a position, at the lane's own tick; false, and nothing put, where another stack
+    /// stands closer than a stack's spacing
+    pub fn feed(&mut self, position: f64, count: f64) -> Result<bool, String> {
+        let Stock::Fed { stacks, .. } = self else { return Err("a feed of a lane that is not fed".into()) };
+        if stacks.iter().any(|s| (s.0 - position).abs() < STACK_SPACING) {
+            return Ok(false);
+        }
+        let at = stacks.iter().position(|s| s.0 > position).unwrap_or(stacks.len());
+        stacks.insert(at, (position, count));
+        Ok(true)
+    }
+
+    /// Every stack of a fed lane at the tick, (position, count), from the lane's end upstream
+    pub fn fed_line(&mut self, tick: i64) -> Result<Vec<(f64, f64)>, String> {
+        if !matches!(self, Stock::Fed { .. }) {
+            return Err("the line of a lane that is not fed".into());
+        }
+        self.advance_to(tick);
+        let Stock::Fed { stacks, .. } = self else { unreachable!() };
+        Ok(stacks.clone())
     }
 
     /// BeltPickupLane.snapshot (belt-pickup-lane.ts 39-47) of a moving stock: the stacks that have passed forgotten, then
@@ -335,6 +487,15 @@ impl Lane {
         let stack = stock.peek_with(tick, shared).map(|s| s.1).unwrap_or(0.0);
         let taken = stock.take_with(tick, limit, shared);
         if taken > 0.0 && taken == stack {
+            self.motion.taken(tick, 1.0);
+        }
+        taken
+    }
+
+    /// `take` from the stack at `position` and of `count` items (a turning arm's stack)
+    pub fn take_from(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, position: f64, count: f64, limit: f64) -> f64 {
+        let taken = stock.take_from_with(tick, position, limit, shared);
+        if self.motion.tracked && taken > 0.0 && taken == count {
             self.motion.taken(tick, 1.0);
         }
         taken
@@ -506,6 +667,126 @@ mod tests {
 
     fn traffic() -> Traffic {
         Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed: 32.0, output_drop: None }
+    }
+
+    fn fed(stacks: &[(f64, f64)], dead_end: bool) -> Stock {
+        Stock::Fed { stacks: stacks.to_vec(), speed: 32.0, length: 256.0, dead_end, tick: 0, last_take_tick: f64::NEG_INFINITY }
+    }
+
+    /// Every stack in reach of a stock at a tick, from the lane's end upstream
+    fn in_reach(stock: &mut Stock, tick: i64, shared: &mut [SharedLane]) -> Vec<(f64, f64)> {
+        let mut out = vec![(9.0, 9.0)];
+        stock.stacks_with(tick, shared, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_backed_up_lane_gives_every_standing_stack_in_reach_and_one_of_them_by_its_place() {
+        // as the build makes a dead end's stock: the stacks of the reach and one upstream, 64 apart
+        let stock = (0..5).map(|i| (i as f64 * 64.0, 4.0)).collect();
+        let mut lane = Stock::Backpressure { stock, speed: 32.0, length: 256.0, stack_size: 4.0, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+        assert_eq!(lane.take_from_with(1, 100.0, 4.0, &mut []), 0.0, "no stack stands there");
+        assert!(!lane.has_taken_at(1));
+        // a part of the stack at 64: the rest stays where it stands
+        assert_eq!(lane.take_from_with(1, 64.0, 3.0, &mut []), 3.0);
+        assert_eq!(lane.take_from_with(1, 128.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(in_reach(&mut lane, 2, &mut []), vec![(0.0, 4.0), (64.0, 1.0), (128.0, 4.0), (192.0, 4.0)]);
+        // the rest of it: the stacks behind close up at the belt's step and a new one stands at the tail
+        assert_eq!(lane.take_from_with(2, 64.0, 4.0, &mut []), 1.0);
+        assert_eq!(in_reach(&mut lane, 3, &mut []), vec![(0.0, 4.0), (96.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        assert_eq!(in_reach(&mut lane, 4, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+    }
+
+    #[test]
+    fn a_moving_lane_gives_every_stack_of_its_stream_in_reach_and_one_of_them_by_its_place() {
+        let mut lane = Stock::Moving { remaining: vec![], speed: 32.0, length: 256.0, stack_size: 4.0, phase: 0.0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(32.0, 4.0), (96.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        // a part of the stack at 160: it moves on with the rest in it
+        assert_eq!(lane.take_from_with(1, 160.0, 3.0, &mut []), 3.0);
+        assert!(lane.has_taken_at(1));
+        assert_eq!(lane.take_from_with(1, 224.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(in_reach(&mut lane, 2, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 1.0), (192.0, 4.0)]);
+        // the rest of it: an emptied stack is no stack of the reach
+        assert_eq!(lane.take_from_with(2, 128.0, 4.0, &mut []), 1.0);
+        assert_eq!(in_reach(&mut lane, 3, &mut []), vec![(32.0, 4.0), (160.0, 4.0), (224.0, 4.0)]);
+        assert_eq!(lane.take_from_with(3, 96.0, 4.0, &mut []), 0.0, "nothing stands where the emptied stack would be");
+    }
+
+    #[test]
+    fn a_fed_lane_gives_every_stack_in_reach_and_one_of_them_by_its_place() {
+        let mut lane = fed(&[(0.0, 4.0), (64.0, 4.0), (128.0, 2.0), (400.0, 4.0)], true);
+        assert_eq!(in_reach(&mut lane, 0, &mut []), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 2.0)]);
+        assert_eq!(lane.take_from_with(0, 64.0, 1.0, &mut []), 1.0);
+        assert_eq!(lane.take_from_with(0, 0.0, 4.0, &mut []), 0.0, "one stack a tick");
+        assert_eq!(lane.take_from_with(1, 64.0, 16.0, &mut []), 3.0);
+        assert_eq!(in_reach(&mut lane, 1, &mut []), vec![(0.0, 4.0), (128.0, 2.0)], "nothing takes an emptied stack's place");
+    }
+
+    #[test]
+    fn a_reach_of_a_shared_lane_gives_its_stacks_counted_from_its_downstream_edge() {
+        use crate::shared_lane::{Ratio, SharedLaneArgs};
+        // a dead end 4 tiles long, full: stacks 64 apart from its end at 1024
+        let supply = Ratio { numerator: 120.0, denominator: 1.0 };
+        let mut shared = [SharedLane::new(SharedLaneArgs { speed: 32.0, stack_size: 4.0, supply, infinite_end: None, length_tiles: 4.0, feeders: vec![], cuts_tiles: None })];
+        // the tile from 512 to 768
+        let mut reach = Stock::Reach { lane: 0, edge: 768.0, length: 256.0, last_take_tick: f64::NEG_INFINITY };
+        assert_eq!(in_reach(&mut reach, 1, &mut shared), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0), (192.0, 4.0)]);
+        assert_eq!(reach.take_from_with(1, 128.0, 3.0, &mut shared), 3.0);
+        assert_eq!(reach.take_from_with(1, 192.0, 4.0, &mut shared), 0.0, "one stack a tick");
+        assert_eq!(reach.take_from_with(2, 100.0, 4.0, &mut shared), 0.0, "no stack stands there");
+        assert_eq!(in_reach(&mut reach, 2, &mut shared), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 1.0), (192.0, 4.0)]);
+        // the lane itself lost the items, for every other reach on it
+        assert_eq!(shared[0].stacks.iter().find(|s| s.0 == 640.0), Some(&(640.0, 1.0)));
+    }
+
+    #[test]
+    fn a_fed_lane_with_an_open_end_moves_every_stack_a_step_a_tick_and_lets_them_leave() {
+        let mut lane = fed(&[(16.0, 4.0), (80.0, 4.0), (300.0, 2.0)], false);
+        assert_eq!(lane.fed_line(1).unwrap(), vec![(48.0, 4.0), (268.0, 2.0)], "the stack that passes the end is gone");
+        assert_eq!(lane.fed_line(3).unwrap(), vec![(204.0, 2.0)]);
+        // a stack exactly at the end is still on the lane
+        assert_eq!(fed(&[(32.0, 4.0)], false).fed_line(1).unwrap(), vec![(0.0, 4.0)]);
+        assert_eq!(fed(&[(32.0, 4.0)], false).fed_line(2).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_fed_lane_with_a_dead_end_stops_its_first_stack_at_the_end_and_the_others_a_spacing_behind() {
+        let mut lane = fed(&[(40.0, 4.0), (120.0, 4.0), (400.0, 4.0)], true);
+        assert_eq!(lane.fed_line(1).unwrap(), vec![(8.0, 4.0), (88.0, 4.0), (368.0, 4.0)]);
+        assert_eq!(lane.fed_line(2).unwrap(), vec![(0.0, 4.0), (64.0, 4.0), (336.0, 4.0)], "the second closes up behind the first");
+        assert_eq!(lane.fed_line(20).unwrap(), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0)]);
+    }
+
+    #[test]
+    fn a_fed_lane_closes_a_gap_at_the_belts_step() {
+        // the stack at 64 is taken: the ones behind move up 32 a tick, no further than a spacing behind the one ahead
+        let mut lane = fed(&[(0.0, 4.0), (128.0, 4.0), (192.0, 4.0)], true);
+        assert_eq!(lane.fed_line(1).unwrap(), vec![(0.0, 4.0), (96.0, 4.0), (160.0, 4.0)]);
+        assert_eq!(lane.fed_line(2).unwrap(), vec![(0.0, 4.0), (64.0, 4.0), (128.0, 4.0)]);
+    }
+
+    #[test]
+    fn a_fed_lane_gives_the_stack_furthest_upstream_in_reach_after_the_stacks_have_moved() {
+        // at tick 1 the stack at 272 has moved to 240, inside the reach of 256: the stacks move before the grab
+        let mut lane = fed(&[(0.0, 4.0), (64.0, 4.0), (272.0, 3.0)], true);
+        assert_eq!(lane.peek(0), Some((64.0, 4.0)));
+        assert_eq!(lane.take(1, 16.0), 3.0);
+        assert!(lane.has_taken_at(1));
+        assert_eq!(lane.take(1, 16.0), 0.0, "one stack a tick");
+        assert_eq!(lane.fed_line(1).unwrap(), vec![(0.0, 4.0), (64.0, 4.0)], "an emptied stack is gone and nothing takes its place");
+        // a part of a stack: the rest stays where it is
+        assert_eq!(lane.take(2, 1.0), 1.0);
+        assert_eq!(lane.fed_line(2).unwrap(), vec![(0.0, 4.0), (64.0, 3.0)]);
+    }
+
+    #[test]
+    fn a_feed_puts_a_stack_in_its_place_and_is_refused_closer_than_a_spacing() {
+        let mut lane = fed(&[(0.0, 4.0), (200.0, 4.0)], true);
+        assert_eq!(lane.feed(100.0, 2.0), Ok(true));
+        assert_eq!(lane.feed(150.0, 2.0), Ok(false));
+        assert_eq!(lane.fed_line(0).unwrap(), vec![(0.0, 4.0), (100.0, 2.0), (200.0, 4.0)]);
+        assert!(Stock::Moving { remaining: vec![], speed: 32.0, length: 256.0, stack_size: 4.0, phase: 0.0, last_take_tick: f64::NEG_INFINITY }.feed(0.0, 4.0).is_err());
     }
 
     #[test]

@@ -45,7 +45,7 @@ function scopeRefusal(config: RefusedBuild, captured: ReadonlySet<number>): Past
         try {
             const problem = pickupOutOfScopeProblem(inserter.source);
             if (problem !== null) return { inserter_ids: [id], text: `${prefix}${problem}`, kind: "scope" };
-            assertInserterInScope(id, inserter);
+            assertInserterInScope(id, inserter, config);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             return { inserter_ids: [id], text: message.startsWith(prefix) ? message : `${prefix}${message}`, kind: "scope" };
