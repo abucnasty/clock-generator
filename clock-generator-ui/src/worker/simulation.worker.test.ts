@@ -16,6 +16,7 @@ import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type Engine
 import { readConfigFile, readSavedBuild, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
+import { updateInserter } from '../utils/configForm/edits';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
@@ -344,6 +345,53 @@ describe('a captured inserter kind, quality and filter mode', () => {
         const checked = await send({ type: 'validate', requestId: 55, config }) as ValidationFailedResponse;
         expect(checked.message).toContain('`filter_mode` "blacklist" is refused');
         expect(checked.internal).toBeUndefined();
+    });
+});
+
+describe('a kind and quality picked in the editor (other-inserters P8)', () => {
+    // A gear assembler fed by inserter 1 from the side of a straight turbo belt whose lanes have infinite ends; inserter 2 empties it into a chest
+    const fed = (lanes: object[], feeder: object = {}) => configToFormData(ConfigSchema.parse({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+        inserters: [
+            { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'machine', id: 1 }, ...feeder },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
+        ],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes.map(lane => ({ ...lane, lane_end: { kind: 'infinite' } })) }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+    }));
+    /** The Build check's lines for the form after each update the editor sends for inserter 1, as the List row and the dialog's Save send them */
+    const linesAfter = async (form: ConfigFormData, ...updates: Partial<ConfigFormData['inserters'][number]>[]) => {
+        const edited = updates.reduce((build, update) => updateInserter(build, 0, update), form);
+        const config = formDataToConfig(edited);
+        return { config, lines: listed(await coverageOf(config), config.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration })) };
+    };
+    const refusal = 'Inserter 1: picking up from a belt with an epic long-handed-inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet';
+
+    it('refuses an Epic long-handed inserter with a hand of 4 on the near lane of 4-item stacks, blocks generation, and clears on the way back', async () => {
+        // the hand omitted: the stack inserter's full hand of 16, which the game was compared with; the long-handed inserter's 4
+        const form = fed([{ ingredient: 'iron-plate', stack_size: 4 }]);
+        expect((await linesAfter(form)).lines).toEqual([]);
+        const into = await linesAfter(form, { prototype: 'long-handed-inserter' }, { quality: 'epic' });
+        expect(into.config.inserters[0]).toMatchObject({ prototype: 'long-handed-inserter', quality: 'epic' });
+        expect(into.config.inserters[0].stack_size).toBeUndefined();
+        expect(into.lines).toEqual([{ text: expect.stringContaining(refusal), blocksGeneration: true }]);
+        expect(await send({ type: 'validate', requestId: 70, config: into.config })).toMatchObject({ type: 'validation-failed', message: expect.stringContaining(refusal) });
+        const back = await linesAfter(form, { prototype: 'long-handed-inserter' }, { quality: 'epic' }, { prototype: undefined }, { quality: undefined });
+        expect([back.config.inserters[0].prototype, back.config.inserters[0].quality]).toEqual([undefined, undefined]);
+        expect(back.lines).toEqual([]);
+    });
+
+    it('warns of a Normal bulk inserter with a hand of 11 on two full lanes of equal stacks, and Check goes on', async () => {
+        const both = [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: 'iron-plate', stack_size: 4 }];
+        const form = fed(both);
+        expect((await linesAfter(form)).lines).toEqual([]);
+        const into = await linesAfter(form, { prototype: 'bulk-inserter' }, { quality: 'normal' }, { stack_size: 11 });
+        expect(into.lines).toEqual([{ text: 'Belt pickup not tested', blocksGeneration: false }]);
+        expect((await coverageOf(into.config)).pickupsNotTested).toMatchObject([{ inserter_id: 1, hand_size: 11 }]);
+        expect(await send({ type: 'validate', requestId: 71, config: into.config })).toMatchObject({ type: 'validated' });
+        // the hand back on Automatic: the bulk inserter's own 12, which the game was compared with
+        expect((await linesAfter(form, { prototype: 'bulk-inserter' }, { quality: 'normal' }, { stack_size: 11 }, { stack_size: undefined })).lines).toEqual([]);
     });
 });
 
