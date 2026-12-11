@@ -15,6 +15,7 @@ import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
+import { WithQuality } from './QualityBadge';
 import { ItemSelector } from './ItemSelector';
 import { PartPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
@@ -186,6 +187,7 @@ interface BlueprintSetpointRowProps {
     onSetpointChange: (setpoint: TargetValues) => void;
     itemNames: readonly string[];
     checked: boolean;
+    fluid?: boolean;
     /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
     locked?: boolean;
     onToggle: () => void;
@@ -194,13 +196,13 @@ interface BlueprintSetpointRowProps {
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, locked = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
+export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
         <ItemSelector label="Setpoint item" value={setpoint.item === '' ? null : setpoint.item} options={[...itemNames]} size="small" minWidth={200}
             onChange={item => onSetpointChange({ ...setpoint, item: item ?? '' })} />
-        <NumberField label="Items per second" size="small" min={0} sx={{ width: 120 }}
+        <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
             value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
             onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />
         <NumberField label="Copies" size="small" min={1} step={1} sx={{ width: 96 }} value={setpoint.copies}
@@ -307,7 +309,8 @@ function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | u
     }
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
-            {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}><FactorioIcon name={entity.name} size={18} /></Box>}
+            {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>
+                <WithQuality quality={entity.quality} size={18}><FactorioIcon name={entity.name} size={18} /></WithQuality></Box>}
             {note.code === 'circuit:enable' ? circuitEnableNote(entity?.row?.id ?? note.entity_number) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
         </Typography>
         {note.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}

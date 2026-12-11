@@ -81,6 +81,16 @@ export function madeTargetBalance(
     });
 }
 
+export function fluidTargetBalance(
+    machines: readonly Machine[], registry: ReadableEntityRegistry, config: Config, cycle_ticks: number,
+): Balance {
+    const { facts, graph } = balanceBuildOf(config);
+    return balanceOf(facts, graph, {
+        counts: "fluid", cycle_ticks, idle_fillers: idleFillersOf(registry),
+        outputs: machines.map(machine => ({ machine: machine.entity_id.id, amount: machine.output.amount_per_craft })),
+    });
+}
+
 /**
  * The balance of a cycle for a target that counts an item destroyed (target-ends.ts), by plain arithmetic. Each
  * machine that destroys it is brought `hands_per_machine` hands of it from outside the build a cycle, split evenly among

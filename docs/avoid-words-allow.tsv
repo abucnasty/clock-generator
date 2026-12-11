@@ -11,3 +11,4 @@ process	verification process	A process of checking, not a build
 end	(dead|infinite|unknown|lane) ends?	Dead end, infinite end, unknown end and lane end are terms of the glossary (Lane end)
 end	end of each lane	The end of a lane is its lane end, a term of the glossary (Lane end)
 setup	setup(/gate smoke runs| pilots)	A probe's trial runs in a game test of the fixture README, not a build
+backed-up	ordinary backed-up supply retains finite stock and refills gaps at belt speed\.	Existing sentence in the simulator goals

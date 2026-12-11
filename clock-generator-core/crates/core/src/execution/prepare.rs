@@ -512,7 +512,7 @@ pub fn prepare_ticks(world: &mut World, mut after_tick: impl FnMut(&World)) -> R
         if world.tick > PREPARE_TICK_LIMIT {
             return Err("Simulation exceeded 1,000,000 ticks without reaching ready state".into());
         }
-        if world.machines.iter().any(|m| m.status != MachineStatus::FullOutput) {
+        if world.machines.iter().any(|m| m.output_item.is_some() && m.status != MachineStatus::FullOutput) {
             continue;
         }
         if buffers.iter().any(|&c| !world.containers[c].is_full()) {

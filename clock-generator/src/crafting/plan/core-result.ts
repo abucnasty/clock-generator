@@ -892,6 +892,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     const output_cycle_plan: OutputCyclePlan = {
         total_duration: Duration.ofTicks(total_duration_ticks.toDecimal(), exact && ratioOf(total_duration_ticks)),
         total_duration_ticks,
+        ...(plan_member.fluid_per_cycle !== undefined && { fluid_per_cycle: pairOf(plan_member.fluid_per_cycle) }),
         entity_transfer_map,
         production_rate: target_production_rate,
         fractional_swings_enabled: plan_member.fractional_swings_enabled,

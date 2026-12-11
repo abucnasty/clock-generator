@@ -401,6 +401,7 @@ function idsText(inserters: number[], drills: number[]): string {
  */
 export function clockDescriptionLines(args: {
     item_name: string;
+    fluid?: boolean;
     items_per_second: SetpointRate;
     copies: number;
     window_cycle_text: string;
@@ -408,14 +409,15 @@ export function clockDescriptionLines(args: {
     /** The config's inserters and drills that no combinator switches on */
     not_clocked: { inserters: number[]; drills: number[] };
 }): string[] {
-    const item = itemIcons([args.item_name]);
+    const item = args.fluid ? `[fluid=${args.item_name}]` : itemIcons([args.item_name]);
     const { items_per_second, copies } = args;
     const total = typeof items_per_second === "number" ? formatRate(items_per_second) : rateText(items_per_second);
-    let rate = `${total}/s`;
+    const unit = args.fluid ? " fluid/s" : "/s";
+    let rate = `${total}${unit}`;
     if (copies !== 1) {
         const each = typeof items_per_second === "number" ? formatRate(items_per_second / copies)
             : exactRateUnits(items_per_second, copies).copy_second.toString();
-        rate += ` over ${formatRate(copies)} copies (${each}/s each)`;
+        rate += ` over ${formatRate(copies)} copies (${each}${unit} each)`;
     }
     const lines = [
         `Clock for ${item} ${rate}. ${args.window_cycle_text}`,

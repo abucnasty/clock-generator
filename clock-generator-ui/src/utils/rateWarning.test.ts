@@ -48,6 +48,13 @@ describe('copyBlueprintLabelOf', () => {
         expect(rateWarningOf(atTarget)).toBeNull();
         expect(copyBlueprintLabelOf(atTarget, false)).toBe('Copy blueprint');
     });
+
+    it('uses fluid units for a missed fluid setpoint', () => {
+        const short = clock(70, -5);
+        short.assessment.product_kind = 'fluid';
+        expect(rateWarningOf(short)).toContain('it runs at 70 fluid/s; requested 75 fluid/s');
+        expect(copyBlueprintLabelOf(short, false)).toBe('Copy blueprint (70 fluid/s, below setpoint)');
+    });
 });
 
 describe('sentence numbers in warning and Copy text', () => {

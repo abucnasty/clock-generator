@@ -52,6 +52,9 @@ impl OutputCyclePlanRead {
         let mut o = serde_json::Map::new();
         o.insert("total_duration_ticks".into(), numbers(&[self.total_duration_ticks.0, self.total_duration_ticks.1]));
         o.insert("total_duration".into(), codec_number(self.total_duration));
+        if let Some((n, d)) = self.fluid_per_cycle {
+            o.insert("fluid_per_cycle".into(), numbers(&[n, d]));
+        }
         o.insert("fractional_swings_enabled".into(), json!(self.fractional_swings_enabled));
         o.insert("cycle_multiplier".into(), self.cycle_multiplier.map_or_else(unset, codec_number));
         o.insert(

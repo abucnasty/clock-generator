@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
-import { buildTraits } from "./build-traits";
+import { buildTraits, machineTraitsOf, type NodeTraits } from "./build-traits";
 import { TRAIT_BASIS } from "./trait-basis";
 
 /** The paths of the figures a trait holds, as TraitFieldPath spells them: no path for a null, nothing for an empty list */
@@ -35,16 +35,18 @@ function figurePaths(value: unknown, path: string, paths: Set<string>): void {
 describe("TRAIT_BASIS", () => {
     // The compiler holds TRAIT_BASIS to the trait types (Record<TraitFieldPath, Basis>): a field without a row, or a row
     // without a field, does not build. This holds the types to what the builder makes.
-    it("has a row for every figure the traits of the samples hold, and every row is a figure one of them holds", async () => {
+    it("has a row for every figure the samples and the fluid mock hold", async () => {
         const paths = new Set<string>();
+        const collect = (node: NodeTraits) => {
+            for (const [trait, value] of Object.entries(node)) {
+                if (trait !== "kind" && trait !== "entity") figurePaths(value, trait, paths);
+            }
+        };
         for (const file of Object.values(ConfigPaths)) {
             const traits = buildTraits(await parseConfig(fs.readFileSync(file, "utf8")) as Config);
-            for (const node of Object.values(traits)) {
-                for (const [trait, value] of Object.entries(node)) {
-                    if (trait !== "kind" && trait !== "entity") figurePaths(value, trait, paths);
-                }
-            }
+            Object.values(traits).forEach(collect);
         }
+        collect(machineTraitsOf({ id: 1, prototype: "foundry", recipe: "iron-ore-melting", crafting_speed: 4, productivity: 50 }));
         expect([...paths].filter(path => !(path in TRAIT_BASIS)), "figures without a row").toEqual([]);
         expect(Object.keys(TRAIT_BASIS).filter(path => !paths.has(path)), "rows no sample holds").toEqual([]);
     });

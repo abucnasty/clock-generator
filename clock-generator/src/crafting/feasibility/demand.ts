@@ -460,6 +460,10 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
     const crafts = new Map(view.groups.map(group => [group.key, ZERO]));
 
     const basis = new Map<string, CraftsBasis>();
+    const target_yield = new Map(view.groups.filter(group => facts.target.counts === "made" && group.members[0].yield.results
+        .some(result => result.item === facts.target.item && result.product_kind === "fluid"))
+        .map(group => [group.key, group.yields.get(facts.target.item)!.multiply(group.members.length)] as const));
+    const total_fluid = sumOf([...target_yield.values()])!;
 
     // the destroyed target: its one destroying group crafts at least the target over the most a craft destroys
     const destroyers = destroyersOf(view);
@@ -520,6 +524,15 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         // what a group must craft for what it is charged from outside the unit, and the target it destroys
         const direct = (group: ProducerGroup): CraftsBasis | null => {
             let best = destroyed.get(group.key) ?? null;
+            const fluid = target_yield.get(group.key);
+            if (fluid !== undefined) {
+                best = {
+                    item: facts.target.item,
+                    per_second: exact(facts.target.per_copy).multiply(fluid).divide(total_fluid),
+                    per_craft: group.yields.get(facts.target.item)!,
+                    how: "made",
+                };
+            }
             for (const [item, made] of group.yields) {
                 const per_second = outside.get(`${group.key}\n${item}`) ?? ZERO;
                 if (best === null ? per_second.getNumerator > 0 : above(per_second.divide(made), best.per_second.divide(best.per_craft))) {

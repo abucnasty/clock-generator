@@ -41,7 +41,7 @@ describe('a recycler placing results into a machine', () => {
     it('fills to the shared drill stop, keeps rejected results, and resumes once room returns', () => {
         const config = cell(); config.inserters = config.inserters.filter(inserter => inserter.id === 1);
         const [source, target] = createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine);
-        const item = source.output.ingredient.item, limit = directMachineInsertionLimit(item, target);
+        const item = source.outputs[0].ingredient.item, limit = directMachineInsertionLimit(item, target);
         const probe = new PartScenario(config);
         probe.advance(10_000);
         const first = probe.machine('machine:1', ['advanced-circuit']);

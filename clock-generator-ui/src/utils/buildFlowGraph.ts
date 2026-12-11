@@ -61,6 +61,9 @@ export type EntityNodeData = {
 
 export type InserterNodeData = {
     inserterId: number;
+    /** The row's kind and quality, each omitted when the row leaves it out */
+    prototype?: string;
+    quality?: string;
     stackSize: number;
     filterIcons?: string[];
     /** The List row's chip text for a rule other than Auto ("Enable: Clocked 0–7 of 192") */
@@ -358,6 +361,8 @@ export function buildFlowGraph(
             ariaLabel: nodeAriaLabel(label, `${items ? `takes ${items} ` : ''}${route}`, rule.quiet ? undefined : `Enable: ${rule.summary}`),
             data: {
                 inserterId: inserter.id,
+                prototype: inserter.prototype,
+                quality: inserter.quality,
                 stackSize: effectiveInserterStackSize(inserter),
                 filterIcons,
                 ...(!rule.quiet && { enableChip: rule.chip, enableSummary: rule.summary }),

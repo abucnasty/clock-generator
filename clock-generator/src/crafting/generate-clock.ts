@@ -23,6 +23,7 @@ import { OutputShareAllocationError } from "./sequence/cycle/output-shares";
 import { currentRunMemo } from "./plan/run-memo";
 import { graphOf } from "./feasibility/assert-feasible";
 import { machineLoopsOf } from "./candidates/loop-windows";
+import { isFluidSetpoint } from "../config/setpoint-check";
 import { fillsAreObserved } from "./fill-report";
 import { equalShareTaktClock, taktWindowRoomApplies, taktWindowRoomClock } from "./plan/takt-window-room";
 
@@ -467,6 +468,7 @@ export function generateClockWithSwingBackoff(
 ): BlueprintGenerationResult {
     const logger = options.logger ?? defaultLogger;
 
+    if (isFluidSetpoint(config)) return generate(config, options);
     const swing_count_forced = config.overrides?.terminal_swing_count !== undefined;
     const can_prune_window_cycles = !swing_count_forced && options.fractional_swings !== true
         && config.setpoint.counts !== "destroyed";

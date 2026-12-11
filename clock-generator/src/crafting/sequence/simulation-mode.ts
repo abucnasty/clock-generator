@@ -45,6 +45,7 @@ function simulationModeForOutput(
     assert(is_output_inserter, `Inserter ${inserter.entity_id} is not an output inserter for machine ${source_machine.entity_id}`)
 
     const output_block = source_machine.output.outputBlock;
+    if (output_block === null) return SimulationMode.NORMAL;
 
     const expected_transfer_count = entity_transfer_count.total_transfer_count;
     const expected_transfer_amount = expected_transfer_count.multiply(handSizeFor(inserter, source_machine.output.item_name)).toDecimal();

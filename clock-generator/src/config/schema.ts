@@ -16,7 +16,7 @@ import { MachineStatus } from "../state/entity-status";
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from "./copies-value";
 import { readRecipeSetpointAsItem } from "./setpoint-item";
 import { reasonString } from "./setpoint-refusal";
-import { refusalOfSetpoint } from "./setpoint-check";
+import { refusalOfFluidSetpoint, refusalOfSetpoint } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
@@ -141,7 +141,7 @@ export const TargetProductionRateConfigSchema = z.object({
     items_per_second: z.union([z.number().positive(), z.strictObject({
         numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
         denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
-    }).refine(isRatePair, "Use a reduced positive fraction.")]).describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction."),
+    }).refine(isRatePair, "Use a reduced positive fraction.")]).describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies."),
     copies: z.number().positive().refine(isShortDecimalCopies, {
         message: COPIES_DECIMAL_ERROR,
     }).describe("The number of identical builds in the game, which can be partial, for example 2.25. "
@@ -965,8 +965,11 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
 }).superRefine((config, context) => {
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
     // or of a recipe that has no item result, is refused with the code and its data (the page words it)
-    if (FactorioDataService.isAvailable() && (config.setpoint.counts ?? "made") === "made") {
-        const reason = refusalOfSetpoint(config.setpoint.item, config.machines.map(machine => machine.recipe));
+    if (FactorioDataService.isAvailable()) {
+        const { item, counts } = config.setpoint;
+        const recipes = config.machines.map(machine => machine.recipe);
+        const reason = refusalOfFluidSetpoint(item, counts, recipes)
+            ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, recipes));
         if (reason !== null) {
             context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason }, message: reasonString(reason) });
         }

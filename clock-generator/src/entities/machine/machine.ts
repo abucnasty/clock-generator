@@ -5,6 +5,7 @@ import { AutomatedInsertionLimit, ConsumptionRate } from "./input";
 import { FuelSlot } from "./fuel";
 import { MachineMetadata } from "./machine-metadata";
 import { MachineOutput, OutputBlock, OverloadMultiplier, ProductionRate } from "./output";
+import type { MachineFluidOutput } from "./output/machine-output";
 import { RecipeMetadata, expectedAmount, amountIgnoredByProductivity } from "./recipe";
 import { CraftingMachinePrototype, EnrichedIngredient, FactorioDataService, Ingredient } from "../../data";
 import { BonusProductivityRate, CraftingRate, InsertionDuration, FuelConsumption } from "./traits";
@@ -30,8 +31,8 @@ export class Machine implements Entity {
         public readonly metadata: MachineMetadata,
         public readonly overload_multiplier: OverloadMultiplier,
         public readonly inputs: MachineInputs,
-        public readonly output: MachineOutput,
-        /** The main product first, then the by-products */
+        public readonly output: MachineOutput | MachineFluidOutput,
+        /** Inventory products, the main product first */
         public readonly outputs: readonly MachineOutput[],
         public readonly crafting_rate: CraftingRate,
         public readonly bonus_productivity_rate: BonusProductivityRate,
@@ -158,13 +159,14 @@ function createMachine(
     const craftingRate = machineCraftingRate(recipe, metadata.crafting_speed);
     const { amount_per_craft, production_rate } = mainProductOf(recipe, craftingRate, metadata.productivity);
 
-    const machineOutput: MachineOutput = {
+    const outputRate = {
         item_name: recipe.output.name,
         amount_per_craft,
         production_rate,
-        ingredient: recipe.output,
-        outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier)
     };
+    const machineOutput: MachineOutput | MachineFluidOutput = recipe.output.item === undefined
+        ? { ...outputRate, ingredient: recipe.output, outputBlock: null }
+        : { ...outputRate, ingredient: recipe.output, outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
     const byProducts = recipe.outputs.slice(1).map(result =>
         createByProductOutput(result, craftingRate.crafts_per_tick, metadata.productivity)
@@ -183,7 +185,7 @@ function createMachine(
         overload_multiplier,
         machineInputs,
         machineOutput,
-        [machineOutput, ...byProducts],
+        machineOutput.outputBlock === null ? [] : [machineOutput, ...byProducts],
         craftingRate,
         bonusProductivityRate,
         insertionDurationWindowCycle,
@@ -317,7 +319,9 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
     logger.log(`  Productivity: ${machine.metadata.productivity}%`);
     logger.log(`  Output Per Craft: ${machine.output.amount_per_craft.toDecimal().toFixed(2)}`);
     logger.log(`  Output Rate: ${machine.output.production_rate.amount_per_second.toDecimal().toFixed(2)} per second`);
-    logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${machine.output.outputBlock.item_name}`);
+    if (machine.output.outputBlock !== null) {
+        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${machine.output.outputBlock.item_name}`);
+    }
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);
     logger.log(`  Ticks per Bonus Craft: ${machine.bonus_productivity_rate.ticks_per_bonus.toFixed(2)} ticks`);

@@ -34,6 +34,7 @@ import { meteredTakersClock } from "./candidates/metered-takers";
 import { primitiveRoundRobinPollingConfigSupported } from "./candidates/round-robin-polling-primitive";
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, swingCountsListed } from "./planner/window-cycles";
 import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPlanningProvenance, type SecondaryPlanningCount } from "./round-robin-polling-primitive-policy";
+import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
 import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf } from "./plan/unclocked-run";
@@ -498,6 +499,7 @@ function alternativeDefinitions(
     quiet: QuietAlternativeOptions,
     with_chest_drill_fallbacks: boolean = true,
 ): AlternativeDefinition[] {
+    if (isFluidSetpoint(config)) return [];
     const definitions = withChestDrillFallbacks(alternativeDefinitionsWithFuelHandRoom(config, context, quiet), config,
         with_chest_drill_fallbacks, fallback_config => alternativeDefinitions(fallback_config, context, quiet, false));
     // the same alternatives made with shared windows, made when one of them is a clock of the grouped hands rule (except
@@ -1253,6 +1255,7 @@ export function runAlternativeOf(
         // what the exported clock moved in its clock-only run, not the target, which is the same for every alternative
         const achieved_output_items = as_built?.actual_output_items ?? trial.result.stability_check.actual_output_items;
         const assessment: ClockAssessment = { holds: trial.held, disturbance_trial, ...(disturbance_trial_not_tried !== undefined && { disturbance_trial_not_tried }),
+            ...(row.result.output_cycle_plan.fluid_per_cycle !== undefined && { product_kind: "fluid" }),
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),
             wake_ups_per_minute: as_built?.wake_ups?.wake_ups_per_minute ?? null,
             signals_per_minute: as_built?.wake_ups === undefined ? null : signalsPerMinuteOf(as_built.counters, row.result.blueprint, row.result.chest_drills, trial.clock_window_cycle),
@@ -1444,7 +1447,7 @@ function planPrimaryAndTasks(
         ...(!refused && fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
         regions,
     };
-    const tasks: ClockAlternativeTask[] = [...runnable(alternativeDefinitions(config, context, {}), options)
+    const tasks: ClockAlternativeTask[] = isFluidSetpoint(config) ? [] : [...runnable(alternativeDefinitions(config, context, {}), options)
         .map(definition => ({
             id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config),
             ...(definition.fallback === true ? { fallback: true } : {}),
@@ -1909,7 +1912,8 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     // the one they recommend first (their ids in the selection's order)
     const so_far = combineClockAlternativeRuns(runs, it => it.ranking);
     const ranked_ids = so_far.order.map(index => so_far.alternatives[index].id);
-    if (ranked_ids.length > 0 && !isExplored("coordinated_sources")) {
+    const fluid = isFluidSetpoint(config);
+    if (!fluid && ranked_ids.length > 0 && !isExplored("coordinated_sources")) {
         current_step = COORDINATED_SOURCES_LABEL;
         total++;
         report();
@@ -1920,7 +1924,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     }
     // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
     // not inside a group's own generation
-    const region_input = currentRegionScope() === undefined ? regionLayerInputOf(runs, plan.context.regions, it => it.ranking, recommendedForRegions) : null;
+    const region_input = !fluid && currentRegionScope() === undefined ? regionLayerInputOf(runs, plan.context.regions, it => it.ranking, recommendedForRegions) : null;
     if (region_input !== null) {
         current_step = REGION_LAYER_LABEL;
         total++;

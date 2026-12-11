@@ -116,3 +116,18 @@ describe("a machine whose recipe a circuit wire sets", () => {
         });
     });
 });
+
+describe("an inserter's quality in the import summary (other-inserters P8)", () => {
+    it("carries each inserter's decoded quality, normal where the blueprint leaves it out, also for one no list takes", () => {
+        const file = mock();
+        const arms = file.blueprint.entities as (Entity & { name: string; quality?: string; position: { x: number; y: number } })[];
+        arms.find(e => e.entity_number === 3)!.quality = "epic";
+        // an inserter far from the build, which no list takes
+        arms.push({ entity_number: 50, name: "bulk-inserter", quality: "uncommon", position: { x: 100.5, y: 100.5 } });
+        const build = run(file);
+        const entity = (n: number) => build.entities.find(e => e.entity_number === n);
+        expect([entity(3)?.quality, entity(4)?.quality, entity(50)?.quality]).toEqual(["epic", "normal", "uncommon"]);
+        expect(rowOf(build, 50)).toBeUndefined();
+        expect(entity(1)).not.toHaveProperty("quality");
+    });
+});

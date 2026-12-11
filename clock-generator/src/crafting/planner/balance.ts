@@ -97,7 +97,7 @@ interface SeedBase {
 }
 
 /** What the target's edges move a cycle, for a target that counts an item made */
-export interface MadeSeed extends SeedBase {
+interface MadeSeed extends SeedBase {
     readonly counts: "made";
     readonly item: string;
     /**
@@ -114,6 +114,12 @@ export interface MadeSeed extends SeedBase {
     readonly hand: number;
     /** Ticks of the cycle, for what consumers outside the build take off export belts; absent: none is drawn */
     readonly cycle_ticks?: number;
+}
+
+interface FluidSeed extends SeedBase {
+    readonly counts: "fluid";
+    readonly outputs: readonly { readonly machine: string; readonly amount: Fraction }[];
+    readonly cycle_ticks: number;
 }
 
 /** What the target's edges move a cycle, for a target that counts an item destroyed */
@@ -134,7 +140,7 @@ export interface DestroyedSeed extends SeedBase {
     }[];
 }
 
-export type BalanceSeed = MadeSeed | DestroyedSeed;
+export type BalanceSeed = MadeSeed | FluidSeed | DestroyedSeed;
 
 /** One item an inserter or a drill moves a cycle, in hands */
 export interface BalancedItem {
@@ -581,10 +587,12 @@ function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransf
 // The two targets
 // ---------------------------------------------------------------------------------------------------------------------
 
-function balanceMade(view: BalanceView, seed: MadeSeed): Balance {
+function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
     const listing = new Listing();
     const direct: Asked = new Map();
-    for (const output of seed.outputs) {
+    if (seed.counts === "fluid") {
+        for (const output of seed.outputs) ask(direct, output.machine, output.amount);
+    } else for (const output of seed.outputs) {
         const swings = seed.output_shares?.get(output.machine) ?? seed.swings;
         const per_taker = swings.divide(output.takers.length);
         for (const taker of output.takers) {
@@ -653,7 +661,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
 /** The balance of a cycle: what every edge moves and every machine makes for what the target's edges move */
 export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): Balance {
     const view = viewOf(facts, graph, seed.idle_fillers);
-    return seed.counts === "made" ? balanceMade(view, seed) : balanceDestroyed(view, seed);
+    return seed.counts === "destroyed" ? balanceDestroyed(view, seed) : balanceMade(view, seed);
 }
 
 /** The cycles of the window cycle: the lcm of the denominators of every hand a cycle, those of `ignored_items` left out */

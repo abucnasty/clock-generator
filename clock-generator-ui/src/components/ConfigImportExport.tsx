@@ -13,7 +13,7 @@ import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_R
 import { BUTTON_NAMES } from '../utils/a11yLabels';
 import { isBuildFile } from '../utils/sidecarExport';
 import { INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '../utils/wayIn';
-import { maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill, type TargetValues } from '../utils/pasteTarget';
+import { FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill, type TargetValues } from '../utils/pasteTarget';
 import type { ExampleBuild } from '../utils/exampleBuilds';
 import { focusSetpointHeading } from '../utils/introCard';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
@@ -400,6 +400,8 @@ export function ConfigImportExport({
     const leftOut: Partial<Record<PasteCategory, string | null>> = pendingImport?.blueprint && !pendingImport.reduction
         ? Object.fromEntries(PASTE_CATEGORIES.map(category => [category, leftOutLine(category, pendingImport.blueprint!.pasted)])) : {};
     const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
+    const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
+    const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;
     const selectedMachines = candidate?.machines ?? prospectiveMachines;
     const unitOutline = planUnitOutline(planAs, selectedPlan, structure);
@@ -1162,7 +1164,7 @@ export function ConfigImportExport({
                                                 ...(setpoint.copies !== displayedSetpoint!.copies && { copies: setpoint.copies }),
                                             },
                                         });
-                                    }} itemNames={itemNames}
+                                    }} itemNames={[...new Set([...(itemNames ?? []), ...fluidProducts])]} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined} onToggle={toggleBlueprintTarget}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
@@ -1177,7 +1179,7 @@ export function ConfigImportExport({
                                     />}
                                 {pendingImport.fill && <>
                                     <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-                                        {candidate
+                                        {fluidSelected ? FLUID_SETPOINT_CAPTION : candidate
                                             ? `The chosen split imports ${candidate.setpoint.copies} copies at the same total output: ${rateText(candidate.setpoint.items_per_second)}/s ${nameInSentence(itemLabel(candidate.setpoint.item))}.`
                                             : targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
                                         {currentTarget.item !== '' && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(currentTarget, recipeLabel)}`}

@@ -24,8 +24,8 @@ describe("a machine's rule from its prototype", () => {
         const furnace = Machine.fromConfig(machine({ prototype: "electric-furnace" }));
         const crafting = Machine.fromConfig(machine({}));
         expect(furnace.metadata.type).toBe("furnace");
-        expect(furnace.output.outputBlock.ingredients_blocked_at).toBe(100);
-        expect(crafting.output.outputBlock.ingredients_blocked_at).not.toBe(100);
+        expect(furnace.output.outputBlock?.ingredients_blocked_at).toBe(100);
+        expect(crafting.output.outputBlock?.ingredients_blocked_at).not.toBe(100);
     });
 });
 

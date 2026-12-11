@@ -121,7 +121,8 @@ pub struct Machine {
     pub products_finished: i64,
     pub bonus_progress: f64,
     pub carry: Vec<f64>,
-    pub output_item: Item,
+    /// A fluid product pays into the production counter directly.
+    pub output_item: Option<Item>,
     pub output_amount: f64,
     pub output_stack_size: f64,
     pub amount_per_bonus: f64,
@@ -301,7 +302,7 @@ impl Machine {
         if self.places_results || self.discards_overflow {
             return true;
         }
-        self.inventory.get(self.output_item) + amount <= self.output_stack_size
+        self.output_item.is_none_or(|item| self.inventory.get(item) + amount <= self.output_stack_size)
     }
 
     /// Yield.resultStackWaits: a stack of one of its results waits in its output
@@ -396,20 +397,21 @@ impl Machine {
         if !self.by_products_have_space() {
             return false;
         }
-        !(self.inventory.get(self.output_item) >= self.ingredients_blocked_at)
+        self.output_item.is_none_or(|item| !(self.inventory.get(item) >= self.ingredients_blocked_at))
     }
 
     fn add_output(&mut self, amount: f64, sched: &mut Scheduling) {
+        self.total_crafted += amount; // Crafting.countCrafted
+        let Some(item) = self.output_item else { return };
         let kept = if self.discards_overflow {
-            libm::fminimum(amount, libm::fmaximum(0.0, self.output_stack_size - self.inventory.get(self.output_item)))
+            libm::fminimum(amount, libm::fmaximum(0.0, self.output_stack_size - self.inventory.get(item)))
         } else {
             amount
         };
         if kept > 0.0 {
-            self.inventory.add(self.output_item, kept);
+            self.inventory.add(item, kept);
             self.notify_outputs(sched);
         }
-        self.total_crafted += amount; // Crafting.countCrafted
         self.count_placed_in_output(amount);
     }
 
@@ -697,7 +699,6 @@ impl Machine {
     /// `Crafting.reasonOf` (crafting.ts 142-158) of a change from `from` to `to`, read off the machine as the status
     /// rule left it; `target` its result target (is a machine, World index)
     pub fn reason_of(&self, from: MachineStatus, to: MachineStatus, target: Option<(bool, usize)>) -> Reason {
-        let quantity = self.inventory.get(self.output_item);
         match to {
             MachineStatus::NoFuel => Reason::NoFuelToBurn,
             MachineStatus::Working if from == MachineStatus::FullOutput => Reason::HasInputsAndRoom,
@@ -705,20 +706,25 @@ impl Machine {
             MachineStatus::Working => Reason::HasInputs,
             // Yield.outputFullText(outputFullCode()): its asks in its order
             MachineStatus::FullOutput => {
+                let item = self.output_item.expect("a blocked item output");
+                let quantity = self.inventory.get(item);
                 if self.places_results && self.result_stack_waits() {
                     let item = self.results.iter().find(|&&(item, stack)| self.inventory.get(item) >= stack).expect("a waiting result").0;
                     Reason::ResultStackWaits { item, target }
                 } else if self.holds_products() {
-                    Reason::HoldsProducts { item: self.output_item, stack: self.output_stack_size }
+                    Reason::HoldsProducts { item, stack: self.output_stack_size }
                 } else if !self.has_output_space_for(self.output_amount) {
-                    Reason::NoRoomForCraft { amount: self.output_amount, item: self.output_item, stack: self.output_stack_size }
+                    Reason::NoRoomForCraft { amount: self.output_amount, item, stack: self.output_stack_size }
                 } else if !self.by_products_have_space() {
                     Reason::ByProductFull
                 } else {
-                    Reason::AtOutputBlock { item: self.output_item, quantity, blocked_at: self.ingredients_blocked_at }
+                    Reason::AtOutputBlock { item, quantity, blocked_at: self.ingredients_blocked_at }
                 }
             }
-            MachineStatus::ItemIngredientShortage if from == MachineStatus::FullOutput => Reason::OutputUnderBlock { item: self.output_item, quantity, blocked_at: self.ingredients_blocked_at },
+            MachineStatus::ItemIngredientShortage if from == MachineStatus::FullOutput => {
+                let item = self.output_item.expect("a previously blocked item output");
+                Reason::OutputUnderBlock { item, quantity: self.inventory.get(item), blocked_at: self.ingredients_blocked_at }
+            }
             MachineStatus::ItemIngredientShortage if from == MachineStatus::NoFuel => Reason::FuelArrivedWithoutInputs,
             MachineStatus::ItemIngredientShortage => Reason::NotEnoughInputs,
         }
@@ -755,7 +761,7 @@ mod tests {
             }
             assert!(machine.takes_nothing());
             for input in &machine.inputs { machine.inventory.set(input.item, 0.0); }
-            machine.inventory.set(machine.output_item, machine.ingredients_blocked_at);
+            machine.inventory.set(machine.output_item.unwrap(), machine.ingredients_blocked_at);
             assert!(machine.takes_nothing());
         }
     }

@@ -60,13 +60,14 @@ export interface HandRest {
     ticks: number;
 }
 
-/** The rest of an output inserter's hand above what its machine holds at its output block; null where the hand is not larger */
+/** The rest of an output inserter's hand, where its machine has an item output block that holds less than the hand */
 export function handRestOf(registry: ReadableEntityRegistry, inserter_id: string): HandRest | null {
     const inserter = registry.getAll().find(entity => entity.entity_id.id === inserter_id);
     if (inserter === undefined || !Entity.isInserter(inserter)) return null;
     const machine = registry.getAll().find(entity => entity.entity_id.id === (inserter as Inserter).source.entity_id.id);
     if (machine === undefined || !Entity.isMachine(machine)) return null;
     const output = (machine as Machine).output;
+    if (output.outputBlock === null) return null;
     const hand = handSizeFor(inserter as Inserter, output.item_name);
     const held = Math.min(output.outputBlock.max_stack_size, output.outputBlock.ingredients_blocked_at);
     if (hand <= held) return null;

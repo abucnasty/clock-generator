@@ -4,6 +4,7 @@ import { ChestType } from 'clock-generator/light';
 import { belt, bufferChest, build, inserter, machine } from '../../test/fixtures';
 import { formDataToConfig } from './configMapping';
 import * as edits from './edits';
+import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
     createDefaultConfig, type ConfigFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
 } from './formData';
@@ -85,7 +86,7 @@ describe('rows of each kind', () => {
         { what: 'a machine of Normal quality', before: form(), add: edits.addMachine, rows: (c) => c.machines,
             added: { id: 4, recipe: '', productivity: 0, crafting_speed: 1, quality: 'normal' } },
         { what: 'an inserter from machine 1 to belt 1', before: form(), add: edits.addInserter, rows: (c) => c.inserters,
-            added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 16 } },
+            added: { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } } },
         { what: 'a turbo belt with one empty lane', before: form(), add: edits.addBelt, rows: (c) => c.belts,
             added: { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: '', stack_size: 4 }] } },
         { what: 'a buffer chest by default', before: form(), add: edits.addChest, rows: (c) => c.chests,
@@ -99,6 +100,14 @@ describe('rows of each kind', () => {
         expect(after.slice(0, -1)).toEqual(rows(before));
         expect(after.at(-1)).toEqual({ ...added, _uuid: expect.any(String) });
         expect(rows(before).map((row) => row._uuid)).not.toContain(after.at(-1)!._uuid);
+    });
+
+    it('adds an inserter with its hand omitted, so that it follows a kind chosen later (other-inserters P8)', () => {
+        const added = edits.addInserter(form()).inserters.at(-1)!;
+        expect(Object.keys(added)).not.toContain('stack_size');
+        expect(effectiveInserterStackSize(added)).toBe(16);
+        const fast = edits.updateInserter(edits.addInserter(form()), 3, { prototype: 'fast-inserter' }).inserters.at(-1)!;
+        expect([fast.stack_size, effectiveInserterStackSize(fast)]).toEqual([undefined, 4]);
     });
 
     it('starts a build with a machine of Normal quality, as every entity in the game is unless built otherwise', () => {

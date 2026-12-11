@@ -507,6 +507,12 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         .iter()
         .map(|id| labels.inserters.iter().position(|(l, _)| l == id).ok_or(format!("output inserter {id} not in the build")))
         .collect::<Res<_>>()?;
+    let fluid_outputs: Vec<usize> = if plan.fluid_per_cycle.is_some() {
+        plan.output_machines.iter().map(|id|
+            labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build")))
+            .collect::<Res<_>>()?
+    } else { vec![] };
+    let produced = |world: &World| fluid_outputs.iter().map(|&k| world.machines[k].total_crafted).sum::<f64>();
 
     // runWindowCyclesOf: the window cycle stated, else the ratio's decimal (the option's, or under a rate pair the composed
     // period, whose ratio the run's duration carries), else the plan's cycles
@@ -591,9 +597,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         let emptied: &[String] = if o.keep_output_buffers == Some(true) { &[] } else { &plan.output_machines };
         for id in emptied {
             let m = labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build"))?;
-            let item = world.machines[m].output_item;
-            if world.machines[m].inventory.get(item) > 0.0 {
-                world.machines[m].inventory.set(item, 0.0);
+            let machine = &mut world.machines[m];
+            if let Some(item) = machine.output_item.filter(|&item| machine.inventory.get(item) > 0.0) {
+                machine.inventory.set(item, 0.0);
             }
         }
         // the start the run names (what a recording of the game held), in `setUpTheStart`'s order
@@ -772,7 +778,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     if !(recorded.is_finite() && recorded >= 0.0) {
         return Err(format!("a recorded span of {recorded} ticks"));
     }
-    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
+    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>() + produced(world);
     let dropped_before = dropped(&world);
     // the stock recorder (`StockRecorder`): what it makes is not compared; what it asks of the lanes is made
     let stock = o.machine_stock == Some(true);
@@ -977,7 +983,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         if outputs.iter().any(|&k| t.from_an_empty_pickup[k]) {
             return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
         }
-        repeat_output_items = Some(t.first_recorded.iter().filter(|k| outputs.contains(k)).fold(0.0, |sum, &k| sum + t.recorded[k]));
+        repeat_output_items = Some(if fluid_outputs.is_empty() {
+            t.first_recorded.iter().filter(|k| outputs.contains(k)).fold(0.0, |sum, &k| sum + t.recorded[k])
+        } else { dropped(&world) - dropped_before });
     }
     // a drill's run closed into a machine with no input of its item: `miningDrillMaxInsertion`'s getOrThrow threw there
     if world.transfers.as_ref().is_some_and(|t| t.drill_threw) {

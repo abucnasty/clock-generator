@@ -1,0 +1,18 @@
+{
+    "blueprint": {
+        "item": "blueprint",
+        "version": 562954248388608,
+        "entities": [
+            { "entity_number": 1, "name": "foundry", "position": { "x": 0.5, "y": 0.5 }, "recipe": "iron-ore-melting" },
+            { "entity_number": 2, "name": "bulk-inserter", "position": { "x": -1.5, "y": -2.5 }, "direction": 0 },
+            { "entity_number": 3, "name": "bulk-inserter", "position": { "x": 2.5, "y": -2.5 }, "direction": 0, "override_stack_size": 1 },
+            { "entity_number": 4, "name": "infinity-chest", "position": { "x": -1.5, "y": -3.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "iron-ore", "count": 50, "mode": "exactly" }] } },
+            { "entity_number": 5, "name": "infinity-chest", "position": { "x": 2.5, "y": -3.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "calcite", "count": 10, "mode": "exactly" }] } }
+        ]
+    },
+    "research": {
+        "profile": "Ore melting",
+        "template": null,
+        "bonuses": { "mining_drill_productivity_bonus": 0, "inserter_stack_size_bonus": 0, "bulk_inserter_capacity_bonus": 4, "belt_stack_size_bonus": 0, "recipes": {} }
+    }
+}

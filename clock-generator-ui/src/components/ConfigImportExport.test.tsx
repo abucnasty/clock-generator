@@ -22,6 +22,8 @@ import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, leftOutRows, notReadText } 
 import { targetToFill } from '../utils/pasteTarget';
 import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/wayIn';
+import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
+import { GameNamesContext } from '../hooks/useGameNames';
 
 const validate = vi.hoisted(() => vi.fn());
 // each render of a machine row's field (its input named "Speed, …" or "Productivity, …"); the other fields are not counted
@@ -404,6 +406,7 @@ describe('a pasted blueprint', () => {
             if (result.type !== 'answer') throw new Error(JSON.stringify(result));
             return result.answer;
         });
+        return send;
     }
 
     describe('exact repeats without a suggested setpoint', () => {
@@ -591,6 +594,58 @@ describe('a pasted blueprint', () => {
         await user.click(within(dialog).getByRole('button', { name: /iron.ore/i }));
         await vi.waitFor(() => expect(within(dialog).queryByRole('combobox', { name: 'Drill 1 mines' })).toBeNull());
         expect(drills.queryByText('2 of the 2 read are not imported: 1 left out: what it drops into is left out, 1 left out: it drops into nothing the site reads.')).not.toBeNull();
+    });
+
+    it('shows and applies the lowered molten iron setpoint read by the WASM worker', async () => {
+        const send = await answerWithRealWorker();
+        seedProfiles('ore-melting', [{ id: 'ore-melting', name: molten.research.profile, template: null, bonuses: molten.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: molten.blueprint } as never));
+        const dialog = await dialogOpen();
+        const rate = within(dialog).queryByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+        expect(rate?.value).toBe('93.75');
+        expect(within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('Molten iron');
+        expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
+        expect(apply().disabled).toBe(false);
+        await typeInto(user, rate!, '75');
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0]?.[0];
+        expect(accepted?.setpoint).toMatchObject({ item: 'molten-iron', items_per_second: 75 });
+        const config = formDataToConfig(accepted!);
+        expect(config.output_lines).toBeUndefined();
+        expect(await send({ type: 'query', requestId: 102, query: { kind: 'paste-refusals', config } })).toMatchObject({
+            type: 'answer', answer: [],
+        });
+        expect(await send({ type: 'validate', requestId: 100, config })).toMatchObject({ type: 'validated' });
+        expect(await send({ type: 'plan', runId: 101, config, streamLogs: false })).toMatchObject({
+            type: 'primary-completed',
+            primary: { alternatives: [expect.objectContaining({
+                assessment: expect.objectContaining({ holds: true, product_kind: 'fluid', items_per_second: 75 }),
+                ranking: expect.objectContaining({ meets_target_rate: true, rate_off_target: 0 }),
+            })] },
+        });
+    });
+
+    it('keeps an explicit molten iron pick when it asks about the paste again', async () => {
+        await answerWithRealWorker();
+        seedProfiles('ore-melting', [{ id: 'ore-melting', name: molten.research.profile, template: null, bonuses: molten.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        const blueprint = { ...molten.blueprint, entities: [...molten.blueprint.entities,
+            { entity_number: 6, name: 'assembling-machine-3', position: { x: 8.5, y: 0.5 }, recipe: 'iron-gear-wheel' }] };
+        await pasteText(encodeBlueprintFileBrowser({ blueprint } as never));
+        const dialog = await dialogOpen();
+        const item = within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' });
+        expect(item.value).toBe('Iron gear wheel');
+        await user.click(item);
+        await user.click(await screen.findByRole('option', { name: /^Molten iron/ }));
+        const rate = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+        await typeInto(user, rate, '75');
+        await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'molten-iron', copies: 2 }));
+        await vi.waitFor(() => expect(item.value).toBe('Molten iron'));
+        expect(rate.value).toBe('75');
     });
 
     it('previews a worker split on the original layout and applies its candidate only on Import', async () => {

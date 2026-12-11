@@ -284,7 +284,7 @@ export function pitchPickupsTransferWindows(
         }
         const source = entity_registry.getEntityByIdOrThrow(entity.source.entity_id);
         const stack_size = Entity.isMachine(source) ? handSizeFor(entity, source.output.item_name) : entity.metadata.stack_size;
-        if (!Entity.isMachine(source) || stack_size >= source.output.outputBlock.ingredients_blocked_at
+        if (!Entity.isMachine(source) || source.output.outputBlock === null || stack_size >= source.output.outputBlock.ingredients_blocked_at
             || transfers.length === 0 || transfers.some(t => t.amount !== stack_size)) {
             continue;
         }
@@ -310,9 +310,10 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
     const planned = clockOfPlan(plan, options);
     const { output_inserters, output_machine_state_machines, swing_counts, output_inserter_ids, recipe_lcm, duration } = plan.run;
     // waiting for a full hand past the output block would refuse input drops every cycle
-    const full_hand_fits = output_inserters.every((inserter, index) =>
-        handSizeFor(inserter, output_machine_state_machines[index].output.item_name)
-            < output_machine_state_machines[index].output.outputBlock.ingredients_blocked_at);
+    const full_hand_fits = output_inserters.length > 0 && output_inserters.every((inserter, index) => {
+        const output = output_machine_state_machines[index].output;
+        return output.outputBlock !== null && handSizeFor(inserter, output.item_name) < output.outputBlock.ingredients_blocked_at;
+    });
     const output_swings = new Map<string, number>();
     for (const [entity_id, etc] of swing_counts.entries()) {
         if (output_inserter_ids.has(entity_id.id)) {

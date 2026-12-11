@@ -2,11 +2,20 @@ import Fraction from "../../../data-types/fraction";
 import { ProductionRate } from "./production-rate";
 import { OutputBlock } from "./output-block";
 import { EnrichedIngredient } from "../../../data";
+import type { FluidProduct } from "../recipe/recipe-metadata";
 
-export interface MachineOutput {
+interface OutputRate {
     readonly item_name: string;
     readonly amount_per_craft: Fraction;
     readonly production_rate: ProductionRate;
+}
+
+export interface MachineOutput extends OutputRate {
     readonly ingredient: EnrichedIngredient;
     readonly outputBlock: OutputBlock;
+}
+
+export interface MachineFluidOutput extends OutputRate {
+    readonly ingredient: FluidProduct;
+    readonly outputBlock: null;
 }

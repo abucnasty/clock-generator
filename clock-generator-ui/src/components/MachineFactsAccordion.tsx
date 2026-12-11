@@ -41,6 +41,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
 
     const share = targetRate?.crafting_share ?? 1;
     const outputRate = targetRate?.output_rate_per_second ?? facts.output_rate_per_second;
+    const outputUnit = facts.product_kind === 'fluid' ? ' fluid/s' : '/s';
     const rateContext = targetRate ? 'planned at target' : 'at maximum crafting speed';
     const details = (
             <AccordionDetails sx={{ pt: 0 }}>
@@ -67,8 +68,8 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                         />
                         <FactItem
                             label={targetRate ? 'Rate at the setpoint' : 'Max rate'}
-                            value={`${formatNumberText(outputRate)}/s`}
-                            tooltip={`${outputRate}/s ${rateContext}`}
+                            value={`${formatNumberText(outputRate)}${outputUnit}`}
+                            tooltip={`${outputRate}${outputUnit} ${rateContext}`}
                         />
                         {targetRate && <FactItem
                             label="Capacity used"
@@ -76,10 +77,10 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                                 {formatNumberText(share * 100, { maxDecimals: 1 })}%{share > 1 ? ' — above max' : ''}
                             </Box>}
                         />}
-                        <FactItem
+                        {facts.output_block_size !== null && <FactItem
                             label="Output Block"
                             value={facts.output_block_size.toString()}
-                        />
+                        />}
                     </Box>
                 </Box>
 
@@ -233,10 +234,10 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                 <Typography variant="body2" component="span" color="text.secondary">
                     Machine Facts
                 </Typography>
-                <Tooltip title={`${targetRate ? 'Planned output at target' : 'The most this machine can make'}: ${outputRate}/s`} arrow describeChild>
+                <Tooltip title={`${targetRate ? 'Planned output at target' : 'The most this machine can make'}: ${outputRate}${outputUnit}`} arrow describeChild>
                     <Chip
                         size="small"
-                        label={targetRate ? `at target ${formatNumberText(outputRate)}/s` : maxRateLabel(outputRate)}
+                        label={targetRate ? `at target ${formatNumberText(outputRate)}${outputUnit}` : maxRateLabel(outputRate, undefined, outputUnit)}
                         variant="outlined"
                         sx={{ fontSize: '0.7rem' }}
                     />

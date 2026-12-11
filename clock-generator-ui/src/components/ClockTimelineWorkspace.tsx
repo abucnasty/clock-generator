@@ -16,6 +16,8 @@ import { TimelineTickInspector } from './TimelineTickInspector';
 import { TimelinePauses } from './TimelinePauses';
 import { EntitySelector } from './EntitySelector';
 import { entitySelectorKey, type EntitySelectorOption } from '../utils/entitySelector';
+import { inserterNumbered } from '../utils/inserterMetadata';
+import { HistoryInserters } from '../hooks/useHistoryInserters';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { chestConfigItems } from '../utils/configForm/formData';
 import { entityOptionsOf } from '../utils/inserterOptions';
@@ -105,7 +107,8 @@ export function ClockTimelineWorkspace(props: ClockTimelineWorkspaceProps) {
     }, [props.config, itemLabel, recipeLabel]);
     const selectorOptions = useMemo(() => options.map((entity): EntitySelectorOption => identities.get(entity.id) ?? {
         type: entity.type, id: Number(entity.id.split(':')[1]), label: entityLabelIn(props.config?.chests, entity.type, Number(entity.id.split(':')[1])),
-        icon: entity.type === 'inserter' ? props.config?.inserters?.find((ins, index) => (ins.id ?? index + 1) === Number(entity.id.split(':')[1]))?.prototype ?? 'stack-inserter'
+        ...(entity.type === 'inserter' && { quality: inserterNumbered(props.config?.inserters, Number(entity.id.split(':')[1]))?.quality ?? 'legendary' }),
+        icon: entity.type === 'inserter' ? inserterNumbered(props.config?.inserters, Number(entity.id.split(':')[1]))?.prototype ?? 'stack-inserter'
             : entity.type === 'drill' ? 'electric-mining-drill' : entity.type === 'chest' ? 'steel-chest' : 'assembling-machine-3',
         sublabel: entity.recipe ? recipeLabel(entity.recipe) : undefined,
         ingredientIcons: entity.recipe ? [entity.recipe] : entity.items,
@@ -202,7 +205,7 @@ export function ClockTimelineWorkspace(props: ClockTimelineWorkspaceProps) {
         {inspection.view === 'activity' && <TimelineSignals signals={inspection.signals} onChange={signals => patch({ signals })} />}
         {inspection.view === 'cycles' && <OutputCycleNavigator cycles={cycles} index={cycleIndex} windowCycleTicks={props.selected.simulationDurationTicks} swings={props.selected.terminalSwingCount} counts={props.selected.counts} onSelect={selectCycle} />}
         {recordingWanted && <Typography variant="body2" sx={{ mb: 1 }}>
-            {props.selected.ranking.meets_target_rate ? `This clock holds the setpoint of ${number(props.selected.assessment.items_per_second)} items/s across all copies. Pauses can be part of that pattern.`
+            {props.selected.ranking.meets_target_rate ? `This clock holds the setpoint of ${number(props.selected.assessment.items_per_second)} ${props.selected.assessment.product_kind === 'fluid' ? 'fluid/s' : 'items/s'} across all copies. Pauses can be part of that pattern.`
                 : 'Explore the recorded activity alongside this clock’s assessed output.'}
         </Typography>}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: recordingWanted ? 'minmax(0,1fr) 245px' : 'minmax(0,1fr)' }, gap: 1.5, alignItems: 'start' }}>
@@ -260,9 +263,9 @@ function LegacyHistories({ props }: { props: ClockTimelineWorkspaceProps }) {
     return <Box sx={{ mt: 1 }}>
         <Typography variant="body2">Planning swing ranges are merged and adjusted to derive enable windows; their endpoints are not exact delivery times.</Typography>
         <Button color="inherit" size="small" onClick={() => setOpen(!open)}>{open ? 'Hide full histories' : 'Load full histories'}</Button>
-        {open && <Suspense fallback={<Typography>Loading full histories…</Typography>}>
+        {open && <Suspense fallback={<Typography>Loading full histories…</Typography>}><HistoryInserters value={props.config?.inserters ?? []}>
             {props.stateTransitionHistory && <OriginalStates fullscreen={props.fullscreen} options={props.timeline} onOptionsChange={props.onTimelineChange} stateTransitionHistory={props.stateTransitionHistory} clockWindows={props.clockWindows ?? undefined} />}
             {props.transferHistory && <OriginalTransfers fullscreen={props.fullscreen} transferHistory={props.transferHistory} />}
-        </Suspense>}
+        </HistoryInserters></Suspense>}
     </Box>;
 }

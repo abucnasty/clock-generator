@@ -12,14 +12,17 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: choose an inserter's type and quality in its List row and edit dialog
 - simulation: every inserter and quality can take items from a belt, where compared with the game
 - simulation: long-handed inserters support more pickups from moving turbo belts
 - ui: a config can hold the output belt lines of a pasted blueprint
 - ui: pasting a blueprint reads the output belt lines its inserters drop onto
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
+- generation: set a fluid production rate to clock the inserters feeding its machines
 
 ### Changed
+- ui: every inserter icon shows that inserter's own type and quality
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module
 - ui: remove the energy use check for biochambers with module and beacon bonuses
 - ui: a pasted blueprint's Read line and section counts leave out machines it cannot clock

@@ -6,6 +6,8 @@ export interface EntitySelectorOption {
     id: number;
     label: string;
     icon: string;
+    /** The quality pip drawn on the icon */
+    quality?: string;
     sublabel?: string;
     ingredientIcons?: string[];
     belt?: BeltFormData;

@@ -59,6 +59,8 @@ struct Machine<'a, const RUNS: bool> {
     products_finished: Series<'a, RUNS>,
     crafts_started: Series<'a, RUNS>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    fluid_produced: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     results_placed: Option<Series<'a, RUNS>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fuel_taken: Option<Series<'a, RUNS>>,
@@ -111,6 +113,7 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
                 status: Series(Samples::Names(&m.status, machine_status_name)),
                 products_finished: numbers(&m.products_finished),
                 crafts_started: numbers(&m.crafts_started),
+                fluid_produced: m.fluid_produced.as_ref().map(numbers),
                 results_placed: m.results_placed.as_ref().map(numbers),
                 fuel_taken: m.fuel.as_ref().map(|(taken, _)| numbers(taken)),
                 fuel_put_in: m.fuel.as_ref().map(|(_, put)| numbers(put)),
@@ -395,6 +398,9 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         o.insert("status".into(), periodic_series(&status));
         o.insert("products_finished".into(), numbers(&m.products_finished));
         o.insert("crafts_started".into(), numbers(&m.crafts_started));
+        if let Some(v) = &m.fluid_produced {
+            o.insert("fluid_produced".into(), numbers(v));
+        }
         if let Some(v) = &m.results_placed {
             o.insert("results_placed".into(), numbers(v));
         }
@@ -522,6 +528,7 @@ mod tests {
                 status: vec![],
                 products_finished: vec![],
                 crafts_started: vec![1.5; 6],
+                fluid_produced: None,
                 results_placed: None,
                 fuel: None,
                 crafting_progress: vec![],
@@ -588,6 +595,7 @@ mod tests {
                 status: vec![],
                 products_finished: (0..40).map(|t| (t / 4) as f64).collect(),
                 crafts_started: vec![-0.0; 40],
+                fluid_produced: None,
                 results_placed: None,
                 fuel: Some(((0..40).map(|t| 0.5 * t as f64).collect(), vec![f64::NAN; 40])),
                 crafting_progress: vec![],
@@ -632,6 +640,7 @@ mod tests {
                 status: vec![1, 0, 0, 2],
                 products_finished: vec![0.0, 0.0, 1.0, 1.0],
                 crafts_started: vec![1.0; 4],
+                fluid_produced: None,
                 results_placed: None,
                 fuel: Some((vec![0.0; 4], vec![0.0; 4])),
                 crafting_progress: vec![0.0, 0.5, 0.0, 0.0],

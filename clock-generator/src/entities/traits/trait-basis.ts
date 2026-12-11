@@ -98,6 +98,7 @@ export const TRAIT_BASIS: Readonly<Record<TraitFieldPath, Basis>> = {
     "production.insertion_duration_ticks": { standing: "derived", audit: "A15", note: "ticks to the overload lockout (traits/insertion-duration.ts)" },
 
     "yield.results.item": { standing: "label" },
+    "yield.results.product_kind": { standing: "game-data" },
     "yield.results.amount": { standing: "game-data" },
     "yield.results.probability": { standing: "game-data", rule: "R18" },
     "yield.results.extra_count_fraction": { standing: "game-data", rule: "R18" },

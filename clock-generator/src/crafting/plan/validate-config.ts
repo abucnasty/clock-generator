@@ -14,7 +14,8 @@ import { Logger } from "../../common/logger";
 import { Inserter, type ReadableEntityRegistry } from "../../entities";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../plan/unclocked-run";
 import { withTickPurpose } from "../tick-ledger";
-import { corePrepare } from "./core-check";
+import { coreFluidCheck, corePrepare } from "./core-check";
+import { isFluidSetpoint } from "../../config/setpoint-check";
 
 /** What validating a config finds out before any clock is generated */
 export interface ConfigValidation {
@@ -50,6 +51,11 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
 
+    if (isFluidSetpoint(config)) {
+        const plan = withTickPurpose("config_check", () => coreFluidCheck(config), { claim: true });
+        assertLaneCapacity(config);
+        return plan;
+    }
     const { entity_registry, crafts } = preparedBuildOf(config);
 
     const fractional = options.fractional_swings === true;
