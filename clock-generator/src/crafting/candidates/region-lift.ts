@@ -7,8 +7,8 @@
  *   group with the same anchor end and the map's image as its other end; one that touches no group keeps its own windows.
  * - **Open arms:** an arm or drill with no windows in the group's clock stays open in every group, with its reason.
  * - **The shift where a shared machine forces it:** where a lifted clock does not hold as built and the groups take from one anchor
- *   machine, each other group takes the offset the whole build's own recommended clock has between it and the solved group: the
- *   smallest that sends every arm and drill of the solved group onto its image there (`offsetsOf`).
+ *   machine, each other group takes the offset that matches the most paired windows in the whole build's recommended clock
+ *   (`offsetsOf`).
  *
  * Inside the generation of a cut group (`withRegionScope`), the stagger step judges each proposal on the clock lifted onto the whole
  * build (`regionJudgeOf`), with every check the step asks of a clock, and recovery read as the worse of the two readings.
@@ -29,7 +29,6 @@ import type { InputJointStage, InputWindowJudge } from "./metered-input-windows"
 import { enabledTicks, shiftedWindows } from "./staggered-input-windows";
 import type { SourceControl } from "../strategy-catalog";
 
-type Ranges = { start: number; end: number }[];
 const entityOf = (node: string): string => node.split("/")[0];
 const endKey = (end: { type: string; id: number }): string => `${end.type}:${end.id}`;
 const mod = (value: number, by: number) => ((value % by) + by) % by;
@@ -137,27 +136,47 @@ export function regionLiftOf(config: Config, orbit: RegionOrbit, solved: number)
 }
 
 /**
- * The offset of each other group against the solved one on the whole build's own clock (`windows`, of `period` ticks): the
- * smallest shift (the negative one on a tie) that sends the windows of every arm and drill of the solved group that takes its
- * windows onto those of its image in that group. Null for a group where no shift does, or where only one of a pair has windows.
+ * The offset of each other group against the solved one on the whole build's clock. Each mapped pair votes for every
+ * rotation that matches its full set of enabled ticks. The most votes win, then the smallest magnitude, then the smaller
+ * signed shift. A group with no windowed pairs takes zero. A group with windowed pairs gets null if no shift
+ * earns a vote or if any pair has one-sided or invalid windows.
  */
 export function offsetsOf(lift: RegionLift, windows: SerializableClockWindows, period: number): Map<number, number | null> {
     const out = new Map<number, number | null>();
     const mine = lift.takersIn(lift.solved);
     lift.orbit.regions.forEach((_, k) => {
         if (k === lift.solved) return;
-        const theirs = lift.takersIn(k);
-        const pairs = mine.map((key, at) => [key, theirs[at]] as const).filter(([a, b]) => b !== undefined && (windows[a] !== undefined || windows[b] !== undefined));
-        if (pairs.some(([a, b]) => windows[a] === undefined || windows[b] === undefined || enabledTicks(windows[a], period) === null || enabledTicks(windows[b], period) === null)) {
-            out.set(k, null);
+        const pairs: { from: boolean[]; to: boolean[] }[] = [];
+        let has_windows = false;
+        for (const key of mine) {
+            const partner = lift.imageIn(key, k);
+            if (partner === null || (windows[key] === undefined && windows[partner] === undefined)) continue;
+            has_windows = true;
+            const from = enabledTicks(windows[key], period);
+            const to = enabledTicks(windows[partner], period);
+            if (from === null || to === null) {
+                out.set(k, null);
+                return;
+            }
+            if (from.filter(Boolean).length === to.filter(Boolean).length) pairs.push({ from, to });
+        }
+        if (pairs.length === 0) {
+            out.set(k, has_windows ? null : 0);
             return;
         }
-        const same = (a: Ranges, b: Ranges) => JSON.stringify(enabledTicks(a, period)) === JSON.stringify(enabledTicks(b, period));
         let best: number | null = null;
+        let best_score = 0;
         for (let shift = 0; shift < period; shift++) {
-            if (!pairs.every(([a, b]) => same(shiftedWindows(windows[a], shift, period), windows[b]))) continue;
-            for (const value of [shift, shift - period]) {
-                if (best === null || Math.abs(value) < Math.abs(best) || (Math.abs(value) === Math.abs(best) && value < best)) best = value;
+            let score = 0;
+            for (const { from, to } of pairs) {
+                if (from.every((enabled, tick) => enabled === to[(tick + shift) % period])) score++;
+            }
+            if (score === 0) continue;
+            const signed = shift < period / 2 ? shift : shift - period;
+            if (best === null || score > best_score || (score === best_score &&
+                (Math.abs(signed) < Math.abs(best) || (Math.abs(signed) === Math.abs(best) && signed < best)))) {
+                best = signed;
+                best_score = score;
             }
         }
         out.set(k, best);
