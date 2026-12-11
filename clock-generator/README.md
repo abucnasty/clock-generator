@@ -322,13 +322,16 @@ The swing comes from the game data (`inserter` and `quality` in `data-filtered.j
 `ceil(0.5 / ω) - 2` ticks, where ω is the prototype's `rotation_speed` times 1 + 0.3 times the quality's level (normal
 0, uncommon 1, rare 2, epic 3, legendary 5), and picking up from or dropping into a machine or chest takes 1 tick. The
 swing from machine to machine is 8 ticks for a legendary stack inserter, 24 for a normal fast inserter and 70 for a
-normal inserter. Picking up from a belt (4 ticks) is calibrated on the legendary stack inserter alone, so a belt pickup
-by any other prototype or quality is refused. It is calibrated with 16-item hands on 4-item belt stacks
-only: a belt pickup with another hand (a `stack_size` other than 16, or an item that stacks to less) or from a lane whose
-`stack_size` is not 4 is generated with a warning that its timing is not tested, in the log, among the clocks' insights
-and in the web form's Build check. Dropping onto a belt keeps the legendary stack inserter's
-timing, which is not checked for the others. The simulator also gives every inserter the stack inserter's wait for a
-full hand, which the other prototypes do not have in the game.
+normal inserter. Belt pickup supports recorded combinations of electric inserter kind, quality, hand, belt tier, stack
+size, pickup layout and lane use. The legendary stack inserter also keeps its earlier belt pickup support. Pickups
+outside the timing measurements that the generator can run appear as warnings in the log, clock insights and the
+web form's Build check. [Game data and scope](docs/game-data-and-scope.md)
+
+Basic, fast, long-handed and bulk inserters swing with part of a hand and drop one item at a time onto a belt.
+Stack inserters wait for a full hand and can drop stacks. See the single-copy belt-to-belt samples for
+[bulk inserters](resources/config-samples/intermediates/iron-gear-wheel/),
+[fast inserters](resources/config-samples/intermediates/copper-cable/) and
+[long-handed inserters](resources/config-samples/intermediates/electronic-circuit/).
 
 `filters` are the items the inserter moves, a whitelist. An optional `filter_mode` says so with `"whitelist"`; a
 `"blacklist"`, naming the items to leave, is refused when there are filters. The blueprint import writes the
