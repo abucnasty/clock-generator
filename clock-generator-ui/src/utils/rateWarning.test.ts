@@ -182,6 +182,12 @@ describe('the deadlock risk on the card and in the install dialog', () => {
         const short = { ...clock(192, -48), deadlockRisk: note, insights: [insight] };
         expect(cardWarningOf(short)).toBe(`${rateWarningOf({ ...short, deadlockRisk: null })} Deadlock risk: ${what}`);
     });
+
+    it('keeps the build warning and its fallback on a No clock card', () => {
+        const unclocked = { ...risky, ranking: { ...risky.ranking, no_enable_windows: true as const } };
+        expect(cardWarningOf(unclocked)).toBe(`Deadlock risk: ${what}`);
+        expect(cardWarningOf({ ...unclocked, insights: [] })).toBe(note);
+    });
 });
 
 describe('the line at the top of a clock whose status is Oscillates', () => {
@@ -194,5 +200,79 @@ describe('the line at the top of a clock whose status is Oscillates', () => {
         const oscillating = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
         const off = { ...oscillating, ranking: { ...oscillating.ranking, rate_off_target: -48 }, assessment: { ...oscillating.assessment, items_per_second: 192 } };
         expect(rateWarningOf(off)).toContain('does not hold its expected output');
+    });
+});
+
+describe('warnings on a selected No clock card', () => {
+    const windowed = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
+    const withNoWindows = (view: ClockAlternativeView): ClockAlternativeView => ({
+        ...view, ranking: { ...view.ranking, no_enable_windows: true },
+    });
+
+    it.each([
+        ['start-dependent', 'depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.'],
+        ['unstable', 'did not reach the setpoint from any sampled start.'],
+    ] as const)('keeps the %s start warning', (verdict, detail) => {
+        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true,
+            start_dependence: { verdict, expected_output_items: 240, starts: [] } } };
+        expect(cardWarningOf(view)).toBe(`This clock ${detail}`);
+        expect(cardWarningOf(withNoWindows(view))).toBe(`The unclocked run ${detail}`);
+    });
+
+    it('keeps the recovery causes and the skipped trials', () => {
+        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, disturbance_trial: {
+            survives: false, broken_by: ['coal stops arriving', 'iron plate is not taken away'],
+            not_tried: ['iron gear wheel is not taken away'], recovered_after_window_cycles: null,
+        } } };
+        const detail = 'has no recovery: after coal stops arriving, or after iron plate is not taken away for a while, '
+            + 'the build does not go back to its rate by itself in the simulator. Not tried, since one failure is enough: iron gear wheel is not taken away.';
+        expect(cardWarningOf(view)).toBe(`This clock ${detail}`);
+        expect(cardWarningOf(withNoWindows(view))).toBe(`The unclocked run ${detail}`);
+    });
+
+    it('keeps the unavailable recovery warning', () => {
+        const view = { ...windowed, verdict: 'no recovery' as const,
+            assessment: { ...windowed.assessment, holds: true, disturbance_trial: null } };
+        expect(cardWarningOf(view)).toBe('No usable recovery result is available for this clock.');
+        expect(cardWarningOf(withNoWindows(view))).toBe('No usable recovery result is available for the unclocked run.');
+    });
+
+    it('keeps the loss-trial baseline warning', () => {
+        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, disturbance_trial: {
+            survives: false, broken_by: [], recovered_after_window_cycles: null,
+        } } };
+        const expected = 'Recovery could not be assessed: the simulator baseline for the loss trials was off its expected output.';
+        expect(cardWarningOf(view)).toBe(expected);
+        expect(cardWarningOf(withNoWindows(view))).toBe(expected);
+    });
+
+    it('keeps the expected-output warning without an ordinary rate comparison', () => {
+        const view = { ...windowed, ranking: { ...windowed.ranking, rate_off_target: -48 },
+            assessment: { ...windowed.assessment, items_per_second: 192 } };
+        const windowedWarning = 'This clock’s output rate differs from the setpoint: it runs at 192/s; requested 240/s in the simulator. '
+            + 'This clock does not hold its expected output in the modeled clock checks.';
+        const unclocked = withNoWindows(view);
+        expect(cardWarningOf(view)).toBe(windowedWarning);
+        expect(rateWarningOf(unclocked)).toBe(windowedWarning);
+        expect(cardWarningOf(unclocked)).toBe('The unclocked run does not hold its expected output in the simulator.');
+    });
+
+    it('keeps the more specific oscillation warning in terms of the measured periods', () => {
+        expect(cardWarningOf(windowed)).toBe('This clock makes the setpoint on average, but not in every window cycle.');
+        expect(cardWarningOf(withNoWindows(windowed))).toBe('The unclocked run makes the setpoint on average, but not in every period measured by the simulator.');
+    });
+
+    it('omits a stable-over comparison when the summary shows the gap', () => {
+        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, items_per_second: 252 },
+            ranking: { ...windowed.ranking, rate_off_target: 12, stable_above_target: true as const } };
+        expect(cardWarningOf(view)).toBe('This clock runs over the setpoint: 252/s for the 240/s requested, 5% over, in the simulator.');
+        expect(cardWarningOf(withNoWindows(view))).toBeNull();
+    });
+
+    it('keeps the windowed rounding warning', () => {
+        const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, items_per_second: 10.003 },
+            ranking: { ...windowed.ranking, rate_off_target: 0.003, runs_fast: 0.0003 } };
+        expect(cardWarningOf(view)).toBe('This clock’s window cycle time is rounded down to whole ticks, so it runs 0.03% fast: '
+            + '10.003/s for the 10/s requested, within the 0.1% a rounded clock may run and what the machines can make.');
     });
 });

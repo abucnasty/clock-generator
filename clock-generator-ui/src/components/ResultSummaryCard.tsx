@@ -22,6 +22,7 @@ import { familyCopyOf, strategyNameOf } from '../utils/strategyNames';
 import { BadgeChips, ClockChips } from './StrategyChips';
 import { offTargetKey, RECOMMENDED_COPY, recommendationReason } from '../utils/recommendedClock';
 import { sentenceFigure } from '../utils/numberText';
+import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../utils/rateWarning';
 import { Panel } from './Panel';
 import { Disclosure } from './Disclosure';
 import { RecommendedChip } from './RecommendedChip';
@@ -135,6 +136,8 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
     const lossLimit = lossLimitText(selected, itemLabel);
     // a clock with no enable windows switches nothing: it is no clock, and the line says what the unclocked run makes
     const noWindows = selected.ranking.no_enable_windows === true;
+    const recoveryDetail = noWindows && recovers.detail === SUMMARY_COPY.recoversNotTestedDetail
+        ? UNCLOCKED_RECOVERY_UNAVAILABLE : recovers.detail;
     return (
         <>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, mt: 0.5, minHeight: 32 }}>
@@ -188,7 +191,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
                 <Fact label={CARD_COPY.recovers} value={recovers.value} icon={RECOVERS_ICON[recovers.kind]} />
             </Box>
             {/* on an Error card the reason beside the chip says it */}
-            {recovers.kind !== 'yes' && !props.rateWarning && statusOf(selected).kind !== 'error' && <Typography variant="body2" sx={{ mt: 1 }} data-recovery-detail="">{recovers.detail}</Typography>}
+            {recovers.kind !== 'yes' && !props.rateWarning && statusOf(selected).kind !== 'error' && <Typography variant="body2" sx={{ mt: 1 }} data-recovery-detail="">{recoveryDetail}</Typography>}
             {lossLimit && <Typography variant="body2" sx={{ mt: 1 }} data-loss-limit>{lossLimit}</Typography>}
         </>
     );
