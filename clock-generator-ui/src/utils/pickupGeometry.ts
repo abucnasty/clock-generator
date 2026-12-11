@@ -46,6 +46,7 @@ export function withPickupType(source: Source, type: PickupType): Source {
         ...(type === 'bend-right-upstream' && {near_lane: 1 as const}) };
     // A deliberate geometry edit becomes a manual configuration, not a new physical capture.
     if (pickupTypeOf(source) !== type || updated.near_lane !== source.near_lane) delete updated.pickup_capture;
+    if (type !== 'front-straight-end') delete updated.front_end_supply;
     return updated;
 }
 

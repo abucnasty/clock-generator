@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- generation: clocks front pickups from backed-up turbo belt ends with legendary stack inserters
 - ui: choose an inserter's type and quality in its List row and edit dialog
 - ui: pasted requester chests supply their requested items to inserters
 - simulation: every inserter and quality can take items from a belt, where compared with the game

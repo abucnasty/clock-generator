@@ -117,6 +117,7 @@ pub struct End {
     pub near_lane: Option<u8>,
     pub pickup_layout: Option<String>,
     pub pickup_length: Option<f64>,
+    pub front_end_supply: Option<String>,
     /// What the recorder captured of the pickup: a check that only throws (assertPickupCaptureSupported)
     pub pickup_capture: Option<Value>,
     /// The way the sink belt runs: read by the config checks (drop-side.ts, drop-spacing.ts) only

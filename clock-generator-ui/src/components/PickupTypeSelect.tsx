@@ -12,7 +12,7 @@ export function PickupTypeSelect({ source, onChange, entityLabel, compact = fals
     if (source.type !== 'belt') return null;
     // An out-of-scope pickup stays disabled as unverified, and says why no recapture makes it supported
     const outOfScope = unsupportedPickupOf(source);
-    return <TextField select size="small" label="Picks up from" data-pickup-type=""
+    return <><TextField select size="small" label="Picks up from" data-pickup-type=""
         value={pickupTypeOf(source)} disabled={pickupTypeOf(source) === 'unverified'} fullWidth={!compact} sx={compact ? { width: 250, flexShrink: 0 } : undefined}
         helperText={outOfScope ? `This imported pickup is not supported. ${OUT_OF_SCOPE_PICKUPS[outOfScope].detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`
             : pickupTypeOf(source) === 'unverified' ? 'This imported pickup is unverified. A supported capture is required; choosing a default cannot classify it.'
@@ -23,5 +23,13 @@ export function PickupTypeSelect({ source, onChange, entityLabel, compact = fals
         {pickupTypeOf(source) === 'unverified' && <MenuItem value="unverified">{outOfScope ? `Not supported: ${OUT_OF_SCOPE_PICKUPS[outOfScope].label}` : 'Unverified capture'}</MenuItem>}
         {pickupTypeOf(source) === 'underground' && <MenuItem value="underground" disabled>Choose underground layout</MenuItem>}
         {BELT_PICKUP_LAYOUTS.map(layout => <MenuItem key={layout} value={layout}>{BELT_PICKUP_LAYOUT_LABELS[layout]}</MenuItem>)}
-    </TextField>;
+    </TextField>
+    {pickupTypeOf(source) === 'front-straight-end' && <TextField select size="small" label="Front-end supply"
+        value={source.front_end_supply ?? ''} fullWidth={!compact} sx={compact ? { width: 185, flexShrink: 0 } : undefined}
+        slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Front-end supply, ${entityLabel}`, 'aria-labelledby': undefined } } }}
+        onChange={event => onChange({ ...source, front_end_supply: event.target.value as typeof source.front_end_supply })}>
+        <MenuItem value="kept_fed">Full and kept fed</MenuItem>
+        <MenuItem value="moving">Under-fed and moving</MenuItem>
+        <MenuItem value="drained">Draining</MenuItem>
+    </TextField>}</>;
 }

@@ -19,12 +19,16 @@ export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
     }),
 ]);
 
+export const FrontEndSupplySchema = z.enum(["kept_fed", "moving", "drained"]);
+
 export type PickupSource = {
     type: string;
+    id: number;
     pickup_capture?: z.infer<typeof BeltPickupCaptureSchema>;
     pickup_length?: number;
     pickup_layout?: BeltPickupLayout;
     near_lane?: number;
+    front_end_supply?: z.infer<typeof FrontEndSupplySchema>;
     /** Only a side-loaded pickup has these: they are refused (see pickupScopeProblem) */
     pickup_supply?: unknown;
     pickup_merge?: unknown;
@@ -100,19 +104,52 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
 }
 
 /**
- * A side-loaded pickup named in a config that did not pass the schema, which refuses the same fields: without this
- * the engine would read it as a belt running straight onto the pickup tile.
+ * Source declarations that the engine cannot simulate.
  */
 export function pickupScopeProblem(source: PickupSource): string | null {
     if (source.type !== "belt") return null;
     if (source.pickup_supply !== undefined) return sideLoadedPickupRefusal("pickup_supply");
     if (source.pickup_merge !== undefined) return sideLoadedPickupRefusal("pickup_merge");
+    if (source.pickup_layout === "front-straight-end") {
+        switch (source.front_end_supply) {
+            case "kept_fed": return null;
+            case "moving": return "A front pickup from an under-fed belt lane is unsupported.";
+            case "drained": return "A front pickup from a drained belt lane is unsupported.";
+            default: return "Choose kept-fed supply for this front pickup.";
+        }
+    }
+    if (source.front_end_supply !== undefined) return "Front-end supply requires a front pickup at a straight belt end.";
     return null;
+}
+
+/** Match the explicitly stated lane ends, before a backing-up run can change their effective motion. */
+export function frontEndPickupProblem(
+    inserter: { source: PickupSource; prototype?: string; quality?: string; stack_size?: number },
+    belt: { type?: string; lanes: readonly { stack_size: number; lane_end?: { kind: string } }[] } | undefined,
+): string | null {
+    const { source } = inserter;
+    if (source.type !== "belt" || source.pickup_layout !== "front-straight-end") return null;
+    const layout_problem = pickupLayoutProblem(source);
+    if (layout_problem) return layout_problem;
+    if (belt?.type !== "turbo-transport-belt") return "This front pickup requires a turbo belt.";
+    if (belt.lanes.length !== 2 || belt.lanes.some(lane => lane.lane_end?.kind !== "dead_end")) return "Both lanes must declare a dead end.";
+    if (belt.lanes.some(lane => lane.stack_size !== 4)) return "This front pickup requires stacks of four on both belt lanes.";
+    if ((inserter.prototype ?? "stack-inserter") !== "stack-inserter" || (inserter.quality ?? "legendary") !== "legendary") {
+        return "This front pickup requires a legendary stack inserter.";
+    }
+    if ((inserter.stack_size ?? 16) !== 16) return "This front pickup requires a hand of 16.";
+    return null;
+}
+
+export function pickupProblemOf(id: number, source: PickupSource, problem: string): string {
+    return source.pickup_layout === "front-straight-end" || source.front_end_supply !== undefined
+        ? `Inserter ${id}, Belt ${source.id}. ${problem}`
+        : `Inserter ${id}: ${problem}`;
 }
 
 export function assertPickupCaptureSupported(id: number, source: PickupSource): void {
     const problem = pickupScopeProblem(source) ?? pickupCaptureProblem(source);
-    if (problem) throw new Error(`Inserter ${id}: ${problem}`);
+    if (problem) throw new Error(pickupProblemOf(id, source, problem));
 }
 
 /** The refusal of a pickup that is out of scope, named in the config or captured as such; null for any other */

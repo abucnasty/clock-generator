@@ -65,6 +65,7 @@ export interface InserterFormData {
         pickup_capture?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_capture'];
         pickup_length?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_length'];
         pickup_layout?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_layout'];
+        front_end_supply?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['front_end_supply'];
         drop?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['drop'] };
     sink: { type: 'machine' | 'belt' | 'chest'; id: number;
         drop?: Extract<Config['inserters'][number]['sink'], { type: 'belt' }>['drop'];

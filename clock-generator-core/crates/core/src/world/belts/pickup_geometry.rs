@@ -10,6 +10,7 @@ enum PickupLayout {
     FrontExit,
     OverHoodExit,
     BendRightUpstream,
+    FrontStraightEnd,
 }
 
 impl PickupLayout {
@@ -22,6 +23,7 @@ impl PickupLayout {
             "front-exit" => Self::FrontExit,
             "over-hood-exit" => Self::OverHoodExit,
             "bend-right-upstream" => Self::BendRightUpstream,
+            "front-straight-end" => Self::FrontStraightEnd,
             _ => return None,
         })
     }
@@ -51,7 +53,7 @@ fn displacement(layout: PickupLayout, preferred: u8, lane: usize, position: f64)
             )
         }
         PickupLayout::FrontEntrance => (-256.0 - position, 60.0),
-        PickupLayout::FrontExit => (-128.0 - position, 60.0),
+        PickupLayout::FrontExit | PickupLayout::FrontStraightEnd => (-128.0 - position, 60.0),
         PickupLayout::OverHoodExit => (384.0 - position, 60.0),
     }
 }
@@ -215,7 +217,7 @@ impl PickupLayout {
     fn positions(self, lane: usize) -> usize {
         assert!(lane < 2, "pickup lane {lane} outside the belt");
         match self {
-            Self::SideStraight => 256,
+            Self::SideStraight | Self::FrontStraightEnd => 256,
             Self::BendRightUpstream => {
                 if lane == 0 {
                     295

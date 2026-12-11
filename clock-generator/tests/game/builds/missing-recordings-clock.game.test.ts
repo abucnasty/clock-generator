@@ -14,6 +14,7 @@ import {judgeAfterLoss} from "../helpers/run-judgement";
 import {withSearchFromEveryStart} from "../helpers/search-switch";
 import {clockHash, clockToRun, expectedNativeSummary, readRecordJob} from "./clock-controls";
 import {controlsFileOf, MISSING_RECORDING_CASES, scaffoldFile} from "./missing-recordings-clock-fixtures";
+import {captureRow3, ROW3} from "./missing-recordings-clock-row3";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
 
 /**
@@ -69,10 +70,21 @@ describe.sequential("the selected clock of a record job from the staged start, w
             const tailTicks = item.tail_ticks ?? TAIL_TICKS;
             const blueprint = fs.readFileSync(scaffoldFile(item), "utf8").trim();
             // which inserters the clock's schedule names (the harness wires those to the clock): with the ids that have a window in the pick
+            const scheduled = [...new Set(exported.schedule.inserter_combinators.flatMap(it => it.inserter_ids))].sort((a, b) => a - b);
             fs.writeFileSync(path.join(directory, "schedule-inserters.json"), JSON.stringify({
-                scheduled: Array.from(new Set(exported.schedule.inserter_combinators.flatMap((it: any) => it.inserter_ids))).sort((a: any, b: any) => a - b),
+                scheduled,
                 windows: Object.keys(selected.result.clock_windows ?? {}),
             }) + "\n");
+            if (item.name === ROW3) {
+                await captureRow3(directory, {
+                    factorio: factorio!, save: save!, config, blueprint,
+                    clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule},
+                    out: path.join(directory, "recording.json"), work_dir: path.join(directory, "game"),
+                    ticks: 0, warmup_ticks: 0, seed: [], unclocked: false, game_speed: 1000, watch: false, timeout_seconds: 3000,
+                    log() {},
+                }, scheduled, {clock: clockHash(exported), generationVerdict: selected.verdict, target, period});
+                return;
+            }
             const probe = composeProbeSource(path.join(__dirname, "missing-recordings-clock-probe.lua"), {
                 window: RUN_PROTOCOL.window, expected: Math.round(target * RUN_PROTOCOL.window / 60 * 1e6) / 1e6, baseline: item.baseline?.ticks ?? RUN_PROTOCOL.baseline,
                 cap: RUN_PROTOCOL.cap, recipes, item: config.setpoint.item, ticks: RUN_PROTOCOL.cap + tailTicks, losses: item.losses, tail: tailTicks,

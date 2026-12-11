@@ -521,11 +521,11 @@ struct BeltSource {
     length: f64,
 }
 
-const LAYOUTS: [&str; 7] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "bend-right-upstream"];
+const LAYOUTS: [&str; 8] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "bend-right-upstream", "front-straight-end"];
 
 /// pickupLengthForLayout
 fn length_for_layout(layout: &str) -> f64 {
-    if layout == "side-straight" || layout == "bend-right-upstream" {
+    if matches!(layout, "side-straight" | "bend-right-upstream" | "front-straight-end") {
         1.0
     } else {
         0.5
@@ -581,7 +581,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     if c.source.kind == "belt" && c.sink.kind == "belt" {
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }
-    let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some() || e.pickup_capture.is_some();
+    let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some()
+        || e.pickup_capture.is_some() || e.front_end_supply.is_some();
     if c.source.kind != "belt" && belt_members(&c.source) || c.sink.kind != "belt" && (belt_members(&c.sink) || c.sink.drop.is_some()) {
         return Err(format!("{id}: belt members on an end that is no belt"));
     }
@@ -1014,7 +1015,53 @@ pub fn build_of_with_every_lane_dead_end(config: &Config, data: &FactorioGameDat
     build_with_lane_ends(config, data, true, None, true)
 }
 
+/// Check the front pickup against the stated belt configuration, before building its pickup stock.
+fn assert_front_end_pickups(config: &Config) -> Res<()> {
+    for (index, inserter) in config.inserters.iter().enumerate() {
+        let source = &inserter.source;
+        if source.kind != "belt" {
+            continue;
+        }
+        let refusal = |message| format!("Inserter {}, Belt {}. {message}", inserter.id.unwrap_or(index as u64 + 1), source.id);
+        if source.pickup_layout.as_deref() != Some("front-straight-end") {
+            if source.front_end_supply.is_some() {
+                return Err(refusal("Front-end supply requires a front pickup at a straight belt end."));
+            }
+            continue;
+        }
+        match source.front_end_supply.as_deref() {
+            Some("kept_fed") => {}
+            Some("moving") => return Err(refusal("A front pickup from an under-fed belt lane is unsupported.")),
+            Some("drained") => return Err(refusal("A front pickup from a drained belt lane is unsupported.")),
+            _ => return Err(refusal("Choose kept-fed supply for this front pickup.")),
+        }
+        if !matches!(source.near_lane, Some(1 | 2)) {
+            return Err(refusal("Choose lane 1 or 2 for a front pickup at a straight belt end."));
+        }
+        if source.pickup_length.is_some_and(|length| length != 1.0) {
+            return Err(refusal("Pickup layout and exposed length disagree."));
+        }
+        let belt = config.belts.iter().find(|belt| belt.id == source.id && belt.kind == "turbo-transport-belt")
+            .ok_or_else(|| refusal("This front pickup requires a turbo belt."))?;
+        if belt.lanes.len() != 2 || belt.lanes.iter().any(|lane| lane.lane_end.as_ref().is_none_or(|end| end.kind != "dead_end")) {
+            return Err(refusal("Both lanes must declare a dead end."));
+        }
+        if belt.lanes.iter().any(|lane| lane.stack_size != 4.0) {
+            return Err(refusal("This front pickup requires stacks of four on both belt lanes."));
+        }
+        if inserter.prototype.as_deref().unwrap_or("stack-inserter") != "stack-inserter"
+            || inserter.quality.as_deref().unwrap_or("legendary") != "legendary" {
+            return Err(refusal("This front pickup requires a legendary stack inserter."));
+        }
+        if inserter.stack_size.unwrap_or(16.0) != 16.0 {
+            return Err(refusal("This front pickup requires a hand of 16."));
+        }
+    }
+    Ok(())
+}
+
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
+    assert_front_end_pickups(config)?;
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
     let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;

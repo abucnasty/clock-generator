@@ -1,11 +1,12 @@
 import { replayJammedPickups } from "../../game/mechanics/belt-pickup/jammed-pickup-replay";
+import fs from "node:fs";
 import path from "path";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
 import { GameFixturePaths } from "../../game/helpers/fixture-paths";
-import { askCorePart, handOf, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { askCorePart, askPartsOfConfig, handOf, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
@@ -52,7 +53,9 @@ function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[
             reads.push("lane");
         }
     }
-    const { build, answers } = askCorePart(copy, steps);
+    const { build, answers } = clip.layout?.startsWith("front")
+        ? askPartsOfConfig(copy, steps)
+        : askCorePart(copy, steps);
     expect(handOf(build, INSERTER, clip.item), "the hand the clip fills").toBe(clip.stack_size);
     const hands: PartHand[] = [];
     const lanes: [number, number][][][] = [];
@@ -103,23 +106,53 @@ for (const clip of jammed.clips) test(`the core's backed-up queue matches native
     expect(differences).toEqual([]);
 });
 
-// Recorded in Factorio 2.1.24: a legendary stack inserter at the dead end of a full turbo belt kept fed, in line with the
-// belt (front) or beside the end tile; the front pickup stands in as side-straight. A clip with two items runs with the
-// filter of its item and with none (front-pickup-belt-end.test.ts).
+function frontConfig(clip: Clip, filters?: string[]): Config {
+    const copy = jammedConfig(clip);
+    const input = copy.inserters.find(i => i.source.type === "belt")!;
+    if (input.source.type !== "belt") throw Error("Expected a belt source");
+    input.source.near_lane = clip.near_lane;
+    if (clip.layout?.startsWith("front")) {
+        input.source.pickup_layout = "front-straight-end";
+        input.source.front_end_supply = "kept_fed";
+    }
+    if (filters) input.filters = filters; else delete input.filters;
+    return copy;
+}
+
+test.each([1, 2] as const)("front pickup with preferred lane %i uses the scaffold reach and the exit lane order", near_lane => {
+    const clip = ends.clips.find(clip => clip.near_lane === near_lane && clip.lane_items[0] !== clip.lane_items[1])!;
+    const straight = frontConfig(clip);
+    const exit = jammedConfig(clip);
+    const input = exit.inserters.find(i => i.source.type === "belt")!;
+    if (input.source.type !== "belt") throw Error("Expected a belt source");
+    input.source.pickup_layout = "front-exit";
+    input.source.pickup_length = 0.5;
+    input.source.near_lane = near_lane;
+    delete input.filters;
+    const compare = (config: Config) => askPartsOfConfig(config, [{ pickup: { inserter: INSERTER, tick: 0 } }]);
+    const end = compare(straight);
+    const underground = compare(exit);
+    const endPickup = end.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
+    const exitPickup = underground.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
+    expect(endPickup.lengths).toEqual([256, 256]);
+    expect(exitPickup.lengths).toEqual([128, 128]);
+    for (const lane of [0, 1]) {
+        expect(endPickup.radius[lane].slice(0, 128)).toEqual(exitPickup.radius[lane]);
+        // The pivot is 1 tile past the last tile center. The belt ends half a tile past that center.
+        const pivot = { x: 256, y: 0 };
+        const grab = { x: 128 - 224, y: lane === 0 ? 60 : -60 };
+        expect(endPickup.radius[lane][224]).toBeCloseTo(Math.hypot(pivot.x - grab.x, pivot.y - grab.y));
+    }
+    expect((end.answers[0] as PartHand).item).toBe(clip.item);
+    expect((underground.answers[0] as PartHand).item).toBe(clip.item);
+});
+
+// The backed-up native clips use the actual straight approach. Mixed items run with and without the native filter.
 const cases = ends.clips.flatMap(clip => clip.lane_items[0] === clip.lane_items[1]
     ? [{ clip, filters: [clip.item] as string[] | undefined }]
     : [{ clip, filters: [clip.item] as string[] | undefined }, { clip, filters: undefined }]);
 for (const { clip, filters } of cases) test(`the core's pickup at a belt end matches native clip: ${clip.name} (${clip.layout}${filters ? "" : ", no filter"})`, () => {
-    const copy = withEveryLaneEnd(structuredClone(config), "dead_end");
-    const input = copy.inserters.find(i => i.source.type === "belt")!;
-    if (input.source.type !== "belt") throw Error("Expected a belt source");
-    input.source.pickup_length = 1;
-    input.source.pickup_layout = "side-straight";
-    input.source.near_lane = clip.near_lane;
-    if (filters) input.filters = filters; else delete input.filters;
-    const belt = copy.belts.find(b => b.id === input.source.id)!;
-    belt.type = "turbo-transport-belt";
-    belt.lanes.forEach((lane, index) => { lane.ingredient = clip.lane_items[index]; });
+    const copy = frontConfig(clip, filters);
     const { hands, lanes } = onCore(copy, clip, ends.seed_tick);
     clip.frames.forEach(([actual, ...stock], index) => {
         const tick = ends.seed_tick + index;
@@ -127,4 +160,14 @@ for (const { clip, filters } of cases) test(`the core's pickup at a belt end mat
         if (actual > 0) expect(hands[index].item, `item at ${tick}`).toBe(clip.item);
         stock.forEach((expected, lane) => expect(lanes[index][lane], `lane ${lane + 1} at ${tick}`).toEqual(expected));
     });
+});
+
+test.each([
+    ["moving", "A front pickup from an under-fed belt lane is unsupported."],
+    ["drained", "A front pickup from a drained belt lane is unsupported."],
+])("direct core build refuses %s supply before creating its pickup stock", (supply, message) => {
+    const { format: _format, ...sample } = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json"), "utf8"));
+    sample.inserters[0].source.front_end_supply = supply;
+    expect(() => askPartsOfConfig(sample, [{ pickup_stock: { inserter: "inserter:1", lane: 0, tick: 0 } }]))
+        .toThrow(`Inserter 1, Belt 1. ${message}`);
 });

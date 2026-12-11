@@ -97,7 +97,7 @@ describe("the scaffolds of the repository", () => {
         const folders = (parent: string) => fs.readdirSync(parent, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name);
         const onDisk = folders(dir).flatMap(group => folders(path.join(dir, group)).flatMap(sample =>
             fs.readdirSync(path.join(dir, group, sample)).filter(file => file.endsWith(".scaffold")).map(file => path.posix.join("resources", "config-samples", group, sample, file))));
-        expect(SCAFFOLDS.length).toBe(34);
+        expect(SCAFFOLDS.length).toBe(35);
         expect(onDisk.sort()).toStrictEqual(SCAFFOLDS);
     });
 
