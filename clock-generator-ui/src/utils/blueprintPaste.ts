@@ -44,6 +44,10 @@ export const BLUEPRINT_PROMPTS: Record<ImportProblem, PastePrompt> = {
         severity: 'error',
         text: 'Labs are not supported yet. This build cannot be clocked.',
     },
+    'silo-belt-item-quality': {
+        severity: 'error',
+        text: 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.',
+    },
 };
 
 /** The blueprint was read, but the site could not use what it gave; never the engine's own words */

@@ -11,7 +11,7 @@ import { itemsPutInto, PutIntoView } from "../chest/items-put-into";
 import { drillCraftingRate } from "../drill/mining-drill";
 import { EntityId } from "../entity-id";
 import { EntityType } from "../entity-type";
-import { carriedItems, InserterEndView, inserterEndItems, inserterHands, inserterKindOf } from "../inserter/inserter";
+import { carriedItems, InserterEndView, inserterHands, inserterKindOf } from "../inserter/inserter";
 import { configuredHandSize } from "../inserter/metadata/inserter-spec";
 import { machineCraftingRate, machineInputOf, mainProductOf } from "../machine/machine";
 import { RecipeMetadata } from "../machine/recipe";
@@ -160,10 +160,7 @@ function inserterTraitsOf(
     const { prototype, quality } = inserterKindOf(config);
     const nominal = configuredHandSize(config);
     const { source, sink } = config;
-    const { source_items, sink_items } = inserterEndItems(source, sink, view);
-    const items = carriedItems(source_items, sink_items, config.filters,
-        source.type === EntityType.BELT && source.near_lane !== undefined
-            ? { lanes: view.beltLanes(source.id), near_lane: source.near_lane } : undefined);
+    const items = carriedItems(config, view);
     const sink_lanes = sink.type === EntityType.BELT ? view.beltLanes(sink.id) : undefined;
     const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
@@ -226,16 +223,17 @@ function endsOf(config: Config) {
         machineInputs: id => machines.get(id)?.input_limits.limits.map(limit => limit.item) ?? [],
         chestGives: id => chests.get(id)?.getItemFilters() ?? [],
         chestAccepts: (id, item) => chests.get(id)?.acceptsItem(item) ?? false,
+        chestIsSilo: id => {
+            const chest = chests.get(id);
+            return chest !== undefined && Chest.isRocketSilo(chest);
+        },
     };
     return { belt_lanes, machines, outputsOf, chests, items_put_into, view };
 }
 
 /** The items each inserter of the config carries (carriedItems), by its place in the config's list, from the game data */
 export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): CarriedItemsOf {
-    const carried = config.inserters.map(inserter => {
-        const { source_items, sink_items } = inserterEndItems(inserter.source, inserter.sink, view);
-        return carriedItems(source_items, sink_items, inserter.filters);
-    });
+    const carried = config.inserters.map(inserter => carriedItems(inserter, view));
     return index => carried[index] ?? new Set();
 }
 

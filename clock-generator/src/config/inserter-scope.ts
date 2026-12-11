@@ -9,6 +9,7 @@ import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
+import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
 import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
 
@@ -200,7 +201,7 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
     assertSupportedInserterKind(prototype, quality);
     const belt = config.belts?.find(it => it.id === inserter.source.id);
     const filtered = (inserter.filters?.length ?? 0) > 0;
-    const items = beltPickupItemsOf({ ...config, inserters: [] }, inserter).filter(item => filtered || sinkMayTake(config, inserter, item));
+    const items = beltPickupItemsOf(config, inserter).filter(item => filtered || sinkMayTake(config, inserter, item));
     return cellOfFacts({
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
         layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane,
@@ -420,6 +421,11 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
         const chest = inserter.sink.type === "chest" ? config.chests?.find(it => it.id === inserter.sink.id) : undefined;
         const named = { inserter_id: inserter.id ?? index + 1, belt_id: inserter.source.id,
             sink: { type: inserter.sink.type === "belt" ? "belt" as const : "chest" as const, id: inserter.sink.id } };
+        if (chest?.type === "rocket-silo") {
+            const reason = siloBeltPickupProblem(config, inserter, chest);
+            if (reason !== null) found.push({ named: { ...named, reason }, inserter });
+            return;
+        }
         const oneItem = chest === undefined ? null : oneItemChestOf(config, chest);
         if (oneItem !== null) {
             const problem = oneItemProblem(config, inserter, oneItem);
@@ -444,6 +450,23 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
         found.push({ named: { ...named, ...(reason && { reason }), ...more }, inserter });
     });
     return found.length === 0 ? null : new BeltPickupSinkError(withoutBreakingPuts(found), config.chests);
+}
+
+function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedInserter, chest: Extract<ChestConfig, { type: "rocket-silo" }>):
+    "silo-recipe" | "silo-cargo-unproven" | null {
+    const items = beltPickupItemsOf(config, inserter);
+    if (items.length === 0) return null;
+    const silo = RocketSiloChest.fromConfig(chest);
+    if (items.some(item => silo.toInput(item))) return "silo-recipe";
+    const belt = config.belts?.find(it => it.id === inserter.source.id);
+    const recorded = (inserter.prototype ?? InserterType.STACK_INSERTER) === "stack-inserter"
+        && (inserter.quality ?? DEFAULT_INSERTER_QUALITY) === "legendary"
+        && configuredHandSize(inserter) === 16
+        && (inserter.source.pickup_layout ?? "side-straight") === "side-straight"
+        && belt?.type === "turbo-transport-belt"
+        && belt.lanes.every(lane => !items.includes(lane.ingredient) || (lane.stack_size === 4 && lane.lane_end?.kind === "dead_end"))
+        && items.every(item => pickupHandOf(16, item) === 16);
+    return recorded ? null : "silo-cargo-unproven";
 }
 
 /**

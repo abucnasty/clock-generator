@@ -261,7 +261,7 @@ export interface BeltPickupSinkInserter {
      * that has filters; or `items`, a chest a belt pickup can drop into that the inserter would give more than its one
      * item, or an item other than its own. Left out for any other sink.
      */
-    reason?: 'removes' | 'filters' | 'items';
+    reason?: 'removes' | 'filters' | 'items' | 'silo-recipe' | 'silo-cargo-unproven';
     /**
      * For `items`, what the chest holds: one item (`holds`), the two or more items its belt pickups give an infinity chest
      * (`several`), none set on a chest of one item (`unset`), or none at all for an empty infinity chest whose belt pickups'
@@ -447,6 +447,11 @@ const SINK_REASONS = {
     },
 } as const;
 
+const SILO_SINK_REASONS = {
+    'silo-recipe': "This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked.",
+    'silo-cargo-unproven': "This belt pickup into rocket cargo is not supported.",
+} as const;
+
 /**
  * A build has an inserter that takes from a belt and drops where a belt pickup cannot (onto a belt, or into a chest other
  * than a plain chest), which the generator does not clock. Thrown before any simulation (config/inserter-scope.ts) and
@@ -473,7 +478,7 @@ export class BeltPickupSinkError extends Error {
             const { belt_id, sink, reason } = it;
             const drop = sink.type === 'belt' ? `onto Belt ${sink.id}` : `into ${nameOf(sink)}`;
             const appositive = reason === 'items' ? oneItem.appositive(it, alone)
-                : reason ? `${SINK_REASONS[reason].route}${it.also_filters ? ' and has filters' : ''}` : '';
+                : reason === 'removes' || reason === 'filters' ? `${SINK_REASONS[reason].route}${it.also_filters ? ' and has filters' : ''}` : '';
             return `takes from Belt ${belt_id} and drops ${drop}${appositive}`;
         };
         const ruleOf = (all: BeltPickupSinkInserter[]) => all.every(it => it.sink.type === 'belt')
@@ -486,7 +491,8 @@ export class BeltPickupSinkError extends Error {
         const ids = (all: BeltPickupSinkInserter[]) => listed(all.map(it => String(it.inserter_id)));
         // a list with an inserter refused for its items does not all drop where a belt pickup cannot, so it opens neutrally
         const opening = (onto_belts: boolean) => `Inserters ${ids(inserters)} take from a belt`
-            + `${inserters.some(it => it.reason === 'items') ? '' : ` and ${onto_belts ? 'drop onto a belt' : 'drop into something a belt pickup cannot drop into'}`}: `
+            + `${inserters.some(it => it.reason === 'items' || it.reason === 'silo-recipe' || it.reason === 'silo-cargo-unproven')
+                ? '' : ` and ${onto_belts ? 'drop onto a belt' : 'drop into something a belt pickup cannot drop into'}`}: `
             + `${inserters.map(it => `Inserter ${it.inserter_id} ${route(it)}`).join('; ')}.`;
         if (inserters.every(it => it.reason === 'items')) {
             if (inserters.length === 1) {
@@ -504,7 +510,10 @@ export class BeltPickupSinkError extends Error {
         // rule once, in the order chest or belt, removes, filters, items, says once that the build cannot be clocked, then gives
         // the fixes in the same order. The refusal for its items that an inserter keeps once its chest is fixed is an items fix.
         const single = inserters.length === 1 && inserters[0].then === undefined && !inserters[0].also_filters ? inserters[0].reason : undefined;
-        if (single !== undefined && single !== 'items') {
+        if (single === 'silo-recipe' || single === 'silo-cargo-unproven') {
+            return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${SILO_SINK_REASONS[single]}`;
+        }
+        if (single === 'removes' || single === 'filters') {
             const chest = nameOf(inserters[0].sink);
             return `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}. ${SINK_REASONS[single].rule} ${SINK_REASONS[single].fix(chest)}`;
         }
@@ -521,6 +530,11 @@ export class BeltPickupSinkError extends Error {
             rules.push(SINK_REASONS[reason].mixed);
             fixes.push(SINK_REASONS[reason].fix(listed([...new Set(named.map(it => nameOf(it.sink)))])));
         }
+        for (const it of inserters) {
+            if (it.reason === 'silo-recipe' || it.reason === 'silo-cargo-unproven') {
+                rules.push(`Inserter ${it.inserter_id}: ${SILO_SINK_REASONS[it.reason]}`);
+            }
+        }
         const items = inserters.flatMap((it): BeltPickupSinkInserter[] => it.reason === 'items' ? [it]
             : it.then ? [{ inserter_id: it.inserter_id, belt_id: it.belt_id, sink: it.sink, ...it.then }] : []);
         if (items.length > 0) {
@@ -528,7 +542,7 @@ export class BeltPickupSinkError extends Error {
             fixes.push(...oneItem.fixes(items));
         }
         const head = inserters.length === 1 ? `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}.` : opening(false);
-        return `${head} ${rules.join(' ')} This build cannot be clocked. ${fixes.join(' ')}`;
+        return `${head} ${rules.join(' ')} This build cannot be clocked.${fixes.length ? ` ${fixes.join(' ')}` : ''}`;
     }
 }
 

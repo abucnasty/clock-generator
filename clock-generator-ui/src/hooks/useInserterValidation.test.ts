@@ -23,6 +23,7 @@ const refused: LiveCoverage = { issues: [], refusal: 'Inserter 2: `filter_mode` 
 const targeting = { ...blacklisting(), machines: [{ ...blacklisting().machines[0], result_target: { type: 'machine', id: 8 } as const }] } as Config;
 const wagon = { ...blacklisting(), chests: [{ id: 1, type: 'cargo-wagon', quality: 'normal' }] } as unknown as Config;
 const linked = { ...blacklisting(), chests: [{ id: 1, type: 'buffer-chest', storage_size: 16, item_filter: 'iron-gear-wheel', prototype: 'linked-chest' }] } as Config;
+const silo = { ...blacklisting(), chests: [{ id: 1, type: 'rocket-silo', recipe_quality: 'rare' }] } as Config;
 const retarget = (target: Config['machines'][number]['result_target']) => (config: Config) => ({ ...config, machines: [{ ...config.machines[0], result_target: target }] });
 
 /** Renders the hook and lets its debounced engine question go out */
@@ -59,6 +60,7 @@ describe('the live connection check', () => {
         { change: 'a buffer chest\'s prototype', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], prototype: 'infinity-chest' }] }) },
         { change: 'a buffer chest\'s slots', from: linked, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], storage_size: 0 }] }) },
         { change: 'a cargo wagon quality', from: wagon, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], quality: 'legendary' }] }) },
+        { change: 'a rocket silo recipe quality', from: silo, edit: (config: Config) => ({ ...config, chests: [{ ...config.chests![0], recipe_quality: 'normal' }] }) },
         // and so what a lane is asked for against what it carries
         { change: 'the belt type', from: blacklisting(), edit: (config: Config) => ({ ...config, belts: [{ ...config.belts[0], type: 'transport-belt' }] }) },
         { change: 'the target rate', from: blacklisting(), edit: (config: Config) => ({ ...config, setpoint: { ...config.setpoint, items_per_second: 2 } }) },
