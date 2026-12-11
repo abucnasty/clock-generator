@@ -372,7 +372,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     if li == producer_lane {
                         (Stock::Reach { lane: shared, edge: end * 256.0, length, last_take_tick: f64::NEG_INFINITY }, 0)
                     } else {
-                        (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, last_take_tick: f64::NEG_INFINITY }, 0)
+                        (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }, 0)
                     }
                 } else if dead_end {
                     let n = (length / 64.0).ceil() as usize + 1;
