@@ -750,6 +750,12 @@ export interface FeasibilityBeltCap {
     per_second: number;
 }
 
+interface SingleItemOutputTerms {
+    timed?: boolean;
+    output_lanes?: readonly (FeasibilityLane & { stack: number })[];
+    output_elsewhere?: number;
+}
+
 /** "machine", "drill": what a producer is called */
 export type FeasibilityProducerKind = 'machine' | 'drill';
 
@@ -778,7 +784,7 @@ export type FeasibilityTerms =
         need: { item: string; per_second: number; per_craft: number; how: 'made' | 'loop' | 'destroyed' };
     }
     | { rule: 'C2'; item: string; sources: FeasibilitySource[]; takers: FeasibilityTaker[]; supply_per_second: number; need_per_second: number }
-    | { rule: 'C3'; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; target_per_second: number; copies: number }
+    | ({ rule: 'C3'; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; target_per_second: number; copies: number } & SingleItemOutputTerms)
     | {
         rule: 'C4'; inserter: number;
         /** Every item it carries */
@@ -793,7 +799,7 @@ export type FeasibilityTerms =
         lane: number | null;
         item: string; fillers: FeasibilityCarriers | null; per_second: number; takers: number[]; need_per_second: number;
     }
-    | { rule: 'C6'; belt: number; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number }
+    | ({ rule: 'C6'; belt: number; item: string; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number } & SingleItemOutputTerms)
     | {
         rule: 'C7'; item: string; target_per_second: number; copies: number; per_second: number;
         /** The machines that destroy it, or the inserters that bring it in from outside */
@@ -904,6 +910,32 @@ export function describeFeasibilityIssue(issue: FeasibilityIssue): string {
     return describeFeasibilityIssueIn(issue, []);
 }
 
+function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C6' }>): string | null {
+    if (!terms.timed && terms.output_lanes === undefined) return null;
+    const target = terms.rule === 'C3' ? terms.target_per_second : terms.consumed_per_second;
+    const rounded_target = formatRate(target, terms.per_second);
+    const rounded_capacity = formatRate(terms.per_second, target);
+    const same = rounded_target === rounded_capacity;
+    const capacity = `${same ? terms.per_second : rounded_capacity}/s`;
+    const rate = `${same ? target : rounded_target} ${terms.item.endsWith('s') || target === 1 ? terms.item : `${terms.item}s`}/s`;
+    const need = terms.rule === 'C3' && terms.copies !== 1 ? 'Each copy needs' : 'It needs';
+    const purpose = terms.rule === 'C3' ? 'the setpoint' : 'the export rate';
+    const lanes = terms.output_lanes;
+    if (lanes !== undefined) {
+        const belt = lanes[0].belt;
+        const both = lanes.length === 2 && lanes.every(lane => lane.belt === belt) && lanes[0].lane !== lanes[1].lane;
+        const where = both ? `Belt ${belt}` : capitalized(listed(lanes.map(laneNamed)));
+        const subject = both ? 'its two lanes' : lanes.length === 1 ? 'that lane' : 'those lanes';
+        const singles = lanes.every(lane => lane.stack === 1) ? ' with one item per drop' : '';
+        if (terms.output_elsewhere) {
+            return `${where} limits the output. ${need} ${rate} and the output can carry ${capacity} including ${formatRate(terms.output_elsewhere)}/s from other routes.`;
+        }
+        return `${where} cannot carry ${purpose}. ${need} ${rate} and ${subject} can carry ${capacity}${singles}.`;
+    }
+    const ids = terms.carriers.inserters;
+    return `${capitalized(named('inserter', ids))} cannot carry ${purpose}. ${need} ${rate} and ${ids.length === 1 ? 'that inserter' : 'those inserters'} can place ${capacity}.`;
+}
+
 function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests: BuildToName["chests"]): string {
     const terms = issue.terms;
     switch (terms.rule) {
@@ -929,6 +961,8 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
                 + `a second of it. Lower the target, or bring in more ${terms.item}.`;
         }
         case 'C3': {
+            const single = singleItemOutputText(terms);
+            if (single !== null) return single;
             const capped = terms.capped.map(cap => `belt ${cap.belt} carries at most ${formatRate(cap.per_second)} a second`);
             return `${capitalized(named('inserter', terms.carriers.inserters))} can take at most ${formatRate(terms.per_second, terms.target_per_second)} `
                 + `a second of ${terms.item} out of the build${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
@@ -950,6 +984,8 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
                 + 'Lower the target, or take the item from more lanes.';
         }
         case 'C6': {
+            const single = singleItemOutputText(terms);
+            if (single !== null) return single;
             const capped = terms.capped.map(cap => `belt ${cap.belt} carries at most ${formatRate(cap.per_second)} a second`);
             return `${capitalized(named('inserter', terms.carriers.inserters))} can put at most ${formatRate(terms.per_second, terms.consumed_per_second)} `
                 + `a second of ${terms.item} onto belt ${terms.belt}${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `

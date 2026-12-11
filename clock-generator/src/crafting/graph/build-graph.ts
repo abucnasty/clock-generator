@@ -122,6 +122,7 @@ export function plannerGraphOf(facts: PlannerFacts, target: PlannerTarget = fact
         ...ends[at],
         lands_in: edge.lands_in,
         hand: edge.via === "inserter" ? edge.hand.by_item : null,
+        ...(edge.via === "inserter" && edge.timed_belt_hand !== undefined && { floor_hand: edge.timed_belt_hand }),
         floor_cycle: edge.via === "inserter" ? edge.floor.cycle : null,
         ceiling: edge.ceiling,
         terminal: terminalOf(edge, ends[at].to, nodes, target, taken, filled),

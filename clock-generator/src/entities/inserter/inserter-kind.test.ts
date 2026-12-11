@@ -98,10 +98,9 @@ describe("an inserter that names its prototype and quality", () => {
     });
 
     it("generates a clock for the sample with a normal fast output inserter, whatever its verdict", async () => {
-        // a hand of 4 every 24 ticks takes at most 10 packs a second out: the target is set to that, as the feasibility
-        // pass refuses the sample's 26.67 a copy before any clock is tried
+        // At most 60/7 packs a second per copy: 4 items in 28 ticks (pickup 1, rotations 22, turbo single drops 5).
         const sample = await sampleWith({ prototype: "fast-inserter", quality: "normal", stack_size: undefined }, OUTPUT);
-        const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 10 * sample.setpoint.copies } };
+        const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 8 * sample.setpoint.copies } };
         const result = generateClockForConfig(config);
         expect(result).toBeDefined();
         const hands = new Map(result.serializable_transfer_plan.entities.map(planned => [planned.entity_number, planned.stack_size]));
