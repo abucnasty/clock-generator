@@ -15,8 +15,8 @@ function moduleRequest(name: string, inventory: number, stacks: number[]) {
 }
 
 const CASES = [
-    { entityNumber: 10, x: 1.5, ownSlots: [0], energyBonus: -20, rate: 1 / 300, atFloor: false },
-    { entityNumber: 30, x: 31.5, ownSlots: [0, 1, 2], energyBonus: -80, rate: 1 / 1200, atFloor: true },
+    { entityNumber: 10, x: 1.5, ownSlots: [0], energyBonus: -20, rate: 1 / 300 },
+    { entityNumber: 30, x: 31.5, ownSlots: [0, 1, 2], energyBonus: -80, rate: 1 / 1200 },
 ];
 
 const entities = CASES.flatMap(({ entityNumber, x, ownSlots }) => [
@@ -32,7 +32,7 @@ const entities = CASES.flatMap(({ entityNumber, x, ownSlots }) => [
 
 const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562949954076673, entities, wires: [] } as unknown as FactorioBlueprint });
 
-it.each(CASES)("pastes biochamber $entityNumber with its nutrient burn and consumption cautions", ({ entityNumber, energyBonus, rate, atFloor }) => {
+it.each(CASES)("pastes biochamber $entityNumber with its nutrient burn and without consumption cautions", ({ entityNumber, energyBonus, rate }) => {
     const build = importBlueprint(text, { research: RESEARCH, answers: {} }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
 
@@ -49,7 +49,7 @@ it.each(CASES)("pastes biochamber $entityNumber with its nutrient burn and consu
 
     const notes = build.notes.filter(note => note.entity_number === entityNumber);
     const consumptionCodes = notes.filter(note => note.field === "energy_consumption_bonus").map(note => note.code);
-    expect(consumptionCodes).toContain("speeds:consumption-not-read");
-    expect(consumptionCodes.includes("speeds:effect-limit")).toBe(atFloor);
     expect(notes.map(note => note.code)).not.toContain("speeds:beacon-mix");
+    expect.soft(consumptionCodes).not.toContain("speeds:consumption-not-read");
+    expect.soft(consumptionCodes).not.toContain("speeds:effect-limit");
 });

@@ -481,7 +481,6 @@ describe("allowed-effects", () => {
             "crafting_speed:allowed-effects",
             "productivity:allowed-effects",
             "energy_consumption_bonus:allowed-effects",
-            "energy_consumption_bonus:consumption-not-read",
         ]);
     });
 
@@ -546,20 +545,16 @@ describe("module-request", () => {
     });
 });
 
-describe("consumption-not-read", () => {
-    const biochamber = (requests: RequestRead[]) => rowOf(solve([entity(1, "biochamber", 2.5, 2.5, { requests })]), 1);
-
-    it("marks the energy consumption of a machine that burns nutrients, with speed modules and with efficiency modules", () => {
-        const speed = biochamber(modulesIn(4, times(4, ["speed-module-3"] as [string])));
-        // 4 x 0.7 = 2.8
-        expect(text(speed.energy_consumption_bonus)).toBe(fraction(280));
-        expect(marks(speed, "energy_consumption_bonus")).toEqual(["energy_consumption_bonus:consumption-not-read"]);
-        const efficiency = biochamber(modulesIn(4, [["efficiency-module-3"]]));
-        expect(text(efficiency.energy_consumption_bonus)).toBe(fraction(-50));
-        expect(marks(efficiency, "energy_consumption_bonus")).toEqual(["energy_consumption_bonus:consumption-not-read"]);
-        const tooMuch = biochamber(modulesIn(4, times(2, ["efficiency-module-3"] as [string])));
-        expect(text(tooMuch.energy_consumption_bonus)).toBe(fraction(-80));
-        expect(marks(tooMuch, "energy_consumption_bonus")).toEqual(["energy_consumption_bonus:effect-limit", "energy_consumption_bonus:consumption-not-read"]);
+describe("energy consumption", () => {
+    it.each([
+        [4, "speed-module-3", 280],
+        [1, "efficiency-module-3", -50],
+        [2, "efficiency-module-3", -80],
+    ] as const)("reads biochamber energy consumption with %i × %s without a caution", (count, module, bonus) => {
+        const requests = modulesIn(4, times<[string]>(count, [module]));
+        const row = rowOf(solve([entity(1, "biochamber", 2.5, 2.5, { requests })]), 1);
+        expect(text(row.energy_consumption_bonus)).toBe(fraction(bonus));
+        expect(marks(row, "energy_consumption_bonus")).toEqual([]);
     });
 
     it("gives no consumption field to a machine that burns nothing else", () => {
