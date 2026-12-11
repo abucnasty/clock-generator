@@ -91,6 +91,13 @@ it("judges both losses, the repeating cycles and the final stock from a syntheti
     expect(judgeRow2(capture(), identity)).toMatchObject({holds: true, cutHeld: true, full: true, restarted: true});
 });
 
+it("accepts a block whose drop comes before the output arm's next window", () => {
+    const report = capture();
+    const blockStart = 14760, blockRelease = 14880;
+    for (const row of report.trace.slice(blockStart + 1, blockRelease + 1)) row.brick = {...row.brick, held: 0};
+    expect(judgeRow2(report, identity)).toMatchObject({holds: true, full: true});
+});
+
 it.each(["stone", "brick"] as const)("rejects the full capture if the %s arm is continuously enabled", name => {
     const report = capture();
     for (const row of report.trace) row[name].enabled = true;

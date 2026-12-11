@@ -124,7 +124,7 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const picked = refill.find(row => row.stone.pickup > 0);
     const fed = refill.find(row => row.stone.drop > 0);
     const blockRows = between(block?.start, block?.drop);
-    const full = blockRows.some((row, k) => k > 0 && row.furnace_full && row.chest_full && row.brick.held > 0
+    const full = blockRows.some((row, k) => k > 0 && row.furnace_full && row.chest_full
         && row.output === 100 && row.products === blockRows[k - 1].products);
     const restarted = between(block?.release, report.ended).some(row => row.placed > 0);
     const armChecks = {
