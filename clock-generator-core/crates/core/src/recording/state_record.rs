@@ -93,6 +93,7 @@ pub fn record(world: &World, out: &mut Vec<f64>) {
                 (0.0, *last_take_tick, sorted)
             }
             Stock::Reach { last_take_tick, .. } => (0.0, *last_take_tick, vec![]),
+            Stock::Fed { stacks, tick, last_take_tick, .. } => (*tick as f64, *last_take_tick, stacks.clone()),
         };
         assert!(entries.len() <= cap, "a pickup stock beyond its {cap} slots");
         out.extend_from_slice(&[tick, last_take_tick, entries.len() as f64]);

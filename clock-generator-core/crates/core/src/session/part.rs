@@ -126,6 +126,9 @@ fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
     if matches!(stock, Stock::Reach { .. }) {
         return Err("part: a reach of a shared lane is no lone stock".into());
     }
+    if matches!(stock, Stock::Fed { .. }) {
+        return Err("part: a fed lane is read with `line`".into());
+    }
     let peek = stock.peek(at).map_or(Value::Null, |(p, c)| json!([p, c]));
     // a moving stock's stacks as BeltPickupLane.snapshot lists them (it forgets the passed ones, as `peek` did)
     let moving = matches!(stock, Stock::Moving { .. }).then(|| stock.moving_snapshot(at));
@@ -137,7 +140,7 @@ fn stacks_of(stock: &mut Stock, at: i64) -> Result<Value, String> {
             let stacks: Vec<Value> = moving.unwrap_or_default().into_iter().map(|(p, c)| json!([p, c])).collect();
             json!({"kind": "moving", "length": length, "peek": peek, "stacks": stacks, "taken": remaining.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>()})
         }
-        Stock::Reach { .. } => unreachable!(),
+        Stock::Reach { .. } | Stock::Fed { .. } => unreachable!(),
     })
 }
 
@@ -349,9 +352,14 @@ impl Parts {
                 }
                 hand["picked"] = json!(world.inserters[k].items_picked_up);
                 hand["dropped"] = json!(world.inserters[k].items_dropped);
+                if args.member("swing").as_bool() == Some(true) {
+                    // the tick the hand entered its swing to the sink, null in any other state
+                    let ins = &world.inserters[k];
+                    hand["swing_entered"] = json!(ins.swing_entered_tick.filter(|_| ins.swing_from == Some(world::InserterPhase::Pickup)));
+                }
                 Ok(hand)
             }
-            "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" => self.pickup_step(kind, args),
+            "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" | "seed_fed" | "feed" | "line" => self.pickup_step(kind, args),
             "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
             "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
             "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
@@ -515,11 +523,41 @@ impl Parts {
                 }
                 Ok(result)
             }
+            "seed_fed" => {
+                // a fed lane of the built stock's speed and reach, holding the stacks given at the world's tick
+                let (speed, length) = match stock {
+                    Stock::Backpressure { speed, length, .. } | Stock::Moving { speed, length, .. } | Stock::Fed { speed, length, .. } => (*speed, *length),
+                    Stock::Reach { .. } => return Err("part: a reach of a shared lane".into()),
+                };
+                let at = world.tick;
+                *stock = Stock::Fed { stacks: Vec::new(), speed, length, dead_end: flag(args, "dead_end")?, tick: at, last_take_tick: f64::NEG_INFINITY };
+                let mut given = arg(args, "stacks")?.array().ok_or("part: stacks is not a list")?.iter()
+                    .map(|s| {
+                        let pair: Vec<f64> = s.array().map(|a| a.iter().filter_map(|x| x.scalar().as_f64()).collect()).unwrap_or_default();
+                        if pair.len() == 2 { Ok((pair[0], pair[1])) } else { Err(format!("part: a stack is not [position, count]: {s}")) }
+                    }).collect::<Result<Vec<(f64, f64)>, String>>()?;
+                given.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("a stack position is NaN"));
+                for (position, count) in given {
+                    if !stock.feed(position, count).map_err(|e| format!("part: {e}"))? {
+                        return Err(format!("part: a seeded stack at {position} closer than a stack's spacing to another"));
+                    }
+                }
+                Ok(Value::Null)
+            }
+            "feed" => {
+                let at = world.tick;
+                stock.fed_line(at).map_err(|e| format!("part: {e}"))?;
+                Ok(json!(stock.feed(number(args, "position")?, number(args, "count")?).map_err(|e| format!("part: {e}"))?))
+            }
+            "line" => {
+                let at = world.tick;
+                Ok(json!(stock.fed_line(at).map_err(|e| format!("part: {e}"))?.into_iter().map(|(p, c)| json!([p, c])).collect::<Vec<_>>()))
+            }
             "seed_stock" => {
                 let head_offset = number(args, "head_offset")?;
                 let (speed, length, stack_size) = match stock {
                     Stock::Backpressure { speed, length, stack_size, .. } | Stock::Moving { speed, length, stack_size, .. } => (*speed, *length, *stack_size),
-                    Stock::Reach { .. } => return Err("part: a reach of a shared lane".into()),
+                    Stock::Reach { .. } | Stock::Fed { .. } => return Err("part: a reach of a shared lane or a fed lane".into()),
                 };
                 if !(0.0..64.0).contains(&head_offset) {
                     return Err(format!("part: a head offset {head_offset}"));
@@ -943,7 +981,7 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
                     let lengths: Vec<Value> = stocks
                         .iter()
                         .map(|&s| match &world.belts.stocks[s] {
-                            Stock::Backpressure { length, .. } | Stock::Moving { length, .. } => json!(length),
+                            Stock::Backpressure { length, .. } | Stock::Moving { length, .. } | Stock::Fed { length, .. } => json!(length),
                             Stock::Reach { length, .. } => json!(length),
                         })
                         .collect();
@@ -960,26 +998,27 @@ fn build_facts(world: &World, labels: &Labels) -> Value {
 }
 
 /// The part world normally starts all inserters enabled. A replay may install the config's actual clocks.
-fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool), String> {
+fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool, bool), String> {
     let value: crate::serialization::OrderedJsonValue = serde_json::from_str(options_text).map_err(|e| format!("options text: {e}"))?;
     let options = value.object().ok_or("part: expected an options object")?;
-    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls") {
+    if let Some((key,_)) = options.0.iter().find(|(k,_)| k != "competing_takers_order" && k != "configured_controls" && k != "any_belt_pickup") {
         return Err(format!("part: unsupported option {key}"));
     }
-    let controlled = options.get("configured_controls").map(|v| v.scalar().as_bool().ok_or("part: configured_controls must be boolean")).transpose()?.unwrap_or(false);
-    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, controlled))
+    let flag = |name: &str| options.get(name).map(|v| v.scalar().as_bool().ok_or(format!("part: {name} must be boolean"))).transpose().map(|v| v.unwrap_or(false));
+    // any_belt_pickup: the build with no belt pickup refused for its inserter, for a replay of a game recording
+    Ok((config::TakerOrder::of(options.get("competing_takers_order"))?, flag("configured_controls")?, flag("any_belt_pickup")?))
 }
 
 /// The answer text of a part request, or why it is refused; `config` is the parsed config (None for a config of null)
 pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[OrderedJsonValue], data: &config::FactorioGameData, radius: &RadiusTable) -> Result<String, String> {
-    let (order, controlled) = part_options(options_text)?;
+    let (order, controlled, any_belt_pickup) = part_options(options_text)?;
     let mut listed = Vec::new();
     let built = match config {
         None if controlled => return Err("part: configured controls without a config".into()),
         None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
         None => None,
         Some(cfg) => {
-            let build = config::build_of(cfg, data)?;
+            let build = if any_belt_pickup { crate::build::build_of_any_belt_pickup(cfg, data)? } else { config::build_of(cfg, data)? };
             if steps.iter().any(|step| step.get("timeline_start").is_some()) { listed = build.inserters_listed(); }
             Some(config::world_of_in(&build, data, radius, controlled, order, &[])?)
         }

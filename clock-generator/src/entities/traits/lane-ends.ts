@@ -21,12 +21,12 @@ export function everyInputLaneIsDeadEnd(config: Pick<Config, "belts">, facts: Pi
 /**
  * `config` with one end stated on every lane that states no consumption, for a reader that runs the build with that end
  * on every lane, such as the run with backpressure at the pickups: an end the lane states gives way. A lane with a
- * consumption keeps its infinite end.
+ * consumption keeps its infinite end. A belt that `kept` names is left as it is.
  */
-export function withEveryLaneEnd<C extends Pick<Config, "belts">>(config: C, kind: "dead_end" | "infinite"): C {
+export function withEveryLaneEnd<C extends Pick<Config, "belts">>(config: C, kind: "dead_end" | "infinite", kept: (belt: C["belts"][number]) => boolean = () => false): C {
     return {
         ...config,
-        belts: config.belts.map(belt => ({
+        belts: config.belts.map(belt => kept(belt) ? belt : ({
             ...belt,
             lanes: (belt.lanes as readonly LaneOfBelt[]).map(lane => lane.consumption_per_second !== undefined ? lane : { ...lane, lane_end: { kind } }),
         })),

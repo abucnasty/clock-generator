@@ -3,6 +3,9 @@ import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
 import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
+import { cellOf } from "./inserter-scope";
+import { modelLanesOf } from "../crafting/shared-lane-lanes";
+import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, filtersExclude } from "./inserter-coverage-validator";
 import { Config, InserterConfig } from "./schema";
 import { chestAsModelled } from "./modelled-chest";
@@ -23,6 +26,16 @@ export interface UncalibratedBeltPickup {
     hand_size: number | null;
     /** The item's own stack size, when it is what makes the hand smaller than the inserter's */
     item_stack_size: number | null;
+    /**
+     * Only for another inserter than the legendary stack inserter: the hands its belt pickup was recorded with in the
+     * game. Its `hand_size` is set when its hand is none of them.
+     */
+    recorded_hands?: readonly number[];
+    /**
+     * Only for another inserter than the legendary stack inserter: a lane it takes from that is not the one of the
+     * recordings (one inserter on a full lane), because the copies share it or because it is supplied with less than it carries.
+     */
+    lane_supply?: "shared" | "underfed";
 }
 
 /** What the sink of an inserter takes of an item, as the coverage check reads it: a machine its ingredients and fuel */
@@ -41,13 +54,39 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: string): bool
     return false;
 }
 
+/**
+ * The belt pickup of another inserter than the legendary stack inserter where it is outside the game recordings and
+ * runs all the same (inserter-scope.ts cellOf): a hand that was not recorded, or a lane that the copies share or that is
+ * supplied with less than it carries (the recordings have one inserter on a full lane). A refused pickup gives none.
+ */
+function otherInserterPickupsOf(config: Config, inserter: InserterConfig, inserter_id: number, belt: Config["belts"][number]): UncalibratedBeltPickup[] {
+    const cell = cellOf(config, inserter);
+    if (cell === null || cell.outcome === "legacy" || cell.outcome === "refused") return [];
+    const item = cell.outcome === "admitted" ? cell.keys.length === 0 ? null : belt.lanes.map(lane => lane.ingredient)
+        .find(it => it !== "" && !filtersExclude(inserter, it) && sinkTakes(config, inserter, it)) ?? null : cell.item;
+    if (item === null) return [];
+    const carried = belt.lanes.filter(lane => lane.ingredient === item);
+    const underfed = carried.some(lane => lane.supply_rate !== undefined
+        && lane.supply_rate < laneItemsPerSecond(beltSpeedOf(belt.type), lane.stack_size).toDecimal());
+    // as the run decides it: a lane that two or more takers take from together (shared-lane-lanes.ts)
+    const shared = modelLanesOf(config).some(lane => lane.belt_id === belt.id && lane.shared && belt.lanes[lane.lane - 1]?.ingredient === item);
+    const lane_supply = underfed ? "underfed" : shared ? "shared" : undefined;
+    const hand_size = cell.outcome === "hand not recorded" ? cell.hand : null;
+    if (hand_size === null && lane_supply === undefined) return [];
+    const recorded_hands = cell.outcome === "hand not recorded" ? cell.recorded_hands : cell.keys.length > 0 ? [cell.keys[0].hand] : [];
+    return [{ inserter_id, belt_id: belt.id, item, lane_stack_sizes: [], hand_size,
+        item_stack_size: hand_size !== null && hand_size < configuredHandSize(inserter) ? hand_size : null,
+        recorded_hands, ...(lane_supply && { lane_supply }) }];
+}
+
 /** The belt pickups of an inserter that are outside the calibration, one per item it takes off its belt */
 function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserter_id: number): UncalibratedBeltPickup[] {
     const source = inserter.source;
     const belt = source.type === "belt" ? config.belts.find(it => it.id === source.id) : undefined;
     // the hand and the belt stack the calibration row was measured with (inserter-spec.ts); a kind outside it is refused
     const calibration = beltPickupCalibrationOf(inserter);
-    if (belt === undefined || calibration === null) return [];
+    if (belt === undefined) return [];
+    if (calibration === null) return otherInserterPickupsOf(config, inserter, inserter_id, belt);
     const hand = configuredHandSize(inserter);
     const items = [...new Set(belt.lanes.map(lane => lane.ingredient))]
         .filter(item => !filtersExclude(inserter, item) && sinkTakes(config, inserter, item));
@@ -64,9 +103,10 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
 }
 
 /**
- * Every belt pickup of a config whose timing is not tested: an item a belt-fed inserter takes in belt stacks other than
- * 4 or with a hand other than 16. Only the legendary stack inserter is read, the one inserter allowed to
- * pick up from a belt; the others are refused for that. Read from the config alone, so that the live editor can show it
+ * Every belt pickup of a config whose timing is not tested. For the legendary stack inserter: an item it takes in belt
+ * stacks other than 4 or with a hand other than 16. For any other inserter that the lookup lets run (cellOf): a hand
+ * that was not recorded for its kind, a lane that the copies share, or a lane supplied with less than it carries; a
+ * pickup that the lookup refuses gives none. Read from the config alone, so that the live editor can show it
  * while the build is half made: an inserter whose recipe, fuel or item the data does not know is left out, never thrown
  * on.
  */
@@ -92,11 +132,16 @@ export function describeUncalibratedPickup(pickup: UncalibratedBeltPickup, names
             + (pickup.item_stack_size === null ? "" : ` (${textWords().item(pickup.item)} stacks to ${pickup.item_stack_size})`);
     const options = { numbered: names.numbered };
     const inserter = capitalized(theName(inserterNameInText(pickup.inserter_id, names.build, options)));
-    return `${inserter} picks up ${textWords().item(pickup.item)} from ${theName(beltNameInText(pickup.belt_id, names.build, options))}${stacks}${hand}.`;
+    const lane = pickup.lane_supply === undefined ? "" : pickup.lane_supply === "shared" ? " on a lane that the copies share" : " on a lane that is not full";
+    return `${inserter} picks up ${textWords().item(pickup.item)} from ${theName(beltNameInText(pickup.belt_id, names.build, options))}${stacks}${hand}${lane}.`;
 }
 
 /** What belt pickup timing was calibrated on, and what that means elsewhere */
 export const BELT_PICKUP_CALIBRATION = "Belt pickup timing is calibrated with 16-item hands on 4-item belt stacks only";
+
+/** What the belt pickup of the other inserters was compared with the game on */
+export const OTHER_INSERTER_BELT_PICKUP = "Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter "
+    + "on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16)";
 
 /**
  * The warning for a build with belt pickups outside the calibration, the same in the log and in the live editor; null
@@ -107,8 +152,16 @@ export function beltPickupNotTestedNote(pickups: readonly UncalibratedBeltPickup
         return null;
     }
     // a note of the form and the log: the inserter and the belt by their items, with their numbers to find the rows by
-    return `Not tested: ${pickups.map(pickup => describeUncalibratedPickup(pickup, { build, numbered: true })).join(" ")} ${BELT_PICKUP_CALIBRATION}; at other belt stack `
-        + "sizes and hand sizes it has not been compared with the game, so the clock may not match the game.";
+    const described = (list: readonly UncalibratedBeltPickup[]) => list.map(pickup => describeUncalibratedPickup(pickup, { build, numbered: true })).join(" ");
+    const calibrated_kind = pickups.filter(pickup => pickup.recorded_hands === undefined);
+    const other = pickups.filter(pickup => pickup.recorded_hands !== undefined);
+    const parts: string[] = [];
+    if (calibrated_kind.length > 0) {
+        parts.push(`${described(calibrated_kind)} ${BELT_PICKUP_CALIBRATION}; at other belt stack `
+            + "sizes and hand sizes it has not been compared with the game, so the clock may not match the game.");
+    }
+    if (other.length > 0) parts.push(`${described(other)} ${OTHER_INSERTER_BELT_PICKUP}. In other builds the clock may not match the game.`);
+    return `Not tested: ${parts.join(" ")}`;
 }
 
 /** Logs the warning once for a generation whose config has belt pickups outside the calibration */

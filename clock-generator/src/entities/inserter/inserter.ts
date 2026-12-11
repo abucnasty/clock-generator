@@ -1,6 +1,6 @@
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
-import { assertInserterInScope } from "../../config/inserter-scope";
+import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
 import { InserterConfig } from "../../config";
 import { FactorioDataService, ItemName } from "../../data";
 import { BeltStackSize, Lane } from "../belt";
@@ -162,6 +162,23 @@ export class InserterFactory {
         const filtered_items = carriedItems(source_provided_items, sink_consumed_items, config.filters,
             source.type === EntityType.BELT && source.near_lane !== undefined
                 ? { lanes: this.end_view.beltLanes(source.id), near_lane: source.near_lane } : undefined);
+
+        if (source.type === EntityType.BELT) {
+            // the belt pickup lookup (inserter-scope.ts cellOf), on the belt and the lane ends of the build
+            const belt = this.entity_registry.getEntityByIdOrThrow(EntityId.forBelt(source.id));
+            assertIsBelt(belt);
+            const ends = this.lane_facts.lanesOf(source.id);
+            const cell = cellOfFacts({
+                prototype, quality, hand: stack_size, belt: belt.prototype ?? null,
+                layout: source.pickup_layout ?? "side-straight", near_lane: source.near_lane,
+                lanes: belt.lanes.map((lane, index) => {
+                    const end = ends[index]?.lane_end.kind;
+                    return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };
+                }),
+                items: [...filtered_items],
+            });
+            assert(cell.outcome !== "refused", cell.outcome === "refused" ? `Inserter ${id}: ${cell.problem}` : "");
+        }
 
         // Calculate belt drop metadata if sink is a belt
         let beltDropMetadata: BeltDropMetadata | undefined;

@@ -53,6 +53,7 @@ import { SerializableTransferHistory, serializeTransferHistory } from "../sequen
 import { MachineFactsEntry } from "../insights";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from "../../entities/traits/lane-ends";
+import { beltPickupCalibrationOf } from "../../entities/inserter/metadata/inserter-spec";
 import { machineFactsOfEntity } from "../../entities/traits/machine-facts-of";
 import { CompactStateTransitionHistory } from "../sequence/compact-history";
 import type { TimeStudyWindowsReport } from "../candidates/time-study-windows";
@@ -1865,7 +1866,8 @@ function serializeClockWindows(windows: Map<string, OpenRange[]>): SerializableC
 
 /**
  * The crafts of each machine, by id, in the prepare step of the build with backpressure at its pickups, every lane without a
- * consumption a dead end there, whatever end it states (withEveryLaneEnd); null where the prepare
+ * consumption a dead end there, whatever end it states (withEveryLaneEnd), but for a belt with an export lane that an
+ * inserter other than the legendary stack inserter takes from; null where the prepare
  * step that was run counts them: the lanes have backpressure already, no inserter takes from a belt, the config sets the
  * output swings, or the plan takes fractional swings, whose swings per cycle are the build's own count, not a cap.
  *
@@ -1880,7 +1882,13 @@ function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map
         || fractional_swings || !config.inserters.some(inserter => inserter.source.type === "belt")) {
         return null;
     }
-    const dead_end = withEveryLaneEnd(config, "dead_end");
+    // a belt with an export lane that an inserter other than the legendary stack inserter takes from stays as it is: its
+    // export lane keeps its infinite end, and one lane backed up beside one that moves was not recorded (the core's
+    // build with every lane a dead end leaves the same belts)
+    const taken_by_other_kinds = new Set(config.inserters.filter(inserter => inserter.source.type === "belt" && beltPickupCalibrationOf(inserter) === null)
+        .map(inserter => inserter.source.id));
+    const dead_end = withEveryLaneEnd(config, "dead_end", belt => taken_by_other_kinds.has(belt.id)
+        && (belt.lanes as readonly { consumption_per_second?: number }[]).some(lane => lane.consumption_per_second !== undefined));
     return new Map(corePrepare(dead_end, true).crafts);
 }
 
