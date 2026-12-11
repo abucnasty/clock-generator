@@ -69,9 +69,9 @@ export interface ComputeMachineFactsParams {
  * of such a machine, projected. Throws as building the machine does (an unknown recipe, a speed of zero, a fuel its burner
  * does not burn).
  */
-export function computeMachineFacts(params: ComputeMachineFactsParams): SerializableMachineFacts {
+export function computeMachineFacts(params: ComputeMachineFactsParams, target?: string): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
-    return machineFactsOf(machineTraitsOf({ id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel }));
+    return machineFactsOf(machineTraitsOf({ id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel }, target));
 }
 
 /**
@@ -82,5 +82,5 @@ export function machineFactsOfEntity(machine: Machine): SerializableMachineFacts
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = machine.metadata;
     return machineFactsOf(machineTraitsOf({
         id: machine.entity_id.number, recipe: recipe.name, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
-    }));
+    }, recipe.output.name));
 }

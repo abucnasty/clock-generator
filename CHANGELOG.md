@@ -27,6 +27,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: set a fluid production rate to clock the inserters feeding its machines
 - ui: a pasted blueprint with more than one product asks which one to clock
 - ui: saved build files keep the fluid connections and storage read from the selected blueprint
+- generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
 - ui: every inserter icon shows that inserter's own type and quality

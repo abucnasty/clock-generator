@@ -619,6 +619,7 @@ export function ConfigImportExport({
         }
         if ((answer.products?.length ?? 0) <= 1 && session.suggested && followSuggestion()) {
             const suggestion = Option.toNullable(answer.suggested_target);
+            if (session.itemEdited && suggestion?.target.item !== item) return { session, answer, item };
             const filled = suggestion === null ? null : targetToFill(suggestion);
             const setpoint = filled === null ? emptyRow(session.setpoint.copies)
                 : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
@@ -678,7 +679,10 @@ export function ConfigImportExport({
         const request = pasteRequestRef.current;
         const isCurrent = () => ask === blueprintAskRef.current && request === pasteRequestRef.current;
         // A pick can keep the item already asked for. Use that answer without asking for its suggestion's item.
-        const followSuggestion = () => isCurrent() && !liveBlueprintRef.current.session?.itemEdited;
+        const followSuggestion = () => {
+            const live = liveBlueprintRef.current.session;
+            return isCurrent() && (!live?.itemEdited || (live.suggested && live.setpoint.item === first.setpoint.item));
+        };
         setBlueprintAskOut(true);
         // Edits made while the ask was out are in the live session.
         const withTyped = (answered: BlueprintSession, live: BlueprintSession | undefined): BlueprintSession => {
@@ -731,8 +735,12 @@ export function ConfigImportExport({
     const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'inserterFilters' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection' | 'product'>>) => {
         const current = pendingImport?.blueprint;
         if (!current) return;
+        const fluids = current.pasted.fluid_products ?? [];
+        // Switching between product units updates an auto-filled rate. A typed rate stays with the user's edit.
+        const follows = current.suggested && change.itemEdited === true && change.setpoint !== undefined
+            && (fluids.includes(current.setpoint.item) || fluids.includes(change.setpoint.item));
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
-        const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: false }),
+        const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: follows }),
             ...(change.product !== undefined && {
                 // A shared boundary can carry a different item in the next section.
                 answers: Object.fromEntries(Object.entries(current.answers).filter(([key]) => !/^lane-(export|supply):/.test(key))),

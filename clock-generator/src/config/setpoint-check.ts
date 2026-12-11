@@ -1,5 +1,5 @@
 import { setpointOutputOf, SetpointOutput } from "../data/setpoint-output";
-import { refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
+import { fluidSetpointProductOf, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { Config, TargetCounts } from "./schema";
 
@@ -36,12 +36,12 @@ export function refusalOfSetpoint(item: string, recipes: readonly string[]): Set
     const named = outputOf(item);
     const made = recipes.some(recipe => {
         const output = outputOf(recipe);
-        return output?.kind === "output" && output.item === item;
+        return output?.kind === "output" && (output.item === item || output.fluid_choice === item);
     });
     return named?.kind === "none" && !made ? { code: "no-countable-output", recipe: item } : null;
 }
 
-/** Fluid-only recipes can run only as producers of the made target, with no consumer in the build. */
+/** A fluid target must count a supported fluid made without a consumer in the build. */
 export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | undefined, names: readonly string[]): SetpointReason | null {
     const recipes = [...new Set(names)].flatMap(name => FactorioDataService.findRecipe(name) ?? []);
     for (const recipe of recipes) {
@@ -49,13 +49,14 @@ export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | unde
         const fluids = results.filter(result => result.type === "fluid");
         if (fluids.length === 0) continue;
         const output = setpointOutputOf(recipe.name);
+        const fluid = fluidSetpointProductOf(output);
         if (fluids.length !== results.length) {
-            if (fluids.some(fluid => fluid.name === item) && output?.kind === "output") {
+            if (!fluids.some(fluid => fluid.name === item)) continue;
+            if (fluid !== item && output?.kind === "output") {
                 return { code: "not-counted-yet", item, choice: output.item };
             }
-            continue;
         }
-        if (output?.kind !== "output" || output.product_kind !== "fluid" || counts === "destroyed" || output.item !== item
+        if (fluid !== item || counts === "destroyed"
             || recipes.some(other => Array.isArray(other.ingredients) && other.ingredients.some(input => input.type === "fluid" && input.name === item))) {
             return { code: "no-countable-output", recipe: recipe.name };
         }
@@ -66,10 +67,7 @@ export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | unde
 export function isFluidSetpoint(config: Pick<Config, "machines" | "setpoint">): boolean {
     const { setpoint, machines } = config;
     if (setpoint === undefined || setpoint.counts === "destroyed") return false;
-    return machines?.some(machine => {
-        const output = setpointOutputOf(machine.recipe);
-        return output?.kind === "output" && output.product_kind === "fluid" && output.item === setpoint.item;
-    }) ?? false;
+    return machines?.some(machine => fluidSetpointProductOf(setpointOutputOf(machine.recipe)) === setpoint.item) ?? false;
 }
 
 /** The terminal fluid products available for a pasted selection, regardless of its initial suggestion. */
@@ -81,7 +79,7 @@ export function terminalFluidProducts(recipes: readonly string[]): string[] {
         return Array.isArray(inputs) ? inputs.filter(input => input.type === "fluid").map(input => input.name) : [];
     }));
     return [...new Set(names.flatMap(name => {
-        const output = setpointOutputOf(name);
-        return output?.kind === "output" && output.product_kind === "fluid" && !consumed.has(output.item) ? [output.item] : [];
+        const fluid = fluidSetpointProductOf(setpointOutputOf(name));
+        return fluid !== undefined && !consumed.has(fluid) ? [fluid] : [];
     }))];
 }

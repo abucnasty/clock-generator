@@ -637,6 +637,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 discards_overflow: r.discards_overflow,
                 results: r.item_outputs().map(|o| (item(&o.name), o.stack.unwrap())).collect(),
                 by_products,
+                fluid_byproduct: r.fluid_byproduct.as_ref().map(|o| crate::world::FluidByproduct {
+                    normal: o.amount, bonus: o.amount - o.ignored, produced: 0.0,
+                }),
                 inputs: r.ingredients.iter().zip(&m.limits).map(|((i, _), l)| InputView { item: item(i), limit: *l, self_kept: is_self(i) }).collect(),
                 // Ingress (ingress.ts 137): a machine that places its results views every output at its stack, any other
                 // only its main product, which blocks by its rule

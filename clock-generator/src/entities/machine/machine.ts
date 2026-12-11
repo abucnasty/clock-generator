@@ -120,9 +120,9 @@ export class Machine implements Entity {
     }
 }
 
-function fromConfig(config: MachineConfiguration): Machine {
+function fromConfig(config: MachineConfiguration, target?: string): Machine {
     return createMachine(config.id, {
-        recipe: RecipeMetadata.fromRecipeName(config.recipe),
+        recipe: RecipeMetadata.fromRecipeName(config.recipe, target),
         productivity: config.productivity,
         crafting_speed: config.crafting_speed,
         energy_consumption_bonus: config.energy_consumption_bonus,
@@ -168,9 +168,16 @@ function createMachine(
         ? { ...outputRate, ingredient: recipe.output, outputBlock: null }
         : { ...outputRate, ingredient: recipe.output, outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
-    const byProducts = recipe.outputs.slice(1).map(result =>
-        createByProductOutput(result, craftingRate.crafts_per_tick, metadata.productivity)
-    );
+    const itemOutputs = recipe.outputs.map((result, index): MachineOutput => {
+        if (index > 0) return createByProductOutput(result, craftingRate.crafts_per_tick, metadata.productivity);
+        if (machineOutput.outputBlock !== null) return machineOutput;
+        return {
+            item_name: result.name,
+            ...byProductOf(result, craftingRate.crafts_per_tick, metadata.productivity),
+            ingredient: result,
+            outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier),
+        };
+    });
 
     
 
@@ -185,7 +192,7 @@ function createMachine(
         overload_multiplier,
         machineInputs,
         machineOutput,
-        machineOutput.outputBlock === null ? [] : [machineOutput, ...byProducts],
+        itemOutputs,
         craftingRate,
         bonusProductivityRate,
         insertionDurationWindowCycle,

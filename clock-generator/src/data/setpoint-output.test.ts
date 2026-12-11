@@ -103,8 +103,8 @@ describe("the output a setpoint counts for a recipe", () => {
         expect([choice.length, one.length, nothing.length]).toEqual([205, 3, 4]);
         expect(one.sort()).toEqual(["carbonic-asteroid-crushing", "metallic-asteroid-crushing", "oxide-asteroid-crushing"]);
         expect(nothing.sort()).toEqual(["carbonic-asteroid-reprocessing", "kovarex-enrichment-process", "metallic-asteroid-reprocessing", "oxide-asteroid-reprocessing"]);
-        // and with the two bacteria recipes, 207 offer a choice
-        expect(withItem.filter(name => choices(name) > 1)).toHaveLength(207);
+        // The two bacteria recipes and the two lava recipes also offer a choice.
+        expect(withItem.filter(name => choices(name) > 1)).toHaveLength(209);
         expect(withItem.filter(name => hasMainProduct(raw[name]) && itemResultsOf(raw[name]).length > 1).sort()).toEqual(["copper-bacteria", "iron-bacteria"]);
     });
 
@@ -128,13 +128,17 @@ describe("the output a setpoint counts for a recipe", () => {
         expect(usable).toBe(572);
     });
 
-    it("lists every choice among the recipe's item results, never a result the data leaves out of the stats", () => {
+    it("lists item results that count and offers fluid among mixed results only for the two lava recipes", () => {
+        const lavaFluids = new Map([["molten-iron-from-lava", "molten-iron"], ["molten-copper-from-lava", "molten-copper"]]);
         for (const name of names) {
             const output = setpointOutputOf(name);
             if (output?.kind !== "output" || output.product_kind === "fluid") continue;
             const recipe = FactorioDataService.findRecipe(name)!;
             const results = recipe.results.filter(result => result.type === "item");
-            for (const item of output.choices) expect(results.some(result => result.name === item), `${name} ${item}`).toBe(true);
+            const fluid = lavaFluids.get(name);
+            expect(output.fluid_choice, name).toBe(fluid);
+            if (fluid !== undefined) expect(output.choices).toEqual([fluid, "stone"]);
+            for (const item of output.choices) expect(item === fluid || results.some(result => result.name === item), `${name} ${item}`).toBe(true);
             if (output.choices.length > 0) expect(output.choices).toContain(output.item);
             if (results.length > 1 && output.choices.length > 0) {
                 for (const item of output.choices) expect(results.find(result => result.name === item)?.ignored_by_stats ?? 0, `${name} ${item}`).toBe(0);

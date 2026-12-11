@@ -78,22 +78,15 @@ describe("a terminal fluid setpoint", () => {
         })).toBe("valid");
     });
 
-    it("refuses molten iron from a mixed result recipe at the result boundary", () => {
+    it("refuses fluid from an unsupported mixed recipe at the result boundary", () => {
         const refusal = setpointRefusalOf({
             ...handConfig,
-            machines: [{ ...handConfig.machines[0], recipe: "molten-iron-from-lava" }],
+            setpoint: { ...handConfig.setpoint, item: "ammonia" },
+            machines: [{ ...handConfig.machines[0], recipe: "ammoniacal-solution-separation" }],
         });
         expect(refusal).toMatchObject({
-            params: { reason: { code: "not-counted-yet", item: "molten-iron", choice: "stone" } },
+            params: { reason: { code: "not-counted-yet", item: "ammonia", choice: "ice" } },
         });
-        expect(check({
-            ...handConfig,
-            setpoint: { ...handConfig.setpoint, item: "stone", items_per_second: 1 },
-            machines: [{ ...handConfig.machines[0], recipe: "molten-iron-from-lava" }],
-            inserters: [handConfig.inserters[1],
-                { id: 3, prototype: "bulk-inserter", quality: "normal", stack_size: 1, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 } }],
-            chests: [...handConfig.chests, { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
-        })).toBe("valid");
     });
 
     it.each([
