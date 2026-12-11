@@ -82,7 +82,7 @@ impl Recipe {
     }
 }
 
-fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> {
+pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> {
     let name = res["name"].as_str().ok_or("a result without a name")?.to_string();
     let amount = res["amount"].as_f64().ok_or(format!("recipe {recipe}: a result without an amount"))?;
     let number = |key: &str| res.get(key).and_then(Value::as_f64);

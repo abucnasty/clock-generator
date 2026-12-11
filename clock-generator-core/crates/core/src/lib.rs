@@ -46,6 +46,7 @@ pub mod export {
     };
 }
 pub mod fraction;
+pub mod fluid;
 pub use recording::fuel;
 mod game_data;
 /// Planned windows derived from recorded inserter transfers. [`final_history`](crate::history::final_history) maps

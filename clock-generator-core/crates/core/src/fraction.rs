@@ -8,7 +8,7 @@
 use fraction::{BigUint, DynaFraction, FromPrimitive, Sign, ToPrimitive};
 
 type Res<T> = Result<T, String>;
-type Exact = DynaFraction<u64>;
+pub(crate) type Exact = DynaFraction<u64>;
 
 const MAX_SAFE: f64 = 9007199254740991.0;
 const MAX_DENOMINATOR: u64 = 1 << 40;
@@ -153,6 +153,17 @@ impl Fraction {
 
     pub fn to_decimal(&self) -> f64 {
         self.n / self.d
+    }
+
+    pub(crate) fn nonnegative_exact(&self) -> Option<Exact> {
+        (self.n >= 0.0 && is_safe_integer(self.n) && is_safe_integer(self.d))
+            .then(|| exact(self.n, self.d))
+    }
+
+    pub(crate) fn from_exact_checked(value: &Exact) -> Option<Fraction> {
+        let (negative, n, d) = members(value).ok()?;
+        if negative || !safe(&n) || !safe(&d) { return None; }
+        Some(Fraction { n: n.to_f64()?, d: d.to_f64()? })
     }
 
     /// fromBigInts of a reduced exact result: kept where it fits safe integers, else bounded
