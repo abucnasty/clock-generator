@@ -7,12 +7,12 @@ import {
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { chestAcceptsItem, filtersExclude } from "./output-transfer";
+import { parseItemKey } from "../data/item-key";
+import { chestAcceptsItem, filtersExclude, recipeForItemTransfers } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
-import { itemKey, parseItemKey, recipeItemQuality } from "../data/item-key";
 import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
@@ -194,9 +194,7 @@ function sinkMayTake(config: BeltPickupCellConfig, inserter: ScopedInserter, ite
         if (inserter.sink.type === "machine") {
             const machine = config.machines?.find(it => it.id === inserter.sink.id);
             if (machine === undefined || machine.recipe === undefined) return true;
-            const quality = recipeItemQuality(machine);
-            return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it =>
-                (quality && it.type === "item" ? itemKey(it.name, quality) : it.name) === item)
+            return recipeForItemTransfers({ ...machine, recipe: machine.recipe }).ingredients.some(it => it.name === item)
                 || machineFuelOf(machine as Parameters<typeof machineFuelOf>[0], config as Parameters<typeof machineFuelOf>[1]) === item;
         }
         if (inserter.sink.type === "chest") {
@@ -375,9 +373,11 @@ function consumerItemOf(config: BeltPickupSinkConfig, chest: ChestConfig, items:
             continue;
         }
         if (taker.sink.type !== "machine") continue;
-        const recipe = config.machines?.find(machine => machine.id === taker.sink.id)?.recipe;
+        const machine = config.machines?.find(machine => machine.id === taker.sink.id);
         try {
-            FactorioDataService.findRecipe(recipe ?? "")?.ingredients.forEach(ingredient => needs.add(ingredient.name));
+            if (machine?.recipe !== undefined) {
+                recipeForItemTransfers({ ...machine, recipe: machine.recipe }).ingredients.forEach(ingredient => needs.add(ingredient.name));
+            }
         } catch {
             // no game data: no item is known
         }

@@ -13,6 +13,15 @@ describe("a rocket silo with no rocket built or craft run", () => {
         expect(silo({recipe_quality: "rare"}).toInput("processing-unit")).toBe(false);
     });
 
+    it("matches the full recipe ingredient key and uses base item weight for cargo", () => {
+        const chest = silo({ recipe_quality: "uncommon" }, ["low-density-structure", "low-density-structure/uncommon", "iron-gear-wheel/uncommon"]);
+        expect(chest.toInput("low-density-structure")).toBe(false);
+        expect(chest.toInput("low-density-structure/uncommon")).toBe(true);
+        expect(chest.input_limits.get("low-density-structure/uncommon")?.item).toBe("low-density-structure/uncommon");
+        expect(chest.getItemFilters()).toEqual(["low-density-structure", "iron-gear-wheel/uncommon"]);
+        expect(chest.getCapacity("iron-gear-wheel/uncommon")).toBe(silo().getCapacity("iron-gear-wheel"));
+    });
+
     it("lists only the items its rocket inventory gives", () => {
         expect(silo({}, ["iron-plate"]).getItemFilters()).toEqual(["iron-plate"]);
         const contents = [

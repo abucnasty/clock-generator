@@ -1,4 +1,3 @@
-import { FactorioDataService } from "../data/factorio-data-service";
 import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
 import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
@@ -7,6 +6,7 @@ import { cellOf } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, filtersExclude } from "./inserter-coverage-validator";
+import { recipeForItemTransfers } from "./output-transfer";
 import { Config, InserterConfig } from "./schema";
 import { chestAsModelled } from "./modelled-chest";
 import { buildToNameOf } from "../crafting/build-names";
@@ -44,7 +44,7 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: string): bool
     if (sink.type === "machine") {
         const machine = config.machines.find(it => it.id === sink.id);
         if (machine === undefined) return false;
-        return FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(it => it.name === item)
+        return recipeForItemTransfers(machine).ingredients.some(it => it.name === item)
             || machineFuelOf(machine, config) === item;
     }
     if (sink.type === "chest") {

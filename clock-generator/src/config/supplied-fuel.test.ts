@@ -135,6 +135,33 @@ describe("the fuel a burner machine burns", () => {
         expect(fuelOf(config)).toBe("coal");
     });
 
+    it("does not count uncommon nutrients as normal fuel", () => {
+        const configFor = (qualified: boolean) => ConfigSchema.parse({
+            setpoint: { item: "bioflux", items_per_second: 0.1, copies: 1 },
+            belts: [],
+            machines: [
+                { id: 1, recipe: "nutrients-from-spoilage", crafting_speed: 1, productivity: 0,
+                    ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }) },
+                { id: 2, recipe: "bioflux", crafting_speed: 1, productivity: 0, prototype: "biochamber" },
+            ],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: qualified ? "spoilage/uncommon" : "spoilage", request_count: 100 }] },
+                { id: 2, type: "infinity-chest", item_filter: ["yumako-mash", "jelly"].map(item_name => ({ item_name, request_count: 100 })) },
+                { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
+                { source: { type: "machine", id: 1 }, sink: { type: "machine", id: 2 } },
+                ...["yumako-mash", "jelly"].map(item => ({ source: { type: "chest", id: 2 }, sink: { type: "machine", id: 2 }, filters: [item] })),
+                { source: { type: "machine", id: 2 }, sink: { type: "chest", id: 3 } },
+            ],
+        });
+        expect(validateInserterCoverage(configFor(false))).toEqual([]);
+        expect(validateInserterCoverage(configFor(true))).toMatchObject([
+            { kind: "missing_input_inserter", machine_id: 2, item_name: "nutrients", is_fuel: true },
+        ]);
+    });
+
     it("is written into the config only where it is not the burner's first", () => {
         const supplied = furnaceBuild(["iron-ore", "coal"]);
         expect(withBurnedFuels(supplied).machines[0].fuel).toBe("coal");
