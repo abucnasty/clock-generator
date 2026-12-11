@@ -13,6 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - generation: set a molten metal rate for connected melting and casting foundries
+- ui: block blueprint imports that keep or depend on machines with installed quality modules
 - generation: inserters with a blacklist filter can be clocked when they take from belts
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - generation: clocks inserters that take stone from a turbo belt fed by a big mining drill
