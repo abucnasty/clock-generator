@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { judgeArmTrace, judgeRow2, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
+import { describe, expect, it, vi } from "vitest";
+import { HarnessSession } from "../../../src/harness/factorio-harness";
+import { captureRow2, judgeArmTrace, judgeRow2, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
 
 const period = 120;
 const windows = {stone: [{start: 8, end: 32}], brick: [{start: 74, end: 85}]};
@@ -86,6 +87,26 @@ function capture(): Parameters<typeof judgeRow2>[0] {
 
 const identity = { clock: "synthetic", generationVerdict: "stable", target: 0.5, period, counted: period,
     windows: {"inserter:1": windows.stone, "inserter:2": windows.brick}, planned: {stone: 2, brick: 1} };
+
+it("sets the player force to zero mining productivity before the staged build", async () => {
+    const command = vi.fn().mockResolvedValue("0");
+    const stop = new Error("stop before the offline test would build");
+    const record = vi.fn().mockRejectedValue(stop);
+    const close = vi.fn();
+    const session: HarnessSession = Object.assign(Object.create(HarnessSession.prototype), {command, record, close});
+    const start = vi.spyOn(HarnessSession, "start").mockResolvedValue(session);
+    try {
+        await expect(captureRow2(".", {
+            factorio: "", save: "", blueprint: "", out: "", ticks: 0, warmup_ticks: 0, seed: [],
+            unclocked: false, timeout_seconds: 1, log() {},
+        }, [1, 2], identity)).rejects.toThrow(stop);
+        expect(command).toHaveBeenCalledWith(expect.stringContaining("mining_drill_productivity_bonus = 0"));
+        expect(command).toHaveBeenCalledBefore(record);
+        expect(close).toHaveBeenCalledOnce();
+    } finally {
+        start.mockRestore();
+    }
+});
 
 it("judges both losses, the repeating cycles and the final stock from a synthetic capture", () => {
     expect(judgeRow2(capture(), identity)).toMatchObject({holds: true, cutHeld: true, full: true, restarted: true});
