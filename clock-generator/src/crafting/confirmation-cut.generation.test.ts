@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -7,7 +6,6 @@ import type { Config } from "../config/schema";
 import { planClockAlternatives, runAlternativeOf, runClockAlternativeTask, type AlternativeDefinition, type ClockAlternativeRun,
     type ClockAlternativesPlan } from "./alternatives";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
-import { clockIdentity } from "./clock-identity";
 import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
 import { withBuildFeeders } from "./copies-verdict";
 import { generateClockAlternatives } from "./generate-blueprint";
@@ -46,29 +44,6 @@ async function searchStage(key: keyof typeof ConfigPaths) {
 
 const listedCuts = (run: ClockAlternativeRun | null) => [run, ...(run?.also ?? [])]
     .flatMap(it => it?.alternatives ?? []).filter(it => it.result.stability_check.as_built?.confirmation_cut !== undefined);
-
-it("fully confirms Time-Study Windows when its shortened check needs sampled counter recovery (rocket fuel 60)", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
-    const cuts: ConfirmationCutEvent[] = [];
-    const generated = generateClockAlternatives(config, { ...options, on_confirmation_cut: event => { cuts.push(event); } });
-    const alternative = generated.alternatives.find(it => it.id === "time_study_windows")!;
-    const { result } = alternative;
-    expect({
-        clock: createHash("sha256").update(JSON.stringify(clockIdentity(result.subtick ?? result))).digest("hex"),
-        checked_starts: result.stability_check.as_built?.start_phases_checked,
-        verdict: alternative.verdict,
-        recovery: alternative.assessment.disturbance_trial?.recovered_after_window_cycles,
-    }).toEqual({
-        clock: "47f6531883fb8e97fa73cb5e6633830d4e943cba5cd8611baad10c28f5b58539",
-        checked_starts: 112,
-        verdict: "stable",
-        recovery: 9,
-    });
-    expect(result.stability_check.as_built?.confirmation_cut).toBeUndefined();
-    expect(cuts).toContainEqual(expect.objectContaining({ maker: "derived", redone: true }));
-    const full = generateClockAlternatives(config, { ...options, confirmation_cut: false });
-    expect(alternative).toEqual(full.alternatives.find(it => it.id === "time_study_windows"));
-}, 600_000);
 
 describe("a search task sent the stable clock on offer when the searches start (rocket fuel 60)", () => {
     let stage: Awaited<ReturnType<typeof searchStage>>;

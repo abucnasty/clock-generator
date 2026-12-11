@@ -75,7 +75,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the No clock card omits repeated rate comparisons and keeps distinct warnings
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
 - generation: clocks that regain exact output after a disturbance can pass recovery on their own cycles
-- generation: searched clocks that rely on recovery on their own cycles get full start checks
 - ui: the paste dialog first names, in red, what stops the import or the clock
 - ui: a pasted blueprint's sections say how many parts the import leaves out, and why
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
