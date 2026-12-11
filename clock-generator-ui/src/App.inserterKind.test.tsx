@@ -249,7 +249,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
 
             expect(await within(await buildCheck()).findByRole('group', { name: refusal })).toBeDefined();
             expect(within(await buildCheck()).getByText('1 error')).toBeDefined();
-            await user.click(screen.getByRole('button', { name: 'Generate', exact: true }));
+            await user.click(screen.getByRole('button', { name: 'Generate' }));
             expect(validateBuild).not.toHaveBeenCalled();
             expect(planBuild).not.toHaveBeenCalled();
 

@@ -17,7 +17,7 @@ const fastRare = assetOf('fast-inserter', 'rare');
 // The second row has no ID in the saved build, so it is inserter 2.
 const route = { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } } as const;
 const config: Config = {
-    setpoint: { item: 'iron-gear-wheel', items_per_second: 1 },
+    setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
     belts: [],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }],
