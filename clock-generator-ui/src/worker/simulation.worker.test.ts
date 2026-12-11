@@ -157,6 +157,70 @@ async function primaryOf(config: Config, streamLogs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
+const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema.parse({
+    setpoint: { item: targetQuality === 'normal' ? 'iron-gear-wheel' : 'iron-gear-wheel/uncommon', items_per_second: 1, copies: 1 },
+    machines: [false, true].map((qualified, index) => ({
+        id: index + 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1, productivity: 0,
+        recipe_quality: 'uncommon', ...(qualified && { use_recipe_quality: true }),
+    })),
+    belts: [],
+    chests: [false, true].flatMap((qualified, index) => {
+        const suffix = qualified ? '/uncommon' : '';
+        return [
+            { id: 2 * index + 1, type: 'infinity-chest', item_filter: [{ item_name: `iron-plate${suffix}`, request_count: 100 }] },
+            { id: 2 * index + 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ];
+    }),
+    inserters: [false, true].flatMap((qualified, index) => {
+        const id = index + 1;
+        const suffix = qualified ? '/uncommon' : '';
+        const isTarget = qualified === (targetQuality === 'uncommon');
+        const control = isTarget ? {} : { overrides: { enable_control: { mode: 'ALWAYS' } } };
+        return [
+            { id: 2 * id - 1, source: { type: 'chest', id: 2 * id - 1 }, sink: { type: 'machine', id },
+                prototype: 'fast-inserter', stack_size: 2, filters: [`iron-plate${suffix}`], ...control },
+            { id: 2 * id, source: { type: 'machine', id }, sink: { type: 'chest', id: 2 * id },
+                prototype: 'fast-inserter', stack_size: 1, ...control },
+        ];
+    }),
+    overrides: { terminal_swing_count: 1, lcm: 1 },
+});
+
+it.each(['normal', 'uncommon'] as const)('counts only the %s gear branch and writes its game signal', async quality => {
+    const config = mixedQualityGears(quality);
+    const { primary } = await primaryOf(config);
+    const clock = primary!.alternatives[0];
+    const output = (id: number) => clock.transferHistory.entities.find(entity => entity.entity_id === `inserter:${id}`)!.transfers;
+    // Each target output swing carries one gear, and the clock requests one gear per second.
+    expect(clock.expectedOutputItems).toBe(1);
+    expect(clock.assessment.items_per_second).toBe(1);
+    expect(output(2)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: 'iron-gear-wheel', amount: 1 })]));
+    expect(output(4)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: 'iron-gear-wheel/uncommon', amount: 1 })]));
+
+    const file = decodeBlueprintFileBrowser(clock.blueprintString);
+    const blueprints = file.blueprint ? [file.blueprint] : file.blueprint_book!.blueprints.map(entry => entry.blueprint);
+    for (const blueprint of blueprints) {
+        const signals = blueprint.entities.flatMap(entity => entity.control_behavior?.decider_conditions?.outputs?.map(output => output.signal) ?? []);
+        expect(signals).toContainEqual({ name: 'iron-gear-wheel', type: 'item', ...(quality === 'uncommon' && { quality }) });
+        expect(JSON.stringify(blueprint)).not.toMatch(/"name":"(?:iron-gear-wheel|iron-plate)\/uncommon"|\[item=(?:iron-gear-wheel|iron-plate)\/uncommon/);
+    }
+});
+
+it('reopens a mixed-quality build with its qualified row and legacy recipe label', async () => {
+    const config = mixedQualityGears('uncommon');
+    const form = configToFormData(config);
+    const reopened = readSavedConfig(serializeConfig(form));
+    expect(reopened).not.toBeNull();
+    const mapped = formDataToConfig(reopened!);
+    expect(mapped.setpoint.item).toBe('iron-gear-wheel/uncommon');
+    expect(mapped.machines[0]).toMatchObject({ recipe_quality: 'uncommon' });
+    expect(mapped.machines[0]).not.toHaveProperty('use_recipe_quality');
+    expect(mapped.machines[1]).toMatchObject({ recipe_quality: 'uncommon', use_recipe_quality: true });
+    expect(mapped.inserters.map(inserter => inserter.filters)).toEqual([['iron-plate'], undefined, ['iron-plate/uncommon'], undefined]);
+    expect(mapped.chests).toEqual(config.chests);
+    expect(await send({ type: 'validate', requestId: 324, config: mapped })).toMatchObject({ type: 'validated' });
+});
+
 it('answers output-transfer queries from the engine for both recycler products and their actual separate routes', async () => {
     const config: Config = {
         setpoint: { item: 'supercapacitor', items_per_second: 1, copies: 1 },

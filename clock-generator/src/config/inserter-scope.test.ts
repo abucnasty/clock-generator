@@ -16,6 +16,8 @@ import { createInserterCoverageValidator, validateInserterCoverage } from "./ins
 import { ConfigPaths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { setGameWords, type TextWords } from "../crafting/entity-name";
+import { beltPickupItemsOf } from "./belt-buffer";
+import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calibration";
 
 const base = () => ({
     setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
@@ -57,6 +59,46 @@ const facts = (fields: Partial<BeltPickupFacts> = {}): BeltPickupFacts => ({
     lanes: [{ item: "iron-plate", stack: 4, end: "infinite" }, { item: "iron-plate", stack: 4, end: "infinite" }], items: ["iron-plate"], ...fields,
 });
 const refusedAs = (cell: BeltPickupCell | null) => cell?.outcome === "refused" ? [cell.reason, cell.problem] : [cell?.outcome];
+
+describe("belt pickups with item quality", () => {
+    const intoInfinity = (filters?: string[]) => fed({ prototype: "long-handed-inserter", quality: "normal", filters,
+        sink: { type: "chest", id: 1 } }, [lane("iron-plate"), lane("iron-plate/uncommon")]);
+
+    it("keeps two physical lane keys before refusing the two-key recorded pickup", () => {
+        const config = intoInfinity();
+        const [pickup] = config.inserters;
+        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate", "iron-plate/uncommon"]);
+        expect(refusedAs(cellOf(config, pickup))).toEqual(["mixed lanes",
+            expect.stringContaining("it takes iron-plate and iron-plate/uncommon off the two lanes")]);
+    });
+
+    it("admits the recorded far lane when the exact filter takes only uncommon plates", () => {
+        const config = intoInfinity(["iron-plate/uncommon"]);
+        const [pickup] = config.inserters;
+        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate/uncommon"]);
+        expect(cellOf(config, pickup)).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far", hand: 4 }] });
+    });
+
+    const toGears = (qualified: boolean, feeder: object, stack = 4) => ConfigSchema.parse({
+        ...fed(feeder, [lane("iron-plate"), lane(qualified ? "iron-plate/uncommon" : "iron-plate", stack)]),
+        machines: [{ ...base().machines[0], recipe_quality: "uncommon", ...(qualified && { use_recipe_quality: true }) }],
+        setpoint: { ...base().setpoint, item: qualified ? "iron-gear-wheel/uncommon" : "iron-gear-wheel" },
+    });
+
+    it("admits the qualified lane that an opted-in recipe takes without a filter", () => {
+        const config = toGears(true, { prototype: "long-handed-inserter", quality: "normal" });
+        expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
+    });
+
+    it.each([false, true])("retains the legendary stack pickup advisory (qualified: %s)", qualified => {
+        const config = toGears(qualified, { prototype: "stack-inserter", quality: "legendary", stack_size: 16 }, 2);
+        expect(cellOf(config, config.inserters[0])).toEqual({ outcome: "legacy" });
+        const pickups = uncalibratedBeltPickups(config);
+        expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: qualified ? "iron-plate/uncommon" : "iron-plate",
+            lane_stack_sizes: [2], hand_size: null, item_stack_size: null }]);
+        expect(beltPickupNotTestedNote(pickups)).toContain("in 2-item belt stacks");
+    });
+});
 
 describe("a belt pickup by an inserter other than the legendary stack inserter", () => {
     it.each([
@@ -1445,6 +1487,21 @@ describe("a belt pickup into rocket cargo", () => {
         expect(beltPickupSinkRefusal(silo("normal", ["iron-plate"], undefined, "bend-right-upstream"))).toMatchObject({
             inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
         });
+    });
+
+    it("refuses uncommon rocket cargo even with recorded pickup geometry", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"]);
+        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual(["iron-plate/uncommon"]);
+        expect(beltPickupSinkRefusal(config)).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
+            message: expect.stringContaining("This belt pickup into rocket cargo is not supported."),
+        });
+    });
+
+    it("leaves the cargo arm idle when its normal filter cannot take the uncommon plate", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate"]);
+        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual([]);
+        expect(insertersScopeProblem(config)).toBeNull();
     });
 
     const plateOnly = () => silo("normal", ["iron-plate"], ["rocket-fuel", "iron-plate"]);

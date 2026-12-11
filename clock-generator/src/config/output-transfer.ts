@@ -1,6 +1,7 @@
 import type { ChestConfig, Config, InserterConfig } from './schema';
 import { FactorioDataService } from '../data/factorio-data-service';
-import { expectedAmount } from '../entities/machine/recipe/recipe-metadata';
+import { recipeItemQuality } from '../data/item-key';
+import { expectedAmount, recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
 import { machinePlacesResults } from './machine-prototype';
 import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
@@ -24,6 +25,11 @@ export interface OutputTransferSummary {
 }
 
 export { filtersExclude };
+
+/** The recipe's item identities for source and sink coverage. */
+export function recipeForItemTransfers(machine: { recipe: string; recipe_quality?: unknown; use_recipe_quality?: unknown }) {
+    return recipeWithItemQuality(FactorioDataService.findRecipeOrThrow(machine.recipe), recipeItemQuality(machine));
+}
 
 /** Configured acceptance, not free space or a promise of downstream removal. */
 function configuredChestAcceptance(chest: ChestConfig, item: string): boolean | undefined {
@@ -60,7 +66,7 @@ function targetAcceptsItem(target: OutputTransferTarget, item: string, config: T
     const machine = config.machines.find(machine => machine.id === target.id);
     if (machine === undefined) return undefined;
     try {
-        if (FactorioDataService.findRecipeOrThrow(machine.recipe).ingredients.some(input => input.name === item)) return true;
+        if (recipeForItemTransfers(machine).ingredients.some(input => input.name === item)) return true;
         if (direct) return false;
         return machineFuelOf(machine, config) === item;
     } catch { return undefined; }
@@ -107,7 +113,7 @@ export function deriveOutputTransfers(config: Config): OutputTransferSummary[] {
         ...config.machines.map(machine => {
             let items: string[] | undefined;
             try {
-                const results = FactorioDataService.findRecipeOrThrow(machine.recipe).results;
+                const results = recipeForItemTransfers(machine).results;
                 const main = results.reduce((best, result, index) => expectedAmount(result) > expectedAmount(results[best]) ? index : best, 0);
                 items = results.length === 0 ? [] : [results[main], ...results.filter((_, index) => index !== main)].map(result => result.name);
             } catch { /* Unavailable facts stay unknown. */ }

@@ -1461,6 +1461,81 @@ mod tests {
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
 
+    fn quality_pickup_config(items: &[&str], filters: &[&str], sink: Value, arm: (&str, &str, u32), layout: &str, end: &str) -> Config {
+        config_of_value(json!({
+            "setpoint": {"item": "iron-gear-wheel", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": items.iter().map(|item|
+                json!({"ingredient": item, "stack_size": 4, "lane_end": {"kind": end}})).collect::<Vec<_>>()}],
+            "chests": [sink],
+            "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": layout},
+                "sink": {"type": "chest", "id": 3}, "prototype": arm.0, "quality": arm.1, "stack_size": arm.2, "filters": filters}],
+        })).expect("belt pickup config parses")
+    }
+
+    #[test]
+    fn recorded_pickup_keeps_distinct_quality_keys_until_admission() {
+        let data = game_data();
+        let config = |filters: &[&str], arm| quality_pickup_config(&["iron-plate", "iron-plate/uncommon"], filters,
+            json!({"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}),
+            arm, "side-straight", "infinite");
+        let prepared_items = |config: &Config| -> Res<Vec<String>> {
+            let belt = belt_of(&config.belts[0], false)?;
+            let chest = chest_of(&data, &config.chests.as_ref().unwrap()[0])?;
+            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)])?.items)
+        };
+        let recorded = ("long-handed-inserter", "normal", 4);
+        let mixed = config(&[], recorded);
+        assert_eq!(prepared_items(&mixed), Ok(vec!["iron-plate".to_owned(), "iron-plate/uncommon".to_owned()]));
+        let refused = build_of(&mixed, &data).err().expect("two carried keys are outside the recorded pickup");
+        assert!(refused.contains("not in the game recordings"), "{refused}");
+
+        let exact = config(&["iron-plate/uncommon"], recorded);
+        assert_eq!(prepared_items(&exact), Ok(vec!["iron-plate/uncommon".to_owned()]));
+        assert_eq!(build_of(&exact, &data).err(), None);
+
+        let legacy = config(&["iron-plate/uncommon"], ("stack-inserter", "legendary", 16));
+        assert_eq!(build_of(&legacy, &data).err(), None);
+    }
+
+    fn quality_cargo_config(item: &str, filters: &[&str], layout: &str) -> Config {
+        quality_pickup_config(&[item], filters, json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"}),
+            ("stack-inserter", "legendary", 16), layout, "dead_end")
+    }
+
+    fn cargo_world(config: &Config) -> Res<World> {
+        let data = game_data();
+        let build = build_of(config, &data)?;
+        Ok(world_of(&build, &data, &RadiusTable::builtin(), false)?.0)
+    }
+
+    #[test]
+    fn refuses_uncommon_rocket_cargo_even_with_recorded_pickup_geometry() {
+        let config = quality_cargo_config("iron-plate/uncommon", &["iron-plate/uncommon"], "side-straight");
+        let build = build_of(&config, &game_data()).expect("the qualified cargo key reaches world construction");
+        assert_eq!(build.inserters[0].items, ["iron-plate/uncommon"]);
+        assert_eq!(cargo_world(&config).err().as_deref(), Some("inserter:7: This belt pickup into rocket cargo is not supported."));
+    }
+
+    #[test]
+    fn rocket_cargo_routes_by_exact_key_and_keeps_existing_refusals() {
+        let data = game_data();
+        let normal = quality_cargo_config("iron-plate", &["iron-plate"], "side-straight");
+        assert_eq!(build_of(&normal, &data).expect("recorded cargo prepares").inserters[0].items, ["iron-plate"]);
+        assert_eq!(cargo_world(&normal).err(), None);
+
+        let idle = quality_cargo_config("iron-plate/uncommon", &["iron-plate"], "side-straight");
+        assert!(build_of(&idle, &data).expect("exact normal filter prepares").inserters[0].items.is_empty());
+        assert_eq!(cargo_world(&idle).err(), None);
+
+        let recipe = quality_cargo_config("rocket-fuel", &[], "side-straight");
+        assert_eq!(cargo_world(&recipe).err().as_deref(), Some("chest:3: rocket-fuel into a rocket silo's input slots (not ported)"));
+
+        let unrecorded = quality_pickup_config(&["iron-plate"], &[], json!({"id": 3, "type": "rocket-silo"}),
+            ("stack-inserter", "legendary", 16), "side-straight", "infinite");
+        assert_eq!(cargo_world(&unrecorded).err().as_deref(), Some("inserter:7: This belt pickup into rocket cargo is not supported."));
+    }
+
     fn gear_config(plate: &str, gear: &str, mixed: bool) -> Value {
         let mut stock = vec![json!({"item_name": plate, "request_count": 50})];
         if mixed {
