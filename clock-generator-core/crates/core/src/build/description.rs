@@ -585,6 +585,7 @@ fn belts_of(json: &Json, items: usize) -> Belts {
             tick: t.at("tick").int(),
             last_spot_units: t.at("last_spot_units").f64(),
             speed: t.at("speed").f64(),
+            end_units: t.get("end_units").filter(|end| !end.is_null()).map(Json::f64),
             // older builds have no output belt drop
             output_drop: t.get("output_drop").and_then(|o| if o.is_null() { None } else { Some(o.int()) }),
         })

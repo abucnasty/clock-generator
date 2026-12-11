@@ -20,6 +20,7 @@ export type PartStep =
     | { input: { machine: string; item: string } }
     | { hold: { inserter: string; item: string; quantity: number } }
     | { drop: { inserter: string; tick: number } }
+    | { drop_room: { inserter: string } }
     | { drop_lanes: { inserter: string } }
     | { traffic: { speed: number; tick: number; positions: number[] } }
     | { try_place: { traffic: number; tick: number; spot_ticks: number } }

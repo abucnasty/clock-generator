@@ -436,7 +436,8 @@ const InserterBeltDropConfigSchema = z.object({
      * every inserter that drops on the belt, and a position may be negative or a fraction: only the distances
      * between them count.
      */
-    position: z.number().describe("Where the inserter drops along the belt, in tiles in the direction of travel.")
+    position: z.number().describe("Where the inserter drops along the belt, in tiles in the direction of travel."),
+    front_end_position: z.number().optional().describe("For a drop from ahead of a straight belt end, the downstream edge of the last tile, in the same coordinates as position."),
 });
 
 /**
@@ -1126,6 +1127,33 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         inserter.sink.type === TargetType.BELT ? [{ inserter, index, sink: inserter.sink }] : []);
     for (const belt_id of new Set(dropping.map(it => it.sink.id))) {
         const on_belt = dropping.filter(it => it.sink.id === belt_id);
+        const front_ends = new Map<number, number>();
+        for (const { sink, index } of on_belt) {
+            const drop = sink.drop;
+            if (drop?.front_end_position === undefined) continue;
+            const end = drop.front_end_position;
+            const path = ["inserters", index, "sink", "drop", "front_end_position"];
+            if (!(end - 1 <= drop.position && drop.position < end)) {
+                context.addIssue({ code: "custom", path, message: "The front drop position must be on the last tile of the belt." });
+            }
+            const previous = front_ends.get(drop.lane);
+            if (previous !== undefined && previous !== end) {
+                context.addIssue({ code: "custom", path, message: `Lane ${drop.lane} of belt ${belt_id} has conflicting front end positions.` });
+            } else {
+                front_ends.set(drop.lane, end);
+            }
+        }
+        for (const { sink, index } of on_belt) {
+            const drop = sink.drop;
+            if (drop === undefined) continue;
+            const end = front_ends.get(drop.lane);
+            if (end !== undefined && drop.position > end) {
+                context.addIssue({
+                    code: "custom", path: ["inserters", index, "sink", "drop", "position"],
+                    message: `The drop is beyond the end of lane ${drop.lane} of belt ${belt_id}.`
+                });
+            }
+        }
         const without = on_belt.filter(it => it.sink.drop === undefined);
         if (without.length === on_belt.length || without.length === 0) {
             continue;

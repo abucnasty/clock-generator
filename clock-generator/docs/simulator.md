@@ -241,6 +241,13 @@ output inserters on a belt specify geometry or none do. Without explicit geometr
 independent local tile at position 0.5 and retains its own output stock; the config does not imply that these
 unknown spots collide.
 
+A drop from ahead of a straight belt's last tile can state its downstream edge with
+`{"lane": 2, "position": 7.3, "front_end_position": 8}`. Use the same tile coordinates for both positions.
+Drops that state the boundary of the same lane must agree on its position. The leading stack stops at the edge,
+and following stacks queue behind it. The inserter keeps any items it cannot put down when the tile fills.
+The [front drop replays](../tests/core/replays/belt-drop-timing.test.ts) cover turbo belts with the five electric
+inserter kinds at normal and legendary quality.
+
 The [drop calibration](../tests/game/mechanics/belt-drop/fixtures/turbo-stacks/README.md) covers all four speeds
 and belt stack sizes 1–4, with a finite source and unchanged research. Portable native clips check every source
 quantity, held quantity and receiving-tile position from a disabled start. Additional occupied-output controls
@@ -248,7 +255,7 @@ check the landing cutoff and compressed gaps. Stack size 3 uses full hands of 15
 waiting in the hand. `Belt.amountToDropAtTick` remains an empty-belt reference; runtime drops use actual space.
 The existing turbo shared-lane regressions retain their 4-, 6-, 14- and 22-tick drop patterns.
 
-This local output rule assumes a freely draining downstream lane. A blocked lane is a belt that refuses the product
+Without that boundary, the local output rule assumes a freely draining downstream lane. A blocked lane is a belt that refuses the product
 (a disturbance, see [stability](stability.md)): the output inserter holds its hand from the tick the belt stops
 taking, where the game first fills the belt behind the drop (112 to 192 items on the 104 belt-output clock controls at
 stack size 4; 9 to 156 on the blocked-output clocks at stack sizes 1–4, `tests/game/builds/blocked-output-clock-controls.json`).
@@ -257,7 +264,7 @@ window cycles after the release window cycle, the simulator 1 to 6), not what fo
 captures judge is the same in game and simulator, and a belt that fills to an infinite end 10 or 25 tiles past the drop
 changes no verdict or selection in the blast or on those 16 clocks
 ([experiments](belt-pickup/experiments.md#generated-clocks-and-drops)). External incoming traffic still needs its own
-modeled transport geometry. Other inserter prototypes and qualities remain uncalibrated.
+modeled transport geometry. The blocked-output clock controls use legendary stack inserters.
 
 ### Drops of several copies onto one belt
 

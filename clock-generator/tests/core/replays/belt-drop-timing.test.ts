@@ -1,10 +1,12 @@
 import path from "path";
 import { describe, expect, test } from "vitest";
+import { ConfigSchema } from "../../../src/config";
+import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
 import { ALL_RUNS, type DropCase, type DropRun } from "../../game/mechanics/belt-drop-timing/cases";
 import { loadRecording, type TrimmedRecording } from "../../game/mechanics/belt-drop-timing/recording";
-import { askCorePart, handOf, type PartStep } from "../core-part";
-import { firstDifference, recordedCaseHands, replayedCase } from "./belt-drop-kinds";
+import { askCorePart, askPartsOfConfig, handOf, type PartStep } from "../core-part";
+import { CHEST, configOfCase, firstDifference, recordedCaseHands, replayedCase } from "./belt-drop-kinds";
 import { GEOMETRY_EXCEPTIONS } from "./belt-drop-geometry-exceptions";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -274,6 +276,7 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
         firstDifference(recordedCaseHands(recording(runName).scenarios[spec.name]!.hands), replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks));
     const others = drop_run.scenarios.filter(spec => spec.inserter !== "stack-inserter");
     const controls = drop_run.scenarios.filter(spec => spec.inserter === "stack-inserter");
+    const fullFront = (spec: DropCase) => spec.approach === "front" && spec.queue === 4;
 
     test("128 cases of the four other kinds and 32 of the stack inserter, 16 for each kind and quality", () => {
         expect([others.length, controls.length]).toEqual([128, 32]);
@@ -283,11 +286,25 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
         for (const states of pairs.values()) expect(states.sort()).toEqual(STATES);
     });
 
-    test.each(others.map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
+    test.each(drop_run.scenarios.filter(fullFront).map(spec => [spec.name, spec] as const))("a full front queue retains the hand in %s", (_, spec) => {
+        const game = recordedCaseHands(recording(runName).scenarios[spec.name]!.hands);
+        expect(game).toHaveLength(1);
+        const first = game[0]!;
+        expect(first.pickup).toBeGreaterThan(40);
+        expect(first.held).toBeGreaterThan(0);
+        expect(first.drops).toEqual([]);
+
+        const core = replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks);
+        expect(firstDifference(game, core)).toBeNull();
+        expect(core.hands).toEqual([first]);
+        expect(core.pending).toBe(first.held);
+    });
+
+    test.each(others.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
         expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
     });
 
-    test.each(controls.map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
+    test.each(controls.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
         expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
     });
 
@@ -301,4 +318,77 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
 test("every listed geometry exception names a case of the kinds runs", () => {
     const names = new Set(["kinds-1", "kinds-3", "kinds-4"].flatMap(runName => run(runName).scenarios.map(spec => `${runName} ${spec.name}`)));
     expect(Object.keys(GEOMETRY_EXCEPTIONS).filter(key => !names.has(key))).toEqual([]);
+});
+
+describe.each([1, 2, 3, 4])("front calibration with belt stack %i through the core's tick", beltStack => {
+    const dropRun = run(`stack-${beltStack}`);
+    test.each(dropRun.scenarios.filter(spec => spec.approach === "front").map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
+        const game = recordedCaseHands(recording(dropRun.name).scenarios[spec.name]!.hands);
+        expect(game[0]?.held).toBeGreaterThan(0);
+        expect(firstDifference(game, replayedCase(spec, beltStack, dropRun.go, dropRun.ticks))).toBeNull();
+    });
+});
+
+function fullFrontConfig() {
+    const spec = run("kinds-4").scenarios.find(spec => spec.name === name("front", "queue4", "stack-inserter-legendary"))!;
+    return configOfCase(spec, 4);
+}
+
+test("a saved front drop keeps its queue while the same position on the flowing lane takes a stack", () => {
+    const config = fullFrontConfig();
+    const front = config.inserters[0]!;
+    config.inserters.push(
+        { ...front, id: 2, sink: { type: "belt", id: 1, drop: { lane: 1, position: 7.3 } } },
+        { ...front, id: 3, sink: { type: "belt", id: 1, drop: { lane: 2, position: 3.5 } } },
+    );
+    config.belts[0]!.lanes[0].lane_end = { kind: "infinite" };
+    config.belts[0]!.lanes[1]!.lane_end = { kind: "dead_end" };
+    const saved = JSON.parse(JSON.stringify(config));
+    const loaded = ConfigSchema.parse(saved);
+    expect(loaded.inserters[0]!.sink).toMatchObject({ drop: { lane: 2, position: 7.3, front_end_position: 8 } });
+    const queue = [2048, 1984, 1920, 1856];
+    const tick = 20;
+    const startup: PartStep[] = [
+        { container_set: { container: CHEST, item: "iron-plate", quantity: 0 } },
+        ...["inserter:1", "inserter:2"].map(inserter => ({ seed_drop: { inserter, tick: 0, positions: queue, spot_ticks: 7.3 * 8 } })),
+        ...Array.from({ length: tick }, (): PartStep => ({ tick: {} })),
+    ];
+    const drops = ["inserter:1", "inserter:2", "inserter:3"].flatMap((inserter): PartStep[] => [
+        { hold: { inserter, item: "iron-plate", quantity: 16 } },
+        { drop_room: { inserter } },
+        { drop: { inserter, tick } },
+        { hand: { inserter } },
+    ]);
+    const { answers } = askPartsOfConfig(configForSimulator(loaded), [
+        ...startup, { watch_drops: {} }, ...drops,
+        { drop_traffic: { inserter: "inserter:1", tick } },
+        { drop_traffic: { inserter: "inserter:2", tick } },
+        { drops: { inserter: "inserter:1" } },
+        { drops: { inserter: "inserter:2" } },
+        { drops: { inserter: "inserter:3" } },
+    ]);
+    expect(answers.slice(startup.length + 1)).toEqual([
+        null, false, 16, { item: "iron-plate", quantity: 16, picked: 0, dropped: 0 },
+        null, true, 12, { item: "iron-plate", quantity: 12, picked: 0, dropped: 4 },
+        null, true, 12, { item: "iron-plate", quantity: 12, picked: 0, dropped: 4 },
+        [...queue, 928], [1901], [], [[tick, 1, 1901, 4]], [[tick, 2, 928, 4]],
+    ]);
+});
+
+test.each([
+    [7.5, 8, null],
+    [7.5, 8.25, /conflicting front end positions/i],
+    [6.5, 8, /front drop position must be on the last tile/i],
+] as const)("front end declarations at position %i and end %i", (position, front_end_position, error) => {
+    const config = fullFrontConfig();
+    config.inserters.push({
+        ...config.inserters[0]!, id: 2,
+        sink: { type: "belt", id: 1, drop: { lane: 2, position, front_end_position } },
+    });
+    if (error === null) {
+        expect(() => askCorePart(config, [])).not.toThrow();
+    } else {
+        expect(() => ConfigSchema.parse(config)).toThrow(error);
+        expect(() => askPartsOfConfig(config, [])).toThrow(error);
+    }
 });

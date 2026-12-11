@@ -945,7 +945,7 @@ fn put_output_belt(world: &mut World, labels: &mut Labels, g: &Geometry, outputs
         }
         for &t in traffics {
             let speed = world.belts.traffics[t].speed;
-            world.belts.traffics[t] = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, output_drop: Some(at) };
+            world.belts.traffics[t] = Traffic { output_drop: Some(at), ..Traffic::new(speed) };
             // each lane's OutputBeltDrop keeps its own hand
             belt.hands.add_drop(t, copy);
         }
@@ -1287,7 +1287,7 @@ fn install_lines(world: &mut World, labels: &mut Labels, config: &Config, graph:
         let Drop::Belt { traffics, .. } = &world.inserters[i].drop else { unreachable!("checked above") };
         for &t in traffics {
             let speed = world.belts.traffics[t].speed;
-            world.belts.traffics[t] = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, output_drop: Some(at) };
+            world.belts.traffics[t] = Traffic { output_drop: Some(at), ..Traffic::new(speed) };
             belt.hands.add_drop(t, copy as i64);
             named.push((t, inserter, at));
         }

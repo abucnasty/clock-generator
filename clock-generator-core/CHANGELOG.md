@@ -7,6 +7,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Added
 
 - belts: support kept-fed front pickups from the last tile of a turbo belt with legendary stack inserters
+- contracts: `sink.drop.front_end_position` sets the last tile boundary where a straight belt lane holds its queue
 - planning and simulation: lava foundries can count molten output while their stone uses the item inventory
 - planning and simulation: fixed terminal fluid recipes use base-craft cycles and measure payouts directly
 - output lines: runs install `output_lines`, with a config-only preflight of each drop, `runtime-refused` fallback records and an `output_lines` evidence member
