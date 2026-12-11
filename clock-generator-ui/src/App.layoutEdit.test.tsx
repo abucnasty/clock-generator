@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import './test/mockBuildPanels';
 import { build, machine } from './test/fixtures';
 import { LEGACY_BUILD_KEY } from './utils/buildLibrary';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { MessageProvider } from './components/Messages';
 import App from './App';
+
+vi.mock('./components/ConfigImportExport', () => ({ ConfigImportExport: () => null }));
+vi.mock('./components/InsertersForm', () => ({ InsertersForm: () => null }));
+vi.mock('./components/ResultsWorkspace', () => ({ ResultsWorkspace: () => null }));
 
 // The page with no engine: a saved build is read as it is, the lookups know one recipe, the workers start at once, and
 // every other question is never answered
@@ -28,7 +32,7 @@ vi.mock('./worker/engineClient', () => ({
     createSimulationWorker: () => {
         const worker = {
             onmessage: null as null | ((event: { data: unknown }) => void), onerror: null, terminate() {},
-            postMessage(message: { type: string }) { if (message.type === 'initialize') setTimeout(() => worker.onmessage?.({ data: { type: 'initialized' } })); },
+            postMessage(message: { type: string }) { if (message.type === 'initialize') queueMicrotask(() => worker.onmessage?.({ data: { type: 'initialized' } })); },
         };
         return worker;
     },
@@ -52,20 +56,28 @@ const savedMachines = () => Object.keys(localStorage).filter(key => key === LEGA
     .filter(key => !key.endsWith('.backup'))
     .map(key => (JSON.parse(localStorage.getItem(key)!) as { machines: { id: number; crafting_speed: number }[] }).machines.find(it => it.id === 1));
 const savedSpeeds = () => savedMachines().map(it => it?.crafting_speed);
+const layoutMachine = (panel: HTMLElement) => panel.querySelector('svg[aria-label="The layout of the build"] [role="button"][aria-label="Machine 1"]')!;
+const editDialog = () => {
+    const editor = document.querySelector<HTMLElement>('[data-edits-build]');
+    return editor && within(editor).queryByRole('dialog', { name: 'Machine 1' });
+};
 
 /** Opens the page on its saved build, shows the view, and sets machine 1's crafting speed to 2 in the dialog that choosing it opens */
-async function editSpeedFrom(view: 'Layout view' | 'Diagram beta view', choose: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) {
+async function editSpeedFrom(view: 'Layout view' | 'Diagram beta view', choose: (panel: HTMLElement) => void) {
     const page = render(<MessageProvider><App /></MessageProvider>);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: view }, { timeout: 5000 }));
-    await choose(user);
-    const dialog = await screen.findByRole('dialog', { name: 'Machine 1' });
+    await act(async () => {});
+    const panel = page.container.querySelector<HTMLElement>('[data-build-anchor="build"]')!;
+    fireEvent.click(within(panel).getByLabelText(view));
+    choose(panel);
+    const dialog = editDialog()!;
     const speed = within(dialog).getByRole('textbox', { name: 'Crafting Speed' });
-    await user.clear(speed);
-    await user.type(speed, '2');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Machine 1' })).toBeNull());
-    return { user, page };
+    fireEvent.change(speed, { target: { value: '2' } });
+    fireEvent.blur(speed);
+    fireEvent.click(within(dialog).getByText('Save', { selector: 'button' }));
+    // Run the real dialog exit before opening the same entity again.
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(editDialog()).toBeNull();
+    return { panel, page };
 }
 
 describe('the page\'s Layout view opens the edit dialog with the page\'s changes', () => {
@@ -86,24 +98,27 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
     });
 
     it('saves an edit made from the Layout view to the build, as the same edit from the Diagram does', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        onTestFinished(() => { vi.useRealTimers(); });
         expect(savedSpeeds()).toEqual([1]);
-        const { user, page } = await editSpeedFrom('Layout view', user => user.click(screen.getByRole('button', { name: 'Machine 1' })));
-        await waitFor(() => expect(savedSpeeds()).toEqual([2]));
+        const { panel, page } = await editSpeedFrom('Layout view', panel => fireEvent.click(layoutMachine(panel)));
+        expect(savedSpeeds()).toEqual([2]);
         const fromLayout = savedMachines();
         // the build itself changed: opened again from the Layout view, the dialog shows the new speed
-        await user.click(screen.getByRole('button', { name: 'Machine 1' }));
-        expect(within(await screen.findByRole('dialog', { name: 'Machine 1' })).getByRole('textbox', { name: 'Crafting Speed' })).toHaveProperty('value', '2');
+        fireEvent.click(layoutMachine(panel));
+        expect(within(editDialog()!).getByRole('textbox', { name: 'Crafting Speed' })).toHaveProperty('value', '2');
         page.unmount();
 
         localStorage.clear();
         sessionStorage.clear();
         localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] })));
-        await editSpeedFrom('Diagram beta view', async () => {
-            const node = await waitFor(() => { const found = document.querySelector<HTMLElement>('.react-flow__node[data-id]'); expect(found).not.toBeNull(); return found!; });
+        await editSpeedFrom('Diagram beta view', panel => {
+            const node = panel.querySelector<HTMLElement>('.react-flow__node[data-id]');
+            expect(node).not.toBeNull();
             // a click alone: the Diagram's pan handler reads a mouse-down's window, which the test page's events lack
-            fireEvent.click(node);
+            fireEvent.click(node!);
         });
-        await waitFor(() => expect(savedSpeeds()).toEqual([2]));
+        expect(savedSpeeds()).toEqual([2]);
         expect(savedMachines()).toEqual(fromLayout);
     });
 });

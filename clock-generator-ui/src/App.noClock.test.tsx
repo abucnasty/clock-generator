@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { belt, build, infinityChest, inserter, machine } from './test/fixtures';
+import './test/mockBuildPanels';
 import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
 import { LEGACY_BUILD_KEY } from './utils/buildLibrary';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { MessageProvider } from './components/Messages';
 import type { ClockAlternativeView, WorkerRequest, WorkerResponse } from './worker/types';
 import App from './App';
+
+vi.mock('./components/InsertersForm', () => ({ InsertersForm: () => null }));
 
 /** The plan of the check the worker passes */
 const VALIDATION = { output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
@@ -37,7 +39,7 @@ vi.mock('./worker/engineClient', () => ({
         const worker = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
             postMessage(message: WorkerRequest) {
-                const send = (data: unknown) => setTimeout(() => worker.onmessage?.({ data: data as WorkerResponse }));
+                const send = (data: unknown) => queueMicrotask(() => worker.onmessage?.({ data: data as WorkerResponse }));
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
                 if (message.type === 'plan') {
@@ -78,14 +80,16 @@ beforeEach(() => {
 /** Opens the page on its saved build and generates; gives once the clock is on screen */
 async function generated(view: ClockAlternativeView) {
     planned.view = view;
-    render(<MessageProvider><App /></MessageProvider>);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Generate' }, { timeout: 5000 }));
-    await waitFor(() => expect(document.querySelector('[data-result-card] [data-clock-name]')).not.toBeNull(), { timeout: 5000 });
+    const page = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    const header = within(page.container.querySelector('header')!);
+    await act(async () => { fireEvent.click(header.getByText('Generate', { selector: 'button' })); });
+    expect(page.container.querySelector('[data-result-card] [data-clock-name]')).not.toBeNull();
 }
 
 const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });
-const copyAction = () => screen.queryAllByRole('button').filter(button => /^Copy/.test(button.textContent ?? ''));
+const copyAction = () => Array.from(document.querySelectorAll('button, [role="button"]'))
+    .filter(button => /^Copy/.test(button.textContent ?? '') && !isInaccessible(button));
 
 describe('the page\'s blueprint of a selected clock with no enable windows', () => {
     it('is not offered: no Install guide, no Copy', async () => {

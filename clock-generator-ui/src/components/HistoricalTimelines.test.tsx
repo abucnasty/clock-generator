@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { screen, waitFor, within, type BoundFunctions, type queries } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within, type BoundFunctions, type queries } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import type { SerializableEntityStateTransitions, SerializableStateTransitionHistory, SerializableTransferHistory } from 'clock-generator/browser';
 import { portableFromSerializable } from 'clock-generator/light';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { names, show } from '../test/fixtures';
 import { CHART_NAMES } from '../utils/a11yLabels';
 import { defaultBuildViewContext, type TimelineViewContext } from '../utils/buildViewContext';
@@ -68,7 +68,7 @@ const groupsIn = (menu: Menu) => menu.getAllByText(/ Statuses$/).map(heading => 
 /** The detailed legend's chips for the statuses the tests hide */
 const legend = () => screen.getAllByText(/^(Machine: Working|Inserter: Pickup|Drill: Working)/).map(chip => chip.textContent);
 /** The rows that show, by their name or their timeline's */
-const rowsShown = () => ROWS.filter(row => screen.queryByText(row) || screen.queryByRole('img', { name: CHART_NAMES.stateTimeline(row, 2) }));
+const rowsShown = (chart: Menu = screen) => ROWS.filter(row => chart.queryByText(row) || chart.queryByRole('img', { name: CHART_NAMES.stateTimeline(row, 2) }));
 
 it.each([
     { status: 'Working', nth: 0, kind: 'machine', ticks: [false, true], header: 'Machines (1) · 1/2 transitions', counts: ['1/2', '2/2', '2/2'],
@@ -120,21 +120,49 @@ it('shares simplified category visibility across types without changing detailed
 });
 
 it('All/None affect all statuses and categories, while entity filters hide matching rows and detailed groups', async () => {
-    const { user, options } = showStates({ viewMode: 'detailed' });
-    await inMenu(user, 'Filter by status', menu => user.click(menu.getByRole('button', { name: 'None' })));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const { container, options } = showStates({ viewMode: 'detailed' });
+    const chart = within(container);
+    const advance = () => act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    const open = async (name: string, work: (menu: Menu) => void) => {
+        fireEvent.click(chart.getByLabelText(name));
+        const menu = screen.getByRole('menu');
+        work(within(menu));
+        fireEvent.keyDown(menu, { key: 'Escape' });
+        await advance();
+        expect(screen.queryByRole('menu')).toBeNull();
+    };
+    const countRows = async () => {
+        const counts = [];
+        for (const row of ROWS) {
+            const label = chart.getByText(row);
+            fireEvent.mouseOver(label);
+            await advance();
+            const trigger = label.parentElement!;
+            const tooltip = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '');
+            expect(tooltip?.getAttribute('role')).toBe('tooltip');
+            counts.push(tooltip!.textContent.match(/Transitions: (\d+\/\d+)/)?.[1]);
+            fireEvent.mouseLeave(label);
+            await advance();
+            expect(trigger.hasAttribute('aria-labelledby')).toBe(false);
+        }
+        return counts;
+    };
+    await open('Filter by status', menu => { fireEvent.click(menu.getByText('None', { selector: 'button' })); });
     expect(Object.values(options().statuses)).toEqual([[], [], [], []]);
-    expect(await transitions(user)).toEqual(['0/2', '0/2', '0/2']);
-    await inMenu(user, 'Filter by status', async menu => {
+    expect(await countRows()).toEqual(['0/2', '0/2', '0/2']);
+    await open('Filter by status', menu => {
         expect(groupsIn(menu)).toEqual(['Machine Statuses', 'Inserter Statuses', 'Drill Statuses']);
-        await user.click(menu.getByRole('button', { name: 'All' }));
+        fireEvent.click(menu.getByText('All', { selector: 'button' }));
     });
     expect(options().statuses).toEqual(timeline().statuses);
-    expect(await transitions(user)).toEqual(['2/2', '2/2', '2/2']);
+    expect(await countRows()).toEqual(['2/2', '2/2', '2/2']);
 
-    await inMenu(user, 'Filter entity types', menu => user.click(menu.getByRole('menuitem', { name: 'Inserters' })));
-    await inMenu(user, 'Filter by status', menu => expect(groupsIn(menu)).toEqual(['Machine Statuses', 'Drill Statuses']));
+    await open('Filter entity types', menu => { fireEvent.click(menu.getByRole('menuitem', { name: 'Inserters' })); });
+    await open('Filter by status', menu => expect(groupsIn(menu)).toEqual(['Machine Statuses', 'Drill Statuses']));
     expect(screen.queryByText(/^Inserter: /)).toBeNull();
-    expect(rowsShown()).toEqual(['machine one', 'drill one']);
+    expect(rowsShown(chart)).toEqual(['machine one', 'drill one']);
 });
 
 it.each(['By Type', 'By Flow'])('uses the same filtered entities when sorted %s', async sort => {

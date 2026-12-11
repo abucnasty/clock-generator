@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -56,50 +56,51 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
         ? { ...inserter, filters: ['iron-ore', 'coal'] } : inserter) };
     const onPatch = vi.fn<PatchMachine>();
-    const { user, rerender } = show(rowsOf(initial, onPatch), { names: names({ coal: 'Coal', wood: 'Wood' }) });
+    const { rerender } = show(rowsOf(initial, onPatch), { names: names({ coal: 'Coal', wood: 'Wood' }) });
+    await act(async () => {});
 
     const [inferred, explicit] = [1, 2].map(id => screen.getByRole('group', { name: `Machine ${id}` }));
-    const summary = (row: HTMLElement, fuel: string) => within(row).findByRole('img', { name: new RegExp(`^Fuel: ${fuel}, `) });
-    const explicitCoal = await summary(explicit, 'Coal');
-    const coal = await summary(inferred, 'Coal');
+    const summary = (row: HTMLElement, fuel: string) => within(row).getByLabelText(new RegExp(`^Fuel: ${fuel}, `), { selector: '[role="img"]' });
+    const explicitCoal = summary(explicit, 'Coal');
+    const coal = summary(inferred, 'Coal');
     expect(coal.getAttribute('aria-label')).toBe(explicitCoal.getAttribute('aria-label'));
     expect(projected).toHaveBeenLastCalledWith(formDataToConfig(initial));
 
     for (const [row, id] of [[inferred, 1], [explicit, 2]] as const) {
-        await user.click(within(row).getByRole('button', { name: `Entity details for Machine ${id}` }));
+        fireEvent.click(within(row).getByRole('button', { name: `Entity details for Machine ${id}` }));
     }
     expect(within(inferred).queryByText(/Imported fuel/)).toBeNull();
     expect(within(explicit).getByText('Imported fuel (read-only): Coal.')).toBeDefined();
-    for (const row of [inferred, explicit]) await user.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
+    for (const row of [inferred, explicit]) fireEvent.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
     const coalAmount = amountPerCraft(explicit);
     expect(coalAmount).toBeTruthy();
     expect(amountPerCraft(inferred)).toBe(coalAmount);
 
-    rerender(rowsOf(withWood, onPatch));
-    const wood = await summary(inferred, 'Wood');
+    await act(async () => { rerender(rowsOf(withWood, onPatch)); });
+    const wood = summary(inferred, 'Wood');
     expect(wood.getAttribute('aria-label')).not.toBe(coal.getAttribute('aria-label'));
     expect(projected).toHaveBeenLastCalledWith(formDataToConfig(withWood));
     const woodAmount = amountPerCraft(inferred);
     expect(woodAmount).toBeTruthy();
     expect(woodAmount).not.toBe(coalAmount);
-    expect(await summary(explicit, 'Coal')).toBe(explicitCoal);
+    expect(summary(explicit, 'Coal')).toBe(explicitCoal);
     expect(amountPerCraft(explicit)).toBe(coalAmount);
 
-    rerender(rowsOf(filtered, onPatch));
-    expect(await summary(inferred, 'Coal')).toBeDefined();
+    await act(async () => { rerender(rowsOf(filtered, onPatch)); });
+    expect(summary(inferred, 'Coal')).toBeDefined();
     expect(projected).toHaveBeenLastCalledWith(formDataToConfig(filtered));
     expect(amountPerCraft(inferred)).toBe(coalAmount);
-    expect(await summary(explicit, 'Coal')).toBe(explicitCoal);
+    expect(summary(explicit, 'Coal')).toBe(explicitCoal);
     expect(amountPerCraft(explicit)).toBe(coalAmount);
 
     let deliverOld!: (answer: EngineAnswers['machine-row-fuels']) => void;
     projected.mockImplementationOnce(() => new Promise(resolve => { deliverOld = resolve; })).mockResolvedValueOnce({ 1: 'coal' });
-    rerender(rowsOf(withWood, onPatch));
-    await waitFor(() => expect(projected).toHaveBeenCalledTimes(4));
+    await act(async () => { rerender(rowsOf(withWood, onPatch)); });
+    expect(projected).toHaveBeenCalledTimes(4);
     expect(within(inferred).getAllByText('Updating production…').length).toBeGreaterThan(0);
-    rerender(rowsOf(filtered, onPatch));
-    await waitFor(() => expect(projected).toHaveBeenCalledTimes(5));
-    expect(await summary(inferred, 'Coal')).toBeDefined();
+    await act(async () => { rerender(rowsOf(filtered, onPatch)); });
+    expect(projected).toHaveBeenCalledTimes(5);
+    expect(summary(inferred, 'Coal')).toBeDefined();
     await act(async () => deliverOld({ 1: 'wood' }));
     expect(within(inferred).getByRole('img', { name: /^Fuel: Coal, / })).toBeDefined();
     expect(amountPerCraft(inferred)).toBe(coalAmount);
