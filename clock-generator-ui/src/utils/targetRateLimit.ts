@@ -208,8 +208,8 @@ function roundedDown(rate: number): number {
  * A most as the page prints it: "252.65/s" for 252.656…, rounded down so that a target typed in from it is never more
  * than the machines make
  */
-export function maxRateText(rate: number, locale?: Intl.LocalesArgument): string {
-    return `${formatNumberText(roundedDown(rate), { locale })}/s`;
+export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid = false): string {
+    return `${formatNumberText(roundedDown(rate), { locale })}${fluid ? ' fluid/s' : '/s'}`;
 }
 
 /** "Machine 1", "Machines 1 and 2", "Machines 1, 2 and 3" */
@@ -226,13 +226,14 @@ function machinesText(ids: number[]): string {
  * or add machines." Null when the target is not more. A target that counts the item destroyed says "destroys".
  */
 export function targetRateLineOf(
-    { itemsPerSecond, copies, max, counts = 'made', locale }: {
+    { itemsPerSecond, copies, max, counts = 'made', locale, fluid = false }: {
         itemsPerSecond: SetpointRate;
         copies: number;
         max: MachinesMax | null;
         /** What the rate counts: a target that counts the item destroyed says what the machines destroy */
         counts?: TargetCounts;
         locale?: Intl.LocalesArgument;
+        fluid?: boolean;
     },
 ): string | null {
     if (!max || !isTargetAboveMax(itemsPerSecond, copies, max)) {
@@ -240,20 +241,22 @@ export function targetRateLineOf(
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return null;
+    const unit = fluid ? 'fluid/s' : 'items/s';
+    const maximum = (rate: number) => maxRateText(rate, locale, fluid);
     const parts = capacityParts(max);
     if (typeof itemsPerSecond !== 'number' && parts && rateDecimal(itemsPerSecond) === capacity) {
         const bound = compareRateToCapacity(itemsPerSecond, parts, copies).bound;
-        return `At most ${bound} items/s. Lower the rate from ${rateText(itemsPerSecond)} items/s or raise Copies.`;
+        return `At most ${bound} ${unit}. Lower the rate from ${rateText(itemsPerSecond)} ${unit} or raise Copies.`;
     }
     if (max.otherLimit !== undefined) {
-        const total = maxRateText(capacity, locale);
+        const total = maximum(capacity);
         if (max.otherLimit === '') return `At most ${total}. Lower the rate or raise Copies. Describe only one copy of the build.`;
         return copies !== 1 ? `At most ${total}. For one copy: ${max.otherLimit}` : `At most ${total}: ${max.otherLimit}`;
     }
     const one = max.machineIds.length === 1;
     const verb = counts === 'destroyed' ? (one ? 'destroys' : 'destroy') : (one ? 'makes' : 'make');
-    const machines = `${machinesText(max.machineIds)} ${verb} ${maxRateText(max.perCopy, locale)}${one ? '' : ' together'}`;
-    const total = maxRateText(capacity, locale);
+    const machines = `${machinesText(max.machineIds)} ${verb} ${maximum(max.perCopy)}${one ? '' : ' together'}`;
+    const total = maximum(capacity);
     return copies !== 1
         ? `At most ${total}: ${machines}, times ${copies} copies. Lower the rate or raise Copies. Describe only one copy of the build.`
         : `At most ${total}: ${machines}. Lower the rate or raise Copies. Describe only one copy of the build.`;

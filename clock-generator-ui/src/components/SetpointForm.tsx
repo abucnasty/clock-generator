@@ -16,6 +16,7 @@ import { ELEMENT_IDS } from '../utils/firstProblem';
 import { SETPOINT_HEADING_ID } from '../utils/introCard';
 import { targetRateLineOf, type MachinesMax } from '../utils/targetRateLimit';
 import { COUNTS_CHOICES, COUNTS_TEXT, type TargetCounts } from '../utils/targetCounts';
+import { FLUID_SETPOINT_CAPTION } from '../utils/pasteTarget';
 
 interface SetpointFormProps {
     recipe: string;
@@ -76,6 +77,7 @@ export function SetpointForm({
     const ofMachines = made && live === null ? machineRecipes.find(name => { const output = recipeOutputOf(name); return output?.kind === 'output' && output.item === recipe; }) : undefined;
     const shownRecipe = live?.recipe ?? ofMachines ?? recipe;
     const output = live !== null || ofMachines !== undefined ? recipeOutputOf(shownRecipe) : null;
+    const fluid = output?.kind === 'output' && output.product_kind === 'fluid' && output.item === recipe;
     const choices = output?.kind === 'output' && output.choices.length > 1 ? output.choices : null;
     const chooseRecipe = (name: string | null) => {
         const picked = name ?? '';
@@ -124,8 +126,8 @@ export function SetpointForm({
                     inputAriaLabel={TARGET_RECIPE_NAME}
                     freeSolo
                 />
-                <SetpointRateField value={itemsPerSecond} copies={copies} onChange={onItemsPerSecondChange}
-                    capacity_problem={targetRateLineOf({ itemsPerSecond, copies, max: machinesMax, counts })} />
+                <SetpointRateField value={itemsPerSecond} copies={copies} onChange={onItemsPerSecondChange} fluid={fluid}
+                    capacity_problem={targetRateLineOf({ itemsPerSecond, copies, max: machinesMax, counts, fluid })} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                     <TextField select size="small" fullWidth label={COUNTS_TEXT.label} value={counts}
                         onChange={(event) => onCountsChange(event.target.value as TargetCounts)} sx={{ minWidth: 0 }}>
@@ -157,6 +159,9 @@ export function SetpointForm({
                         {choices.map(item => <MenuItem key={item} value={item}>{itemLabel(item)}</MenuItem>)}
                     </TextField>
                 )}
+                {fluid && <Typography variant="body2" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+                    {itemLabel(recipe)}
+                </Typography>}
             </Box>
             {showCopyOffset && onCopyOffsetChange && (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, mt: 1 }}>
@@ -194,10 +199,12 @@ export function SetpointForm({
                 <Typography variant="body2" color="text.secondary" role="status" data-testid="copy-offset-note" sx={{ mt: 0.5 }}>{copyOffsetNote}</Typography>
             )}
             <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, mt: 0.5 }}>
-                <Box component="span">{itemsPerSecondHelper(itemsPerSecond, copies)}</Box>
+                <Box component="span">{fluid ? FLUID_SETPOINT_CAPTION : itemsPerSecondHelper(itemsPerSecond, copies)}</Box>
                 <HelpButton label="About copies">
                     <Typography variant="body2" sx={{ mb: 1 }}>Describe one build in the Build section: its machines, inserters, belts, and chests. Copies is how many identical builds you want to model.</Typography>
-                    <Typography variant="body2" sx={{ mb: 1 }}>Items per Second is the combined target for all copies. For example, 250 items/s with 5 copies means each build makes 50 items/s.</Typography>
+                    <Typography variant="body2" sx={{ mb: 1 }}>{fluid
+                        ? 'For a fluid, the rate is fluid units per second across all copies.'
+                        : 'Items per Second is the combined target for all copies. For example, 250 items/s with 5 copies means each build makes 50 items/s.'}</Typography>
                     <Typography variant="body2">Copies may include a partial build, such as 0.5 or 2.25. You do not need to duplicate the rows for each copy.</Typography>
                 </HelpButton>
             </Typography>

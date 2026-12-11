@@ -615,7 +615,7 @@ impl Parts {
                     None => (Value::Null, Value::Null, Value::Null),
                 };
                 let mut read = json!({"status": a.status as u8, "progress": a.seconds / a.recipe_seconds, "buffer": buffer, "remaining": remaining, "fuel": fuel,
-                    "finished": a.products_finished, "output": a.inventory.get(a.output_item)});
+                    "finished": a.products_finished, "output": a.output_item.map_or(0.0, |item| a.inventory.get(item))});
                 if let Some(items) = args.get("stock") {
                     let mut inventory = serde_json::Map::new();
                     let mut ingredients = serde_json::Map::new();

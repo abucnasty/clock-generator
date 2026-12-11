@@ -447,6 +447,15 @@ describe('differenceFromRecommended', () => {
         const selected = clock('s', { ...offRate, verdict: 'no recovery' });
         expect(differenceFromRecommended(selected, recommended).match(/\./g)?.length).toBe(2);
     });
+
+    it('shows a checked fluid rate and omits an unchecked No clock rate', () => {
+        const base = clock('fluid', { ...offRate, no_enable_windows: true, wake_ups_per_minute: null });
+        const unchecked: SummaryClock = { ...base, assessment: { ...base.assessment, product_kind: 'fluid' }, asBuilt: null };
+        const checked: SummaryClock = { ...unchecked, asBuilt: { holds: false, actual_output_items: 192, start_phases_checked: 1 } };
+        expect(outputTermOf(unchecked).detail).toBeUndefined();
+        expect(differenceFromRecommended(unchecked, recommended)).toBe(SUMMARY_COPY.differsNothing);
+        expect(differenceFromRecommended(checked, recommended)).toBe('This one makes 192 fluid/s, not 240 fluid/s.');
+    });
 });
 
 describe('signalsText', () => {

@@ -3,6 +3,8 @@ import type { SuggestedTarget } from 'clock-generator/browser';
 import { formatNumberText } from './numberText';
 import { entityLabel, nameInSentence } from './entityLabel';
 
+export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
+
 /** A target output, as the form and the export hold it */
 export interface TargetValues<Rate extends SetpointRate = SetpointRate> {
     item: string;

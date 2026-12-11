@@ -107,6 +107,17 @@ describe('a target that counts the item destroyed, more than the machines can de
         expect(PROBLEM_TEXT.rateAboveMax(480, 'destroyed', false)).toBe('Items per Second is more than the build can carry (at most 480/s)');
         expect(PROBLEM_TEXT.rateAboveMax(405, 'destroyed')).toBe('Items per Second is more than the machines can destroy (at most 405/s)');
     });
+
+    it('gives a fluid ceiling in fluid units', () => {
+        const build = filledIn({
+            setpoint: { item: 'molten-iron', copies: 1, items_per_second: 94 },
+            machinesMax: { machineIds: [1], perCopy: 93.75 },
+        });
+        expect(problemsOf({ ...build, fluid: true })).toEqual([{
+            text: 'Fluid per Second is more than the machines can make (at most 93.75 fluid/s)',
+            target: { kind: 'target-rate' },
+        }]);
+    });
 });
 
 describe('barNoteOf', () => {

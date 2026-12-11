@@ -313,6 +313,7 @@ export interface ImportBuild {
     output_lines: OutputLines | null;
     /** The item the output lines were walked for: the setpoint's, else the one the machines suggest; null with no section */
     output_lines_item: string | null;
+    fluid_products?: string[];
     /** The step from one copy to the next, where the paste shows copies at one spacing */
     copy_offset: { x: number; y: number } | null;
     research: ResearchBlock;

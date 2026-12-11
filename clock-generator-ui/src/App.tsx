@@ -559,12 +559,17 @@ function App() {
     // what a setpoint counts for each recipe (the engine's rule, from the lookups), and the recipes the build's machines make
     const recipeOutputOf = useCallback((recipe: string) => getRecipeInfo(recipe)?.output ?? null, [getRecipeInfo]);
     const machineRecipes = useMemo(() => config.machines.map(machine => machine.recipe).filter(Boolean), [config.machines]);
+    const fluidSetpoint = targetCounts === 'made' && machineRecipes.some(recipe => {
+        const output = recipeOutputOf(recipe);
+        return output?.kind === 'output' && output.product_kind === 'fluid' && output.item === config.setpoint.item;
+    });
     // what keeps the build from being clocked, and so where Generate goes instead
     const validationIssues = useMemo(() => buildValidationIssues({
         fieldProblems: problemsOf({
             setpoint: config.setpoint,
             machines: config.machines,
             machinesMax,
+            fluid: fluidSetpoint,
         }).concat(outputGenerationIssues.map(issue => ({ text: issue.message,
                     target: { kind: 'machine-result-target', machineId: issue.machine_id } as FocusTarget }))),
         coverage: checkedCoverage?.issues ?? [], scopeRefusal: checkedCoverage?.refusal, scopeRefusalInserters: checkedCoverage?.refusal_inserters, pickupsNotTested: checkedCoverage?.pickupsNotTested,
@@ -576,7 +581,7 @@ function App() {
         failure: validation.status === 'invalid' && checkStatus === 'invalid' && !validation.crashed
             ? { message: validation.message, diagnostics: validation.diagnostics }
             : error && errorRecovery?.sourceConfigKey === configKey ? { message: error } : undefined,
-    }), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, checkedCoverage, chestIssues, machinesMax, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
+    }), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, checkedCoverage, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
     const problems = useMemo(() => validationIssues.filter(issue => issue.blocksGeneration), [validationIssues]);
     const invalid_rate = problems.some(problem => problem.fieldTarget?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands

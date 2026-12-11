@@ -81,6 +81,20 @@ describe("the walk of the output lines (supported fixtures)", () => {
     it("triggers on a lone exit whose passing lane a target drop reaches (fixture d)", () => {
         expect(section(build(fixture("d")))).toMatchObject({ drops: [{ inserter: 1, line: "6/2", spot: 128 }] });
     });
+
+    it("keeps an item drop's fallback without naming a fluid as the output lines' item", () => {
+        const mixed = edited(fixture("a"), "item belt beside a molten iron foundry", (entities) => added(entities, [
+            { name: "foundry", position: { x: 20.5, y: 0.5 }, recipe: "iron-ore-melting" },
+        ]));
+        const pasted = build(mixed, { ...IRON, setpoint: { item: "molten-iron" } });
+        expect(pasted.suggested_target).toMatchObject({ target: { item: "molten-iron" }, product_kind: "fluid" });
+        expect(pasted.layout.not_clocked).toEqual([]);
+        expect(pasted.output_lines_item).toBeNull();
+        expect(Object.keys(section(pasted) ?? {})).toEqual(["fallbacks"]);
+        expect(fallbacksOf(pasted)).toEqual(expect.arrayContaining([
+            expect.objectContaining({ rule: "drop-no-rule", reason: expect.stringContaining("the paste has no target item") }),
+        ]));
+    });
 });
 
 describe("one rule for an unused parallel lane", () => {

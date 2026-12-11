@@ -1177,7 +1177,7 @@ mod tests {
     fn staying_idle_keeps_the_control_read_and_sink_flags_without_a_transition() {
         let mut w = clearing_a_machine(false);
         let sink = &mut w.machines[1];
-        sink.inventory.set(sink.output_item, sink.ingredients_blocked_at);
+        sink.inventory.set(sink.output_item.unwrap(), sink.ingredients_blocked_at);
         let read = std::cell::Cell::new(0);
         let hand = &mut w.inserters[0];
         let mut env = Env {
@@ -1253,7 +1253,7 @@ mod tests {
         let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
         let limit = env.machines[0].ingredients_blocked_at;
-        let output = env.machines[0].output_item;
+        let output = env.machines[0].output_item.unwrap();
         for (amount, resumed, finished, expected) in [(0.0,false,false,4.0), (limit,false,false,4.0),
             (limit,false,false,4.0), (limit-1.0,true,false,4.0), (limit-1.0,false,false,8.0),
             (limit,false,false,8.0), (limit-1.0,true,true,12.0)] {
@@ -1269,8 +1269,8 @@ mod tests {
         let hand = &mut w.inserters[0];
         let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
-        let source = env.machines[0].output_item;
-        let output = env.machines[1].output_item;
+        let source = env.machines[0].output_item.unwrap();
+        let output = env.machines[1].output_item.unwrap();
         let limit = env.machines[1].ingredients_blocked_at;
         for (source_stock, sink_stock, expected) in [(5.0,0.0,5.0), (5.0,limit,5.0), (5.0,0.0,10.0)] {
             env.machines[0].inventory.set(source, source_stock);
@@ -1311,7 +1311,7 @@ mod tests {
                 m.output_blocked_after_last_tick = index <= 1;
                 m.finished_craft_in_last_tick = index == 1 && finished;
                 m.window_opening_take_decider = if index == 1 { taker } else { None };
-                m.inventory.set(m.output_item, if index == 0 { m.ingredients_blocked_at } else { 0.0 });
+                m.inventory.set(m.output_item.unwrap(), if index == 0 { m.ingredients_blocked_at } else { 0.0 });
                 assert_eq!(idle_rule(hand, &env), answer, "tick {} opening {opens:?}, deciders {own:?}/{taker:?}, finished {finished}", env.tick);
             }
         };
@@ -1340,10 +1340,10 @@ mod tests {
             env.machines[1].output_blocked_after_last_tick = true;
             if already_waiting {
                 let m = &mut env.machines[1];
-                m.inventory.set(m.output_item, m.ingredients_blocked_at);
+                m.inventory.set(m.output_item.unwrap(), m.ingredients_blocked_at);
                 assert_eq!(idle_rule(hand, &env), None);
                 let m = &mut env.machines[1];
-                m.inventory.set(m.output_item, 0.0);
+                m.inventory.set(m.output_item.unwrap(), 0.0);
                 env.tick += 1;
                 assert_eq!(idle_rule(hand, &env), None);
                 env.tick += 1;

@@ -13,6 +13,7 @@ import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, Min
 import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter, OutputLinesTerminalLane } from "../config/output-lines";
 import type { ResearchBase } from "../config/research-block";
 import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
+import { terminalFluidProducts } from "../config/setpoint-check";
 import type { FactorioData } from "../data/factorio-data-types";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
@@ -779,10 +780,13 @@ function assemble(
     const listed = researched.build;
     const outputs = { inserters: listed.inserters, belts: listed.belts };
     const rest = { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] };
-    const suggested = suggestedTargetOf(undefined, listed.machines, outputs, rest, flows.internal_items);
+    const suggested = suggestedTargetOf(undefined, listed.machines, outputs, rest, flows.internal_items, inputs.setpoint?.item);
+    const fluid_products = terminalFluidProducts(listed.machines.map(machine => machine.recipe));
 
     // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
-    const walkTarget = cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
+    const target = cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
+    const fluidTarget = fluid_products.includes(target);
+    const walkTarget = fluidTarget ? "" : target;
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
     const beltIds = new Map(ids.belts.map((b) => [b.id, b]));
     const walked = walkOutputLines({
@@ -810,7 +814,7 @@ function assemble(
     for (const entity of lines.dropped) notes.remove("drop:side-loaded", entity);
     // the suggestion again with the lines it was walked for: the lanes at their ends hold it where a part of them may install
     const suggestion = lines.section !== null && "drops" in lines.section && O.toNullable(suggested)?.target.item === walkTarget
-        ? suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines: lines.section }, rest, flows.internal_items)
+        ? suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines: lines.section }, rest, flows.internal_items, inputs.setpoint?.item)
         : suggested;
     // the chests of the loaders that end the written lines are their ends: no longer untouched
     for (const loader of lines.loaders) {
@@ -914,7 +918,8 @@ function assemble(
         chests: listed.chests ?? [],
         suggested_target: O.toNullable(suggestion),
         output_lines: lines.section,
-        output_lines_item: lines.section === null ? null : walkTarget,
+        output_lines_item: lines.section === null || fluidTarget ? null : walkTarget,
+        ...(fluid_products.length > 0 && { fluid_products }),
         copy_offset: geometry.copy_offset.value === null ? null : { x: geometry.copy_offset.value.x, y: geometry.copy_offset.value.y },
         research: researched.block,
         questions,

@@ -206,7 +206,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
     };
     const takes = (item: string) => {
         const limit = limits.get(item);
-        return limit !== undefined && stock.output < block && (stock.inputs[item] ?? 0) < limit;
+        return limit !== undefined && (block === null || stock.output < block) && (stock.inputs[item] ?? 0) < limit;
     };
     // the parts of a tick a craft is into, and of a result made, are rounded for the key: a crafting time that is no whole
     // number of ticks never gives the same parts again, where everything the machine and its inserters do repeats
@@ -223,7 +223,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
         waits: Object.fromEntries([...takers, ...fillers].map(it => [it.id, 0])),
     });
 
-    const canStartCraft = () => stock.output + per_craft <= output_stack + EPSILON
+    const canStartCraft = () => (block === null || stock.output + per_craft <= output_stack + EPSILON)
         && machine.inputs.every(it => (stock.inputs[it.item_name] ?? 0) >= it.amount_per_craft - EPSILON);
     const startCraft = (position: number) => {
         for (const [item, amount] of needs) stock.inputs[item] = (stock.inputs[item] ?? 0) - amount;
@@ -314,7 +314,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
                 return;
             case "at_sink": {
                 // a hand picked up is dropped whole, over the limit too; only the output block holds it back
-                if (stock.output >= block) {
+                if (block !== null && stock.output >= block) {
                     arm.waited++;
                     record.waits[arm.spec.id]++;
                     return;
@@ -341,10 +341,12 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
         }
         stock.craft += 1;
         while (stock.craft !== null && stock.craft >= ticks_per_craft - EPSILON) {
-            stock.made += per_craft;
-            const whole = Math.floor(stock.made + EPSILON);
-            stock.output += whole;
-            stock.made -= whole;
+            if (block !== null) {
+                stock.made += per_craft;
+                const whole = Math.floor(stock.made + EPSILON);
+                stock.output += whole;
+                stock.made -= whole;
+            }
             if (canStartCraft()) {
                 startCraft(position);
                 stock.craft -= ticks_per_craft;

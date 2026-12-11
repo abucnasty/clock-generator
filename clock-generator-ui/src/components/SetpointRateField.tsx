@@ -55,8 +55,9 @@ function readRate(text: string): ReadRate {
 }
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
-export function SetpointRateField({ value, copies, onChange, capacity_problem }: {
+export function SetpointRateField({ value, copies, onChange, capacity_problem, fluid = false }: {
     value: SetpointRate; copies: number; onChange: (value: SetpointRate) => void; capacity_problem: string | null;
+    fluid?: boolean;
 }) {
     const [draft, setDraft] = useState<{ text: string; key: string; committed: boolean } | null>(null);
     const current = draft?.key === rateText(value) ? draft : null;
@@ -73,9 +74,10 @@ export function SetpointRateField({ value, copies, onChange, capacity_problem }:
         setDraft({ key: rateText(rate), text: commit && typeof rate !== 'number' ? rateText(rate) : next, committed: commit });
         onChange(rate);
     };
-    return <TextField id={ELEMENT_IDS.targetRate} label="Items per Second" size="small" value={text} required
+    const label = fluid ? 'Fluid per Second' : 'Items per Second';
+    return <TextField id={ELEMENT_IDS.targetRate} label={label} size="small" value={text} required
         error={Boolean(problem)} helperText={problem ?? 'e.g. 2, 2.5 or 16/7'} sx={{ minWidth: 0 }}
-        slotProps={{ htmlInput: { inputMode: 'text', autoComplete: 'off', spellCheck: false, 'aria-label': 'Items per Second' } }}
+        slotProps={{ htmlInput: { inputMode: 'text', autoComplete: 'off', spellCheck: false, 'aria-label': label } }}
         onChange={event => update(event.target.value, false)} onBlur={() => { if (current) update(text, true); }}
         onKeyDown={event => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }

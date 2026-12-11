@@ -46,7 +46,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
                         : undefined;
                     const showingCapacity = !atTarget || plannedRate === undefined;
                     const outputRate = showingCapacity ? output.rate_per_second : plannedRate;
-                    const quantity = outputRate === undefined ? '—' : `${formatNumberText(outputRate)}/s`;
+                    const quantity = outputRate === undefined ? '—' : `${formatNumberText(outputRate)}${output.product_kind === 'fluid' ? ' fluid/s' : '/s'}`;
                     const rateLabel = showingCapacity ? `${output.stochastic ? 'expected capacity' : 'capacity'} ${formatNumberText(outputRate)} per second` : `at target ${formatNumberText(outputRate)} per second`;
                     const label = `${itemLabel(output.item_name)}: ${rateLabel} per machine. ${formatNumberText(output.amount_per_craft)} per craft${output.stochastic ? ', expected' : ''}.`;
                     return <Tooltip key={output.item_name} title={label} arrow>

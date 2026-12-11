@@ -21,7 +21,7 @@ pub struct PlanOutput {
     pub expected: f64,
     /// `amountIgnoredByProductivity`
     pub ignored: f64,
-    pub stack: f64,
+    pub stack: Option<f64>,
 }
 
 pub struct PlanMachine {
@@ -168,6 +168,8 @@ pub struct Plan {
     pub output_inserters: Vec<String>,
     pub all_output_inserters: Vec<String>,
     pub transfers: Vec<Transfer>,
+    /// Fluid paid by one base craft at every selected machine, with productivity averaged over its payouts.
+    pub fluid_per_cycle: Option<Fraction>,
     pub total_duration_ticks: Fraction,
     /// `swingsMadeOf` the prepare's crafts (`fractionalStartOf`); none for a destroyed target (no prepare)
     pub fractional_start: Option<Fraction>,
@@ -215,6 +217,9 @@ impl Plan {
 
     /// expectedOutputOf: what the output inserters move a window cycle, unrounded, in the transfers' order
     pub fn expected_output(&self) -> f64 {
+        if let Some(fluid) = self.fluid_per_cycle {
+            return fluid.to_decimal() * self.recipe_lcm;
+        }
         let mut expected = 0.0;
         for t in &self.transfers {
             if self.all_output_inserters.contains(&t.entity) {
@@ -226,17 +231,20 @@ impl Plan {
 
     /// checkOutput's `total_expected_output`
     pub fn total_expected_output(&self) -> f64 {
-        self.expected_output().round()
+        let expected = self.expected_output();
+        if self.fluid_per_cycle.is_some() { expected } else { expected.round() }
     }
 
     /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
     /// destroyed target, the hands brought into the first machine that destroys it)
     pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
+        if self.fluid_per_cycle.is_some() { return 0.0; }
         1f64.max(self.first_machine_swings(b).round())
     }
 
     /// `validateConfig`'s `output_swings_per_cycle` (validate-config.ts): the same sum unrounded, 1 where it is 0 (or NaN)
     pub fn output_swings_per_cycle(&self, b: &PlanBuild) -> f64 {
+        if self.fluid_per_cycle.is_some() { return 0.0; }
         let swings = self.first_machine_swings(b);
         if swings == 0.0 || swings.is_nan() {
             1.0
@@ -951,9 +959,14 @@ fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fracti
         }
         ask(&mut direct, &o.machine, swings.mul(&parse(hand)?)?)?;
     }
+    finish_made_balance(view, listing, direct, cycle_ticks)
+}
+
+fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: f64) -> Res<Vec<Transfer>> {
     // export belts (balance.ts 601-614): what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
-    let output_machines: Vec<&str> = outputs.iter().map(|o| o.machine.as_str()).collect();
+    let output_machines: Vec<String> = direct.iter().map(|(machine, _)| machine.clone()).collect();
+    let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
     for (belt, lanes) in &view.build.belt_lane_exports {
         let mut consumed: Vec<(String, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
@@ -1057,6 +1070,9 @@ pub fn plan_of(
     let targets: Vec<&PlanMachine> = b.machines.iter().filter(|m| m.main() == item).collect();
     if targets.is_empty() {
         return Err(format!("No machine with output item {item} found"));
+    }
+    if targets[0].outputs[0].stack.is_none() {
+        return fluid_plan_of(b, s, o, &targets);
     }
     // returnedTargetRefusal
     for m in &targets {
@@ -1201,6 +1217,7 @@ pub fn plan_of(
         output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
         all_output_inserters: all.iter().map(|a| a.key.clone()).collect(),
         transfers,
+        fluid_per_cycle: None,
         total_duration_ticks,
         fractional_start: Some(fractional_start),
         swings,
@@ -1211,6 +1228,52 @@ pub fn plan_of(
         recipe_lcm,
         inserter_clocks: Ok(vec![]),
         first_output_end: output_inserters[0].source.clone(),
+        counted_at_sink: false,
+    };
+    plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
+    Ok(plan)
+}
+
+fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&PlanMachine]) -> Res<Plan> {
+    let mut direct = Asked::new();
+    let mut fluid_per_cycle = parse(0.0)?;
+    let mut payout_cycles = 1.0;
+    for m in targets {
+        let produced = per_craft(&m.outputs[0], m.productivity)?;
+        fluid_per_cycle = fluid_per_cycle.add(&produced)?;
+        ask(&mut direct, &m.key, produced)?;
+        payout_cycles = exact_cycle_lcm(payout_cycles, parse(m.productivity)?.div(&parse(100.0)?)?.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
+    }
+    let total_duration_ticks = match s.exact {
+        Some(rate) => {
+            let tick_rate = exact_copy_tick(rate, s.copies)?;
+            exact_period(rate, &[fluid_per_cycle.numerator(), tick_rate.denominator()],
+                &[fluid_per_cycle.denominator(), tick_rate.numerator()], "base cycle")?
+        }
+        None => fluid_per_cycle.div(&parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?)?,
+    };
+    let transfers = finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?;
+    let hand_cycles = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
+    let precision = s.exact.unwrap_or((s.items_per_second, 1.0));
+    let computed_lcm = exact_cycle_lcm(hand_cycles, payout_cycles, precision)?;
+    let recipe_lcm = exact_cycle_lcm(o.lcm.unwrap_or(computed_lcm), payout_cycles, precision)?;
+    let mut plan = Plan {
+        exact: s.exact,
+        output_machines: targets.iter().map(|m| m.key.clone()).collect(),
+        output_inserters: vec![],
+        all_output_inserters: vec![],
+        transfers,
+        fluid_per_cycle: Some(fluid_per_cycle),
+        total_duration_ticks,
+        fractional_start: None,
+        swings: parse(0.0)?,
+        swings_overridden: false,
+        cycle_multiplier: None,
+        swing_distribution: vec![],
+        computed_lcm,
+        recipe_lcm,
+        inserter_clocks: Ok(vec![]),
+        first_output_end: targets[0].key.clone(),
         counted_at_sink: false,
     };
     plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None));
@@ -1396,7 +1459,7 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
     for k in groups.iter().flatten() {
         let o = &m.outputs[*k];
         // unitsOf: the slots beyond the item's own
-        slots += libm::fmaximum(0.0, (top_count(o, rolls)? / o.stack).ceil() - measure.own(&o.item));
+        slots += libm::fmaximum(0.0, (top_count(o, rolls)? / o.stack.expect("a destroyed target has item results")).ceil() - measure.own(&o.item));
     }
     if slots <= free {
         Ok(true)
@@ -1494,6 +1557,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
         all_output_inserters: all.iter().map(|a| a.key.clone()).collect(),
         transfers,
+        fluid_per_cycle: None,
         total_duration_ticks,
         fractional_start: None,
         swings: parse(whole_hands)?,
@@ -1699,7 +1763,7 @@ mod tests {
     /// at min(640, ceil(160 + 12 sqrt(120)) + 1) = 293; a chance of 1 adds the amount every roll; a chance of 0 gives 0
     #[test]
     fn the_top_of_a_results_support() {
-        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: "iron-ore".into(), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: 50.0 };
+        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: "iron-ore".into(), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0) };
         assert_eq!(top_count(&ore(1.0, 0.25, 0.0), 640.0).unwrap(), 293.0);
         assert_eq!(top_count(&ore(2.0, 0.25, 0.0), 640.0).unwrap(), 586.0);
         assert_eq!(top_count(&ore(0.0, 1.0, 0.5), 10.0).unwrap(), 10.0);
@@ -1940,7 +2004,7 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
         let hand = a.hand_for(&o.item);
         let rate = per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick)?)?.to_decimal();
         // OutputBlock.forByProduct: its stack
-        let room = (o.stack - hand).max(1.0);
+        let room = (o.stack.expect("a by-product has an item stack") - hand).max(1.0);
         limits.push(((hand / rate).floor(), (room / rate).floor()));
     }
     // the first of the soonest, as a strict `<` scan keeps it
@@ -1979,6 +2043,11 @@ pub fn crafting_shares(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, f64)>> {
     let cycle_ticks = plan.total_duration_ticks.to_decimal();
     let mut shares = Vec::new();
     for m in &b.machines {
+        if plan.fluid_per_cycle.is_some() && m.outputs[0].stack.is_none() {
+            let time_per_craft = m.energy_required * 60.0 / m.crafting_speed;
+            shares.push((m.key.clone(), (time_per_craft / cycle_ticks).min(1.0)));
+            continue;
+        }
         let Some(&(_, taken)) = taken.iter().find(|(k, _)| *k == m.key) else { continue };
         let made_per_cycle = main_amount_per_tick(m)? * cycle_ticks;
         if taken > 0.0 && made_per_cycle > 0.0 {

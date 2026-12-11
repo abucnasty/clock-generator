@@ -364,7 +364,7 @@ fn input_inserter_ranges(f: &Factory, a: &PlanInserter) -> Res<Vec<Range>> {
 /// sub-cycle windows; in the sink's low mode always where the sink blocks below a hand
 fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &PlanMachine), (mi, m): (usize, &PlanMachine), tree: &mut Tree) -> Res<usize> {
     let name = sm.main();
-    let item = f.world.machines[si].output_item;
+    let item = f.world.machines[si].output_item.ok_or("no item product")?;
     let hand = a.hand_for(name);
     let Some(k) = m.ingredients.iter().position(|(i, _)| i == name) else {
         if only_fuel(m).is_some_and(|fuel| fuel.item == name) {
@@ -487,9 +487,7 @@ pub fn controls_of(
             continue;
         }
         let a = f.inserter(id)?;
-        // a target that counts an item destroyed (the factory 176-182, before every other branch the core runs: no exhaust
-        // plan is made): every inserter of the plan into a machine that destroys it, or out of where such a machine places
-        // its results, moves its planned hands and no more (`plannedHandsAndNoMore`)
+        // Terminal fluid feeders and inserters at a destroyed target move their planned hands and no more.
         if let Some(budget) = planned_hands_and_no_more(&f, a, relative_start)? {
             let mut tree = Tree(Vec::new());
             let root = tree.push(budget);
@@ -528,7 +526,7 @@ pub fn controls_of(
 /// target, or whose source is where such a machine places its results: `plannedHandsAndNoMore` (the factory 717-724), its
 /// planned hands n/d a span of d cycles and no slack; None for any other inserter or target
 fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64) -> Res<Option<Node>> {
-    if !f.plan.counts_destroyed() {
+    if !f.plan.counts_destroyed() && f.plan.fluid_per_cycle.is_none() {
         return Ok(None);
     }
     let Some(t) = f.plan.transfers.iter().find(|t| t.entity == a.key) else { return Ok(None) };
@@ -684,7 +682,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let clock = tree.push(f.clock(&[f.range_from_machine(a, mi, m)?])?);
         // transferCountFromMachine: in the normal mode a hand ready at the source too (sourceIsGreaterThanStackSize)
         let by_clock = if mode == Mode::Normal {
-            let (item, hand) = (f.world.machines[mi].output_item, a.hand_for(m.main()));
+            let (item, hand) = (f.world.machines[mi].output_item.ok_or("no item product")?, a.hand_for(m.main()));
             let ready = tree.push(match through {
                 None => Node::OutputReady { machine: mi, item, per_craft: per_craft(&m.outputs[0], m.productivity)?, hand, kept: Default::default() },
                 Some(container) => Node::ChestHolds { container, item, at_least: hand },
@@ -738,7 +736,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     if let (Some((smi, sm)), Some(c)) = (f.machine(&a.source), sink_chest) {
         // fromMachineToChest: a latch set where the chest has room for a hand of the machine's main product and the
         // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`)
-        let item = f.world.machines[smi].output_item;
+        let item = f.world.machines[smi].output_item.ok_or("no item product")?;
         let stack = a.hand_for(sm.main());
         let base = tree.push(Node::ChestRoomAndHeld { container: c, machine: smi, item, stack });
         let release = tree.push(Node::ChestFullFor { container: c, item });

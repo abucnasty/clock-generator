@@ -7,6 +7,8 @@ import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
 import { dropLanesOf, lanesCapacityOf, outputLinesLoads } from "./lane-capacity-validator";
 import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
 import type { OutputLines } from "./output-lines";
+import { terminalFluidProducts } from "./setpoint-check";
+import { setpointOutputOf } from "../data/setpoint-output";
 import { outputItemOf as mainProductOf, renameRecipeToItem } from "./setpoint-item";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
@@ -18,6 +20,7 @@ import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineC
  */
 export interface SuggestedTarget {
     target: NumericTarget;
+    product_kind?: "fluid";
     /** "mod": the export carried it; "inferred": worked out from the pasted machines */
     source: "mod" | "inferred";
     /**
@@ -68,6 +71,7 @@ interface RecipeGroup {
     readonly product: string;
     readonly ingredients: ReadonlySet<string>;
     readonly items_per_second: number;
+    readonly fluid: boolean;
 }
 
 function outputRateOf(machine: MachineConfiguration): number | null {
@@ -91,7 +95,7 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
     try {
         metadata = RecipeMetadata.fromRecipeName(recipe);
     } catch {
-        // an unknown recipe, or one with no item product (a pure fluid recipe)
+        // an unknown recipe, or one with no countable product
         return null;
     }
     const rates = machines.map(outputRateOf).filter((rate): rate is number => rate !== null && Number.isFinite(rate) && rate > 0);
@@ -103,6 +107,7 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
         product: metadata.output.name,
         ingredients: new Set(metadata.raw.ingredients.map(ingredient => ingredient.name)),
         items_per_second: rates.reduce((sum, rate) => sum + rate, 0),
+        fluid: metadata.output.type === "fluid",
     };
 }
 
@@ -110,16 +115,19 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
  * The final product of these machines and what they make of it at their maximum. The recipe-only rule is mirrored
  * in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`). A raw paste can also prove internal items.
  *
- * 1. The machines are grouped by recipe; an unknown recipe, or one without an item product, is skipped.
+ * 1. The machines are grouped by recipe. Skip unknown recipes and recipes without a countable product.
  * 2. A recipe's product is its main product (`RecipeMetadata.output`).
  * 3. A recipe is intermediate when another recipe of the selection has its product as an ingredient. By-products do
  *    not count, nor does a recipe consuming its own product.
- * 4. A final recipe has no intermediate or proved internal main product. Without a final recipe there is no suggestion.
+ * 4. A final item recipe has no intermediate or proved internal main product. A fluid product must be eligible and
+ *    terminal. Prefer an explicitly picked eligible fluid, then final item recipes, then terminal fluids.
  * 5. Of several final recipes, the one whose machines make the most per second; on an exact tie, the one whose product
  *    name sorts first, then the one whose recipe name does.
- * 6. Its rate is the sum of the output rates of its machines, as the machine facts give them; copies is 1.
+ * 6. Sum the rates of the recipe's machines, or of all recipes making the selected fluid. Copies is 1.
  */
-export function inferSuggestedTarget(machines: readonly MachineConfiguration[], internalItems?: ReadonlySet<string>): O.Option<NumericTarget> {
+export function inferSuggestedTarget(
+    machines: readonly MachineConfiguration[], internalItems?: ReadonlySet<string>, picked?: string,
+): O.Option<NumericTarget> {
     const by_recipe = new Map<string, MachineConfiguration[]>();
     for (const machine of machines) {
         by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
@@ -128,7 +136,11 @@ export function inferSuggestedTarget(machines: readonly MachineConfiguration[], 
         .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe))
         .filter((group): group is RecipeGroup => group !== null);
 
-    const final = eligibleRecipeGroups(groups, internalItems);
+    const fluids = terminalFluidProducts(machines.map(machine => machine.recipe));
+    const terminal = eligibleRecipeGroups(groups, internalItems, fluids);
+    const selected = terminal.filter(group => group.fluid && group.product === picked);
+    const items = terminal.filter(group => !group.fluid);
+    const final = selected.length > 0 ? selected : items.length > 0 ? items : terminal;
     if (final.length === 0) {
         return O.none;
     }
@@ -141,12 +153,13 @@ export function inferSuggestedTarget(machines: readonly MachineConfiguration[], 
         }
         return group.recipe < best.recipe ? group : best;
     });
-    return O.some({ item: best.product, items_per_second: best.items_per_second, copies: 1 });
+    const rate = best.fluid ? final.filter(group => group.product === best.product).reduce((sum, group) => sum + group.items_per_second, 0) : best.items_per_second;
+    return O.some({ item: best.product, items_per_second: rate, copies: 1 });
 }
 
-function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ReadonlySet<string> | undefined): RecipeGroup[] {
-    return groups.filter(group => !internalItems?.has(group.product)
-        && !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)));
+function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ReadonlySet<string> | undefined, fluids: readonly string[]): RecipeGroup[] {
+    return groups.filter(group => group.fluid ? fluids.includes(group.product) :
+        !internalItems?.has(group.product) && !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)));
 }
 
 /**
@@ -266,10 +279,10 @@ function machinesRateOf(product: string, machines: readonly MachineConfiguration
  * A suggestion held to the engine's most for the pasted build (`targetRateMaxOf`: the cuts of the feasibility pass and
  * the lanes the copies share, the same figure as the page's "At most N/s"), where that is below the suggestion. The
  * build is the paste with the machines' rate as its setpoint, so the engine's words say what stops that rate. A paste
- * with no belts, or one the schema or the engine cannot read, is left as it is.
+ * with no belts is left as it is for item products. The fluid rate can also be limited by item feeds from chests.
  */
 function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs, rest: PastedRest): SuggestedTarget {
-    if (outputs.belts.length === 0) return suggestion;
+    if (outputs.belts.length === 0 && suggestion.product_kind !== "fluid") return suggestion;
     const product = suggestion.target.item;
     const made = suggestion.belt_limit?.machines_per_second ?? Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
     const parsed = ConfigSchema.safeParse({
@@ -295,16 +308,25 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
  * belts, it is held to the belt the product is put on; with the rest of the paste too, to the engine's most for the
  * whole build. The lowest of the three is the suggestion, and the one that decides it is named.
  */
-export function suggestedTargetOf(raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest, internalItems?: ReadonlySet<string>): O.Option<SuggestedTarget> {
+export function suggestedTargetOf(
+    raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest,
+    internalItems?: ReadonlySet<string>, picked?: string,
+): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
         O.map((target): SuggestedTarget => ({ target, source: "mod" })),
         O.alt(() => pipe(
-            inferSuggestedTarget(machines, internalItems),
-            O.map((target): SuggestedTarget => ({ target, source: "inferred" })),
+            inferSuggestedTarget(machines, internalItems, picked),
+            O.map((target): SuggestedTarget => ({
+                target, source: "inferred",
+                ...(machines.some(machine => {
+                    const output = setpointOutputOf(machine.recipe);
+                    return output?.kind === "output" && output.product_kind === "fluid" && output.item === target.item;
+                }) && { product_kind: "fluid" }),
+            })),
         )),
         O.map(suggestion => {
-            if (outputs === undefined) return suggestion;
+            if (outputs === undefined || suggestion.product_kind === "fluid") return suggestion;
             const planned = plannedOf(suggestion, machines, outputs, rest);
             return heldToOutputLines(heldToOutputBelt(suggestion, machines, outputs, planned), machines, planned);
         }),

@@ -437,6 +437,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         // the output lines of this view, walked on its own entities: Apply attaches these, never the other view's
         output_lines: outcome.output_lines,
         output_lines_item: outcome.output_lines_item,
+        ...(outcome.fluid_products !== undefined && { fluid_products: outcome.fluid_products }),
         questions: outcome.questions,
         notes: outcome.notes,
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),

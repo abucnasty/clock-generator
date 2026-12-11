@@ -13,6 +13,8 @@ export interface MachineStockSeries {
     products_finished: number[];
     /** Crafts started so far, per tick: the times the machine took the ingredients of a craft (the simulator's true starts) */
     crafts_started: number[];
+    /** Cumulative fluid production after each tick, for a fluid producer. */
+    fluid_produced?: number[];
     /**
      * Results placed so far where inserters take them, per tick, for a machine that places its results itself (its
      * result target, else its own output); absent for any other machine

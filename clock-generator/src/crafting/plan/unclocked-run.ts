@@ -1587,6 +1587,9 @@ function outputsOfBuild(config: Config, entity_registry: ReadableEntityRegistry)
 
     // Every inserter that takes the target item out of the build, or out of the container its machine puts it into; a
     // machine can have several
+    if (output_machines.every(machine => machine.output.outputBlock === null)) {
+        return { target_production_rate, output_machines, output_inserters: [], all_output_inserters: [] };
+    }
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
     const output_ids_by_machine = new Map(output_machines.map(machine => [machine.entity_id.id,
         new Set(targetInsertersOf(machine, target, entity_registry).map(it => it.entity_id.id))] as const));

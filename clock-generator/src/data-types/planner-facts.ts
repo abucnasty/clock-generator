@@ -51,6 +51,7 @@ export interface YieldFacts {
         readonly extra_count_fraction: number;
         readonly ignored_by_productivity: number;
         readonly expected_per_craft: number;
+        readonly product_kind?: "fluid";
         /** `expected_per_craft` as the exact fraction it is made as */
         readonly per_craft: FactsRatio;
         readonly per_second: FactsRatio;

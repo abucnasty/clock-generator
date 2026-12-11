@@ -205,7 +205,7 @@ export function ClockTimelineWorkspace(props: ClockTimelineWorkspaceProps) {
         {inspection.view === 'activity' && <TimelineSignals signals={inspection.signals} onChange={signals => patch({ signals })} />}
         {inspection.view === 'cycles' && <OutputCycleNavigator cycles={cycles} index={cycleIndex} windowCycleTicks={props.selected.simulationDurationTicks} swings={props.selected.terminalSwingCount} counts={props.selected.counts} onSelect={selectCycle} />}
         {recordingWanted && <Typography variant="body2" sx={{ mb: 1 }}>
-            {props.selected.ranking.meets_target_rate ? `This clock holds the setpoint of ${number(props.selected.assessment.items_per_second)} items/s across all copies. Pauses can be part of that pattern.`
+            {props.selected.ranking.meets_target_rate ? `This clock holds the setpoint of ${number(props.selected.assessment.items_per_second)} ${props.selected.assessment.product_kind === 'fluid' ? 'fluid/s' : 'items/s'} across all copies. Pauses can be part of that pattern.`
                 : 'Explore the recorded activity alongside this clock’s assessed output.'}
         </Typography>}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: recordingWanted ? 'minmax(0,1fr) 245px' : 'minmax(0,1fr)' }, gap: 1.5, alignItems: 'start' }}>

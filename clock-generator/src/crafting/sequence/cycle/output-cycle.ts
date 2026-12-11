@@ -6,10 +6,10 @@ import Fraction, { fraction } from "../../../data-types/fraction";
 import { Duration } from "../../../data-types/duration";
 import { TargetProductionRate } from "../../target-production-rate";
 import { buildOutputInsertersOf, destroyedTargetCrafts, EntityTransferCountMap } from "./swing-counts";
-import { Entity, handSizeFor, ReadableEntityRegistry } from "../../../entities";
+import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../../entities";
 import { ConfigOverrides } from "../../../config";
 import type { Config } from "../../../config/schema";
-import { destroyedTargetBalance, madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
+import { destroyedTargetBalance, fluidTargetBalance, madeTargetBalance, transfersOfBalance } from "./cycle-transfers";
 import { FractionalSwingsRefusedError, SwingDistribution, SwingDistributionMap } from "./swing-distribution";
 import { returnedTargetRefusal } from "./target-ends";
 import type { ExhaustPlan } from "../../exhaust";
@@ -28,6 +28,8 @@ export interface OutputCyclePlan {
     readonly entity_transfer_map: EntityTransferCountMap;
     /** Target production rate configuration */
     readonly production_rate: TargetProductionRate;
+    /** Terminal fluid delivered per base cycle, averaged over the productivity payouts. */
+    readonly fluid_per_cycle?: Fraction;
     /** 
      * Whether fractional swings are enabled.
      * When true, swing_distribution will contain per-sub-cycle swing counts.
@@ -171,11 +173,34 @@ function createPlan(
     if (target_production_rate.counts === "destroyed") {
         return createDestroyedPlan(target_production_rate, entity_registry, config, config_overrides, exhaust);
     }
+    const fluids = entity_registry.getAll().filter(Entity.isMachine).filter(machine =>
+        machine.output.outputBlock === null && machine.output.item_name === config.setpoint.item);
+    if (fluids.length > 0) return createFluidPlan(target_production_rate, fluids, entity_registry, config);
     const plan = createMadePlan(target_production_rate, entity_registry, config, max_possible_swings, config_overrides, fractional_swings);
     if (fractional_swings) {
         planned_with_fractional_swings.add(plan);
     }
     return plan;
+}
+
+function createFluidPlan(target: TargetProductionRate, machines: readonly Machine[], registry: ReadableEntityRegistry, config: Config): OutputCyclePlan {
+    const fluid_per_cycle = machines.reduce((sum, machine) => sum.add(machine.output.amount_per_craft), fraction(0));
+    const tick_rate = target.machine_production_rate.amount_per_tick;
+    const exact = target.exact_setpoint;
+    const ticks = exact
+        ? exactPeriod(exact, [fluid_per_cycle.getNumerator, tick_rate.getDenominator],
+            [fluid_per_cycle.getDenominator, tick_rate.getNumerator], "base cycle")
+        : fluid_per_cycle.divide(tick_rate);
+    const total_duration = Duration.ofTicks(ticks.toDecimal(), exact && ratioOf(ticks));
+    return {
+        total_duration,
+        total_duration_ticks: ticks,
+        entity_transfer_map: transfersOfBalance(fluidTargetBalance(machines, registry, config, total_duration.ticks), registry),
+        production_rate: target,
+        fluid_per_cycle,
+        fractional_swings_enabled: false,
+        terminal_swing_count_overridden: false,
+    };
 }
 
 function createMadePlan(

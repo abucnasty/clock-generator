@@ -105,6 +105,45 @@ pub(crate) mod tests {
         world_of(&build_of(&config, &data).unwrap(), &data, &radius, false).unwrap().0
     }
 
+    #[test]
+    fn ore_melting_pays_fluid_on_completion_and_stops_without_inputs() {
+        use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+        let config = config_of_value(serde_json::json!({
+            "setpoint": {"item":"molten-iron","items_per_second":75,"copies":1},
+            "machines": [{"id":1,"recipe":"iron-ore-melting","prototype":"foundry","crafting_speed":4,"productivity":50}],
+            "inserters": [],
+            "belts": []
+        })).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let world = build_of(&config, &data)
+            .and_then(|build| world_of(&build, &data, &RadiusTable::builtin(), false))
+            .map(|(world, _)| world);
+        assert!(world.is_ok(), "ore melting world refused: {:?}", world.err());
+        let mut world = world.unwrap();
+        let ore = world.items.iter().position(|name| name == "iron-ore").unwrap();
+        let calcite = world.items.iter().position(|name| name == "calcite").unwrap();
+        let m = &mut world.machines[0];
+        let mut sched = no_scheduling();
+        for _ in 0..480 { m.crafting_tick(&mut sched); }
+        assert_eq!(m.total_crafted, 0.0);
+        m.inventory.add(ore, 50.0);
+        m.inventory.add(calcite, 1.0);
+        for _ in 0..479 { m.crafting_tick(&mut sched); }
+        assert_eq!(m.total_crafted, 0.0);
+        // Progress is accumulated in seconds. Check both ticks at the floating-point boundary.
+        for _ in 0..2 {
+            m.crafting_tick(&mut sched);
+            assert_eq!(m.total_crafted, if m.craft_count == 0 { 0.0 } else { 500.0 });
+        }
+        assert_eq!(m.total_crafted, 500.0);
+        for _ in 0..480 { m.crafting_tick(&mut sched); }
+        assert_eq!(m.total_crafted, 500.0);
+        m.inventory.add(ore, 50.0);
+        m.inventory.add(calcite, 1.0);
+        for _ in 0..481 { m.crafting_tick(&mut sched); }
+        assert_eq!(m.total_crafted, 1500.0);
+    }
+
     pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
         fixture_world(serde_json::json!({
             "setpoint":{"item":recipe,"items_per_second":1,"copies":1},
@@ -177,7 +216,7 @@ pub(crate) mod tests {
         let radius = RadiusTable::builtin();
         let build = build_of(&config, &data).unwrap();
         let mut w = world_of(&build, &data, &radius, false).unwrap().0;
-        let gear = w.machines[0].output_item;
+        let gear = w.machines[0].output_item.unwrap();
         w.machines[0].inventory.set(gear, 50.0);
         w.inserters[0].notification_scheduling = false;
         w
@@ -250,7 +289,7 @@ pub(crate) mod tests {
             recipe_seconds: 10.0, crafting_speed: 90.372, powered_share: 1.0, burner: None,
             craft_needs: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
-            pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: 2, output_amount: 1.0,
+            pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_amount: 1.0,
             output_stack_size: 100.0, amount_per_bonus: 1.0, bonus_per_craft: 3.0, ingredients_blocked_at: 12.0,
             output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![],
             target: None, counts_own_output: false,
@@ -294,7 +333,7 @@ pub(crate) mod tests {
         m.crafting_speed = crafting_speed;
         m.craft_needs = vec![CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }];
         m.craft_takes = m.craft_needs.clone();
-        m.output_item = 1;
+        m.output_item = Some(1);
         m.bonus_per_craft = productivity / 100.0;
         m.inputs = vec![InputView { item: 0, limit: 4.0, self_kept: false }];
         m.output_views = vec![(1, 6.0)];

@@ -149,8 +149,9 @@ pub struct Args {
     pub terminal_branches: Vec<Branch>,
     pub clock_counts_one_at: Option<i64>,
     pub start_tick: i64,
-    /// The ids of the output inserters the trials count
+    /// The ids of the output inserters or fluid producers the trials count
     pub output_ids: Vec<String>,
+    pub fluid_output: bool,
     /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (execution/exports.rs; the
     /// run puts them in, as they need the game data's item names)
     pub watched_exports: Vec<crate::export::Watched>,
@@ -382,7 +383,9 @@ pub fn args_of(
     let clock_counts_one_at = (starts.len() == 1).then(|| starts[0]);
     // neverBlockingBranchesOf: every output inserter drops into an infinity chest (`neverRefuses`) and has a planned share
     let planned = |id: &str| plan.transfers.iter().rev().find(|t| t.entity == id).map(|t| (t.total.to_decimal() * t.stack * plan.recipe_lcm, t.stack));
-    let output_ids: Vec<String> = outputs.iter().map(|&k| labels.inserters[k].0.clone()).collect();
+    let fluid_output = plan.fluid_per_cycle.is_some();
+    let output_ids: Vec<String> = if fluid_output { plan.output_machines.clone() }
+        else { outputs.iter().map(|&k| labels.inserters[k].0.clone()).collect() };
     let registry_outputs: Vec<&PlanInserter> = b.inserters.iter().filter(|a| output_ids.contains(&a.key)).collect();
     let never_refuses = |sink: &str| labels.containers.iter().position(|(id, _)| id == sink).is_some_and(|c| matches!(world.containers[c].kind, ContainerKind::Constant));
     let mut terminal_branches: Vec<Branch> = Vec::new();
@@ -400,7 +403,7 @@ pub fn args_of(
         }
         terminal_branches.sort_by(|x, y| numeric_order(&x.source_id, &y.source_id));
     }
-    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, watched_exports: vec![] })
+    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, fluid_output, watched_exports: vec![] })
 }
 
 /// A branch's rate (`BranchBins` without its bins): its share a bin, the hand it may fall behind by, and whether its sink
@@ -664,15 +667,28 @@ pub fn loss_trials(
     };
     // outputsOfCopies: the output inserters as one copy, or in a trial of the copies each copy's twins of them by its number
     // (World order, copies ascending); a copy that holds only some of them is left out and named
-    let mut groups: Vec<(u64, Vec<usize>)> = if copies.is_some() { vec![] } else { vec![(0, outputs.to_vec())] };
-    for (k, (id, number)) in labels.inserters.iter().enumerate().filter(|_| copies.is_some()) {
-        if args.output_ids.contains(&crate::copies::twin_of(id)) {
-            let copy = number / crate::copies::COPY_NUMBER_STRIDE;
-            match groups.iter_mut().find(|g| g.0 == copy) {
-                Some(g) => g.1.push(k),
-                None => groups.push((copy, vec![k])),
+    let id_of = |k: usize| if args.fluid_output { &labels.machines[k] } else { &labels.inserters[k].0 };
+    let mut groups: Vec<(u64, Vec<usize>)> = Vec::new();
+    let mut add = |copy, k| match groups.iter_mut().find(|g| g.0 == copy) {
+        Some(g) => g.1.push(k),
+        None => groups.push((copy, vec![k])),
+    };
+    if args.fluid_output {
+        for (k, id) in labels.machines.iter().enumerate() {
+            let twin = crate::copies::twin_of(id);
+            if args.output_ids.contains(&twin) {
+                let number: u64 = id.strip_prefix("machine:").and_then(|n| n.parse().ok()).ok_or("a fluid producer without a number")?;
+                add(number / crate::copies::COPY_NUMBER_STRIDE, k);
             }
         }
+    } else if copies.is_some() {
+        for (k, (id, number)) in labels.inserters.iter().enumerate() {
+            if args.output_ids.contains(&crate::copies::twin_of(id)) {
+                add(number / crate::copies::COPY_NUMBER_STRIDE, k);
+            }
+        }
+    } else {
+        groups.push((0, outputs.to_vec()));
     }
     if groups.is_empty() {
         return Err("a trial of the copies with no output inserter (judgedTogether of no copy)".into());
@@ -682,8 +698,10 @@ pub fn loss_trials(
     groups.retain(|g| g.1.len() == args.output_ids.len());
     // each copy's members of each branch: its twins of the branch's inserters
     let members: Vec<Vec<Vec<usize>>> =
-        groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(&labels.inserters[k].0))).collect()).collect()).collect();
-    let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + world.inserters[k].items_dropped);
+        groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(id_of(k)))).collect()).collect()).collect();
+    let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + if args.fluid_output {
+        world.machines[k].total_crafted
+    } else { world.inserters[k].items_dropped });
     let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| dropped_of(world, &g.1)).collect() };
     let dropped = |world: &World| group_dropped(world).iter().fold(0.0, |sum, d| sum + d);
     let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };

@@ -121,6 +121,7 @@ export function judgeProvenCycle(
     expected_per_window_cycle: number,
     hand: number,
     first_tick_drops: number = 0,
+    produced: readonly (readonly number[])[] = [],
 ): LongRunVerdict {
     const first_judged_tick = repeat.from_bin * repeat.bin_ticks;
     const judged = new Array<number>(repeat.cycle_bins).fill(0);
@@ -135,6 +136,7 @@ export function judgeProvenCycle(
             }
         }
     }
+    addProduction(judged, produced, first_judged_tick, repeat.bin_ticks);
     const expected_per_bin = expected_per_window_cycle * repeat.window_cycles_per_bin;
     const off_bins = judged.map((items, index) => ({ index, items })).filter(it => Math.abs(it.items - expected_per_bin) > hand);
     const total = judged.reduce((sum, items) => sum + items, 0);
@@ -175,6 +177,7 @@ export function judgeLongRun(
     expected_per_window_cycle: number,
     hand: number,
     first_tick_drops: number = 0,
+    produced: readonly (readonly number[])[] = [],
 ): LongRunVerdict {
     const run_window_cycles = Math.floor(ticks / window_cycle_ticks);
     // the first third of the run carries its start-up; at least the last window cycle is judged
@@ -200,6 +203,7 @@ export function judgeLongRun(
             }
         }
     }
+    addProduction(judged, produced, first_judged_tick, bin_ticks);
 
     const expected_per_bin = expected_per_window_cycle * window_cycles_per_bin;
     // A span that is no whole repeat is cut at both ends where it falls, through the drops of every output inserter,
@@ -225,6 +229,17 @@ export function judgeLongRun(
         span_off,
         output_items_per_window_cycle: judged_window_cycles > 0 ? total / judged_window_cycles : expected_per_window_cycle,
     };
+}
+
+function addProduction(bins: number[], produced: readonly (readonly number[])[], first_tick: number, bin_ticks: number): void {
+    for (const counter of produced) {
+        for (let index = 0; index < bins.length; index++) {
+            const start = first_tick + index * bin_ticks;
+            const end = start + bin_ticks;
+            // The run reports its first tick separately, since there is no sample before that tick.
+            bins[index] += counter[end - 1] - counter[Math.max(0, start - 1)];
+        }
+    }
 }
 
 /**
