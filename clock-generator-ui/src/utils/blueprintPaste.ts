@@ -82,6 +82,12 @@ export const SHARING_ANSWER_TEXT: Record<'shared' | 'per_copy', string> = {
 };
 
 export const ANOTHER_ITEM = 'Another item';
+export const PICK_AN_ITEM = 'Pick an item';
+
+export function outsideFeedText(question: ImportQuestion): string | undefined {
+    if (question.kind !== 'lane-item' || question.reason !== 'outside-feed') return undefined;
+    return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries.`;
+}
 /** The mark of a lane row whose question is answered, and stays in the list while the dialog is open */
 export const ANSWERED = 'Answered';
 export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';

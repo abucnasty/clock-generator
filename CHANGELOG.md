@@ -14,6 +14,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Added
 - ui: choose an inserter's type and quality in its List row and edit dialog
 - ui: pasted requester chests supply their requested items to inserters
+- ui: pasting a blueprint lets you pick the item for a belt lane fed from outside
 - simulation: every inserter and quality can take items from a belt, where compared with the game
 - simulation: long-handed inserters support more pickups from moving turbo belts
 - ui: a config can hold the output belt lines of a pasted blueprint
