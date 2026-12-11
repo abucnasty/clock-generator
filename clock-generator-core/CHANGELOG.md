@@ -13,7 +13,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - simulation: big mining drills can feed a turbo belt with stacks of four
 - belts: support kept-fed front pickups from the last tile of a turbo belt with legendary stack inserters
-- contracts: `sink.drop.front_end_position` sets the last tile boundary where a straight belt lane holds its queue
+- contracts: `sink.drop.front_end_position` accepts the recorded turbo belt drop and refuses other positions and tiers
+- output lines: report a configured front drop before planning
+- recording: retain every stack in long dead-end queues
 - planning and simulation: lava foundries can count molten output while their stone uses the item inventory
 - planning and simulation: fixed terminal fluid recipes use base-craft cycles and measure payouts directly
 - output lines: runs install `output_lines`, with a config-only preflight of each drop, `runtime-refused` fallback records and an `output_lines` evidence member

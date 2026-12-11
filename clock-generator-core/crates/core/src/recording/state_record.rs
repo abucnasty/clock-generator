@@ -293,8 +293,67 @@ mod tests {
     use super::*;
 
     #[test]
+    fn raw_record_keeps_every_stack_in_a_long_bounded_queue() {
+        use crate::build::{build_of, world_of};
+        use crate::config::{FactorioGameData, RadiusTable, config_of_value};
+        use serde_json::json;
+
+        let data: FactorioGameData = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json"
+        ))).unwrap();
+        let config = config_of_value(json!({
+            "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [{"ingredient": "iron-plate", "stack_size": 4}]}],
+            "chests": [
+                {"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"},
+                {"id": 2, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"}
+            ],
+            "inserters": [
+                {"id": 1, "source": {"type": "chest", "id": 1},
+                    "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": -1}},
+                    "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16},
+                {"id": 2, "source": {"type": "chest", "id": 2},
+                    "sink": {"type": "belt", "id": 1, "drop": {"lane": 1, "position": 7.3, "front_end_position": 8}},
+                    "prototype": "stack-inserter", "quality": "legendary", "stack_size": 16}
+            ]
+        })).unwrap();
+        let (mut world, _) = world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap();
+        world.containers[0].inventory.set(0, 4800.0);
+        let mut plain = world.clone();
+        let ticks = 450;
+        let mut queues = vec![vec![]];
+        for _ in 0..ticks {
+            run(&mut plain, 1, None).unwrap();
+            queues.push(plain.belts.traffics[0].positions.clone());
+        }
+        let max_queue = queues.iter().map(Vec::len).max().unwrap();
+        let width = slots_of(&world);
+        assert!(max_queue > 32);
+        eprintln!("maximum queue: {max_queue}, record width: {width}");
+
+        let mut output = Vec::new();
+        run(&mut world, ticks, Some(&mut output)).unwrap();
+        assert_eq!(output.len(), (ticks as usize + 1) * width);
+        // Tick, two one-item chests, one one-item belt and one lane precede the traffic.
+        let traffic_col = 1 + 2 * 3 + 3 + 4;
+        for (tick, (row, queue)) in output.chunks_exact(width).zip(&queues).enumerate() {
+            assert_eq!(row[0], tick as f64);
+            assert_eq!(row[traffic_col + 2], queue.len() as f64);
+            assert_eq!(&row[traffic_col + 3..traffic_col + 3 + queue.len()], queue);
+        }
+        assert_eq!(world.belts.traffics[0].positions, plain.belts.traffics[0].positions);
+        // The sink is full and the feeder has no room to put down the next stack.
+        assert_eq!(world.belts.traffics[0].positions.len(), max_queue);
+        let mut final_plain = Vec::new();
+        record(&plain, &mut final_plain);
+        assert!(output[output.len() - width..].iter().zip(final_plain).all(|(recorded, plain)| recorded.to_bits() == plain.to_bits()));
+    }
+
+    #[test]
     fn raw_record_keeps_machine_status_hand_phase_status_and_nullable_swing_origin() {
         let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        assert_eq!(world.belts.traffic_cap, 32);
         let mut before = Vec::new();
         record(&world, &mut before);
         world.machines[0].status = MachineStatus::NoFuel;

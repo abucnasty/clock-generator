@@ -153,7 +153,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.drop` | object | no | Not used on a source: the generator refuses it, because a drop belongs on the sink. |
 | `inserters[].source{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
 | `inserters[].source{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
-| `inserters[].source{type=belt}.drop.front_end_position` | number | no | For a drop from ahead of a straight belt end, the downstream edge of the last tile, in the same coordinates as position. |
+| `inserters[].source{type=belt}.drop.front_end_position` | number | no | The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane. |
 | `inserters[].source{type=machine}.id` | integer > 0 | yes | The id of the machine. |
 | `inserters[].source{type=chest}.id` | integer > 0 | yes | The id of the chest. |
 | `inserters[].sink` | one of 3 objects, by `type`: `belt`, `machine`, `chest` | yes | The belt, machine or chest into which the inserter puts items. |
@@ -161,7 +161,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].sink{type=belt}.drop` | object | no | Where the inserter drops on a shared lane; give it to all inserters that drop on the belt, or to none. |
 | `inserters[].sink{type=belt}.drop.lane` | `1` or `2` | yes | The lane on which the inserter drops items: 1 or 2, by its place in the belt's lanes. |
 | `inserters[].sink{type=belt}.drop.position` | number | yes | Where the inserter drops along the belt, in tiles in the direction of travel. |
-| `inserters[].sink{type=belt}.drop.front_end_position` | number | no | For a drop from ahead of a straight belt end, the downstream edge of the last tile, in the same coordinates as position. |
+| `inserters[].sink{type=belt}.drop.front_end_position` | number | no | The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane. |
 | `inserters[].sink{type=belt}.drop_capture` | object | no | A note from the blueprint import that the drop side-loads onto another belt; it does not change the clock. |
 | `inserters[].sink{type=belt}.drop_capture.status` | `side-loaded` | yes | The items that the inserter drops side-load onto another belt. |
 | `inserters[].sink{type=belt}.drop_capture.tiles` | integer > 0 | yes | The number of belt tiles from the drop tile to the belt that the items side-load onto. |

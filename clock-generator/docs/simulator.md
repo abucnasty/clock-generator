@@ -248,11 +248,15 @@ independent local tile at position 0.5 and retains its own output stock; the con
 unknown spots collide.
 
 A drop from ahead of a straight belt's last tile can state its downstream edge with
-`{"lane": 2, "position": 7.3, "front_end_position": 8}`. Use the same tile coordinates for both positions.
+`{"lane": 2, "position": 7.3, "front_end_position": 8}`. The field takes only turbo belts and a position
+179 units of 1/256 tile before the edge. Round both positions to the nearest unit, with ties away from zero.
 Drops that state the boundary of the same lane must agree on its position. The leading stack stops at the edge,
 and following stacks queue behind it. The inserter keeps any items it cannot put down when the tile fills.
 The [front drop replays](../tests/core/replays/belt-drop-timing.test.ts) cover turbo belts with the five electric
 inserter kinds at normal and legendary quality.
+
+If `output_lines` claims the same drop, its component falls back before planning. The run keeps the local
+lane's queue and can install other eligible components.
 
 The [drop calibration](../tests/game/mechanics/belt-drop/fixtures/turbo-stacks/README.md) covers all four speeds
 and belt stack sizes 1–4, with a finite source and unchanged research. Portable native clips check every source
@@ -270,7 +274,8 @@ window cycles after the release window cycle, the simulator 1 to 6), not what fo
 captures judge is the same in game and simulator, and a belt that fills to an infinite end 10 or 25 tiles past the drop
 changes no verdict or selection in the blast or on those 16 clocks
 ([experiments](belt-pickup/experiments.md#generated-clocks-and-drops)). External incoming traffic still needs its own
-modeled transport geometry. The blocked-output clock controls use legendary stack inserters.
+modeled transport geometry. The blocked-output clock controls calibrate legendary stack inserters.
+Other inserter kinds and qualities are uncalibrated for this blocked-lane rule.
 
 ### Drops of several copies onto one belt
 

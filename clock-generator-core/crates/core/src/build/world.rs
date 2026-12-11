@@ -175,6 +175,7 @@ fn inserter_update_order(list: &[Inserter], order: &TakerOrder) -> Vec<usize> {
 struct LaneParts {
     shared: Traffic,
     front_end_position: Option<f64>,
+    first_drop_units: Option<f64>,
     last_drop_position: f64,
     drops: Vec<(usize, Traffic)>,
     pickups: Vec<(usize, Stock, usize)>,
@@ -330,7 +331,14 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         .iter()
         .map(|(_, b)| {
             let traffic = Traffic::new(speed_units(b));
-            b.lanes.iter().map(|_| LaneParts { shared: traffic.clone(), front_end_position: None, last_drop_position: f64::NEG_INFINITY, drops: vec![], pickups: vec![] }).collect()
+            b.lanes.iter().map(|_| LaneParts {
+                shared: traffic.clone(),
+                front_end_position: None,
+                first_drop_units: None,
+                last_drop_position: f64::NEG_INFINITY,
+                drops: vec![],
+                pickups: vec![],
+            }).collect()
         })
         .collect();
     let mut tracked: Vec<Vec<bool>> = belts.iter().map(|(_, b)| vec![false; b.lanes.len()]).collect();
@@ -350,7 +358,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                         lane.front_end_position = Some(end);
                     }
                     lane.last_drop_position = libm::fmaximum(lane.last_drop_position, spot.position);
-                    lane.shared.register_spot(ticks_per_tile * spot.position);
+                    let spot_ticks = ticks_per_tile * spot.position;
+                    let units = (spot_ticks * lane.shared.speed).round();
+                    lane.first_drop_units = Some(lane.first_drop_units.map_or(units, |first| first.min(units)));
+                    lane.shared.register_spot(spot_ticks);
                 }
                 None => {
                     for lane in parts[bi].iter_mut() {
@@ -397,6 +408,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     let mut drop_traffic: Vec<Vec<(usize, usize)>> = vec![vec![]; inserters.len()];
     let mut pickup_stock: Vec<Vec<usize>> = vec![vec![]; inserters.len()];
     let mut shared_of = Vec::new();
+    let mut traffic_cap = 32;
     for (bi, ((_, b), lane_parts)) in belts.iter().zip(parts).enumerate() {
         let mut inventory = Inventory { records: vec![], constant: true, writes: 0 };
         let mut lane_indices = Vec::new();
@@ -420,6 +432,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     return Err(format!("A drop is beyond the end of lane {} of belt {}", li + 1, belts[bi].0));
                 }
                 p.shared.end_units = Some(end_units);
+                if let Some(first) = p.first_drop_units {
+                    // Traffic::landing_at keeps stacks within a strict quarter tile of a drop.
+                    // Insertion can compress a gap behind the new stack, but only where the
+                    // follower is more than one tick of travel away. Movement preserves that gap.
+                    let span = (end_units - first) + 64.0;
+                    let capacity = (span / p.shared.speed.min(64.0)).ceil();
+                    if !(0.0..usize::MAX as f64).contains(&capacity) {
+                        return Err(format!("The traffic record of lane {} of belt {} is too wide", li + 1, belts[bi].0));
+                    }
+                    traffic_cap = traffic_cap.max(capacity as usize);
+                }
             }
             traffics.push(p.shared);
             shared_of.push(shared);
@@ -441,6 +464,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             });
         }
         belt_states.push(BeltState { inventory, withheld: vec![false; items.len()], refused: vec![false; items.len()], lanes: lane_indices });
+    }
+    let traffic_slots = traffic_cap.checked_add(3).and_then(|width| width.checked_mul(traffics.len()));
+    if !traffic_slots.is_some_and(|slots| slots <= isize::MAX as usize / size_of::<f64>()) {
+        return Err("The traffic record is too wide".into());
     }
 
     let mut channels: Vec<String> = Vec::new();
@@ -903,7 +930,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 stacks: (lane.end / 64.0) as usize + 1, ..Default::default()
             }).collect(),
             shared_lanes,
-            traffic_cap: 32,
+            traffic_cap,
             stock_caps,
             output_belt: None,
             arm_waits: None, drop_log: None,

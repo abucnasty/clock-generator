@@ -55,6 +55,50 @@ function withSection(config: Record<string, unknown>, section: unknown): Record<
 
 const statusesOf = (member: any) => (member.statuses as { inserter: number; copy: number; status: string; rule?: string; reason?: string }[]);
 
+test.skipIf(coreMissing() !== undefined)('a configured front drop falls back before output lines planning and keeps its local queue', () => {
+    const { config, options } = frozenRun();
+    const parsed = withSection(config, broken()) as unknown as Config;
+    parsed.belts.push({ ...parsed.belts[0]!, id: 2 });
+    parsed.inserters[2]!.sink = { type: 'belt', id: 2 };
+    const fallback = {
+        inserter: 3, copy: 1, rule: 'graph-refused',
+        reason: expect.stringMatching(/Inserter 3 of copy 1.*sink\.drop\.front_end_position.*output_lines/),
+    };
+
+    const addon = loadCore(coreAddonFile());
+    const preflight = () => JSON.parse(addon.outputLinesPreflight(JSON.stringify(parsed))).preflight;
+    expect(preflight()).toEqual([{ inserter: 3, copy: 1, eligible: 'graph' }, { inserter: 4, copy: 1, eligible: 'graph' }]);
+    parsed.inserters[2]!.sink = { type: 'belt', id: 2, drop: { lane: 1, position: 7.3, front_end_position: 8 } };
+    expect(preflight()).toMatchObject([{ ...fallback, eligible: 'fallback' }, { inserter: 4, copy: 1, eligible: 'graph' }]);
+    expect([...plannedOutputLinesOf(parsed)!.inserters]).toEqual([4]);
+
+    const core = openCoreJob(addon);
+    try {
+        const answer = decodeCorpus(core.call.run(JSON.stringify({
+            config: JSON.stringify(parsed),
+            options: JSON.stringify({
+                ...JSON.parse(options),
+                fill_start: false,
+                simulate_window_cycles: 5,
+                timeline_recording: { window_cycle_ticks: 144, settle_ticks: 0 },
+            }),
+            members: { output_lines: true, timeline_recording: true },
+        }))) as any;
+        expect(answer.ok).toBe(true);
+        expect(statusesOf(answer.output_lines)).toMatchObject([
+            { ...fallback, status: 'fallback' },
+            { inserter: 4, copy: 1, status: 'graph' },
+        ]);
+        const hands: { inserter: number; crossed: number | null }[] = answer.output_lines.hands;
+        expect([...new Set(hands.map(hand => hand.inserter))]).toEqual([4]);
+        expect(hands.some(hand => hand.crossed !== null)).toBe(true);
+        const drops = answer.timeline_recording.events.filter((event: unknown[]) => event[0] === 'inserter:3' && event[1] === 'drop');
+        expect(drops.map((event: unknown[]) => event[3])).toEqual([4, 4, 4, 4]);
+    } finally {
+        core.close();
+    }
+});
+
 test.skipIf(coreMissing() !== undefined)('a component the run cannot take falls back with a runtime record; with none taken the run has no output section', () => {
     const { config, options } = frozenRun();
     const core = openCoreJob(loadCore(coreAddonFile()));
