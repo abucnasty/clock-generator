@@ -63,8 +63,9 @@ impl TurningArm {
         self.step_with_budget(angle, radius, to_stack, &mut budget)
     }
 
-    /// The motion share of a powered update's buffer, in units of energy per tile. These arms have equal energy
-    /// costs per tile and per turn. A pickup can spend this budget on both the waypoint and the stack.
+    /// The motion budget in units of energy per tile, assuming the buffer starts each update full.
+    /// These arms have equal energy costs per tile and per turn. A pickup can spend this budget on both the
+    /// waypoint and the stack.
     pub fn motion_budget(&self) -> f64 {
         (self.extension + self.turn) * MOTION_BUFFER_FACTOR
     }
