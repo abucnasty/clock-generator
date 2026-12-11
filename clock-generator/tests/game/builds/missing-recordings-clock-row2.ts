@@ -196,6 +196,10 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
     const session = await HarnessSession.start(captureOptions);
     const write = (file: string, contents: unknown) => fs.writeFileSync(path.join(directory, file), JSON.stringify(contents, null, 2) + "\n");
     try {
+        // The trial build and all later stages use the player force on this session's own copy of the save.
+        const miningBonus = await session["command"]("/sc local force = game.forces.player; "
+            + "force.mining_drill_productivity_bonus = 0; rcon.print(force.mining_drill_productivity_bonus)");
+        expect(miningBonus.trim(), "player force mining productivity before the trial build").toBe("0");
         const {build, start, recording} = await session.record(captureOptions);
         const report = JSON.parse(fs.readFileSync(path.join(options.work_dir!, "script-output", "row2-clock.json"), "utf8")) as Row2Report;
         const staged = start.staged as {

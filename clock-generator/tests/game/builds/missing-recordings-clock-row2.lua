@@ -19,15 +19,18 @@ end
 assert(not next(terminal.belt_neighbours.outputs), "belt continues beyond tile 6")
 assert(drill.drop_target == result and drill.direction == defines.direction.north
     and drill.quality.name == "normal" and not drill.mirroring, "big drill feeds tile 2")
-assert(drill.mining_target and drill.mining_target.name == "stone" and drill.productivity_bonus == 0, "stone mining at zero productivity")
+local force = drill.force
+assert(drill.mining_target and drill.mining_target.name == "stone", "drill mining target is stone")
+assert(force.mining_drill_productivity_bonus == 0, "force mining productivity bonus is zero")
+assert(drill.productivity_bonus == 0, "drill productivity bonus is zero")
 assert(stone.pickup_target == terminal and stone.drop_target == furnace and stone.direction == defines.direction.north
     and stone.position.x == terminal.position.x and stone.position.y == terminal.position.y + 1
     and stone.quality.name == "legendary" and stone.inserter_stack_size_override == 16, "terminal stack inserter")
 assert(output.pickup_target == furnace and output.drop_target == sink and output.inserter_stack_size_override == 1
     and output.quality.name == "normal" and sink.remove_unfiltered_items, "brick output")
+assert(stone.inserter_target_pickup_count == 16 and output.inserter_target_pickup_count == 1, "effective hands are 16 stone and 1 brick")
 assert(stone.get_control_behavior().circuit_enable_disable and output.get_control_behavior().circuit_enable_disable, "both arms have circuit control")
-local force = drill.force
-assert(force.mining_drill_productivity_bonus == 0 and force.belt_stack_size_bonus == 3, "force mining and belt bonuses")
+assert(force.belt_stack_size_bonus == 3, "force belt stack size bonus is three")
 local input = assert(furnace.get_inventory(defines.inventory.crafter_input))
 local bricks = assert(furnace.get_output_inventory())
 local chest = assert(sink.get_inventory(defines.inventory.chest))
