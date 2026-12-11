@@ -1199,6 +1199,18 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         expect(build.suggested_target?.target.item).toBe("rocket-fuel");
     });
 
+    it("uses edited circuit filters on both arms of a nutrient return", () => {
+        const control_behavior = { circuit_set_filters: true };
+        const drop = { ...arm(101, 4, 1, 8, "bioflux"), control_behavior };
+        const pickup = { ...arm(201, 7, -1, 8, "bioflux"), control_behavior };
+        const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separateExport];
+        const importingWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
+            imported(entities, { inserterFilters }).suggested_target?.target.item;
+        expect(importingWith({ 101: ["nutrients"], 201: ["nutrients"] })).toBe("rocket-fuel");
+        expect(importingWith({ 101: ["nutrients"] })).toBe("nutrients");
+        expect(importingWith({ 201: ["nutrients"] })).toBe("nutrients");
+    });
+
     it("follows the return through an underground pair", () => {
         const underground = [
             ...straight.filter(e => e.entity_number !== 5 && e.entity_number !== 6),
@@ -1324,6 +1336,124 @@ describe("an inserter that drops onto a belt that side-loads onto a belt running
             { entity_number: 2, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
         ];
         expect(notes(straight)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
+    });
+});
+
+describe("circuit-controlled inserters in an encoded paste", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, more: Raw = {}): Raw => ({ entity_number, name, position: { x, y }, ...more });
+    const text = (entities: Raw[], wires: number[][] = []) => pack({ blueprint: { item: "blueprint", version: VERSION_2, entities, wires } });
+    const run = (blueprint: string, inputs = NO_RESEARCH) => buildOf(importBlueprint(blueprint, inputs, DATA), "circuit-controlled inserters");
+    const armOf = (build: ImportBuild, entity: number) => build.inserters.find(i => i.id === build.entities.find(e => e.entity_number === entity)?.row?.id);
+    const stocked = (items: string[]) => ({ infinity_settings: { remove_unfiltered_items: false, filters: items.map((name, index) => ({ index: index + 1, name, count: 50, mode: "at-least" })) } });
+    const circuitFilters = (items: string[], mode = "whitelist") => ({
+        use_filters: true, filter_mode: mode, control_behavior: { circuit_set_filters: true },
+        filters: items.map((name, index) => ({ index: index + 1, name })),
+    });
+    const predicate = { first_signal: { type: "item", name: "iron-plate" }, comparator: ">", constant: 0 };
+
+    it("drops only the active inserter enable predicate and notes it once", () => {
+        const build = (behavior: Raw, wired = true) => run(text([
+            at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
+            at(20, "fast-inserter", 0.5, 0.5, { direction: 0, control_behavior: behavior }),
+            at(30, "assembling-machine-2", 0.5, 2.5, { recipe: "iron-gear-wheel", control_behavior: { circuit_enabled: true, circuit_condition: predicate } }),
+            at(40, "constant-combinator", 10.5, 0.5),
+        ], wired ? [[20, 1, 40, 1]] : []));
+        const active = build({ circuit_enabled: true, circuit_condition: predicate });
+        const note = (b: ImportBuild) => b.notes.filter(n => String(n.code) === "circuit:enable").map(n => n.entity_number);
+        expect(armOf(active, 20)).toBeDefined();
+        expect(armOf(active, 20)).toEqual(armOf(build({}, false), 20));
+        expect(note(active)).toEqual([20]);
+        expect(note(build({ circuit_enabled: false, circuit_condition: predicate }))).toEqual([]);
+        expect(note(build({ circuit_read_hand_contents: true }))).toEqual([]);
+    });
+
+    const chestTransfer = (filters: Raw) => text([
+        at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate", "copper-plate"])),
+        at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...filters }),
+        at(30, "steel-chest", 0.5, 1.5),
+    ]);
+    const edited = (filters: string[]) => ({ ...NO_RESEARCH, inserterFilters: { 20: filters } });
+    const received = (build: ImportBuild) => {
+        const id = build.entities.find(e => e.entity_number === 30)?.row?.id;
+        const chest = build.chests.find(c => c.id === id);
+        return chest?.type === "buffer-chest" ? chest.item_filter : undefined;
+    };
+
+    it("rebuilds the receiving chest from the same circuit filter items that it writes", () => {
+        const blueprint = chestTransfer(circuitFilters(["iron-plate", "stone"]));
+        const saved = run(blueprint);
+        expect({ filter: armOf(saved, 20)?.filters, chest: received(saved) }).toEqual({ filter: ["iron-plate", "stone"], chest: "iron-plate" });
+        const changed = run(blueprint, edited(["copper-plate"]));
+        expect({ filter: armOf(changed, 20)?.filters, chest: received(changed) }).toEqual({ filter: ["copper-plate"], chest: "copper-plate" });
+    });
+
+    it("clears the missing filter item note once an edit supplies an item", () => {
+        const blueprint = text([
+            at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
+            at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...circuitFilters([]), filters: [{ index: 1 }] }),
+            at(30, "assembling-machine-2", 0.5, 2.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        const missing = { code: "filter-no-item:filters", entity_number: 20, please_check: true };
+        expect(run(blueprint).notes).toContainEqual(missing);
+        expect(run(blueprint, edited([])).notes).toContainEqual(missing);
+        const corrected = run(blueprint, edited(["iron-plate"]));
+        expect(armOf(corrected, 20)?.filters).toEqual(["iron-plate"]);
+        expect(corrected.notes).not.toContainEqual(missing);
+        expect(corrected.notes).toContainEqual({ code: "circuit:filters", entity_number: 20, please_check: true });
+    });
+
+    it("distinguishes an absent override and a cleared blacklist", () => {
+        const blueprint = text([
+            at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
+            at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...circuitFilters(["stone"], "blacklist") }),
+            at(30, "assembling-machine-2", 0.5, 2.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        expect(armOf(run(blueprint), 20)).toMatchObject({ filters: ["stone"], filter_mode: "blacklist" });
+        expect(armOf(run(blueprint, edited(["copper-plate"])), 20)).toMatchObject({ filters: ["copper-plate"], filter_mode: "blacklist" });
+        const cleared = armOf(run(blueprint, edited([])), 20);
+        expect(cleared).toBeDefined();
+        expect(cleared?.filters).toBeUndefined();
+        expect(cleared?.filter_mode).toBeUndefined();
+    });
+
+    it("applies lane supply only while the selected circuit pickup lets that item through", () => {
+        const blueprint = text([
+            at(1, "turbo-transport-belt", 0.5, 0.5, { direction: 8 }),
+            at(2, "turbo-transport-belt", 0.5, 1.5, { direction: 8 }),
+            at(10, "electric-furnace", -2.5, 0.5, { recipe: "iron-plate" }),
+            at(11, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            at(20, "stack-inserter", 1.5, 1.5, { direction: 12, ...circuitFilters(["copper-plate"]) }),
+            at(21, "assembling-machine-2", 3.5, 1.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        const whole = run(blueprint);
+        expect(whole.parts.map(p => p.key)).toEqual([10, 21]);
+        expect(whole.units.find(u => u.key === 10)?.inserters).toEqual([11]);
+        expect(whole.belts.flatMap(belt => belt.lanes).map(lane => lane.ingredient)).toContain("iron-plate");
+        const lane = whole.layout.drop_lanes.find(l => l.inserter === 11)?.line;
+        expect(lane).toBe(1);
+        const key = "lane-supply:1:1";
+        const answers = { "lane-item:1:1": "iron-plate", [key]: "12" };
+        const cut = (filters?: string[]) => run(blueprint, {
+            ...NO_RESEARCH, selection: [21], answers, ...(filters && { inserterFilters: { 20: filters } }),
+        });
+        const supplyKey = (b: ImportBuild) => {
+            expect(b.selection?.units).toEqual([21]);
+            const role = b.selection?.lanes.find(l => l.line === 1 && l.lane === 1);
+            expect(role).toMatchObject({ role: "takes", item: "iron-plate" });
+            return role?.supply_key;
+        };
+        const rates = (b: ImportBuild) => b.belts.flatMap(belt => belt.lanes.flatMap(l => "supply_rate" in l ? [l.supply_rate] : []));
+        // The known feed is iron plate, although the saved whitelist allows only copper plate.
+        const blocked = cut();
+        expect(supplyKey(blocked)).toBeUndefined();
+        expect(rates(blocked)).toEqual([]);
+        const allowed = cut(["iron-plate"]);
+        expect(supplyKey(allowed)).toBe(key);
+        expect(rates(allowed)).toEqual([12]);
+        expect(armOf(allowed, 20)?.filters).toEqual(["iron-plate"]);
+        const blockedAgain = cut(["copper-plate"]);
+        expect(supplyKey(blockedAgain)).toBeUndefined();
+        expect(rates(blockedAgain)).toEqual([]);
     });
 });
 

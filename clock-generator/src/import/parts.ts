@@ -2,7 +2,7 @@
 import type { FactorioData } from "../data/factorio-data-types";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf, soleFuelOf } from "./burner-fuels";
-import { knownLaneItem, type BuildFlows } from "./flows";
+import { filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
 import type { BuildWorld } from "./world";
@@ -120,31 +120,30 @@ export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; 
 /**
  * Per physical transport lane, a kept dropper and taker close the lane; no outside actors are invented. A pickup takes
  * the lanes of what its sink takes: a machine's ingredients and its one fuel, or the item of a chest of one item; else
- * its near lane.
+ * its near lane. A takes lane can show a supply field if its item is known and the selected pickup lets it through.
  */
-export function cutLaneRoles(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData, selectedInserters: ReadonlySet<number>): CutLaneRole[] {
-    return cutLanesOf(geometry, flows, entities, data, selectedInserters).roles;
+export function cutLaneRoles(
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    selectedInserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+): CutLaneRole[] {
+    return cutLanesOf(geometry, flows, entities, data, selectedInserters, filters).roles;
 }
 
-/**
- * The cut's takes lanes that show a supply field, as `line:lane`: a lane whose item is known, and that a selected pickup
- * taking it lets through its own filters (filters that a circuit sets let nothing through that is known). A lane a pickup
- * keeps only as its near lane, with no known item or one its filters block, shows none.
- */
-export function suppliedCutLanes(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData, selectedInserters: ReadonlySet<number>): Set<string> {
-    return cutLanesOf(geometry, flows, entities, data, selectedInserters).supplied;
+/** Takes lanes that expose a supply field, as `line:lane`. */
+export function suppliedCutLanes(
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    selectedInserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+): Set<string> {
+    return cutLanesOf(geometry, flows, entities, data, selectedInserters, filters).supplied;
 }
 
-function cutLanesOf(geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData, selectedInserters: ReadonlySet<number>): { roles: CutLaneRole[]; supplied: Set<string> } {
+function cutLanesOf(
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    selectedInserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
+): { roles: CutLaneRole[]; supplied: Set<string> } {
     const supplied = new Set<string>();
     const lineOf = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
     const itemOf = (line: number, lane: number) => knownLaneItem(flows, line, lane);
-    /** Whether an inserter's filters let the item through: no filter, a whitelist that names it, or a blacklist that does not */
-    const lets = (n: number, item: string): boolean => {
-        const e = entities.find(it => it.entity_number === n);
-        if (!e?.use_filters || !e.filters.some(f => f.item !== undefined)) return true;
-        return e.filters.some(f => f.item === item) !== (e.filter_mode === "blacklist");
-    };
     const roles = new Map<string, { line: number; lane: 1 | 2; takes: boolean; drops: boolean }>();
     const mark = (line: number | undefined, lane: number | null, role: "takes" | "drops") => {
         if (line === undefined || (lane !== 1 && lane !== 2)) return;
@@ -168,18 +167,17 @@ function cutLanesOf(geometry: BuildGeometry, flows: BuildFlows, entities: readon
         const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
         const fuel = machine === undefined ? null : soleFuelOf(burnerFuelsOf(data, machine), new Set(entries.filter(i => i.type !== "fluid").map(i => i.name)));
         if (fuel !== null) ingredients.add(fuel);
-        // a chest of one item takes that item, where this inserter's own filters let it through; filters that a circuit sets
-        // are not known, so such an inserter keeps its near lane
+        // a chest of one item takes that item where this inserter's own filters let it through
         const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
-        const circuitFilters = flows.circuit_set.some(c => c.entity_number === pickup.inserter && c.sets === "filters");
-        if (held?.length === 1 && !circuitFilters && lets(pickup.inserter, held[0])) ingredients.add(held[0]);
+        const filter = filters.get(pickup.inserter);
+        if (held?.length === 1 && filterLetsThrough(filter, held[0])) ingredients.add(held[0]);
         let lanes = ([1, 2] as const).filter(lane => ingredients.has(itemOf(line, lane)));
         if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
         if (lanes.length === 0) lanes = [pickup.near_lane.value ?? 1];
         for (const lane of lanes) {
             mark(line, lane, "takes");
             const item = itemOf(line, lane);
-            if (item !== "" && !circuitFilters && lets(pickup.inserter, item)) supplied.add(`${line}:${lane}`);
+            if (item !== "" && filterLetsThrough(filter, item)) supplied.add(`${line}:${lane}`);
         }
     }
     const listed = [...roles.values()].filter(r => r.takes !== r.drops).map(r => ({ line: r.line, lane: r.lane, role: r.takes ? "takes" as const : "drops" as const, item: itemOf(r.line, r.lane) }))

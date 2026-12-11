@@ -439,6 +439,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         output_lines_item: outcome.output_lines_item,
         questions: outcome.questions,
         notes: outcome.notes,
+        ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,
         ignored: outcome.ignored,
         research: outcome.research,

@@ -75,6 +75,7 @@ describe("a machine whose recipe a circuit wire sets", () => {
         expect([rowOf(build, 1), rowOf(build, 2)]).toEqual([undefined, undefined]);
         expect(notedAs(build, "circuit:wired-recipe")).toEqual([1, 2]);
         expect(notedAs(build, "circuit:recipe")).toEqual([]);
+        expect(build.missing_circuit_recipes).toBeUndefined();
         expect(machinesRead(build)).toBe(1);
     });
     it("asks no question about the lane only it drops on", () => {
