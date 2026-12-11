@@ -14,6 +14,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Added
 - generation: clocks front pickups from turbo belt ends under backpressure by legendary stack inserters
 - ui: examples of bulk, fast and long-handed inserters taking from and dropping onto belts
+- generation: clock legendary stack inserters loading rocket silo cargo from turbo belts
 - ui: choose an inserter's type and quality in its List row and edit dialog
 - ui: pasted requester chests supply their requested items to inserters
 - ui: pasting a blueprint lets you pick the item for a belt lane fed from outside

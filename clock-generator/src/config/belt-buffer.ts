@@ -39,12 +39,16 @@ export type InfinityBeltVerdict =
     | { kind: "buffer"; item: string };
 
 /** The items a belt pickup moves: the lane items of its belt that its filters leave in; a lane with no item moves nothing */
-export function beltPickupItemsOf(config: BeltBufferConfig, inserter: BeltBufferInserter): string[] {
+export function beltPickupItemsOf(config: Pick<BeltBufferConfig, "belts">, inserter: Pick<BeltBufferInserter, "source" | "filters" | "filter_mode">): string[] {
     if (inserter.source.type !== "belt") return [];
     const belt = config.belts?.find(it => it.id === inserter.source.id);
+    return [...new Set(filteredBeltItems((belt?.lanes ?? []).map(lane => lane.ingredient), inserter))];
+}
+
+/** The represented belt items the inserter's filters admit, in their source order. */
+export function filteredBeltItems(items: Iterable<string>, inserter: Pick<BeltBufferInserter, "filters" | "filter_mode">): string[] {
     const filters = { filters: inserter.filters ? [...inserter.filters] : undefined, filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined };
-    const items = (belt?.lanes ?? []).map(lane => lane.ingredient).filter(item => item !== "" && !filtersExclude(filters, item));
-    return [...new Set(items)];
+    return [...items].filter(item => item !== "" && !filtersExclude(filters, item));
 }
 
 /** The items the belt pickups into a chest move, each once */

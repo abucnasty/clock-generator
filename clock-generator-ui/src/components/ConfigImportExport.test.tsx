@@ -1323,6 +1323,29 @@ describe('a pasted blueprint', () => {
         expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull();
     });
 
+    it.each([
+        ['rare', 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.'],
+        ['normal', "This inserter's filter quality does not match the item on its belt."],
+    ])('blocks a silo paste with a %s belt item and names the reason', async (quality, message) => {
+        const at = (entity_number: number, name: string, x: number, y: number, fields = {}) => ({ entity_number, name, position: { x, y }, ...fields });
+        const entities = [
+            at(1, 'infinity-chest', 0.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'rocket-fuel', quality, count: 100, mode: 'at-least' }] } }),
+            at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
+            at(3, 'turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+            at(4, 'turbo-transport-belt', 1.5, 0.5, { direction: 4 }),
+            at(5, 'turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+            at(6, 'stack-inserter', 1.5, 1.5, { quality: 'legendary', direction: 0, use_filters: true,
+                filter_mode: 'whitelist', filters: [{ index: 1, name: 'rocket-fuel', quality: 'rare', comparator: '=' }] }),
+            at(7, 'rocket-silo', 1.5, 6.5, { recipe: 'rocket-part', recipe_quality: 'rare' }),
+        ];
+        Render();
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never));
+        await screen.findByRole('dialog', { name: /^(Paste from Factorio|Confirm Import from Factorio)$/ });
+        expect(screen.queryByRole('button', { name: 'Import Selected' })).toBeNull();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+        expect((await pastePrompt()).textContent).toContain(message);
+    });
+
     it('gives its own prompt, not the Sidecar\'s, where the worker throws', async () => {
         validate.mockRejectedValue(new Error('Invalid machine at index 0: bad'));
         Render();

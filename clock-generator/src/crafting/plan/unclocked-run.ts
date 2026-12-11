@@ -26,6 +26,7 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { MovingPickupPhases } from "../moving-pickup-phase-starts";
 import { Duration, OpenRange } from "../../data-types";
 import { Entity, EntityRegistry, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import { Chest } from "../../entities/chest/chest";
 import { TargetProductionRate } from "../target-production-rate";
 import { InserterHandContents } from "../../state";
 import Fraction, { fraction } from "../../data-types/fraction";
@@ -1112,14 +1113,17 @@ export function clockOfWindows(
     // where a lane has backpressure every window of an inserter that takes from it lasts as long as a hand takes from the
     // lanes at rest at the belt's speed, and the room for one more hand is added after that.
     const backpressure_hand_ticks = backpressureHandTicks(entity_registry);
-    const base_windows = withWindowsAtLeast(withWindowsLengthened(unslacked_windows, fuel_hand_room, window_cycle), backpressure_hand_ticks, window_cycle);
+    const with_hand_room = withWindowsAtLeast(withWindowsLengthened(unslacked_windows, fuel_hand_room, window_cycle), backpressure_hand_ticks, window_cycle);
+    const cargo_windows = cargoWindows(config, entity_registry, duration.ticks);
+    const base_windows = cargo_windows.size === 0 ? with_hand_room : new Map([...with_hand_room, ...cargo_windows]);
+    for (const id of cargo_windows.keys()) full_lane_hand_room.delete(id);
     const trial = mode === "trial"
         ? laneHandRoomTrial(config, base_windows, full_lane_hand_room, duration.ticks, total_expected_output, logger,
             fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks))
         : null;
     const use_lane_hand_room = mode === "always" || (trial !== null && trial.helps);
     const added = use_lane_hand_room ? full_lane_hand_room : new Map<string, number>();
-    const belt = clockBeltOf(config, entity_registry, unslacked_windows);
+    const belt = clockBeltOf(config, entity_registry, cargo_windows.size === 0 ? unslacked_windows : base_windows);
     // the trial already checked the windows with the room: its run is handed over, with the exact map it ran on
     const verified = use_lane_hand_room ? trial?.verified ?? null : null;
     const windows = verified !== null ? verified.windows : withWindowsLengthened(base_windows, added, window_cycle);
@@ -1812,6 +1816,23 @@ export function clockedByConfig(config: Config): Set<string> {
     return new Set(Array.from(buildEnableControlOverrideMap(config))
         .filter(([, override]) => override.mode === "CLOCKED")
         .map(([entity_id]) => entity_id));
+}
+
+/** A cargo arm keeps its planned pulse even after the silo fills and accepted transfers stop. */
+function cargoWindows(config: Config, registry: ReadableEntityRegistry, period: number): Map<string, OpenRange[]> {
+    const windows = new Map<string, OpenRange[]>();
+    const overrides = buildEnableControlOverrideMap(config);
+    for (const entity of registry.getAll()) {
+        if (!Entity.isInserter(entity) || entity.filtered_items.size === 0
+            || !Entity.isBelt(registry.getEntityByIdOrThrow(entity.source.entity_id))) continue;
+        const sink = registry.getEntityByIdOrThrow(entity.sink.entity_id);
+        if (!Entity.isChest(sink) || !Chest.isRocketSilo(sink)) continue;
+        const id = entity.entity_id.id;
+        if ((overrides.get(id)?.mode ?? "AUTO") !== "AUTO") continue;
+        // Match the cargo pulse in planning/controls.rs, independently of transfer history.
+        windows.set(id, [OpenRange.from(0, Math.min(7, period - 1))]);
+    }
+    return windows;
 }
 
 /**

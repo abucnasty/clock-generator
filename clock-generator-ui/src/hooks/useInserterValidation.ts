@@ -15,14 +15,15 @@ function coverageKey(config: Config): string {
         target: config.setpoint,
         machines: config.machines.map(({ id, recipe, fuel, productivity, prototype, result_target }) => [id, recipe, fuel, productivity, prototype,
             result_target?.type ?? null, result_target?.id ?? null]),
-        belts: config.belts.map(({ id, type, lanes }) => [id, type, lanes.map(lane => [lane.ingredient, lane.stack_size,
+        belts: config.belts.map(({ id, type, lanes }) => [id, type, lanes.map(lane => [lane.ingredient, lane.stack_size, lane.lane_end?.kind,
             'consumption_per_second' in lane ? lane.consumption_per_second : null])]),
         chests: config.chests?.map(chest => [chest.id, chest.type, 'quality' in chest ? chest.quality ?? null : null, chest.type === 'buffer-chest' ? [chest.item_filter, chest.prototype ?? null, chest.storage_size]
             : chest.type === 'infinity-chest' ? [chest.remove_unfiltered_items ?? false, ...chest.item_filter.map(filter => [filter.item_name, filter.request_count > 0])]
-                : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : []]]),
+                : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : [], chest.type === 'rocket-silo' ? chest.recipe_quality ?? 'normal' : null]]),
         inserters: config.inserters.map(({ id, source, sink, filters, filter_mode, prototype, quality, stack_size }) =>
             [id, source.type, source.id, sink.type, sink.id, sink.type === 'belt' ? sink.drop?.lane : null, filters, filter_mode, prototype, quality, stack_size,
-                source.type === 'belt' && source.pickup_capture?.status === 'unsupported' ? source.pickup_capture.reason : null]),
+                source.type === 'belt' ? [source.pickup_layout, source.near_lane,
+                    source.pickup_capture?.status === 'unsupported' ? source.pickup_capture.reason : null] : null]),
         drills: config.drills?.configs.map(({ target, mined_item_name }) => [target.type, target.id, mined_item_name]),
     });
 }

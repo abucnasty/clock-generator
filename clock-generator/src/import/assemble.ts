@@ -303,7 +303,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
     const pasteNotes = inputNotes.list();
     const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
-    const { build: whole, allUnits, products, outsideFeedKeys } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters, decoded);
+    const assembled = assemble(entities, inputs, data, world, pasteNotes, inserterFilters, decoded);
+    if ("kind" in assembled) return assembled;
+    const { build: whole, allUnits, products, outsideFeedKeys } = assembled;
     const product = inputs.product === undefined ? undefined : products.find(candidate => candidate.item === inputs.product);
     const section = whole.products?.find(candidate => candidate.item === product?.item);
     if (inputs.product !== undefined && section === undefined) return whole;
@@ -321,7 +323,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     }
     const cutEntities = entities.filter(e => !removed.has(e.entity_number));
     const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
-    const { build: cut, products: cutProducts } = assemble(cutEntities, {
+    const selected = assemble(cutEntities, {
         ...inputs, answers: { ...answers, ...inputs.answers },
         ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product.item } }),
     }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, decoded, {
@@ -335,6 +337,8 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
         ...wholeEdgesOfPaste(world),
     });
+    if ("kind" in selected) return selected;
+    const { build: cut, products: cutProducts } = selected;
     if (product !== undefined && section !== undefined) {
         const accepted = cutProducts.find(candidate => candidate.item === product.item);
         const sameProducers = accepted?.producers.length === product.producers.length
@@ -418,7 +422,8 @@ function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> } {
+): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> }
+    | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
     const flowsData: FlowsData = flowsDataOf(data);
@@ -431,6 +436,9 @@ function assemble(
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
+    if (cut === undefined && flows.silo_belt_quality_problem !== undefined) {
+        return { kind: "problem", ...flows.silo_belt_quality_problem };
+    }
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
     const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);

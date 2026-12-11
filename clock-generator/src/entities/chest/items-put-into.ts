@@ -1,6 +1,6 @@
 import { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
-import { filterRowsOf } from "../../config/belt-buffer";
+import { beltPickupItemsOf, filterRowsOf } from "../../config/belt-buffer";
 import { chestAsModelled } from "../../config/modelled-chest";
 
 /** The products of the machines and the lanes' items of the belts of a config, by id; empty for an id it has none of */
@@ -19,8 +19,13 @@ export interface PutIntoView {
  */
 export function itemsPutInto(config: Pick<Config, "inserters" | "chests" | "machines" | "drills" | "belts">, chest_id: number, view: PutIntoView): string[] {
     const items = new Set<string>();
+    const silo = config.chests?.some(chest => chest.id === chest_id && chest.type === "rocket-silo");
     for (const inserter of config.inserters) {
         if (inserter.sink.type !== "chest" || inserter.sink.id !== chest_id) continue;
+        if (silo && inserter.source.type === "belt") {
+            beltPickupItemsOf(config, inserter).forEach(item => items.add(item));
+            continue;
+        }
         if (inserter.filters && inserter.filters.length > 0) {
             inserter.filters.forEach(item => items.add(item));
             continue;

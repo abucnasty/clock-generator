@@ -1,6 +1,7 @@
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
+import { filteredBeltItems } from "../../config/belt-buffer";
 import { InserterConfig } from "../../config";
 import { FactorioDataService, ItemName } from "../../data";
 import { BeltStackSize, Lane } from "../belt";
@@ -129,7 +130,8 @@ export class InserterFactory {
                 "Right-bend upstream pickup timing is calibrated for turbo belts only.");
         }
 
-        const { source_items: source_provided_items, sink_items: sink_consumed_items } = inserterEndItems(source, sink, this.end_view);
+        const ends = inserterEndItems(source, sink, this.end_view);
+        const { source_items: source_provided_items, sink_items: sink_consumed_items } = ends;
 
         if (sink.type === EntityType.CHEST) {
             const chest = this.entity_registry.getEntityByIdOrThrow(EntityId.forChest(sink.id))
@@ -166,9 +168,7 @@ export class InserterFactory {
             }
         }
 
-        const filtered_items = carriedItems(source_provided_items, sink_consumed_items, config.filters,
-            source.type === EntityType.BELT && source.near_lane !== undefined
-                ? { lanes: this.end_view.beltLanes(source.id), near_lane: source.near_lane } : undefined);
+        const filtered_items = carriedItems(config, this.end_view, ends);
 
         if (source.type === EntityType.BELT) {
             // the belt pickup lookup (inserter-scope.ts cellOf), on the belt and the lane ends of the build
@@ -281,6 +281,11 @@ export class InserterFactory {
             assertIsChest(chest);
             return chest.acceptsItem(item);
         },
+        chestIsSilo: id => {
+            const chest = this.entity_registry.getEntityByIdOrThrow(EntityId.forChest(id));
+            assertIsChest(chest);
+            return Chest.isRocketSilo(chest);
+        },
     };
 }
 
@@ -301,6 +306,7 @@ export interface InserterEndView {
     machineInputs(id: number): readonly ItemName[];
     chestGives(id: number): readonly ItemName[];
     chestAccepts(id: number, item: ItemName): boolean;
+    chestIsSilo(id: number): boolean;
 }
 
 /**
@@ -342,19 +348,17 @@ export function inserterEndItems(
  * the order it takes them off a belt when it names the lane nearest to it (nearestLaneFirst)
  */
 export function carriedItems(
-    source_items: ReadonlySet<ItemName>,
-    sink_items: ReadonlySet<ItemName>,
-    filters: readonly ItemName[] | undefined,
-    near?: { lanes: readonly Lane[]; near_lane: 1 | 2 },
+    config: InserterConfig,
+    view: InserterEndView,
+    { source_items, sink_items } = inserterEndItems(config.source, config.sink, view),
 ): Set<ItemName> {
-    let filtered_items = new Set(Array.from(sink_items).filter(it => source_items.has(it)))
-    if (filters && filters.length > 0) {
-        filtered_items = new Set(filters);
-    }
-    if (near !== undefined) {
-        filtered_items = nearestLaneFirst(filtered_items, near.lanes, near.near_lane);
-    }
-    return filtered_items;
+    const { source, sink, filters } = config;
+    const items = source.type === EntityType.BELT && sink.type === EntityType.CHEST && view.chestIsSilo(sink.id)
+        ? filteredBeltItems(source_items, config)
+        : filters?.length ? filters : [...sink_items].filter(item => source_items.has(item));
+    const carried = new Set(items);
+    return source.type === EntityType.BELT && source.near_lane !== undefined
+        ? nearestLaneFirst(carried, view.beltLanes(source.id), source.near_lane) : carried;
 }
 
 /**

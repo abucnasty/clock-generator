@@ -665,7 +665,15 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     }
     // carriedItems: a Set, first place kept; the near lane's item first where the config names the near lane
     let mut items: Vec<String> = Vec::new();
-    let chosen: Vec<String> = if filters.is_empty() { sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect() } else { filters };
+    let silo_belt_pickup = c.source.kind == "belt" && c.sink.kind == "chest"
+        && chest(c.sink.id)?.slots.as_ref().is_some_and(|s| s.silo.is_some());
+    let chosen: Vec<String> = if silo_belt_pickup {
+        silo_belt_items(source_items.iter().map(String::as_str), &filters).map(str::to_owned).collect()
+    } else if filters.is_empty() {
+        sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect()
+    } else {
+        filters
+    };
     chosen.iter().for_each(|i| add(&mut items, i));
     let mut belt_source = None;
     if c.source.kind == "belt" {
@@ -863,12 +871,18 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
 /// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
 fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<String>, mined_of: &dyn Fn(&DrillConfig) -> Option<String>) -> Vec<String> {
     let mut items: Vec<String> = Vec::new();
+    let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
     let mut add = |item: &str| {
         if !items.iter().any(|i| i == item) {
             items.push(item.to_string());
         }
     };
     for a in config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest) {
+        if silo && a.source.kind == "belt" {
+            let lanes = config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).map(|l| l.ingredient.as_str());
+            silo_belt_items(lanes, a.filters.as_deref().unwrap_or_default()).for_each(&mut add);
+            continue;
+        }
         if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
             filters.iter().for_each(|i| add(i));
             continue;
@@ -915,6 +929,10 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
         }
     }
     items
+}
+
+fn silo_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, filters: &'a [String]) -> impl Iterator<Item = &'a str> {
+    items.filter(|item| !item.is_empty() && (filters.is_empty() || filters.iter().any(|filter| filter == item)))
 }
 
 /// Trace one fuel back from the machine's input hands. Finite chests need stock or an

@@ -12,7 +12,7 @@
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import type { LaneItemQuestionReason, RequesterBlocker } from "./outcome";
+import type { LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -292,6 +292,30 @@ export function filterLetsThrough(filter: InserterFilter | undefined, item: stri
     return !filter?.items.length || filter.items.includes(item) !== filter.blacklist;
 }
 
+const QUALITY_ORDER = ["normal", "uncommon", "rare", "epic", "legendary"];
+
+/** Compare the decoded item quality before the import drops it from its item keys. */
+function qualityFilterLetsThrough(filter: InserterFilter | undefined, item: string, quality: string): boolean {
+    if (!filter?.saved) return filterLetsThrough(filter, item);
+    const matches = filter.saved.some(row => {
+        if (row.item && row.item !== item) return false;
+        if (row.quality === "quality-unknown") return true;
+        const itemLevel = QUALITY_ORDER.indexOf(quality);
+        const filterLevel = QUALITY_ORDER.indexOf(row.quality);
+        if (itemLevel < 0 || filterLevel < 0) return false;
+        switch (row.comparator ?? "=") {
+            case "=": return itemLevel === filterLevel;
+            case "<": return itemLevel < filterLevel;
+            case "≤": case "<=": return itemLevel <= filterLevel;
+            case ">": return itemLevel > filterLevel;
+            case "≥": case ">=": return itemLevel >= filterLevel;
+            case "≠": case "!=": return itemLevel !== filterLevel;
+            default: return false;
+        }
+    });
+    return matches !== filter.savedBlacklist;
+}
+
 /** Match a normal item against a saved quality filter. Normal is the lowest concrete item quality. */
 function admitsNormal(filter: FilterRead): boolean | undefined {
     if (filter.quality === "quality-unknown") return true;
@@ -516,7 +540,12 @@ export function flowsOf(
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
-): BuildFlows & { internal_items: ReadonlySet<string>; requester_blockers: RequesterBlocker[]; outside_feed_keys: ReadonlySet<string> } {
+): BuildFlows & {
+    internal_items: ReadonlySet<string>;
+    requester_blockers: RequesterBlocker[];
+    outside_feed_keys: ReadonlySet<string>;
+    silo_belt_quality_problem?: { problem: SiloBeltQualityProblem; entity_number: number };
+} {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
@@ -767,6 +796,62 @@ export function flowsOf(
             : entity.prototype === "furnace" ? own(data.crafting_machines, entity.name)?.vector_to_place_result : undefined;
         return dropOf(entity, vector);
     });
+
+    const siloTakers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
+        && protoOf(ins.sink.entity_number) === "rocket-silo");
+    let siloBeltQualityProblem: { problem: SiloBeltQualityProblem; entity_number: number } | undefined;
+    if (siloTakers.length > 0) {
+        type Feed = { item: string; quality: string; actual: boolean; flattened: boolean };
+        const atPickup = new Map<number, Feed[]>();
+        const trackFeed = (piece: BeltPiece, lane: number, feed: Feed[]) => {
+            if (feed.length === 0) return;
+            walkLane(piece, lane, new Set(), (_, reached) => {
+                const existing = atPickup.get(reached.entity_number);
+                if (existing) existing.push(...feed);
+                else atPickup.set(reached.entity_number, [...feed]);
+            });
+        };
+        const stockOf = (chest: number, filter?: InserterFilter): Feed[] => (reads.get(chest)?.infinity?.filters ?? []).map(row => ({
+            item: row.item, quality: row.quality,
+            actual: qualityFilterLetsThrough(filter, row.item, row.quality), flattened: filterLetsThrough(filter, row.item),
+        }));
+        for (const ins of inserters) {
+            if (ins.source?.target !== "chest" || ins.sink?.target !== "belt") continue;
+            const piece = world.piece(ins.sink.entity_number);
+            const landing = piece && world.laneOfDrop(ins.drop, piece, ins.mirror);
+            if (piece && landing) trackFeed(piece, landing.line, stockOf(ins.source.entity_number, filters.get(ins.n)));
+        }
+        for (const piece of world.pieces) {
+            if (piece.kind !== "loader" || piece.end !== "output" || piece.loader?.chest == null) continue;
+            const feed = stockOf(piece.loader.chest);
+            for (const next of world.lineAfter(piece)) for (const lane of [1, 2]) trackFeed(next, lane, feed);
+        }
+        for (const ins of siloTakers) {
+            const filter = filters.get(ins.n);
+            const feeds = atPickup.get(ins.source!.entity_number) ?? [];
+            let problem: SiloBeltQualityProblem | undefined;
+            for (const { item, quality, actual, flattened } of feeds) {
+                const carries = actual && qualityFilterLetsThrough(filter, item, quality);
+                const bareCarries = flattened && filterLetsThrough(filter, item);
+                if (quality !== "normal" && (carries || bareCarries)) {
+                    problem = "silo-belt-item-quality";
+                    break;
+                }
+                if (carries !== bareCarries) problem = "silo-belt-filter-quality-mismatch";
+            }
+            // On a belt with no known feed, a qualified whitelist can itself supply the inferred bare item.
+            if (feeds.length === 0 && filter?.savedBlacklist === false && filter.saved?.some(row =>
+                row.item !== undefined && filterLetsThrough(filter, row.item)
+                && !qualityFilterLetsThrough(filter, row.item, "normal")
+                && QUALITY_ORDER.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)))) {
+                problem = "silo-belt-item-quality";
+            }
+            if (problem !== undefined) {
+                siloBeltQualityProblem = { problem, entity_number: ins.n };
+                break;
+            }
+        }
+    }
 
     // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them, except one that a known drop
     // shares (askWired below)
@@ -1502,6 +1587,7 @@ export function flowsOf(
                 internal_items: solved.internalItems(),
                 requester_blockers: requesterBlockers,
                 outside_feed_keys: new Set([...answeredOutside, ...outside]),
+                ...(siloBeltQualityProblem !== undefined && { silo_belt_quality_problem: siloBeltQualityProblem }),
             };
         }
         seen.add(state);
