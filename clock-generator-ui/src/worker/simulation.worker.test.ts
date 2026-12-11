@@ -945,6 +945,33 @@ it('posts the state transitions in columns with their own reasons, which a struc
     expect(alternative).not.toHaveProperty('clockOnlyStateTransitionHistory');
 }, 30_000);
 
+describe('fluid refusal wording', () => {
+    const config = JSON.parse(militarySample) as Config;
+
+    it.each([
+        ['InvalidPeriod', 'The fluid rate needs a different window cycle.'],
+        ['InvalidOpening', 'The starting fluid stock is outside the storage limits.'],
+        ['ConflictingVolume', 'The fluid storage volumes disagree.'],
+        ['UnsupportedPath', 'This fluid path is unsupported.'],
+        ['UnsupportedRecipe', 'This fluid path uses an unsupported recipe.'],
+        ['InfeasibleQuota', 'The foundries and inserters cannot sustain this fluid rate.'],
+        ['SharedLanes', 'Give each copy its own belt lanes for this fluid setpoint.'],
+        ['Precision', 'Use a fluid rate with fewer decimal places.'],
+        ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
+    ] as const)('shows the approved text for %s', async (code, message) => {
+        const engine = await import('clock-generator/browser');
+        const spy = vi.spyOn(engine, 'validateConfig').mockImplementationOnce(() => { throw new engine.FluidModelError(code); });
+        try {
+            expect(await send({ type: 'validate', requestId: 30, config })).toStrictEqual({
+                type: 'validation-failed', requestId: 30, message, internal: undefined,
+                diagnostics: [{ kind: 'field', path: ['fluid_topology'], message }],
+            });
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});
+
 describe('an unexpected error in the check is not an engine refusal', () => {
     const config = JSON.parse(militarySample) as Config;
 

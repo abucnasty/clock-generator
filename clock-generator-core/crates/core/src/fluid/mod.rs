@@ -1,6 +1,8 @@
 //! Period-level fluid accounting for one copy of a candidate clock.
 mod balance;
+mod capacity;
 mod evidence;
+pub(crate) mod pacing;
 mod recipe;
 mod topology;
 pub use balance::judge;
@@ -122,11 +124,14 @@ pub enum Issue {
     InvalidPeriod,
     InvalidOpening,
     InvalidPort,
+    StaleTopology,
     UnresolvedCapacity,
     UnresolvedBoundary,
     ConflictingVolume,
     UnsupportedPath,
     UnsupportedRecipe,
+    InfeasibleQuota,
+    SharedLanes,
     Precision,
     Unsolved,
 }

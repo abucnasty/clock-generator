@@ -176,7 +176,7 @@ describe("fluid topology read from a pasted blueprint", () => {
     it("counts a tank once when both live ports of one machine box feed it", () => {
         const blueprint = { ...copper.blueprint, entities: [
             ...copper.blueprint.entities,
-            entity(41, "pipe", 10.5, 0.5), entity(42, "pipe", 10.5, 1.5),
+            entity(101, "pipe", 10.5, 0.5), entity(102, "pipe", 10.5, 1.5),
         ] };
         expect(topologyOf(paste(blueprint))).toMatchObject({
             machines: [{ entity_number: 10 }, { entity_number: 30, boxes: [{ id: "30:1", live_ports: 2 }] }],

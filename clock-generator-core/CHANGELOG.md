@@ -7,6 +7,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Added
 
 - contracts: `machines[].use_recipe_quality` makes a recipe's items use its recipe quality
+- contracts: configs accept `fluid_topology` for modeled molten setpoints
+- contracts: stability responses include `fluid_balance` with fluid stock and craft counts per repeat
 - planning: judge fluid stock, starvation and blocked payouts over two repeats of a clock
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - belts: support kept-fed front pickups from the last tile of a turbo belt with legendary stack inserters

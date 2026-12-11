@@ -4,6 +4,7 @@ import { encodeCorpus } from "./run-corpus";
 import { currentRunBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
+import { FluidModelError } from "../../config/fluid-topology";
 
 export class SimulatorExecutionError extends Error {
     /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
@@ -66,7 +67,9 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
 export function coreFluidCheck(config: Config): ConfigValidation {
     const { plan } = preparedAnswer(config, false, true);
     if (plan === null || typeof plan !== "object") throw malformed();
-    if ("refused" in plan && typeof plan.refused === "string") throw new Error(plan.refused);
+    if ("refused" in plan && typeof plan.refused === "string") {
+        throw FluidModelError.fromRefusal(plan.refused) ?? new Error(plan.refused);
+    }
     if (!("transfer_plan" in plan && "used_lcm" in plan && "output_swings_per_cycle" in plan
         && "cycle_ticks" in plan && "window_cycle_ticks" in plan)) throw malformed();
     return { ...plan, counts: "made" } as ConfigValidation;
@@ -91,7 +94,8 @@ function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: bool
     }
     if (answer === null || typeof answer !== "object" || !("ok" in answer)) throw malformed();
     if (answer.ok === false && "refused" in answer && typeof answer.refused === "string") {
-        throw SimulatorExecutionError.fromRefusal(answer.refused, "panic" in answer && answer.panic) ?? new Error(answer.refused);
+        throw SimulatorExecutionError.fromRefusal(answer.refused, "panic" in answer && answer.panic)
+            ?? FluidModelError.fromRefusal(answer.refused) ?? new Error(answer.refused);
     }
     if (answer.ok !== true || !("kind" in answer) || answer.kind !== "prepare_only" ||
         !("ticks" in answer) || !countOf(answer.ticks) || !("crafts" in answer) ||

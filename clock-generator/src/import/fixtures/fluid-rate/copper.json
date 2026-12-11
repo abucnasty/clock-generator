@@ -8,7 +8,13 @@
       { "entity_number": 21, "name": "pipe-to-ground", "position": { "x": 0.5, "y": -2.5 }, "direction": 12 },
       { "entity_number": 22, "name": "pipe-to-ground", "position": { "x": 7.5, "y": -2.5 }, "direction": 4 },
       { "entity_number": 23, "name": "storage-tank", "position": { "x": 9.5, "y": -1.5 } },
-      { "entity_number": 30, "name": "foundry", "position": { "x": 13.5, "y": 0.5 }, "direction": 4, "mirror": true, "recipe": "casting-copper" }
+      { "entity_number": 30, "name": "foundry", "position": { "x": 13.5, "y": 0.5 }, "direction": 4, "mirror": true, "recipe": "casting-copper" },
+      { "entity_number": 40, "name": "bulk-inserter", "position": { "x": -0.5, "y": 3.5 }, "direction": 8 },
+      { "entity_number": 41, "name": "infinity-chest", "position": { "x": -0.5, "y": 4.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "copper-ore", "count": 50, "mode": "exactly" }] } },
+      { "entity_number": 42, "name": "bulk-inserter", "position": { "x": 1.5, "y": 3.5 }, "direction": 8, "override_stack_size": 1 },
+      { "entity_number": 43, "name": "infinity-chest", "position": { "x": 1.5, "y": 4.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "calcite", "count": 10, "mode": "exactly" }] } },
+      { "entity_number": 44, "name": "bulk-inserter", "position": { "x": 16.5, "y": 0.5 }, "direction": 12 },
+      { "entity_number": 45, "name": "infinity-chest", "position": { "x": 17.5, "y": 0.5 }, "infinity_settings": { "remove_unfiltered_items": true, "filters": [] } }
     ],
     "tiles": [
       { "name": "concrete", "position": { "x": 1, "y": -3 } },

@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
+import { modeledFluidProducts } from 'clock-generator/light';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -1301,6 +1302,7 @@ function App() {
                                 destroyedItemNames={destroyedItemNames}
                                 recipeOutputOf={recipeOutputOf}
                                 machineRecipes={machineRecipes}
+                                modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).includes(engineConfig.setpoint.item)}
                                 onRecipeChange={(recipe) => updateSetpoint('item', recipe)}
                                 onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
                                 onCountsChange={(counts) => updateSetpoint('counts', counts === 'made' ? undefined : counts)}

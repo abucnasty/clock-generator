@@ -51,6 +51,7 @@ export { CONFIG_FORMAT, configFormatProblem, withConfigFormat } from './config/f
 export type { ConfigFormatProblem } from './config/format';
 export { readRecipeSetpointAsItem } from './config/setpoint-item';
 export { refusalOfPick, refusalOfSetpoint } from './config/setpoint-check';
+export { FluidModelError } from './config/fluid-topology';
 export { setpointOutputOf } from './data/setpoint-output';
 export type { SuggestedTarget } from './config/suggested-target';
 export * as Option from 'fp-ts/Option';

@@ -53,6 +53,7 @@ pub struct Stability {
     pub used_lcm: f64,
     pub repeat_window_cycles: Option<f64>,
     pub repeat_output_items: Option<f64>,
+    pub fluid_balance: Option<Value>,
     /// The export belts that received less than their consumers take (`export_shortfalls`; absent when empty)
     pub export_shortfalls: Vec<crate::export::Shortfall>,
     pub full_output_stocks: Vec<FullOutputStock>,

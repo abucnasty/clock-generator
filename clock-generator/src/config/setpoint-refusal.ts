@@ -1,9 +1,26 @@
 import type { SetpointOutput } from "../data/setpoint-output";
+import type { FluidTopology } from "./fluid-topology";
 
 /** Which product of this recipe a made setpoint can count as fluid. */
 export function fluidSetpointProductOf(output: SetpointOutput | null): string | undefined {
     if (output?.kind !== "output") return undefined;
     return output.product_kind === "fluid" ? output.item : output.fluid_choice;
+}
+
+/** Molten setpoints backed by a consumer or an external boundary in the topology. */
+export function modeledFluidProducts(topology: FluidTopology | undefined): string[] {
+    if (topology === undefined) return [];
+    const boxes = topology.machines.flatMap(machine => machine.boxes);
+    const inputs = new Set(boxes.filter(box => box.role === "input").map(box => box.fluid));
+    const boundarySegments = new Set(topology.boundaries.map(boundary => boundary.segment));
+    const boundaryPools = new Set([
+        ...(topology.declared_boundaries ?? []).map(boundary => boundary.pool),
+        ...topology.segments.filter(segment => boundarySegments.has(segment.id)).map(segment => segment.system),
+    ]);
+    const melters = topology.machines.filter(machine => machine.recipe === "iron-ore-melting" || machine.recipe === "copper-ore-melting");
+    return [...new Set(melters.flatMap(machine => machine.boxes
+        .filter(box => box.role === "output" && (inputs.has(box.fluid) || boundaryPools.has(box.system)))
+        .map(box => box.fluid)))];
 }
 
 /**

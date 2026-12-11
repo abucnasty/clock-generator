@@ -413,6 +413,11 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         }
     };
     let build = config::build_for_run(input.config, input.data)?;
+    if input.copies.is_some_and(|copies| copies.copies > 1 && !copies.rows.is_empty())
+        && build.fluid_layout.is_some()
+    {
+        return Err(crate::fluid::pacing::issue(crate::fluid::Issue::SharedLanes));
+    }
     // what the config and the options refuse (a copies run's options among them): before the prepare's first tick
     refused_before_the_run(input, Some(&build))?;
     // a run of the copies (`runOnSharedLanes`): its cold build is the config with its later copies, on the rows' lanes
@@ -491,6 +496,9 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     };
     // a planning run puts the output belt into its planned build after `setUpTheStart` (below)
     let mut labels = labels;
+    if let Some(pacing) = &plan.fluid_pacing {
+        pacing.set_caster_cadence(&mut world, &labels.machines)?;
+    }
     // the state transitions, where asked: on the run's build from here (a planning run's from its warm-up, whose first
     // tick replaces whatever its prepare left in the trackers' memory; checked below)
     if input.members.transitions && world.states.is_none() {
@@ -780,6 +788,8 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     }
     let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>() + produced(world);
     let dropped_before = dropped(&world);
+    let fluid_opening = plan.fluid_pacing.as_ref()
+        .map(|pacing| pacing.capture(&world, &labels.machines)).transpose()?;
     // the stock recorder (`StockRecorder`): what it makes is not compared; what it asks of the lanes is made
     let stock = o.machine_stock == Some(true);
     let asks_room = match o.stock_detail.as_deref() {
@@ -995,13 +1005,34 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
         (Some(n), Some(items)) => (items - plan.expected_output() * n).abs() <= LCM_STABILITY_TOLERANCE * n,
         _ => true,
     };
+    let mut model_holds = true;
+    let mut fluid_balance = None;
+    let mut actual = actual;
+    if let (Some(pacing), Some(opening)) = (&plan.fluid_pacing, fluid_opening) {
+        let ticks = (world.tick - span_start) as u32;
+        let base = plan.total_duration_ticks;
+        let cycles = crate::fraction::Fraction::whole(ticks.into()).div(&base)?;
+        let phase = crate::fraction::Fraction::parse(plan.recipe_lcm)?;
+        let phase_closed = cycles.div(&phase)?.denominator() == 1.0;
+        model_holds = false;
+        if ticks > 0 && phase_closed {
+            let observed = pacing.observed_balance(ticks, base, &opening, &pacing.capture(&world, &labels.machines)?)?;
+            model_holds = observed.holds;
+            fluid_balance = Some(observed.balance);
+            actual = observed.drawn * span_ran as f64 / f64::from(ticks);
+            if repeat_output_items.is_some() {
+                repeat_output_items = Some(observed.drawn);
+            }
+        }
+    }
     let stability_check = Stability {
-        holds: (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && repeats_at_expected,
+        holds: model_holds && (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && repeats_at_expected,
         actual_output_items: actual,
         expected_output_items: expected,
         used_lcm: plan.recipe_lcm,
         repeat_window_cycles,
         repeat_output_items,
+        fluid_balance,
         export_shortfalls,
         full_output_stocks,
     };

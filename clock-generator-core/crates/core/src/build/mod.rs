@@ -1053,6 +1053,7 @@ pub struct Build {
     /// In the config's order (the registry's, the World's)
     drills: Vec<Drill>,
     made_target: Option<String>,
+    pub(crate) fluid_layout: Option<std::sync::Arc<crate::fluid::pacing::Layout>>,
 }
 
 pub fn build_of(config: &Config, data: &FactorioGameData) -> Res<Build> {
@@ -1152,6 +1153,8 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             .for_each(|l| l.dead_end = Some(true));
     }
     let made_target = config.setpoint["item"].as_str().filter(|_| config.setpoint["counts"] != "destroyed");
+    let fluid_layout = crate::fluid::pacing::Layout::resolve(original.unwrap_or(config), data)
+        .map_err(crate::fluid::pacing::issue)?.map(std::sync::Arc::new);
     let machines = config.machines.iter().map(|m| {
         let (supply, id) = match original {
             Some(source) => (source, m.id % crate::copies::COPY_NUMBER_STRIDE),
@@ -1163,9 +1166,9 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             machine.recipe.fluid_byproduct.as_ref().filter(|o| config.setpoint["item"] == o.name)
         };
         if fluid.is_some_and(|fluid| made_target != Some(fluid.name.as_str()) || m.result_target.is_some()
-            || config.machines.iter().any(|other| data.entry("recipe", &other.recipe)
+            || (fluid_layout.is_none() && config.machines.iter().any(|other| data.entry("recipe", &other.recipe)
                 .and_then(|r| r["ingredients"].as_array()).is_some_and(|ingredients|
-                    ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == fluid.name))))
+                    ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == fluid.name)))))
         {
             return Err(format!("recipe {}: no item product", m.recipe));
         }
@@ -1290,7 +1293,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     order.sort_by_key(|&k| depths[k]);
     let mut slots: Vec<Option<Inserter>> = listed.into_iter().map(Some).collect();
     let inserters = order.iter().map(|&k| slots[k].take().expect("each inserter once")).collect();
-    Ok(Build { belts, machines, chests, inserters, drills, made_target: made_target.map(str::to_owned) })
+    Ok(Build { belts, machines, chests, inserters, drills, made_target: made_target.map(str::to_owned), fluid_layout })
 }
 
 impl Build {
@@ -1332,6 +1335,7 @@ impl Build {
         let mut inserters: Vec<&Inserter> = self.inserters.iter().collect();
         inserters.sort_by_key(|a| a.listed);
         PlanBuild {
+            fluid_layout: self.fluid_layout.clone(),
             machines: self
                 .machines
                 .iter()

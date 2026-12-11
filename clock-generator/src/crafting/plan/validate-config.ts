@@ -16,6 +16,7 @@ import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../pl
 import { withTickPurpose } from "../tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
 import { isFluidSetpoint } from "../../config/setpoint-check";
+import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
 /** What validating a config finds out before any clock is generated */
 export interface ConfigValidation {
@@ -32,6 +33,8 @@ export interface ConfigValidation {
     counts: TargetCounts;
     cycle_ticks: number;
     window_cycle_ticks: number;
+    fluid_balance?: FluidBalance;
+    fluid_topology?: FluidTopology;
 }
 
 /**

@@ -345,7 +345,8 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
  */
 export function assertInserterCoverage(config: Config): void {
     if (FactorioDataService.isAvailable()) {
-        const fluid_refusal = refusalOfFluidSetpoint(config.setpoint.item, config.setpoint.counts, config.machines.map(machine => machine.recipe));
+        const fluid_refusal = refusalOfFluidSetpoint(config.setpoint.item, config.setpoint.counts,
+            config.machines.map(machine => machine.recipe), config.fluid_topology);
         if (fluid_refusal !== null) throw new Error(reasonString(fluid_refusal));
     }
     assertInsertersInScope(config);

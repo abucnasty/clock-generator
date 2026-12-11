@@ -1,4 +1,4 @@
-import { canonicalRate, configFormatProblem, rateText, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, modeledFluidProducts, rateText, withConfigFormat } from 'clock-generator/light';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -13,7 +13,7 @@ import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_R
 import { BUTTON_NAMES } from '../utils/a11yLabels';
 import { isBuildFile } from '../utils/sidecarExport';
 import { INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '../utils/wayIn';
-import { FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill, type TargetValues } from '../utils/pasteTarget';
+import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill, type TargetValues } from '../utils/pasteTarget';
 import type { ExampleBuild } from '../utils/exampleBuilds';
 import { focusSetpointHeading } from '../utils/introCard';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
@@ -421,6 +421,8 @@ export function ConfigImportExport({
     const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
     const fluidProducts = pendingImport?.blueprint?.pasted.fluid_products ?? [];
     const fluidSelected = displayedSetpoint !== undefined && fluidProducts.includes(displayedSetpoint.item);
+    const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
+        ?? pendingImport?.blueprint?.pasted.fluid_topology).includes(displayedSetpoint.item);
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;
     const selectedMachines = candidate?.machines ?? prospectiveMachines;
     const unitOutline = planUnitOutline(planAs, selectedPlan, structure);
@@ -1253,7 +1255,7 @@ export function ConfigImportExport({
                                     />}
                                 {pendingImport.fill && <>
                                     <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-                                        {fluidSelected ? FLUID_SETPOINT_CAPTION : candidate
+                                        {fluidSelected ? (modeledFluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
                                             ? `The chosen split imports ${candidate.setpoint.copies} copies at the same total output: ${rateText(candidate.setpoint.items_per_second)}/s ${nameInSentence(itemLabel(candidate.setpoint.item))}.`
                                             : targetRowCaption(pendingImport.fill.source, pendingImport.fill.beltLimit, pendingImport.fill.buildLimit)}
                                         {currentTarget.item !== '' && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(currentTarget, recipeLabel)}`}

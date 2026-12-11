@@ -1,9 +1,10 @@
 import { setpointOutputOf, setpointOutputOfRecipe, SetpointOutput } from "../data/setpoint-output";
-import { fluidSetpointProductOf, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
+import { fluidSetpointProductOf, modeledFluidProducts, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { recipeItemQuality } from "../data/item-key";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { Config, MachineConfiguration, TargetCounts } from "./schema";
+import type { FluidTopology } from "./fluid-topology";
 
 type MachineRecipe = Pick<MachineConfiguration, "recipe" | "recipe_quality" | "use_recipe_quality">;
 
@@ -53,8 +54,10 @@ export function refusalOfSetpoint(item: string, machines: readonly (string | Mac
 }
 
 /** A fluid target must count a supported fluid made without a consumer in the build. */
-export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | undefined, names: readonly string[]): SetpointReason | null {
+export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | undefined, names: readonly string[],
+    topology?: FluidTopology): SetpointReason | null {
     const recipes = [...new Set(names)].flatMap(name => FactorioDataService.findRecipe(name) ?? []);
+    const modeled = modeledFluidProducts(topology).includes(item);
     for (const recipe of recipes) {
         const results = Array.isArray(recipe.results) ? recipe.results : [];
         const fluids = results.filter(result => result.type === "fluid");
@@ -68,7 +71,7 @@ export function refusalOfFluidSetpoint(item: string, counts: TargetCounts | unde
             }
         }
         if (fluid !== item || counts === "destroyed"
-            || recipes.some(other => Array.isArray(other.ingredients) && other.ingredients.some(input => input.type === "fluid" && input.name === item))) {
+            || (!modeled && recipes.some(other => Array.isArray(other.ingredients) && other.ingredients.some(input => input.type === "fluid" && input.name === item)))) {
             return { code: "no-countable-output", recipe: recipe.name };
         }
     }

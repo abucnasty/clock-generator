@@ -218,6 +218,9 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     }
     let mut stability = json!({"holds": s.holds, "actual_output_items": number(s.actual_output_items), "expected_output_items": number(s.expected_output_items),
         "used_lcm": number(s.used_lcm), "repeat_window_cycles": opt(s.repeat_window_cycles), "repeat_output_items": opt(s.repeat_output_items)});
+    if let Some(balance) = &s.fluid_balance {
+        stability["fluid_balance"] = balance.clone();
+    }
     if !s.full_output_stocks.is_empty() {
         stability["full_output_chests"] = s.full_output_stocks.iter().map(|row| json!({
             "chest": row.chest, "item": row.item, "held": number(row.held), "inserters": row.inserters,

@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- generation: set a molten metal rate for connected melting and casting foundries
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - generation: clocks front pickups from turbo belt ends under backpressure by legendary stack inserters
 - simulation: configure drops where inserters hold their remaining items when a belt fills
