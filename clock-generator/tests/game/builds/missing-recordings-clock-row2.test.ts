@@ -98,6 +98,16 @@ it("accepts a block whose drop comes before the output arm's next window", () =>
     expect(judgeRow2(report, identity)).toMatchObject({holds: true, full: true});
 });
 
+it("finds the repeat when only the drill and its lane drift", () => {
+    const report = capture();
+    for (const row of report.trace.slice(0, 10800)) {
+        row.mining = (row.t % 7) / 24;
+        row.stock += row.t % 3;
+        row.terminal += row.t % 5;
+    }
+    expect(judgeRow2(report, identity)).toMatchObject({holds: true});
+});
+
 it.each(["stone", "brick"] as const)("rejects the full capture if the %s arm is continuously enabled", name => {
     const report = capture();
     for (const row of report.trace) row[name].enabled = true;

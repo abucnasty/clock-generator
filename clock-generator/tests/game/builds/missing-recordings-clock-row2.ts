@@ -131,9 +131,10 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
         stone: judgeArmTrace(trace, "stone", windows["inserter:1"] ?? [], period),
         brick: judgeArmTrace(trace, "brick", windows["inserter:2"] ?? [], period),
     };
-    const stateOf = (row: Row2Tick) => JSON.stringify([row.input, row.output, row.stock, row.terminal,
+    // Every machine and arm repeats; the drill and its lane are unclocked supply and stay out (answer 141).
+    const stateOf = (row: Row2Tick) => JSON.stringify([row.input, row.output,
         row.stone.held, row.stone.x, row.stone.y, row.brick.held, row.brick.x, row.brick.y,
-        row.crafting.toFixed(8), row.mining.toFixed(8), row.bonus.toFixed(8), row.drill_refused]);
+        row.crafting.toFixed(8)]);
     const steadyPhase = from(summary.steady ?? undefined)?.phase ?? 1;
     const phaseRows = trace.filter(row => row.phase > 0 && phaseOf(row.phase, period) === phaseOf(steadyPhase, period));
     const repeat = phaseRows.find((row, i) => i > 0 && row.t <= 13 * period
