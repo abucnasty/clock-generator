@@ -6,8 +6,8 @@ import { readRecipeSetpointAsItem } from "../config/setpoint-item";
 import { pastedMachineFacts } from "../config/suggested-target";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import { burnerFuelsOf, soleFuelOf } from "./burner-fuels";
-import { filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows";
+import { burnerFuelsOf } from "./burner-fuels";
+import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows";
 import type { BuildGeometry, InserterEnds } from "./geometry";
 import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
@@ -367,17 +367,26 @@ function cutLanesOf(
         const listed = recipe ? data.recipe[recipe]?.ingredients : undefined;
         const entries = Array.isArray(listed) ? listed : [];
         const ingredients = new Set(entries.map(i => i.name));
-        // a machine's one fuel that is no ingredient (a biochamber's nutrients) is taken too
+        const filter = filters.get(pickup.inserter);
+        // Fuels and recipe ingredients use the same effective filter as the lane questions.
         const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
-        const fuel = machine === undefined ? null : soleFuelOf(burnerFuelsOf(data, machine), new Set(entries.filter(i => i.type !== "fluid").map(i => i.name)));
-        if (fuel !== null) ingredients.add(fuel);
+        const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
+        for (const fuel of allowedBurnerFuels(fuels, filter)) ingredients.add(fuel);
         // a chest of one item takes that item where this inserter's own filters let it through
         const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
-        const filter = filters.get(pickup.inserter);
         if (held?.length === 1 && filterLetsThrough(filter, held[0])) ingredients.add(held[0]);
-        let lanes = ([1, 2] as const).filter(lane => ingredients.has(itemOf(line, lane)));
+        let lanes = ([1, 2] as const).filter(lane => {
+            const item = itemOf(line, lane);
+            return ingredients.has(item) && filterLetsThrough(filter, item);
+        });
         if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
-        if (lanes.length === 0) lanes = [pickup.near_lane.value ?? 1];
+        if (lanes.length === 0) {
+            const near = pickup.near_lane.value ?? 1;
+            const item = itemOf(line, near);
+            // With a burner, a known lane its taker cannot use does not supply the cut.
+            if (fuels.length > 0 && item !== "" && (!ingredients.has(item) || !filterLetsThrough(filter, item))) continue;
+            lanes = [near];
+        }
         for (const lane of lanes) {
             mark(line, lane, "takes");
             const item = itemOf(line, lane);

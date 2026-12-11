@@ -12,7 +12,7 @@
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import type { LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
+import type { LaneFeedConflict, LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -49,13 +49,12 @@ export type FlowsInputs = {
     requesterBlockers?: ReadonlyMap<number, RequesterBlocker>;
     /** Outside-fed lane choices carried into a section from its whole paste. */
     outsideFeedKeys?: ReadonlySet<string>;
+    /** Known conflicts on lanes retained in a section. */
+    feedConflicts?: ReadonlyMap<string, LaneFeedConflict>;
 };
 
-/**
- * Where a lane's items come from. `fuel`: the empty lane beside a dropped lane, given the one fuel of the machines its
- * inserters bring only that fuel to (a biochamber's nutrients); a rule with no read of the game, so its belt has a note
- */
-export type LaneSource = "drops" | "takers" | "other-lane" | "answered" | "fuel";
+/** Where a lane's items come from. */
+export type LaneSource = "drops" | "takers" | "other-lane" | "answered";
 
 /** The items of one lane of one physical line, read as the Sidecar reads it: at the pieces inserters take from, else over the line */
 export type LaneFlow = {
@@ -136,6 +135,8 @@ export type FlowQuestion = {
     /** Sorted; empty where the blueprint has none to offer */
     candidates: string[];
     reason?: LaneItemQuestionReason;
+    suggested_fuel?: string;
+    feed_conflict?: LaneFeedConflict;
 };
 
 export type BuildFlows = {
@@ -250,12 +251,12 @@ type DrillRule = {
 
 /**
  * What one run of the fixed point gives, with the answers applied. `fills`: by question key, the lane that no drop or
- * loader feeds and one item is left for, once the other lane of its line is answered, and the empty lane beside a dropped
- * lane that the fuel rule fills
+ * loader feeds and one item is left for, once the other lane of its line is answered
  */
 type Solved = {
     flows: BuildFlows;
     fills: ReadonlyMap<string, string>;
+    conflicts: ReadonlyMap<string, LaneFeedConflict>;
     internalItems: () => ReadonlySet<string>;
 };
 
@@ -290,6 +291,11 @@ export function resolveInserterFilters(
 /** An empty list uses automatic filtering. A nonempty list allows or excludes its items. */
 export function filterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
     return !filter?.items.length || filter.items.includes(item) !== filter.blacklist;
+}
+
+/** Prototype-compatible fuels that a taker's effective filter allows. */
+export function allowedBurnerFuels(fuels: readonly string[], filter: InserterFilter | undefined): string[] {
+    return fuels.filter(item => filterLetsThrough(filter, item));
 }
 
 const QUALITY_ORDER = ["normal", "uncommon", "rare", "epic", "legendary"];
@@ -787,6 +793,23 @@ export function flowsOf(
         }
     }
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
+    const lineTakers = new Map<number, Inserter[]>();
+    const fuelTakers = new Map<number, { piece: number; fuels: string[] }[]>();
+    for (const ins of inserters) {
+        if (ins.source?.target !== "belt") continue;
+        const piece = ins.source.entity_number;
+        const line = lineOfPiece.get(piece);
+        if (line === undefined) continue;
+        const takers = lineTakers.get(line) ?? [];
+        takers.push(ins);
+        lineTakers.set(line, takers);
+        if (ins.sink?.target !== "machine") continue;
+        const fuels = allowedBurnerFuels(listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels), filters.get(ins.n));
+        if (fuels.length === 0) continue;
+        const fuel = fuelTakers.get(line) ?? [];
+        fuel.push({ piece, fuels });
+        fuelTakers.set(line, fuel);
+    }
 
     const walkLane = (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) =>
         walkBeltLane(world, piece, lane, seen, visit);
@@ -884,7 +907,8 @@ export function flowsOf(
      * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
      * earlier run, or a lane of whose belts is still asked: they give no item.
      */
-    function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>, barred: ReadonlySet<number> = new Set()): Solved {
+    function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>, rejected: ReadonlyMap<string, LaneFeedConflict>,
+        barred: ReadonlySet<number> = new Set()): Solved {
         const recipe = new Map<number, Found>();
         // the item of each belt-fed infinity chest, once the fixed point has settled with every feed of it known and one item
         const latched = new Map<number, string>();
@@ -895,8 +919,14 @@ export function flowsOf(
         const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest" && beltChestSet.has(ins.source.entity_number)
             && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number);
         const lane = new Map<string, Set<string>>();
-        // what drops and loaders put on each lane: an answer or a fill is no drop, so it feeds nothing
+        // What drops and loaders put on each lane. Local answers and inferred items are separate.
         const dropped = new Map<string, Set<string>>();
+        const knownFeeds = new Map<string, Map<string, LaneFeedConflict>>();
+        const rememberFeed = (key: string, item: string, source: LaneFeedConflict["source"], entity_number: number) => {
+            const feeds = knownFeeds.get(key) ?? new Map<string, LaneFeedConflict>();
+            if (!feeds.has(item)) feeds.set(item, { item, source, entity_number });
+            knownFeeds.set(key, feeds);
+        };
         const chest = new Map<number, Set<string>>();
         const tags = new Map<string, Set<Tag>>();
         let changes = 0;
@@ -956,6 +986,20 @@ export function flowsOf(
                 if (answer === undefined) continue;
                 const at = line.pickups.length > 0 ? line.pickups.map((p) => p.piece) : line.pieces;
                 for (const p of at) grow(laneSet(laneKey(p, l)), [answer]);
+                if (!applied.has(`lane-item:${line.first}:${l}`) || fuelTakers.size === 0) continue;
+                // An answer can be evidence for another line only along its downstream route.
+                const seen = new Set<string>();
+                for (const n of line.pieces) {
+                    const piece = world.piece(n);
+                    if (!piece) continue;
+                    walkLane(piece, l, seen, (key, reached) => {
+                        const reachedLine = lineOfPiece.get(reached.entity_number);
+                        if (reachedLine !== undefined && reachedLine !== line.first && fuelTakers.has(reachedLine)) {
+                            grow(laneSet(key), [answer]);
+                            rememberFeed(key, answer, "belt", line.first);
+                        }
+                    });
+                }
             }
         }
 
@@ -1136,12 +1180,14 @@ export function flowsOf(
         };
 
         /** Puts items on a lane of a piece and on every lane that lane runs onto */
-        const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null, seen: Set<string>) =>
-            walkLane(piece, l, seen, (key) => {
+        const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null, source: LaneFeedConflict["source"], entity: number) =>
+            walkLane(piece, l, new Set(), (key, reached) => {
                 grow(laneSet(key), items);
                 let own = dropped.get(key);
                 if (!own) dropped.set(key, (own = new Set()));
                 grow(own, items);
+                const line = lineOfPiece.get(reached.entity_number);
+                if (line !== undefined && fuelTakers.has(line)) for (const item of items) rememberFeed(key, item, source, entity);
                 if (mark) tag(key, mark);
             });
 
@@ -1156,7 +1202,7 @@ export function flowsOf(
                 if (!hand || hand.size !== 1) continue;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
                 if (!landing) continue;
-                push(piece, landing.line, hand, landing.mark !== null && dropBasis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, new Set());
+                push(piece, landing.line, hand, landing.mark !== null && dropBasis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n);
             }
             // loaders taking out of an infinity chest onto a belt: the chest's filter items on both lanes of what follows
             for (const piece of world.pieces) {
@@ -1164,7 +1210,7 @@ export function flowsOf(
                 if (protoOf(piece.loader.chest) !== "infinity-container") continue;
                 const f = infinityFilters(piece.loader.chest);
                 if (f.size === 0) continue;
-                for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", new Set());
+                for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", "loader", piece.entity_number);
             }
             // buffer chests and furnaces, from their inserters
             for (const ins of inserters) {
@@ -1230,7 +1276,7 @@ export function flowsOf(
             const found = beltChestItem(n);
             return found.kind !== "item" || found.item !== item;
         }).map(([n]) => n);
-        if (broken.length > 0) return solve(applied, filled, new Set([...barred, ...broken]));
+        if (broken.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...broken]));
 
         // the furnaces with no recipe: those that several recipes fit offer their ingredients to the lanes they take from;
         // those that none fits, or whose output says nothing, are named
@@ -1328,7 +1374,7 @@ export function flowsOf(
          * is a fuel taker of the same fuel that its filters let through, each of their machines gets every item ingredient
          * by an inserter from elsewhere, and no feed the flows cannot read reaches lane `l`.
          */
-        const fuelRule = (line: BuildGeometry["lines"][number], l: 1 | 2): string | null => {
+        const suggestedFuel = (line: BuildGeometry["lines"][number], l: 1 | 2): string | null => {
             const pieces = new Set(line.pieces);
             const fromLine = (ins: Inserter) => ins.source?.target === "belt" && pieces.has(ins.source.entity_number);
             const fuelOf = (ins: Inserter): string | null => {
@@ -1339,14 +1385,15 @@ export function flowsOf(
             };
             let fuel: string | null = null;
             const takers: Inserter[] = [];
-            for (const ins of inserters.filter(fromLine)) {
+            for (const ins of lineTakers.get(line.first) ?? []) {
                 const other = lane.get(laneKey(ins.source!.entity_number, 3 - l)) ?? new Set<string>();
                 const wants = whitelist(ins.n) ?? sinkAccepts(ins);
                 const empty = (wants === null ? other : intersect(wants, other)).size === 0;
                 const f = fuelOf(ins);
                 if (!empty && f !== null) return null;
                 if (!empty) continue;
-                if (f === null || !lets(ins, f) || (fuel !== null && f !== fuel)) return null;
+                if (f === null || reads.get(ins.n)?.control_behavior?.circuit_set_filters === true
+                    || !lets(ins, f) || (fuel !== null && f !== fuel)) return null;
                 fuel = f;
                 takers.push(ins);
             }
@@ -1360,26 +1407,27 @@ export function flowsOf(
                 }
                 if ([...(ingredients(machine) ?? [])].some((x) => !brought.has(x))) return null;
             }
-            return line.pieces.some((p) => unreadFed.has(laneKey(p, l))) ? null : fuel;
+            return line.pieces.some((p) => unreadFed.has(laneKey(p, l)) || wiredReach.has(laneKey(p, l))) ? null : fuel;
         };
 
         const fills = new Map<string, string>();
+        const conflicts = new Map<string, LaneFeedConflict>();
         const lanes: LaneFlow[] = [];
         const unread: UnreadFlow[] = [];
         const questions: FlowQuestion[] = [];
         for (const line of readLines) {
-            const own2 = new Set(line.pieces);
             const pickupPieces = line.pickups.map((p) => p.piece);
             const waiting = waitsForDrill(line);
             const takers = new Set<string>();
-            for (const ins of inserters) {
-                if (ins.source?.target !== "belt" || !own2.has(ins.source.entity_number)) continue;
+            for (const ins of lineTakers.get(line.first) ?? []) {
                 const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
-                if (c) for (const x of c) takers.add(x);
+                if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
             }
+            const fuel = fuelTakers.get(line.first) ?? [];
+            const fuels = new Set(fuel.flatMap(taker => taker.fuels));
+            const fuelPieces = new Set(fuel.map(taker => taker.piece));
             // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
             const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
-            const besideDrop: LaneFlow[] = [];
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
                 const answer = applied.get(key);
@@ -1406,12 +1454,20 @@ export function flowsOf(
                 let source: LaneSource;
                 let wait = false;
                 let outsideFeed = false;
+                let fuelQuestion = false;
+                let suggestion: string | null = null;
+                const conflict = rejected.get(key);
+                const atPickDropped = droppedAt(pickupPieces);
+                const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
+                const feeds = (p: number) => knownFeeds.get(laneKey(p, l));
+                if (answer !== undefined && fuels.size > 0) {
+                    const mismatch = pickupPieces.flatMap(p => [...(feeds(p)?.values() ?? [])]).find(feed => feed.item !== answer);
+                    if (mismatch !== undefined) conflicts.set(key, mismatch);
+                }
                 if (answer !== undefined) {
                     items = new Set([answer]);
                     source = "answered";
                 } else {
-                    const atPickDropped = droppedAt(pickupPieces);
-                    const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
                     const otherAnswer = applied.get(`lane-item:${line.first}:${3 - l}`);
                     if (found.size > 0) {
                         const marks = new Set<Tag>();
@@ -1419,7 +1475,23 @@ export function flowsOf(
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
                     }
                     askWired = wiredFrom || (unreadDrop && found.size > 0);
-                    if (askWired) {
+                    if (fuels.size > 0 || conflict !== undefined) {
+                        const reached = new Set(pickupPieces.flatMap(p => [...(feeds(p)?.keys() ?? [])]));
+                        const item = reached.size === 1 ? [...reached][0] : undefined;
+                        const allReached = item !== undefined && [...fuelPieces].every(p => feeds(p)?.has(item) === true
+                            && !unreadFed.has(laneKey(p, l)) && !wiredReach.has(laneKey(p, l)) && !drillReach.has(laneKey(p, l)));
+                        if (allReached && conflict === undefined) {
+                            items = new Set([item]);
+                            source = "drops";
+                        } else {
+                            items = new Set([...takers, ...fuels, ...found, ...reached]);
+                            if (conflict !== undefined) items.add(conflict.item);
+                            source = "takers";
+                            wait = waiting && conflict === undefined;
+                            fuelQuestion = true;
+                            if (!wait && fed && found.size === 0 && reached.size === 0 && !askWired) suggestion = suggestedFuel(line, l);
+                        }
+                    } else if (askWired) {
                         // what a wired circuit-recipe machine drops on another line reaches this lane, or a wired drop
                         // shares it with known drops: it is not read as empty or as the known drops on it, and it is
                         // asked, also with one candidate, once its line waits for no drill
@@ -1429,7 +1501,7 @@ export function flowsOf(
                     } else if (found.size > 0) {
                         items = found;
                         source = "drops";
-                    } else if (takers.size === 0 && outsidePaths.has(key) && (!fed || waiting || fuelRule(line, l) === null)) {
+                    } else if (takers.size === 0 && outsidePaths.has(key)) {
                         items = takers;
                         source = "takers";
                         outsideFeed = true;
@@ -1455,20 +1527,12 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
                     ...(unsettled && { unsettled: true as const }) };
                 lanes.push(row);
-                if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || askWired) && (!wiredLane || askWired)) {
+                if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || ((items.size !== 1 || askWired) && (!wiredLane || askWired)))) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
-                        ...(outsideFeed && { reason: "outside-feed" as const }) });
+                        ...(fuelQuestion ? { reason: "fuel" } : outsideFeed ? { reason: "outside-feed" } : {}),
+                        ...(suggestion !== null && { suggested_fuel: suggestion }),
+                        ...(conflict !== undefined && { feed_conflict: conflict }) });
                 }
-            }
-            // the empty lane beside a dropped lane holds the fuel its takers bring, where the fuel rule holds: filled, not
-            // asked, and put on the line's pieces in the next run as a fill is
-            for (const row of waiting ? [] : besideDrop) {
-                const fuel = fuelRule(line, row.lane);
-                if (fuel === null) continue;
-                row.items = [fuel];
-                row.source = "fuel";
-                fills.set(`lane-item:${line.first}:${row.lane}`, fuel);
             }
         }
         for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
@@ -1486,7 +1550,7 @@ export function flowsOf(
         };
         const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => openLines.has(lineAt.get(ins.source!.entity_number)?.first ?? -1)
             || unreadAt(ins.source!.entity_number)));
-        if (open.length > 0) return solve(applied, filled, new Set([...barred, ...open]));
+        if (open.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...open]));
 
         const drills: DrillFlow[] = [];
         const leftOut: LeftOutDrill[] = [];
@@ -1562,7 +1626,7 @@ export function flowsOf(
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
         };
-        return { flows, fills, internalItems };
+        return { flows, fills, conflicts, internalItems };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
@@ -1570,13 +1634,24 @@ export function flowsOf(
     const applied = new Map(inputs.supplyItems);
     const catalog = new Set(data.items);
     const answeredOutside = new Set<string>();
+    const rejected = new Map(inputs.feedConflicts);
+    for (const key of rejected.keys()) applied.delete(key);
     let filled: ReadonlyMap<string, string> = new Map();
     const seen = new Set<string>();
     for (;;) {
-        const solved = solve(applied, filled);
+        const solved = solve(applied, filled, rejected);
+        if (solved.conflicts.size > 0) {
+            for (const [key, conflict] of solved.conflicts) {
+                applied.delete(key);
+                rejected.set(key, conflict);
+            }
+            filled = new Map();
+            seen.clear();
+            continue;
+        }
         const outside = new Set(solved.flows.questions.filter(q => q.reason === "outside-feed").map(q => q.key));
         const added = solved.flows.questions.map(q => q.key)
-            .filter(key => !applied.has(key) && typeof own(answers, key) === "string"
+            .filter(key => !applied.has(key) && !rejected.has(key) && typeof own(answers, key) === "string"
                 && (!outside.has(key) || (answers[key].trim() !== "" && catalog.has(answers[key]))))
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);

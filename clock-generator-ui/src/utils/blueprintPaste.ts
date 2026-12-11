@@ -99,6 +99,13 @@ export function outsideFeedText(question: ImportQuestion): string | undefined {
 /** The mark of a lane row whose question is answered, and stays in the list while the dialog is open */
 export const ANSWERED = 'Answered';
 export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
+export const POSSIBLE_ITEMS = 'Possible items';
+export const SUGGESTED_FUEL = 'Suggested fuel';
+
+export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: string) => string): string {
+    const feed = { inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[conflict.source];
+    return `${feed} ${conflict.entity_number} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
+}
 
 // ---- what was read
 
