@@ -94,7 +94,7 @@ describe('the research line of an open build', () => {
 
     it('R1 carries the picked drill stop margin to the generation worker and clears it at All research', async () => {
         const { coreAssets } = await import('../test/coreWasm');
-        const { generate } = await import('../test/coreGeneration');
+        const { planCoreRequests } = await import('../test/coreGeneration');
         const form = pastedStone();
         const { storage } = memory();
         const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
@@ -104,16 +104,17 @@ describe('the research line of an open build', () => {
             await settled();
         };
         const simulatorTargets = async (picked: ConfigFormData) => {
-            const targets: Config['drills'][] = [];
             try {
-                await generate(formDataToConfig(picked), coreAssets, 1, text => {
+                const requests = await planCoreRequests(formDataToConfig(picked), coreAssets);
+                return requests.flatMap(text => {
                     const { config } = JSON.parse(text) as { config?: string };
-                    if (config !== undefined) targets.push((JSON.parse(config) as Config).drills);
+                    if (config === undefined) return [];
+                    const { drills } = JSON.parse(config) as Config;
+                    return drills?.configs.map(drill => drill.target) ?? [];
                 });
             } finally {
                 vi.unstubAllGlobals();
             }
-            return targets.flatMap(drills => drills?.configs.map(drill => drill.target) ?? []);
         };
         expect(form.drills?.configs[0].target).not.toHaveProperty('stop_margin');
         await pick(/^No research/);
@@ -129,7 +130,7 @@ describe('the research line of an open build', () => {
         const targets = await simulatorTargets(allResearch);
         expect(targets).toContainEqual({ type: 'machine', id: form.drills!.configs[0].target.id });
         expect(targets.every(target => !('stop_margin' in target))).toBe(true);
-    }, 120_000);
+    });
 
     it.each([
         [RESEARCH_LINE.keepMine, { stop_margin: 37 }],
