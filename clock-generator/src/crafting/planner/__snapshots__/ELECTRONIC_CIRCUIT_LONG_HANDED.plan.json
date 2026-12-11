@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "sample": "ELECTRONIC_CIRCUIT_LONG_HANDED",
+  "target": {
+    "item": "electronic-circuit",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 2,
+      "denominator": 1
+    }
+  },
+  "unbounded_sources": [
+    {
+      "vertex": "belt:1/lane:1#iron-plate",
+      "kind": "nothing-drops-on"
+    },
+    {
+      "vertex": "belt:1/lane:2#copper-cable",
+      "kind": "nothing-drops-on"
+    }
+  ],
+  "groups": [
+    {
+      "key": "group:1",
+      "members": [
+        "machine:1",
+        "belt:2/lane:2#electronic-circuit"
+      ],
+      "edges": [
+        "inserter:1/iron-plate",
+        "inserter:2/copper-cable",
+        "inserter:3/electronic-circuit"
+      ],
+      "window_cycles": [
+        {"swings":2,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":240,"denominator":1},"cycles":1,"window_cycle_ticks":240,"kept":true},
+        {"swings":3,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":360,"denominator":1},"cycles":1,"window_cycle_ticks":360,"kept":true},
+        {"swings":4,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":480,"denominator":1},"cycles":1,"window_cycle_ticks":480,"kept":true},
+        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":120,"denominator":1},"cycles":1,"window_cycle_ticks":120,"kept":true},
+        {"swings":2,"fractional":true,"listed_as":"fractional","cycle_ticks":{"numerator":240,"denominator":1},"cycles":1,"window_cycle_ticks":240,"kept":true}
+      ],
+      "utilization": [
+        {
+          "producer": "machine:electronic-circuit",
+          "members": [
+            "machine:1"
+          ],
+          "crafts_needed": {
+            "numerator": 2,
+            "denominator": 1
+          },
+          "crafts_capacity": {
+            "numerator": 5,
+            "denominator": 2
+          },
+          "utilization": {
+            "numerator": 4,
+            "denominator": 5
+          }
+        }
+      ]
+    }
+  ],
+  "composition": {
+    "swings": 2,
+    "fractional": false,
+    "listed_from": {
+      "swings": 2,
+      "planned": 2,
+      "higher_up_to_ticks": 2400
+    },
+    "main_window_cycle": {
+      "ticks": 240,
+      "exact": {
+        "numerator": 240,
+        "denominator": 1
+      }
+    },
+    "lcm_terms": {
+      "cycle_ticks": {
+        "numerator": 240,
+        "denominator": 1
+      },
+      "group_cycles": [
+        {
+          "group": "group:1",
+          "cycles": 1
+        }
+      ],
+      "ignored_items": [],
+      "computed_lcm": 1,
+      "override_lcm": null,
+      "effective_lcm": 1
+    },
+    "over_limit_action": {
+      "action": "none"
+    }
+  },
+  "exhaust": null
+}
