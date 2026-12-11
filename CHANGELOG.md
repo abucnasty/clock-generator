@@ -32,7 +32,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a cut section shows a lane's supply field only for a known item its pickup takes
 - ui: a pasted blueprint reads furnace recipes past inserters whose filters block everything
 - ui: pasting a blueprint asks for a belt lane that an inserter with circuit-set filters drops on
-- Blueprint paste: edit circuit-set inserter filters and see why missing circuit recipes stop import
+- ui: pasting a blueprint lets you edit inserter filters set by the circuit network
+- ui: a pasted machine whose recipe comes from the circuit network is refused, naming the fix
 - ui: pasting a blueprint asks a drill's ore before a lane it feeds through a splitter
 - ui: pasting a blueprint asks for a belt lane a circuit-set machine shares with another drop
 - ui: a cut section shows a settled empty lane as empty
