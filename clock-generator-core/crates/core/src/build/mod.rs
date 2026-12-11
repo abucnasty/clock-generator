@@ -758,8 +758,9 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     // inserterHands, effectiveHandSize: onto a belt, a hand of at least what the inserter puts down a drop is floored to
     // whole drops: the lane's stack for a stack inserter, one item (so the whole capacity) for every other inserter
     let max_belt_stack = proto["max_belt_stack_size"].as_f64().unwrap_or(1.0);
-    let sink_lanes: Option<&[BeltLaneOf]> = if c.sink.kind == "belt" { Some(&belt(c.sink.id)?.lanes) } else { None };
-    if let (Some(lanes), Some(spot)) = (sink_lanes, c.sink.drop) {
+    let sink_belt = if c.sink.kind == "belt" { Some(belt(c.sink.id)?) } else { None };
+    if let (Some(belt), Some(spot)) = (sink_belt, c.sink.drop) {
+        let lanes = &belt.lanes;
         if spot.lane as usize > lanes.len() || spot.lane == 0 {
             return Err(format!("{id}: drops on lane {} of belt {}, which has {}", spot.lane, c.sink.id, lanes.len()));
         }
@@ -767,8 +768,17 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
             if !(end - 1.0 <= spot.position && spot.position < end) {
                 return Err(format!("{id}: the front drop position must be on the last tile of the belt"));
             }
+            if belt.speed != 60.0 {
+                return Err(format!("{id}: sink.drop.front_end_position is supported only on turbo belts"));
+            }
+            let end_units = (end * 256.0).round();
+            let position_units = (spot.position * 256.0).round();
+            if !end_units.is_finite() || !position_units.is_finite() || end_units - position_units != 179.0 {
+                return Err(format!("{id}: sink.drop.front_end_position: position {} must be 179/256 tile before the end after rounding", spot.position));
+            }
         }
     }
+    let sink_lanes = sink_belt.map(|belt| belt.lanes.as_slice());
     let mut hands = Vec::new();
     for item in &items {
         let capacity = libm::fminimum(stack_size, data.stack_size(item).unwrap_or(f64::INFINITY));

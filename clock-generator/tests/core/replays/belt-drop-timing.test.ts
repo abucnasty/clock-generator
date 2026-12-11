@@ -1,6 +1,7 @@
 import path from "path";
 import { describe, expect, test } from "vitest";
 import { ConfigSchema } from "../../../src/config";
+import type { Config } from "../../../src/config/schema";
 import { configForSimulator } from "../../../src/crafting/plan/core-config";
 import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-timing/analysis";
 import { ALL_RUNS, type DropCase, type DropRun } from "../../game/mechanics/belt-drop-timing/cases";
@@ -375,20 +376,44 @@ test("a saved front drop keeps its queue while the same position on the flowing 
     ]);
 });
 
-test.each([
-    [7.5, 8, null],
-    [7.5, 8.25, /conflicting front end positions/i],
-    [6.5, 8, /front drop position must be on the last tile/i],
-] as const)("front end declarations at position %i and end %i", (position, front_end_position, error) => {
+function frontConfigAt(position: number, front_end_position: number, type: Config["belts"][number]["type"] = "turbo-transport-belt") {
     const config = fullFrontConfig();
-    config.inserters.push({
-        ...config.inserters[0]!, id: 2,
-        sink: { type: "belt", id: 1, drop: { lane: 2, position, front_end_position } },
+    config.belts[0]!.type = type;
+    config.inserters[0]!.sink = { type: "belt", id: 1, drop: { lane: 2, position, front_end_position } };
+    return config;
+}
+
+const frontAdmission = {
+    "TS config parser": (config: Config) => ConfigSchema.parse(config),
+    "direct Rust build": (config: Config) => askPartsOfConfig(config, []),
+};
+
+describe.each(Object.entries(frontAdmission))("front end declarations through %s", (_, admit) => {
+    test.each([7.0, 7.125, 7.25, 7.5])("refuse an unrecorded position %s", position => {
+        expect(() => admit(frontConfigAt(position, 8))).toThrow(
+            new RegExp(`sink\\.drop\\.front_end_position.*position ${String(position).replace(".", "\\.")}\\b.*179/256`, "i"),
+        );
     });
-    if (error === null) {
-        expect(() => askCorePart(config, [])).not.toThrow();
-    } else {
-        expect(() => ConfigSchema.parse(config)).toThrow(error);
-        expect(() => askPartsOfConfig(config, [])).toThrow(error);
-    }
+
+    test.each([[7.3, 8], [7.30078125, 8], [-0.697265625, 0]])("accept position %s with end %s", (position, end) => {
+        expect(() => admit(frontConfigAt(position, end))).not.toThrow();
+    });
+
+    test("refuse the off-tile position first", () => {
+        expect(() => admit(frontConfigAt(6.5, 8))).toThrow(/last tile/i);
+    });
+
+    test.each(["transport-belt", "fast-transport-belt", "express-transport-belt"] as const)("refuse a front declaration on a %s", type => {
+        expect(() => admit(frontConfigAt(7.3, 8, type))).toThrow(/sink\.drop\.front_end_position.*turbo/i);
+    });
+
+    test("refuse conflicting ends with two individually supported positions", () => {
+        const config = frontConfigAt(7.3, 8);
+        expect(() => admit(frontConfigAt(7.55, 8.25))).not.toThrow();
+        config.inserters.push({
+            ...config.inserters[0]!, id: 2,
+            sink: { type: "belt", id: 1, drop: { lane: 2, position: 7.55, front_end_position: 8.25 } },
+        });
+        expect(() => admit(config)).toThrow(/conflicting front end positions/i);
+    });
 });

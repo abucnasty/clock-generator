@@ -9,6 +9,7 @@
 
 use crate::belts::Traffic;
 use crate::config::{Config, Labels};
+use crate::contracts::config::InserterConfig;
 use crate::contracts::output_lines::{FallbackRule, LineEnd, OutputDrop, OutputLinesGraph, OutputSplitter, ReceivingEntity, SideLoadSide, SplitterPriority};
 use crate::input::OrderedJsonValue;
 use crate::output_belt::{End, JoinLine, JoinSplitter, OutputBelt};
@@ -848,9 +849,15 @@ fn output_inserters_of(config: &Config) -> Res<Vec<u64>> {
     Ok(found)
 }
 
+fn config_inserter(config: &Config, number: u64) -> Option<&InserterConfig> {
+    config.inserters.iter().enumerate()
+        .find(|(k, inserter)| inserter.id.unwrap_or(*k as u64 + 1) == number)
+        .map(|(_, inserter)| inserter)
+}
+
 /// Whether an inserter of the config drops on a turbo belt whose lanes hold stacks of 4 (the model's only belt)
 fn on_a_modelled_belt(config: &Config, number: u64) -> bool {
-    let Some((_, a)) = config.inserters.iter().enumerate().find(|(k, a)| a.id.unwrap_or(*k as u64 + 1) == number) else { return false };
+    let Some(a) = config_inserter(config, number) else { return false };
     a.sink.kind == "belt"
         && config.belts.iter().any(|b| b.id == a.sink.id && b.kind == "turbo-transport-belt" && b.lanes.iter().all(|l| l.stack_size == 4.0))
 }
@@ -1072,8 +1079,7 @@ fn components_of(graph: &OutputLinesGraph) -> Vec<usize> {
         .collect()
 }
 
-/// The rule the config shows a component falls back by, and its words: more than one splitter, a splitter with no
-/// priority, or a drop onto a belt the model does not have
+/// The rule the config shows a component falls back by, and its words
 fn component_rule(graph: &OutputLinesGraph, components: &[usize], component: usize, config: &Config) -> Option<(FallbackRule, String)> {
     let line_of = |id: &str| graph.lines.iter().position(|l| l.id == id);
     let splitters: Vec<&OutputSplitter> =
@@ -1086,6 +1092,14 @@ fn component_rule(graph: &OutputLinesGraph, components: &[usize], component: usi
     }
     let drops = graph.drops.iter().filter(|d| line_of(&d.line).is_some_and(|l| components[l] == component));
     for drop in drops {
+        if config_inserter(config, drop.inserter)
+            .is_some_and(|inserter| inserter.sink.kind == "belt" && inserter.sink.drop.is_some_and(|spot| spot.front_end_position.is_some()))
+        {
+            return Some((FallbackRule::GraphRefused, format!(
+                "Inserter {} of copy {} has sink.drop.front_end_position. Its component of output_lines falls back to the local lane.",
+                drop.inserter, drop.copy
+            )));
+        }
         if !on_a_modelled_belt(config, drop.inserter) {
             return Some((FallbackRule::BeltNotModelled, format!("Inserter {} drops onto a belt the model does not have: it runs turbo belts with stacks of 4.", drop.inserter)));
         }

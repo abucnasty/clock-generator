@@ -16,7 +16,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - generation: clocks inserters that take stone from a turbo belt fed by a big mining drill
 - generation: clocks front pickups from turbo belt ends under backpressure by legendary stack inserters
-- simulation: configure drops where inserters hold their remaining items when a belt fills
+- simulation: configure turbo belt-end drops at the recorded position and refuse other positions and belt tiers
+- simulation: explain why an inserter's drop falls back from the output belt lines
 - ui: examples of bulk, fast and long-handed inserters taking from and dropping onto belts
 - generation: clock legendary stack inserters loading rocket silo cargo from turbo belts
 - ui: choose an inserter's type and quality in its List row and edit dialog

@@ -460,7 +460,7 @@ const InserterBeltDropConfigSchema = z.object({
      * between them count.
      */
     position: z.number().describe("Where the inserter drops along the belt, in tiles in the direction of travel."),
-    front_end_position: z.number().optional().describe("For a drop from ahead of a straight belt end, the downstream edge of the last tile, in the same coordinates as position."),
+    front_end_position: z.number().optional().describe("The downstream edge of a straight turbo belt's last tile. The drop position must be 179 units of 1/256 tile before the edge after rounding each position to the nearest unit, with ties away from zero. An output_lines component claiming this drop falls back to the local lane."),
 });
 
 /**
@@ -1157,6 +1157,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         inserter.sink.type === TargetType.BELT ? [{ inserter, index, sink: inserter.sink }] : []);
     for (const belt_id of new Set(dropping.map(it => it.sink.id))) {
         const on_belt = dropping.filter(it => it.sink.id === belt_id);
+        const belt = config.belts.find(it => it.id === belt_id);
         const front_ends = new Map<number, number>();
         for (const { sink, index } of on_belt) {
             const drop = sink.drop;
@@ -1165,6 +1166,21 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
             const path = ["inserters", index, "sink", "drop", "front_end_position"];
             if (!(end - 1 <= drop.position && drop.position < end)) {
                 context.addIssue({ code: "custom", path, message: "The front drop position must be on the last tile of the belt." });
+                continue;
+            }
+            if (belt !== undefined && belt.type !== BeltType.TURBO_TRANSPORT_BELT) {
+                context.addIssue({ code: "custom", path, message: "sink.drop.front_end_position is supported only on turbo belts." });
+                continue;
+            }
+            const laneUnits = (tiles: number) => Math.sign(tiles) * Math.round(Math.abs(tiles) * 256);
+            const end_units = laneUnits(end);
+            const position_units = laneUnits(drop.position);
+            if (!Number.isFinite(end_units) || !Number.isFinite(position_units) || end_units - position_units !== 179) {
+                context.addIssue({
+                    code: "custom", path,
+                    message: `sink.drop.front_end_position: position ${drop.position} must be 179/256 tile before the end after rounding.`,
+                });
+                continue;
             }
             const previous = front_ends.get(drop.lane);
             if (previous !== undefined && previous !== end) {
