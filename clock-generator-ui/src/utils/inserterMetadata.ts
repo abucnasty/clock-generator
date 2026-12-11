@@ -25,7 +25,7 @@ export function reachChangeBlocked(inserter: Pick<InserterFormData, 'prototype' 
     return from.pickup !== to.pickup || from.drop !== to.drop;
 }
 
-export const REACH_FIXED_NOTE = 'Another reach than the imported layout. Import the build again or edit the layout.';
+export const REACH_FIXED_NOTE = 'Its reach differs from the pasted layout. Paste the blueprint again or edit the layout.';
 
 /** Explicit overrides stay explicit. Unknown/unsupported prototypes have no assumed capacity. */
 export function effectiveInserterStackSize(inserter: Pick<InserterFormData, 'prototype' | 'stack_size'>): number {
