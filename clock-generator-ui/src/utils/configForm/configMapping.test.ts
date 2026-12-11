@@ -8,6 +8,7 @@ import { laneFieldUpdate, machineIconName, type ConfigFormData } from './formDat
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 import { readSavedConfig } from '../../hooks/usePersistedConfigForm';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../shareLink';
+import frontEndSample from '../../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
 
 const imported = {
     setpoint: { item: 'electronic-circuit', items_per_second: 10, copies: 1 },
@@ -45,6 +46,13 @@ const imported = {
 
 /** `imported` with these fields in place of its own */
 const importedWith = (fields: Record<string, unknown>) => ({ ...imported, ...fields }) as unknown as Config;
+
+it('retains a straight front pickup, its supply and its two dead ends through the build form', () => {
+    const config = ConfigSchema.parse(frontEndSample);
+    const exported = ConfigSchema.parse(formDataToConfig(configToFormData(config)));
+    expect(exported.inserters[0].source).toEqual(config.inserters[0].source);
+    expect(exported.belts[0].lanes.map(lane => lane.lane_end)).toEqual([{ kind: 'dead_end' }, { kind: 'dead_end' }]);
+});
 
 describe('canonical repeated-unit form application', () => {
     it.each([4, { denominator: 7, numerator: 16 }])('retains the rate, source UUIDs and forced metadata through extraction (%j)', (rate) => {

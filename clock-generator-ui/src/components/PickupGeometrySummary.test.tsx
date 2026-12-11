@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
+import { useState } from 'react';
 import { BELT_PICKUP_LAYOUT_LABELS } from 'clock-generator/light';
 import { expect, it, vi } from 'vitest';
 import { belt, inserter, show } from '../test/fixtures';
@@ -78,6 +79,31 @@ it.each([
 it('shows no pickup picker for an inserter that does not take from a belt', () => {
     const { container } = show(<PickupTypeSelect source={{ type: 'machine', id: 1 }} entityLabel="Inserter 3" onChange={vi.fn()} />);
     expect(container.firstChild).toBeNull();
+});
+
+it('sets front-end supply explicitly and clears it when the pickup layout changes', async () => {
+    function Editor() {
+        const [source, setSource] = useState(fromBelt({ near_lane: 2 }));
+        return <>
+            <PickupTypeSelect source={source} entityLabel="Inserter 3" onChange={setSource} />
+            <output aria-label="Configured source">{JSON.stringify(source)}</output>
+        </>;
+    }
+    const { user } = show(<Editor />);
+    const layout = () => screen.getByRole('combobox', { name: 'Picks up from, Inserter 3' });
+    const supply = () => screen.queryByRole('combobox', { name: 'Front-end supply, Inserter 3' });
+    const configured = () => JSON.parse(screen.getByLabelText('Configured source').textContent!);
+    expect(supply()).toBeNull();
+    await user.click(layout());
+    await user.click(screen.getByRole('option', { name: 'Straight belt end — front pickup' }));
+    expect(configured()).toEqual(fromBelt({ near_lane: 2, pickup_layout: 'front-straight-end', pickup_length: 1 }));
+    await user.click(supply()!);
+    await user.click(screen.getByRole('option', { name: 'Full and kept fed' }));
+    expect(configured().front_end_supply).toBe('kept_fed');
+    await user.click(layout());
+    await user.click(screen.getByRole('option', { name: 'Straight belt — side pickup' }));
+    expect(supply()).toBeNull();
+    expect(configured()).toEqual(fromBelt({ near_lane: 2, pickup_layout: 'side-straight', pickup_length: 1 }));
 });
 
 it.each([

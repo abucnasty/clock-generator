@@ -455,6 +455,40 @@
    "patch": 24
   }
  },
+ "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.scaffold": {
+  "entities": 18,
+  "prototypes": {
+   "assembling-machine-3": {
+    "entities": 1,
+    "recipe": 1,
+    "recipe_quality": 1
+   },
+   "infinity-chest": {
+    "entities": 4,
+    "infinity": 4,
+    "infinity_rows": 3
+   },
+   "stack-inserter": {
+    "direction": 3,
+    "entities": 5,
+    "filter_rows": 3,
+    "filters": 3,
+    "override_stack_size": 1,
+    "quality": 5,
+    "use_filters": 3
+   },
+   "turbo-transport-belt": {
+    "direction": 8,
+    "entities": 8
+   }
+  },
+  "version": {
+   "build": 1,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
+ },
  "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-long-handed.scaffold": {
   "entities": 35,
   "prototypes": {

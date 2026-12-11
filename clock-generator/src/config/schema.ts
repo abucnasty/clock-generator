@@ -1,5 +1,5 @@
 import { BELT_PICKUP_LAYOUTS, pickupLaneLength, pickupLayoutProblem } from "../common/belt-pickup-layout";
-import { BeltPickupCaptureSchema, normalizePickupCaptureConfig, pickupCaptureProblem } from "./pickup-capture";
+import { BeltPickupCaptureSchema, FrontEndSupplySchema, normalizePickupCaptureConfig, pickupCaptureProblem } from "./pickup-capture";
 import { sideLoadedPickupRefusal } from "./errors";
 import { exactRateUnits, isRatePair, RATE_PRECISION_ERROR } from "./setpoint-rate";
 import { z } from "zod";
@@ -460,6 +460,7 @@ const InserterBeltSourceConfigSchema = z.object({
     pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end."),
     /** Physical approach and endpoint; required for manual underground pickups. */
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional().describe("The layout of the belt at the pickup, which a manual underground pickup must have."),
+    front_end_supply: FrontEndSupplySchema.optional().describe("Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained)."),
     /** Refused: side-loaded pickups, by one stream or two merging, are out of scope */
     pickup_supply: sideLoadedPickupField("pickup_supply").describe("Not supported: the generator refuses a side-loaded pickup."),
     /** Refused: side-loaded pickups, by one stream or two merging, are out of scope */

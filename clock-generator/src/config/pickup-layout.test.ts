@@ -15,7 +15,7 @@ function config(source: object) {
     };
 }
 
-for (const layout of BELT_PICKUP_LAYOUTS) test(`explicit ${layout} layout supplies reach independently of supply motion`, () => {
+for (const layout of BELT_PICKUP_LAYOUTS.filter(layout => layout !== "front-straight-end")) test(`explicit ${layout} layout supplies reach independently of supply motion`, () => {
     for (const backed of [false, true]) {
         const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1})), backed ? "dead_end" : "infinite");
         expect(parsed.inserters[0].source).toMatchObject({pickup_layout: layout, pickup_length: pickupLengthForLayout(layout)});

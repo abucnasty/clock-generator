@@ -10,12 +10,12 @@ import { chestAcceptsItem, filtersExclude } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { machineFuelOf } from "./supplied-fuel";
-import { PickupSource, pickupOutOfScopeProblem } from "./pickup-capture";
+import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
 interface ScopedInserter {
     id?: number;
-    source: PickupSource & { id: number };
+    source: PickupSource;
     sink: { type: string; id: number };
     prototype?: string;
     quality?: string;
@@ -458,8 +458,11 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
     for (const [index, inserter] of config.inserters.entries()) {
         const id = inserter.id ?? index + 1;
         try {
-            const problem = pickupOutOfScopeProblem(inserter.source) ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
-            if (problem) return `Inserter ${id}: ${problem}`;
+            const source = inserter.source;
+            const problem = pickupOutOfScopeProblem(source)
+                ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
+                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
+            if (problem) return pickupProblemOf(id, source, problem);
         } catch (error) {
             return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;
         }

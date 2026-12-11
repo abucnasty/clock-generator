@@ -59,6 +59,7 @@ const TERMINAL: Readonly<Record<string, number>> = {
     ELECTRIC_FURNACE_20: 1,
     // the circuits' inserter (4) into the infinity chest that removes them
     ELECTRONIC_CIRCUIT_2_BELT_CHEST: 1,
+    ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: 1,
     IRON_GEAR_WHEEL_BULK: 1,
     COPPER_CABLE_FAST: 1,
     ELECTRONIC_CIRCUIT_LONG_HANDED: 1,

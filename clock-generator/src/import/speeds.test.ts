@@ -156,8 +156,8 @@ describe("the rows that rounding down misses", () => {
 describe("the repository's scaffolds as a whole", () => {
     const scaffolds = allScaffolds();
 
-    it("are 37", () => {
-        expect(scaffolds.length).toBe(37);
+    it("are 38", () => {
+        expect(scaffolds.length).toBe(38);
     });
 
     it.each(scaffolds)("%s: rows sorted by entity number, no request refused, the same twice", scaffold => {

@@ -216,6 +216,7 @@ describe("the roles of the lanes of the samples", () => {
     IRON_PLATE_80_CAR_CHEST: "output output",
     // the turbo belt whose two lanes an inserter takes iron plates from into a steel chest
     ELECTRONIC_CIRCUIT_2_BELT_CHEST: "input input",
+    ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: "input input",
     IRON_GEAR_WHEEL_BULK: "input input empty output",
     COPPER_CABLE_FAST: "input input empty output",
     ELECTRONIC_CIRCUIT_LONG_HANDED: "input input empty output",
@@ -243,6 +244,6 @@ describe("the roles of the lanes of the samples", () => {
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);
         }
-        expect(Object.fromEntries(counts)).toEqual({ input: 98, buffer: 2, output: 48, empty: 14 });
+        expect(Object.fromEntries(counts)).toEqual({ input: 100, buffer: 2, output: 48, empty: 14 });
     });
 });

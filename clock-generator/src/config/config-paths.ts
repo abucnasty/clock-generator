@@ -52,6 +52,8 @@ export const ConfigPaths = {
     UTILITY_SCIENCE_320_METERED_TAKERS: path.join(CONFIG_SAMPLES_DIR, 'science', 'utility', 'utility-320-metered-takers.json'),
     /** One assembling machine 3 makes 2 electronic circuits a second: a turbo belt of iron plates fills a steel chest of 4 slots by an inserter, and a second inserter takes the plates from the chest into the machine */
     ELECTRONIC_CIRCUIT_2_BELT_CHEST: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electronic-circuit', 'electronic-circuit-2-belt-chest.json'),
+    /** One assembling machine 3 makes 2 electronic circuits a second, taking iron directly from a kept-fed straight turbo belt end. */
+    ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electronic-circuit', 'electronic-circuit-2-front-straight-end.json'),
     IRON_GEAR_WHEEL_BULK: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'iron-gear-wheel', 'iron-gear-wheel-bulk.json'),
     COPPER_CABLE_FAST: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'copper-cable', 'copper-cable-fast.json'),
     ELECTRONIC_CIRCUIT_LONG_HANDED: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electronic-circuit', 'electronic-circuit-long-handed.json'),

@@ -212,6 +212,11 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         start: "backpressure",
     },
     {
+        name: "electronic-circuit-2-front-straight-end", job: "config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END",
+        config: "ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END", copies: 1, start: "backpressure",
+        losses: [{kind: "block"}, {kind: "cut", item: "copper-cable"}],
+    },
+    {
         name: "logistic-science-240", job: "config-LOGISTIC_SCIENCE_240", config: "LOGISTIC_SCIENCE_240", copies: 22,
         losses: [{kind: "cut", item: "transport-belt"}, {kind: "block"}, {kind: "cut", item: "inserter"}],
         start: "backpressure",
