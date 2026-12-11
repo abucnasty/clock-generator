@@ -21,6 +21,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
 - generation: set a fluid production rate to clock the inserters feeding its machines
+- ui: a pasted blueprint with more than one product asks which one to clock
 
 ### Changed
 - ui: every inserter icon shows that inserter's own type and quality

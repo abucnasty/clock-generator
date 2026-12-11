@@ -42,6 +42,8 @@ export interface PastedOutputs {
     belts: readonly BeltConfig[];
     /** The output lines the import walked for the product: where a part of them may install, the lanes at their ends hold the suggestion */
     output_lines?: OutputLines;
+    /** IDs of the producers counted for an explicitly inferred terminal item. */
+    target_producers?: ReadonlySet<number>;
 }
 
 /** The rest of a paste, for the engine's most for the whole build */
@@ -74,7 +76,7 @@ interface RecipeGroup {
     readonly fluid: boolean;
 }
 
-function outputRateOf(machine: MachineConfiguration): number | null {
+export function pastedMachineFacts(machine: MachineConfiguration): ReturnType<typeof computeMachineFacts> | null {
     try {
         return computeMachineFacts({
             recipe: machine.recipe,
@@ -83,7 +85,7 @@ function outputRateOf(machine: MachineConfiguration): number | null {
             prototype: machine.prototype,
             energy_consumption_bonus: machine.energy_consumption_bonus,
             fuel: machine.fuel,
-        }).output_rate_per_second;
+        });
     } catch {
         return null;
     }
@@ -98,7 +100,10 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
         // an unknown recipe, or one with no countable product
         return null;
     }
-    const rates = machines.map(outputRateOf).filter((rate): rate is number => rate !== null && Number.isFinite(rate) && rate > 0);
+    const rates = machines.flatMap(machine => {
+        const rate = pastedMachineFacts(machine)?.output_rate_per_second;
+        return rate !== undefined && Number.isFinite(rate) && rate > 0 ? [rate] : [];
+    });
     if (rates.length === 0) {
         return null;
     }
@@ -173,7 +178,7 @@ function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: Rea
  * The rule is mirrored in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`); change both together.
  */
 function outputBeltOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): { belt_id: number; items_per_second: number } | null {
-    const making = machines.filter(machine => mainProductOf(machine.recipe) === product);
+    const making = machines.filter(machine => outputs.target_producers?.has(machine.id) ?? mainProductOf(machine.recipe) === product);
     if (making.length === 0 || making.some(machine => machine.result_target !== undefined)) return null;
     const ids = new Set(making.map(machine => machine.id));
     const carrying = outputs.inserters.filter(inserter => inserter.source.type === "machine" && ids.has(inserter.source.id)
@@ -206,7 +211,7 @@ function heldToOutputBelt(suggestion: SuggestedTarget, machines: readonly Machin
         inserter.sink.type !== "belt" || inserter.source.type !== "machine" || planned.lines.inserters.has(inserter.id ?? index + 1))
         ? null : outputBeltOf(product, machines, outputs);
     // what the machines make, from their facts too: a sidecar that holds its suggestion to the belt exports the belt's rate
-    const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
+    const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines, outputs));
     // a suggestion below the belt's rate is not the belt's doing, and stays as it is
     if (belt === null || !(made > belt.items_per_second) || suggestion.target.items_per_second < belt.items_per_second) return suggestion;
     return {
@@ -229,7 +234,7 @@ interface Planned {
 function plannedOf(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs, rest: PastedRest | undefined): Planned | null {
     if (outputs.output_lines === undefined || outputs.belts.length === 0) return null;
     const product = suggestion.target.item;
-    const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
+    const made = Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines, outputs));
     const parsed = ConfigSchema.safeParse({
         setpoint: { item: product, items_per_second: made, copies: suggestion.target.copies }, overrides: {},
         machines, inserters: outputs.inserters, belts: outputs.belts, chests: rest?.chests ?? [],
@@ -247,7 +252,7 @@ function plannedOf(suggestion: SuggestedTarget, machines: readonly MachineConfig
  * of ends they reach that is fullest (`outputLinesLoads`: each end lane once, a shut end carrying nothing), where that is
  * below the suggestion. The belt named is the one of that set's first end.
  */
-function heldToOutputLines(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], planned: Planned | null): SuggestedTarget {
+function heldToOutputLines(suggestion: SuggestedTarget, planned: Planned | null): SuggestedTarget {
     if (planned === null) return suggestion;
     let loads;
     try {
@@ -263,11 +268,14 @@ function heldToOutputLines(suggestion: SuggestedTarget, machines: readonly Machi
     if (!(carried < suggestion.target.items_per_second)) return suggestion;
     const { build_limit: _build, ...rest_of } = suggestion;
     return { ...rest_of, target: { ...suggestion.target, items_per_second: carried },
-        belt_limit: { belt_id: fullest.belt_id, machines_per_second: suggestion.belt_limit?.machines_per_second ?? Math.max(made, machinesRateOf(suggestion.target.item, machines)) } };
+        belt_limit: { belt_id: fullest.belt_id, machines_per_second: suggestion.belt_limit?.machines_per_second ?? made } };
 }
 
 /** What the pasted machines whose main product it is make of a product together at their maximum (rule 6 above) */
-function machinesRateOf(product: string, machines: readonly MachineConfiguration[]): number {
+function machinesRateOf(product: string, machines: readonly MachineConfiguration[], outputs: PastedOutputs): number {
+    const producers = outputs.target_producers;
+    if (producers !== undefined) return machines.reduce((sum, machine) => sum + (producers.has(machine.id)
+        ? pastedMachineFacts(machine)?.outputs?.find(output => output.item_name === product)?.rate_per_second ?? 0 : 0), 0);
     const by_recipe = new Map<string, MachineConfiguration[]>();
     for (const machine of machines.filter(it => mainProductOf(it.recipe) === product)) {
         by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
@@ -284,7 +292,7 @@ function machinesRateOf(product: string, machines: readonly MachineConfiguration
 function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConfiguration[], outputs: PastedOutputs, rest: PastedRest): SuggestedTarget {
     if (outputs.belts.length === 0 && suggestion.product_kind !== "fluid") return suggestion;
     const product = suggestion.target.item;
-    const made = suggestion.belt_limit?.machines_per_second ?? Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines));
+    const made = suggestion.belt_limit?.machines_per_second ?? Math.max(suggestion.target.items_per_second, machinesRateOf(product, machines, outputs));
     const parsed = ConfigSchema.safeParse({
         setpoint: { item: product, items_per_second: made, copies: suggestion.target.copies }, overrides: {},
         machines, inserters: outputs.inserters, belts: outputs.belts, chests: rest.chests,
@@ -310,13 +318,13 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
  */
 export function suggestedTargetOf(
     raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest,
-    internalItems?: ReadonlySet<string>, picked?: string,
+    internalItems?: ReadonlySet<string>, picked?: string, terminal?: NumericTarget,
 ): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
         O.map((target): SuggestedTarget => ({ target, source: "mod" })),
         O.alt(() => pipe(
-            inferSuggestedTarget(machines, internalItems, picked),
+            terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
                 ...(machines.some(machine => {
@@ -328,7 +336,7 @@ export function suggestedTargetOf(
         O.map(suggestion => {
             if (outputs === undefined || suggestion.product_kind === "fluid") return suggestion;
             const planned = plannedOf(suggestion, machines, outputs, rest);
-            return heldToOutputLines(heldToOutputBelt(suggestion, machines, outputs, planned), machines, planned);
+            return heldToOutputLines(heldToOutputBelt(suggestion, machines, outputs, planned), planned);
         }),
         O.map(suggestion => outputs === undefined || rest === undefined ? suggestion : heldToBuild(suggestion, machines, outputs, rest)),
     );

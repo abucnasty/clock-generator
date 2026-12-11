@@ -343,6 +343,11 @@ describe("the 8 builds with reads, each held to its read", () => {
             expect(run.outcome.suggested_target, run.build.name).not.toBeNull();
             expect(run.outcome.suggested_target!.source, run.build.name).toBe("inferred");
         }
+        const electromagnetic = RUNS.find(run => run.build.name === "electromagnetic-240")!.outcome;
+        expect(electromagnetic.products?.map(product => product.item)).toEqual(["electromagnetic-science-pack"]);
+        expect(electromagnetic.suggested_target!.target).toEqual({
+            item: "electromagnetic-science-pack", items_per_second: 96.421875, copies: 1,
+        });
     });
 
     it("gives the same outcome on a second call, and sorts every list by its key", () => {
@@ -1247,11 +1252,19 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const drop = { ...arm(101, 4, 1, 8, "bioflux"), control_behavior };
         const pickup = { ...arm(201, 7, -1, 8, "bioflux"), control_behavior };
         const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separateExport];
-        const importingWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
-            imported(entities, { inserterFilters }).suggested_target?.target.item;
-        expect(importingWith({ 101: ["nutrients"], 201: ["nutrients"] })).toBe("rocket-fuel");
-        expect(importingWith({ 101: ["nutrients"] })).toBe("nutrients");
-        expect(importingWith({ 201: ["nutrients"] })).toBe("nutrients");
+        const returned = imported(entities, { inserterFilters: { 101: ["nutrients"], 201: ["nutrients"] } });
+        expect(returned.suggested_target?.target.item).toBe("rocket-fuel");
+        // One edited arm breaks the return, so nutrients also leave the build and the paste asks for a product.
+        for (const [arm, rate] of [[101, 21.428571], [201, 10.714286]] as const) {
+            const inserterFilters = { [arm]: ["nutrients"] };
+            const whole = imported(entities, { inserterFilters });
+            expect(whole.suggested_target).toBeNull();
+            expect(whole.products?.map(product => product.item)).toEqual(["nutrients", "rocket-fuel"]);
+            const cut = imported(entities, { inserterFilters, product: "nutrients" });
+            expect(cut.selection?.product).toBe("nutrients");
+            expect(cut.suggested_target?.target.item).toBe("nutrients");
+            expect(cut.suggested_target?.target.items_per_second).toBeCloseTo(rate, 6);
+        }
     });
 
     it("follows the return through an underground pair", () => {
@@ -1269,11 +1282,18 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             : route === "upstream" ? [3, 4, 5, 6, 7, 8].map(x => belt(x, x, 0, 12)) : straight;
         const taker = route === "filtered" ? arm(201, 7, -1, 8, "bioflux") : rocket[1];
         const answers: NonNullable<ImportInputs["answers"]> = route === "disconnected" ? { "lane-item:7:1": "nutrients", "lane-item:7:2": "jelly" } : {};
-        const build = imported([...maker, ...belts, rocket[0], taker, ...rocket.slice(2), ...separateExport], { answers });
+        const entities = [...maker, ...belts, rocket[0], taker, ...rocket.slice(2), ...separateExport];
+        const build = imported(entities, { answers });
         expect(inserter(build, 201)).toMatchObject({ source: { type: "belt", near_lane: route === "upstream" ? 2 : 1 }, sink: { type: "machine", id: rowId(build, 200) } });
         if (route === "disconnected") expect(laneItem(build, 7, 1)).toBe("nutrients");
         expect(laneItem(build, 30, 2)).toBe("nutrients");
-        expect(build.suggested_target?.target.item).toBe("nutrients");
+        expect(build.suggested_target).toBeNull();
+        expect(build.products?.map(product => product.item)).toEqual(["nutrients", "rocket-fuel"]);
+        const cut = imported(entities, { answers, product: "nutrients" });
+        expect(cut.selection?.product).toBe("nutrients");
+        expect(cut.suggested_target?.target.item).toBe("nutrients");
+        // The cut removes the rocket fuel section and caps nutrients at the two export arms' rate.
+        expect(cut.suggested_target?.target.items_per_second).toBeCloseTo(21.428571, 6);
     });
 
     it("excludes nutrients returned from only the far lane of a side-straight pickup", () => {

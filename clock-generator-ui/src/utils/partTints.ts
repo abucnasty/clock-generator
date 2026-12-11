@@ -13,9 +13,23 @@ export interface PartTints extends RegionTints {
  * Which part each entity of a unit is in, by the key the whole paste's picture gives it. The number of a part is its place in
  * the engine's list, from 1. A belt, a pole and an inserter that is in no unit stand between the parts and have no tint.
  */
-export function partTintsOf(pasted: PastedBlueprint): PartTints {
+export function partTintsOf(pasted: PastedBlueprint, product?: string | null): PartTints {
     const picture = pictureOf(pasted);
     const of = new Map<string, number>();
+    if (product !== undefined) {
+        const products = pasted.products ?? [];
+        const selected = products.findIndex(choice => choice.item === product && choice.item === pasted.selection?.product && choice.unavailable === undefined);
+        const ordered = products.map((choice, index) => ({ choice, index })).sort((a, b) => Number(b.index === selected) - Number(a.index === selected));
+        for (const { choice, index } of ordered) {
+            for (const unit of pasted.units.filter(unit => choice.units.includes(unit.key))) {
+                for (const number of [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters]) {
+                    const key = pictureKeyOf(picture, number);
+                    if (key !== null && !of.has(key)) of.set(key, index + 1);
+                }
+            }
+        }
+        return { of, twins: new Map(), count: products.length, picked: new Set(selected < 0 ? [] : [selected + 1]) };
+    }
     const numberOfPart = (key: number) => pasted.parts.findIndex(part => part.key === key) + 1;
     for (const unit of pasted.units) {
         const part = numberOfPart(unit.part);

@@ -1143,15 +1143,15 @@ describe('a pasted blueprint', () => {
 
     it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {
         // two units of gears, each dropping onto a tile of belt and a curve that side-load onto its own output line into a voiding loader
-        const unit = (dy: number, first: number) => [
+        const unit = (dy: number, first: number, recipe = 'iron-gear-wheel', input = 'iron-plate') => [
             ...[0, 1, 2, 3, 4].map(k => ({ entity_number: first + k, name: 'turbo-transport-belt', position: { x: k + 0.5, y: dy + 0.5 }, direction: 4 })),
             { entity_number: first + 5, name: 'turbo-loader', position: { x: 6, y: dy + 0.5 }, direction: 4, type: 'input' },
             { entity_number: first + 6, name: 'infinity-chest', position: { x: 7.5, y: dy + 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
             { entity_number: first + 7, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 1.5 }, direction: 0 },
             { entity_number: first + 8, name: 'stack-inserter', position: { x: 1.5, y: dy + 2.5 }, direction: 8 },
-            { entity_number: first + 9, name: 'assembling-machine-3', position: { x: 1.5, y: dy + 4.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: first + 9, name: 'assembling-machine-3', position: { x: 1.5, y: dy + 4.5 }, recipe },
             { entity_number: first + 10, name: 'fast-inserter', position: { x: 1.5, y: dy + 6.5 }, direction: 8 },
-            { entity_number: first + 11, name: 'infinity-chest', position: { x: 1.5, y: dy + 7.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
+            { entity_number: first + 11, name: 'infinity-chest', position: { x: 1.5, y: dy + 7.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: input, count: 50, mode: 'exactly' }] } },
             { entity_number: first + 12, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 4 },
         ];
         const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14)], version: 562949954076673 } });
@@ -1163,6 +1163,14 @@ describe('a pasted blueprint', () => {
         expect([dropsOf(whole.output_lines), whole.output_lines_item]).toEqual([[9, 22], 'iron-gear-wheel']);
         expect([dropsOf(cut.output_lines), cut.output_lines_item]).toEqual([[9], 'iron-gear-wheel']);
         expect([dropsOf(cut.whole?.output_lines), cut.whole?.output_lines_item]).toEqual([[9, 22], 'iron-gear-wheel']);
+
+        const mixed = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14, 'copper-cable', 'copper-plate')], version: 562949954076673 } });
+        const unpicked = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {} } });
+        const copper = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {}, product: 'copper-cable' } });
+        expect(unpicked).toMatchObject({ products: [{ item: 'copper-cable', units: [23] }, { item: 'iron-gear-wheel', units: [10] }],
+            selection: null, suggested_target: Option.none });
+        expect(copper).toMatchObject({ selection: { product: 'copper-cable', units: [23] }, output_lines_item: 'copper-cable',
+            output_lines: { drops: [{ entity: 22 }] } });
     });
 
     it('plans the output lines from the core module it was given: every drop of the iron plate lines eligible', async () => {

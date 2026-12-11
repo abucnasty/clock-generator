@@ -17,7 +17,7 @@ import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
 import { ItemSelector } from './ItemSelector';
-import { PartPicker } from './PartPicker';
+import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
@@ -47,6 +47,8 @@ interface BlueprintImportPanelProps {
     showLayout?: boolean;
     /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
     onSelectUnits?: (units: readonly number[]) => void;
+    onSelectProduct?: (item: string | null) => void;
+    requestedProduct?: string | null;
 }
 
 const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
@@ -66,7 +68,8 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false, onSelectUnits }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false,
+    onSelectUnits, onSelectProduct, requestedProduct }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
@@ -80,7 +83,7 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
-    const selectionKey = pasted.selection?.units.join(',') ?? '';
+    const selectionKey = pasted.selection?.product ?? pasted.selection?.units.join(',') ?? '';
     const [seenBy, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
     const seen = seenBy.get(selectionKey) ?? NO_ROWS;
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
@@ -110,7 +113,8 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     // The engine names config ids; this question layout draws each belt line, drill and entity by its own number.
     const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
     const picking = onSelectUnits !== undefined && pasted.parts.length >= 2;
-    const partTints = picking ? partTintsOf(pasted) : null;
+    const choosingProduct = onSelectProduct !== undefined;
+    const partTints = picking || choosingProduct ? partTintsOf(pasted, requestedProduct) : null;
     // the box: the units that hold a machine in it are taken whole; the count is of the machines of those units, not of what the box touched
     const [preview, setPreview] = useState<readonly number[] | null>(null);
     const [boxed, setBoxed] = useState<string | null>(null);
@@ -130,13 +134,18 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         },
     } : undefined;
     const countedUnits = preview ?? (boxed !== null && boxed === selectionKey ? pasted.selection?.units ?? null : null);
-    const takenUnits = preview ?? pasted.selection?.units ?? [];
-    const taken = picking && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
+    const takenUnits = choosingProduct && pasted.selection?.product !== requestedProduct ? [] : preview ?? pasted.selection?.units ?? [];
+    const taken = (picking || choosingProduct) && takenUnits.length > 0 ? new Map(pasted.units.filter(unit => takenUnits.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null;
     // a click on a machine, inserter, chest or drill of a part picks that part; a part already picked is kept
     const pickPartOf = (kind: string, id: number) => {
         const number = entityAtPicture(picture, kind, id);
         const unit = number === null ? undefined : pasted.units.find(candidate => [...candidate.machines, ...candidate.drills, ...candidate.chests, ...candidate.inserters].includes(number));
+        if (choosingProduct) {
+            const choices = pasted.products?.filter(choice => unit !== undefined && choice.units.includes(unit.key) && choice.unavailable === undefined);
+            if (choices?.length === 1 && choices[0].item !== requestedProduct) onSelectProduct(choices[0].item);
+            return;
+        }
         const part = unit === undefined ? undefined : pasted.parts.find(candidate => candidate.key === unit.part);
         const taken = pasted.selection?.units ?? [];
         if (part !== undefined && !(taken.length === part.units.length && part.units.every(key => taken.includes(key)))) onSelectUnits?.(part.units);
@@ -158,13 +167,14 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
             {notReadNames.size > 0 && ` The site has no data for ${[...notReadNames].map(name => itemLabel(name)).join(', ')}.`}
         </Typography>
 
-        {(shown.size > 0 || showLayout || picking || feed.notClocked.length > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} orbits={null}
+        {(shown.size > 0 || showLayout || picking || choosingProduct || feed.notClocked.length > 0) && <LayoutView unitOutline={outline} partTints={partTints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts} chests={feed.chests} drills={feed.drills} notClocked={feed.notClocked} orbits={null}
             selection={selection} onSelectionChange={next => {
-                if (picking && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
+                if ((picking || choosingProduct) && next !== null && next.kind !== 'belt') pickPartOf(next.kind, next.id);
                 setSelection(next === null ? null : next.kind === 'belt' || next.kind === 'drill' ? { kind: next.kind, id: next.id } : null); setLane(null);
             }}
             height={400} laneEditor={laneEditor} />}
         {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectUnits} counted={countedUnits} />}
+        {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
@@ -190,18 +200,19 @@ interface BlueprintSetpointRowProps {
     fluid?: boolean;
     /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
     locked?: boolean;
+    fixedItem?: boolean;
     onToggle: () => void;
     /** The ids of the lines under the row that say where the setpoint comes from */
     describedBy?: string;
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
+export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        <ItemSelector label="Setpoint item" value={setpoint.item === '' ? null : setpoint.item} options={[...itemNames]} size="small" minWidth={200}
-            onChange={item => onSetpointChange({ ...setpoint, item: item ?? '' })} />
+        {!fixedItem && <ItemSelector label="Setpoint item" value={setpoint.item === '' ? null : setpoint.item} options={[...itemNames]} size="small" minWidth={200}
+            onChange={item => onSetpointChange({ ...setpoint, item: item ?? '' })} />}
         <NumberField label={fluid ? 'Fluid per Second' : 'Items per second'} size="small" min={0} sx={{ width: 120 }}
             value={typeof setpoint.items_per_second === 'number' ? setpoint.items_per_second : setpoint.items_per_second.numerator / setpoint.items_per_second.denominator}
             onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onSetpointChange({ ...setpoint, items_per_second: value }); }} />

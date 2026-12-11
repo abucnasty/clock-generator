@@ -4,7 +4,7 @@ import type { ImportCutLane, ImportPart, ImportUnit } from 'clock-generator/brow
 import { useGameNames } from '../hooks/useGameNames';
 import { entityLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
-import { PLEASE_CHECK } from '../utils/blueprintPaste';
+import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
 import { pictureOf } from '../utils/questionLayoutFeed';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
@@ -55,6 +55,39 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
         {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
+    </Box>;
+}
+
+function CutLanes({ lanes, answers, onAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer'> & { lanes: readonly ImportCutLane[] }) {
+    if (lanes.length === 0) return null;
+    return <Box role="group" aria-label="Where the selection is cut" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+        <Typography variant="subtitle2">Where the selection is cut: the belts it touches</Typography>
+        {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
+            answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} />)}
+    </Box>;
+}
+
+export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer'> & {
+    requested: string | null;
+    onSelect: (item: string | null) => void;
+}) {
+    const { itemLabel } = useGameNames();
+    const selected = requested !== null && pasted.selection?.product === requested ? requested : null;
+    return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Typography variant="subtitle2">Section to clock</Typography>
+        {selected === null && <Typography variant="caption" color="text.secondary">{IMPORT_CAUSE_WORDS.product}</Typography>}
+        <RadioGroup aria-label="Section to clock" value={selected ?? ''} onChange={(_, item) => onSelect(item)}>
+            {pasted.products?.map((product, index) => <FormControlLabel key={product.item} value={product.item} control={<Radio size="small" />}
+                disabled={product.unavailable !== undefined}
+                label={<span><Swatch part={index + 1} />{itemLabel(product.item)}
+                    {product.unavailable !== undefined && <Typography component="span" variant="caption" sx={{ ml: 1 }}>{PRODUCT_UNAVAILABLE[product.unavailable]}</Typography>}
+                </span>} />)}
+        </RadioGroup>
+        {requested !== null && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {selected !== null && <Typography variant="body2" role="status" data-part-status="">Selected product: {itemLabel(selected)}.</Typography>}
+            <Button size="small" onClick={() => onSelect(null)}>Clear selection</Button>
+        </Box>}
+        {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }
 
@@ -111,9 +144,6 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
                     label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />
             </Box>)}
         </Box>)}
-        {selection !== null && selection.lanes.length > 0 && <Box role="group" aria-label="Where the selection is cut" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-            <Typography variant="subtitle2">Where the selection is cut: the belts it touches</Typography>
-            {selection.lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane} answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} />)}
-        </Box>}
+        {selection !== null && <CutLanes lanes={selection.lanes} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }
