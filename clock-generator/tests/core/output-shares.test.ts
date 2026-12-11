@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Config } from "../../src/config";
+import { roundRobinPollingCycles, roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
+import { generateClockForConfig } from "../../src/crafting/generate-clock";
 import { computeMachineTargetRates } from "../../src/crafting/machine-target-rates";
 import { corePrepare } from "../../src/crafting/plan/core-check";
-import { plannedOutputCycleOf, runBuild, transferPlanOf } from "../../src/crafting/plan/unclocked-run";
+import { plannedOutputCycleOf, runBuild, transferPlanOf, unclockedRun } from "../../src/crafting/plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../../src/crafting/sequence/cycle/output-cycle";
 import { Entity, type Inserter } from "../../src/entities";
@@ -21,6 +23,20 @@ function fourGearMachines(): Config {
         })),
         inserters: [1, 2, 3, 4].flatMap(id => [
             { ...input, id: id * 2 - 1, sink: { type: "machine", id } },
+            { ...output, id: id * 2, source: { type: "machine", id } },
+        ]),
+    };
+}
+
+function roundedInputHands(): Config {
+    const config = gearSetpoint({ numerator: 10, denominator: 1 }, 4, 3);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: { terminal_swing_count: 2 },
+        machines: [config.machines[0], { ...config.machines[0], id: 2, crafting_speed: 2.5 }],
+        inserters: [1, 2].flatMap(id => [
+            { ...input, id: id * 2 - 1, sink: { type: "machine", id }, stack_size: 3 },
             { ...output, id: id * 2, source: { type: "machine", id } },
         ]),
     };
@@ -75,5 +91,28 @@ describe("same-recipe output shares", () => {
         const config = { ...fourGearMachines(), overrides: { terminal_swing_count: 1, lcm: 1 } };
         const reason = /Output shares.*4 hands.*44 ticks.*machine:1.*1 hand.*machine:2.*0 hands.*machine:3.*0 hands.*machine:4.*1 hand/;
         expect(() => plan(config)).toThrow(reason);
+    });
+});
+
+describe("Round-Robin Polling with output shares", () => {
+    it("refuses its shorter repeat in the applicability check", () => {
+        const plan = unclockedRun(roundedInputHands(), { logger: quiet });
+        const { entity_registry, swing_counts, recipe_lcm, output_cycle_plan } = plan.run;
+        expect(recipe_lcm).toBe(3);
+        expect(roundRobinPollingCycles(entity_registry, swing_counts, undefined, output_cycle_plan.production_rate.exact_setpoint)).toBe(1);
+        expect(roundRobinPollingRefusedBeforeAnyCheck(plan)).toBe(true);
+    });
+
+    it("returns the existing fallback after refusing its shorter repeat during generation", () => {
+        const log = vi.fn();
+        const result = generateClockForConfig(roundedInputHands(), { logger: { ...quiet, log }, verify_as_built: true, shared_windows: true });
+        expect(log).toHaveBeenCalledWith(expect.stringMatching(/Round-Robin Polling does not apply: Output shares cannot fit 4 hands in 96 ticks/));
+        expect(result.stability_check.holds).toBe(false);
+    });
+
+    it("reports the named refusal when the same repeat is forced by the config", () => {
+        const config = roundedInputHands();
+        expect(() => generateClockForConfig({ ...config, overrides: { ...config.overrides, lcm: 1 } }, { logger: quiet }))
+            .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "4", window_cycle_ticks: 96 } }));
     });
 });
