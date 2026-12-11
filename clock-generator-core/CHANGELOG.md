@@ -6,7 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
-- belts: support kept-fed front pickups at the end of turbo belts with legendary stack inserters
+- belts: support kept-fed front pickups from the last tile of a turbo belt with legendary stack inserters
 - planning and simulation: fixed terminal fluid recipes use base-craft cycles and measure payouts directly
 - output lines: runs install `output_lines`, with a config-only preflight of each drop, `runtime-refused` fallback records and an `output_lines` evidence member
 - belts: every inserter and quality takes from a belt, admitted against game recordings
