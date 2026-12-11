@@ -43,7 +43,7 @@ export interface CoordinatedSourcesPart {
     /** Why it leaves inserters always enabled, where it says */
     always_on?: AlwaysOnReasons;
     /** How the plan its clock runs on is made (output swings, cycles, fractional swings); set for an alternative */
-    plan?: { terminal_swing_count?: number; lcm?: number; fractional_swings?: true };
+    plan?: { terminal_swing_count?: number; lcm?: number; fractional_swings?: true; equal_output_shares?: true };
 }
 
 /** What the per-branch clock is composed from: today's recommended clock (by its id) and every part */

@@ -1,5 +1,5 @@
 //! Whole-hand output allocation, mirrored by sequence/cycle/output-shares.ts.
-use super::{Fraction, PlanBuild, PlanMachine, PlanOverrides, Res, Transfer, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
+use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, Transfer, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
 use crate::execution::{repeat::subtick_period, run::SIMULATION_BUDGET_TICKS};
 use std::collections::HashMap;
 
@@ -20,6 +20,11 @@ pub(super) struct RecipeShare<'a> {
     rate: Fraction,
 }
 
+fn main_product_rate(machine: &PlanMachine) -> Res<Fraction> {
+    per_craft(&machine.outputs[0], machine.productivity)?
+        .mul(&parse(machine.crafting_speed)?)?.div(&parse(machine.energy_required)?)
+}
+
 pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMachine], hand: f64) -> Res<Vec<RecipeShare<'a>>> {
     let mut by_recipe = Vec::<(&str, Vec<&PlanMachine>)>::new();
     for machine in machines {
@@ -32,10 +37,7 @@ pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMac
     let mut shares = Vec::new();
     for (_, mut group) in by_recipe.into_iter().filter(|(_, group)| group.len() > 1) {
         group.sort_by_key(|machine| machine.key.rsplit_once(':').and_then(|(_, id)| id.parse::<u64>().ok()));
-        let rates = group.iter().map(|machine| {
-            per_craft(&machine.outputs[0], machine.productivity)?
-                .mul(&parse(machine.crafting_speed)?)?.div(&parse(machine.energy_required)?)
-        }).collect::<Res<Vec<_>>>()?;
+        let rates = group.iter().map(|machine| main_product_rate(machine)).collect::<Res<Vec<_>>>()?;
         if rates.iter().all(|rate| *rate == rates[0]) {
             continue;
         }
@@ -165,6 +167,65 @@ impl<'a, 'b> Attempt<'a, 'b> {
         }).collect::<Vec<_>>().join(", ");
         format!("Output shares cannot fit {demand} hands in {} ticks. {details}. {why}", self.period.to_decimal())
     }
+}
+
+/// The equal ledger uses the ordinary equal split at its own repeat, or the explicit LCM if set.
+pub(super) fn check_equal_transfers(
+    build: &PlanBuild, groups: &[RecipeShare], swings: &Fraction, ticks: &Fraction, hand: f64,
+    exact: Option<(f64, f64)>, overrides: &PlanOverrides, balance: &MadeBalance,
+) -> Res<()> {
+    let cycles = match overrides.lcm {
+        Some(cycles) => cycles,
+        None => lcm_of(&balance.transfers, &overrides.ignored_lcm_ingredients, exact)?,
+    };
+    let period = match exact {
+        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle")?,
+        None => ticks.mul(&parse(cycles)?)?,
+    };
+    let hands = swings.mul(&parse(cycles)?)?;
+    let attempts = groups.iter().map(|group| Attempt::at(group, swings, cycles, period, hand)).collect::<Res<Vec<_>>>()?;
+    if !safe_positive(cycles) || period.to_decimal() >= SIMULATION_BUDGET_TICKS
+        || subtick_period(period.to_decimal(), exact.map(|_| period)).is_some_and(|(p, _)| p as f64 >= SIMULATION_BUDGET_TICKS)
+    {
+        return Err(attempts[0].refusal("The equal repeat exceeds the period or counter limit."));
+    }
+    for attempt in &attempts {
+        if hands.denominator() != 1.0 || attempt.limits.iter().any(|limit|
+            hands.numerator() > limit.cap || hands.numerator() % limit.quantum != 0.0)
+        {
+            return Err(attempt.refusal(&format!("Equal shares need {} hands per machine on this repeat.", hands.to_decimal())));
+        }
+    }
+    let first = &attempts[0];
+    let cycles = parse(cycles)?;
+    for transfer in &balance.transfers {
+        for (item, count) in &transfer.items {
+            if count.mul(&cycles)?.denominator() != 1.0 {
+                return Err(first.refusal(&format!("Equal shares need whole transfers at {} for {item}.", transfer.entity)));
+            }
+        }
+        let hands = transfer.total.mul(&cycles)?;
+        let cap = if let Some(arm) = build.inserters.iter().find(|arm| arm.key == transfer.entity) {
+            let duration = arm.pickup_ticks + arm.drop_ticks.clone()? + 2.0 * arm.swing_ticks;
+            period.div(&parse(duration)?)?
+        } else if let Some(drill) = build.drills.iter().find(|drill| drill.key == transfer.entity) {
+            period.mul(&parse(drill.out_per_tick)?)?.div(&parse(transfer.stack)?)?
+        } else {
+            return Err(format!("{} is no inserter or drill of the plan", transfer.entity));
+        };
+        if hands.to_decimal() > cap.to_decimal().floor() {
+            return Err(first.refusal(&format!("Equal shares exceed the transfer capacity of {}.", transfer.entity)));
+        }
+    }
+    for (machine, items) in &balance.made {
+        let machine = build.machine(machine).expect("the balance has an entry for each machine");
+        let required = items.mul(&cycles)?;
+        let capacity = main_product_rate(machine)?.mul(&period)?.div(&parse(60.0)?)?;
+        if required.sub(&capacity)?.numerator() > 0.0 {
+            return Err(first.refusal(&format!("Equal shares exceed the crafting capacity of {}.", machine.key)));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn allocate_output_transfers<'a>(

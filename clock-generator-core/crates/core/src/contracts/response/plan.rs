@@ -78,6 +78,9 @@ impl PlanMarks {
         o.insert("fractional_start".into(), self.fractional_start.as_ref().map_or_else(unset, pair));
         o.insert("planned_terminal_swing_count".into(), self.planned_terminal_swing_count.map_or_else(unset, codec_number));
         o.insert("planned_with_fractional_swings".into(), json!(self.planned_with_fractional_swings));
+        if self.has_output_shares {
+            o.insert("has_output_shares".into(), json!(true));
+        }
         o.insert(
             "transfer_counts".into(),
             Value::Array(self.transfer_counts.iter().map(|(id, total, needed)| json!([id, pair(total), needed.as_ref().map_or_else(unset, pair)])).collect()),

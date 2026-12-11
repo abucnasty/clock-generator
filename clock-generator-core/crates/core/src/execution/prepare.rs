@@ -53,7 +53,8 @@ pub fn tracks_prepare_states(options: &RunOptions, members: &Members) -> bool {
 
 /// The planned build prepared (`prepareBuild`) and planned, `tell` told where the prepare step starts and ends
 pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut dyn FnMut(&str, &World)) -> Res<Prepared> {
-    let (setpoint, overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
+    let (setpoint, mut overrides) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
+    overrides.equal_output_shares = input.options.equal_output_shares == Some(true);
     if setpoint.destroyed {
         // planned by arithmetic, with no crafts counted: the planned build is made with its counters (recordedBuildOf) and
         // not prepared (unclocked-run.ts 832-836); a planning run goes on from it as it was made

@@ -39,7 +39,7 @@ import { EXHAUST_CHECK_WINDOW_CYCLES, ExhaustPlan } from "../exhaust";
 import { assertSeparateResultHands } from "../planner/exhaust";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
-import { OutputCyclePlan, plannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { TakerOrder } from "../taker-order";
 import { DeciderOrder } from "../decider-order";
 import { FullOutputChest } from "../full-output-chests";
@@ -472,15 +472,19 @@ export interface GenerationProgress {
     total: number | null;
 }
 
-/** Whether a run plans with fractional swings (RunOptions.fractional_swings), as the trials of a clock pass it on */
-export type FractionalSwings = Pick<RunOptions, "fractional_swings" | "exact_window_cycle">;
+/** The crafting plan and period a clock's trials need to preserve. */
+export type FractionalSwings = Pick<RunOptions, "fractional_swings" | "exact_window_cycle" | "equal_output_shares">;
 
 /**
  * How a run of a clock planned on this cycle is planned: with fractional swings where the cycle was (the "Fractional
  * swings" alternative), else as every other run
  */
 export function fractionalSwingsOf(output_cycle_plan: OutputCyclePlan, period?: Ratio): FractionalSwings {
-    return { ...(plannedWithFractionalSwings(output_cycle_plan) && { fractional_swings: true }), ...(period && { exact_window_cycle: period }) };
+    return {
+        ...(plannedWithFractionalSwings(output_cycle_plan) && { fractional_swings: true }),
+        ...(usesEqualOutputShares(output_cycle_plan) && { equal_output_shares: true }),
+        ...(period && { exact_window_cycle: period }),
+    };
 }
 
 // The output swings a cycle the machines of a plan's run make, as fractional swings plan them; no serialized field
@@ -517,6 +521,8 @@ export interface RunOptions {
      * planning runs of that alternative, and by every run of a clock planned so (`fractionalSwingsOf`)
      */
     fractional_swings?: true;
+    /** The checked Takt fallback, also passed to every replay of its windows. */
+    equal_output_shares?: true;
     /**
      * Hold each output inserter whose hand its machine fills only after the window it gets otherwise to its planned hand
      * alone, from the window cycle's start until the hand is full, and run the chest-fed inputs of its machine that one
@@ -920,7 +926,8 @@ export function trialRunOf(run: BuildRun): TrialRun {
 }
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
-type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings"> & { pickup_start?: PickupStart; final_hand_drops?: string };
+type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings">
+    & Pick<RunOptions, "equal_output_shares"> & { pickup_start?: PickupStart; final_hand_drops?: string };
 
 /** A transfer as the core records it: when its swing back ends (`end`, a tick of the recorded run), with the amount it took */
 export interface RawTransferRecord {
@@ -957,13 +964,14 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     const logger = options.logger ?? defaultLogger;
     const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
+        ...(options.equal_output_shares === true && { equal_output_shares: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const first = withTickPurpose("planning", () => runBuild(config, asked));
     const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
     const planning_inputs: RunOptions = run === first ? asked : { ...asked, fill_late_output_hands: true };
     // Throws LaneCapacityError if one unit asks a belt lane for more than it carries; after the run, so the planner's
     // own refusal of the target comes first
-    assertLaneCapacity(config);
+    assertLaneCapacity(config, usesEqualOutputShares(run.output_cycle_plan) ? run.output_cycle_plan : undefined);
     const { entity_registry, final_history, always_enabled_by_config } = run;
     const unslacked_windows = windowsFromHistory(final_history, entity_registry, always_enabled_by_config);
     const entity_ids = new Map(entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id]));
@@ -1522,7 +1530,7 @@ export interface PlannedCycleOfEntities {
  * counts an item destroyed): no simulation context is read
  */
 export function plannedOutputCycleOf(config: Config, entity_registry: ReadableEntityRegistry, crafts: PreparedCrafts, logger: Logger,
-    fractional_swings: boolean = false): PlannedCycleOfEntities {
+    fractional_swings: boolean = false, equal_output_shares?: true): PlannedCycleOfEntities {
     const outputs = outputsOfBuild(config, entity_registry);
     const output_cycle_plan = computeOutputCyclePlan(
         outputs.target_production_rate,
@@ -1533,7 +1541,9 @@ export function plannedOutputCycleOf(config: Config, entity_registry: ReadableEn
         config,
         logger,
         fractional_swings,
+        equal_output_shares,
     );
+    if (usesEqualOutputShares(output_cycle_plan)) assertLaneCapacity(config, output_cycle_plan);
     return { ...outputs, output_cycle_plan };
 }
 
@@ -1971,6 +1981,7 @@ function computeOutputCyclePlan(
     config: Config,
     logger: Logger,
     fractional_swings: boolean,
+    equal_output_shares?: true,
 ): OutputCyclePlan {
     assert(
         output_machines.length > 0,
@@ -1983,7 +1994,8 @@ function computeOutputCyclePlan(
         return OutputCyclePlan.create(target_production_rate, entity_registry, config, fraction(1), config.overrides ?? {}, exhaust);
     }
     const max_swings_possible = maxSwingsPossibleOf(output_machines, crafts, output_inserters, config, logger, fractional_swings);
-    const plan = OutputCyclePlan.create(target_production_rate, entity_registry, config, max_swings_possible, config.overrides ?? {}, undefined, fractional_swings);
+    const plan = OutputCyclePlan.create(target_production_rate, entity_registry, config, max_swings_possible, config.overrides ?? {}, undefined,
+        fractional_swings, false, equal_output_shares);
     fractional_starts.set(plan, swingsMadeOf(output_machines, crafts, output_inserters, null));
     return plan;
 }

@@ -1,10 +1,11 @@
 import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
 import type { Config, ConfigOverrides } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
-import { handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
+import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
 import { CodedError, reasonOf } from "../../maker-log";
+import type { Balance } from "../../planner/balance";
 import { counterOverLimitOf, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
 import type { TargetProductionRate } from "../../target-production-rate";
 import { EntityTransferCountMap, outputPathOf } from "./swing-counts";
@@ -132,6 +133,51 @@ function divisors(value: number): number[] {
         if (at * at !== value) large.push(value / at);
     }
     return small.concat(large.reverse());
+}
+
+/** Check the equal ledger at its ordinary repeat, or at the explicit repeat when one is set. */
+export function checkEqualOutputTransfers(
+    config: Config, target: TargetProductionRate, groups: RecipeShare[], swings: Fraction, ticks: Fraction, hand: number,
+    overrides: Partial<ConfigOverrides>, balance: Balance, transfers: EntityTransferCountMap,
+): void {
+    const exact = target.exact_setpoint;
+    const cycles = overrides.lcm ?? EntityTransferCountMap.lcm(transfers, overrides.ignored_lcm_ingredients, exact);
+    const period = composedPeriod(ticks, cycles, exact);
+    const hands = swings.multiply(cycles);
+    const attempts = groups.map(group => ({
+        demand: hands.multiply(group.machines.length),
+        limits: group.machines.map(machine => limitOf(machine, period, hand)),
+    }));
+    const refused = (why: string) => refusal(attempts[0].demand, period, attempts[0].limits, why);
+    if (!Number.isSafeInteger(cycles) || cycles <= 0 || periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!exact)
+        || counterOverLimitOf(period.toDecimal(), exact && ratioOf(period)) !== null) {
+        throw refused("The equal repeat exceeds the period or counter limit.");
+    }
+    for (const { demand, limits } of attempts) {
+        if (hands.getDenominator !== 1 || limits.some(limit => hands.getNumerator > limit.cap || hands.getNumerator % limit.quantum !== 0)) {
+            throw refusal(demand, period, limits, `Equal shares need ${hands.toDecimal()} hands per machine on this repeat.`);
+        }
+    }
+    for (const transfer of transfers.values()) {
+        const { entity } = transfer;
+        for (const { item_name, transfer_count } of transfer.item_transfers) {
+            if (transfer_count.multiply(cycles).getDenominator !== 1) {
+                throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${item_name}.`);
+            }
+        }
+        const cap = Entity.isInserter(entity) ? period.divide(entity.animation.total.ticks)
+            : period.multiply(entity.production_rate.amount_per_tick).divide(transfer.stack_size);
+        if (transfer.total_transfer_count.multiply(cycles).toDecimal() > floor(cap)) {
+            throw refused(`Equal shares exceed the transfer capacity of ${entity.entity_id.id}.`);
+        }
+    }
+    const traits = traitsOf(config);
+    for (const [machine, items] of balance.made) {
+        const capacity = mainProductRateOf(traits, machine).multiply(period).divide(60);
+        if (items.multiply(cycles).subtract(capacity).getNumerator > 0) {
+            throw refused(`Equal shares exceed the crafting capacity of ${machine}.`);
+        }
+    }
 }
 
 /** Try the ordinary repeat first. Where shares change its ingredients' LCM, try whole transfer batches and then longer repeats. */

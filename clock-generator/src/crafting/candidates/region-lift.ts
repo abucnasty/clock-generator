@@ -202,7 +202,7 @@ export function liftedSources(lift: RegionLift, sources: readonly SourceControl[
  * the build plans on another window cycle
  */
 export function wholePlanOn(whole: Config, cut_plan_overrides: { terminal_swing_count?: number; lcm?: number }, window_cycle_ticks: number,
-    swings: { fractional_swings?: true } = {}): UnclockedRun | null {
+    swings: { fractional_swings?: true; equal_output_shares?: true } = {}): UnclockedRun | null {
     const planned = (lcm?: number) => unclockedRun({ ...whole, overrides: { ...whole.overrides, derive_clock_windows: false,
         ...(cut_plan_overrides.terminal_swing_count !== undefined && { terminal_swing_count: cut_plan_overrides.terminal_swing_count }),
         ...(lcm !== undefined && { lcm }) } }, { logger: quiet, ...swings });
@@ -271,7 +271,7 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
     ((base: SerializableClockWindows) => InputWindowJudge) | null {
     const period = cut_plan.run.duration.ticks;
     const overrides = cut_plan.config.overrides ?? {};
-    const swings = fractionalSwingsOf(cut_plan.run.output_cycle_plan).fractional_swings === true ? { fractional_swings: true as const } : {};
+    const swings = fractionalSwingsOf(cut_plan.run.output_cycle_plan);
     const made = withLaneFeeders(region.feeders, () => wholePlanOn(region.whole, { terminal_swing_count: overrides.terminal_swing_count, lcm: overrides.lcm }, period, swings));
     if (made === null) return null;
     const lean = { logger: quiet, verify_as_built: true, loop_windows: false as const, modulo_blueprint: false, fuel_consumption_view: false };

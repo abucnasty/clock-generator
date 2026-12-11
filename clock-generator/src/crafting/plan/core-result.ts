@@ -16,7 +16,7 @@ import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cy
 import { FractionalSwingsRefusedError, type SwingDistributionMap } from "../sequence/cycle/swing-distribution";
 import { fraction } from "../../data-types/fraction";
 import { reasonOf } from "../maker-log";
-import { markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
+import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { describedEntity, type StateTransitionEntityType } from "../sequence/state-transition-history";
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from "../sequence/compact-history";
@@ -898,10 +898,10 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         ...(swing_distribution !== undefined && { swing_distribution, cycle_multiplier: plan_member.cycle_multiplier }),
         terminal_swing_count_overridden: plan_member.terminal_swing_count_overridden,
     };
-    // the three marks, through their setters
     if (marks.fractional_start !== undefined) derive.setFractionalStart(output_cycle_plan, pairOf(marks.fractional_start));
     if (marks.planned_terminal_swing_count !== undefined) setPlannedTerminalSwingCount(output_cycle_plan, marks.planned_terminal_swing_count);
     if (marks.planned_with_fractional_swings === true) markPlannedWithFractionalSwings(output_cycle_plan);
+    if (marks.has_output_shares === true) markMachineOutputShares(output_cycle_plan, options.equal_output_shares === true);
 
     // the plan's window cycle as `runWindowCyclesOf` makes it for a run with no window cycle of its own; the run's is the one
     // stated where it states one (`window_cycle_ticks`, else the timeline's: unclocked-run.ts, `window_cycle_ticks ?? timeline's`)

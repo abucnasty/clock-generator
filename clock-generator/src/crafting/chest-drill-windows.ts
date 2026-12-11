@@ -4,7 +4,7 @@ import { EnableControlMode } from "../common/enable-control-types";
 import { ChestType, chestName } from "../common/entity-types";
 import { clockPosition } from "../common/clock-position";
 import { OpenRange } from "../data-types";
-import Fraction, { fraction } from "../data-types/fraction";
+import Fraction from "../data-types/fraction";
 import { Chest, Entity, EntityId, handSizeFor, MiningDrill, ReadableEntityRegistry } from "../entities";
 import { ChestDrillPrediction, stockForDrill } from "./chest-drill-prediction";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";

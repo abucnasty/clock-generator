@@ -245,10 +245,9 @@ function notHeldFields(trial: Trial): { check: string; items: number | null; exp
  */
 function sharedPlan(config: Config, recommended: CoordinatedSourcesPart): UnclockedRun {
     const plan = recommended.plan ?? {};
-    const swings = plan.fractional_swings === true ? { fractional_swings: true as const } : {};
     const planned = (lcm?: number) => unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false,
         ...(plan.terminal_swing_count !== undefined && { terminal_swing_count: plan.terminal_swing_count }),
-        ...(lcm !== undefined && { lcm }) } }, { logger: quiet, ...swings });
+        ...(lcm !== undefined && { lcm }) } }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
     let made = planned(plan.lcm);
     const window_cycle_ticks = recommended.window_cycle_ticks;
     if (made.run.duration.ticks !== window_cycle_ticks && config.overrides?.lcm === undefined) {

@@ -29,6 +29,8 @@ pub struct RunOptions {
     pub factorio_states: Option<bool>,
     /// The plan's swings a cycle are the fraction the machines make (`createMadePlan`'s fractional branch)
     pub fractional_swings: Option<bool>,
+    /// The checked Takt fallback and the trials of its windows use equal terminal hands.
+    pub equal_output_shares: Option<bool>,
     /// In what order the takers of one machine are updated, on both builds of the run (`config::TakerOrder`)
     pub competing_takers_order: Option<OrderedJsonValue>,
     /// End the fill on a complete window cycle for a run observed from its cold start.

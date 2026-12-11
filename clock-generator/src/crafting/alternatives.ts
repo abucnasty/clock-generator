@@ -875,7 +875,7 @@ function alternativePart(config: Config, alternative: ClockAlternative): Coordin
         ...(result.always_on_reasons !== undefined && { always_on: result.always_on_reasons }),
         plan: { ...(overrides?.terminal_swing_count !== undefined && { terminal_swing_count: overrides.terminal_swing_count }),
             ...(overrides?.lcm !== undefined && { lcm: overrides.lcm }),
-            ...(fractionalSwingsOf(result.output_cycle_plan).fractional_swings === true && { fractional_swings: true as const }) },
+            ...fractionalSwingsOf(result.output_cycle_plan) },
     };
 }
 

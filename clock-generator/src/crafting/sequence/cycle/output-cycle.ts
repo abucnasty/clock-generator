@@ -15,7 +15,7 @@ import { returnedTargetRefusal } from "./target-ends";
 import type { ExhaustPlan } from "../../exhaust";
 import type { ExhaustDecision } from "../../../data-types/build-plan";
 import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../planner/exhaust";
-import { allocateOutputTransfers, rateSharesOf, recipeSharesOf } from "./output-shares";
+import { allocateOutputTransfers, checkEqualOutputTransfers, rateSharesOf, recipeSharesOf } from "./output-shares";
 
 export interface OutputCyclePlan {
     /** Duration of a single base cycle (before LCM multiplication) */
@@ -77,6 +77,7 @@ export const OutputCyclePlan = {
 // Internal arithmetic provenance, separate from final-taker aggregate reporting. It adds no serialized plan/API field.
 const planned_terminal_counts = new WeakMap<OutputCyclePlan, number>();
 const machine_output_shares = new WeakSet<OutputCyclePlan>();
+const equal_output_share_plans = new WeakSet<OutputCyclePlan>();
 
 export function plannedTerminalSwingCount(plan: OutputCyclePlan): number | undefined {
     return planned_terminal_counts.get(plan);
@@ -84,6 +85,16 @@ export function plannedTerminalSwingCount(plan: OutputCyclePlan): number | undef
 
 export function usesMachineOutputShares(plan: OutputCyclePlan): boolean {
     return machine_output_shares.has(plan);
+}
+
+export function usesEqualOutputShares(plan: OutputCyclePlan): boolean {
+    return equal_output_share_plans.has(plan);
+}
+
+/** Retain internal planning inputs when a clock's windows are replayed. */
+export function markMachineOutputShares(plan: OutputCyclePlan, equal_output_shares: boolean): void {
+    machine_output_shares.add(plan);
+    if (equal_output_shares) equal_output_share_plans.add(plan);
 }
 
 // The plans made with fractional swings asked for, whether or not a swing came out fractional; no serialized field either
@@ -176,12 +187,13 @@ function createPlan(
     /** The "Euclidean Swings" alternative's planning: swings a cycle as the fraction the machines make, alternated over sub-cycles */
     fractional_swings: boolean = false,
     for_rates: boolean = false,
+    equal_output_shares: boolean = false,
 ): OutputCyclePlan {
     assertMachineResultTargetsSupported(entity_registry);
     if (target_production_rate.counts === "destroyed") {
         return createDestroyedPlan(target_production_rate, entity_registry, config, config_overrides, exhaust);
     }
-    const plan = createMadePlan(target_production_rate, entity_registry, config, max_possible_swings, config_overrides, fractional_swings, for_rates);
+    const plan = createMadePlan(target_production_rate, entity_registry, config, max_possible_swings, config_overrides, fractional_swings, for_rates, equal_output_shares);
     if (fractional_swings) {
         planned_with_fractional_swings.add(plan);
     }
@@ -196,6 +208,7 @@ function createMadePlan(
     config_overrides: Partial<ConfigOverrides>,
     fractional_swings: boolean,
     for_rates: boolean,
+    equal_output_shares: boolean,
 ): OutputCyclePlan {
     const returned = returnedTargetRefusal({ item: target_production_rate.machine_production_rate.item, counts: "made" },
         target_production_rate.exact_setpoint ?? target_production_rate.total_production_rate.amount_per_second.toDecimal(), entity_registry);
@@ -281,7 +294,7 @@ function createMadePlan(
     const final_window_cycle_duration = Duration.ofTicks(final_window_cycle_ticks.toDecimal(), exact && ratioOf(final_window_cycle_ticks))
 
     const groups = recipeSharesOf(config, output_machines, entity_registry, output_stack_size);
-    const balance = (shares?: ReadonlyMap<string, Fraction>) => transfersOfBalance(madeTargetBalance(
+    const balance = (shares?: ReadonlyMap<string, Fraction>) => madeTargetBalance(
         output_machines,
         entity_registry,
         config,
@@ -289,11 +302,21 @@ function createMadePlan(
         output_stack_size,
         final_window_cycle_duration.ticks,
         shares,
-    ), entity_registry);
-    const swing_counts = for_rates ? balance(rateSharesOf(groups, swings_per_cycle))
-        : allocateOutputTransfers(target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks, output_stack_size, config_overrides, balance);
+    );
+    const transfers = (shares?: ReadonlyMap<string, Fraction>) => transfersOfBalance(balance(shares), entity_registry);
+    let swing_counts: EntityTransferCountMap;
+    if (for_rates) {
+        swing_counts = transfers(rateSharesOf(groups, swings_per_cycle));
+    } else if (equal_output_shares && groups.length > 0) {
+        const equal = balance();
+        swing_counts = transfersOfBalance(equal, entity_registry);
+        checkEqualOutputTransfers(config, target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks,
+            output_stack_size, config_overrides, equal, swing_counts);
+    } else {
+        swing_counts = allocateOutputTransfers(target_production_rate, groups, swings_per_cycle, final_window_cycle_ticks, output_stack_size, config_overrides, transfers);
+    }
     const markPlan = (plan: OutputCyclePlan): OutputCyclePlan => {
-        if (groups.length > 0) machine_output_shares.add(plan);
+        if (groups.length > 0) markMachineOutputShares(plan, equal_output_shares);
         return withPlannedTerminalCount(plan, swings_per_cycle);
     };
 

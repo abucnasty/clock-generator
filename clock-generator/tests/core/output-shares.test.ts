@@ -42,12 +42,20 @@ function roundedInputHands(): Config {
     };
 }
 
-function typeScriptPlan(config: Config) {
+function typeScriptPlan(config: Config, equal_output_shares?: true) {
     const registry = createEntityRegistryFromConfig(config);
     const prepared = corePrepare(config, false);
-    const { output_cycle_plan, all_output_inserters } = plannedOutputCycleOf(config, registry, new Map(prepared.crafts), quiet);
+    const { output_cycle_plan, all_output_inserters } = plannedOutputCycleOf(config, registry, new Map(prepared.crafts), quiet, false, equal_output_shares);
     const { recipe_lcm } = transferPlanOf(config, output_cycle_plan, registry);
     return sharesOf(output_cycle_plan, recipe_lcm, all_output_inserters);
+}
+
+function nativePlan(config: Config, equal_output_shares?: true) {
+    const options = { logger: quiet, equal_output_shares };
+    const run = runBuild(config, options);
+    const takers = run.entity_registry.getAll().filter(Entity.isInserter)
+        .filter(arm => run.output_inserter_ids.has(arm.entity_id.id));
+    return sharesOf(run.output_cycle_plan, run.recipe_lcm, takers);
 }
 
 function sharesOf(plan: OutputCyclePlan, lcm: number, takers: readonly Inserter[]) {
@@ -114,5 +122,27 @@ describe("Round-Robin Polling with output shares", () => {
         const config = roundedInputHands();
         expect(() => generateClockForConfig({ ...config, overrides: { ...config.overrides, lcm: 1 } }, { logger: quiet }))
             .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "4", window_cycle_ticks: 96 } }));
+    });
+});
+
+describe("equal output shares at the final repeating period", () => {
+    it.each([typeScriptPlan, nativePlan])("%# keeps an explicit swing count and period when equal hands fit", plan => {
+        const config = { ...fourGearMachines(), setpoint: { item: "iron-gear-wheel", items_per_second: 20, copies: 1 },
+            overrides: { terminal_swing_count: 1, lcm: 11 } };
+        expect(plan(config)).toEqual({ period: 528, requested: 1, hands: [12, 10, 10, 12] });
+        expect(plan(config, true)).toEqual({ period: 528, requested: 1, hands: [11, 11, 11, 11] });
+    });
+
+    it.each([typeScriptPlan, nativePlan])("%# declines equal hands above the slow machines' caps even when the group has spare capacity", plan => {
+        const config = { ...fourGearMachines(), overrides: { terminal_swing_count: 1, lcm: 12 } };
+        expect(plan(config)).toEqual({ period: 528, requested: 1, hands: [13, 11, 11, 13] });
+        expect(() => plan(config, true)).toThrow(/Equal shares need 12 hands per machine/);
+    });
+
+    it.each([typeScriptPlan, nativePlan])("%# declines a period with fractional upstream hands though all terminal caps fit", plan => {
+        const config = roundedInputHands();
+        expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
+        const forced = { ...config, overrides: { ...config.overrides, lcm: 1, ignored_lcm_ingredients: ["iron-plate"] } };
+        expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
     });
 });

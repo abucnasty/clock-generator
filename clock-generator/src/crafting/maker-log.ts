@@ -155,6 +155,7 @@ export interface TaktStepNote {
     count: number | null;
     steady_cycle: number;
     transform: "hand_rest";
+    output_shares?: "equal";
 }
 
 /** What a generation asks of its log besides the events */

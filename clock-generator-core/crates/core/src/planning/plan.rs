@@ -176,7 +176,7 @@ pub struct Plan {
     /// `swingsMadeOf` the prepare's crafts (`fractionalStartOf`); none for a destroyed target (no prepare)
     pub fractional_start: Option<Fraction>,
     pub swings: Fraction,
-    shares_by_speed: bool,
+    pub(crate) has_output_shares: bool,
     pub swings_overridden: bool,
     /// The sub-cycles of fractional swings (`OutputCyclePlan.cycle_multiplier`): set only where they are asked and above 1
     pub cycle_multiplier: Option<f64>,
@@ -237,13 +237,13 @@ impl Plan {
     /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
     /// destroyed target, the hands brought into the first machine that destroys it)
     pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
-        let swings = if self.shares_by_speed { self.swings.to_decimal() } else { self.first_machine_swings(b) };
+        let swings = if self.has_output_shares { self.swings.to_decimal() } else { self.first_machine_swings(b) };
         1f64.max(swings.round())
     }
 
     /// `validateConfig`'s `output_swings_per_cycle` (validate-config.ts): the same sum unrounded, 1 where it is 0 (or NaN)
     pub fn output_swings_per_cycle(&self, b: &PlanBuild) -> f64 {
-        let swings = if self.shares_by_speed { self.swings.to_decimal() } else { self.first_machine_swings(b) };
+        let swings = if self.has_output_shares { self.swings.to_decimal() } else { self.first_machine_swings(b) };
         if swings == 0.0 || swings.is_nan() {
             1.0
         } else {
@@ -328,6 +328,7 @@ pub struct PlanOverrides {
     pub terminal_swing_count: Option<f64>,
     pub lcm: Option<f64>,
     pub ignored_lcm_ingredients: Vec<String>,
+    pub(crate) equal_output_shares: bool,
     /// The config's switch of the lane ends, where it states it
     pub backed_up_belts: Option<bool>,
 }
@@ -357,6 +358,7 @@ pub fn targets_of(setpoint: &Value, overrides: Option<&Value>) -> Res<(Setpoint,
             terminal_swing_count: number("terminal_swing_count"),
             lcm: number("lcm"),
             ignored_lcm_ingredients: ignored.map(|l| l.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default(),
+            equal_output_shares: false,
             backed_up_belts: overrides.and_then(|o| o.get("backed_up_belts")).and_then(Value::as_bool),
         },
     ))
@@ -872,7 +874,7 @@ fn solve_made(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> 
 }
 
 /// machineLoaders: the machine rows solved, then each machine's loaders from the machines asked directly back
-fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<Listing> {
+fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(Listing, Asked)> {
     let machines: Vec<String> = view.build.machines.iter().map(|m| m.key.clone()).collect();
     let mut asks: Vec<(String, Asked)> = Vec::new();
     for m in &machines {
@@ -902,7 +904,7 @@ fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<Listi
     for (m, _) in direct {
         list(m, view, &made, &asks, &mut listing, &mut listed, include_fuel)?;
     }
-    Ok(listing)
+    Ok((listing, made))
 }
 
 /// fuelRoundedUp with no fuel: the hands as they are, items of no hand dropped, the total summed again, `needed` set
@@ -939,9 +941,14 @@ struct OutputSeed {
     feeders: Vec<(String, f64)>,
 }
 
+struct MadeBalance {
+    transfers: Vec<Transfer>,
+    made: Asked,
+}
+
 /// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
 fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
-    shares: &std::collections::HashMap<&str, Fraction>) -> Res<Vec<Transfer>> {
+    shares: &std::collections::HashMap<&str, Fraction>) -> Res<MadeBalance> {
     let mut listing = Listing::default();
     let mut direct = Asked::new();
     for o in outputs {
@@ -973,12 +980,12 @@ fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fracti
             view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
         }
     }
-    let without_fuel = machine_loaders(view, &direct, false)?;
-    let with_fuel = machine_loaders(view, &direct, true)?;
+    let (without_fuel, _) = machine_loaders(view, &direct, false)?;
+    let (with_fuel, made) = machine_loaders(view, &direct, true)?;
     for planned in &with_fuel.0 {
         listing.add(fuel_rounded_up(planned, without_fuel.get(&planned.entity))?)?;
     }
-    Ok(listing.0)
+    Ok(MadeBalance { transfers: listing.0, made })
 }
 
 /// computeLCM: the lcm of the hands' denominators, as doubles, the ignored items left out; under a rate pair by
@@ -1173,10 +1180,17 @@ pub fn plan_of(
         });
     }
     let groups = output_shares::recipe_shares_of(b, &targets, stack)?;
-    let transfers = output_shares::allocate_output_transfers(
-        &groups, &swings, &total_duration_ticks, stack, s.exact, o,
-        |shares| balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares),
-    )?;
+    let balance = |shares: &std::collections::HashMap<&str, Fraction>| {
+        balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares)
+    };
+    let transfers = if o.equal_output_shares && !groups.is_empty() {
+        let equal = balance(&std::collections::HashMap::new())?;
+        output_shares::check_equal_transfers(b, &groups, &swings, &total_duration_ticks, stack, s.exact, o, &equal)?;
+        equal.transfers
+    } else {
+        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o,
+            |shares| Ok(balance(shares)?.transfers))?
+    };
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
     // by entity in the transfers' order
     let mut cycle_multiplier = None;
@@ -1216,7 +1230,7 @@ pub fn plan_of(
         total_duration_ticks,
         fractional_start: Some(fractional_start),
         swings,
-        shares_by_speed: !groups.is_empty(),
+        has_output_shares: !groups.is_empty(),
         swings_overridden: o.terminal_swing_count.is_some(),
         cycle_multiplier,
         swing_distribution,
@@ -1510,7 +1524,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         total_duration_ticks,
         fractional_start: None,
         swings: parse(whole_hands)?,
-        shares_by_speed: false,
+        has_output_shares: false,
         swings_overridden: forced.is_some(),
         cycle_multiplier: None,
         swing_distribution: Vec::new(),
