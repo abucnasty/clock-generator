@@ -796,7 +796,13 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     // The held parts are compared by entity number: a held inserter's id is a new one after the kept ids, a held drill's its place
     const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
     const heldDrills = new Set(numbered.held.drills.map((d) => d.entity_number));
-    for (const i of ids.left_out_inserters) if (!heldInserters.has(i.entity_number)) leaveOut(LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+    // the pickup comes before the drop: one whose drop reaches nothing but whose pickup is a chest with no slot gets the pickup's note
+    const noSlotChests = new Set(ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number));
+    const pickupAtNoSlots = new Set(geometry.ends.filter((e) => e.source?.target === "chest" && noSlotChests.has(e.source.entity_number)).map((e) => e.inserter));
+    for (const i of ids.left_out_inserters) {
+        if (heldInserters.has(i.entity_number)) continue;
+        leaveOut(pickupAtNoSlots.has(i.entity_number) ? LEFT_OUT_INSERTER_NOTES.pickup : LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+    }
     for (const d of ids.left_out_drills) if (!heldDrills.has(d.entity_number)) notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
     const unlisted = new Notes();
     const held_back = {

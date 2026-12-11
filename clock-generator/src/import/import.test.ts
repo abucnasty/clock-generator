@@ -1308,6 +1308,16 @@ describe("what the import leaves out", () => {
         expect(codesOf(build, 2, "inserter-left-out:")).toEqual(["inserter-left-out:pickup"]);
     });
 
+    it("gives an inserter from a buffer chest that has no slot, dropping onto nothing, its pickup note", () => {
+        const whitelist = { use_filters: true, filter_mode: "whitelist", filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] };
+        const build = imported(blueprint(
+            { entity_number: 1, name: "buffer-chest", position: { x: 0.5, y: -0.5 }, bar: 0 },
+            { entity_number: 2, name: "fast-inserter", position: { x: 0.5, y: 0.5 }, direction: 0, ...whitelist }));
+        // the mock: the chest has a row and no slot, and the inserter's drop reaches nothing
+        expect(build.notes).toContainEqual(expect.objectContaining({ code: "chest:no-slots", entity_number: 1 }));
+        expect(codesOf(build, 2, "inserter-left-out:")).toEqual(["inserter-left-out:pickup"]);
+    });
+
     describe("while a lane question is open", () => {
         /** L (1) takes from a chest and drops onto nothing; H (7) takes from the asked line into a machine and is held back */
         const heldAndLeft = (): Raw[] => [

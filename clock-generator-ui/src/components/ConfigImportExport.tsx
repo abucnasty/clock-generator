@@ -16,7 +16,7 @@ import { INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from 
 import { maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill, type TargetValues } from '../utils/pasteTarget';
 import type { ExampleBuild } from '../utils/exampleBuilds';
 import { focusSetpointHeading } from '../utils/introCard';
-import type { ConfigFormData } from '../utils/configForm/formData';
+import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { applyPaste, pastePreview, type ImportSelections, type PasteCategory, type PasteReferenceWarning } from '../utils/pastePreview';
 
 import { InserterDetails } from './InserterDetails';
@@ -62,6 +62,7 @@ const TARGET_MAXIMUM_ID = 'paste-target-maximum';
 const IMPORT_CAUSES_ID = 'paste-import-causes';
 const CLOCK_CAUSES_ID = 'paste-clock-causes';
 const IMPORT_LINE_ID = 'paste-import-line';
+const IMPORT_PROGRESS_ID = 'paste-import-progress';
 const PASTE_CATEGORIES: readonly PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
 const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
@@ -366,6 +367,8 @@ export function ConfigImportExport({
         return `${entityLabel('inserter', id)}: ${note ? noteText(note) : refusal.text}`;
     });
     const importErrors = importCauses.filter(cause => !cause.progress);
+    // a wait that is not the first cause stands in a line of its own, so the line of the first cause does not hide it
+    const laterProgress = importCauses.slice(1).find(cause => cause.progress);
     // what each category row does not import of what the paste read, by reason: of the import's own answer, never of a split or a selection
     const leftOut: Partial<Record<PasteCategory, string | null>> = pendingImport?.blueprint && !pendingImport.reduction
         ? Object.fromEntries(PASTE_CATEGORIES.map(category => [category, leftOutLine(category, pendingImport.blueprint!.pasted)])) : {};
@@ -524,11 +527,11 @@ export function ConfigImportExport({
     }, []);
 
     /**
-     * The item of the setpoint that holds after import: the row's where it is ticked, or where the user's build has none;
-     * else the user's build's, which the import keeps
+     * The item of the setpoint that holds after import: the row's where it is ticked and has an item (Apply writes a row
+     * with no item nowhere), or where the user's build has none; else the user's build's, which the import keeps
      */
     const heldItem = useCallback((session: Pick<BlueprintSession, 'setpoint'>, ticked: boolean) =>
-        ticked || currentTarget.item === '' ? session.setpoint.item : currentTarget.item, [currentTarget.item]);
+        (ticked && session.setpoint.item !== '') || currentTarget.item === '' ? session.setpoint.item : currentTarget.item, [currentTarget.item]);
 
     /**
      * Asks the import for the session's inputs, with the item that holds after import (`ticked`: the setpoint row is ticked).
@@ -551,10 +554,12 @@ export function ConfigImportExport({
         // the profiles as the profiles dialog left them
         profileStore.reload();
         const profileId = profileStore.startingId();
-        // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion
+        // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion, and is
+        // empty, as over a build with no setpoint, where the paste suggests none; the copies start from the user's build
         const ticked = currentTarget.item === '';
+        const empty = ticked ? currentTarget : createDefaultConfig().setpoint;
         const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true,
-            setpoint: { item: currentTarget.item, items_per_second: currentTarget.items_per_second, copies: currentTarget.copies } };
+            setpoint: { item: empty.item, items_per_second: empty.items_per_second, copies: currentTarget.copies } };
         const ask = ++blueprintAskRef.current;
         let settled: Awaited<ReturnType<typeof settle>>;
         try {
@@ -991,13 +996,16 @@ export function ConfigImportExport({
                         role={importCauses[0].progress ? 'status' : undefined} sx={{ mr: 1 }}>
                         {importCauses[0].text}
                     </Typography>}
+                    {laterProgress && <Typography id={IMPORT_PROGRESS_ID} variant="body2" color="text.secondary" role="status" sx={{ mr: 1 }}>
+                        {laterProgress.text}
+                    </Typography>}
                     <Button
                         id="confirm-factorio-import"
                         onClick={handleConfirmImport}
                         variant={forceFullImport ? 'outlined' : 'contained'}
                         color={forceFullImport ? 'inherit' : 'secondary'}
                         disabled={!canImport}
-                        aria-describedby={importCauses.length === 0 ? undefined : importErrors.length > 0 ? `${IMPORT_LINE_ID} ${IMPORT_CAUSES_ID}` : IMPORT_LINE_ID}
+                        aria-describedby={importCauses.length === 0 ? undefined : [IMPORT_LINE_ID, ...(laterProgress ? [IMPORT_PROGRESS_ID] : []), ...(importErrors.length > 0 ? [IMPORT_CAUSES_ID] : [])].join(' ')}
                     >
                         {pendingImport?.reduction ? 'Import simpler build' : forceFullImport ? 'Force import full pasted build' : 'Import Selected'}
                     </Button>

@@ -1519,6 +1519,26 @@ describe('a pasted blueprint', () => {
                 expect(importAlert()).toBeNull();
             });
 
+            it('still shows an ask still out as progress while questions are open', async () => {
+                Render();
+                await pasteText(iron);
+                const dialog = await dialogOpen();
+                const open = blueprintAnswer(lastBlueprintQuery());
+                if (open.kind !== 'build') throw new Error('no build');
+                // the mock: questions are open, so their cause is the first one
+                expect(open.questions.length).toBeGreaterThan(0);
+                const words = `Answer the ${open.questions.length} question${open.questions.length === 1 ? '' : 's'} below.`;
+                validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? new Promise(() => {}) : incoming);
+                const asks = asked('pasted-blueprint').length;
+                typeCopies(dialog, '3');
+                await vi.waitFor(() => expect(asked('pasted-blueprint').length).toBeGreaterThan(asks));
+                expect(importAlert()).not.toBeNull();
+                expect(within(importAlert()!).queryByText(words)).not.toBeNull();
+                expect(within(importAlert()!).queryByText('Reading the blueprint again…')).toBeNull();
+                expect(description()).toContain('Reading the blueprint again…');
+                expect(screen.queryAllByRole('status').some(it => it.textContent === 'Reading the blueprint again…')).toBe(true);
+            });
+
             it('gives the geometry problem', async () => {
                 props.currentForm.inserters = [{ id: 1, _uuid: 'kept-drop', source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.5 } } }];
                 const { user, dialog } = await pasteReady(lineMock());
@@ -1755,6 +1775,56 @@ describe('a pasted blueprint', () => {
                 await user.click(apply());
                 const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
                 expect(next.setpoint).toMatchObject({ item: A, items_per_second: 2.5, copies: 1 });
+            });
+
+            it('asks with the open build\'s item once the ticked row is cleared, as Apply then keeps it', async () => {
+                openSetpoint();
+                answerB();
+                const { user } = Render();
+                await pasteText(bendMock());
+                const dialog = await dialogOpen();
+                const setpoint = rowOf(dialog);
+                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
+                // the field shows its clear button once it has the focus
+                await user.click(setpoint.getByRole('combobox', { name: 'Setpoint item' }));
+                await user.click(setpoint.getByRole('button', { name: 'Clear' }));
+                expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(3));
+                expect(askedItems()).toEqual([A, B, A]);
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint).toMatchObject({ item: A, items_per_second: 2.5 });
+            });
+
+            describe('a paste with no suggestion', () => {
+                /** Pastes the bend mock, which has no machine, over the open setpoint, and checks that its answer suggests nothing */
+                async function pasteNoSuggestion() {
+                    openSetpoint();
+                    const view = Render();
+                    await pasteText(bendMock());
+                    const dialog = await dialogOpen();
+                    const open = blueprintAnswer(lastBlueprintQuery());
+                    if (open.kind !== 'build') throw new Error('no build');
+                    expect(Option.toNullable(open.suggested_target)).toBeNull();
+                    return { ...view, dialog, setpoint: rowOf(dialog) };
+                }
+
+                it('starts the row empty, with no estimate, not from the open build', async () => {
+                    const { dialog, setpoint } = await pasteNoSuggestion();
+                    expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
+                    expect(setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).not.toBe('2.5');
+                    expect(dialog.querySelector('#paste-target-caption')).toBeNull();
+                    expect(askedItems()).toEqual([A]);
+                });
+
+                it('asks with the open build\'s item after a Copies edit on the empty row', async () => {
+                    const { dialog, setpoint } = await pasteNoSuggestion();
+                    expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
+                    typeCopies(dialog, '2');
+                    await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
+                    expect(askedItems()).toEqual([A, A]);
+                });
             });
         });
     });
