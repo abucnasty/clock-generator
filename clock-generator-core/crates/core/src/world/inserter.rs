@@ -371,10 +371,10 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 }
 
 /// One update of a turning arm at the belt, after the lanes moved: the stack it goes for is kept from update to update
-/// while it stands in reach (when it left, the hand stands still for this update); a hand near its pickup position goes
-/// for the stack, the furthest upstream in reach on the nearest lane that has one, and takes from it when it is on it;
-/// a hand farther away goes for its pickup position and takes on coming to it. `may_take(item)`: the sink takes the
-/// item now. The quantity taken (0 for none) and its item.
+/// while it stands in reach (when it left, the hand stands still for this update). A returning hand outside the
+/// pickup area goes to its pickup position first. On arrival it can spend the rest of the update's movement budget
+/// on a stack, the furthest upstream in reach on the nearest lane that has one. `may_take(item)`: the sink takes
+/// the item now. Returns the item and quantity taken.
 fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
     let Pickup::Belt { belt, stocks, lane_order, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
@@ -384,6 +384,10 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     arm.catch_up(tick, ins.held.is_none());
     arm.at = Some(tick);
     if arm.shut > 0 {
+        return None;
+    }
+    let mut budget = arm.motion_budget();
+    if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, false, &mut budget) {
         return None;
     }
     let taken_already = stocks.iter().any(|&s| all_stocks[s].has_taken_at(tick));
@@ -402,7 +406,6 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
             lost = true;
         }
     }
-    let near = arm.near();
     let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
         for &index in lane_order {
             if index >= belt_lanes.len() || !may_take(lanes[belt_lanes[index]].item) {
@@ -415,32 +418,19 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         }
         None
     };
-    if found.is_none() && near {
+    if found.is_none() {
         found = furthest(lanes, all_stocks, shared_lanes);
     }
     arm.lock = found.map(|(index, position, _)| (index, position));
     if lost {
         return None;
     }
-    let target = if near {
-        match found {
-            Some((index, position, count)) => {
-                let (angle, radius) = arm.place(index, position);
-                arm.step(angle, radius, true).then_some((index, position, count))
-            }
-            None => {
-                arm.step(0.0, arm.reach, false);
-                None
-            }
-        }
-    } else if arm.step(0.0, arm.reach, false) {
-        let stack = found.or_else(|| furthest(lanes, all_stocks, shared_lanes));
-        stack.filter(|&(index, position, _)| arm.takes_on_arrival(arm.place(index, position).1))
-    } else {
-        None
+    let Some((index, position, count)) = found else {
+        arm.step_with_budget(0.0, arm.reach, false, &mut budget);
+        return None;
     };
-    let (index, position, count) = target?;
-    if taken_already {
+    let (angle, radius) = arm.place(index, position);
+    if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
         return None;
     }
     let lane = &mut lanes[belt_lanes[index]];
@@ -451,8 +441,6 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     if quantity <= 0.0 {
         return None;
     }
-    let (angle, radius) = arm.place(index, position);
-    (arm.angle, arm.radius) = (angle, radius);
     arm.lock = None;
     Some((item, quantity))
 }
