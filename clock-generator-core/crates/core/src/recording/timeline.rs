@@ -279,7 +279,7 @@ impl Timeline {
             let amount = now - c.before;
             if amount > 0.0 {
                 let item = match c.count {
-                    Count::Produced(m) => Some(Some(world.machines[m].output_item)),
+                    Count::Produced(m) => world.machines[m].output_item.map(Some),
                     Count::PickedUp(k) => Some(world.inserters[k].held.map(|(i, _)| i)),
                     Count::Dropped(k) => Some(self.hands[k]),
                     _ => None,

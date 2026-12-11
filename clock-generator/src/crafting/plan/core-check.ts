@@ -3,6 +3,7 @@ import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
 import { currentRunBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
+import type { ConfigValidation } from "./validate-config";
 
 export class SimulatorExecutionError extends Error {
     /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
@@ -46,9 +47,9 @@ export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
 }
 
 /** The request of the prepare of `config` alone, as the core takes it; with every lane a dead end where asked */
-export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolean): { text: string; live: string[] } {
+export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolean, plan = false): { text: string; live: string[] } {
     const config_made = encodeCorpus(configForSimulator(config));
-    const options_made = encodeCorpus(every_lane_dead_end ? { every_lane_dead_end: true } : {});
+    const options_made = encodeCorpus(every_lane_dead_end ? { every_lane_dead_end: true } : plan ? { plan: true } : {});
     return {
         text: JSON.stringify({ kind: "prepare_only", config: config_made.text, options: options_made.text }),
         live: [...config_made.live, ...options_made.live],
@@ -57,9 +58,24 @@ export function prepareOnlyRequestOf(config: Config, every_lane_dead_end: boolea
 
 /** Prepare the build and read each machine's craft count in registry order. */
 export function corePrepare(config: Config, every_lane_dead_end: boolean): CorePrepared {
+    const answer = preparedAnswer(config, every_lane_dead_end, false);
+    return { crafts: answer.crafts, ticks: answer.ticks };
+}
+
+/** Check uses the same fluid cycle and transfer arithmetic as a generation. */
+export function coreFluidCheck(config: Config): ConfigValidation {
+    const { plan } = preparedAnswer(config, false, true);
+    if (plan === null || typeof plan !== "object") throw malformed();
+    if ("refused" in plan && typeof plan.refused === "string") throw new Error(plan.refused);
+    if (!("transfer_plan" in plan && "used_lcm" in plan && "output_swings_per_cycle" in plan
+        && "cycle_ticks" in plan && "window_cycle_ticks" in plan)) throw malformed();
+    return { ...plan, counts: "made" } as ConfigValidation;
+}
+
+function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: boolean): CorePrepared & { plan?: unknown } {
     const to = currentRunBackend();
     if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
-    const request = prepareOnlyRequestOf(config, every_lane_dead_end);
+    const request = prepareOnlyRequestOf(config, every_lane_dead_end, plan);
     if (request.live.length > 0) throw new SimulatorExecutionError(`Cannot send live values to the simulator: ${request.live.join(", ")}`);
     let counts = counted.get(to);
     if (counts === undefined) counted.set(to, counts = { asked: 0, answered: 0, core_ms: 0 });
@@ -82,7 +98,7 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
         !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
-    return { crafts: answer.crafts, ticks: answer.ticks };
+    return { crafts: answer.crafts, ticks: answer.ticks, ...("plan" in answer && { plan: answer.plan }) };
 }
 
 const malformed = () => new SimulatorExecutionError("The simulator returned a malformed prepare_only answer.");

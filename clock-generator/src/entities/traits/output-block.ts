@@ -47,6 +47,7 @@ export function mainOutputBlock(selection: RecipeSelectionTrait, recipe: RecipeM
 /** A machine's output block, each result as output-block.ts gives it: the main product by the rule, the by-products at their stack */
 export function machineOutputBlock(selection: RecipeSelectionTrait, recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier): OutputBlockTrait {
     const rule = ruleOf(selection);
+    if (recipe.outputs.length === 0) return { rule, per_result: [] };
     const main = mainOutputBlock(selection, recipe, overload_multiplier);
     return {
         rule,

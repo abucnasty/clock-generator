@@ -518,6 +518,18 @@ describe("a drill waiting for ore", () => {
     });
 });
 
+const fluidSetpointMock = (): {
+    blueprint: { entities: (Raw & { entity_number: number; position: Point })[] }; research: ImportInputs["research"];
+} => JSON.parse(read(path.join(__dirname, "fixtures", "fluid-setpoint-mock.json")));
+
+it("suggests the molten iron and its modeled ceiling for the five-entity foundry paste", () => {
+    const { blueprint, research } = fluidSetpointMock();
+    const result = importBlueprint(pack({ blueprint }), { research, answers: {} }, DATA);
+    expect(result.kind === "build" ? result.suggested_target?.target : result).toMatchObject({
+        item: "molten-iron", items_per_second: 93.75, copies: 1,
+    });
+});
+
 describe("a text that gives no build", () => {
     it.each([
         ["book", pack({ blueprint_book: { blueprints: [{ index: 0, blueprint: { item: "blueprint", entities: [], version: VERSION_2 } }], item: "blueprint-book", version: VERSION_2 } })],
@@ -1313,6 +1325,27 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         expect(cutLane(build, 30, 2)).toMatchObject({ role: "drops", item: "nutrients", target: false });
         expect(exportQuestions(build)).toEqual(["lane-export:30:2"]);
         expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it("honors a fluid picked in the cut and applies its input ceiling", () => {
+        const { blueprint, research } = fluidSetpointMock();
+        const foundry = blueprint.entities.map(entity => ({
+            ...entity, entity_number: 399 + entity.entity_number,
+            position: { x: entity.position.x + 40, y: entity.position.y },
+            ...(entity.entity_number === 2 && { override_stack_size: 1 }),
+        }));
+        const entities = [...cutEntities, ...foundry];
+        const inputs = { selection: [100, 200, 400], research };
+        expect(imported(entities, inputs).suggested_target?.target.item).toBe("rocket-fuel");
+
+        const build = imported(entities, { ...inputs, setpoint: { item: "molten-iron" } });
+        expect(build.selection?.units).toEqual([100, 200, 400]);
+        expect(build.suggested_target).toMatchObject({
+            product_kind: "fluid",
+            target: { item: "molten-iron", items_per_second: 37.5, copies: 1 },
+            build_limit: { machines_per_second: 93.75 },
+        });
+        expect(build.output_lines_item).toBeNull();
     });
 
     it("suggests nutrients again when a cut removes the taker", () => {

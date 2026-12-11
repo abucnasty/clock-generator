@@ -33,7 +33,10 @@ export const SUMMARY_COPY = {
     noLaneCheckMissingFeature: 'the generator cannot do this check at this time',
     noLaneCheckStopped: 'the lanes could not be checked',
     // beside Underproduces or Overproduces off the setpoint: the rate it makes
-    makesOf: (rate: string, target: string, counts?: TargetCounts) => `${rateVerbs(counts).third} ${rate}/s of ${target}/s`,
+    makesOf: (rate: string, target: string, counts?: TargetCounts, fluid = false) => {
+        const unit = fluid ? ' fluid/s' : '/s';
+        return `${rateVerbs(counts).third} ${rate}${unit} of ${target}${unit}`;
+    },
     // beside Oscillates (oscillationWords): what the window cycles off the expected output make, and the repeat where it is proven
     oscillatesThen: (verb: string, first: string, second: string, unit: string, expected: string) => `${verb} ${first} then ${second} items ${unit}, ${expected} expected`,
     oscillatesRange: (verb: string, lowest: string, highest: string, unit: string, expected: string) => `${verb} ${lowest} to ${highest} items ${unit}, ${expected} expected`,
@@ -86,7 +89,10 @@ export const SUMMARY_COPY = {
     // on the card, where no clocked inserter picks up from a belt
     beltLineNone: 'No inserter on the clock picks up from a belt.',
     // how a selected clock differs from the recommended one
-    differsRate: (rate: string, target: string, counts?: TargetCounts) => `This one ${rateVerbs(counts).third} ${rate}/s, not ${target}/s.`,
+    differsRate: (rate: string, target: string, counts?: TargetCounts, fluid = false) => {
+        const unit = fluid ? ' fluid/s' : '/s';
+        return `This one ${rateVerbs(counts).third} ${rate}${unit}, not ${target}${unit}.`;
+    },
     differsMoreWakeUps: (n: number) => `It wakes inserters ${n} more ${n === 1 ? 'time' : 'times'} a minute than the recommended clock.`,
     differsFewerWakeUps: (n: number) => `It wakes inserters ${n} fewer ${n === 1 ? 'time' : 'times'} a minute than the recommended clock.`,
     differsNoRecovery: 'It does not go back to its rate after a supply stop or an output blockage.',
@@ -194,7 +200,7 @@ export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | '
     if (isOffTarget(clock)) {
         const term = clock.ranking.rate_off_target < 0 ? SUMMARY_COPY.underproduces : SUMMARY_COPY.overproduces;
         return rateNotChecked(clock) ? { term }
-            : { term, detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts) };
+            : { term, detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts, clock.assessment.product_kind === 'fluid') };
     }
     if (clock.verdict !== 'unstable') return { term: SUMMARY_COPY.stable };
     const notRun = laneCheckNotRunOf(clock);
@@ -367,8 +373,9 @@ export function lossLimitText(clock: Pick<SummaryClock, 'assessment'>, itemLabel
  * clock with a loss on a lane its copies share, what all the copies made in their run together (shownRateOf).
  */
 export function makesText(clock: Pick<SummaryClock, 'assessment' | 'checkedLanes'>, copies: number): { value: string; sub: string } {
+    const rate = rateText(shownRateOf(clock));
     return {
-        value: SUMMARY_COPY.makes(rateText(shownRateOf(clock))),
+        value: clock.assessment.product_kind === 'fluid' ? `${rate} fluid/s` : SUMMARY_COPY.makes(rate),
         sub: copies !== 1 ? SUMMARY_COPY.allCopies(copies) : '',
     };
 }
@@ -409,6 +416,11 @@ export function wakeUpsText(clock: Pick<SummaryClock, 'assessment'>, start: Judg
     return { value: SUMMARY_COPY.wakeUps(Math.round(perMinute)), sub };
 }
 
+/** On fluid results, omit the empty total and keep any counted wakeups from the inserters feeding the build. */
+export function showsWakeUps(clock: Pick<SummaryClock, 'assessment'>): boolean {
+    return clock.assessment.product_kind !== 'fluid' || clock.assessment.wake_ups_per_minute !== 0;
+}
+
 /** The signals of one copy a minute, rounded as the wakeups are: "40 a minute", "one copy"; or "Not counted" */
 export function signalsText(clock: Pick<SummaryClock, 'assessment'>): { value: string; sub: string } {
     const perMinute = clock.assessment.signals_per_minute;
@@ -428,7 +440,7 @@ export function differenceFromRecommended(selected: SummaryClock, recommended: S
     // the rate it shows off the setpoint: its own, or on a loss on a shared lane what all the copies made
     const rateDiffers = Math.abs(shownRateOf(selected) - targetOf(selected)) >= MIN_OFF_TARGET;
     if (rateDiffers && !rateNotChecked(selected)) {
-        sentences.push(SUMMARY_COPY.differsRate(rateText(shownRateOf(selected)), rateText(targetOf(selected)), selected.counts));
+        sentences.push(SUMMARY_COPY.differsRate(rateText(shownRateOf(selected)), rateText(targetOf(selected)), selected.counts, selected.assessment.product_kind === 'fluid'));
     }
     // at the setpoint, a clock that underproduces or overproduces beside a stable recommended clock (off it, the rate says so)
     const selectedTerm = outputTermOf(selected).term;

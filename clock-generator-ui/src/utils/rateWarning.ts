@@ -87,6 +87,7 @@ function clockWarningOf(
     // the rate the page shows (shownRateOf); the target is the assessment's rate less how far it is off it
     const items_per_second = shownRateOf(alternative);
     const target = alternative.assessment.items_per_second - alternative.ranking.rate_off_target;
+    const unit = alternative.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
     const runsFast = alternative.ranking.runs_fast;
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
     if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
@@ -94,14 +95,14 @@ function clockWarningOf(
     } else if (runsFast !== undefined) {
         warnings.push(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${sentencePercent(runsFast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
-            + `${Number(items_per_second.toFixed(3))}/s for the ${Number(target.toFixed(3))}/s requested, `
+            + `${Number(items_per_second.toFixed(3))}${unit} for the ${Number(target.toFixed(3))}${unit} requested, `
             + 'within the 0.1% a rounded clock may run and what the machines can make.');
     } else if (alternative.ranking.stable_above_target === true) {
-        warnings.push(`This clock runs over the setpoint: ${sentenceFigure(items_per_second)}/s for the ${sentenceFigure(target)}/s requested, `
+        warnings.push(`This clock runs over the setpoint: ${sentenceFigure(items_per_second)}${unit} for the ${sentenceFigure(target)}${unit} requested, `
             + `${sentencePercent(alternative.ranking.rate_off_target / target)} over, in the simulator.`);
     } else if (Math.abs(alternative.ranking.rate_off_target) >= MIN_SHORTFALL) {
-        warnings.push(`This clock’s output rate differs from the setpoint: it runs at ${sentenceFigure(items_per_second)}/s; requested `
-            + `${sentenceFigure(target)}/s in the simulator.`);
+        warnings.push(`This clock’s output rate differs from the setpoint: it runs at ${sentenceFigure(items_per_second)}${unit}; requested `
+            + `${sentenceFigure(target)}${unit} in the simulator.`);
     }
     if (alternative.assessment.holds === false) {
         // at the setpoint, a clock whose status is Oscillates (outputTermOf: the engine's reason `oscillation`) says what it means
@@ -138,7 +139,8 @@ export function copyBlueprintLabelOf(
     }
     const label = running ? COPY_CURRENT_BEST_LABEL : COPY_BLUEPRINT_LABEL;
     if (alternative && isBelowTarget(alternative)) {
-        return `${label} (${sentenceFigure(shownRateOf(alternative))}/s, below setpoint)`;
+        const unit = alternative.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
+        return `${label} (${sentenceFigure(shownRateOf(alternative))}${unit}, below setpoint)`;
     }
     return label;
 }

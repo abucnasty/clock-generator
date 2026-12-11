@@ -207,7 +207,7 @@ function endsOf(config: Config) {
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts)
     withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine)));
 
-    const outputsOf = (id: number) => machines.get(id)?.yield.results.map(result => result.item) ?? [];
+    const outputsOf = (id: number) => machines.get(id)?.yield.results.filter(result => result.product_kind !== "fluid").map(result => result.item) ?? [];
     const put_into: PutIntoView = {
         machineOutputs: outputsOf,
         beltItems: id => (belt_lanes.get(id) ?? []).map(lane => lane.ingredient_name),

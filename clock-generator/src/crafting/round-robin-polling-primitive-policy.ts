@@ -70,6 +70,7 @@ export interface PrimitiveRoundRobinPollingAttemptReport {
 /** Preserve the historical reporting alias; only the new policy supplies a different verification unit. */
 interface VerificationPlanningResult {
     used_terminal_swing_count: number;
+    output_cycle_plan?: Pick<BlueprintGenerationResult["output_cycle_plan"], "fluid_per_cycle">;
     primitive_round_robin_polling?: PrimitiveRoundRobinPollingPolicy;
     secondary_planning?: SecondaryPlanningProvenance;
 }
@@ -79,6 +80,7 @@ export function verificationTerminalCountOf(result: VerificationPlanningResult):
 }
 
 export function verificationPlanningConfigOf(config: Config, result: VerificationPlanningResult): Config {
+    if (result.output_cycle_plan?.fluid_per_cycle !== undefined) return config;
     const cycles = result.primitive_round_robin_polling?.grouped_cycles ?? result.secondary_planning?.effective_lcm;
     return { ...config, overrides: { ...config.overrides, terminal_swing_count: verificationTerminalCountOf(result),
         ...(cycles === undefined ? {} : { lcm: cycles }) } };

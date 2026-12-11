@@ -3,7 +3,7 @@ import { alpha, Box, Button, CircularProgress, Typography } from '@mui/material'
 import { useId, type ReactNode } from 'react';
 import type { ClockAlternativeView } from '../worker/types';
 import { useHeldOrder } from '../hooks/useHeldOrder';
-import { statusOf } from '../utils/clockSummary';
+import { showsWakeUps, statusOf } from '../utils/clockSummary';
 import { partitionClockRows, RECOMMENDED_COPY, type ClockRow } from '../utils/recommendedClock';
 import { fullClockName, strategyNameOf } from '../utils/strategyNames';
 import { HANDS_TEXT } from '../utils/targetCounts';
@@ -21,9 +21,6 @@ const LIST_COPY = {
     computing: (label: string) => `${label}: computing…`,
 };
 
-/** Rank, the name over its swings, the wakeups and the signals of one copy, the status mark */
-const ROW_COLUMNS = { display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) 48px 40px 20px', columnGap: 0.75, alignItems: 'center' } as const;
-
 const swingsOf = (clock: ClockAlternativeView) => clock.counts === 'destroyed' ? HANDS_TEXT.clock(clock.terminalSwingCount)
     : `${clock.terminalSwingCount} ${clock.terminalSwingCount === 1 ? 'swing' : 'swings'}`;
 const perMinute = (value: number | null | undefined) => value === null || value === undefined ? null : Math.round(value);
@@ -38,7 +35,7 @@ function spokenName(clock: ClockAlternativeView, rank: number): string {
     const signals = perMinute(clock.assessment.signals_per_minute);
     return [
         `Rank ${rank}: ${fullClockName(clock)}`,
-        wakeUps === null ? 'wakeups not counted' : `${wakeUps} wakeups a minute`,
+        ...(showsWakeUps(clock) ? [wakeUps === null ? 'wakeups not counted' : `${wakeUps} wakeups a minute`] : []),
         signals === null ? 'signals not counted' : `${signals} signals a minute`,
         status.detail ? `${status.text}, ${status.detail}` : status.text,
     ].join('; ');
@@ -69,6 +66,10 @@ export function ClockList({ alternatives, selectedIndex, onSelect, onCompare, pe
     const held = useHeldOrder(alternatives, running);
     const isStable = (clock: ClockAlternativeView) => statusOf(clock).kind === 'stable';
     const { stable, unstable } = partitionClockRows(alternatives, { isStable, held });
+    const wakeUpsColumn = alternatives.length === 0 || alternatives.some(showsWakeUps);
+    const rowColumns = {
+        display: 'grid', gridTemplateColumns: `20px minmax(0, 1fr) ${wakeUpsColumn ? '48px ' : ''}40px 20px`, columnGap: 0.75, alignItems: 'center',
+    } as const;
 
     // the index is the one drawn in this render, so a press cannot land on a row that has since moved
     const renderRow = ({ alternative, index, rank }: ClockRow<ClockAlternativeView>) => {
@@ -77,11 +78,13 @@ export function ClockList({ alternatives, selectedIndex, onSelect, onCompare, pe
         // under the name, where the clock is not Stable: the rate it makes, or the status's word
         const statusLine = status.kind === 'stable' ? null
             : (status.kind === 'underproduces' || status.kind === 'overproduces') && status.detail ? status.detail : status.text;
+        const swings = alternative.assessment.product_kind === 'fluid' ? null : swingsOf(alternative);
+        const showWakeUps = showsWakeUps(alternative);
         const wakeUps = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
         return (
             <Box component="label" key={alternative.id} data-clock-row={alternative.id} sx={theme => ({
-                ...ROW_COLUMNS, minHeight: 44, px: 0.5, py: 0.5, cursor: 'pointer', borderBottom: 1, borderColor: 'divider',
+                ...rowColumns, minHeight: 44, px: 0.5, py: 0.5, cursor: 'pointer', borderBottom: 1, borderColor: 'divider',
                 bgcolor: selected ? alpha(theme.palette.primary.main, theme.palette.action.selectedOpacity) : undefined,
                 '&:hover': { bgcolor: selected ? alpha(theme.palette.primary.main, theme.palette.action.selectedOpacity + theme.palette.action.hoverOpacity) : 'action.hover' },
                 '&:has(input:focus-visible)': { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: -2 },
@@ -91,12 +94,13 @@ export function ClockList({ alternatives, selectedIndex, onSelect, onCompare, pe
                 <Box component="span" aria-hidden data-rank="" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: rank === 1 ? 700 : undefined }}>{rank}</Box>
                 <Box component="span" aria-hidden sx={{ minWidth: 0 }}>
                     <Box component="span" data-clock-name="" sx={{ display: 'block', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{strategyNameOf(alternative)}</Box>
-                    <Typography component="span" variant="caption" color={selected ? 'text.primary' : 'text.secondary'} data-clock-swings=""
+                    {(swings || statusLine) && <Typography component="span" variant="caption" color={selected ? 'text.primary' : 'text.secondary'} data-clock-swings={swings ? '' : undefined}
                         sx={{ display: 'block', lineHeight: 1.3 }}>
-                        {swingsOf(alternative)}{statusLine && ` · ${statusLine}`}
-                    </Typography>
+                        {[swings, statusLine].filter(Boolean).join(' · ')}
+                    </Typography>}
                 </Box>
-                <Box component="span" aria-hidden data-wake-ups="" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{wakeUps ?? '—'}</Box>
+                {wakeUpsColumn && <Box component="span" aria-hidden data-wake-ups={showWakeUps ? '' : undefined}
+                    sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{showWakeUps && (wakeUps ?? '—')}</Box>}
                 <Box component="span" aria-hidden data-signals="" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{signals ?? '—'}</Box>
                 <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}><ClockStatusMark kind={status.kind} /></Box>
             </Box>
@@ -111,10 +115,10 @@ export function ClockList({ alternatives, selectedIndex, onSelect, onCompare, pe
                 </Button>
             )}>
             {/* the heads of the figures, for the eye; each row reads its own figures out with their names */}
-            <Box aria-hidden sx={{ ...ROW_COLUMNS, px: 0.5, pb: 0.5, typography: 'caption', color: 'text.secondary', lineHeight: 1.2, borderBottom: 1, borderColor: 'divider' }}>
+            <Box aria-hidden sx={{ ...rowColumns, px: 0.5, pb: 0.5, typography: 'caption', color: 'text.secondary', lineHeight: 1.2, borderBottom: 1, borderColor: 'divider' }}>
                 <Box component="span" sx={{ textAlign: 'right' }}>{LIST_COPY.rank}</Box>
                 <span>{LIST_COPY.clock}</span>
-                <Box component="span" sx={{ textAlign: 'right' }}>{LIST_COPY.wakeUps}</Box>
+                {wakeUpsColumn && <Box component="span" sx={{ textAlign: 'right' }}>{LIST_COPY.wakeUps}</Box>}
                 <Box component="span" sx={{ textAlign: 'right' }}>{LIST_COPY.signals}</Box>
                 <span />
             </Box>
@@ -131,9 +135,9 @@ export function ClockList({ alternatives, selectedIndex, onSelect, onCompare, pe
                 </Box>
             )}
             {pending.map(label => (
-                <Box key={`pending-${label}`} data-clock-pending="" sx={{ ...ROW_COLUMNS, minHeight: 36, px: 0.5, borderBottom: 1, borderColor: 'divider', color: 'text.secondary' }}>
+                <Box key={`pending-${label}`} data-clock-pending="" sx={{ ...rowColumns, minHeight: 36, px: 0.5, borderBottom: 1, borderColor: 'divider', color: 'text.secondary' }}>
                     <CircularProgress size={14} aria-hidden sx={{ justifySelf: 'end' }} />
-                    <Typography variant="caption" sx={{ gridColumn: 'span 4' }}>{LIST_COPY.computing(label)}</Typography>
+                    <Typography variant="caption" sx={{ gridColumn: '2 / -1' }}>{LIST_COPY.computing(label)}</Typography>
                 </Box>
             ))}
             {notice}

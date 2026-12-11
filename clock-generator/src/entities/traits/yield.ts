@@ -10,6 +10,7 @@ import { Ratio, ratioOf } from "./ratio";
 /** One result of a craft, the main product first */
 export interface YieldResult {
     readonly item: string;
+    readonly product_kind?: "fluid";
     readonly amount: number;
     /** The chance a craft yields it at all (`independent_probability`, or the slice of a shared roll) */
     readonly probability: number;
@@ -40,6 +41,7 @@ function resultOf(result: Ingredient, main: boolean, per_craft: Fraction, per_se
     const roll = yieldOf(result);
     return {
         item: result.name,
+        ...(result.type === "fluid" && { product_kind: "fluid" }),
         amount: roll.amount,
         probability: roll.chance,
         extra_count_fraction: roll.extra,
@@ -55,7 +57,7 @@ function resultOf(result: Ingredient, main: boolean, per_craft: Fraction, per_se
 /** What a machine's craft yields, each result as the machine makes it (machine.ts: the main product, then the by-products) */
 export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: number): YieldTrait {
     return {
-        results: recipe.outputs.map((result, index) => {
+        results: [recipe.output, ...recipe.outputs.slice(1)].map((result, index) => {
             const made = index === 0
                 ? mainProductOf(recipe, crafting_rate, productivity)
                 : byProductOf(result, crafting_rate.crafts_per_tick, productivity);

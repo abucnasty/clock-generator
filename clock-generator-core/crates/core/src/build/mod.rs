@@ -148,7 +148,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str
     // mainOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
     // overload times the main product's amount
     let main = recipe.main();
-    let blocked_at = if furnace || recipe.ingredients.is_empty() { main.stack } else { overload * main.amount };
+    let blocked_at = main.stack.map_or(0.0, |stack| if furnace || recipe.ingredients.is_empty() { stack } else { overload * main.amount });
     // byProductOf: amountPerCraftOf, the expected amount, which productivity multiplies but for the ignored part (Fraction
     // arithmetic), as the tick reads it (`amount_per_craft.toDecimal()`, yield.ts 191)
     let by_product_amounts = recipe.outputs[1..]
@@ -626,7 +626,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         }
     };
     match c.source.kind.as_str() {
-        "machine" => machine(c.source.id)?.recipe.outputs.iter().for_each(|o| add(&mut source_items, &o.name)),
+        "machine" => machine(c.source.id)?.recipe.item_outputs().for_each(|o| add(&mut source_items, &o.name)),
         "chest" => chest(c.source.id)?.gives().into_iter().for_each(|i| add(&mut source_items, i)),
         "belt" => belt(c.source.id)?.lanes.iter().for_each(|l| add(&mut source_items, &l.item)),
         other => return Err(format!("{id}: a source of type {other}")),
@@ -1036,11 +1036,21 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             Some(source) => (source, m.id % crate::copies::COPY_NUMBER_STRIDE),
             None => (config, m.id),
         };
-        Ok((m.id, machine_of(&data, m, |item| fuel_reaches_machine(supply, &data, id, item))?))
+        let machine = machine_of(data, m, |item| fuel_reaches_machine(supply, data, id, item))?;
+        let main = machine.recipe.main();
+        if main.stack.is_none() && (config.setpoint["counts"] == "destroyed" || config.setpoint["item"] != main.name
+            || m.result_target.is_some()
+            || config.machines.iter().any(|other| data.entry("recipe", &other.recipe)
+                .and_then(|r| r["ingredients"].as_array()).is_some_and(|ingredients|
+                    ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == main.name))))
+        {
+            return Err(format!("recipe {}: no item product", m.recipe));
+        }
+        Ok((m.id, machine))
     }).collect::<Res<Vec<_>>>()?;
     let mut chests = config.chests.iter().flatten().map(|c| Ok((c.id, chest_of(&data, c)?))).collect::<Res<Vec<_>>>()?;
     let outputs_of = |id: u64| -> Vec<String> {
-        machines.iter().find(|(k, _)| *k == id).map(|(_, m)| m.recipe.outputs.iter().map(|o| o.name.clone()).collect()).unwrap_or_default()
+        machines.iter().find(|(k, _)| *k == id).map(|(_, m)| m.recipe.item_outputs().map(|o| o.name.clone()).collect()).unwrap_or_default()
     };
     // a drill of the build mines its resource's `minable.result` (`drill_of`)
     let mined_of = |d: &DrillConfig| mined_item(&data, &d.mined_item_name);
@@ -1324,11 +1334,11 @@ mod tests {
     fn a_full_stack_of_plastic_still_allows_the_coal_hand_at_69_but_blocks_at_73() {
         let mut world = machine_for_acceptance("plastic-bar", json!({"crafting_speed": 61.5, "productivity": 300}));
         let machine = &mut world.machines[0];
-        assert_eq!(world.items[machine.output_item], "plastic-bar");
+        assert_eq!(world.items[machine.output_item.unwrap()], "plastic-bar");
         assert_eq!((machine.output_stack_size, machine.ingredients_blocked_at), (100.0, 146.0));
         let coal = world.items.iter().position(|item| item == "coal").unwrap();
         let slot = machine.slot_of(coal);
-        machine.inventory.set(machine.output_item, 100.0);
+        machine.inventory.set(machine.output_item.unwrap(), 100.0);
         machine.inventory.set(coal, 69.0);
         assert!(!machine.output_blocked());
         assert!(!machine.blocked_at(slot));
@@ -1350,9 +1360,9 @@ mod tests {
         assert_eq!(machine.ingredients_blocked_at, 14.0);
         let slot = machine.slot_of(nutrients);
         machine.fuel_inventory.set(nutrients, limit);
-        machine.inventory.set(machine.output_item, 13.0);
+        machine.inventory.set(machine.output_item.unwrap(), 13.0);
         assert!(!machine.blocked_at(slot));
-        machine.inventory.set(machine.output_item, 14.0);
+        machine.inventory.set(machine.output_item.unwrap(), 14.0);
         assert!(machine.blocked_at(slot));
         machine.fuel_inventory.set(nutrients, limit - 1.0);
         assert!(!machine.blocked_at(slot));

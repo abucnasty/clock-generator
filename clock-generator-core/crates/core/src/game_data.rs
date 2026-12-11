@@ -44,11 +44,12 @@ impl FactorioGameData {
     }
 }
 
-/// An item result of a recipe (recipe-metadata.ts): its amount, chance, extra count fraction and the part productivity
+/// A result of a recipe (recipe-metadata.ts): its amount, chance, extra count fraction and the part productivity
 /// does not multiply
 pub(crate) struct Output {
     pub(crate) name: String,
-    pub(crate) stack: f64,
+    /// Absent for a fluid product.
+    pub(crate) stack: Option<f64>,
     pub(crate) amount: f64,
     /// `chanceOf`
     pub(crate) chance: f64,
@@ -73,6 +74,10 @@ impl Recipe {
     pub(crate) fn main(&self) -> &Output {
         &self.outputs[0]
     }
+
+    pub(crate) fn item_outputs(&self) -> impl Iterator<Item = &Output> {
+        self.outputs.iter().filter(|o| o.stack.is_some())
+    }
 }
 
 fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> {
@@ -87,7 +92,8 @@ fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> 
     let extra = number("extra_count_fraction").unwrap_or(0.0);
     let expected = (amount + extra) * chance;
     let ignored = libm::fminimum(number("ignored_by_productivity").or(number("ignored_by_stats")).unwrap_or(0.0), expected);
-    Ok(Output { stack: data.stack_size(&name)?, name, amount, chance, extra, expected, ignored })
+    let stack = if res["type"] == "fluid" { None } else { Some(data.stack_size(&name)?) };
+    Ok(Output { stack, name, amount, chance, extra, expected, ignored })
 }
 
 pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
@@ -104,9 +110,17 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
         }
         ingredients.push((n, i["amount"].as_f64().ok_or("an ingredient without an amount")?));
     }
-    let results = items(&list("results")).iter().map(|res| output_of(data, name, res)).collect::<Res<Vec<_>>>()?;
+    let all_results = list("results");
+    let mut results = items(&all_results).iter().map(|res| output_of(data, name, res)).collect::<Res<Vec<_>>>()?;
     if results.is_empty() {
-        return Err(format!("recipe {name}: no item product"));
+        if let Some(res) = all_results.first().filter(|res| all_results.len() == 1 && res["type"] == "fluid"
+            && all_ingredients.len() == ingredients.len() && res.get("amount_min").is_none() && res.get("amount_max").is_none()) {
+            let fluid = output_of(data, name, res)?;
+            if fluid.amount > 0.0 && fluid.chance == 1.0 && fluid.extra == 0.0 {
+                results.push(fluid);
+            }
+        }
+        if results.is_empty() { return Err(format!("recipe {name}: no item product")); }
     }
     // fromRecipe: the main product is the first of the largest expected amount
     let mut main = 0;

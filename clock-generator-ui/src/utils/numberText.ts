@@ -95,8 +95,8 @@ export function shownNumberText(args: {
 }
 
 /** The most a machine can make: "max 22.97/s" */
-export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument): string {
-    return `max ${formatNumberText(rate, { locale })}/s`;
+export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, unit = '/s'): string {
+    return `max ${formatNumberText(rate, { locale })}${unit}`;
 }
 
 /** Under Items per Second: the target is the total for every copy, and what one copy makes of it */

@@ -12,6 +12,7 @@ import {
     pickNameMeaning,
     rateNotChecked,
     recoversOf,
+    showsWakeUps,
     signalsText,
     statusOf,
     SUMMARY_COPY,
@@ -127,6 +128,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
     const recommended = recommendedIndex === null ? undefined : alternatives[recommendedIndex];
     const makes = makesText(selected, selected.copies);
     const wakeUps = wakeUpsText(selected, useJudgedStart());
+    const showWakeUps = showsWakeUps(selected);
     const signals = signalsText(selected);
     const recovers = recoversOf(selected);
     const { itemLabel } = useGameNames();
@@ -173,7 +175,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
             <Box
                 sx={{
                     display: 'grid',
-                    gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' },
+                    gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: `repeat(${showWakeUps ? 4 : 3}, minmax(0, 1fr))` },
                     columnGap: 2,
                     rowGap: 1,
                     mt: 1.5,
@@ -181,7 +183,7 @@ function ClockFacts(props: SelectedProps & { nameRef: RefObject<HTMLHeadingEleme
             >
                 {/* the rate of a clock with no enable windows whose run was not checked is the planning run's: not given */}
                 {!rateNotChecked(selected) && <Fact label={rateVerbs(selected.counts).title} value={makes.value} sub={makes.sub} />}
-                <Fact label={CARD_COPY.wakeUps} value={wakeUps.value.replace(' a minute', '/min')} sub={wakeUps.sub} />
+                {showWakeUps && <Fact label={CARD_COPY.wakeUps} value={wakeUps.value.replace(' a minute', '/min')} sub={wakeUps.sub} />}
                 <Fact label={CARD_COPY.signals} value={signals.value.replace(' a minute', '/min')} sub={signals.sub} />
                 <Fact label={CARD_COPY.recovers} value={recovers.value} icon={RECOVERS_ICON[recovers.kind]} />
             </Box>

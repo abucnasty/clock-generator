@@ -247,7 +247,7 @@ pub fn world_from_json(json: &Json) -> World {
                 products_finished: y.at("products_finished").int(),
                 bonus_progress: y.at("bonus_progress").f64(),
                 carry: y.at("carry").array().iter().map(Json::f64).collect(),
-                output_item: y.at("output_item").usize(),
+                output_item: Some(y.at("output_item").usize()),
                 output_amount: y.at("output_amount").f64(),
                 output_stack_size: y.at("output_stack_size").f64(),
                 amount_per_bonus: y.at("amount_per_bonus").f64(),

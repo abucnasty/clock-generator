@@ -209,7 +209,7 @@ export function heldAtTurn(machine: Machine, turn_start: number, hand_starts: re
  * picks nothing up (Factorio 2.1.21, the original #100 scaffold).
  */
 export function roomAtTurn(machine: Machine, held: number): boolean {
-    return held < machine.output.outputBlock.ingredients_blocked_at - machine.output.ingredient.amount;
+    return machine.output.outputBlock === null || held < machine.output.outputBlock.ingredients_blocked_at - machine.output.ingredient.amount;
 }
 
 /**
@@ -234,7 +234,7 @@ function turnsWithoutRoom(entity_registry: ReadableEntityRegistry, windows: Read
         }
         if (ranges === undefined || always || hand_starts.length === 0) continue;
         const held = heldAtTurn(machine, openingTick(ranges, window_cycle_ticks), hand_starts, window_cycle_ticks);
-        if (roomAtTurn(machine, held)) continue;
+        if (machine.output.outputBlock === null || roomAtTurn(machine, held)) continue;
         const item = machine.output.item_name;
         reasons.push(`${taker.sink.id} would still hold about ${Math.round(held * 10) / 10} ${item} when its turn to take `
             + `${taken} from ${taker.source.id} begins, and it takes no ingredients from `
@@ -543,7 +543,7 @@ export function roundRobinPollingPlan(
         new Map(order.map((machine, index) => [machine, blocks ? Math.floor(index * groups / order.length) : index % groups] as const));
     const fits = (groups: number, group_of: ReadonlyMap<string, number> = assignment(machines, groups, false)): boolean =>
         Array.from(sources.values()).every(source => {
-            if (source.machine === null) return true;
+            if (source.machine === null || source.machine.output.outputBlock === null) return true;
             const available = source.machine.output.outputBlock.held_limit + source.machine.output.production_rate.amount_per_tick.toDecimal() * longest;
             const drawn = new Array<number>(groups).fill(0);
             machines.forEach(machine => { drawn[group_of.get(machine)!] += source.draws.get(machine) ?? 0; });

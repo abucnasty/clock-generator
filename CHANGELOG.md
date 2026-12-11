@@ -18,6 +18,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint reads the output belt lines its inserters drop onto
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
+- generation: set a fluid production rate to clock the inserters feeding its machines
 
 ### Changed
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module

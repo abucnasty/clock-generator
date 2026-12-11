@@ -273,7 +273,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     }
     for (_, m) in machines {
         names.extend(m.recipe.ingredients.iter().map(|(i, _)| i.as_str()));
-        names.extend(m.recipe.outputs.iter().map(|o| o.name.as_str()));
+        names.extend(m.recipe.item_outputs().map(|o| o.name.as_str()));
     }
     for a in inserters {
         names.extend(a.items.iter().map(String::as_str));
@@ -523,9 +523,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for (_, m) in machines {
         let r = &m.recipe;
         let main = r.main();
-        let out = item(&main.name);
+        let out = main.stack.map(|_| item(&main.name));
         let mut inventory: Vec<(usize, f64)> = r.ingredients.iter().map(|(i, _)| (item(i), 0.0)).collect();
-        for o in &r.outputs {
+        for o in r.item_outputs() {
             if !inventory.iter().any(|(i, _)| *i == item(&o.name)) {
                 inventory.push((item(&o.name), 0.0));
             }
@@ -540,7 +540,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     carry_names.push(&o.name);
                     carry_names.len() - 1
                 });
-                ByProduct { item: item(&o.name), max_stack_size: o.stack, amount_per_craft: *amount, carry_slot: slot }
+                ByProduct { item: item(&o.name), max_stack_size: o.stack.expect("an item by-product"), amount_per_craft: *amount, carry_slot: slot }
             })
             .collect();
         // CraftingMachineArchetype.create: into a machine through its placement port, each result up to the target
@@ -628,22 +628,22 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 carry: vec![-1.0; carry_names.len()],
                 output_item: out,
                 output_amount: main.amount + if main.extra > 0.0 { 1.0 } else { 0.0 },
-                output_stack_size: main.stack,
+                output_stack_size: main.stack.unwrap_or_default(),
                 amount_per_bonus: (if expected_is_amount { main.amount } else { main.expected }) - main.ignored,
                 bonus_per_craft: if m.productivity == 0.0 { 0.0 } else { m.productivity / 100.0 },
                 ingredients_blocked_at: m.blocked_at,
                 output_by_chance: if expected_is_amount { None } else { Some(main.expected) },
                 places_results: m.places_results,
                 discards_overflow: r.discards_overflow,
-                results: r.outputs.iter().map(|o| (item(&o.name), o.stack)).collect(),
+                results: r.item_outputs().map(|o| (item(&o.name), o.stack.unwrap())).collect(),
                 by_products,
                 inputs: r.ingredients.iter().zip(&m.limits).map(|((i, _), l)| InputView { item: item(i), limit: *l, self_kept: is_self(i) }).collect(),
                 // Ingress (ingress.ts 137): a machine that places its results views every output at its stack, any other
                 // only its main product, which blocks by its rule
                 output_views: if m.places_results {
-                    r.outputs.iter().map(|o| (item(&o.name), o.stack)).collect()
+                    r.item_outputs().map(|o| (item(&o.name), o.stack.unwrap())).collect()
                 } else {
-                    vec![(out, m.blocked_at)]
+                    out.map(|out| (out, m.blocked_at)).into_iter().collect()
                 },
                 slots,
                 slot_of,

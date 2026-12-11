@@ -1,4 +1,4 @@
-import { expectedAmount } from "../entities/machine/recipe/recipe-metadata";
+import { expectedAmount, fixedFluidProduct } from "../entities/machine/recipe/recipe-metadata";
 import { FactorioDataService } from "./factorio-data-service";
 import type { Ingredient, Recipe } from "./factorio-data-types";
 
@@ -8,10 +8,10 @@ import type { Ingredient, Recipe } from "./factorio-data-types";
  * - `choices`: the outputs the recipe offers to choose from, in the game data's order; empty for a recipe with several item
  *   results of which none can be chosen (the asteroid reprocessings, the kovarex process), where `item` is what a machine
  *   on the recipe counts as it does today.
- * A recipe with no item result (a fluid only, or none) has no output.
+ * A recipe with a fixed fluid from solid inputs offers that fluid in the made setpoint.
  */
 export type SetpointOutput =
-    | { kind: "output"; item: string; choices: string[] }
+    | { kind: "output"; item: string; choices: string[]; product_kind?: "fluid" }
     | { kind: "none" };
 
 /**
@@ -28,14 +28,20 @@ export type SetpointOutput =
  */
 export function setpointOutputOfRecipe(recipe: Recipe): SetpointOutput {
     // a recipe without results is an empty Lua table in the dump, which is {} in JSON
-    const results = (Array.isArray(recipe.results) ? recipe.results : []).filter(result => result.type !== "fluid");
+    const products = Array.isArray(recipe.results) ? recipe.results : [];
+    const inputs = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+    const fluid = fixedFluidProduct(inputs, products);
+    if (fluid !== undefined) {
+        return { kind: "output", item: fluid.name, choices: [fluid.name], product_kind: "fluid" };
+    }
+    const results = products.filter(result => result.type !== "fluid");
     if (results.length === 0) {
         return { kind: "none" };
     }
     if (results.length === 1) {
         return { kind: "output", item: results[0].name, choices: [results[0].name] };
     }
-    const ingredients = new Set((Array.isArray(recipe.ingredients) ? recipe.ingredients : []).map(ingredient => ingredient.name));
+    const ingredients = new Set(inputs.map(ingredient => ingredient.name));
     const givesBackIngredient = results.some(result => result.shared_probability !== undefined && ingredients.has(result.name));
     const choosable = givesBackIngredient ? [] : results.filter(result => !((result.ignored_by_stats ?? 0) > 0) && !ingredients.has(result.name));
     if (choosable.length === 0) {

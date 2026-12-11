@@ -16,6 +16,18 @@ const form = (overrides: Partial<Props> = {}) => show(<SetpointForm {...props} {
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 describe('what the rate counts', () => {
+    it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
+        show(<SetpointForm {...props} recipe="molten-iron" itemsPerSecond={75} copies={1}
+            recipeNames={['iron-ore-melting']} machineRecipes={['iron-ore-melting']}
+            recipeOutputOf={() => ({ kind: 'output', item: 'molten-iron', choices: ['molten-iron'], product_kind: 'fluid' })} />, {
+            names: names({ 'molten-iron': 'Molten iron' }, { 'iron-ore-melting': 'Iron ore melting' }),
+        });
+        expect.soft(screen.queryByText('Fluid per Second', { selector: 'label' })).not.toBeNull();
+        expect.soft(screen.queryByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' })?.value).toBe('75');
+        expect.soft(screen.queryByText('Molten iron', { exact: true })).not.toBeNull();
+        expect.soft(screen.queryByText('The clock assumes fluid can always leave the machine.', { exact: true })).not.toBeNull();
+    });
+
     it.each([
         { overrides: {}, reads: COUNTS_TEXT.made },
         { overrides: { showCopyOffset: true, onCopyOffsetChange: () => {} }, reads: COUNTS_TEXT.made },

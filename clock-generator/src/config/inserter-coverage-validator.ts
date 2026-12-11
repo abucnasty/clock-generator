@@ -8,6 +8,8 @@ import { chestAcceptsItem, deriveOutputTransfers, outputInserterAcceptsItem } fr
 import { fuelReachesMachine, machineFuelOf } from './supplied-fuel';
 import { filterRowsOf, infinityBeltVerdict } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
+import { refusalOfFluidSetpoint } from './setpoint-check';
+import { reasonString } from './setpoint-refusal';
 export { chestAcceptsItem } from './output-transfer';
 export { filtersExclude } from './inserter-filters';
 
@@ -342,6 +344,10 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
  * Intended to be called at the start of blueprint generation.
  */
 export function assertInserterCoverage(config: Config): void {
+    if (FactorioDataService.isAvailable()) {
+        const fluid_refusal = refusalOfFluidSetpoint(config.setpoint.item, config.setpoint.counts, config.machines.map(machine => machine.recipe));
+        if (fluid_refusal !== null) throw new Error(reasonString(fluid_refusal));
+    }
     assertInsertersInScope(config);
     const issues = validateInserterCoverage(config);
     if (issues.length > 0) {

@@ -137,7 +137,7 @@ function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapaci
     }
     const spoils = member.kind === "machine" ? new Set(member.spoilage.items.map(it => it.item)) : new Set<string>();
     for (const [item, made] of view.group_of.get(member.key)!.yields) {
-        if (spoils.has(item)) continue;
+        if (spoils.has(item) || member.yield.results.some(result => result.item === item && result.product_kind === "fluid")) continue;
         const edges = (view.out_of.get(member.key) ?? []).filter(edge => edge.item === item && leaks(view, edge, new Set()));
         consider(ceilingOf(edges)?.divide(made) ?? null, { kind: "output", item, edges, per_craft: made });
     }
@@ -243,7 +243,13 @@ export function cutsOf(demand: DemandResult): Cut[] {
 
     // C1: a recipe's machines
     const capacities = new Map(view.groups.map(group => [group.key, group.members.map(member => machineCapacityOf(view, member))]));
-    const groupCapacity = (group: ProducerGroup): Fraction => capacities.get(group.key)!.reduce((sum, capacity) => sum.add(capacity.crafts), ZERO);
+    const groupCapacity = (group: ProducerGroup): Fraction => {
+        const limits = capacities.get(group.key)!.map(capacity => capacity.crafts);
+        // Each fluid producer does one base craft per cycle. Its required craft rate is the same as its peers'.
+        return group.members[0].yield.results.some(result => result.product_kind === "fluid")
+            ? limits.reduce((a, b) => above(a, b) ? b : a).multiply(limits.length)
+            : limits.reduce((sum, limit) => sum.add(limit), ZERO);
+    };
     const trapped = trappedResultsOf(view);
     for (const group of view.groups) {
         const need = crafts.get(group.key)!;

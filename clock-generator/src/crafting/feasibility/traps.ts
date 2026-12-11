@@ -83,7 +83,8 @@ export function trappedResultsOf(view: BuildView): TrappedResult[] {
     for (const node of view.facts.nodes) {
         if (node.kind !== "machine") continue;
         for (const item of view.group_of.get(node.key)!.yields.keys()) {
-            if (node.spoilage.items.some(it => it.item === item)) continue;
+            if (node.spoilage.items.some(it => it.item === item)
+                || node.yield.results.some(result => result.item === item && result.product_kind === "fluid")) continue;
             const out = (view.out_of.get(node.key) ?? []).filter(edge => edge.item === item);
             if (out.some(edge => leaks(view, edge, new Set()))) continue;
             const port = out.find(edge => edge.to.includes("#"))?.to ?? null;

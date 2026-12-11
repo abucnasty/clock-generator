@@ -21,9 +21,13 @@ export const PROBLEM_TEXT = {
     noRate: 'Set Items per Second in the Setpoint panel to more than 0',
     noCopies: COPIES_POSITIVE_PROBLEM,
     noMachines: 'Add a machine',
-    rateAboveMax: (total: number, counts: TargetCounts = 'made', byMachines = true) =>
-        byMachines ? `Items per Second is more than the machines can ${counts === 'destroyed' ? 'destroy' : 'make'} (at most ${maxRateText(total)})`
-            : `Items per Second is more than the build can carry (at most ${maxRateText(total)})`,
+    rateAboveMax: (total: number, counts: TargetCounts = 'made', byMachines = true, fluid = false) => {
+        const label = fluid ? 'Fluid per Second' : 'Items per Second';
+        const limit = maxRateText(total, undefined, fluid);
+        return byMachines
+            ? `${label} is more than the machines can ${counts === 'destroyed' ? 'destroy' : 'make'} (at most ${limit})`
+            : `${label} is more than the build can carry (at most ${limit})`;
+    },
     machineWithoutRecipe: (machineId: number) => `Set the recipe of ${entityLabel('machine', machineId)}`,
     missingInput: (machineId: number, item: string, itemLabel: LabelOf = identity) =>
         `${entityLabel('machine', machineId)} has no source of ${nameInSentence(itemLabel(item))}`,
@@ -88,6 +92,7 @@ interface ProblemsInput {
     machines: { id: number; recipe: string }[];
     /** The most the machines making (or, for a target that counts the item destroyed, destroying) the target item can make; null or left out while it is not known */
     machinesMax?: MachinesMax | null;
+    fluid?: boolean;
 }
 
 /**
@@ -95,13 +100,14 @@ interface ProblemsInput {
  * make (which their recipes change). Coverage is collected separately by buildValidationIssues.
  * Empty when these field checks pass.
  */
-export function problemsOf({ setpoint, machines, machinesMax = null }: ProblemsInput): Problem[] {
+export function problemsOf({ setpoint, machines, machinesMax = null, fluid = false }: ProblemsInput): Problem[] {
     const problems: Problem[] = [];
     if (!setpoint.item) {
         problems.push({ text: PROBLEM_TEXT.noRecipe, target: { kind: 'target-recipe' } });
     }
     if (!isPositiveRate(setpoint.items_per_second)) {
-        problems.push({ text: PROBLEM_TEXT.noRate, target: { kind: 'target-rate' } });
+        problems.push({ text: fluid ? PROBLEM_TEXT.noRate.replace('Items per Second', 'Fluid per Second') : PROBLEM_TEXT.noRate,
+            target: { kind: 'target-rate' } });
     }
     const copiesIssue = copiesProblem(setpoint.copies);
     if (copiesIssue) {
@@ -126,7 +132,7 @@ export function problemsOf({ setpoint, machines, machinesMax = null }: ProblemsI
     const capacity = machinesMax ? totalMachineCapacity(machinesMax, setpoint.copies) : null;
     if (capacity !== null && setpoint.item && isTargetAboveMax(setpoint.items_per_second, setpoint.copies, machinesMax)) {
         problems.push({
-            text: PROBLEM_TEXT.rateAboveMax(capacity, countsOf(setpoint), machinesMax?.otherLimit === undefined),
+            text: PROBLEM_TEXT.rateAboveMax(capacity, countsOf(setpoint), machinesMax?.otherLimit === undefined, fluid),
             target: { kind: 'target-rate' },
         });
     }

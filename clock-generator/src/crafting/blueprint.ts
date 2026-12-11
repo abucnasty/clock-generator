@@ -158,7 +158,9 @@ function createDeciderCombinatorForTransfers(
  */
 function targetRateDescription(cycle: OutputCyclePlan): string {
     const target = cycle.production_rate;
-    const item_icon = SignalId.toDescriptionString(SignalId.item(target.total_production_rate.item));
+    const fluid = cycle.fluid_per_cycle !== undefined;
+    const item = target.total_production_rate.item;
+    const item_icon = fluid ? `[fluid=${item}]` : SignalId.toDescriptionString(SignalId.item(item));
     const total = target.exact_setpoint ? rateText(target.exact_setpoint) : formatRate(target.total_production_rate.amount_per_second.toDecimal());
     if (target.copies === 1) {
         return `Setpoint: ${total} ${item_icon} per second`;
@@ -402,7 +404,9 @@ export function createSignalPerInserterBlueprint(
     const inventory_transfers = history.getAllTransfers()
 
     // the game draws the icon in a label too: "[item=iron-plate] Iron plate clock"
-    let blueprint_label = `${itemIcons([final_output_item_name])} ${FactorioDataService.itemDisplayName(final_output_item_name)} clock`
+    const fluid = cycle.fluid_per_cycle !== undefined;
+    const icon = fluid ? `[fluid=${final_output_item_name}]` : itemIcons([final_output_item_name]);
+    let blueprint_label = `${icon} ${FactorioDataService.itemDisplayName(final_output_item_name)} clock`
     let x = 0.5;
 
 
@@ -511,6 +515,7 @@ export function createSignalPerInserterBlueprint(
         .setDirection(Direction.SOUTH)
         .setMultiLinePlayerDescription(clockDescriptionLines({
             item_name: final_output_item_name,
+            fluid,
             items_per_second: cycle.production_rate.exact_setpoint ?? cycle.production_rate.total_production_rate.amount_per_second.toDecimal(),
             copies: cycle.production_rate.copies,
             window_cycle_text: subtick_clock

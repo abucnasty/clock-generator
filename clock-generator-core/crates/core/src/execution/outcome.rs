@@ -285,6 +285,7 @@ pub struct OutputCyclePlanRead {
     pub total_duration_ticks: (f64, f64),
     /// `total_duration.ticks`
     pub total_duration: f64,
+    pub fluid_per_cycle: Option<(f64, f64)>,
     /// `fractional_swings_enabled`: set where the sub-cycles are (`cycle_multiplier` above 1, output-cycle.ts 268-289)
     pub fractional_swings_enabled: bool,
     pub cycle_multiplier: Option<f64>,
@@ -313,6 +314,7 @@ impl OutputCyclePlanRead {
         Ok(OutputCyclePlanRead {
             total_duration_ticks: (plan.total_duration_ticks.numerator(), plan.total_duration_ticks.denominator()),
             total_duration: plan.total_duration_ticks.to_decimal(),
+            fluid_per_cycle: plan.fluid_per_cycle.map(|amount| (amount.numerator(), amount.denominator())),
             fractional_swings_enabled: plan.cycle_multiplier.is_some(),
             cycle_multiplier: plan.cycle_multiplier,
             swing_distribution,

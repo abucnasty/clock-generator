@@ -1,6 +1,6 @@
 import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf, theName } from 'clock-generator/light';
 import type {
-    AlwaysOnReason, ClockStrategy, EnableControl, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
+    AlwaysOnReason, ClockAssessment, ClockStrategy, EnableControl, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
 import { entityLabel, sentenceStart, type LabelKind } from './entityLabel';
 import { modeText } from './wakeWindowCopy';
@@ -16,6 +16,7 @@ import { modeText } from './wakeWindowCopy';
 export interface NamedClock {
     label: string;
     strategy?: ClockStrategy;
+    assessment?: Pick<ClockAssessment, 'product_kind'>;
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
     assumptions?: { entityNames?: Record<string, string> };
 }
@@ -94,10 +95,12 @@ const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {
 export function clockChipsOf(clock: NamedClock): ClockChip[] {
     if (!clock.strategy) return [];
     const row = strategyRowOf(clock.strategy);
+    const settings = settingChipsOf(clock.strategy.settings)
+        .filter(chip => clock.assessment?.product_kind !== 'fluid' || chip.field !== 'output_count' || chip.value !== 'output_swings');
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
-        ...settingChipsOf(clock.strategy.settings).map(settingChip),
+        ...settings.map(settingChip),
     ];
 }
 

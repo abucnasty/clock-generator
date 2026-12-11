@@ -17,6 +17,13 @@ describe("Recipe Metadata", () => {
         expect(recipeMetadata.name).toBe("iron-gear-wheel")
     })
 
+    test("reads the fixed fluid output of iron ore melting", () => {
+        let output: string
+        try { output = RecipeMetadata.fromRecipeName("iron-ore-melting").output.name }
+        catch (error) { output = String(error) }
+        expect(output).toBe("molten-iron")
+    })
+
     test("throws an error for unknown recipe", () => {
         expect(() => RecipeMetadata.fromRecipeName("unknown-recipe")).toThrowError("Recipe unknown-recipe was not found")
     })

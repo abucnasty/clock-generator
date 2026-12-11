@@ -11,6 +11,10 @@ type RawResult = { type: string; name: string; amount: number; main_product?: st
 type RawRecipe = { name: string; main_product?: unknown; ingredients?: RawResult[]; results?: RawResult[] };
 const raw: Record<string, RawRecipe> = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf-8")).recipe;
 const names = Object.keys(raw);
+const fixedFluids = new Map([
+    ["iron-ore-melting", "molten-iron"], ["copper-ore-melting", "molten-copper"],
+    ["ice-melting", "water"], ["biolubricant", "lubricant"],
+]);
 const itemResultsOf = (recipe: RawRecipe) => (Array.isArray(recipe.results) ? recipe.results : []).filter(result => result.type === "item");
 /** Whether `main_product` names one of the recipe's item results (an empty string, and a fluid, do not) */
 const hasMainProduct = (recipe: RawRecipe) => typeof recipe.main_product === "string" && itemResultsOf(recipe).some(result => result.name === recipe.main_product);
@@ -71,9 +75,9 @@ describe("the output a setpoint counts for a recipe", () => {
         }
     });
 
-    it("is none for a recipe with no item result, a name no recipe has gives null", () => {
+    it("refuses fluid recipes that take a fluid ingredient and gives null for an unknown name", () => {
         expect(outputOf("sulfuric-acid")).toEqual({ kind: "none" });
-        expect(outputOf("iron-ore-melting")).toEqual({ kind: "none" });
+        expect(outputOf("acid-neutralisation")).toEqual({ kind: "none" });
         expect(outputOf("no-such-recipe")).toBeNull();
     });
 
@@ -82,7 +86,11 @@ describe("the output a setpoint counts for a recipe", () => {
         const without = names.filter(name => itemResultsOf(raw[name]).length === 0);
         expect(withItem).toHaveLength(629);
         expect(without).toHaveLength(33);
-        for (const name of without) expect(outputOf(name)).toEqual({ kind: "none" });
+        for (const name of without) {
+            const fluid = fixedFluids.get(name);
+            expect(outputOf(name), name).toEqual(fluid === undefined ? { kind: "none" }
+                : { kind: "output", item: fluid, choices: [fluid], product_kind: "fluid" });
+        }
         // 22 make a fluid only, 11 have no results at all
         expect(without.filter(name => Array.isArray(raw[name].results) && raw[name].results!.length > 0)).toHaveLength(22);
 
@@ -123,7 +131,7 @@ describe("the output a setpoint counts for a recipe", () => {
     it("lists every choice among the recipe's item results, never a result the data leaves out of the stats", () => {
         for (const name of names) {
             const output = setpointOutputOf(name);
-            if (output?.kind !== "output") continue;
+            if (output?.kind !== "output" || output.product_kind === "fluid") continue;
             const recipe = FactorioDataService.findRecipe(name)!;
             const results = recipe.results.filter(result => result.type === "item");
             for (const item of output.choices) expect(results.some(result => result.name === item), `${name} ${item}`).toBe(true);

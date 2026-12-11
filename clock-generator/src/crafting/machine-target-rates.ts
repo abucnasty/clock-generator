@@ -50,6 +50,12 @@ export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
     type PlannedMachine = typeof machines[number];
     const machine_by_id = new Map(machines.map(machine => [machine.id.id, machine]));
     const taken = new Map<string, number>();
+    for (const machine of machines) {
+        const product = machine.traits.yield.results[0];
+        if (product.product_kind === "fluid" && product.item === target.machine_production_rate.item) {
+            taken.set(machine.id.id, product.expected_per_craft / seconds.toDecimal());
+        }
+    }
     // a machine that places its results itself into a container: what is taken out of the container is what it made
     const placing = new Map(machines.flatMap(machine => {
         const placed_into = machine.traits.placement?.target ?? null;

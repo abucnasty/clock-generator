@@ -225,6 +225,29 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect(document.querySelector('[data-clock-list]')!.textContent).not.toMatch(/Backed up|Moving/);
     });
 
+    it.each([0, 8])('shows fluid results and retains counted feeder activity (%i wakeups/min)', wakeups => {
+        const itemClock = military[recommended];
+        const fluidClock: ClockAlternativeView = {
+            ...itemClock,
+            terminalSwingCount: 0,
+            strategy: itemClock.strategy && {
+                ...itemClock.strategy, settings: { ...itemClock.strategy.settings, output_count: { kind: 'output_swings', count: 0 } },
+            },
+            assessment: { ...itemClock.assessment, product_kind: 'fluid', items_per_second: 75, wake_ups_per_minute: wakeups, signals_per_minute: 12 },
+        };
+        const { container } = results([fluidClock], 0, 0);
+        const card = container.querySelector('[data-result-card]')!;
+        const row = rowOf(fluidClock.id);
+        expect(card.querySelector('[data-summary-tile="Makes"]')!.textContent).toContain('75 fluid/s');
+        expect(card.querySelector('[data-summary-tile="Signals"]')!.textContent).toContain('12/min');
+        expect.soft(card.querySelector('[data-strategy-chip="output_count:output_swings"]')).toBeNull();
+        expect.soft(row.querySelector('[data-clock-swings]')).toBeNull();
+        expect.soft(row.querySelector('input')!.getAttribute('aria-label')).not.toContain('output swings');
+        expect.soft(card.querySelector('[data-summary-tile="Wakeups"] [data-tile-value]')?.textContent)
+            .toBe(wakeups ? `${wakeups}/min` : undefined);
+        expect.soft(row.querySelector('[data-wake-ups]')?.textContent).toBe(wakeups ? String(wakeups) : undefined);
+    });
+
     it.each(['Underproduces', 'Overproduces', 'No recovery', 'Error', 'Start-dependent'])('%s: the row says the word once, out loud, and the mark of its status', status => {
         const clocks = withStatus(0, status);
         results(clocks, recommended, 0);
