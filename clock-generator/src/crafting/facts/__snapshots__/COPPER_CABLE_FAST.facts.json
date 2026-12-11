@@ -316,6 +316,15 @@
         "drop": "measured",
         "cycle": "measured"
       },
+      "output_lanes": [
+        {
+          "key": "belt:2/lane:2",
+          "speed": 60,
+          "belt": 2,
+          "lane": 2,
+          "stack": 1
+        }
+      ],
       "ceiling": {
         "numerator": 240,
         "denominator": 11
