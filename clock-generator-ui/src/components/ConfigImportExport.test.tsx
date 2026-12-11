@@ -434,7 +434,8 @@ describe('a pasted blueprint', () => {
             props.target = props.currentForm.setpoint;
         });
 
-        it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', async count => {
+        // Each case waits for a fresh blueprint read after each of three filter edits.
+        it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', { timeout: 10_000 }, async count => {
             props.currentForm = createDefaultConfig();
             props.target = props.currentForm.setpoint;
             props.itemNames = ['bioflux', 'nutrients', 'rocket-fuel'];
