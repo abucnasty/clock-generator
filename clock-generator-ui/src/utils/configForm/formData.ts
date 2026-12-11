@@ -29,8 +29,10 @@ export interface MachineFormData {
     _prototype_source?: 'sample' | 'hand' | 'recipe' | 'blueprint';
     quality?: Config['machines'][number]['quality'];
     recipe_quality?: Config['machines'][number]['recipe_quality'];
-    /** Where it stands in the game; Sidecar exports it, nothing reads it */
+    /** Placement in the game, kept for the layout and fluid connections. */
     position?: Config['machines'][number]['position'];
+    direction?: Config['machines'][number]['direction'];
+    mirror?: Config['machines'][number]['mirror'];
     /**
      * The container a machine that places its results itself (a recycler) puts them into, picked as its direct output
      * field, as a drill's `target`. Unset (id 0) once the container is deleted; none, the results stay in the machine.
@@ -335,6 +337,7 @@ export interface ConfigFormData {
     output_belt?: Config['output_belt'];
     /** The output lines the import read from the blueprint, as the config states them: the site keeps them and has no editor for them */
     output_lines?: Config['output_lines'];
+    fluid_topology?: Config['fluid_topology'];
     /** The research the values were made with, as the config states it: the site keeps it and has no editor for it */
     research?: Config['research'];
 }

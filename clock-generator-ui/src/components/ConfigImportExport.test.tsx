@@ -10,7 +10,7 @@ import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type Work
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
-import { formDataToConfig } from '../utils/configForm/configMapping';
+import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -23,6 +23,8 @@ import { targetToFill } from '../utils/pasteTarget';
 import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/wayIn';
 import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
+import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
+import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
 
@@ -58,7 +60,7 @@ let props: Props, incoming: PastedEntities, entry: { current: BuildEntryHandle |
 function Render() {
     const view = render(<ConfigImportExport {...props} />);
     const rerender = (next: Partial<Props>) => { props = { ...props, ...next }; view.rerender(<ConfigImportExport {...props} />); };
-    return { user: userEvent.setup(), rerender };
+    return { user: userEvent.setup(), rerender, container: view.container };
 }
 const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Import Selected' });
 // a disabled Apply takes no pointer events; a click dispatched on it still must not import
@@ -434,7 +436,8 @@ describe('a pasted blueprint', () => {
             props.target = props.currentForm.setpoint;
         });
 
-        it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', async count => {
+        // Each case waits for a fresh blueprint read after each of three filter edits, slow on CI runners.
+        it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', { timeout: 10_000 }, async count => {
             props.currentForm = createDefaultConfig();
             props.target = props.currentForm.setpoint;
             props.itemNames = ['bioflux', 'nutrients', 'rocket-fuel'];
@@ -666,6 +669,7 @@ describe('a pasted blueprint', () => {
                     ...(withBelts ? [
                         { entity_number: id + 3, name: 'fast-inserter', position: { x, y: 7.5 }, direction: 0 },
                         { entity_number: id + 4, name: 'transport-belt', position: { x, y: 8.5 }, direction: 4 },
+                        { entity_number: 100 + index, name: 'steel-chest', position: { x: x - 1, y: 8.5 } },
                     ] : []),
                 ];
             });
@@ -869,6 +873,76 @@ describe('a pasted blueprint', () => {
                 ranking: expect.objectContaining({ meets_target_rate: true, rate_off_target: 0 }),
             })] },
         });
+    });
+
+    it.each([
+        ['iron', ironFluidChain, 100, false],
+        ['copper', copperFluidChain, 25300, false],
+        ['iron selection cut', ironFluidChain, 100, true],
+    ] as const)('writes the %s fluid topology to the exported build and keeps it on reload', async (name, fixture, capacity, cut) => {
+        await answerWithRealWorker();
+        const { user, rerender, container } = Render();
+        await pasteText(encodeBlueprintFileBrowser(fixture as never));
+        const dialog = await dialogOpen();
+        if (cut) {
+            await user.click(await within(dialog).findByRole('radio', { name: /^Section 1: 1 machine/ }));
+            await within(dialog).findByText('Section 1 picked: 1 machine');
+        }
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0]?.[0];
+        expect(accepted?.machines).toHaveLength(cut ? 1 : 2);
+        const config = formDataToConfig(accepted!);
+        expect(config).toMatchObject({ fluid_topology: {
+            systems: [{ id: 'system:10:1', fluid: name === 'copper' ? 'molten-copper' : 'molten-iron' }],
+            segments: [{ id: 'segment:20:1', boxes: cut ? ['10:1'] : ['10:1', '30:1'], capacity: { volume: capacity } }],
+            ...(cut && { diagnostics: expect.arrayContaining([
+                { reason: 'selection-cut', entity_number: 20, other_entity_number: 30, port: '20:1:1:1', box: '20:1' },
+            ]) }),
+        } });
+        const blobs: Blob[] = [];
+        const createURL = vi.spyOn(URL, 'createObjectURL').mockImplementation(file => {
+            if (!(file instanceof Blob)) throw new TypeError('Expected a build file blob');
+            blobs.push(file);
+            return 'blob:fluid-build';
+        });
+        const revokeURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        try {
+            const save = async () => {
+                await user.click(await screen.findByRole('button', { name: 'More options' }));
+                await user.click(screen.getByRole('menuitem', { name: 'Save configuration file' }));
+                return blobs.at(-1)!.text();
+            };
+            rerender({ config });
+            const json = await save();
+            const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+            fireEvent.change(input, { target: { files: [new File([json], 'build.json')] } });
+            await vi.waitFor(() => expect(props.onImport).toHaveBeenCalledTimes(1));
+            const [loaded] = vi.mocked(props.onImport).mock.calls[0];
+            expect(loaded.fluid_topology).toEqual(config.fluid_topology);
+            const reopened = configToFormData(loaded);
+            for (const { machine_id, direction, mirror } of config.fluid_topology!.machines) {
+                expect(reopened.machines.find(machine => machine.id === machine_id)).toMatchObject({ direction, mirror });
+            }
+            rerender({ currentForm: reopened, config: formDataToConfig(reopened) });
+            expect(JSON.parse(await save()).fluid_topology).toEqual(config.fluid_topology);
+            expect(blobs).toHaveLength(2);
+        } finally {
+            createURL.mockRestore();
+            revokeURL.mockRestore();
+        }
+    });
+
+    it.each([['direction', 8], ['mirror', false]] as const)('leaves fluid topology out when the machine %s changes', async (field, value) => {
+        await answerWithRealWorker();
+        const { user } = Render();
+        await pasteText(encodeBlueprintFileBrowser(copperFluidChain as never));
+        await dialogOpen();
+        await user.click(apply());
+        const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(formDataToConfig(form).fluid_topology).toBeDefined();
+        const [melter, caster] = form.machines;
+        expect(formDataToConfig({ ...form, machines: [melter, { ...caster, [field]: value }] }).fluid_topology).toBeUndefined();
     });
 
     it('keeps an explicit molten iron pick when it asks about the paste again', async () => {
@@ -1570,6 +1644,57 @@ describe('a pasted blueprint', () => {
         expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'iron-plate', copies: 3 });
     });
 
+    it.each([true, false])('offers catalog items for an empty lane question, with outside feed %s', async outside => {
+        props.itemNames = FactorioDataService.getAllItemNames();
+        const at = (entity_number: number, name: string, x: number, y: number, more: object = {}) =>
+            ({ entity_number, name, position: { x, y }, ...more });
+        const entities = [
+            at(1, 'turbo-transport-belt', 0.5, 0.5, { direction: 8 }),
+            at(2, 'turbo-transport-belt', 0.5, 1.5, { direction: 8 }),
+            at(10, 'stack-inserter', 1.5, 1.5, { direction: 12 }),
+            at(11, 'steel-chest', 2.5, 1.5),
+            at(20, 'assembling-machine-3', 10.5, 0.5, { recipe: 'iron-gear-wheel' }),
+            ...(outside ? [] : [at(30, 'steel-chest', 0.5, -0.5)]),
+        ];
+        const { user } = Render();
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+        const dialog = await dialogOpen();
+        const row = (lane: number) => dialog.querySelector<HTMLElement>(`[data-question="lane-item:1:${lane}"]`)!;
+        const picker = (lane: number) => within(row(lane)).getByRole('combobox', { name: `Belt 1, lane ${lane} holds` });
+        const note = (lane: number) => `Items can enter Belt 1, lane ${lane}, from outside the blueprint. Pick the item it carries.`;
+        expect(row(1)).not.toBeNull();
+        expect(row(2)).not.toBeNull();
+        expect(apply().disabled).toBe(true);
+        const choose = async (lane: number, id: string, name: RegExp) => {
+            await user.type(picker(lane), id);
+            await user.click(await screen.findByRole('option', { name }));
+        };
+        if (!outside) {
+            expect(within(row(1)).queryByText(note(1))).toBeNull();
+            expect(within(row(1)).queryByText('Another item', { selector: 'label' })).not.toBeNull();
+            await choose(1, 'raw-fish', /fish/i);
+            await vi.waitFor(() => expect(row(1).hasAttribute('data-answered')).toBe(true));
+            expect(row(2)).toBeNull();
+            return;
+        }
+        expect(within(row(1)).queryByText(note(1))).not.toBeNull();
+        expect(within(row(1)).queryByText('Pick an item', { selector: 'label' })).not.toBeNull();
+        expect(within(row(1)).queryByRole('button', { name: /raw fish/i })).toBeNull();
+        await choose(1, 'raw-fish', /fish/i);
+        await vi.waitFor(() => expect(row(1).hasAttribute('data-answered')).toBe(true));
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': 'raw-fish' });
+        expect(within(row(2)).queryByText(note(2))).not.toBeNull();
+        expect(apply().disabled).toBe(true);
+        await choose(2, 'copper-plate', /copper.plate/i);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': 'raw-fish', 'lane-item:1:2': 'copper-plate' });
+        expect(row(2).hasAttribute('data-answered')).toBe(true);
+        expect(picker(1)).toHaveProperty('disabled', false);
+        await user.click(apply());
+        const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(next.belts.map(belt => belt.lanes.map(lane => lane.ingredient))).toEqual([['raw-fish', 'copper-plate']]);
+    });
+
     it('fills the lane that holds the other ingredient when one lane is answered, asks no second question, and saves both lanes', async () => {
         // a belt of two ingredients that nothing puts on it: a taker into a machine of logistic science packs and a taker into a chest
         const belt = (entity_number: number, y: number) => ({ entity_number, name: 'transport-belt', position: { x: 0.5, y }, direction: 8 });
@@ -2212,6 +2337,7 @@ describe('a pasted blueprint', () => {
                 { entity_number: 33, name: 'steel-chest', position: { x: 3.5, y: 0.5 } },
                 { entity_number: 31, name: 'fast-inserter', position: { x: 0.5, y: 1.5 }, direction: 8 },
                 { entity_number: 32, name: 'infinity-chest', position: { x: 0.5, y: 2.5 }, ...plates('iron-plate') },
+                { entity_number: 34, name: 'steel-chest', position: { x: -0.5, y: 0.5 } },
             ]);
         };
         /** Pastes the text and waits for an Import Selected that is on: no question, no ask out */

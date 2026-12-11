@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "sample": "ELECTRONIC_CIRCUIT_LONG_HANDED",
+  "target": {
+    "item": "electronic-circuit",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 2,
+      "denominator": 1
+    }
+  },
+  "nodes": [
+    {
+      "key": "belt:1/lane:1",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:1#iron-plate"
+      ]
+    },
+    {
+      "key": "belt:1/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:2#copper-cable"
+      ]
+    },
+    {
+      "key": "belt:2/lane:1",
+      "kind": "lane",
+      "ports": []
+    },
+    {
+      "key": "belt:2/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:2/lane:2#electronic-circuit"
+      ]
+    },
+    {
+      "key": "machine:1",
+      "kind": "machine",
+      "ports": []
+    },
+    {
+      "key": "sink",
+      "kind": "sink",
+      "ports": []
+    }
+  ],
+  "edges": [
+    {
+      "key": "inserter:1/iron-plate",
+      "via": "inserter",
+      "entity": "inserter:1",
+      "group": "inserter:1",
+      "item": "iron-plate",
+      "from": "belt:1/lane:1#iron-plate",
+      "from_ports": [
+        "belt:1/lane:1#iron-plate"
+      ],
+      "to": "machine:1",
+      "lands_in": "ingredients",
+      "hand": 4,
+      "floor_cycle": null,
+      "ceiling": null,
+      "terminal": null
+    },
+    {
+      "key": "inserter:2/copper-cable",
+      "via": "inserter",
+      "entity": "inserter:2",
+      "group": "inserter:2",
+      "item": "copper-cable",
+      "from": "belt:1/lane:2#copper-cable",
+      "from_ports": [
+        "belt:1/lane:2#copper-cable"
+      ],
+      "to": "machine:1",
+      "lands_in": "ingredients",
+      "hand": 4,
+      "floor_cycle": null,
+      "ceiling": null,
+      "terminal": null
+    },
+    {
+      "key": "inserter:3/electronic-circuit",
+      "via": "inserter",
+      "entity": "inserter:3",
+      "group": "inserter:3",
+      "item": "electronic-circuit",
+      "from": "machine:1",
+      "from_ports": [
+        "machine:1"
+      ],
+      "to": "belt:2/lane:2#electronic-circuit",
+      "lands_in": "lane",
+      "hand": 4,
+      "floor_cycle": 21,
+      "ceiling": {
+        "numerator": 80,
+        "denominator": 7
+      },
+      "terminal": "output-lane"
+    }
+  ],
+  "components": [],
+  "order": [
+    "belt:1/lane:1#iron-plate",
+    "belt:1/lane:2#copper-cable",
+    "machine:1",
+    "belt:2/lane:2#electronic-circuit",
+    "sink"
+  ],
+  "shared": {
+    "out": [],
+    "in": [],
+    "lanes": []
+  },
+  "terminal": [
+    "inserter:3/electronic-circuit"
+  ]
+}

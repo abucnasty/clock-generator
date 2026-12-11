@@ -3,7 +3,7 @@ import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, 
 import type { ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
@@ -335,6 +335,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, an
 }) {
     const { itemLabel } = useGameNames();
     const text = questionText(question, itemLabel);
+    const outside = outsideFeedText(question);
     const icon = entity && <FactorioIcon name={entity.name} size={20} />;
     // the row's own element carries what links it to the layout: a focus or a pointer on it selects its belt
     const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
@@ -359,7 +360,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, an
     }
     return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
         {icon}
-        <Typography variant="body2" sx={{ minWidth: 160 }}>{text}</Typography>
+        <Typography variant="body2" sx={{ minWidth: 160 }}>{outside ?? text}</Typography>
         <Box sx={{ display: 'flex', gap: 0.25 }}>
             {question.candidates.slice(0, 8).map(item => <IconButton key={item} size="small" aria-label={itemLabel(item)} aria-pressed={answer === item}
                 onClick={() => onAnswer(item)} sx={answer === item ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
@@ -367,7 +368,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, an
             </IconButton>)}
         </Box>
         {/* the question is said once, on the row; the field's own name still says whose it is */}
-        <ItemSelector label={ANOTHER_ITEM} inputAriaLabel={text} value={answer ?? null} size="small" minWidth={220}
+        <ItemSelector label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={answer ?? null} size="small" minWidth={220}
             priority={{ label: FOUND_IN_BLUEPRINT, ids: question.candidates }} options={[...new Set([...question.candidates, ...itemNames])]}
             onChange={value => { if (value !== null) onAnswer(value); }} />
         {answered && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}

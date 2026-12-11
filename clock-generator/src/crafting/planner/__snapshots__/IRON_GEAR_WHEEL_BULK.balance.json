@@ -1,0 +1,23 @@
+{
+  "sample": "IRON_GEAR_WHEEL_BULK",
+  "swings 1": [
+    "inserter:2 | iron-gear-wheel 1 | total 1 | hand 12",
+    "inserter:1 | iron-plate 2 | total 2 | needed 2 | hand 12"
+  ],
+  "swings 2": [
+    "inserter:2 | iron-gear-wheel 2 | total 2 | hand 12",
+    "inserter:1 | iron-plate 4 | total 4 | needed 4 | hand 12"
+  ],
+  "swings 3": [
+    "inserter:2 | iron-gear-wheel 3 | total 3 | hand 12",
+    "inserter:1 | iron-plate 6 | total 6 | needed 6 | hand 12"
+  ],
+  "swings 7/3": [
+    "inserter:2 | iron-gear-wheel 7/3 | total 7/3 | hand 12",
+    "inserter:1 | iron-plate 14/3 | total 14/3 | needed 14/3 | hand 12"
+  ],
+  "swings 5/2": [
+    "inserter:2 | iron-gear-wheel 5/2 | total 5/2 | hand 12",
+    "inserter:1 | iron-plate 5 | total 5 | needed 5 | hand 12"
+  ]
+}

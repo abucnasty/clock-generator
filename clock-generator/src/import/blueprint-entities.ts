@@ -95,8 +95,9 @@ export type BlueprintEntityRead = {
     filter_mode?: string;
     override_stack_size?: number;
     bar?: number;
-    /** Only for the chest shape of `infinity_settings`: the fluid shape of an infinity pipe is not read */
+    /** The chest shape of `infinity_settings`. */
     infinity?: InfinityRead;
+    infinity_fluid?: { name: string; mode?: string; percentage?: number; temperature?: number };
     /** A car's `trunk_inventory` or a wagon's `inventory`, when the blueprint holds one */
     inventory?: InventoryRead;
     orientation?: number;

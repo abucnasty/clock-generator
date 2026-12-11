@@ -21,11 +21,13 @@ import {
 type DecodeProblem = "not-a-blueprint" | "book" | "planner" | "no-entities" | "game-version";
 
 /** The four 16-bit parts of the game version that a blueprint carries as one number */
-type GameVersion = { major: number; minor: number; patch: number; build: number };
+export type GameVersion = { major: number; minor: number; patch: number; build: number };
 
 export type DecodeOutcome =
     | { kind: "problem"; problem: DecodeProblem }
-    | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[] };
+    | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[]; tiles?: BlueprintTile[] };
+
+export type BlueprintTile = { name: string; position: { x: number; y: number } };
 
 type Json = Record<string, unknown>;
 
@@ -208,8 +210,14 @@ function readEntity(raw: unknown): BlueprintEntityRead {
     const bar = optional(entity, "bar", requireNumber);
     const requestFilters = optional(entity, "request_filters", readLogisticRequests);
     const settings = optional(entity, "infinity_settings", requireRecord);
-    // the fluid shape, of an infinity pipe, has a name: its settings are not read
     const infinity = settings && !has(settings, "name") ? readInfinity(settings) : undefined;
+    const infinityName = settings?.name;
+    const infinityFluid = settings && typeof infinityName === "string" && infinityName !== "" ? {
+        name: infinityName,
+        ...(typeof settings.mode === "string" && { mode: settings.mode }),
+        ...(typeof settings.percentage === "number" && Number.isFinite(settings.percentage) && settings.percentage >= 0 && { percentage: settings.percentage }),
+        ...(typeof settings.temperature === "number" && Number.isFinite(settings.temperature) && { temperature: settings.temperature }),
+    } : undefined;
     // both inventory keys are read, so that a wrong one is refused, though only one is kept
     const wagonInventory = readInventoryKey(entity, "inventory");
     const trunkInventory = readInventoryKey(entity, "trunk_inventory");
@@ -233,6 +241,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         quality: optional(entity, "quality", requireString) ?? "normal",
         ...(recipe !== undefined ? { recipe } : {}),
         ...(recipeQuality !== undefined ? { recipe_quality: recipeQuality } : {}),
+        ...(infinityFluid !== undefined && { infinity_fluid: infinityFluid }),
         requests: optional(entity, "items", readRequests) ?? [],
         ...(requestFilters !== undefined && { request_filters: requestFilters }),
         filters: optional(entity, "filters", readFilters) ?? [],
@@ -288,7 +297,11 @@ function readBlueprint(blueprint: Json): DecodeOutcome {
     const wired = wiredOf(field(blueprint, "wires"));
     const entities = raw.map(readEntity).map((e) => (wired.has(e.entity_number) ? { ...e, wired: true as const } : e)).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
     if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
-    return { kind: "blueprint", version, entities };
+    const rawTiles = field(blueprint, "tiles");
+    const tiles = Array.isArray(rawTiles) ? rawTiles.filter((tile: unknown): tile is BlueprintTile =>
+        isRecord(tile) && typeof tile.name === "string" && isRecord(tile.position)
+        && Number.isInteger(tile.position.x) && Number.isInteger(tile.position.y)) : [];
+    return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }) };
 }
 
 /**

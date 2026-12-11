@@ -1950,3 +1950,105 @@ describe("requester feeds", () => {
         expect(inserter(run([source, ...foundry]), 2)).toBeUndefined();
     });
 });
+
+describe("outside-fed lane questions", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, more: Raw = {}): Raw =>
+        ({ entity_number, name, position: { x, y }, ...more });
+    const line = [
+        ...[0.5, 1.5, 2.5].map((y, i) => at(i + 1, "turbo-transport-belt", 0.5, y, { direction: 8 })),
+        at(10, "stack-inserter", 1.5, 1.5, { direction: 12 }),
+        at(11, "steel-chest", 2.5, 1.5),
+        at(20, "assembling-machine-3", 10.5, 0.5, { recipe: "iron-gear-wheel" }),
+    ];
+    const importLine = (extra: Raw[] = [], inputs: Partial<ImportInputs> = {}) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...line, ...extra] } }),
+            { ...NO_RESEARCH, ...inputs }, DATA), "exposed input");
+    const key = (lane: number) => `lane-item:1:${lane}`;
+    const choices = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-item");
+    const outside = (lane: number) => ({
+        kind: "lane-item", key: key(lane), subject: { entity_number: 1, label: "Belt 1", lane },
+        candidates: [], reason: "outside-feed",
+    });
+    const physicalItems = (build: ImportBuild) => {
+        const layout = build.layout.lines.find(l => l.first === 1)!;
+        const belt = build.belts.find(b => b.id === layout.belt);
+        return belt?.lanes.map((lane, index) => [layout.lane_lines?.[index], lane.ingredient]);
+    };
+
+    it("asks both candidate-free lanes why they need a choice", () => {
+        expect(choices(importLine())).toMatchObject([outside(1), outside(2)]);
+    });
+
+    it.each([[1, 2, "raw-fish", "copper-plate"], [2, 1, "raw-fish", "copper-plate"], [1, 2, "raw-fish", "raw-fish"]] as const)(
+        "keeps lane %i's answer independent of lane %i (%s and %s)", (first, second, a, b) => {
+            const answers = { [key(first)]: a };
+            expect(choices(importLine([], { answers })).map(q => q.key)).toEqual([key(second)]);
+            expect(choices(importLine([], { answers }))).toMatchObject([outside(second)]);
+            const settled = importLine([], { answers: { ...answers, [key(second)]: b } });
+            expect(choices(settled)).toEqual([]);
+            expect(physicalItems(settled)).toEqual([[1, first === 1 ? a : b], [2, first === 2 ? a : b]]);
+        });
+
+    it.each(["", " ", "absent-from-the-item-catalog"])("keeps a lane open for invalid answer %j", (item) => {
+        const answers = { [key(1)]: item, "lane-item:99:1": "iron-plate" };
+        expect(choices(importLine([], { answers })).map(q => q.key)).toEqual([key(1), key(2)]);
+    });
+
+    it("asks the open lane beside a known drop and keeps both physical items", () => {
+        const feed = [
+            at(30, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            at(31, "infinity-chest", -1.5, 0.5, {
+                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] },
+            }),
+        ];
+        expect(choices(importLine(feed))).toMatchObject([outside(2)]);
+        const settled = importLine(feed, { answers: { [key(2)]: "raw-fish" } });
+        expect(choices(settled)).toEqual([]);
+        expect(physicalItems(settled)).toEqual([[1, "iron-plate"], [2, "raw-fish"]]);
+    });
+
+    it("leaves the empty lane of an open output belt without a question when the line has no pickup", () => {
+        const output = [
+            ...line.filter(entity => entity.entity_number !== 10 && entity.entity_number !== 11),
+            at(30, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            at(31, "infinity-chest", -1.5, 0.5, {
+                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] },
+            }),
+        ];
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: output } });
+        const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "open output");
+        expect(choices(build)).toEqual([]);
+        expect(physicalItems(build)).toContainEqual([1, "iron-plate"]);
+    });
+
+    it.each(["steel-chest", "infinity-chest"])("excludes a side-loading output after the last pickup from a %s", (chest) => {
+        // Loader runs west onto belt 3, south of the last pickup at belt 2.
+        const extra = [at(30, "turbo-loader", 2, 2.5, { direction: 12, type: "output" }), at(31, chest, 3.5, 2.5)];
+        const entities = [...line, ...extra];
+        const blueprint = decodeBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }));
+        if (blueprint.kind !== "blueprint") throw new Error("expected a blueprint");
+        const world = worldOf(blueprint.entities, worldDataOf(DATA));
+        expect(world.piece(1)?.inputs).toEqual([]);
+        expect(world.lineAfter(world.piece(30)!)).toEqual([]);
+        expect(choices(importLine(extra)).filter(q => Reflect.get(q, "reason") === "outside-feed")).toMatchObject([outside(2)]);
+        expect(choices(importLine())).toMatchObject([outside(1), outside(2)]);
+    });
+
+    it("keeps ordinary lane questions when a section removes the entity behind the mouth", () => {
+        const extra = [at(30, "assembling-machine-3", 0.5, -1.5, { recipe: "copper-cable" })];
+        const whole = importLine(extra);
+        expect(choices(whole).map(q => [q.key, q.candidates, Reflect.get(q, "reason")])).toEqual([
+            [key(1), [], undefined], [key(2), [], undefined],
+        ]);
+        const cut = importLine(extra, { selection: [20] });
+        expect(cut.selection?.units).toEqual([20]);
+        expect(cut.machines.map(m => m.recipe)).toEqual(["iron-gear-wheel"]);
+        expect(choices(cut)).toEqual(choices(whole));
+        expect(choices(importLine(extra, { selection: [20], answers: { [key(1)]: "raw-fish" } }))).toEqual([]);
+    });
+
+    it("keeps an upstream mouth with a downstream input loader", () => {
+        const extra = [at(30, "turbo-loader", 0.5, 4, { direction: 8, type: "input" }), at(31, "steel-chest", 0.5, 5.5)];
+        expect(choices(importLine(extra))).toMatchObject([outside(1), outside(2)]);
+    });
+});

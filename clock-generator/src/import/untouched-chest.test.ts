@@ -11,6 +11,8 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 
 const DATA = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../..", "resources", "data-filtered.json"), "utf8")) as FactorioData;
+// The filtered data omits walls. Give the wall a footprint so it closes belt A's inlet.
+DATA.entity_footprint["stone-wall"] = { type: "wall", tile_width: 1, tile_height: 1, collision_box: [[-0.5, -0.5], [0.5, 0.5]] };
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 /** A blueprint string for a JSON value, as the game writes them: a zero, then base64 of the deflated text */
 const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
@@ -46,6 +48,7 @@ const BLUEPRINT = {
             { entity_number: 22, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
             { entity_number: 23, name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 0 },
             { entity_number: 24, name: "steel-chest", position: { x: 2.5, y: 2.5 } },
+            { entity_number: 25, name: "stone-wall", position: { x: -0.5, y: 0.5 } },
         ],
     },
 };

@@ -2,7 +2,7 @@
 export const ENGINE_DATA_SECTIONS = [
     'recipe', 'mining-drill', 'resource', 'inserter', 'quality', 'inserter_research', 'container', 'quality_inventory',
     'rocket_silo', 'crafting_machine', 'transport_belt', 'beacon', 'module', 'underground_belt', 'splitter', 'loader', 'chest',
-    'entity_footprint', 'item', 'item_prototype', 'item_weight', 'item_order', 'names',
+    'entity_footprint', 'item', 'item_prototype', 'item_weight', 'item_order', 'names', 'fluid_prototypes',
 ] as const;
 
 /** The sections of the engine's list that the loaded data lacks */

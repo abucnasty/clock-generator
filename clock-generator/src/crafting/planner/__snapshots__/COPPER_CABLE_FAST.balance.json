@@ -1,0 +1,23 @@
+{
+  "sample": "COPPER_CABLE_FAST",
+  "swings 1": [
+    "inserter:2 | copper-cable 1 | total 1 | hand 4",
+    "inserter:1 | copper-plate 1/2 | total 1/2 | needed 1/2 | hand 4"
+  ],
+  "swings 2": [
+    "inserter:2 | copper-cable 2 | total 2 | hand 4",
+    "inserter:1 | copper-plate 1 | total 1 | needed 1 | hand 4"
+  ],
+  "swings 3": [
+    "inserter:2 | copper-cable 3 | total 3 | hand 4",
+    "inserter:1 | copper-plate 3/2 | total 3/2 | needed 3/2 | hand 4"
+  ],
+  "swings 7/3": [
+    "inserter:2 | copper-cable 7/3 | total 7/3 | hand 4",
+    "inserter:1 | copper-plate 7/6 | total 7/6 | needed 7/6 | hand 4"
+  ],
+  "swings 5/2": [
+    "inserter:2 | copper-cable 5/2 | total 5/2 | hand 4",
+    "inserter:1 | copper-plate 5/4 | total 5/4 | needed 5/4 | hand 4"
+  ]
+}
