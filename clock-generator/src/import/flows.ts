@@ -708,7 +708,8 @@ export function flowsOf(
         /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
         const internalItems = (): ReadonlySet<string> => {
             const byNumber = new Map(inserters.map(ins => [ins.n, ins]));
-            const acceptsAt = new Map<string, Set<string>>();
+            // A known pickup can take from either lane of its piece. The near lane gives the pickup order.
+            const acceptsAt = new Map<number, Set<string>>();
             for (const pickup of geometry.pickups) {
                 const { value: lane, basis } = pickup.near_lane;
                 if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
@@ -717,10 +718,9 @@ export function flowsOf(
                 const machine = ins.sink.entity_number;
                 const need = ingredients(machine);
                 const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
-                const key = laneKey(pickup.piece, lane);
-                const accepted = acceptsAt.get(key) ?? new Set<string>();
+                const accepted = acceptsAt.get(pickup.piece) ?? new Set<string>();
                 for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
-                if (accepted.size > 0) acceptsAt.set(key, accepted);
+                if (accepted.size > 0) acceptsAt.set(pickup.piece, accepted);
             }
             const internal = new Set<string>();
             if (acceptsAt.size === 0) return internal;
@@ -734,10 +734,10 @@ export function flowsOf(
                 if (hand?.size !== 1) continue;
                 const [item] = hand;
                 if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
-                walkLane(piece, lane, new Set(), (key, reached) => {
+                walkLane(piece, lane, new Set(), (_, reached) => {
                     // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
                     if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
-                    if (acceptsAt.get(key)?.has(item)) internal.add(item);
+                    if (acceptsAt.get(reached.entity_number)?.has(item)) internal.add(item);
                     if (internal.has(item)) return false;
                 });
             }
