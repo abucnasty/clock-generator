@@ -2126,8 +2126,13 @@ describe('a pasted blueprint', () => {
         const line = Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 }));
         const fuelQuestion = (dialog: HTMLElement, lane: number) =>
             dialog.querySelector<HTMLElement>(`[data-question="lane-item:1:${lane}"]`)!;
+        const answerLane = (dialog: HTMLElement, lane: number, item: string) => act(async () => {
+            const row = within(fuelQuestion(dialog, lane));
+            fireEvent.click(row.getByLabelText(item, { selector: 'button' }));
+        });
+        const importSelected = (dialog: HTMLElement) => within(dialog).getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
         const paste = async (entities: ReturnType<typeof at>[]) => {
-            props.itemNames = FactorioDataService.getAllItemNames();
+            // The real importer supplies the fuel choices. The default test catalog keeps the item picker small.
             const rendered = Render();
             const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
             await act(async () => { await pasteText(text); });
@@ -2135,23 +2140,23 @@ describe('a pasted blueprint', () => {
         };
 
         it('requires both fuel lane answers, keeps them editable, and applies the chosen items', async () => {
-            const { dialog, user } = await paste([...line, ...taker(20, 2.5)]);
+            const { dialog } = await paste([...line, ...taker(20, 2.5)]);
             const first = fuelQuestion(dialog, 1);
             const second = fuelQuestion(dialog, 2);
             expect(first).not.toBeNull();
             expect(second).not.toBeNull();
             const nutrients = within(first).getByRole('button', { name: /nutrients/i });
             expect(nutrients.getAttribute('aria-pressed')).toBe('false');
-            expect(apply().disabled).toBe(true);
-            tryApply();
+            expect(importSelected(dialog).disabled).toBe(true);
+            fireEvent.click(importSelected(dialog));
             expect(props.onApplyPaste).not.toHaveBeenCalled();
-            await user.click(nutrients);
-            await vi.waitFor(() => expect(fuelQuestion(dialog, 1).hasAttribute('data-answered')).toBe(true));
-            expect(apply().disabled).toBe(true);
-            await user.click(within(fuelQuestion(dialog, 2)).getByRole('button', { name: /jellynut/i }));
-            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await answerLane(dialog, 1, 'nutrients');
+            expect(fuelQuestion(dialog, 1).hasAttribute('data-answered')).toBe(true);
+            expect(importSelected(dialog).disabled).toBe(true);
+            await answerLane(dialog, 2, 'jellynut');
+            expect(importSelected(dialog).disabled).toBe(false);
             expect(within(fuelQuestion(dialog, 1)).getByRole('combobox')).toHaveProperty('disabled', false);
-            await user.click(apply());
+            fireEvent.click(importSelected(dialog));
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].belts[0].lanes.map(lane => lane.ingredient)).toEqual(['nutrients', 'jellynut']);
         });
 
@@ -2160,7 +2165,7 @@ describe('a pasted blueprint', () => {
             const row = fuelQuestion(dialog, 1);
             expect(row).not.toBeNull();
             expect(within(row).getByRole('button', { name: /nutrients/i }).getAttribute('aria-pressed')).toBe('false');
-            expect(apply().disabled).toBe(true);
+            expect(importSelected(dialog).disabled).toBe(true);
         });
 
         it('keeps fuel in Possible items beyond the quick choices', async () => {
@@ -2200,21 +2205,25 @@ describe('a pasted blueprint', () => {
         });
 
         it('blocks Apply and names a conflicting downstream dropper until the answer is corrected', async () => {
-            const { dialog, user } = await paste([
+            const { dialog } = await paste([
                 ...line, ...taker(20, 2.5), ...taker(30, 7.5),
                 at(40, 'infinity-chest', -1.5, 4.5, { infinity_settings: { filters: [{ index: 1, name: 'jellynut', count: 50, mode: 'at-least' }] } }),
                 at(41, 'stack-inserter', -0.5, 4.5, { direction: 12 }),
             ]);
             const row = () => fuelQuestion(dialog, 1);
             expect(row()).not.toBeNull();
-            await user.click(within(row()).getByRole('button', { name: /nutrients/i }));
-            expect(await within(row()).findByText(/inserter 41.*jellynut/i)).toBeTruthy();
-            await user.click(within(fuelQuestion(dialog, 2)).getByRole('button', { name: /nutrients/i }));
-            expect(apply().disabled).toBe(true);
-            tryApply();
+            expect(within(row()).getByText('Belt 1, lane 1 holds')).toBeTruthy();
+            await answerLane(dialog, 1, 'nutrients');
+            const conflict = 'Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.';
+            expect(within(row()).getByText(conflict)).toBeTruthy();
+            await answerLane(dialog, 2, 'nutrients');
+            expect(fuelQuestion(dialog, 2).hasAttribute('data-answered')).toBe(true);
+            expect(within(row()).getByText(conflict)).toBeTruthy();
+            expect(importSelected(dialog).disabled).toBe(true);
+            fireEvent.click(importSelected(dialog));
             expect(props.onApplyPaste).not.toHaveBeenCalled();
-            await user.click(within(row()).getByRole('button', { name: /jellynut/i }));
-            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await answerLane(dialog, 1, 'jellynut');
+            expect(importSelected(dialog).disabled).toBe(false);
             expect(within(row()).queryByText(/inserter 41.*jellynut/i)).toBeNull();
         });
     });
