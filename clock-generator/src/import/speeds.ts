@@ -446,6 +446,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const allowed: readonly SpeedEffect[] = row.allowed_effects ?? (kind === "drill" ? EFFECTS : []);
         const speedField: SpeedField = kind === "drill" ? "speed_bonus" : "crafting_speed";
         const hasConsumptionField = (row.burner_fuel_categories ?? []).includes("nutrients");
+        const hasVerifiedConsumption = entity.name === "biochamber";
         const fieldOf = (effect: SpeedEffect): SpeedField | undefined =>
             effect === "speed" ? speedField : effect === "productivity" ? "productivity" : effect === "consumption" && hasConsumptionField ? "energy_consumption_bonus" : undefined;
         const fields: SpeedField[] = [speedField, "productivity", ...(hasConsumptionField ? (["energy_consumption_bonus"] as const) : [])];
@@ -463,7 +464,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const ownQualities = own.items.map(held => qualityOf(entity.entity_number, held.quality));
         const ownEffects = own.items.map((held, i) => effectsOfModule(held.item, ownQualities[i]));
         if (own.bad) markAll("module-request");
-        if (hasConsumptionField) mark("energy_consumption_bonus", "consumption-not-read");
+        if (hasConsumptionField && !hasVerifiedConsumption) mark("energy_consumption_bonus", "consumption-not-read");
 
         // the beacons in reach that count
         const inReach = (reachedBy.get(entity.entity_number) ?? []).filter(beacon => {
@@ -529,8 +530,11 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
             const effectTotal = total(effect);
             const clamped = compare(effectTotal, low) < 0;
             const multiplier = add(ONE, clamped ? low : effectTotal);
-            if (clamped) mark(field, "effect-limit");
-            else if (isTieWithEvenDigit(multiplier)) mark(field, "rounding-tie");
+            if (clamped) {
+                if (effect !== "consumption" || !hasVerifiedConsumption) mark(field, "effect-limit");
+            } else if (isTieWithEvenDigit(multiplier)) {
+                mark(field, "rounding-tie");
+            }
             return rounded(multiplier);
         };
         const speedMultiplier = multiplierOf("speed", speedField);
