@@ -60,7 +60,7 @@ export async function captureRow3(
                 inserters: {config_id: number; windowed: boolean; held: number}[]};
         };
         const saturation = build.saturation as {started_tick: number; saturated_tick: number;
-            lane_log: {belt: number; lane: number; full_since: number; in_use: boolean}[]};
+            lanes: {belt: number; lane: number; full_since: number; in_use: boolean}[]};
         const wiring = start.clock as {wired: Record<string, {inserter: number; unit_number: number}>};
         const opening = staged.backpressure;
         const total = TRIAL + (opening.tick - saturation.started_tick) + recording.sample_count;
@@ -119,7 +119,7 @@ export async function captureRow3(
         expect(Object.values(wiring.wired)).toContainEqual(expect.objectContaining({inserter: 1, unit_number: report.opening.arm}));
         expect(report.opening).toMatchObject({shape: "straight", mirrored: false, standing: true});
         expect(report.opening.lanes).toHaveLength(2);
-        expect(saturation.lane_log.filter(lane => lane.belt === report.opening.belt.unit && lane.in_use
+        expect(saturation.lanes.filter(lane => lane.belt === report.opening.belt.unit && lane.in_use
             && saturation.saturated_tick - lane.full_since >= 29).map(lane => lane.lane).sort()).toEqual([1, 2]);
         expect(report.supply.minimum).toHaveLength(2);
         expect(report.supply.minimum.every(plates => plates > 0)).toBe(true);
