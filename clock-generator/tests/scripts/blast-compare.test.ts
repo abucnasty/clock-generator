@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, describe, expect, it } from 'vitest';
+import { digestAlternative, digestJob, shaOf } from '../../scripts/blast/blast.digest';
 
 const compare = path.resolve(__dirname, '../../scripts/blast/compare.py');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-compare-'));
@@ -39,6 +40,31 @@ const mapFile = (text: string) => {
     return f;
 };
 const run = (...args: string[]) => spawnSync('python3', ['-I', compare, ...args], { encoding: 'utf8' });
+
+it.each(['native', 'as_built'] as const)('reports a change to the %s fluid verdict with the same clock, selection and holds', judge => {
+    const makeSide = (native: string, asBuilt: string) => {
+        const job = jobFile('iron-recording');
+        const alternative = {
+            ...job.selected,
+            ...digestAlternative({ ...job.selected, result: {
+                stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: asBuilt } } },
+            } }, undefined),
+        };
+        const jobResults = digestJob({ selected_index: 0, alternatives: [alternative] });
+        const dir = path.join(tmp, `side${count++}`);
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'fluid-iron-recording.json'), JSON.stringify({
+            ...job, group: 'fluid', selected: alternative, alternatives: [alternative], job_results: jobResults,
+            results_sha256: shaOf([jobResults.results_sha256, alternative.results_sha256]).sha,
+        }));
+        return dir;
+    };
+    const done = run(makeSide('Steady', 'Steady'), judge === 'native' ? makeSide('Constrained', 'Steady') : makeSide('Steady', 'Constrained'));
+    expect(done.status).toBe(0);
+    expect(done.stdout).toContain('selected clock hash changed: 0; selection fields changed without a hash change: 0');
+    expect(done.stdout).toContain('results digest changed: 1');
+    expect(done.stdout).toContain(`fluid:iron-recording: even-hands ${judge} fluid verdict Steady -> Constrained`);
+});
 
 describe('compare.py --map', () => {
     const before = () => side({ OLD: sha('c'), SAME: sha('d') });

@@ -1,6 +1,6 @@
 #!/bin/bash
-# blast.sh: the blast radius of an engine change (every sample config as it is, with the belts it names; BLAST_GROUPS adds the
-# pickup, over-hood, front, blocked-output and container fixtures, which have generation tests of their own; every
+# blast.sh: the blast radius of an engine change (sample configs and modelled fluid fixtures by default; BLAST_GROUPS also selects
+# pickup, over-hood, front, blocked-output, container and variant fixtures; every
 # alternative's exported clock hashed), from any worktree, with a cache keyed by the engine's content.
 #
 #   blast.sh key <worktree>                 the cache key of the worktree as it is (engine from git, job list from a
@@ -59,8 +59,8 @@
 #                                           no jobs. Blast seconds are noisy: they pick the jobs to time one at a time on a
 #                                           quiet machine, they are not a speed result
 #   blast.sh record write <jobs> [--dir D]  writes the record (clock-generator/record/, one small JSON per job: the selected clock and every
-#                                           alternative, record.py) from a jobs folder or a cache entry (by key) of a run of all seven groups
-#                                           (BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants)
+#                                           alternative, record.py) from a jobs folder or a cache entry (by key) of a run of all eight groups
+#                                           (BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid)
 #   blast.sh record check [--map f] [--dir D] [--summary f] [--allow-unchecked] <jobs>
 #                                           regenerates the records from <jobs> and compares them with the committed ones field by field:
 #                                           a table of job, field, before, after; exits 1 on any difference (--map: a rename map as in

@@ -12,6 +12,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { expect } from 'vitest';
 import type { Config } from '../../../src/config/schema';
 import type { ClockAlternativesResult } from '../../../src/crafting/generate-blueprint';
 import { SAMPLE_CHECKS } from './job-checks/samples';
@@ -52,6 +53,23 @@ export interface JobCheckReport {
 /** The checks of each job, by job key (the record's file name without `.json`) */
 export const JOB_CHECKS: Record<string, JobCheck[]> = { ...SAMPLE_CHECKS, ...VARIANT_CHECKS, ...FIXTURE_CHECKS };
 
+const FLUID_CHECKS: JobCheck[] = [
+    {
+        name: 'the selected clock has a native fluid verdict',
+        run: ({ generated }) => {
+            const selected = generated.alternatives[generated.selected_index];
+            expect(selected?.result.stability_check.fluid_balance?.verdict).toBeDefined();
+        },
+    },
+    {
+        name: 'the selected clock has an as_built fluid verdict',
+        run: ({ generated }) => {
+            const selected = generated.alternatives[generated.selected_index];
+            expect(selected?.result.stability_check.as_built?.fluid_balance?.verdict).toBeDefined();
+        },
+    },
+];
+
 /** The files of the module, in the order they are hashed: this one, then those of job-checks/ by name */
 export function moduleFiles(): string[] {
     const folder = path.join(__dirname, 'job-checks');
@@ -83,7 +101,7 @@ function failureOf(check: string, error: unknown): JobCheckFailure {
 }
 
 /** The checks of a job on its generated result (an empty report for a job with none) */
-export function runJobChecks(job: string, config: Config, generated: ClockAlternativesResult, checks: JobCheck[] = JOB_CHECKS[job] ?? []): JobCheckReport {
+export function runJobChecks(job: string, config: Config, generated: ClockAlternativesResult, checks: JobCheck[] = JOB_CHECKS[job] ?? (job.startsWith('fluid-') ? FLUID_CHECKS : [])): JobCheckReport {
     const failures: JobCheckFailure[] = [];
     for (const check of checks) {
         try { check.run({ job, config, generated }); }

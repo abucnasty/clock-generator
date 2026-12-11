@@ -3,6 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
+import { fluidClockJobs } from '../game/builds/fluid-clock-fixtures';
 import { JOB_CHECKS, moduleFiles, moduleSha256, runJobChecks, type JobCheck } from '../game/builds/record-job-checks';
 import type { Config } from '../../src/config/schema';
 import type { ClockAlternativesResult } from '../../src/crafting/generate-blueprint';
@@ -56,6 +57,21 @@ describe('runJobChecks', () => {
     it('has nothing to report for a job with no checks', () => {
         expect(runJobChecks('config-NO_CHECKS_HERE', config, generated)).toMatchObject({ ran: [], failures: [] });
     });
+
+    it.each(['native', 'as_built'] as const)('fails a fluid job when the selected clock is missing the %s fluid verdict', judge => {
+        const fluidResult = (native?: string, asBuilt?: string) => ({
+            ...generated,
+            alternatives: [{ ...generated.alternatives[0], result: { stability_check: {
+                fluid_balance: native === undefined ? undefined : { verdict: native },
+                as_built: { fluid_balance: asBuilt === undefined ? undefined : { verdict: asBuilt } },
+            } } }],
+        } as unknown as ClockAlternativesResult);
+        const run = (result: ClockAlternativesResult) => runJobChecks('fluid-iron-recording', config, result);
+        expect(run(fluidResult('Steady', 'Steady')).failures).toEqual([]);
+        const report = run(judge === 'native' ? fluidResult(undefined, 'Steady') : fluidResult('Steady'));
+        expect(report.failures).toHaveLength(1);
+        expect(report.failures[0].check).toContain(judge);
+    });
 });
 
 describe('the checks of the record jobs', () => {
@@ -67,6 +83,17 @@ describe('the checks of the record jobs', () => {
             expect(fs.existsSync(path.join(record, `${key}.json`)), `${key} is a job of the record`).toBe(true);
             const names = JOB_CHECKS[key].map(it => it.name);
             expect(new Set(names).size, `${key}: a check name is used twice`).toBe(names.length);
+        }
+    });
+
+    it('checks both verdicts on every fluid fixture in the record', () => {
+        for (const { group, name } of fluidClockJobs()) {
+            const key = `${group}-${name}`;
+            expect(fs.existsSync(path.join(record, `${key}.json`)), `${key} is a job of the record`).toBe(true);
+            expect(runJobChecks(key, config, generated).ran).toEqual([
+                'the selected clock has a native fluid verdict',
+                'the selected clock has an as_built fluid verdict',
+            ]);
         }
     });
 
