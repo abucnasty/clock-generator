@@ -1,11 +1,15 @@
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
+import { useHistoryInserters } from '../hooks/useHistoryInserters';
 import type { SerializableEntityStateTransitions } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import { BELT_CHART, chartGridSx } from '../theme/beltCharts';
+import { inserterNumbered } from '../utils/inserterMetadata';
 import { FactorioIcon } from './FactorioIcon';
+import { InserterChipIcon } from './NoteLine';
 
 type HistoryEntity = Pick<SerializableEntityStateTransitions, 'label' | 'entity_type'> & {
+    entity_id?: string;
     source?: { label: string };
     sink?: { label: string };
 };
@@ -17,6 +21,8 @@ export function HistoricalTimelineRow({ variant, entity, items, count, details, 
     variant: 'state' | 'transfer'; children: ReactNode;
 }) {
     const { nameIdsIn } = useGameNames();
+    const inserters = useHistoryInserters();
+    const inserter = entity.entity_type === 'inserter' && entity.entity_id !== undefined ? inserterNumbered(inserters, Number(entity.entity_id.split(':')[1])) : undefined;
     const accent = variant === 'state' ? BELT_CHART.entity[entity.entity_type] : undefined;
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', height, mb: 0.5 }}>
@@ -28,7 +34,8 @@ export function HistoricalTimelineRow({ variant, entity, items, count, details, 
                     {details}
                 </Box>} arrow placement="left">
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <FactorioIcon name={ICONS[entity.entity_type]} size={18} {...(accent && { alt: '' })} />
+                        {entity.entity_type === 'inserter' ? <InserterChipIcon value={inserter} size={18} named={!accent} />
+                            : <FactorioIcon name={ICONS[entity.entity_type]} size={18} {...(accent && { alt: '' })} />}
                         <Typography variant="body2" noWrap sx={{ fontSize: '0.75rem', color: 'text.primary' }}>
                             {nameIdsIn(entity.label)}
                         </Typography>

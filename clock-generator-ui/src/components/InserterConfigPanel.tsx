@@ -50,6 +50,8 @@ interface InserterConfigPanelProps {
     onCancel?: () => void;
     /** Told whether either tab has unsaved changes; pass a stable function (a state setter) */
     onDirtyChange?: (dirty: boolean) => void;
+    /** The draft as it changes, for the dialog's title icon */
+    onDraftChange?: (draft: InserterFormData) => void;
 }
 
 // ---- Tab label with the unsaved mark ----
@@ -89,6 +91,7 @@ export function InserterConfigPanel({
     onClose,
     onCancel,
     onDirtyChange,
+    onDraftChange,
 }: InserterConfigPanelProps) {
     const id = useId();
     const [activeTab, setActiveTab] = useState(0);
@@ -129,6 +132,8 @@ export function InserterConfigPanel({
     const changedFields = useMemo(() => changedConfigFields(draft, inserter), [draft, inserter]);
     const configDirty = Object.keys(changedFields).length > 0;
     const dirty = rule.changed || configDirty;
+
+    useLayoutEffect(() => { onDraftChange?.(draft); }, [draft, onDraftChange]);
 
     // a layout effect, like the rule form's, so that an Esc right after an edit already asks
     useLayoutEffect(() => {

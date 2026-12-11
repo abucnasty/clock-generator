@@ -9,7 +9,8 @@ import { useAnnounce } from '../hooks/useMessages';
 import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
 import { inferInserterItems, sourceItemsOf } from '../utils/inferInserterItems';
 import { BLACKLIST_NOTE, filtersLabel, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '../utils/inserterFilters';
-import { DROP_ROUTE_READ_ONLY, endpointUpdate, INSERTER_TIMING_ASSUMPTION, inserterTimingLabels } from '../utils/inserterMetadata';
+import { DROP_ROUTE_READ_ONLY, endpointUpdate } from '../utils/inserterMetadata';
+import { InserterKindFields } from './InserterKindFields';
 import { FilterSlotSelector } from './FilterSlotSelector';
 import { NearLaneSelect } from './NearLaneSelect';
 import { PickupTypeSelect } from './PickupTypeSelect';
@@ -52,7 +53,6 @@ const NO_DRILLS: readonly DrillFormData[] = [];
 export const InserterEditor = memo(function InserterEditor({ value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, itemNames, getRecipeInfo, onChange, rowActions, routeActions, routeSummary, rowSettings, options, identity }: InserterEditorProps) {
     const row = layout !== 'stacked';
     const workbench = layout === 'workbench';
-    const timing = inserterTimingLabels(value);
     const { itemLabel, recipeLabel } = useGameNames();
     const announce = useAnnounce();
     const filtersRef = useRef<HTMLDivElement>(null);
@@ -105,6 +105,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         <Box sx={row ? { display: 'flex', gridColumn: '1 / -1', flexWrap: 'wrap', alignItems: 'start', gap: 1.5, minWidth: 0 } : { display: 'contents' }}>
             {workbench && <PickupTypeSelect source={value.source} entityLabel={label} onChange={source => onChange({ source })} />}
             {row && <NearLaneSelect compact source={value.source} belts={belts} entityLabel={label} onChange={source => onChange({ source })} />}
+            {row && <InserterKindFields value={value} label={label} compact onChange={onChange} />}
             <InserterStackSizeControl id={`${row ? '' : 'diagram-'}inserter-stack-size-${value.id}`}
                 value={value} label={label} compact={row} onChange={stackSize => onChange({ stack_size: stackSize })} />
             {!workbench && filterFields}
@@ -133,10 +134,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
         {rowSettings ? rowSettings(advancedFields) : advancedFields}
     </>;
     const fields = <>
-        {!row && <>
-            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Type: {value.prototype === undefined ? 'Automatic' : 'Explicit'} {timing.type} · Quality: {value.quality === undefined ? 'Automatic' : 'Explicit'} {timing.quality}</Typography>
-            {(!value.prototype || !value.quality) && <Typography variant="body2" color="text.secondary">{INSERTER_TIMING_ASSUMPTION}</Typography>}
-        </>}
+        {!row && <InserterKindFields value={value} label={label} compact={false} onChange={onChange} />}
         <Box sx={row ? { ...PICKER_GROUP_SX, flexWrap: 'wrap' } : { display: 'contents' }}>
             {picker('source', 'Source')}
             <PickupTypeSelect compact={row} source={value.source} entityLabel={label} onChange={source => onChange({ source })} />

@@ -44,6 +44,7 @@ import { placesResults, recipePatch } from '../utils/machinePrototype';
 import { ResultTargetField } from './ResultTargetField';
 import { NumberField } from './NumberField';
 import { InserterConfigPanel } from './InserterConfigPanel';
+import { InserterIcon } from './InserterIcon';
 import { MachineFactsAccordion } from './MachineFactsAccordion';
 import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from './entityTypes';
 import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '../utils/inserterMetadata';
@@ -241,6 +242,8 @@ export function EntityEditDialog({
 
     // Each opening starts from the current saved entity.
     const [inserterDirty, setInserterDirty] = useState(false);
+    // the inserter as its draft stands: the title icon shows a picked kind and quality before Save
+    const [inserterDraft, setInserterDraft] = useState<InserterFormData | null>(null);
     const [savedDraft, setDraft] = useState(entity);
     // the render that opens the dialog runs to its end before the reset below takes effect: it reads the entity it opens,
     // never the last opening's draft (a machine's draft read as a belt's has no lanes)
@@ -376,7 +379,9 @@ export function EntityEditDialog({
                 // named by the title text, not by the title bar with its buttons
                 aria-labelledby="entity-edit-title"
             >            <DialogTitle id="entity-edit-bar" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, pb: 1 }}>
-                    {iconName && <FactorioIcon name={iconName} size={28} alt="" />}
+                    {entityType === 'inserter' && entity
+                        ? <InserterIcon value={inserterDraft?._uuid === (entity as InserterFormData)._uuid ? inserterDraft : entity as InserterFormData} size={28} />
+                        : iconName && <FactorioIcon name={iconName} size={28} alt="" />}
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
                         {title}
                     </Typography>
@@ -460,6 +465,7 @@ export function EntityEditDialog({
                             onUpdate={onUpdateInserter}
                             onClose={onClose}
                             onDirtyChange={setInserterDirty}
+                            onDraftChange={setInserterDraft}
                             onCancel={requestClose}
                         />
                     )}

@@ -77,8 +77,8 @@ export function NoteFacts({ rows }: { rows: [string, string][] }) {
 }
 
 /** An inserter's icon with its quality, as its row shows it; a legendary stack inserter where the row is not known */
-export function InserterChipIcon({ value }: { value: { prototype?: string; quality?: string } | undefined }) {
-    return <WithQuality quality={value?.quality ?? 'legendary'} size={20}>
-        <FactorioIcon name={value?.prototype ?? 'stack-inserter'} size={20} alt="" />
+export function InserterChipIcon({ value, size = 20, named = false }: { value: { prototype?: string; quality?: string } | undefined; size?: number; named?: boolean }) {
+    return <WithQuality quality={value?.quality ?? 'legendary'} size={size}>
+        <FactorioIcon name={value?.prototype ?? 'stack-inserter'} size={size} {...(!named && { alt: '' })} />
     </WithQuality>;
 }

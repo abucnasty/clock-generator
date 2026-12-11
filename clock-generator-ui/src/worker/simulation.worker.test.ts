@@ -16,11 +16,14 @@ import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type Engine
 import { readConfigFile, readSavedBuild, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
+import { removeInserter, updateInserter } from '../utils/configForm/edits';
+import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
 import { furnaceBuild } from '../test/furnaceBuild';
+import { straightTurboPickup } from '../test/straightTurboPickup';
 import { Option } from 'clock-generator/light';
 import type { ClockAlternativeView } from './types';
 
@@ -344,6 +347,71 @@ describe('a captured inserter kind, quality and filter mode', () => {
         const checked = await send({ type: 'validate', requestId: 55, config }) as ValidationFailedResponse;
         expect(checked.message).toContain('`filter_mode` "blacklist" is refused');
         expect(checked.internal).toBeUndefined();
+    });
+});
+
+describe('engine verdicts for the editor pickup fixtures', () => {
+    const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration }));
+    const refusal = 'Inserter 1: picking up from a belt with an epic long-handed-inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet';
+
+    it('refuses an Epic long-handed hand of 4 on the near lane of 4-item stacks and allows Automatic', async () => {
+        const automatic = straightTurboPickup(1);
+        expect([automatic.inserters[0].prototype, automatic.inserters[0].quality]).toEqual([undefined, undefined]);
+        expect(await lines(automatic)).toEqual([]);
+        const refused = straightTurboPickup(1, { prototype: 'long-handed-inserter', quality: 'epic' });
+        expect(refused.inserters[0]).toMatchObject({ prototype: 'long-handed-inserter', quality: 'epic' });
+        expect(refused.inserters[0].stack_size).toBeUndefined();
+        expect(await lines(refused)).toEqual([{ text: expect.stringContaining(refusal), blocksGeneration: true }]);
+        expect(await send({ type: 'validate', requestId: 70, config: refused })).toMatchObject({ type: 'validation-failed', message: expect.stringContaining(refusal) });
+    });
+
+    it('warns of a Normal bulk hand of 11 on two full lanes of equal stacks and allows Check', async () => {
+        expect(await lines(straightTurboPickup(2))).toEqual([]);
+        const bulk = { prototype: 'bulk-inserter', quality: 'normal' } as const;
+        const untested = straightTurboPickup(2, { ...bulk, stack_size: 11 });
+        expect(await lines(untested)).toEqual([{ text: 'Belt pickup not tested', blocksGeneration: false }]);
+        expect((await coverageOf(untested)).pickupsNotTested).toMatchObject([{ inserter_id: 1, hand_size: 11 }]);
+        expect(await send({ type: 'validate', requestId: 71, config: untested })).toMatchObject({ type: 'validated' });
+        expect(await lines(straightTurboPickup(2, bulk))).toEqual([]);
+    });
+});
+
+describe('inserter kind changes in a build with captured research', () => {
+    // A build with its research: no research, so a stack inserter's own hand is 1 and a hand of 5 was set by hand or by the blueprint
+    const researched = (base: object[], rows: object[]) => configToFormData(ConfigSchema.parse({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+        inserters: rows.map((row, index) => ({ id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...row })).concat(
+            [{ id: rows.length + 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } }]),
+        belts: [],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }] }, { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+        research: { profile: 'No research', template: 'no-research',
+            bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
+            base: { machines: [], drills: [], silos: [], inserters: base, belts: [] } },
+    }));
+    const stack5 = { prototype: 'stack-inserter', stack_size: 5 };
+
+    it.each([
+        { name: 'an imported Stack hand of 5', form: () => researched([{ id: 1 }], [stack5]) },
+        { name: 'a captured blueprint override of 5', form: () => researched([{ id: 1, stack_size: 5 }], [stack5]) },
+        { name: 'a hand of 5 whose row is missing from the base', form: () => researched([], [stack5]) },
+        // inserter 2's manual hand takes captured inserter 1's number when inserter 1 is deleted
+        { name: 'a manual Stack hand of 5 renumbered onto a captured row', form: () => removeInserter(researched([{ id: 1 }], [{ prototype: 'stack-inserter' }, stack5]), 0) },
+    ])('keeps $name on choosing Fast inserter, with the research as it was, and Check goes on', async ({ form }) => {
+        const before = form();
+        expect(before.inserters[0]).toMatchObject({ id: 1, prototype: 'stack-inserter', stack_size: 5 });
+        const after = updateInserter(before, 0, { prototype: 'fast-inserter' });
+        expect(after.inserters[0]).toMatchObject({ id: 1, prototype: 'fast-inserter', stack_size: 5 });
+        expect(after.research).toStrictEqual(before.research);
+        const config = formDataToConfig(after);
+        expect(JSON.parse(JSON.stringify(config)).research).toStrictEqual(JSON.parse(JSON.stringify(before.research)));
+        expect((await coverageOf(config)).refusal).toBeNull();
+        expect(await send({ type: 'validate', requestId: 72, config })).toMatchObject({ type: 'validated' });
+    });
+
+    it('follows the kind with an omitted hand in a build with its research', () => {
+        const after = updateInserter(researched([{ id: 1 }], [{}]), 0, { prototype: 'fast-inserter' });
+        expect([after.inserters[0].stack_size, effectiveInserterStackSize(after.inserters[0])]).toEqual([undefined, 4]);
     });
 });
 

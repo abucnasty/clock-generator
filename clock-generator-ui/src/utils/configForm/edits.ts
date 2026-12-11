@@ -177,7 +177,6 @@ export function addInserter(prev: ConfigFormData): ConfigFormData {
                 _uuid: crypto.randomUUID(),
                 source: { type: 'machine', id: 1 },
                 sink: { type: 'belt', id: 1 },
-                stack_size: 16,
             }
         ],
     };

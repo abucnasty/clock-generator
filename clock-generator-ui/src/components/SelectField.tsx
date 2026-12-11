@@ -10,6 +10,8 @@ interface SelectFieldProps<T extends string> {
     /** How a choice shows in the list, when it says more there (a description) */
     renderOption?: (value: T) => ReactNode;
     onChange: (value: T) => void;
+    /** A choice shown in the list but not offered */
+    disabled?: (value: T) => boolean;
     /** The field's value; without it the field is an action that shows `placeholder` and does what is chosen */
     value?: T;
     placeholder?: string;
@@ -36,7 +38,7 @@ export function OptionWithNote({ label, note }: { label: ReactNode; note: ReactN
 }
 
 /** A labelled small dropdown of a few choices */
-export function SelectField<T extends string>({ label, options, render = String, renderOption = render, onChange, value, placeholder, inputAriaLabel = label,
+export function SelectField<T extends string>({ label, options, render = String, renderOption = render, disabled, onChange, value, placeholder, inputAriaLabel = label,
     describedBy, readOnly = false, shrink = placeholder !== undefined, startAdornment, fullWidth, first = false, inputRef, sx }: SelectFieldProps<T>) {
     const action = value === undefined;
     return <FormControl data-row-first={first ? '' : undefined} size="small" fullWidth={fullWidth} sx={sx}>
@@ -47,7 +49,7 @@ export function SelectField<T extends string>({ label, options, render = String,
             displayEmpty={action} renderValue={selected => selected === ''
                 ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography>
                 : render(selected)}>
-            {options.map(option => <MenuItem key={option} value={option}>{renderOption(option)}</MenuItem>)}
+            {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
         </Select>
     </FormControl>;
 }

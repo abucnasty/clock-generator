@@ -153,7 +153,8 @@ it('retains state row routes, item icons, counts, initial status and accessible 
     expect(screen.getByRole('img', { name: 'Iron plate' })).toBeDefined();
     // the type's picture is not read out: its row's name says it
     expect(screen.queryByRole('img', { name: 'Stack inserter' })).toBeNull();
-    expect(screen.getByRole('presentation').getAttribute('src')).toBe('/icons/stack-inserter.png');
+    // with its quality pip: a row the saved config does not name is the stack inserter of Legendary quality
+    expect(screen.getAllByRole('presentation').map(picture => picture.getAttribute('src'))).toEqual(['/icons/stack-inserter.png', '/images/inserter-preview/badge-legendary.png']);
     expect(screen.getByRole('img', { name: CHART_NAMES.stateTimeline('inserter one', 2) })).toBeDefined();
 });
 
