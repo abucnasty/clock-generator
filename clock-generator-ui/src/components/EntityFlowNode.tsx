@@ -90,7 +90,7 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                 }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <FactorioIcon name={data.iconName} size={32} titled />
+                    <FactorioIcon name={data.iconName} recipe={data.entityType === 'machine'} size={32} titled />
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography
                             variant="caption"

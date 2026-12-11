@@ -51,8 +51,11 @@ export function rateWarningOf(
 /** The engine's note on a build with a deadlock risk (its insight), whose What names the two inserters and the machine */
 const DEADLOCK_RISK_NOTE = 'deadlock-risk';
 
+export const UNCLOCKED_RECOVERY_UNAVAILABLE = 'No usable recovery result is available for the unclocked run.';
+
 /**
- * What the card and the install dialog warn of: as rateWarningOf, with the deadlock risk said as "Deadlock risk:" and the
+ * What the card and the install dialog warn of. On No clock, the card summary gives the rate comparison, so the alert
+ * keeps only rate information missing from that summary. The deadlock risk is said as "Deadlock risk:" and the
  * sentences that name the two inserters and the machine (the What of the engine's note on the risk). The note under
  * "About this build" keeps how a deadlock comes about. A result without that note keeps the engine's whole text.
  */
@@ -64,57 +67,68 @@ export function cardWarningOf(
     }
     const note = alternative.deadlockRisk === null ? undefined : alternative.insights.find(insight => insight.id === DEADLOCK_RISK_NOTE);
     const deadlock = note === undefined ? alternative.deadlockRisk : `Deadlock risk: ${note.what}`;
-    return [clockWarningOf(alternative), deadlock].filter(part => part !== null).join(' ') || null;
+    return [clockWarningOf(alternative, alternative.ranking.no_enable_windows === true), deadlock].filter(part => part !== null).join(' ') || null;
 }
 
 function clockWarningOf(
     alternative: Pick<ClockAlternativeView, 'verdict' | 'assessment' | 'ranking' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>,
+    noClockCard = false,
 ): string | null {
     const warnings: string[] = [];
+    const run = noClockCard ? 'The unclocked run' : 'This clock';
     if (alternative.assessment.start_dependence?.verdict === 'start-dependent') {
-        warnings.push('This clock depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.');
+        warnings.push(`${run} depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.`);
     } else if (alternative.assessment.start_dependence?.verdict === 'unstable') {
-        warnings.push('This clock did not reach the setpoint from any sampled start.');
+        warnings.push(`${run} did not reach the setpoint from any sampled start.`);
     }
     if (alternative.assessment.disturbance_trial?.survives === false || alternative.verdict === 'no recovery') {
         const losses = lossesOf(alternative);
         warnings.push(losses
-            ? `This clock has no recovery: after ${losses} for a while, the build does not go back to its rate by itself in the simulator.${notTriedOf(alternative)}`
+            ? `${run} has no recovery: after ${losses} for a while, the build does not go back to its rate by itself in the simulator.${notTriedOf(alternative)}`
             : alternative.assessment.disturbance_trial === null
-                ? 'No usable recovery result is available for this clock.'
+                ? noClockCard ? UNCLOCKED_RECOVERY_UNAVAILABLE : 'No usable recovery result is available for this clock.'
                 : 'Recovery could not be assessed: the simulator baseline for the loss trials was off its expected output.');
     }
     // the rate the page shows (shownRateOf); the target is the assessment's rate less how far it is off it
     const items_per_second = shownRateOf(alternative);
-    const target = alternative.assessment.items_per_second - alternative.ranking.rate_off_target;
+    const { rate_off_target, runs_fast, stable_above_target } = alternative.ranking;
+    const target = alternative.assessment.items_per_second - rate_off_target;
     const unit = alternative.assessment.product_kind === 'fluid' ? ' fluid/s' : '/s';
-    const runsFast = alternative.ranking.runs_fast;
+    const showRateComparison = !noClockCard || sentenceFigure(items_per_second) !== sentenceFigure(alternative.assessment.items_per_second);
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
     if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
         // no rate sentence
-    } else if (runsFast !== undefined) {
-        warnings.push(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${sentencePercent(runsFast)} fast: `
+    } else if (runs_fast !== undefined) {
+        const rounding = noClockCard
+            ? 'The modeled cycle time is rounded down to whole ticks, so the unclocked run is'
+            : 'This clock’s window cycle time is rounded down to whole ticks, so it runs';
+        warnings.push(`${rounding} ${sentencePercent(runs_fast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
             + `${Number(items_per_second.toFixed(3))}${unit} for the ${Number(target.toFixed(3))}${unit} requested, `
             + 'within the 0.1% a rounded clock may run and what the machines can make.');
-    } else if (alternative.ranking.stable_above_target === true) {
-        warnings.push(`This clock runs over the setpoint: ${sentenceFigure(items_per_second)}${unit} for the ${sentenceFigure(target)}${unit} requested, `
-            + `${sentencePercent(alternative.ranking.rate_off_target / target)} over, in the simulator.`);
-    } else if (Math.abs(alternative.ranking.rate_off_target) >= MIN_SHORTFALL) {
-        warnings.push(`This clock’s output rate differs from the setpoint: it runs at ${sentenceFigure(items_per_second)}${unit}; requested `
+    } else if (stable_above_target === true) {
+        // The percentage still tells the reader about a gap that the summary prints as 0/s.
+        if (showRateComparison || sentenceFigure(rate_off_target) === '0') {
+            warnings.push(`${run} runs over the setpoint: ${sentenceFigure(items_per_second)}${unit} for the ${sentenceFigure(target)}${unit} requested, `
+                + `${sentencePercent(rate_off_target / target)} over, in the simulator.`);
+        }
+    } else if (showRateComparison && Math.abs(rate_off_target) >= MIN_SHORTFALL) {
+        const scope = noClockCard ? ' across all copies' : '';
+        warnings.push(`${run}’s output rate${scope} differs from the setpoint: it runs at ${sentenceFigure(items_per_second)}${unit}; requested `
             + `${sentenceFigure(target)}${unit} in the simulator.`);
     }
     if (alternative.assessment.holds === false) {
         // at the setpoint, a clock whose status is Oscillates (outputTermOf: the engine's reason `oscillation`) says what it means
-        const oscillates = alternative.asBuilt?.output_reason?.code === 'oscillation' && Math.abs(alternative.ranking.rate_off_target) < MIN_SHORTFALL
+        const oscillates = alternative.asBuilt?.output_reason?.code === 'oscillation' && Math.abs(rate_off_target) < MIN_SHORTFALL
             && (alternative.assessment.shared_lane_losses?.length ?? 0) === 0;
-        warnings.push(oscillates ? OSCILLATES_WARNING : 'This clock does not hold its expected output in the modeled clock checks.');
+        const checks = noClockCard ? 'the simulator' : 'the modeled clock checks';
+        const period = noClockCard ? 'period measured by the simulator' : 'window cycle';
+        warnings.push(oscillates
+            ? `${run} makes the setpoint on average, but not in every ${period}.`
+            : `${run} does not hold its expected output in ${checks}.`);
     }
     return warnings.join(' ') || null;
 }
-
-/** The line of a clock whose status is Oscillates, in place of the one of a clock that does not hold */
-const OSCILLATES_WARNING = 'This clock makes the setpoint on average, but not in every window cycle.';
 
 /** Whether a clock runs short of the target rate by enough to say so on the Copy button */
 export function isBelowTarget(alternative: Pick<ClockAlternativeView, 'ranking'> | undefined): boolean {

@@ -84,7 +84,7 @@ function WiringEndText({ end }: { end: WiringEnd }) {
             {end.recipe !== undefined && (
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}>
                     <span aria-hidden="true">(</span>
-                    <FactorioIcon name={end.recipe} size={20} titled fallback={<GameName id={end.recipe} kind="recipe" />} />
+                    <FactorioIcon name={end.recipe} recipe size={20} titled fallback={<GameName id={end.recipe} kind="recipe" />} />
                     <span aria-hidden="true">)</span>
                 </Box>
             )}

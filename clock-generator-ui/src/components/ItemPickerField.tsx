@@ -48,7 +48,7 @@ export function ItemPickerField({ label, inputAriaLabel, value, options, readOnl
                 onClick={event => { if (!readOnly) setAnchor(event.currentTarget); }}
                 onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setAnchor(event.currentTarget); } }}
                 onContextMenu={event => { if (!readOnly && value && kind !== 'machine') { event.preventDefault(); onChange(null); } }}
-                startAdornment={value ? <InputAdornment position="start">{icon ?? <FactorioIcon name={value} size={20} alt="" />}</InputAdornment> : undefined}
+                startAdornment={value ? <InputAdornment position="start">{icon ?? <FactorioIcon name={value} recipe={kind === 'recipe'} size={20} alt="" />}</InputAdornment> : undefined}
                 endAdornment={!readOnly ? <InputAdornment position="end"><ArrowDropDown fontSize="small" /></InputAdornment> : undefined}
                 sx={{ '& input': { cursor: readOnly ? 'default' : 'pointer', textOverflow: 'ellipsis' }, cursor: readOnly ? 'default' : 'pointer' }} />
             {errorText && <FormHelperText id={`${id}-error`}>{errorText}</FormHelperText>}

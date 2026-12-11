@@ -390,7 +390,7 @@ export function EntityEditDialog({
             >            <DialogTitle id="entity-edit-bar" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, pb: 1 }}>
                     {entityType === 'inserter' && entity
                         ? <InserterIcon value={inserterDraft?._uuid === (entity as InserterFormData)._uuid ? inserterDraft : entity as InserterFormData} size={28} />
-                        : iconName && <FactorioIcon name={iconName} size={28} alt="" />}
+                        : iconName && <FactorioIcon name={iconName} recipe={entityType === 'machine'} size={28} alt="" />}
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
                         {title}
                     </Typography>

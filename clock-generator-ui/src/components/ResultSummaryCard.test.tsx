@@ -376,12 +376,12 @@ describe('the card of a clock with no enable windows', () => {
     const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
     const SETPOINT = 10;
     const checked = { holds: false, actual_output_items: 40, start_phases_checked: 1 } as ClockAlternativeView['asBuilt'];
-    /** A clock at `rate` a second against the setpoint of 10, with no enable windows unless `windows` */
-    const clockAt = (id: string, rate: number, options: { meets?: boolean; stableOver?: boolean; asBuilt?: ClockAlternativeView['asBuilt']; windows?: boolean } = {}): ClockAlternativeView => {
-        const { meets = false, stableOver = false, asBuilt = checked, windows = false } = options;
+    /** A clock at `rate` a second, with no enable windows unless `windows` */
+    const clockAt = (id: string, rate: number, options: { meets?: boolean; stableOver?: boolean; asBuilt?: ClockAlternativeView['asBuilt']; windows?: boolean; setpoint?: number } = {}): ClockAlternativeView => {
+        const { meets = false, stableOver = false, asBuilt = checked, windows = false, setpoint = SETPOINT } = options;
         const holds = meets || stableOver;
         return { ...base, id, label: `${id} clock`, copies: 1, insights: [], checkedLanes: undefined, asBuilt, verdict: holds ? 'stable' : 'unstable',
-            ranking: { meets_target_rate: meets, rate_off_target: rate - SETPOINT, holds_expected_output: holds, wake_ups_per_minute: 30, signals_per_minute: 0,
+            ranking: { meets_target_rate: meets, rate_off_target: rate - setpoint, holds_expected_output: holds, wake_ups_per_minute: 30, signals_per_minute: 0,
                 recovery_window_cycles: null, window_count: windows ? 4 : 0, ...(stableOver && { stable_above_target: true }), ...(!windows && { no_enable_windows: true }) },
             assessment: { holds, items_per_second: rate, wake_ups_per_minute: 30, signals_per_minute: 0, start_dependence: null,
                 disturbance_trial: holds ? { survives: true, broken_by: [], recovered_after_window_cycles: 1 } : null },
@@ -409,6 +409,80 @@ describe('the card of a clock with no enable windows', () => {
     ])('is named No clock, with the unclocked run\'s rate against the setpoint, where it %s', (_, view, line) => {
         const { container } = workspaceCard([view], 0);
         expect({ name: nameOf(container), line: lineOf(container) }).toEqual({ name: 'No clock', line });
+    });
+
+    it('keeps the expected-output warning and separate recommendation for an over-target unclocked run', () => {
+        const view = clockAt('over', 2.5, { setpoint: 1 });
+        const { container } = workspaceCard([view], 0);
+
+        expect(lineOf(container)).toBe('The unclocked run makes 2.5/s. That is 1.5/s more than the setpoint of 1/s. A clock is necessary to hold the setpoint.');
+        const alerts = screen.getAllByRole('alert');
+        expect(alerts).toHaveLength(2);
+        expect(alerts[1].textContent).toContain('No clock holds the setpoint');
+        expect(alerts[0].textContent).toBe('The unclocked run does not hold its expected output in the simulator.');
+    });
+
+    it.each([false, true])('shows recovery detail after removing the only rate warning (reason supplied: %s)', withReason => {
+        const view = clockAt('under', 7.5);
+        view.assessment.holds = true;
+        if (withReason) view.assessment.disturbance_trial_not_tried = TRIALS_NOT_MADE_REASON;
+        const recommended = clockAt('windows', 10, { meets: true, windows: true });
+        const { container } = workspaceCard([view, recommended], 0, 1);
+
+        expect(lineOf(container)).toBe('The unclocked run makes 7.5/s. That is 2.5/s less than the setpoint of 10/s.');
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(container.querySelector('[data-recovery-detail]')?.textContent).toBe(withReason
+            ? SUMMARY_COPY.recoversNotTriedDetail(TRIALS_NOT_MADE_REASON)
+            : 'No usable recovery result is available for the unclocked run.');
+    });
+
+    it('keeps the rate alert and hides recovery detail on an equivalent windowed result', () => {
+        const view = clockAt('windowed-under', 7.5, { windows: true });
+        view.assessment.holds = true;
+        view.assessment.disturbance_trial_not_tried = TRIALS_NOT_MADE_REASON;
+        const recommended = clockAt('windows', 10, { meets: true, windows: true });
+        const { container } = workspaceCard([view, recommended], 0, 1);
+
+        expect(screen.getByRole('alert').textContent).toBe('This clock’s output rate differs from the setpoint: it runs at 7.5/s; requested 10/s in the simulator.');
+        expect(container.querySelector('[data-recovery-detail]')).toBeNull();
+    });
+
+    it('keeps the rounded cycle explanation and the three-decimal rate when the summary says it holds', () => {
+        const view = clockAt('rounded', 10.003, { meets: true });
+        view.ranking.runs_fast = 0.0003;
+        const { container } = workspaceCard([view], 0);
+
+        expect(lineOf(container)).toBe('No clock is necessary. The unclocked run holds the setpoint of 10/s.');
+        const warning = screen.getByRole('alert').textContent;
+        expect(warning).toContain('cycle time is rounded down to whole ticks');
+        expect(warning).toContain('the unclocked run is 0.03% fast: 10.003/s for the 10/s requested');
+        expect(warning).toContain('within the 0.1%');
+    });
+
+    it('shows the all-copies rate against the setpoint when it differs from the summary rate', () => {
+        const fixture = ELECTROMAGNETIC_330_TWO_SWINGS;
+        const withLoss = viewsOf(fixture)[fixture.selected_index];
+        const view = clockAt('shared-lane', 9.5);
+        const recommended = clockAt('windows', 10, { meets: true, windows: true });
+        const { container } = workspaceCard([{
+            ...view,
+            copies: withLoss.copies,
+            assessment: { ...view.assessment, holds: true, shared_lane_losses: withLoss.assessment.shared_lane_losses },
+            checkedLanes: { ...withLoss.checkedLanes!, copies_made: { items_per_second: 8.25, window_cycles: 30 } },
+        }, recommended], 0, 1);
+
+        expect(lineOf(container)).toBe('The unclocked run makes 9.5/s. That is 0.5/s less than the setpoint of 10/s.');
+        expect(screen.getByRole('alert').textContent).toBe('The unclocked run’s output rate across all copies differs from the setpoint: it runs at 8.25/s; requested 10/s in the simulator.');
+    });
+
+    it('keeps the percentage when the summary rounds a stable gap to zero', () => {
+        const view = clockAt('stable-over', 10.003, { stableOver: true });
+        const recommended = clockAt('windows', 10, { meets: true, windows: true });
+        const { container } = workspaceCard([view, recommended], 0, 1);
+
+        expect(lineOf(container)).toBe('The unclocked run makes 10/s. That is 0/s more than the setpoint of 10/s. A clock is necessary to hold the setpoint.');
+        expect(screen.getByRole('alert').textContent).toContain('The unclocked run runs over the setpoint: 10/s for the 10/s requested, 0.03% over, in the simulator.');
+        expect(container.querySelector('[data-why-not-stable]')).toBeNull();
     });
 
     it.each([['under no clock that is stable over the setpoint', false], ['stable over the setpoint', true]] as const)(
