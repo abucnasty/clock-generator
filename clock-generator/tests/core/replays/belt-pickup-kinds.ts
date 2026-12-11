@@ -95,7 +95,11 @@ export function expectedSwings(trace: KindTrace): (number | null | undefined)[] 
 }
 
 /** Replays a trace on the core and finds the first sample that differs from the recording */
-export function replayKindTrace(trace: KindTrace, options: Record<string, unknown> = {}): Replayed {
+export function replayKindTrace(
+    trace: KindTrace,
+    options: Record<string, unknown> = {},
+    observe?: (sample: { feed: unknown[]; held: number; lanes: unknown[]; swing?: number | null }) => void,
+): Replayed {
     const steps: PartStep[] = [];
     const dead_end = trace.key.supply === "backed";
     const pairs = (flat: number[]) => Array.from({ length: flat.length / 2 }, (_, k) => [flat[2 * k], flat[2 * k + 1]]);
@@ -123,8 +127,14 @@ export function replayKindTrace(trace: KindTrace, options: Record<string, unknow
     for (let u = 0; u < trace.last; u++) {
         const hand = answers[at[u]] as PartHand & { swing_entered: number | null };
         held.push(hand.quantity); swings.push(hand.swing_entered);
-        if (first !== null) continue;
         const sample = u + 1;
+        observe?.({
+            feed: fed_at[u].map(k => answers[k]),
+            held: hand.quantity,
+            lanes: [answers[at[u] + 1], answers[at[u] + 2]],
+            swing: expected[sample] === undefined ? undefined : hand.swing_entered,
+        });
+        if (first !== null) continue;
         if (fed_at[u].some(k => answers[k] !== true)) first = { sample, what: "feed", core: "no room for a stack that came onto the line", game: "fed" };
         else if (hand.quantity !== trace.held[sample]) first = { sample, what: "held count", core: String(hand.quantity), game: String(trace.held[sample]) };
         else {

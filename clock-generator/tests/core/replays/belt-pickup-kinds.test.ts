@@ -1,7 +1,7 @@
 import fs from "fs";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { cellOf } from "../../../src/config/inserter-scope";
@@ -23,6 +23,7 @@ import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, bel
  * that differ).
  *
  * BELT_PICKUP_KINDS_REPORT=<file> writes, per trace, the first sample that differs and what differs there.
+ * BELT_PICKUP_LEGACY_SAMPLES=<file> writes the two differing legacy traces' full core samples for comparison across revisions.
  */
 
 const replays = new Map<string, Replayed>();
@@ -196,16 +197,27 @@ const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality 
  * of 2, backed up, hands of 16 and 15 (the lane stock of sample 34).
  */
 const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
-/**
- * Not admitted, with the first sample that differs: the four recorded pickups of BELT_PICKUP_NOT_ADMITTED, each by its
- * one recording. All four are long-handed inserters on a moving turbo belt.
- */
-const DEFERRED: Record<string, { sample: number; what: string; core: string; game: string }> = {
-    "matrix/turbo-s1-moving-lboth/14": { sample: 34, what: "held count", core: "1", game: "0" },
-    "matrix/turbo-s2-moving-lboth/14": { sample: 32, what: "held count", core: "2", game: "0" },
-    "matrix/turbo-s3-moving-lboth/14": { sample: 32, what: "held count", core: "3", game: "0" },
-    "one-lane/turbo-s4-moving-l1/3": { sample: 42, what: "held count", core: "0", game: "4" },
-};
+
+describe("the recorded long-handed approaches", () => {
+    const traceIds = [
+        "matrix/turbo-s1-moving-lboth/14",
+        "matrix/turbo-s2-moving-lboth/14",
+        "matrix/turbo-s3-moving-lboth/14",
+        "one-lane/turbo-s4-moving-l1/3",
+    ];
+    for (const id of traceIds) {
+        const set = id.startsWith("matrix/") ? "matrix" : "one-lane";
+        const trace = all(set).find(t => t.id === id)!;
+        test(`${id}: matches every recorded replay sample`, () => {
+            expect(verdict(trace)).toBe("match");
+        });
+        test(`${id}: matches on product lanes at the recorded phase`, () => {
+            const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
+            const sample = trace.held.findIndex((count, s) => held[s] !== count);
+            expect(sample, `held at sample ${sample}: the core ${held[sample]}, the game ${trace.held[sample]}`).toBe(-1);
+        });
+    }
+});
 
 /** What the generator does with the config of a key: its lookup's outcome */
 const generatorRuns = (config: Config) => cellOf(config, config.inserters[0])?.outcome !== "refused";
@@ -223,12 +235,7 @@ function coreRuns(config: Config): boolean {
 describe("every trace against the game, by what the simulator does with its key", () => {
     for (const set of KIND_SETS) describe(set, () => {
         for (const trace of kindTraces(set)) test(`${trace.id}: ${keyText(trace.key)}`, () => {
-            const deferred = DEFERRED[trace.id];
-            if (deferred) {
-                // a key that matches must be in the table: this recording still differs, at the sample the follow-up piece names
-                expect(beltPickupKeyAdmitted(trace.key), "a deferred key is not admitted").toBe(false);
-                expect(replayed(trace).first).toEqual(deferred);
-            } else if (LEGACY_NOT_MATCHED.includes(trace.id)) {
+            if (LEGACY_NOT_MATCHED.includes(trace.id)) {
                 expect(isLegacy(trace.key)).toBe(true);
                 expect(replayed(trace).first).toMatchObject({ sample: 34, what: "lane stock" });
             } else {
@@ -257,14 +264,14 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const not_matched = [...differing.keys()].sort();
         const legacy = not_matched.filter(text => text.startsWith("legendary stack-inserter "));
         expect(not_matched.filter(text => !legacy.includes(text))).toEqual([...BELT_PICKUP_NOT_ADMITTED].sort());
-        expect([...differing.values()].flat().sort()).toEqual([...Object.keys(DEFERRED), ...LEGACY_NOT_MATCHED].sort());
+        expect([...differing.values()].flat().sort()).toEqual([...LEGACY_NOT_MATCHED].sort());
         // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
         for (const key of beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))) {
             expect(beltPickupKeyAdmitted({ ...key, supply: "backed" }), beltPickupKeyText(key)).toBe(true);
         }
     });
 
-    test("the generator and the core's build decide the same for every recorded key: admitted runs, deferred is refused, the legendary stack inserter runs", () => {
+    test("all recorded keys run in the generator and the core's ordinary build", () => {
         const near_of = new Map(ADMISSION_SETS.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.near] as const));
         const counts = { runs: 0, refused: 0 };
         for (const key of beltPickupRecordedKeys() as KindKey[]) {
@@ -273,7 +280,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect([generatorRuns(config), coreRuns(config)], keyText(key)).toEqual([expected, expected]);
             counts[expected ? "runs" : "refused"]++;
         }
-        expect(counts).toEqual({ runs: 1836, refused: 4 });
+        expect(counts).toEqual({ runs: 1840, refused: 0 });
     });
 
     describe("one config of each outcome through both", () => {
@@ -293,7 +300,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         }) as Config;
         const cases: [name: string, config: Config, runs: boolean, outcome: string][] = [
             ["recorded and admitted", config({}), true, "admitted"],
-            ["recorded and not admitted", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }), false, "refused"],
+            ["rare long-handed, moving, belt stack 2", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }), true, "admitted"],
             ["a hand that was not recorded", config({ hand: 11 }), true, "hand not recorded"],
             ["an override above the research hand", config({ kind: "stack-inserter", hand: 20 }), true, "hand not recorded"],
             ["a hand that the item's stack size cuts to a recorded one", config({ hand: 20 }, made => {
@@ -306,22 +313,22 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ["two belt stack sizes on the two lanes", config({}, made => { made.belts[0].lanes[1]!.stack_size = 2; }), false, "refused"],
             ["a layout that was not recorded for this inserter", config({}, made => { inserter(made).source.pickup_layout = "front-exit"; inserter(made).source.pickup_length = 0.5; }), false, "refused"],
             ["an underground side with a quality that was not recorded", config({ quality: "rare", layout: "side-exit" }), false, "refused"],
-            ["two lanes that end differently: both supplies must run", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
+            ["rare long-handed with mixed lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
             // no recording has one lane backed up and the other moving: the hand differs from both uniform supplies
             ["two lanes with stated ends that differ, of a pickup that runs with each supply", config({ kind: "fast-inserter", quality: "legendary", hand: 4, belt: "fast-transport-belt", stack: 1, supply: "backed" },
                 made => { made.belts[0].lanes[1]!.lane_end = { kind: "infinite" }; }), false, "refused"],
             // hand 1 is one of the recorded hands, and the item on one lane was recorded with the research hand only
             ["a recorded hand on one lane, where only the research hand was recorded", config({ kind: "inserter", quality: "normal", hand: 1, supply: "backed", lanes: "near" }), false, "refused"],
-            ["a lane end that the config does not know, of a pickup that runs backed up only", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
-                made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), false, "refused"],
+            ["rare long-handed with two unknown lane ends", config({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2, supply: "backed" },
+                made => { made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "unknown" }; }); }), true, "admitted"],
             ["an item on one lane with no near lane named: lane 1 is the near one", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "near" },
                 made => { delete inserter(made).source.near_lane; }), true, "admitted"],
-            ["the same with the item on lane 2: the far lane, which differs from the game", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "far" },
-                made => { delete inserter(made).source.near_lane; }), false, "refused"],
+            ["the same with the item on lane 2, the far lane", config({ kind: "long-handed-inserter", quality: "legendary", hand: 4, lanes: "far" },
+                made => { delete inserter(made).source.near_lane; }), true, "admitted"],
             // a machine that takes one of the belt's two items, and no filter: the item on one lane
             ["two items on the belt, of which its machine takes one", machineFed("fast-inserter", "normal"), true, "admitted"],
-            ["the same with the far lane's item, which differs from the game for a legendary long-handed inserter", machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"]), false, "refused"],
+            ["the same with a legendary long-handed inserter and the far lane's item", machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"]), true, "admitted"],
             ["the same with a legendary long-handed inserter and the near lane's item", machineFed("long-handed-inserter", "legendary"), true, "admitted"],
             // legacy support: the legendary stack inserter beyond what was recorded for the others
             ["the legendary stack inserter with two items and no filter", config({ kind: "stack-inserter", quality: "legendary", hand: 16 }, made => {
@@ -338,14 +345,15 @@ describe("the table of the belt pickups that the simulator runs", () => {
 
         test("a lane that states no end: the generator judges both supplies, and the core gets the end that the lane's role gives", () => {
             const unstated = (fields: Partial<KindKey>) => config(fields, made => { made.belts[0].lanes.forEach(lane => { delete lane.lane_end; }); });
-            const refused = unstated({ kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 });
-            expect([generatorRuns(refused), coreRuns(refused)]).toEqual([false, false]);
-            const runs = unstated({});
-            expect(generatorRuns(runs)).toBe(true);
-            // the raw build has no end for the lane; the config the core is sent states it (configForSimulator)
-            expect(() => coreRuns(runs)).toThrow("whose end the config does not state");
-            expect(configForSimulator(runs).belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
-            expect(coreRuns(configForSimulator(runs))).toBe(true);
+            for (const fields of [{}, { kind: "long-handed-inserter", quality: "rare", hand: 4, stack: 2 }]) {
+                const runs = unstated(fields);
+                expect(generatorRuns(runs)).toBe(true);
+                // the raw build has no end for the lane; the config the core is sent states it (configForSimulator)
+                expect(() => coreRuns(runs)).toThrow("whose end the config does not state");
+                const resolved = configForSimulator(runs);
+                expect(resolved.belts[0].lanes.every(lane => lane.lane_end !== undefined)).toBe(true);
+                expect(coreRuns(resolved)).toBe(true);
+            }
         });
 
         test.each([["the near lane", 0], ["the far lane", 1]] as const)("an infinite end beside a lane that states no end, %s unstated: the unstated end is a dead end, so the two differ", (_name, unstated) => {
@@ -458,17 +466,17 @@ describe("the product's own lanes give the recorded hands", () => {
     // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
     // matrix key that runs gives its recording on those lanes: on a moving lane, seeded with the recorded phase of the
     // stream, the held count of every sample; on a backed-up lane the delivered hands (their sizes, the ticks of their
-    // grabs and the ticks between them). The three deferred matrix keys do not.
+    // grabs and the ticks between them).
     for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const supply of ["backed", "moving"] as const) {
         test(`${belt}, ${supply}`, () => {
             const differing = all("matrix", is({ belt, supply })).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
-            expect(differing).toEqual(Object.keys(DEFERRED).filter(id => all("matrix", is({ belt, supply })).some(trace => trace.id === id)));
+            expect(differing).toEqual([]);
         }, 600_000);
     }
     // a pickup beside an underground belt's entrance or exit (a reach of half a tile), and one of an item on one lane
     test.each(["underground", "one-lane"] as const)("%s", set => {
         const differing = all(set).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
-        expect(differing).toEqual(Object.keys(DEFERRED).filter(id => id.startsWith(`${set}/`)));
+        expect(differing).toEqual([]);
     }, 600_000);
 });
 
@@ -506,6 +514,15 @@ describe("regressions, each tied to the held counts and departure samples of its
 });
 
 afterAll(() => {
+    const legacyFile = process.env.BELT_PICKUP_LEGACY_SAMPLES;
+    if (legacyFile) {
+        const samples: string[] = [];
+        for (const trace of all("matrix", t => LEGACY_NOT_MATCHED.includes(t.id))) {
+            let sample = 0;
+            replayKindTrace(trace, {}, observation => samples.push(JSON.stringify([trace.id, ++sample, observation])));
+        }
+        fs.writeFileSync(legacyFile, samples.join("\n") + "\n");
+    }
     const file = process.env.BELT_PICKUP_KINDS_REPORT;
     if (!file) return;
     const rows = ["trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key"];
