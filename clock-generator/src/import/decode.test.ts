@@ -862,3 +862,35 @@ describe("the outcome of a text", () => {
         expect(read(text).entities[0].control_behavior).toStrictEqual({ a: 1 });
     });
 });
+
+describe("logistic requests in a blueprint", () => {
+    it("keeps logistic sections independently of installed items and infinity filters", () => {
+        const sections = [
+            { index: 1, group: "foundry", multiplier: 2, filters: [
+                { index: 1, name: "calcite", type: "item", quality: "rare", comparator: "=", count: 3, import_from: "vulcanus", minimum_delivery_count: 2 },
+                { index: 2, name: "calcite", count: 5 },
+            ] },
+            { index: 2, active: false, filters: [{ index: 1, name: "nutrients", count: 2 }] },
+        ];
+        const entity = read(withEntity({
+            name: "requester-chest",
+            request_filters: { sections },
+            items: [{ id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }],
+            infinity_settings: { filters: [{ name: "coal", count: 10 }] },
+        })).entities[0];
+        expect(entity.requests).toEqual([{ item: "speed-module", quality: "normal", inventory: 4, stack: 0 }]);
+        expect(entity.infinity?.filters).toEqual([{ item: "coal", quality: "normal", count: 10 }]);
+        expect(entity).toHaveProperty("request_filters.sections", [
+            { index: 1, group: "foundry", multiplier: 2, filters: [
+                { index: 1, item: "calcite", type: "item", quality: "rare", comparator: "=", count: 3, import_from: "vulcanus", minimum_delivery_count: 2 },
+                { index: 2, item: "calcite", quality: "normal", count: 5 },
+            ] },
+            { index: 2, active: false, filters: [{ index: 1, item: "nutrients", quality: "normal", count: 2 }] },
+        ]);
+    });
+
+    it.each([{ sections: {} }, { sections: [{ index: 1, filters: {} }] }])("refuses malformed logistic lists %j", request_filters => {
+        expect(decodeBlueprint(withEntity({ name: "requester-chest", request_filters })))
+            .toEqual({ kind: "problem", problem: "not-a-blueprint" });
+    });
+});

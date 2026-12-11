@@ -9,7 +9,8 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import type { RequesterBlocker } from "./outcome";
+import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
@@ -44,6 +45,8 @@ export type FlowsInputs = {
     setpoint?: { item?: string };
     /** Known items on lanes fed from outside the section. */
     supplyItems?: ReadonlyMap<string, string>;
+    /** Refusals established from the whole paste, before cutting its incoming routes. */
+    requesterBlockers?: ReadonlyMap<number, RequesterBlocker>;
 };
 
 /**
@@ -90,7 +93,7 @@ export type RecipeHow = "blueprint" | "ore" | "input" | "output";
  */
 export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: string };
 
-export type ChestFlow = { entity_number: number; items: string[] };
+export type ChestFlow = { entity_number: number; items: string[]; requester?: true };
 
 export type TargetRef = { kind: "machine" | "chest"; entity_number: number };
 
@@ -141,6 +144,8 @@ export type BuildFlows = {
     machines: MachineRecipe[];
     /** Each chest with items, by entity number */
     chests: ChestFlow[];
+    /** The known normal items each retained requester pickup can carry. */
+    requester_arms?: ReadonlyMap<number, string[]>;
     /** The drills that have a target, by entity number */
     drills: DrillFlow[];
     left_out_drills: LeftOutDrill[];
@@ -256,6 +261,8 @@ interface InserterFilter {
     items: string[];
     blacklist: boolean;
     missingItem: boolean;
+    saved?: readonly FilterRead[];
+    savedBlacklist?: boolean;
 }
 
 export function resolveInserterFilters(
@@ -272,6 +279,7 @@ export function resolveInserterFilters(
             items,
             blacklist: items.length > 0 && e.filter_mode === "blacklist",
             missingItem: !edited?.some(Boolean) && saved.some(f => !f.item),
+            ...(edited === undefined && saved.length > 0 && { saved, savedBlacklist: e.filter_mode === "blacklist" }),
         });
     }
     return resolved;
@@ -282,6 +290,49 @@ export function filterLetsThrough(filter: InserterFilter | undefined, item: stri
     return !filter?.items.length || filter.items.includes(item) !== filter.blacklist;
 }
 
+/** Match a normal item against a saved quality filter. Normal is the lowest concrete item quality. */
+function admitsNormal(filter: FilterRead): boolean | undefined {
+    if (filter.quality === "quality-unknown") return true;
+    if (!["normal", "uncommon", "rare", "epic", "legendary"].includes(filter.quality)) return undefined;
+    const exact = filter.quality === "normal";
+    switch (filter.comparator ?? "=") {
+        case "=": return exact;
+        case "<": return !exact;
+        case "≤": case "<=": return true;
+        case ">": return false;
+        case "≥": case ">=": return exact;
+        case "≠": case "!=": return !exact;
+        default: return undefined;
+    }
+}
+
+function requesterFilterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
+    if (!filter?.saved) return filterLetsThrough(filter, item);
+    const matching = filter.saved.filter(row => !row.item || row.item === item).map(admitsNormal);
+    // An unknown comparator or quality cannot establish a supported route.
+    if (matching.includes(undefined)) return false;
+    return matching.includes(true) !== filter.savedBlacklist;
+}
+
+function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>): Set<string> | RequesterBlocker {
+    const entity_number = chest.entity_number;
+    if (chest.wired && chest.control_behavior?.set_requests === true) return { entity_number, reason: "circuit" };
+    const items = new Set<string>();
+    for (const section of chest.request_filters?.sections ?? []) {
+        if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
+        for (const row of section.filters) {
+            if (row.count <= 0) continue;
+            if (!row.item || !itemNames.has(row.item) || (row.type ?? "item") !== "item"
+                || (row.comparator ?? "=") !== "=" || row.quality === "quality-unknown") {
+                return { entity_number, reason: "inexact" };
+            }
+            if (row.quality !== "normal") return { entity_number, reason: "quality", item: row.item, quality: row.quality };
+            items.add(row.item);
+        }
+    }
+    return items;
+}
+
 export function flowsOf(
     world: BuildWorld,
     geometry: BuildGeometry,
@@ -289,7 +340,7 @@ export function flowsOf(
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
-): BuildFlows & { internal_items: ReadonlySet<string> } {
+): BuildFlows & { internal_items: ReadonlySet<string>; requester_blockers: RequesterBlocker[] } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
@@ -492,6 +543,32 @@ export function flowsOf(
         });
     }
 
+    // Read inbound topology before filters can erase an incoming item route.
+    const incoming = new Set([
+        ...geometry.ends.flatMap(end => end.sink?.target === "chest" ? [end.sink.entity_number] : []),
+        ...[...drillRules, ...recyclers].flatMap(row => row.target?.kind === "chest" ? [row.target.entity_number] : []),
+        ...world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
+    ]);
+    const requesterPickups = new Set(geometry.ends.flatMap(end => end.source?.target === "chest" ? [end.source.entity_number] : []));
+    const routedRequesters = new Set(inserters.flatMap(ins => ins.source?.target === "chest" && ins.sink !== null ? [ins.source.entity_number] : []));
+    const itemNames = new Set(data.items);
+    const requesterStock = new Map<number, Set<string>>();
+    const requesterBlockers: RequesterBlocker[] = [];
+    for (const n of [...requesterPickups].sort((a, b) => a - b)) {
+        const chest = reads.get(n);
+        if (chest?.name !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
+        const requested = inputs.requesterBlockers?.get(n) ?? requestsOf(chest, itemNames);
+        const hasIncoming = incoming.has(n);
+        // A requester with no active requests can still act as an ordinary chest on an incoming route.
+        if (requested instanceof Set && requested.size === 0 && hasIncoming) continue;
+        const blocker: RequesterBlocker | undefined = requested instanceof Set
+            ? (hasIncoming ? { entity_number: n, reason: "incoming" } : undefined)
+            : requested;
+        if (blocker && routedRequesters.has(n)) requesterBlockers.push(blocker);
+        requesterStock.set(n, !blocker && requested instanceof Set ? requested : new Set());
+    }
+    const requesterPickup = (ins: Inserter) => ins.source?.target === "chest" && requesterStock.has(ins.source.entity_number);
+
     // ------------------------------------------------------------ the lines that inserters touch
     const lineOfPiece = new Map<number, number>();
     for (const line of geometry.lines) for (const p of line.pieces) lineOfPiece.set(p, line.first);
@@ -618,7 +695,7 @@ export function flowsOf(
                 const found = furnaceRecipes(target.name, ore.item);
                 if (found.length === 1 && !recipe.has(target.entity_number)) recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
             } else if (target.kind === "chest") {
-                grow(chestSet(target.entity_number), [ore.item]);
+                if (!requesterStock.has(target.entity_number)) grow(chestSet(target.entity_number), [ore.item]);
             }
         }
 
@@ -650,6 +727,8 @@ export function flowsOf(
             if (!src) return null;
             if (src.target === "machine") return products(src.entity_number);
             if (src.target === "chest") {
+                const requested = requesterStock.get(src.entity_number);
+                if (requested !== undefined) return new Set([...requested].filter(item => requesterFilterLetsThrough(filters.get(ins.n), item)));
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
                     if (f.size > 0) return f;
@@ -712,16 +791,25 @@ export function flowsOf(
             if (items.size >= 2 || (items.size === 1 && [...others].some((x) => !items.has(x)))) return { kind: "none" };
             return items.size === 1 ? { kind: "item", item: [...items][0] } : { kind: "unknown" };
         };
-        const sinkAccepts = (ins: Inserter): Set<string> | null => (ins.sink && ins.sink.target === "machine" ? ingredients(ins.sink.entity_number) : null);
+        const sinkAccepts = (ins: Inserter): Set<string> | null => {
+            if (ins.sink?.target !== "machine") return null;
+            const need = ingredients(ins.sink.entity_number);
+            if (need === null || !requesterPickup(ins)) return need;
+            const fuels = listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels);
+            const fuel = soleFuelOf(fuels, need);
+            if (fuel !== null) need.add(fuel);
+            return need;
+        };
         /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
         const handItems = (ins: Inserter): Set<string> | null => {
             if (waitsOnChest(ins)) return null;
             let candidates: Set<string> | null = null;
-            for (const part of [whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
+            const fromRequester = requesterPickup(ins);
+            for (const part of [fromRequester ? null : whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
                 if (part === null) continue;
                 candidates = candidates === null ? new Set(part) : intersect(candidates, part);
             }
-            return candidates === null ? null : new Set([...candidates].filter((x) => lets(ins, x)));
+            return fromRequester || candidates === null ? candidates : new Set([...candidates].filter((x) => lets(ins, x)));
         };
 
         /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
@@ -832,10 +920,10 @@ export function flowsOf(
             for (const ins of inserters) {
                 const { sink, source } = ins;
                 const hand = handItems(ins);
-                if (sink && sink.target === "chest" && protoOf(sink.entity_number) !== "infinity-container" && hand && hand.size > 0) grow(chestSet(sink.entity_number), hand);
+                if (sink?.target === "chest" && !requesterStock.has(sink.entity_number) && protoOf(sink.entity_number) !== "infinity-container" && hand && hand.size > 0) grow(chestSet(sink.entity_number), hand);
                 if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                     let give = sourceItems(ins);
-                    const wl = whitelist(ins.n);
+                    const wl = requesterPickup(ins) ? null : whitelist(ins.n);
                     if (wl) give = give === null ? wl : intersect(give, wl);
                     if (give && give.size === 1) {
                         const item = [...give][0];
@@ -846,7 +934,7 @@ export function flowsOf(
                         }
                     }
                 }
-                if (source && source.target === "chest" && protoOf(source.entity_number) !== "infinity-container") {
+                if (source?.target === "chest" && !requesterStock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container") {
                     const wl = whitelist(ins.n);
                     const accepts = sinkAccepts(ins);
                     if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);
@@ -1187,7 +1275,19 @@ export function flowsOf(
         const drop_hands: DropHand[] = inserters.filter((ins) => ins.sink?.target === "belt")
             .map((ins) => ({ inserter: ins.n, items: sortedOf(handItems(ins) ?? new Set()) }))
             .sort((a, b) => a.inserter - b.inserter);
-        const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0).map(([n, set]) => ({ entity_number: n, items: sortedOf(set) })).sort((a, b) => a.entity_number - b.entity_number);
+        const requesterArms = new Map<number, string[]>();
+        const usedRequesters = new Set<number>();
+        for (const ins of inserters) {
+            if (!requesterPickup(ins) || ins.sink === null) continue;
+            const items = handItems(ins);
+            if (!items?.size || (ins.sink.target === "belt" && items.size !== 1)) continue;
+            requesterArms.set(ins.n, sortedOf(items));
+            usedRequesters.add(ins.source!.entity_number);
+        }
+        const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0)
+            .map(([n, set]) => ({ entity_number: n, items: sortedOf(set) }));
+        for (const n of usedRequesters) chests.push({ entity_number: n, items: sortedOf(requesterStock.get(n)!), requester: true });
+        chests.sort((a, b) => a.entity_number - b.entity_number);
 
         questions.sort((a, b) => compareText(a.type, b.type) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
         unread.sort((a, b) => a.entity_number - b.entity_number || compareText(a.code, b.code) || (a.lane ?? 0) - (b.lane ?? 0));
@@ -1196,6 +1296,7 @@ export function flowsOf(
             pieces,
             machines,
             chests,
+            ...(requesterArms.size > 0 && { requester_arms: requesterArms }),
             drills,
             left_out_drills: leftOut,
             recyclers,
@@ -1220,7 +1321,7 @@ export function flowsOf(
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
-        if ((added.length === 0 && settled) || seen.has(state)) return { ...solved.flows, internal_items: solved.internalItems() };
+        if ((added.length === 0 && settled) || seen.has(state)) return { ...solved.flows, internal_items: solved.internalItems(), requester_blockers: requesterBlockers };
         seen.add(state);
         for (const key of added) applied.set(key, answers[key]);
         filled = solved.fills;

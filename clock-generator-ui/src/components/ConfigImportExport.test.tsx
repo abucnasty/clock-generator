@@ -648,6 +648,48 @@ describe('a pasted blueprint', () => {
         expect(rate.value).toBe('75');
     });
 
+    function requesterBlueprint(quality?: string) {
+        return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+            { entity_number: 1, name: 'requester-chest', position: { x: 0.5, y: -0.5 },
+                request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', count: 1, quality }] }] } },
+            { entity_number: 2, name: 'bulk-inserter', position: { x: 0.5, y: 0.5 } },
+            { entity_number: 3, name: 'assembling-machine-2', position: { x: 0.5, y: 2.5 }, recipe: 'iron-gear-wheel' },
+        ] } } as never);
+    }
+
+    it('applies actual worker requester rows and credits them in Check', async () => {
+        await answerWithRealWorker();
+        const { user } = Render();
+        await pasteText(requesterBlueprint());
+        const dialog = await dialogOpen();
+        expect(within(dialog).getByText(/Requester chest 1 is treated as having its requested items available/)).toBeDefined();
+        await user.click(apply());
+        const accepted = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        const config = formDataToConfig(accepted);
+        expect(config.chests).toContainEqual(expect.objectContaining({
+            type: 'infinity-chest', item_filter: [{ item_name: 'iron-plate', request_count: 100 }],
+        }));
+        expect(config.inserters).toContainEqual(expect.objectContaining({
+            source: { type: 'chest', id: config.chests![0].id }, sink: { type: 'machine', id: config.machines[0].id },
+        }));
+        const check = async (value: typeof config) => validate.getMockImplementation()!({ kind: 'inserter-coverage', config: value });
+        const missing = expect.objectContaining({ kind: 'missing_input_inserter', item_name: 'iron-plate', machine_id: config.machines[0].id });
+        expect(await check(config)).toMatchObject({ refusal: null, issues: expect.not.arrayContaining([missing]) });
+        expect(await check({ ...config, inserters: [] })).toMatchObject({ refusal: null, issues: expect.arrayContaining([missing]) });
+    });
+
+    it('names an unsupported requester in the real worker Apply gate', async () => {
+        await answerWithRealWorker();
+        Render();
+        await pasteText(requesterBlueprint('rare'));
+        const dialog = await dialogOpen();
+        expect(within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' }).textContent)
+            .toContain('Requester chest 1 cannot supply this build because it requests rare iron plate');
+        expect(apply().disabled).toBe(true);
+        tryApply();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+    });
+
     it('previews a worker split on the original layout and applies its candidate only on Import', async () => {
         answerWithSplits([2]);
         const { user } = Render();

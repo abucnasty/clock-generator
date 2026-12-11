@@ -1,4 +1,4 @@
-import type { ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
+import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
 import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
@@ -284,6 +284,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',
     'chest:untouched': 'left out: no inserter takes from it or drops into it.',
+    'chest:requester-stock': 'its requested items are treated as available.',
     'chest:item-unknown': 'left out: the site does not know the one item it holds.',
     'chest:linked': 'left out: the site does not read a linked chest.',
     'chest:line-end': 'left out: an output belt line ends in it.',
@@ -343,6 +344,16 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
+    requester: (blocker: NonNullable<ImportBuild['requester_blockers']>[number], itemLabel: (item: string) => string) => {
+        const prefix = `Requester chest ${blocker.entity_number} cannot supply this build because`;
+        if (blocker.reason === 'quality') {
+            const name = itemLabel(blocker.item);
+            const words = name === blocker.item ? name.replaceAll('-', ' ') : name.toLowerCase();
+            return `${prefix} it requests ${blocker.quality} ${words}.`;
+        }
+        const reasons = { circuit: 'a circuit sets its requests', inexact: 'a request does not name one item and quality', incoming: 'items also go into this chest' };
+        return `${prefix} ${reasons[blocker.reason]}.`;
+    },
     missingCircuitRecipe: (number: number) =>
         `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,

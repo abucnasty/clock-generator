@@ -440,6 +440,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         ...(outcome.fluid_products !== undefined && { fluid_products: outcome.fluid_products }),
         questions: outcome.questions,
         notes: outcome.notes,
+        ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,
         ignored: outcome.ignored,

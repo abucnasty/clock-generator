@@ -96,7 +96,7 @@ export const NOTE_CODES = [
     "chest:no-slots", "chest:throttle", "chest:untouched",
     // a chest an inserter touches that gets no chest row: its flows give it no one item, or it is a linked chest; a chest that a
     // written output line's loader ends in, with no row: each left out, and still counted as read
-    "chest:item-unknown", "chest:linked", "chest:line-end",
+    "chest:item-unknown", "chest:linked", "chest:line-end", "chest:requester-stock",
     // a belt line with no id: no lane flow is known on it, or the flows put no item on it
     "belt-left-out:no-value", "belt-left-out:no-item",
     // an inserter set to take spoiled or fresh items first: the clock does not model spoiling, so its row is as without the setting
@@ -294,10 +294,17 @@ export interface ImportWhole {
     output_lines_item: string | null;
 }
 
+export type RequesterBlocker = { entity_number: number } & (
+    | { reason: "quality"; item: string; quality: string }
+    | { reason: "circuit" | "inexact" | "incoming" }
+);
+
 export interface ImportBuild {
     kind: "build";
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
+    /** Requester chests whose affected routes cannot be modelled in this selection. */
+    requester_blockers?: RequesterBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];

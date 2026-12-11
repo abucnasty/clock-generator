@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
-import { validateInserterCoverage } from "../config/inserter-coverage-validator";
+import { createInserterCoverageValidator, validateInserterCoverage } from "../config/inserter-coverage-validator";
 import { pickupCaptureProblem } from "../config/pickup-capture";
 import type { FactorioData } from "../data/factorio-data-types";
 import { applyResearch } from "./apply-research";
@@ -1796,5 +1796,137 @@ describe("what the import leaves out", () => {
             expect(build.entities.find((e) => e.entity_number === 5)!.row).toBeDefined();
             expect(codesOf(build, 5, "chest:")).toEqual([]);
         });
+    });
+});
+
+describe("requester feeds", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, fields: Raw = {}): Raw => ({
+        entity_number, name, position: { x, y }, ...fields,
+    });
+    const filter = (name: string, count = 1, extra: Raw = {}) => ({ index: 1, name, count, ...extra });
+    const request = (entity: Raw, ...sections: Raw[]): Raw => ({ ...entity, request_filters: { sections } });
+    const arm = (n: number, x: number, y: number, direction: number, name?: string, extra: Raw = {}) =>
+        at(n, "bulk-inserter", x, y, { direction, ...(name && { use_filters: true, filters: [{ index: 1, name, ...extra }] }) });
+    const stock = (n: number, x: number, y: number, name: string) =>
+        at(n, "infinity-chest", x, y, { infinity_settings: { filters: [filter(name, 50)] } });
+    const gear = [stock(20, 19.5, 0.5, "iron-plate"), arm(21, 19.5, 1.5, 0), at(22, "assembling-machine-2", 19.5, 3.5, { recipe: "iron-gear-wheel" })];
+    const source = at(1, "requester-chest", 0.5, 0.5);
+    const foundry = [
+        arm(2, 0.5, 1.5, 0, "calcite"),
+        at(3, "foundry", 0.5, 3.5, { recipe: "iron-ore-melting" }),
+        stock(4, -2.5, 3.5, "iron-ore"), arm(5, -1.5, 3.5, 12),
+    ];
+    const bio = [
+        at(6, "biochamber", 3.5, 0.5, { recipe: "yumako-processing" }),
+        arm(7, 1.5, 0.5, 12, "nutrients"),
+        stock(8, 3.5, -2.5, "yumako"), arm(9, 3.5, -1.5, 0),
+    ];
+    const sections = [
+        { index: 1, filters: [filter("calcite")] },
+        { index: 2, multiplier: 2, filters: [filter("nutrients", 2), filter("calcite"), filter("stone", 0)] },
+        { index: 3, active: false, filters: [filter("iron-plate", 15, { quality: "rare" })] },
+    ];
+    const run = (entities: Raw[], inputs: Partial<ImportInputs> = {}, wires: number[][] = []) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities, wires } }), { ...NO_RESEARCH, ...inputs }, DATA), "requester feeds");
+    const row = (build: ImportBuild, n: number) => build.entities.find(e => e.entity_number === n)?.row;
+    const chest = (build: ImportBuild, n: number) => build.chests.find(c => c.id === row(build, n)?.id);
+    const inserter = (build: ImportBuild, n: number) => build.inserters.find(i => i.id === row(build, n)?.id);
+    const expectArm = (build: ImportBuild, n: number, machine: number) =>
+        expect(inserter(build, n)).toMatchObject({ source: { type: "chest", id: row(build, 1)?.id }, sink: { type: "machine", id: row(build, machine)?.id } });
+    const supported = [request(source, ...sections), ...foundry, ...bio];
+
+    it("keeps one multi-item chest and its actual arms in the whole paste and cut", () => {
+        const near = request(at(30, "requester-chest", 28.5, 0.5), ...sections);
+        const belt = at(31, "transport-belt", 29.5, 0.5, { direction: 4 });
+        const buffer = request(at(32, "buffer-chest", 33.5, 0.5), ...sections);
+        const mismatched = arm(33, -0.5, 0.5, 4, "stone");
+        const sink = at(34, "transport-belt", -1.5, 0.5);
+        const entities = [...supported, ...gear, near, belt, buffer, mismatched, sink];
+        const whole = run(entities);
+        const cut = run(entities, { selection: [3, 6] });
+        expect(whole.layout.lines.find(line => line.first === 31)).toBeDefined();
+        for (const build of [whole, cut]) {
+            expect(row(build, 1)?.list).toBe("chests");
+            expect(chest(build, 1)).toMatchObject({
+                type: "infinity-chest", remove_unfiltered_items: false,
+                item_filter: [{ item_name: "calcite", request_count: 50 }, { item_name: "nutrients", request_count: 100 }],
+            });
+            expectArm(build, 2, 3);
+            expectArm(build, 7, 6);
+            expect(inserter(build, 33)).toBeUndefined();
+        }
+        expect(cut.selection?.units).toEqual([3]);
+        expect(row(cut, 22)).toBeUndefined();
+        expect(row(whole, 30)).toBeUndefined();
+        expect(row(whole, 32)).toBeUndefined();
+        expect(whole.layout.lines.find(line => line.first === 31)?.belt).toBeNull();
+    });
+
+    it.each([[2, 3, "calcite", "molten-iron"], [7, 6, "nutrients", "yumako-mash"]] as const)(
+        "covers the ingredient or fuel on inserter %i into machine %i",
+        async (armNumber, machine, item, product) => {
+            // A fluid-only recipe refuses any other setpoint (#1015), so the nutrients case leaves the foundry out.
+            const entities = item === "calcite" ? supported : [request(source, ...sections), ...bio];
+            const present = run(entities);
+            const removed = run(entities.filter(e => e.entity_number !== armNumber));
+            const target = { item: product, copies: 1, items_per_second: 1 };
+            const configOf = (build: ImportBuild) => parseConfig(JSON.stringify(pasteConfigOf(build, target)));
+            for (const validate of [validateInserterCoverage, createInserterCoverageValidator()]) {
+                const missing = (build: ImportBuild) => ({
+                    kind: "missing_input_inserter", machine_id: row(build, machine)?.id, item_name: item,
+                });
+                expect(validate(await configOf(removed))).toContainEqual(expect.objectContaining(missing(removed)));
+                expect(validate(await configOf(present))).not.toContainEqual(expect.objectContaining(missing(present)));
+            }
+            expectArm(present, armNumber, machine);
+            expect(chest(present, 1)?.type).toBe("infinity-chest");
+        },
+    );
+
+    it("leaves out an exact-rare whitelist arm on a normal requester", () => {
+        const build = run([request(source, sections[0]), arm(2, 0.5, 1.5, 0, "calcite", { quality: "rare", comparator: "=" }), ...foundry.slice(1)]);
+        expect(inserter(build, 2)).toBeUndefined();
+    });
+
+    it.each([
+        { reason: "quality", make: () => [request(source, { index: 1, filters: [filter("calcite", 1, { quality: "rare" })] })], wires: [] },
+        { reason: "inexact", make: () => [request(source, { index: 1, filters: [filter("calcite", 1, { comparator: ">=" })] })], wires: [] },
+        { reason: "circuit", make: () => [{ ...request(source, sections[0]), control_behavior: { set_requests: true } }, at(10, "constant-combinator", -4.5, -4.5)], wires: [[1, 1, 10, 1]] },
+        { reason: "incoming", make: () => [request(source, sections[0]), stock(10, 0.5, -1.5, "calcite"), arm(11, 0.5, -0.5, 0)], wires: [] },
+    ])("names a requester with $reason and keeps the other section usable", ({ make, wires, reason }) => {
+        const entities = [...make(), ...foundry, ...gear];
+        const build = run(entities, {}, wires);
+        expect(build).toHaveProperty("requester_blockers", [expect.objectContaining({ entity_number: 1, reason })]);
+        expect(chest(build, 1)).toBeUndefined();
+        const affected = run(entities, { selection: [3], answers: {} }, wires);
+        expect(affected).toHaveProperty("requester_blockers", [expect.objectContaining({ entity_number: 1, reason })]);
+        const cut = run(entities, { selection: [22] }, wires);
+        expect(cut.selection?.units).toEqual([22]);
+        expect(cut).not.toHaveProperty("requester_blockers");
+    });
+
+    it.each([
+        { name: "no requests", requester: source },
+        { name: "only an inactive section", requester: request(source, { index: 1, active: false, filters: [filter("iron-plate", 5)] }) },
+    ])("keeps a requester used as an ordinary chest with $name", ({ requester }) => {
+        const build = run([
+            stock(10, 0.5, -1.5, "iron-plate"),
+            arm(11, 0.5, -0.5, 0),
+            requester,
+            arm(2, 0.5, 1.5, 0),
+            at(3, "assembling-machine-2", 0.5, 3.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        expect(row(build, 1)?.list).toBe("chests");
+        expect(chest(build, 1)).toMatchObject({ type: "buffer-chest", item_filter: "iron-plate" });
+        expect(inserter(build, 11)).toMatchObject({
+            source: { type: "chest", id: row(build, 10)?.id },
+            sink: { type: "chest", id: row(build, 1)?.id },
+        });
+        expectArm(build, 2, 3);
+        expect(build).not.toHaveProperty("requester_blockers");
+    });
+
+    it("does not guess a pickup-only requester's items from its taker", () => {
+        expect(inserter(run([source, ...foundry]), 2)).toBeUndefined();
     });
 });
