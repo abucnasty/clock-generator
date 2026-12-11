@@ -5,6 +5,7 @@ import {
     InfinityFilterRead,
     InfinityRead,
     InventoryRead,
+    LogisticRequestsRead,
     RequestRead,
     SplitterFilterRead,
 } from "./blueprint-entities";
@@ -96,17 +97,55 @@ function readRequests(value: unknown): RequestRead[] {
 }
 
 function readFilters(value: unknown): FilterRead[] {
-    return requireList(value).map(raw => {
-        const row = requireRecord(raw);
-        const item = optional(row, "name", requireString);
-        const comparator = optional(row, "comparator", requireString);
+    return requireList(value).map(readFilter).sort((a, b) => compareNumbers(a.index, b.index));
+}
+
+function readFilter(value: unknown): FilterRead {
+    const row = requireRecord(value);
+    const item = optional(row, "name", requireString);
+    const comparator = optional(row, "comparator", requireString);
+    return {
+        index: requireNumber(field(row, "index")),
+        ...(item !== undefined ? { item } : {}),
+        quality: optional(row, "quality", requireString) ?? "normal",
+        ...(comparator !== undefined ? { comparator } : {}),
+    };
+}
+
+function readLogisticRequests(value: unknown): LogisticRequestsRead {
+    const settings = requireRecord(value);
+    const trash = optional(settings, "trash_not_requested", requireBoolean);
+    const sections = (optional(settings, "sections", requireList) ?? []).map(raw => {
+        const section = requireRecord(raw);
+        const active = optional(section, "active", requireBoolean);
+        const group = optional(section, "group", requireString);
+        const multiplier = optional(section, "multiplier", requireNumber);
+        const filters = (optional(section, "filters", requireList) ?? []).map(raw => {
+            const row = requireRecord(raw);
+            const type = optional(row, "type", requireString);
+            const importFrom = optional(row, "import_from", requireString);
+            const maxCount = optional(row, "max_count", requireNumber);
+            const minimumDeliveryCount = optional(row, "minimum_delivery_count", requireNumber);
+            const requestFrom = optional(row, "request_from", requireString);
+            return {
+                ...readFilter(row),
+                count: requireNumber(field(row, "count")),
+                ...(type !== undefined && { type }),
+                ...(importFrom !== undefined && { import_from: importFrom }),
+                ...(maxCount !== undefined && { max_count: maxCount }),
+                ...(minimumDeliveryCount !== undefined && { minimum_delivery_count: minimumDeliveryCount }),
+                ...(requestFrom !== undefined && { request_from: requestFrom }),
+            };
+        });
         return {
-            index: requireNumber(field(row, "index")),
-            ...(item !== undefined ? { item } : {}),
-            quality: optional(row, "quality", requireString) ?? "normal",
-            ...(comparator !== undefined ? { comparator } : {}),
+            index: requireNumber(field(section, "index")),
+            filters,
+            ...(active !== undefined && { active }),
+            ...(group !== undefined && { group }),
+            ...(multiplier !== undefined && { multiplier }),
         };
-    }).sort((a, b) => compareNumbers(a.index, b.index));
+    });
+    return { sections, ...(trash !== undefined && { trash_not_requested: trash }) };
 }
 
 /** The chest shape of `infinity_settings`; the rows with an index come first, by index, and the others keep their order */
@@ -167,6 +206,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
     const filterMode = optional(entity, "filter_mode", requireString);
     const overrideStackSize = optional(entity, "override_stack_size", requireNumber);
     const bar = optional(entity, "bar", requireNumber);
+    const requestFilters = optional(entity, "request_filters", readLogisticRequests);
     const settings = optional(entity, "infinity_settings", requireRecord);
     // the fluid shape, of an infinity pipe, has a name: its settings are not read
     const infinity = settings && !has(settings, "name") ? readInfinity(settings) : undefined;
@@ -194,6 +234,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         ...(recipe !== undefined ? { recipe } : {}),
         ...(recipeQuality !== undefined ? { recipe_quality: recipeQuality } : {}),
         requests: optional(entity, "items", readRequests) ?? [],
+        ...(requestFilters !== undefined && { request_filters: requestFilters }),
         filters: optional(entity, "filters", readFilters) ?? [],
         use_filters: optional(entity, "use_filters", requireBoolean) ?? false,
         ...(filterMode !== undefined ? { filter_mode: filterMode } : {}),

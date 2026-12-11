@@ -38,6 +38,29 @@ export type InfinityRead = {
     remove_unfiltered_items: boolean;
 };
 
+/** Inline logistic requests, separate from installed items and inventory filters. */
+export type LogisticRequestRead = FilterRead & {
+    type?: string;
+    count: number;
+    import_from?: string;
+    max_count?: number;
+    minimum_delivery_count?: number;
+    request_from?: string;
+};
+
+export type LogisticSectionRead = {
+    index: number;
+    filters: LogisticRequestRead[];
+    active?: boolean;
+    group?: string;
+    multiplier?: number;
+};
+
+export type LogisticRequestsRead = {
+    sections: LogisticSectionRead[];
+    trash_not_requested?: boolean;
+};
+
 /** The filtered slots of a car's trunk or a wagon */
 export type InventoryRead = {
     filters: FilterRead[];
@@ -65,6 +88,7 @@ export type BlueprintEntityRead = {
     recipe_quality?: string;
     /** One row for each slot of each request, sorted by inventory, stack and item */
     requests: RequestRead[];
+    request_filters?: LogisticRequestsRead;
     /** Sorted by index */
     filters: FilterRead[];
     use_filters: boolean;

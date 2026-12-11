@@ -277,13 +277,17 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     // ------------------------------------------------------------ chests
     const chestItems = new Map<number, string[]>();
     for (const c of flows.chests) chestItems.set(c.entity_number, [...listOf(c.items)].sort(compareText));
+    const requesters = new Set(flows.chests.filter(c => c.requester).map(c => c.entity_number));
     const chestIds = new Map<number, number>();
     const chests: ChestId[] = [];
     for (const e of placed) {
         if (e.kind !== "chest" || e.prototype === null) continue;
         let chestType: string | null = null;
         let items: string[] = [];
-        if (e.prototype === "infinity-container") chestType = "infinity-chest";
+        if (requesters.has(e.entity_number)) {
+            chestType = "infinity-chest";
+            items = chestItems.get(e.entity_number)!;
+        } else if (e.prototype === "infinity-container") chestType = "infinity-chest";
         else if (e.prototype === "car") chestType = e.name;
         else if (e.prototype === "cargo-wagon") chestType = "cargo-wagon";
         else if (e.prototype === "rocket-silo") chestType = "rocket-silo";
@@ -430,7 +434,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     const inserters: InserterId[] = [];
     const leftOut: LeftOutInserter[] = [];
     for (const end of [...geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
-        const source = endId(end.source);
+        const source = end.source?.target === "chest" && requesters.has(end.source.entity_number) && !flows.requester_arms?.has(end.inserter)
+            ? null : endId(end.source);
         const sink = endId(end.sink);
         if (end.sink?.target === "belt" && world.piece(end.sink.entity_number)?.kind === "splitter") differences.push({ code: "splitter-drop", entity_number: end.inserter });
         if (source === null) leftOut.push({ entity_number: end.inserter, end: "pickup" });

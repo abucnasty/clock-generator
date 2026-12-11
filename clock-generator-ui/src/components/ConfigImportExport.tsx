@@ -295,10 +295,11 @@ export function ConfigImportExport({
     // a pasted blueprint imports nothing while a question is open, after its last ask failed, or while its last ask is out
     const blueprintState = pendingImport?.blueprint
         ? { questions: pendingImport.blueprint.pasted.questions.length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut,
-            missingCircuitRecipes: pendingImport.blueprint.pasted.missing_circuit_recipes } : null;
+            missingCircuitRecipes: pendingImport.blueprint.pasted.missing_circuit_recipes,
+            requesterBlockers: pendingImport.blueprint.pasted.requester_blockers } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
     const pasteCauses = pendingImport && preview ? pasteBlockers({ preview, writesSetpoint: importSelections.target && pendingImport.fill != null,
-        blueprint: blueprintState, acknowledged: acknowledgedCurrent }) : [];
+        blueprint: blueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
 
     // Simplification can replace a complete import, never a category the user chose to retain.
     const completePreview = pendingImport && !pendingImport.reduction && pasteCauses.length === 0
@@ -353,7 +354,7 @@ export function ConfigImportExport({
     const selectedPreview = selectedIncoming ? pastePreview(currentForm, selectedIncoming, selectedSelections, selectedPolicy) : null;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
-        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: blueprintState, acknowledged: acknowledgedCurrent }) : [];
+        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: blueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
     const importedForm = (): ConfigFormData | null => {
@@ -385,6 +386,8 @@ export function ConfigImportExport({
     const pastedInserters = pendingImport?.blueprint && !candidate && selectedPreview?.counts.find(row => row.category === 'inserters')?.replacing === true
         ? pendingImport.blueprint.pasted : null;
     const notesShownAsCauses = new Set<ImportNote>();
+    const requesterNotes = pendingImport?.blueprint?.pasted.notes.filter(note => note.code === 'chest:requester-stock') ?? [];
+    for (const note of requesterNotes) notesShownAsCauses.add(note);
     const clockCauses = refusals.map(refusal => {
         if (refusal.kind !== 'capture') return refusal.text;
         const id = refusal.inserter_ids[0];
@@ -1261,6 +1264,9 @@ export function ConfigImportExport({
                                 {currentForm.overrides && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Retained run overrides: {JSON.stringify(currentForm.overrides)}.</Typography>}
                             </Box>
                         </Disclosure>
+                        {requesterNotes.map(note => <Typography key={note.entity_number} variant="body2">
+                            Requester chest {note.entity_number} is treated as having its requested items available.
+                        </Typography>)}
                         {pendingImport.blueprint && <BlueprintNotes pasted={pendingImport.blueprint.pasted} shownAsCauses={notesShownAsCauses} />}
                     </Box>
                 )}

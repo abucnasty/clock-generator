@@ -23,7 +23,7 @@ import { decodeBlueprint } from "./decode";
 import { flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes } from "./parts";
@@ -321,6 +321,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
         selectedInserters,
         supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
+        requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
         ...wholeEdgesOfPaste(world),
@@ -377,6 +378,7 @@ const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     selectedInserters: ReadonlySet<number>;
     supplyItems: ReadonlyMap<string, string>;
+    requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
@@ -394,7 +396,7 @@ function assemble(
     const idsData: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const flowsInputs: FlowsInputs = { answers, ...(cut && { supplyItems: cut.supplyItems }),
+    const flowsInputs: FlowsInputs = { answers, ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -597,7 +599,9 @@ function assemble(
     const untouched = new Set(world.entities.filter((e) => CHEST_TYPES.includes(e.prototype ?? "") && !touched.has(e.entity_number) && !filled.has(e.entity_number)
         && !leftOut.has(e.entity_number)).map((e) => e.entity_number));
     for (const n of untouched) notes.add("chest:untouched", n);
-    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number) && !untouched.has(c.entity_number));
+    const usedRequesterIds = new Set(keptInserters.flatMap(i => flows.requester_arms?.has(i.entity_number) ? [i.source.id] : []));
+    const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number) && !untouched.has(c.entity_number)
+        && (c.name !== "requester-chest" || c.chest_type !== "infinity-chest" || usedRequesterIds.has(c.id)));
     // a chest an inserter touches that has no chest row is read, and left out: its flows give it no one item, or it is linked to others
     const chestRows = new Set(ids.chests.map((c) => c.entity_number));
     for (const e of world.entities) {
@@ -659,14 +663,15 @@ function assemble(
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
         if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
+        const requesterItems = flows.requester_arms?.get(i.entity_number);
         return {
             id: i.id,
             source,
             sink,
             prototype: e.name,
             quality: e.quality,
-            ...(filter?.items.length && { filters: filter.items }),
-            ...(filter?.blacklist && { filter_mode: "blacklist" }),
+            ...(requesterItems ? { filters: requesterItems } : filter?.items.length ? { filters: filter.items } : {}),
+            ...(!requesterItems && filter?.blacklist && { filter_mode: "blacklist" }),
             position: position(e),
             direction: e.direction,
         } as unknown as InserterConfig;
@@ -679,6 +684,16 @@ function assemble(
     const chests: ChestConfig[] = keptChests.map((c): ChestConfig => {
         const e = entityOf.get(c.entity_number)!;
         if (c.chest_type === "infinity-chest") {
+            if (c.name === "requester-chest") {
+                notes.add("chest:requester-stock", c.entity_number);
+                return {
+                    type: "infinity-chest",
+                    id: c.id,
+                    item_filter: c.items.map(item_name => ({ item_name, request_count: own(data.item, item_name)!.stack_size })),
+                    remove_unfiltered_items: false,
+                    position: position(e),
+                };
+            }
             const filters = [...(e.infinity?.filters ?? [])].map((f) => ({ item_name: f.item, request_count: f.count ?? 0 })).sort((a, b) => compareText(a.item_name, b.item_name));
             return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
@@ -911,6 +926,7 @@ function assemble(
     const build: ImportBuild = {
         kind: "build",
         ...(missingCircuitRecipes.length > 0 && { missing_circuit_recipes: missingCircuitRecipes }),
+        ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         machines: listed.machines,
         drills: listed.drills?.configs ?? [],
         inserters: listed.inserters,
