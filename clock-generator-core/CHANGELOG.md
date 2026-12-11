@@ -6,6 +6,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- planning: judge fluid stock, starvation and blocked payouts over two repeats of a clock
+- generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - simulation: big mining drills can feed a turbo belt with stacks of four
 - belts: support kept-fed front pickups from the last tile of a turbo belt with legendary stack inserters
 - contracts: `sink.drop.front_end_position` sets the last tile boundary where a straight belt lane holds its queue

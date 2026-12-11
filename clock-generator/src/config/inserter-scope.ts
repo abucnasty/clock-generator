@@ -1,3 +1,4 @@
+import { pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
 import {
     assertSupportedInserterKind, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_RECORDED_BELTS, BELT_PICKUP_RECORDED_HANDS, BELT_PICKUP_RECORDED_LAYOUTS, BELT_PICKUP_RECORDED_STACKS,
     beltPickupCalibrationOf, beltPickupKeyAdmitted, beltPickupKeyRecorded, beltPickupRecordedHands, beltPickupRecordedKeys, configuredHandSize,
@@ -43,6 +44,7 @@ export interface BeltPickupFacts {
     /** The pickup layout; a pickup that states none is beside a straight belt */
     layout: string;
     near_lane: number | undefined;
+    pickup_lane_lines?: readonly PickupLaneLine[];
     /** The lanes of the belt in the config's order, each with the end it states (null for none, or an unknown one) */
     lanes: readonly { item: string; stack: number; end: "dead_end" | "infinite" | "unknown" | null }[];
     /** The items the inserter carries */
@@ -117,6 +119,21 @@ const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary st
  * recorded: refused.
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): BeltPickupCell {
+    if (usesMappedBend(facts.layout, facts.pickup_lane_lines)) {
+        const { prototype, quality, belt, hand, lanes } = facts;
+        const carried = lanes.filter(lane => lane.item !== "" && facts.items.includes(lane.item));
+        let problem: string | null = null;
+        if (belt !== "turbo-transport-belt") problem = "This bend pickup requires a turbo belt.";
+        else if (prototype !== "stack-inserter" || quality !== "legendary" || hand !== 16) {
+            problem = "This bend pickup requires a legendary stack inserter with a hand of 16.";
+        } else if (carried.some(lane => lane.stack !== 4)) problem = "This bend pickup requires belt stacks of four.";
+        else if (facts.layout.endsWith("-terminal") && carried.some(lane => lane.end !== "dead_end")) {
+            problem = "A terminal bend needs a dead end on each pickup lane.";
+        } else if (carried.length === 2 && (carried[0].item !== carried[1].item || carried[0].end !== carried[1].end)) {
+            problem = "Both bend lanes must carry the same item with matching lane ends.";
+        }
+        return problem === null ? { outcome: "admitted", keys: [] } : { outcome: "refused", reason: "not recorded", problem };
+    }
     if (beltPickupCalibrationOf(facts) !== null) return { outcome: "legacy" };
     const kind = `${facts.quality} ${facts.prototype}`;
     const carried = facts.lanes.filter(lane => lane.item !== "" && facts.items.includes(lane.item));
@@ -197,14 +214,19 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
     if (inserter.source.type !== "belt") return null;
     const prototype = inserter.prototype ?? InserterType.STACK_INSERTER;
     const quality = inserter.quality ?? DEFAULT_INSERTER_QUALITY;
-    if (beltPickupCalibrationOf({ prototype, quality }) !== null) return { outcome: "legacy" };
+    if (!usesMappedBend(inserter.source.pickup_layout, inserter.source.pickup_lane_lines)
+        && beltPickupCalibrationOf({ prototype, quality }) !== null) return { outcome: "legacy" };
     assertSupportedInserterKind(prototype, quality);
     const belt = config.belts?.find(it => it.id === inserter.source.id);
+    if (usesMappedBend(inserter.source.pickup_layout, inserter.source.pickup_lane_lines)) {
+        const problem = pickupLayoutProblem(inserter.source, belt?.lanes.length);
+        if (problem) return { outcome: "refused", reason: "layout", problem };
+    }
     const filtered = (inserter.filters?.length ?? 0) > 0;
     const items = beltPickupItemsOf(config, inserter).filter(item => filtered || sinkMayTake(config, inserter, item));
     return cellOfFacts({
         prototype, quality, hand: configuredHandSize(inserter), belt: belt?.type ?? null,
-        layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane,
+        layout: inserter.source.pickup_layout ?? "side-straight", near_lane: inserter.source.near_lane, pickup_lane_lines: inserter.source.pickup_lane_lines,
         lanes: (belt?.lanes ?? []).map(lane => ({ item: lane.ingredient, stack: lane.stack_size,
             // a lane with a consumption that states no end has an infinite end (lane-facts.ts)
             end: lane.lane_end?.kind === "dead_end" || lane.lane_end?.kind === "infinite" || lane.lane_end?.kind === "unknown" ? lane.lane_end.kind

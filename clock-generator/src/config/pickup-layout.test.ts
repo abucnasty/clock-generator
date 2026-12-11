@@ -2,7 +2,7 @@ import { Entity } from "../entities";
 import {expect, test} from "vitest";
 import {ConfigSchema} from "./schema";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
-import {BELT_PICKUP_LAYOUTS, pickupLengthForLayout} from "../common/belt-pickup-layout";
+import {BELT_PICKUP_LAYOUTS, pickupLengthForLayout, usesMappedBend} from "../common/belt-pickup-layout";
 import {createEntityRegistryFromConfig} from "../crafting/sequence/config-registry";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
@@ -16,8 +16,8 @@ function config(source: object) {
 }
 
 for (const layout of BELT_PICKUP_LAYOUTS.filter(layout => layout !== "front-straight-end")) test(`explicit ${layout} layout supplies reach independently of supply motion`, () => {
-    for (const backed of [false, true]) {
-        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1})), backed ? "dead_end" : "infinite");
+    for (const backed of layout.endsWith("-terminal") ? [true] : [false, true]) {
+        const parsed = withEveryLaneEnd(ConfigSchema.parse(config({pickup_layout: layout, near_lane: 1, ...(usesMappedBend(layout) && {pickup_lane_lines: [1]})})), backed ? "dead_end" : "infinite");
         expect(parsed.inserters[0].source).toMatchObject({pickup_layout: layout, pickup_length: pickupLengthForLayout(layout)});
         const input = createEntityRegistryFromConfig(parsed).getAll().filter(Entity.isInserter)[0];
         expect(input.pickup_layout).toBe(layout);
@@ -67,4 +67,30 @@ test("a manual right-bend layout refuses belt tiers outside its measured timing"
     const parsed = ConfigSchema.parse(config({pickup_layout: "bend-right-upstream", near_lane: 1}));
     parsed.belts[0].type = "express-transport-belt";
     expect(() => createEntityRegistryFromConfig(parsed)).toThrow("calibrated for turbo belts only");
+});
+
+const leftOpen = {
+    pickup_layout: "bend-left-open-side",
+    pickup_lane_lines: [2],
+    near_lane: 1,
+    pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
+};
+
+test("a saved left open-side bend keeps physical line 2 as config lane 1", () => {
+    const saved: unknown = config(leftOpen);
+    const result = ConfigSchema.safeParse(saved);
+    expect(result).toMatchObject({ success: true });
+    if (!result.success) return;
+    expect(result.data.inserters[0].source).toMatchObject(leftOpen);
+    const arm = createEntityRegistryFromConfig(result.data).getAll().find(Entity.isInserter);
+    expect(arm).toMatchObject({ pickup_layout: leftOpen.pickup_layout, pickup_lane_lines: [2], near_lane: 1 });
+});
+
+test.each([[1, 1], [1, 2], [3], []])("rejects malformed bend line mapping %j", (...lines) => {
+    expect(ConfigSchema.safeParse(config({ ...leftOpen, pickup_lane_lines: lines })).success).toBe(false);
+});
+
+test("a terminal bend needs a lane that ends at the pickup", () => {
+    const parsed = ConfigSchema.parse(config({ pickup_layout: "bend-left-terminal", pickup_lane_lines: [1], near_lane: 1 }));
+    expect(() => createEntityRegistryFromConfig(parsed)).toThrow("A terminal bend needs a dead end on each pickup lane.");
 });

@@ -230,9 +230,48 @@ impl PickupLayout {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BendApproach {
+    Upstream,
+    OpenSide,
+    Terminal,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Bend {
+    right: bool,
+    approach: BendApproach,
+    lines: Vec<u8>,
+}
+
+impl Bend {
+    fn radius(&self, lane: usize) -> f64 {
+        if self.right == (self.lines[lane] == 1) { 188.0 } else { 68.0 }
+    }
+
+    fn positions(&self, lane: usize) -> usize {
+        if self.radius(lane) == 188.0 { 295 } else { 106 }
+    }
+
+    /// Transverse and forward displacement from the inserter, in the arm's pickup-facing frame.
+    fn displacement(&self, lane: usize, position: f64) -> (f64, f64) {
+        let radius = self.radius(lane);
+        let (sin, cos) = bend_sin_cos(position / radius);
+        let x = -128.0 + radius * cos;
+        let y = 128.0 - radius * sin;
+        let world_x = if self.right { x } else { -x };
+        match self.approach {
+            BendApproach::Upstream => (world_x, y + 256.0),
+            BendApproach::OpenSide => (if self.right { y } else { -y }, 256.0 - x),
+            BendApproach::Terminal => (-world_x, 256.0 - y),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Geometry {
     Builtin { layout: PickupLayout, preferred: u8 },
+    Bend(Bend),
     Rows(Vec<Vec<f64>>),
 }
 
@@ -245,9 +284,37 @@ impl PickupRadius {
         Self(Geometry::Rows(rows))
     }
 
+    pub(crate) fn mapped_bend(layout: &str, lines: Vec<u8>) -> Self {
+        let approach = if layout.ends_with("-upstream") {
+            BendApproach::Upstream
+        } else if layout.ends_with("-open-side") {
+            BendApproach::OpenSide
+        } else {
+            BendApproach::Terminal
+        };
+        Self(Geometry::Bend(Bend { right: layout.starts_with("bend-right-"), approach, lines }))
+    }
+
+    pub(crate) fn is_mapped_bend(&self) -> bool { matches!(self.0, Geometry::Bend(_)) }
+
+    /// Which path is searched first once the arm is moving. The first search at the release pose instead follows
+    /// the lane order. Through and terminal bends reach the two arcs from different sides.
+    pub(crate) fn bend_search_lane(&self) -> Option<usize> {
+        let Geometry::Bend(bend) = &self.0 else { return None };
+        let outer = bend.approach != BendApproach::Terminal;
+        bend.lines.iter().position(|&line| (bend.right == (line == 1)) == outer)
+    }
+
+    pub(crate) fn bend_target(&self, lane: usize, position: f64) -> Option<(f64, f64)> {
+        let Geometry::Bend(bend) = &self.0 else { return None };
+        let (x, y) = bend.displacement(lane, position);
+        Some((libm::atan2(x, y) / std::f64::consts::TAU, libm::hypot(x, y) / 256.0))
+    }
+
     pub(crate) fn target(&self, lane: usize, position: f64) -> f64 {
         let length = match &self.0 {
             Geometry::Builtin { layout, .. } => layout.positions(lane),
+            Geometry::Bend(bend) => bend.positions(lane),
             Geometry::Rows(rows) => rows[lane].len(),
         };
         assert!(
@@ -256,6 +323,7 @@ impl PickupRadius {
         );
         match &self.0 {
             Geometry::Builtin { layout, preferred } => target_radius(*layout, *preferred, lane, position),
+            Geometry::Bend(_) => self.bend_target(lane, position).expect("a bend").1 * 256.0,
             Geometry::Rows(rows) => rows[lane][position as usize],
         }
     }
@@ -264,6 +332,9 @@ impl PickupRadius {
     pub(crate) fn rows(&self, lanes: usize) -> std::borrow::Cow<'_, [Vec<f64>]> {
         match &self.0 {
             Geometry::Rows(rows) => std::borrow::Cow::Borrowed(rows),
+            Geometry::Bend(bend) => std::borrow::Cow::Owned((0..lanes)
+                .map(|lane| (0..bend.positions(lane)).map(|position| self.target(lane, position as f64)).collect())
+                .collect()),
             Geometry::Builtin { layout, preferred } => std::borrow::Cow::Owned(
                 (0..lanes)
                     .map(|lane| {

@@ -658,17 +658,27 @@ function assemble(
             const pickup = pickupOf.get(i.entity_number);
             const piece = pickup === undefined ? undefined : world.entity(pickup.piece);
             const entity_type = piece?.prototype ?? undefined;
-            const layout = pickup?.pickup_layout.value ?? null;
+            let layout = pickup?.pickup_layout.value ?? null;
             const length = pickup?.pickup_length.value ?? null;
             let refusal: PickupRefusal | null = pickup?.supply_problem.value ?? pickup?.problem.value ?? null;
             if (length === null || layout === null || entity_type === undefined) refusal ??= "unsupported";
+            const lines = layout?.startsWith("bend-") ? ids.belts.find(belt => belt.id === i.source.id)?.lane_lines ?? null : null;
+            const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
+            const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
+            // The unmirrored right upstream control has no record for a belt configured with only physical line 2.
+            if ((legacy_bend && lines?.[0] === 2)
+                || (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary"))) {
+                refusal ??= "bend";
+                layout = null;
+            }
             source = {
                 ...source,
+                ...(mapped_bend && refusal === null && lines !== null && { pickup_lane_lines: lines }),
                 ...(pickup?.near_lane.value != null && { near_lane: pickup.near_lane.value }),
                 ...(length !== null && { pickup_length: length }),
                 ...(layout !== null && { pickup_layout: layout }),
                 pickup_capture: refusal === null
-                    ? { status: "supported", model: "belt", model_version: layout === "bend-right-upstream" ? 3 : 2, entity_type, entity_name: piece!.name }
+                    ? { status: "supported", model: "belt", model_version: mapped_bend ? 4 : layout === "bend-right-upstream" ? 3 : 2, entity_type, entity_name: piece!.name }
                     : { status: "unsupported", ...(entity_type !== undefined && { entity_type }), ...(piece !== undefined && { entity_name: piece.name }), reason: refusal },
             };
             if (refusal !== null) notes.add(PICKUP_NOTES[refusal], i.entity_number);

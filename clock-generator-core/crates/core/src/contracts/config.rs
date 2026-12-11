@@ -120,6 +120,7 @@ pub struct End {
     pub kind: String,
     pub near_lane: Option<u8>,
     pub pickup_layout: Option<String>,
+    pub pickup_lane_lines: Option<Vec<u8>>,
     pub pickup_length: Option<f64>,
     pub front_end_supply: Option<String>,
     /// What the recorder captured of the pickup: a check that only throws (assertPickupCaptureSupported)

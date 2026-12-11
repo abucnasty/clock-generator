@@ -1,4 +1,4 @@
-import { BELT_PICKUP_LAYOUTS, pickupLaneLength, pickupLayoutProblem } from "../common/belt-pickup-layout";
+import { BELT_PICKUP_LAYOUTS, configuredPickupLaneLength, pickupLayoutProblem } from "../common/belt-pickup-layout";
 import { BeltPickupCaptureSchema, FrontEndSupplySchema, normalizePickupCaptureConfig, pickupCaptureProblem } from "./pickup-capture";
 import { sideLoadedPickupRefusal } from "./errors";
 import { exactRateUnits, isRatePair, RATE_PRECISION_ERROR } from "./setpoint-rate";
@@ -480,6 +480,8 @@ const InserterBeltSourceConfigSchema = z.object({
     pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end."),
     /** Physical approach and endpoint; required for manual underground pickups. */
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional().describe("The layout of the belt at the pickup, which a manual underground pickup must have."),
+    pickup_lane_lines: z.array(z.union([z.literal(1), z.literal(2)])).optional()
+        .describe("The physical lines of the bend, in the configured lanes’ order."),
     front_end_supply: FrontEndSupplySchema.optional().describe("Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained)."),
     /** Refused: side-loaded pickups, by one stream or two merging, are out of scope */
     pickup_supply: sideLoadedPickupField("pickup_supply").describe("Not supported: the generator refuses a side-loaded pickup."),
@@ -1019,8 +1021,10 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         }
     }
     config.inserters.forEach((inserter, index) => {
-        if (inserter.source.type === TargetType.BELT && !inserter.source.pickup_capture) {
-            const problem = pickupLayoutProblem(inserter.source);
+        if (inserter.source.type === TargetType.BELT && (!inserter.source.pickup_capture || inserter.source.pickup_lane_lines !== undefined)) {
+            const source = inserter.source;
+            const lane_count = config.belts.find(belt => belt.id === source.id)?.lanes.length;
+            const problem = pickupLayoutProblem(source, lane_count);
             if (problem) context.addIssue({code: "custom", path: ["inserters", index, "source", "pickup_layout"], message: problem});
         }
         if (inserter.source.type === TargetType.BELT && inserter.source.pickup_capture?.status === "supported") {
@@ -1115,7 +1119,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
                     + "The supply length is the belt before the first pickup of a lane. Remove supply_tiles." });
                 return;
             }
-            const half = Math.max(...takers.map(source => pickupLaneLength(source.pickup_layout ?? "side-straight", lane_index + 1, source.pickup_length ?? 1))) / 2;
+            const half = Math.max(...takers.map(source => configuredPickupLaneLength(source, lane_index + 1))) / 2;
             if (lane.supply_tiles < half) {
                 context.addIssue({ code: "custom", path, message: `${name} states supply_tiles ${lane.supply_tiles}, less than half the pickup of an inserter that takes from it `
                     + `(${half} tiles): the items would come onto the lane inside the pickup. State the tiles from the middle of the first tile where the items come `

@@ -38,6 +38,7 @@ export interface Inserter extends Entity {
     /** Physical exposed length of a belt input, retained for both moving and backpressure supply. */
     pickup_length?: 0.5 | 1;
     pickup_layout?: BeltPickupLayout;
+    pickup_lane_lines?: readonly (1 | 2)[];
     /**
      * The facts of each lane the source belt states, by lane (the first entry is lane 1; a belt that states one lane has
      * one entry): the end of a lane decides what its pickup stock is. Belt availability is independent of geometry;
@@ -177,7 +178,7 @@ export class InserterFactory {
             const ends = this.lane_facts.lanesOf(source.id);
             const cell = cellOfFacts({
                 prototype, quality, hand: stack_size, belt: belt.prototype ?? null,
-                layout: source.pickup_layout ?? "side-straight", near_lane: source.near_lane,
+                layout: source.pickup_layout ?? "side-straight", near_lane: source.near_lane, pickup_lane_lines: source.pickup_lane_lines,
                 lanes: belt.lanes.map((lane, index) => {
                     const end = ends[index]?.lane_end.kind;
                     return { item: lane.ingredient_name, stack: lane.stack_size, end: end === "dead_end" || end === "infinite" || end === "unknown" ? end : null };
@@ -239,8 +240,9 @@ export class InserterFactory {
             if (source.near_lane !== undefined) {
                 inserter.near_lane = source.near_lane;
             }
-            const layout_problem = pickupLayoutProblem(source);
+            const layout_problem = pickupLayoutProblem(source, this.lane_facts.lanesOf(source.id).length);
             assert(layout_problem === null, layout_problem ?? "Invalid pickup layout");
+            if (source.pickup_lane_lines !== undefined) inserter.pickup_lane_lines = source.pickup_lane_lines;
             inserter.pickup_layout = source.pickup_layout ?? "side-straight";
             inserter.pickup_length = source.pickup_length ?? pickupLengthForLayout(inserter.pickup_layout);
             inserter.belt_lane_facts = this.lane_facts.lanesOf(source.id);

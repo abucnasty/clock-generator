@@ -3,12 +3,14 @@ import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '../hooks/useConfigForm';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
+import { pickupTypeOf, withPhysicalBendLine } from '../utils/pickupGeometry';
 import { FactorioIcon } from './FactorioIcon';
 
 const LABEL = 'Nearest lane of the belt';
 const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';
 const NOT_SET = 'Not set';
 const BEND_HELP = 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.';
+const MAPPED_BEND_HELP = 'The bend layout sets which physical line each lane uses.';
 
 interface NearLaneSelectProps {
     source: InserterFormData['source'];
@@ -43,10 +45,19 @@ export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }
     const helpId = useId();
     const [tipOpen, setTipOpen] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    const fixedLane = source.pickup_layout?.startsWith('bend-');
+    const belt = source.type === 'belt' ? belts.find(belt => belt.id === source.id) : undefined;
+    if (fixedLane && pickupTypeOf(source) !== 'unverified' && belt?.lanes.length === 1
+        && (source.pickup_layout !== 'bend-right-upstream' || source.pickup_lane_lines !== undefined)) {
+        return <TextField select size="small" label="Physical bend line" value={source.pickup_lane_lines?.[0] ?? 1}
+            onChange={event => onChange(withPhysicalBendLine(source, Number(event.target.value) === 2 ? 2 : 1))}>
+            <MenuItem value={1}>Line 1</MenuItem>
+            <MenuItem value={2}>Line 2</MenuItem>
+        </TextField>;
+    }
     const lanes = nearLaneItems(source, belts);
     if (!lanes) return null;
-    const fixedLane = source.pickup_layout === 'bend-right-upstream';
-    const help = fixedLane ? BEND_HELP : HELP;
+    const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixedLane ? BEND_HELP : HELP;
 
     const field = (
         <TextField
@@ -78,7 +89,7 @@ export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }
         >
             <MenuItem value={0} disabled={fixedLane}>{NOT_SET}</MenuItem>
             {lanes.map((item, i) => (
-                <MenuItem key={i} value={i + 1} disabled={fixedLane && i !== 0}>
+                <MenuItem key={i} value={i + 1} disabled={fixedLane && i + 1 !== source.near_lane}>
                     <LaneText lane={i + 1} item={item} />
                 </MenuItem>
             ))}

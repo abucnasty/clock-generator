@@ -1,6 +1,7 @@
 import path from "path";
 import { expect, test } from "vitest";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
+import { callCorePart } from "../core-backend";
 import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
@@ -27,6 +28,156 @@ function config(item: string) {
     };
 }
 const pickupOf = (build: PartBuild) => build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
+
+function rawLeftOpen(pickup_lane_lines: number[]) {
+    const raw = config("holmium-plate");
+    raw.belts[0].lanes.shift();
+    const source = {
+        type: "belt", id: 1, pickup_layout: "bend-left-open-side", pickup_length: 1, near_lane: 1, pickup_lane_lines,
+        pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
+    };
+    return JSON.parse(callCorePart(JSON.stringify({
+        kind: "part", config: JSON.stringify({ ...raw, inserters: [{ ...raw.inserters[0], source }] }), options: "{}", steps: [],
+    })));
+}
+
+test("the raw native config builds the outer line of a left bend in its sole config lane", () => {
+    const reply = rawLeftOpen([2]);
+    expect(reply, reply.refused ?? "native part reply").toMatchObject({ ok: true, kind: "part" });
+    const { lengths, radius } = pickupOf(reply.build as PartBuild);
+    expect(lengths).toEqual([295]);
+    expect(radius[0]).toHaveLength(295);
+    expect(radius[0][0]).toBeCloseTo(Math.hypot(196, 128));
+});
+
+test.each([[2, 2], [1, 2], [3]])("the raw native config names malformed physical lines %j", (...lines) => {
+    expect(rawLeftOpen(lines)).toMatchObject({ ok: false, refused: expect.stringMatching(/physical.*line/i) });
+});
+
+type Row69Clip = {
+    case: string;
+    stock: number[][][];
+    lengths: number[];
+    grab: { tick: number; line: number; count: number; position: [number, number] };
+};
+const row69 = readCommittedJson(path.join(BEND, "row69-first-grabs.json.zst")) as { version: string; trials: Row69Clip[] };
+
+test.each(row69.trials)("replays the first grab in $case", clip => {
+    const positioned = clip.case.includes("positioned");
+    const physical = clip.stock.flatMap((stacks, index) => stacks.length ? [index + 1] : []);
+    const lengths = physical.map(line => clip.lengths[line - 1]);
+    const layout = clip.case.startsWith("left-") ? "bend-left-open-side" : "bend-right-open-side";
+    const config = {
+        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        machines: [],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(() => ({
+            ingredient: "iron-plate", stack_size: 4, lane_end: { kind: "infinite" },
+        })) }],
+        inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
+            source: { type: "belt", id: 1, pickup_layout: layout, pickup_lane_lines: physical, near_lane: 1 },
+            sink: { type: "chest", id: 1 },
+        }],
+        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: "iron-plate" }],
+    };
+    const steps: PartStep[] = physical.map((line, lane) => ({
+        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end: false },
+    }));
+    const parts = clip.grab.tick;
+    const wanted = physical.indexOf(clip.grab.line);
+    for (let tick = 1; tick <= parts; tick++) {
+        // The positioned trial resets stock after each row, before the next update.
+        if (positioned && tick > 1) {
+            steps.push(...physical.map((line, lane) => ({
+                seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end: false },
+            } as const)));
+        }
+        steps.push({ probe_tick: { tick, inserters: false } });
+        const readers = physical.map((_, lane) => ({ line: { inserter: INSERTER, lane } }));
+        if (tick === parts) steps.push(...readers);
+        steps.push({ pickup: { inserter: INSERTER, tick } });
+        if (tick === parts) steps.push(...readers);
+    }
+    const reply = JSON.parse(callCorePart(JSON.stringify({
+        kind: "part", config: JSON.stringify(config), options: "{}", steps,
+    })));
+    expect(reply, reply.refused ?? "native part reply").toMatchObject({ ok: true, kind: "part" });
+    const { lengths: built, radius } = pickupOf(reply.build as PartBuild);
+    expect(built).toEqual(lengths);
+    const observations = reply.answers.filter((answer: unknown) => answer && typeof answer === "object" && "quantity" in answer) as PartHand[];
+    expect(observations.map(hand => hand.quantity)).toEqual([...Array(parts - 1).fill(0), clip.grab.count]);
+    const before = reply.answers.slice(-2 * physical.length - 1, -physical.length - 1) as number[][][];
+    const after = reply.answers.slice(-physical.length) as number[][][];
+    const departed = before.map((stock, lane) => stock.filter(([position]) => !after[lane].some(stack => stack[0] === position)));
+    expect(departed).toEqual(physical.map((_, lane) => lane === wanted ? [[expect.any(Number), clip.grab.count]] : []));
+    const [[position]] = departed[wanted];
+    expect(position).toBeGreaterThanOrEqual(clip.grab.position[0]);
+    expect(position).toBeLessThanOrEqual(clip.grab.position[1]);
+    expect(radius[wanted][position]).toEqual(expect.any(Number));
+});
+
+type BendTrial = {
+    case: string;
+    lengths: number[];
+    stock: number[][][];
+    feed: Record<number, [number, number, number][]>;
+    grabs: [number, number, number, [number, number]][];
+};
+const full = readCommittedJson(path.join(BEND, "row69-grabs.json.zst")) as { version: string; ticks: number; trials: BendTrial[] };
+
+test.each(full.trials)("replays all grabs in $case", clip => {
+    const positioned = clip.case.includes("positioned");
+    const dead_end = clip.case.includes("backed") || clip.case.includes("-south-");
+    const physical = clip.stock.flatMap((stacks, index) => stacks.length ? [index + 1] : []);
+    const turn = clip.case.startsWith("left-") ? "left" : "right";
+    const approach = clip.case.includes("-north-") ? "upstream" : clip.case.includes("-south-") ? "terminal" : "open-side";
+    const config = {
+        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        machines: [],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: physical.map(() => ({
+            ingredient: "iron-plate", stack_size: 4, lane_end: { kind: dead_end ? "dead_end" : "infinite" },
+        })) }],
+        inserters: [{ id: 1, prototype: "stack-inserter", quality: "legendary", stack_size: 16,
+            source: { type: "belt", id: 1, pickup_layout: `bend-${turn}-${approach}`, pickup_lane_lines: physical, near_lane: 1 },
+            sink: { type: "chest", id: 1 },
+        }],
+        chests: [{ id: 1, type: "buffer-chest", prototype: "steel-chest", storage_size: 48, item_filter: "iron-plate" }],
+    };
+    const seeds: PartStep[] = physical.map((line, lane) => ({
+        seed_fed: { inserter: INSERTER, lane, stacks: clip.stock[line - 1], dead_end },
+    }));
+    const steps = [...seeds];
+    const reads: number[] = [];
+    const lines = physical.map((_, lane) => ({ line: { inserter: INSERTER, lane } }));
+    for (let tick = 1; tick <= full.ticks; tick++) {
+        if (positioned && tick > 1) steps.push(...seeds);
+        steps.push({ probe_tick: { tick, inserters: false } });
+        for (const [line, position, count] of clip.feed[tick] ?? []) {
+            const lane = physical.indexOf(line + 1);
+            if (lane >= 0) steps.push({ feed: { inserter: INSERTER, lane, position, count } });
+        }
+        reads.push(steps.length);
+        steps.push(...lines, { update: { inserter: INSERTER } }, ...lines);
+    }
+    const { answers, build } = askCorePart(config, steps);
+    expect(pickupOf(build).lengths).toEqual(physical.map(line => clip.lengths[line - 1]));
+    const grabs = reads.flatMap((index, tick) => lines.flatMap((_, lane) => {
+        const before = answers[index + lane] as number[][];
+        const after = answers[index + lane + physical.length + 1] as number[][];
+        return before.flatMap(([position, count]) => {
+            const remaining = after.find(stack => stack[0] === position)?.[1] ?? 0;
+            return count > remaining ? [{ tick: tick + 1, line: physical[lane], count: count - remaining, position }] : [];
+        });
+    }));
+    const counts = physical.map(line => grabs.filter(grab => grab.line === line).length);
+    for (const [index, [tick, line, count, [low, high]]] of clip.grabs.entries()) {
+        const observed = grabs[index];
+        const at = `grab ${index + 1}, expected at tick ${tick}; simulated line counts ${counts.join("/")}`;
+        expect(observed, at).toMatchObject({ tick, line, count });
+        expect(observed.position, at).toBeGreaterThanOrEqual(low);
+        expect(observed.position, at).toBeLessThanOrEqual(high);
+    }
+    expect(grabs).toHaveLength(clip.grabs.length);
+});
 
 test("the core's right-bend lane lengths and arm radius match the two recorded native arcs", () => {
     const { build } = askCorePart(config("superconductor"), []);

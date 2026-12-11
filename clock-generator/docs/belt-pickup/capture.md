@@ -10,7 +10,7 @@ cannot supply facts that the old capture omitted.
 
 `source.pickup_layout` identifies the approach, separately from moving/backed-up supply:
 
-| Layout | Exposed reach | Meaning |
+| Layout | Length at pickup | Meaning |
 | --- | --- | --- |
 | `side-straight` | 1 tile | Side pickup from an ordinary straight belt; the manual default |
 | `side-entrance` | 0.5 tile | Beside an underground entrance |
@@ -18,7 +18,9 @@ cannot supply facts that the old capture omitted.
 | `front-entrance` | 0.5 tile | Downstream, facing back into an entrance |
 | `front-exit` | 0.5 tile | Downstream, facing back into an exit |
 | `over-hood-exit` | 0.5 tile | Upstream, reaching across an exit's hood |
-| `bend-right-upstream` | Lane 1: 295/256 tile; lane 2: 106/256 tile | Unmirrored pickup one tile upstream of a right-turn turbo belt's outgoing direction; lane 1 first |
+| `bend-right-upstream` | Line 1: 295/256 tile, line 2: 106/256 tile | Opposite the outflow of a right bend |
+| `bend-right-open-side`, `bend-right-terminal` | Line 1: 295/256 tile, line 2: 106/256 tile | On the open side or at the dead end of a right bend |
+| `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | Line 1: 106/256 tile, line 2: 295/256 tile | Opposite the outflow, on the open side, or at the dead end of a left bend |
 
 Layout supplies `pickup_length` when length is omitted; an explicit conflicting length is rejected. Manual
 half-tile configs without a layout must choose one. The UI offers these choices for each belt-fed inserter.
@@ -29,10 +31,13 @@ The [glossary](glossary.md) illustrates each approach. This field records geomet
 [arm-reach model](../simulator.md#picking-up-from-moving-belts-and-underground-endpoints) also uses it to place
 each stack relative to the inserter.
 
-For the bend layout, `pickup_length: 1` is the physical tile/layout marker. The model uses the two
-curved lane lengths above; it does not simulate two straight one-tile paths. Only this approach is supported,
-with a legendary stack inserter and turbo belt. Other bend approaches remain unsupported. The ordinary input
-turning onto this bend is through supply; an additional input from another direction remains side-loading.
+For bends, `pickup_length: 1` marks the pickup tile. The model uses the curved line lengths above.
+Bend pickups require a turbo belt and a legendary stack inserter. Version 4 uses a hand of 16 and stacks of four.
+The recorded facings cover upstream, open-side and terminal pickups on both turns.
+Both mirror settings are supported for those facings.
+For an upstream pickup on a right bend with only physical line 2, the inserter must be mirrored.
+The generator refuses other bend pickups. One belt feeding the bend is through supply.
+An additional input from another direction can side-load the pickup.
 
 ## Belt stack size
 
@@ -52,15 +57,17 @@ inserter whose drop onto a belt side-loads onto a belt that is fed from behind. 
 result: the drop stays a drop onto that belt.
 
 - `supported`: a positive model declaration, `model: "belt"`, native `entity_type`, and the matching layout,
-  reach and preferred lane. Version 2 identifies the ordinary straight/underground layouts. Version 3 identifies
-  the calibrated `bend-right-upstream` layout; it requires a transport belt and preferred lane 1.
-  Version 1 straight-belt captures remain valid; version 1 underground captures require recapture.
+  reach and preferred lane. Version 2 identifies the ordinary straight and underground layouts.
+  Version 3 identifies the original unmirrored `bend-right-upstream` layout with preferred lane 1.
+  Version 4 identifies the recorded bends with explicit line mapping.
+  The `pickup_lane_lines` field lists the physical lines in configured lane order.
+  Version 1 straight-belt captures remain valid. Version 1 underground captures require recapture.
   Saved unsupported bend captures remain unsupported until the build is captured again.
 - `unsupported`: the import found a geometry or supply outside the engine's calibrated models. Its reason and
   the native entity type and name remain attached. This includes the out-of-scope
-  pickups: reason `splitter` for a splitter and `side-loaded` for a belt tile that another belt side-loads onto,
-  as one stream or two merging. Recapturing does not make these supported; see the
-  [experiment history](experiments.md#side-loaded-pickups-and-merges).
+  pickups. Reasons include `bend` for an unsupported bend, `splitter` for a splitter and `side-loaded`
+  for a belt tile that another belt side-loads onto, as one stream or two merging.
+  See the [experiment history](experiments.md#side-loaded-pickups-and-merges).
 - `unclassified`: a legacy export did not record a positive model declaration. Existing geometry fields are
   retained for inspection, but do not make the capture supported.
 

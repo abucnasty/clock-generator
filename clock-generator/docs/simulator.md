@@ -149,7 +149,13 @@ Scope remains one controlled through supply. Pickups from a side-loaded tile, wi
 merging onto the pickup lane, are out of scope and refused, as are pickups from a splitter; see the
 [experiment history](belt-pickup/experiments.md#side-loaded-pickups-and-merges). A belt fed through a splitter further
 upstream is modelled as a plain belt, which is wrong when the splitter's other output takes items: moving supply arrives slower and backed-up refill can lag. Sparse supply, shared upstream
-withdrawals, other bend approaches, other orientations and arbitrary relative lane phases remain unverified.
+withdrawals, other orientations and arbitrary relative lane phases remain unverified.
+
+The simulator supports recorded upstream, open-side and terminal pickups from left and right turbo bends.
+These pickups use legendary stack inserters. An upstream pickup from only physical line 2 of a right bend
+requires a mirrored inserter. The generator refuses other bends. Model version 4 records which physical
+lines the configured lanes use. See [pickup capture](belt-pickup/capture.md#physical-layout).
+
 A moving front exit cannot be built: the inserter on the exit's output tile blocks the belt. A config that says
 moving supply gets a clock for moving belts there anyway; on the backed-up exit the game holds it, with recovery
 at every tier ([generated clocks](belt-pickup/experiments.md#generated-clocks-and-drops)). Clocks are made only for the
@@ -626,7 +632,7 @@ A drill mines by two progress bars, as the game's does (since 0.20.0): each tick
 
 ## Right bend with an upstream pickup
 
-`bend-right-upstream` models the unmirrored legendary stack inserter one tile opposite a right-turn turbo
+Model version 3 uses `bend-right-upstream` for the unmirrored legendary stack inserter one tile opposite a right-turn turbo
 belt's outgoing direction. In the recorded orientation the belt exits south and the inserter stands north.
 The two lanes follow quarter circles of radii 188/256 and 68/256 tile, with exposed lengths 295/256 and
 106/256 tile. Collection reach is computed from each stack's position on its arc relative to the inserter
@@ -646,8 +652,8 @@ or recovery runs. With only the original feeders and forced continuous draw, sup
 captures do not establish full moving supply. Startup, generated-clock throughput and recovery need native
 build controls as well. Other bend approaches and belt speeds are not inferred from this measurement.
 
-The blueprint import captures this physical layout with model version 3. Old captures marked unsupported are not
-promoted by updating the generator; they must be captured again. See [capture and configuration](belt-pickup/capture.md).
+The blueprint import still uses model version 3 for this control. Old captures marked unsupported require a new paste.
+See [capture and configuration](belt-pickup/capture.md).
 
 ## Counting outputs through a buffer
 

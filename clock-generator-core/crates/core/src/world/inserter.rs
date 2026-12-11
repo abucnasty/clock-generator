@@ -376,11 +376,12 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
 /// on a stack, the furthest upstream in reach on the nearest lane that has one. `may_take(item)`: the sink takes
 /// the item now. Returns the item and quantity taken.
 fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bool) -> Option<(Item, f64)> {
-    let Pickup::Belt { belt, stocks, lane_order, .. } = &ins.pickup else { unreachable!() };
+    let Pickup::Belt { belt, stocks, lane_order, radius, .. } = &ins.pickup else { unreachable!() };
     let tick = env.tick;
     let Belts { belts, lanes, stocks: all_stocks, shared_lanes, .. } = &mut *env.belts;
     let belt_lanes = &belts[*belt].lanes;
     let arm = ins.turning.as_mut().expect("a turning arm");
+    let first_update = arm.at.is_none();
     arm.catch_up(tick, ins.held.is_none());
     arm.at = Some(tick);
     if arm.shut > 0 {
@@ -399,17 +400,25 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     let mut lost = false;
     if let Some((index, before)) = arm.lock {
         let item = lanes[belt_lanes[index]].item;
-        if may_take(item) {
-            all_stocks[stocks[index]].stacks_with(tick, shared_lanes, &mut reach);
+        let stock = &mut all_stocks[stocks[index]];
+        // Replacing an externally fed lane removes the target even if the replacement has the same position.
+        let replaced = radius.is_mapped_bend() && matches!(stock, Stock::Fed { seeded_at, .. } if *seeded_at >= tick - 1);
+        if may_take(item) && !replaced {
+            stock.stacks_with(tick, shared_lanes, &mut reach);
             found = reach.iter().find(|s| s.0 <= before + 1e-6 && s.0 >= before - 32.5).map(|s| (index, s.0, s.1));
         }
         if found.is_none() {
             arm.lock = None;
+            if radius.is_mapped_bend() {
+                return None;
+            }
             lost = true;
         }
     }
+    let search_lane = if first_update { None } else { radius.bend_search_lane() };
     let mut furthest = |lanes: &[Lane], all_stocks: &mut [Stock], shared_lanes: &mut [SharedLane]| -> Option<(usize, f64, f64)> {
-        for &index in lane_order {
+        let order = search_lane.into_iter().chain(lane_order.iter().copied().filter(|&index| Some(index) != search_lane));
+        for index in order {
             if index >= belt_lanes.len() || !may_take(lanes[belt_lanes[index]].item) {
                 continue;
             }
@@ -431,7 +440,7 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         arm.step_with_budget(0.0, arm.reach, false, &mut budget);
         return None;
     };
-    let (angle, radius) = arm.place(index, position);
+    let (angle, radius) = radius.bend_target(index, position).unwrap_or_else(|| arm.place(index, position));
     if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
         return None;
     }
@@ -1109,7 +1118,7 @@ mod tests {
         let k = w.inserters.iter().position(|ins| ins.from_belt).unwrap();
         let Pickup::Belt { stocks, .. } = &w.inserters[k].pickup else { unreachable!() };
         for &s in stocks.clone().iter() {
-            w.belts.stocks[s] = Stock::Fed { stacks: vec![], speed: 32.0, length: 256.0, dead_end: false, tick: 0, last_take_tick: f64::NEG_INFINITY };
+            w.belts.stocks[s] = Stock::Fed { stacks: vec![], speed: 32.0, length: 256.0, dead_end: false, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY };
         }
         let ins = &mut w.inserters[k];
         assert!(ins.turning.is_some(), "an arm that turns and extends");

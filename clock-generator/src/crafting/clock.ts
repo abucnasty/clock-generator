@@ -2,7 +2,7 @@ import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "
 import { EnableControlRange } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
-import { pickupLaneLength } from "../common/belt-pickup-layout";
+import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
 import { backpressureHandGrabTicks } from "./backpressure-hand";
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { stacksOf } from "../entities/traits/timing";
@@ -176,11 +176,10 @@ export function backpressureHandTicks(entity_registry: ReadableEntityRegistry): 
             continue;
         }
         const order = entity.near_lane === 2 ? [1, 0] : [0, 1];
-        const layout = entity.pickup_layout ?? "side-straight";
         let ticks = 0;
         for (const item of entity.filtered_items) {
             const lanes = order.filter(index => source.lanes[index]?.ingredient_name === item).map(index => ({
-                length_tiles: pickupLaneLength(layout, index + 1, entity.pickup_length ?? 1),
+                length_tiles: configuredPickupLaneLength(entity, index + 1),
                 stack_size: source.lanes[index].stack_size,
             }));
             const grabs = backpressureHandGrabTicks(source.belt_speed, lanes, handSizeFor(entity, item));
