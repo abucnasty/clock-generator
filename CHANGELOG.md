@@ -19,6 +19,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
 
 ### Changed
+- ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module
 - ui: remove the energy use check for biochambers with module and beacon bonuses
 - ui: a pasted blueprint's Read line and section counts leave out machines it cannot clock

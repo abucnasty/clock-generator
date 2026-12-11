@@ -12,7 +12,7 @@ import * as O from "fp-ts/Option";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config/schema";
 import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter, OutputLinesTerminalLane } from "../config/output-lines";
 import type { ResearchBase } from "../config/research-block";
-import { suggestedTargetOf } from "../config/suggested-target";
+import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
 import type { FactorioData } from "../data/factorio-data-types";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
@@ -313,14 +313,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             if (number !== undefined && lane.ingredient !== "") answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
         }
     }
-    const keptMachines = new Set(kept.flatMap(u => u.machines));
-    const machineIds = new Set(whole.entities.filter(e => keptMachines.has(e.entity_number) && e.row?.list === "machines").map(e => e.row!.id));
-    const suggestion = O.toNullable(suggestedTargetOf(undefined, whole.machines.filter(m => machineIds.has(m.id))));
-    const target = inputs.setpoint?.item ?? suggestion?.target.item ?? "";
     const cutEntities = entities.filter(e => !removed.has(e.entity_number));
     const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
     const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, {
-        target,
         selectedInserters: new Set(kept.flatMap(u => u.inserters)),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
@@ -355,7 +350,6 @@ function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[]
 const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world), wholeDeadEnds: deadEndEdges(world) });
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
-    target: string;
     selectedInserters: ReadonlySet<number>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
@@ -376,7 +370,7 @@ function assemble(
     const answers = inputs.answers ?? {};
     const flowsInputs: FlowsInputs = { answers, ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
-    const flows: BuildFlows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
+    const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
     const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters);
@@ -396,6 +390,41 @@ function assemble(
     const pickupOf = new Map(geometry.pickups.map((p) => [p.inserter, p]));
     const dropOf = new Map(geometry.drops.map((d) => [d.inserter, d]));
     const endsOf = new Map(geometry.ends.map((e) => [e.inserter, e]));
+
+    // ------------------------------------------------ machines
+    const furnaceRecipe = new Map(flows.machines.filter((m) => m.recipe !== null).map((m) => [m.entity_number, m.recipe as string]));
+    const recipeOfMachine = (n: number): string => {
+        const placed = world.entity(n);
+        return (placed?.prototype === "furnace" ? furnaceRecipe.get(n) : entityOf.get(n)?.recipe) ?? "";
+    };
+    const percent = (value: { toDecimal(): number } | undefined): number => (value === undefined ? 0 : value.toDecimal());
+    const machines: MachineConfiguration[] = ids.machines.map((m) => {
+        const e = entityOf.get(m.entity_number)!;
+        const row = speedOf.get(m.entity_number);
+        const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.name)?.crafting_speed ?? 1;
+        return {
+            id: m.id,
+            recipe: recipeOfMachine(m.entity_number),
+            productivity: percent(row?.productivity),
+            crafting_speed,
+            ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
+            prototype: e.name,
+            quality: e.quality as MachineConfiguration["quality"],
+            recipe_quality: (e.recipe_quality ?? "normal") as MachineConfiguration["recipe_quality"],
+            position: position(e),
+            ...(m.result_target !== null && { result_target: m.result_target }),
+        } as MachineConfiguration;
+    });
+
+    const machineBase = machines.map(m => ({ id: m.id, recipe: m.recipe, productivity: m.productivity }));
+    // A cut needs the item before it can ask which rates leave its belts. Caps only lower the rate of that same item.
+    let cutTarget = inputs.setpoint?.item;
+    if (cut !== undefined && cutTarget === undefined) {
+        const researched = applyResearch({ machines, inserters: [], belts: [] }, {
+            machines: machineBase, drills: [], silos: [], inserters: [], belts: [],
+        }, inputs.research, data);
+        cutTarget = O.toNullable(inferSuggestedTarget(researched.build.machines, flows.internal_items))?.item ?? "";
+    }
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
     const ownPlaces = placesOf(world, geometry, DRILL_TYPES);
@@ -432,7 +461,7 @@ function assemble(
     }
     // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
     // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
-    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && l.item !== cut.target);
+    const exportLanes = cut === undefined ? throttles : cutLanes.filter(l => l.role === "drops" && l.item !== cutTarget);
     const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
         .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== "");
     const rateOf = new Map<string, number>();
@@ -449,31 +478,6 @@ function assemble(
     }
     const asksRate = (first: number, lane: number) => throttleLanes.some(([f, l]) => f === first && l === lane);
     questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
-
-    // ------------------------------------------------ machines
-    const furnaceRecipe = new Map(flows.machines.filter((m) => m.recipe !== null).map((m) => [m.entity_number, m.recipe as string]));
-    const recipeOfMachine = (n: number): string => {
-        const placed = world.entity(n);
-        return (placed?.prototype === "furnace" ? furnaceRecipe.get(n) : entityOf.get(n)?.recipe) ?? "";
-    };
-    const percent = (value: { toDecimal(): number } | undefined): number => (value === undefined ? 0 : value.toDecimal());
-    const machines: MachineConfiguration[] = ids.machines.map((m) => {
-        const e = entityOf.get(m.entity_number)!;
-        const row = speedOf.get(m.entity_number);
-        const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.name)?.crafting_speed ?? 1;
-        return {
-            id: m.id,
-            recipe: recipeOfMachine(m.entity_number),
-            productivity: percent(row?.productivity),
-            crafting_speed,
-            ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
-            prototype: e.name,
-            quality: e.quality as MachineConfiguration["quality"],
-            recipe_quality: (e.recipe_quality ?? "normal") as MachineConfiguration["recipe_quality"],
-            position: position(e),
-            ...(m.result_target !== null && { result_target: m.result_target }),
-        } as MachineConfiguration;
-    });
 
     // ------------------------------------------------ drills (g)
     const drillFlow = new Map(flows.drills.map((d) => [d.entity_number, d]));
@@ -720,7 +724,7 @@ function assemble(
 
     // ------------------------------------------------ research (h): the base, then the profile's numbers on it
     const base: ResearchBase = {
-        machines: machines.map((m) => ({ id: m.id, recipe: m.recipe, productivity: m.productivity })),
+        machines: machineBase,
         drills: drills.map((d) => ({ id: d.id, productivity: d.productivity })),
         silos: chests.flatMap((c) => {
             if (c.type !== "rocket-silo") return [];
@@ -738,10 +742,12 @@ function assemble(
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
     const listed = researched.build;
-    const suggested = suggestedTargetOf(undefined, listed.machines, { inserters: listed.inserters, belts: listed.belts }, { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] });
+    const outputs = { inserters: listed.inserters, belts: listed.belts };
+    const rest = { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] };
+    const suggested = suggestedTargetOf(undefined, listed.machines, outputs, rest, flows.internal_items);
 
     // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
-    const walkTarget = cut?.target ?? inputs.setpoint?.item ?? O.toNullable(suggested)?.target.item ?? "";
+    const walkTarget = cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
     const beltIds = new Map(ids.belts.map((b) => [b.id, b]));
     const walked = walkOutputLines({
@@ -769,7 +775,7 @@ function assemble(
     for (const entity of lines.dropped) notes.remove("drop:side-loaded", entity);
     // the suggestion again with the lines it was walked for: the lanes at their ends hold it where a part of them may install
     const suggestion = lines.section !== null && "drops" in lines.section && O.toNullable(suggested)?.target.item === walkTarget
-        ? suggestedTargetOf(undefined, listed.machines, { inserters: listed.inserters, belts: listed.belts, output_lines: lines.section }, { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] })
+        ? suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines: lines.section }, rest, flows.internal_items)
         : suggested;
     // the chests of the loaders that end the written lines are their ends: no longer untouched
     for (const loader of lines.loaders) {
@@ -886,7 +892,7 @@ function assemble(
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
                 ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
-                target: l.role === "drops" && l.item !== "" && l.item === cut.target,
+                target: l.role === "drops" && l.item !== "" && l.item === walkTarget,
             })),
         },
         whole: null,

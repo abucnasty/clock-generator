@@ -243,7 +243,12 @@ type DrillRule = {
  * loader feeds and one item is left for, once the other lane of its line is answered, and the empty lane beside a dropped
  * lane that the fuel rule fills
  */
-type Solved = { flows: BuildFlows; asked: ReadonlySet<string>; fills: ReadonlyMap<string, string> };
+type Solved = {
+    flows: BuildFlows;
+    asked: ReadonlySet<string>;
+    fills: ReadonlyMap<string, string>;
+    internalItems: () => ReadonlySet<string>;
+};
 
 export function flowsOf(
     world: BuildWorld,
@@ -251,7 +256,7 @@ export function flowsOf(
     entities: readonly BlueprintEntityRead[],
     inputs: FlowsInputs,
     data: FlowsData,
-): BuildFlows {
+): BuildFlows & { internal_items: ReadonlySet<string> } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
@@ -478,11 +483,11 @@ export function flowsOf(
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
 
     /** Visits a lane of a piece and every lane that lane runs onto, each once, side loads landing as the world gives them */
-    const walkLane = (piece: BeltPiece, l: number, seen: Set<string>, visit: (key: string) => void): void => {
+    const walkLane = (piece: BeltPiece, l: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false): void => {
         const key = laneKey(piece.entity_number, l);
         if (seen.has(key)) return;
         seen.add(key);
-        visit(key);
+        if (visit(key, piece) === false) return;
         for (const next of world.lineAfter(piece)) {
             if (piece.kind === "underground" && piece.end === "input") {
                 walkLane(next, l, seen, visit);
@@ -699,6 +704,45 @@ export function flowsOf(
         };
         /** What an inserter drops onto a belt: its hand, but nothing known where a circuit sets its filters (an unknown feed) */
         const dropHand = (ins: Inserter): Set<string> | null => (circuitFilters.has(ins.n) ? null : handItems(ins));
+
+        /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
+        const internalItems = (): ReadonlySet<string> => {
+            const byNumber = new Map(inserters.map(ins => [ins.n, ins]));
+            const acceptsAt = new Map<string, Set<string>>();
+            for (const pickup of geometry.pickups) {
+                const { value: lane, basis } = pickup.near_lane;
+                if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
+                const ins = byNumber.get(pickup.inserter);
+                if (ins?.sink?.target !== "machine" || circuitFilters.has(ins.n)) continue;
+                const machine = ins.sink.entity_number;
+                const need = ingredients(machine);
+                const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
+                const key = laneKey(pickup.piece, lane);
+                const accepted = acceptsAt.get(key) ?? new Set<string>();
+                for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
+                if (accepted.size > 0) acceptsAt.set(key, accepted);
+            }
+            const internal = new Set<string>();
+            if (acceptsAt.size === 0) return internal;
+            for (const drop of geometry.drops) {
+                const { value: lane, basis } = drop.line;
+                if (lane === null || basis !== "game") continue;
+                const ins = byNumber.get(drop.inserter);
+                const piece = world.piece(drop.piece);
+                if (ins?.source?.target !== "machine" || piece === undefined || piece.kind === "splitter") continue;
+                const hand = dropHand(ins);
+                if (hand?.size !== 1) continue;
+                const [item] = hand;
+                if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
+                walkLane(piece, lane, new Set(), (key, reached) => {
+                    // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
+                    if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
+                    if (acceptsAt.get(key)?.has(item)) internal.add(item);
+                    if (internal.has(item)) return false;
+                });
+            }
+            return internal;
+        };
 
         /**
          * The output rule of a furnace with no recipe: the recipes of its categories with one item ingredient that make an
@@ -1153,7 +1197,7 @@ export function flowsOf(
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
         };
-        return { flows, asked: new Set(questions.map((q) => q.key)), fills };
+        return { flows, asked: new Set(questions.map((q) => q.key)), fills, internalItems };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
@@ -1168,7 +1212,7 @@ export function flowsOf(
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
-        if ((added.length === 0 && settled) || seen.has(state)) return solved.flows;
+        if ((added.length === 0 && settled) || seen.has(state)) return { ...solved.flows, internal_items: solved.internalItems() };
         seen.add(state);
         for (const key of added) applied.set(key, answers[key]);
         filled = solved.fills;
