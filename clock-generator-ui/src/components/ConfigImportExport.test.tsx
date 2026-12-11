@@ -9,7 +9,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
@@ -26,6 +26,7 @@ import { PASTE_PROMPTS } from '../utils/wayIn';
 import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
 import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
 import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
+import { fluidRateHandConfig } from '../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
 import lava from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
@@ -902,6 +903,114 @@ describe('a pasted blueprint', () => {
                 assessment: expect.objectContaining({ holds: true, product_kind: 'fluid', items_per_second: 75 }),
                 ranking: expect.objectContaining({ meets_target_rate: true, rate_off_target: 0 }),
             })] },
+        });
+    });
+
+    const pooledFixtures = [
+        ['iron', ironFluidChain],
+        ['copper', copperFluidChain],
+    ] as const;
+    const handFluidConfig = (metal: 'iron' | 'copper', copies = 1) =>
+        parseConfigFromJson(JSON.stringify(withConfigFormat(fluidRateHandConfig(metal, copies))));
+
+    const pooledCapacities = (metal: 'iron' | 'copper') => ({
+        type: 'validated', validation: {
+            fluid_topology: {
+                machines: [
+                    { boxes: [{ capacity: { volume: 2250, source: 'measured', version: '2.1.24', build: 87808 } }] },
+                    { boxes: [{ capacity: { volume: 220, source: 'measured', version: '2.1.24', build: 87808 } }] },
+                ],
+                segments: [{ capacity: { volume: metal === 'iron' ? 100 : 25300 } }],
+            },
+            fluid_balance: { verdict: 'Steady' },
+        },
+    });
+
+    it.each(pooledFixtures)('checks the pasted pooled %s fluid setpoint with the WASM worker', async (metal, fixture) => {
+        const send = await answerWithRealWorker();
+        seedProfiles('ore-melting', [{ id: 'ore-melting', name: molten.research.profile, template: null, bonuses: molten.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser(fixture as never));
+        const dialog = await dialogOpen();
+        const item = within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' });
+        await user.click(item);
+        await user.click(await screen.findByRole('option', { name: new RegExp(`^Molten ${metal}`, 'i') }));
+        const rate = await within(dialog).findByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+        await typeInto(user, rate, '25');
+        expect(dialog.textContent).toContain('The clock uses fluid made and used over each period.');
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        const config = formDataToConfig(form);
+        expect(await send({ type: 'validate', requestId: 103, config })).toMatchObject(pooledCapacities(metal));
+    });
+
+    const importedPooledConfig = (metal: 'iron' | 'copper', fixture: (typeof pooledFixtures)[number][1]) => {
+        const hand = handFluidConfig(metal);
+        const imported = importBlueprint(encodeBlueprintFileBrowser(fixture as never),
+            { research: molten.research, answers: {}, setpoint: hand.setpoint }, data);
+        if (imported.kind !== 'build') throw new Error(imported.problem);
+        return { hand, config: { ...hand, fluid_topology: imported.fluid_topology } };
+    };
+
+    it.each(pooledFixtures)('reloads and checks the imported pooled %s fluid setpoint with the WASM worker', async (metal, fixture) => {
+        const send = await answerWithRealWorker();
+        const { hand, config } = importedPooledConfig(metal, fixture);
+        const checked = await send({ type: 'validate', requestId: 103, config });
+        expect(checked).toMatchObject(pooledCapacities(metal));
+        const reloaded = parseConfigFromJson(JSON.stringify(withConfigFormat(config)));
+        expect(await send({ type: 'validate', requestId: 103, config: reloaded })).toEqual(checked);
+        const mismatched = { ...reloaded, machines: reloaded.machines.map(machine =>
+            machine.recipe === `casting-${metal}` ? { ...machine, productivity: 51 } : machine) };
+        const capacityMessage = 'The fluid storage capacity is unknown for this build.';
+        expect(await send({ type: 'validate', requestId: 105, config: mismatched })).toMatchObject({
+            type: 'validation-failed', message: capacityMessage,
+            diagnostics: [{ kind: 'field', path: ['fluid_topology'], message: capacityMessage }],
+        });
+        expect(await send({ type: 'validate', requestId: 103, config: hand })).toEqual(checked);
+    });
+
+    it.each(pooledFixtures)('refuses a disconnected %s paste in the WASM worker', async (metal, fixture) => {
+        const send = await answerWithRealWorker();
+        const config = handFluidConfig(metal);
+        const disconnectedBlueprint = { ...fixture.blueprint, entities: fixture.blueprint.entities.filter(entity => entity.entity_number !== 20) };
+        const disconnected = importBlueprint(encodeBlueprintFileBrowser({ blueprint: disconnectedBlueprint } as never),
+            { research: molten.research, answers: {}, setpoint: config.setpoint }, data);
+        if (disconnected.kind !== 'build') throw new Error(disconnected.problem);
+        const disconnectedConfig = { ...config, fluid_topology: disconnected.fluid_topology };
+        const portMessage = 'Connect the foundry ports for the selected fluid.';
+        expect(await send({ type: 'validate', requestId: 109, config: disconnectedConfig })).toMatchObject({
+            type: 'validation-failed', message: portMessage,
+            diagnostics: [{ kind: 'field', path: ['fluid_topology'], message: portMessage }],
+        });
+    });
+
+    it.each(pooledFixtures)('refuses stale %s topology in Check and Generate', async metal => {
+        const send = await answerWithRealWorker();
+        const original = handFluidConfig(metal);
+        const machines = original.machines.map(machine => machine.id === 2
+            ? { ...machine, position: { x: 25, y: 25 } } : machine);
+        const config = { ...original, machines };
+        const message = 'Paste the build again: its fluid connections no longer match the machines.';
+        expect(await send({ type: 'validate', requestId: 110, config })).toMatchObject({
+            type: 'validation-failed', message,
+            diagnostics: [{ kind: 'field', path: ['fluid_topology'], message }],
+        });
+        expect(await send({ type: 'plan', runId: 111, config, streamLogs: false })).toMatchObject({ type: 'error', message });
+    });
+
+    it('explains how to close an open fluid boundary in the WASM worker', async () => {
+        const send = await answerWithRealWorker();
+        const original = handFluidConfig('iron');
+        const config = { ...original, fluid_topology: {
+            ...original.fluid_topology!,
+            boundaries: [{ entity_number: 20, kind: 'infinity-pipe' as const, segment: 'segment:20:1' }],
+        } };
+        const message = 'Close the open pipe end, or include the whole pipe system in the paste.';
+        expect(await send({ type: 'validate', requestId: 112, config })).toMatchObject({
+            type: 'validation-failed', message,
+            diagnostics: [{ kind: 'field', path: ['fluid_topology'], message }],
         });
     });
 

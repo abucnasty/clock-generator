@@ -74,6 +74,7 @@ pub struct PlanInserter {
 
 /// The entities of a config in the registry's order (inserters in the config's list order)
 pub struct PlanBuild {
+    pub(crate) fluid_layout: Option<std::sync::Arc<crate::fluid::pacing::Layout>>,
     pub machines: Vec<PlanMachine>,
     pub inserters: Vec<PlanInserter>,
     /// Chests that are finite (`Chest.isFinite`: every chest but an infinity chest)
@@ -168,6 +169,7 @@ pub struct InserterClock {
 }
 
 pub struct Plan {
+    pub(crate) fluid_pacing: Option<crate::fluid::pacing::Pacing>,
     pub output_machines: Vec<String>,
     pub output_inserters: Vec<String>,
     pub all_output_inserters: Vec<String>,
@@ -295,7 +297,7 @@ fn safe_positive(x: f64) -> bool {
 
 /// `isRatePair` (setpoint-rate.ts 8-14) of the setpoint's `items_per_second`: exactly the two members, safe positive
 /// integers, reduced
-fn rate_pair_of(v: &Value) -> Option<(f64, f64)> {
+pub(crate) fn rate_pair_of(v: &Value) -> Option<(f64, f64)> {
     let o = v.as_object().filter(|o| o.len() == 2)?;
     let (n, d) = (o.get("numerator")?.as_f64()?, o.get("denominator")?.as_f64()?);
     if !(safe_positive(n) && safe_positive(d)) {
@@ -381,7 +383,7 @@ impl PlanBuild {
         self.machines.iter().any(|m| m.key == key)
     }
 
-    fn machine(&self, key: &str) -> Option<&PlanMachine> {
+    pub(crate) fn machine(&self, key: &str) -> Option<&PlanMachine> {
         self.machines.iter().find(|m| m.key == key)
     }
 
@@ -442,7 +444,7 @@ impl PlanBuild {
     }
 
     /// buildOutputInsertersOf
-    fn build_output_inserters_of(&self, m: &PlanMachine) -> Res<Vec<&PlanInserter>> {
+    pub(crate) fn build_output_inserters_of(&self, m: &PlanMachine) -> Res<Vec<&PlanInserter>> {
         let (feeders, container, takers) = self.output_path_of(m)?;
         Ok(if container.is_none() { feeders } else { takers })
     }
@@ -1239,6 +1241,7 @@ pub fn plan_of(
     let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
     let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
     let mut plan = Plan {
+        fluid_pacing: None,
         exact: s.exact,
         output_machines: targets.iter().map(|m| m.key.clone()).collect(),
         output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
@@ -1280,6 +1283,20 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         None => fluid_per_cycle.div(&parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?)?,
     };
+    let fluid_pacing = b.fluid_layout.as_deref().map(|layout|
+        crate::fluid::pacing::Pacing::of(layout, b, s, total_duration_ticks)).transpose()?;
+    if let Some(pacing) = &fluid_pacing {
+        direct.clear();
+        for (id, crafts) in &pacing.crafts {
+            let machine = b.machine(id).ok_or_else(|| format!("missing machine {id}"))?;
+            let amount = per_craft(&machine.outputs[0], machine.productivity)?.mul(crafts)?;
+            ask(&mut direct, id, amount)?;
+        }
+        for factor in pacing.phase_multiplier()? {
+            payout_cycles = exact_cycle_lcm(payout_cycles, factor, s.exact.unwrap_or((s.items_per_second, 1.0)))?;
+        }
+        payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
+    }
     let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
@@ -1309,6 +1326,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
     let computed_lcm = exact_cycle_lcm(hand_cycles, payout_cycles, precision)?;
     let recipe_lcm = exact_cycle_lcm(o.lcm.unwrap_or(computed_lcm), payout_cycles, precision)?;
     let mut plan = Plan {
+        fluid_pacing,
         exact: s.exact,
         output_machines: targets.iter().map(|m| m.key.clone()).collect(),
         output_inserters: vec![],
@@ -1604,6 +1622,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, None)?;
     let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
     let mut plan = Plan {
+        fluid_pacing: None,
         exact: None,
         output_machines: machines.iter().map(|m| m.key.clone()).collect(),
         output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),

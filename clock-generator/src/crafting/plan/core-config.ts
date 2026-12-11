@@ -2,6 +2,7 @@ import type { Config } from "../../config";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { withBeltBuffers } from "../../config/modelled-chest";
 import { filterRowsOf } from "../../config/belt-buffer";
+import { modeledFluidProducts } from "../../config/setpoint-refusal";
 
 type Lane = Config["belts"][number]["lanes"][number];
 const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
@@ -13,10 +14,10 @@ const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
  * other infinity chest of a config that was not parsed reaches it with its filter rows, none where the member is left out.
  */
 export function configForSimulator(config: Config): Config {
-    // The simulator contract predates fluid topology. The imported config keeps it for rate-model integration.
     if ("research" in config || "fluid_topology" in config) {
-        const { research: _research, fluid_topology: _fluidTopology, ...build } = config;
-        config = build;
+        const { research: _research, fluid_topology, ...build } = config;
+        const modeled = config.setpoint.counts !== "destroyed" && modeledFluidProducts(fluid_topology).includes(config.setpoint.item);
+        config = modeled ? { ...build, fluid_topology } : build;
     }
     config = withFilterRows(withBeltBuffers(config));
     if (!config.belts.some(belt => belt.lanes.some(needsEnd))) return config;

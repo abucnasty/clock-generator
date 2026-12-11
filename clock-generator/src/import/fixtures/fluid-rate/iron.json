@@ -5,7 +5,13 @@
     "entities": [
       { "entity_number": 10, "name": "foundry", "position": { "x": 0.5, "y": 0.5 }, "recipe": "iron-ore-melting" },
       { "entity_number": 20, "name": "pipe", "position": { "x": -0.5, "y": -2.5 } },
-      { "entity_number": 30, "name": "foundry", "position": { "x": 0.5, "y": -5.5 }, "recipe": "casting-iron" }
+      { "entity_number": 30, "name": "foundry", "position": { "x": 0.5, "y": -5.5 }, "recipe": "casting-iron" },
+      { "entity_number": 40, "name": "bulk-inserter", "position": { "x": -0.5, "y": 3.5 }, "direction": 8 },
+      { "entity_number": 41, "name": "infinity-chest", "position": { "x": -0.5, "y": 4.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "iron-ore", "count": 50, "mode": "exactly" }] } },
+      { "entity_number": 42, "name": "bulk-inserter", "position": { "x": 1.5, "y": 3.5 }, "direction": 8, "override_stack_size": 1 },
+      { "entity_number": 43, "name": "infinity-chest", "position": { "x": 1.5, "y": 4.5 }, "infinity_settings": { "filters": [{ "index": 1, "name": "calcite", "count": 10, "mode": "exactly" }] } },
+      { "entity_number": 44, "name": "bulk-inserter", "position": { "x": 3.5, "y": -5.5 }, "direction": 12 },
+      { "entity_number": 45, "name": "infinity-chest", "position": { "x": 4.5, "y": -5.5 }, "infinity_settings": { "remove_unfiltered_items": true, "filters": [] } }
     ]
   }
 }

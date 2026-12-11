@@ -58,6 +58,41 @@ pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &Radius
     let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
     let build = config::build_of(cfg, data)?;
     let b = build.plan_build();
+    let facts_of = |plan: &crate::plan::Plan| -> Result<Value, String> {
+        let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(plan, Ok(vec![]), vec![]));
+        Ok(json!({
+            "transfer_plan": transfer_plan["serializable_transfer_plan"],
+            "used_lcm": codec_number(plan.recipe_lcm),
+            "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
+            "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
+            "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
+        }))
+    };
+    if let Some(layout) = &b.fluid_layout {
+        let options = RunOptions::parse(&json!({"fractional_swings": fractional_swings}).to_string())?;
+        let mut request = RunInput { config: cfg, options: &options, data, radius, prepared: None,
+            loss_series: false, members: Members::default(), copies: None };
+        let prepared = run::prepared(&request)?;
+        let plan = &prepared.plan;
+        let window = plan.ticks_of_cycles(plan.recipe_lcm)?;
+        plan.fluid_pacing.as_ref().ok_or("fluid_topology: InvalidPort")?.check_planned(window, plan.recipe_lcm)?;
+        request.prepared = Some(&prepared);
+        let run::ClockResult::Run(result) = run::clock_run(&request, None)? else {
+            return Err("prepare_only: expected a clock run".into());
+        };
+        let check = result.fields.stability_check;
+        if !check.holds {
+            return Err(crate::fluid::pacing::issue(crate::fluid::Issue::InfeasibleQuota));
+        }
+        let prepared_counts = prepared.planned.as_ref().zip(prepared.ticks).map(|((world, labels), ticks)| {
+            let crafts = labels.machines.iter().cloned().zip(world.machines.iter().map(|machine| machine.craft_count)).collect();
+            (ticks, crafts)
+        });
+        let mut facts = facts_of(plan)?;
+        facts["fluid_balance"] = json!(check.fluid_balance);
+        facts["fluid_topology"] = layout.resolved.clone();
+        return Ok((prepared_counts, facts));
+    }
     let (prepared, plan) = if setpoint.destroyed {
         // the planned build is made (its checks run) and not prepared
         config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
@@ -69,16 +104,7 @@ pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &Radius
         let plan = crate::plan::plan_of(&b, &setpoint, &overrides, &counts, fractional_swings, &mut backpressure);
         (Some((ticks, crafts)), plan)
     };
-    let facts = plan.and_then(|plan| {
-        let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(&plan, Ok(vec![]), vec![]));
-        Ok(json!({
-            "transfer_plan": transfer_plan["serializable_transfer_plan"],
-            "used_lcm": codec_number(plan.recipe_lcm),
-            "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
-            "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
-            "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
-        }))
-    });
+    let facts = plan.and_then(|plan| facts_of(&plan));
     Ok((prepared, facts.unwrap_or_else(|why| json!({"refused": why}))))
 }
 

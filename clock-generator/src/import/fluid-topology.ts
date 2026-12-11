@@ -305,7 +305,8 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
         } else if (["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"].includes(entity.prototype ?? "")
             || ["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"].includes(entity.name)) {
             const box = rows[0];
-            const capacity = storageCapacity(box?.volume);
+            const infinity = source.name === "infinity-pipe" || entity.prototype === "infinity-pipe";
+            const capacity = storageCapacity(infinity ? undefined : box?.volume);
             const fluid = source.infinity_fluid?.name ?? box?.filter ?? null;
             if (entity.prototype === "pump" || entity.name === "pump") {
                 const input = addNode("pump", "in", fluid, capacity);
@@ -320,7 +321,7 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
                 const node = addNode("storage", 1, fluid, capacity);
                 if (box !== undefined) addPorts(node, box, 1, () => true);
                 else report("missing-geometry", node);
-                if (source.name === "infinity-pipe" || entity.prototype === "infinity-pipe") report("external-rate-unknown", node);
+                if (infinity) report("external-rate-unknown", node);
             }
             if (capacity.kind === "unresolved") diagnostics.push({ reason: "storage-capacity-unknown", entity_number: number });
         }

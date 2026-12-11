@@ -984,7 +984,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
     if (FactorioDataService.isAvailable()) {
         const { item, counts } = config.setpoint;
         const recipes = config.machines.map(machine => machine.recipe);
-        const reason = refusalOfFluidSetpoint(item, counts, recipes)
+        const reason = refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
             ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
         if (reason !== null) {
             context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason }, message: reasonString(reason) });

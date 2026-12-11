@@ -4,6 +4,7 @@ import { formatNumberText } from './numberText';
 import { entityLabel, nameInSentence } from './entityLabel';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
+export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';
 
 /** A target output, as the form and the export hold it */
 export interface TargetValues<Rate extends SetpointRate = SetpointRate> {

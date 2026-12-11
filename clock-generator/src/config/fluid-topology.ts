@@ -1,10 +1,19 @@
 import { z } from "zod";
+import { isRatePair } from "./setpoint-rate";
 
 const point = z.object({ x: z.number(), y: z.number() });
 const id = z.string().min(1);
 const entityNumber = z.number().int();
 const capacity = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("known"), volume: z.number().nonnegative(), source: z.literal("prototype") }),
+    z.object({
+        kind: z.literal("known"),
+        volume: z.number().nonnegative(),
+        source: z.enum(["prototype", "measured"]),
+        version: z.string().optional(),
+        build: z.number().int().positive().optional(),
+        observation: z.string().optional(),
+        ticks: z.tuple([z.number().int(), z.number().int()]).optional(),
+    }),
     z.object({ kind: z.literal("unresolved"), reason: z.enum(["effective-machine-volume", "storage-volume"]) }),
 ]);
 const filter = z.object({
@@ -93,7 +102,76 @@ export const FluidTopologySchema = z.object({
         segment: id,
         filter: filter.optional(),
     })),
+    declared_boundaries: z.array(z.object({
+        id,
+        pool: id,
+        direction: z.enum(["input", "output"]),
+        units_per_second: z.union([z.number().nonnegative(), z.strictObject({
+            numerator: z.number().int().positive(),
+            denominator: z.number().int().positive(),
+        }).refine(isRatePair, "Use a reduced positive fraction.")]),
+    })).optional(),
     diagnostics: z.array(diagnostic),
 });
 
 export type FluidTopology = z.infer<typeof FluidTopologySchema>;
+
+export interface FluidPeriodBalance {
+    pools: {
+        id: string;
+        capacity: number;
+        opening: number;
+        closing: number;
+        made: number;
+        used: number;
+        imported: number;
+        exported: number;
+        draw: number;
+        starvation: number | null;
+        output_blockage: number | null;
+    }[];
+    machines: {
+        id: string;
+        starts: number;
+        completions: number;
+        ordinary_paid: number;
+        bonus_paid: number;
+    }[];
+    met_quotas: boolean;
+}
+
+export interface FluidBalance {
+    period_ticks: number;
+    verdict: "Steady" | "FiniteBuffering" | "Constrained" | "MachineStateChanged";
+    first: FluidPeriodBalance;
+    second: FluidPeriodBalance;
+    observation?: {
+        id: string;
+        starts: number;
+        completions: number;
+        bonus_paid: number;
+        craft_phase: [number, number];
+        bonus_phase: [number, number];
+        opening_items: [string, number][];
+        closing_items: [string, number][];
+    }[];
+    exhausted_buffer?: FluidBalance;
+    draining_buffer?: FluidBalance;
+}
+
+const MODEL_ISSUES = [
+    "InvalidPeriod", "InvalidOpening", "InvalidPort", "StaleTopology", "UnresolvedCapacity", "UnresolvedBoundary",
+    "ConflictingVolume", "UnsupportedPath", "UnsupportedRecipe", "InfeasibleQuota", "SharedLanes", "Precision", "Unsolved",
+] as const;
+
+export class FluidModelError extends Error {
+    static fromRefusal(message: string): FluidModelError | undefined {
+        const code = MODEL_ISSUES.find(issue => message === `fluid_topology: ${issue}`);
+        return code === undefined ? undefined : new FluidModelError(code);
+    }
+
+    constructor(readonly code: typeof MODEL_ISSUES[number]) {
+        super(`fluid_topology: ${code}`);
+        this.name = "FluidModelError";
+    }
+}

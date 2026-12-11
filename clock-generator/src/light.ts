@@ -72,7 +72,7 @@ export { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from "./config/copies-valu
 export { CONFIG_FORMAT, configFormatProblem, withConfigFormat } from "./config/format";
 export type { ConfigFormatProblem } from "./config/format";
 export { fraction } from "./data-types/fraction";
-export { fluidSetpointProductOf, reasonString, refusalOfPickIn } from "./config/setpoint-refusal";
+export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "./config/setpoint-refusal";
 export type { SetpointReason } from "./config/setpoint-refusal";
 export type { SetpointOutput } from "./data/setpoint-output";
 export { BLOCKED_SLOT_MARKERS } from "./config/slot-markers";

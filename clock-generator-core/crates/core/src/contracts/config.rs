@@ -24,6 +24,7 @@ pub struct Config {
     /// The output lines the import reads from the blueprint (`OutputLinesSchema`, contracts/output_lines.rs): decoded and
     /// refused beside `output_belt`; no run reads it yet
     pub output_lines: Option<OutputLines>,
+    pub fluid_topology: Option<Value>,
 }
 
 #[derive(Deserialize)]

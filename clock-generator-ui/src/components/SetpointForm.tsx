@@ -16,7 +16,7 @@ import { ELEMENT_IDS } from '../utils/firstProblem';
 import { SETPOINT_HEADING_ID } from '../utils/introCard';
 import { targetRateLineOf, type MachinesMax } from '../utils/targetRateLimit';
 import { COUNTS_CHOICES, COUNTS_TEXT, type TargetCounts } from '../utils/targetCounts';
-import { FLUID_SETPOINT_CAPTION } from '../utils/pasteTarget';
+import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '../utils/pasteTarget';
 
 interface SetpointFormProps {
     recipe: string;
@@ -34,6 +34,7 @@ interface SetpointFormProps {
     recipeOutputOf?: (recipe: string) => SetpointOutput | null;
     /** The recipes of the build's machines, in order: a saved setpoint opens with the recipe of the first that makes its item */
     machineRecipes?: readonly string[];
+    modeledFluid?: boolean;
     /** Called with the item the setpoint counts: the output of the chosen recipe, or the output chosen of its several */
     onRecipeChange: (recipe: string) => void;
     onItemsPerSecondChange: (value: SetpointRate) => void;
@@ -58,6 +59,7 @@ export function SetpointForm({
     destroyedItemNames = [],
     recipeOutputOf = () => null,
     machineRecipes = [],
+    modeledFluid = false,
     onRecipeChange,
     onItemsPerSecondChange,
     onCountsChange,
@@ -202,7 +204,7 @@ export function SetpointForm({
                 <Typography variant="body2" color="text.secondary" role="status" data-testid="copy-offset-note" sx={{ mt: 0.5 }}>{copyOffsetNote}</Typography>
             )}
             <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, mt: 0.5 }}>
-                <Box component="span">{fluid ? FLUID_SETPOINT_CAPTION : itemsPerSecondHelper(itemsPerSecond, copies)}</Box>
+                <Box component="span">{fluid ? (modeledFluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : itemsPerSecondHelper(itemsPerSecond, copies)}</Box>
                 <HelpButton label="About copies">
                     <Typography variant="body2" sx={{ mb: 1 }}>Describe one build in the Build section: its machines, inserters, belts, and chests. Copies is how many identical builds you want to model.</Typography>
                     <Typography variant="body2" sx={{ mb: 1 }}>{fluid

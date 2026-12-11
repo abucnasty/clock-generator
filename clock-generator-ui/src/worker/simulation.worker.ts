@@ -10,7 +10,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, Config, ConfirmationCutEvent, FactorioData, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
+import type { ClockAlternativeRun, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
 import { parseFormConfig } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
@@ -282,9 +282,11 @@ function handleValidate(requestId: number, given: Config): void {
                     // a build no clock can hold: its opening once, and each problem the engine found on its own
                     : error instanceof clockGenerator.FeasibilityError
                         ? [{ kind: 'refusal' as const, opening: error.opening, problems: error.problems }]
-                        : error instanceof Error && error.message.startsWith('The current configuration cannot meet the setpoint.')
-                            ? [{ kind: 'refusal' as const, problems: [error.message] }]
-                            : undefined,
+                        : error instanceof clockGenerator.FluidModelError
+                            ? [{ kind: 'field' as const, path: ['fluid_topology'], message }]
+                            : error instanceof Error && error.message.startsWith('The current configuration cannot meet the setpoint.')
+                                ? [{ kind: 'refusal' as const, problems: [error.message] }]
+                                : undefined,
         });
     }
 }
@@ -375,8 +377,27 @@ function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[
 
 /** The message of a failed Check or run, with its stack */
 function failureOf(error: unknown, fallback: string): { message: string; stack?: string } {
+    if (error instanceof clockGenerator.FluidModelError) {
+        return { message: fluidModelMessage[error.code] };
+    }
     return { message: error instanceof Error ? error.message : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
+
+const fluidModelMessage: Record<FluidModelError['code'], string> = {
+    InvalidPeriod: 'The fluid rate needs a different window cycle.',
+    InvalidOpening: 'The starting fluid stock is outside the storage limits.',
+    InvalidPort: 'Connect the foundry ports for the selected fluid.',
+    StaleTopology: 'Paste the build again: its fluid connections no longer match the machines.',
+    UnresolvedCapacity: 'The fluid storage capacity is unknown for this build.',
+    UnresolvedBoundary: 'Close the open pipe end, or include the whole pipe system in the paste.',
+    ConflictingVolume: 'The fluid storage volumes disagree.',
+    UnsupportedPath: 'This fluid path is unsupported.',
+    UnsupportedRecipe: 'This fluid path uses an unsupported recipe.',
+    InfeasibleQuota: 'The foundries and inserters cannot sustain this fluid rate.',
+    SharedLanes: 'Give each copy its own belt lanes for this fluid setpoint.',
+    Precision: 'Use a fluid rate with fewer decimal places.',
+    Unsolved: 'Check could not balance fluid stock over the window cycle.',
+};
 
 /** The engine's reason for a refused setpoint, where the issue carries one */
 function reasonOf(issue: object): { reason?: SetpointReason } {

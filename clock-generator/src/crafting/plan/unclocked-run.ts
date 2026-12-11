@@ -137,6 +137,7 @@ export interface ClockOnlyRun {
 
 
 export interface SimulationStabilityCheck {
+    fluid_balance?: import("../../config/fluid-topology").FluidBalance;
     /** Complete physical counter span behind a fractional first-check mean; absent on ordinary one-period runs. */
     observation_span?: { ticks: number; window_cycles: number; output_items: number };
     /** The run moved its expected output, within a hand of tolerance (and the clock-only check held, when one ran) */

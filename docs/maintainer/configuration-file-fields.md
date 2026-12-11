@@ -469,7 +469,13 @@ after the engine reads the file: a field with a default is required, but a confi
 | `fluid_topology.machines[].boxes[].ports[].prototype_box` | integer > 0 | yes |  |
 | `fluid_topology.machines[].boxes[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
 | `fluid_topology.machines[].boxes[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
-| `fluid_topology.machines[].boxes[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.source` | one of `prototype`, `measured` | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.version` | string | no |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.build` | integer > 0 | no |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.observation` | string | no |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.ticks` | array of exactly 2 | no |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.ticks[0]` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.ticks[1]` | integer ≥ -9007199254740991 | yes |  |
 | `fluid_topology.machines[].boxes[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
 | `fluid_topology.systems` | array of objects | yes |  |
 | `fluid_topology.systems[].id` | string, not empty | yes |  |
@@ -487,11 +493,23 @@ after the engine reads the file: a field with a default is required, but a confi
 | `fluid_topology.segments[].storage[].quality` | string | yes |  |
 | `fluid_topology.segments[].storage[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
 | `fluid_topology.segments[].storage[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
-| `fluid_topology.segments[].storage[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.source` | one of `prototype`, `measured` | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.version` | string | no |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.build` | integer > 0 | no |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.observation` | string | no |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.ticks` | array of exactly 2 | no |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.ticks[0]` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.ticks[1]` | integer ≥ -9007199254740991 | yes |  |
 | `fluid_topology.segments[].storage[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
 | `fluid_topology.segments[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
 | `fluid_topology.segments[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
-| `fluid_topology.segments[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.segments[].capacity{kind=known}.source` | one of `prototype`, `measured` | yes |  |
+| `fluid_topology.segments[].capacity{kind=known}.version` | string | no |  |
+| `fluid_topology.segments[].capacity{kind=known}.build` | integer > 0 | no |  |
+| `fluid_topology.segments[].capacity{kind=known}.observation` | string | no |  |
+| `fluid_topology.segments[].capacity{kind=known}.ticks` | array of exactly 2 | no |  |
+| `fluid_topology.segments[].capacity{kind=known}.ticks[0]` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.segments[].capacity{kind=known}.ticks[1]` | integer ≥ -9007199254740991 | yes |  |
 | `fluid_topology.segments[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
 | `fluid_topology.connections` | array of objects | yes |  |
 | `fluid_topology.connections[].a` | string, not empty | yes |  |
@@ -507,7 +525,13 @@ after the engine reads the file: a field with a default is required, but a confi
 | `fluid_topology.pumps[].control` | one of `always-on`, `circuit-dependent` | yes |  |
 | `fluid_topology.pumps[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
 | `fluid_topology.pumps[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
-| `fluid_topology.pumps[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.pumps[].capacity{kind=known}.source` | one of `prototype`, `measured` | yes |  |
+| `fluid_topology.pumps[].capacity{kind=known}.version` | string | no |  |
+| `fluid_topology.pumps[].capacity{kind=known}.build` | integer > 0 | no |  |
+| `fluid_topology.pumps[].capacity{kind=known}.observation` | string | no |  |
+| `fluid_topology.pumps[].capacity{kind=known}.ticks` | array of exactly 2 | no |  |
+| `fluid_topology.pumps[].capacity{kind=known}.ticks[0]` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.pumps[].capacity{kind=known}.ticks[1]` | integer ≥ -9007199254740991 | yes |  |
 | `fluid_topology.pumps[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
 | `fluid_topology.boundaries` | array of objects | yes |  |
 | `fluid_topology.boundaries[].entity_number` | integer ≥ -9007199254740991 | yes |  |
@@ -518,6 +542,13 @@ after the engine reads the file: a field with a default is required, but a confi
 | `fluid_topology.boundaries[].filter.mode` | string | no |  |
 | `fluid_topology.boundaries[].filter.percentage` | number ≥ 0 | no |  |
 | `fluid_topology.boundaries[].filter.temperature` | number | no |  |
+| `fluid_topology.declared_boundaries` | array of objects | no |  |
+| `fluid_topology.declared_boundaries[].id` | string, not empty | yes |  |
+| `fluid_topology.declared_boundaries[].pool` | string, not empty | yes |  |
+| `fluid_topology.declared_boundaries[].direction` | one of `input`, `output` | yes |  |
+| `fluid_topology.declared_boundaries[].units_per_second` | number ≥ 0 or object | yes |  |
+| `fluid_topology.declared_boundaries[].units_per_second.numerator` | integer > 0 | yes |  |
+| `fluid_topology.declared_boundaries[].units_per_second.denominator` | integer > 0 | yes |  |
 | `fluid_topology.diagnostics` | array of objects | yes |  |
 | `fluid_topology.diagnostics[].reason` | one of `missing-geometry`, `ambiguous-port`, `incompatible-fluid`, `unconnected-box`, `open-end`, `selection-cut`, `unpaired-underground`, `underground-tile-blocked`, `underground-tiles-unknown`, `pipeline-extent`, `machine-capacity-unknown`, `storage-capacity-unknown`, `external-rate-unknown`, `pump-transfer-unverified`, `prototype-version-mismatch` | yes |  |
 | `fluid_topology.diagnostics[].entity_number` | integer ≥ -9007199254740991 | no |  |

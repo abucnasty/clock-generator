@@ -133,12 +133,12 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
  */
 export function inferSuggestedTarget(
     machines: readonly MachineConfiguration[], internalItems?: ReadonlySet<string>, picked?: string,
+    fluids = terminalFluidProducts(machines.map(machine => machine.recipe)),
 ): O.Option<NumericTarget> {
     const by_recipe = new Map<string, MachineConfiguration[]>();
     for (const machine of machines) {
         by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
     }
-    const fluids = terminalFluidProducts(machines.map(machine => machine.recipe));
     const target = picked !== undefined && fluids.includes(picked) ? picked : undefined;
     const groups = [...by_recipe.entries()]
         .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe, target))
@@ -320,13 +320,13 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
  */
 export function suggestedTargetOf(
     raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest,
-    internalItems?: ReadonlySet<string>, picked?: string, terminal?: NumericTarget,
+    internalItems?: ReadonlySet<string>, picked?: string, terminal?: NumericTarget, fluids?: string[],
 ): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
         O.map((target): SuggestedTarget => ({ target, source: "mod" })),
         O.alt(() => pipe(
-            terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked) : O.some(terminal),
+            terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked, fluids) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
                 ...(machines.some(machine => fluidSetpointProductOf(setpointOutputOf(machine.recipe)) === target.item)

@@ -150,6 +150,7 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
 }
 
 export interface AsBuiltStabilityCheck {
+    fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;
     /** Output of the first failing stock/clock start, or of the unshifted clock when all pass. */
@@ -1221,6 +1222,7 @@ export function runAsBuiltCheck(
         : withTickPurpose("first_span", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, swings));
     const check: AsBuiltStabilityCheck = {
         holds: result.stability_check.holds,
+        ...(result.stability_check.fluid_balance && { fluid_balance: result.stability_check.fluid_balance }),
         actual_output_items: result.stability_check.actual_output_items,
         start_phases_checked: 1,
         ...(!result.stability_check.holds && { first_check_failed: true as const }),
@@ -1477,6 +1479,9 @@ function afterTheLongRun(
             check.actual_output_items = shifted.actual_output_items;
             if (amount !== null) failedOnAmount(check, amount);
             check.failed_start_offset = offset;
+            if (shifted.fluid_balance !== undefined) {
+                check.fluid_balance = shifted.fluid_balance;
+            }
             if (shifted.full_output_chests !== undefined) {
                 check.full_output_chests = shifted.full_output_chests;
             }
@@ -2205,7 +2210,7 @@ export function withSettledOutput(
 ): BlueprintGenerationResult {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     const { as_built } = result.stability_check;
-    if (as_built === undefined || as_built.first_check_failed !== true) {
+    if (as_built === undefined || as_built.first_check_failed !== true || as_built.fluid_balance !== undefined) {
         return result;
     }
     const one_window_cycle = { ...as_built, output_basis: "one period" as const };

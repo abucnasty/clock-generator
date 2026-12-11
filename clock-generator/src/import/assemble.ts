@@ -21,6 +21,7 @@ import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint, type DecodeOutcome } from "./decode";
 import { fluidTopologyOf } from "./fluid-topology";
+import { modeledFluidProducts } from "../config/setpoint-refusal";
 import { flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
@@ -850,9 +851,23 @@ function assemble(
         listed.machines.map(machine => ({ machine, entity_number: machineNumber.get(machine.id)! })),
         world, geometry, flows, entities, new Set(keptInserters.map(arm => arm.entity_number)), data, inserterFilters,
     );
-    const fluid_products = terminalFluidProducts(listed.machines.map(machine => machine.recipe));
+    const machineConfig = new Map(listed.machines.map(config => [config.id, config]));
+    const fluidTopology = fluidTopologyOf({ world, entities, data, version: blueprint.version, tiles: blueprint.tiles,
+        machines: ids.machines.flatMap(({ id, entity_number }) => {
+            const config = machineConfig.get(id);
+            return config === undefined ? [] : [{ entity_number, config }];
+        }),
+        cut: cut && { removed: cut.removed, whole: cut.wholeFluid },
+    });
+    const modeledFluids = modeledFluidProducts(fluidTopology);
+    const fluid_products = [...new Set([
+        ...terminalFluidProducts(listed.machines.map(machine => machine.recipe)),
+        ...modeledFluids,
+    ])];
     const picked = inputs.setpoint?.item;
     const pickedFluid = picked !== undefined && fluid_products.includes(picked);
+    const needsProduct = cut === undefined && products.length > 1
+        && (picked === undefined || !modeledFluids.includes(picked));
     const terminal = cut !== undefined && inputs.product !== undefined
         ? products.find(product => product.item === inputs.product)
         : !pickedFluid && products.length === 1 ? products[0] : undefined;
@@ -865,13 +880,13 @@ function assemble(
         item: terminal.item, copies: 1, items_per_second: terminal.producers.reduce((sum, producer) => sum + producer.rate, 0),
     };
     const suggest = (output_lines?: OutputLines) => {
-        if ((products.length === 0 && fluid_products.length === 0) || (cut === undefined && products.length > 1)) return O.none;
-        return suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines }, rest, flows.internal_items, picked, terminalTarget);
+        if ((products.length === 0 && fluid_products.length === 0) || needsProduct) return O.none;
+        return suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines }, rest, flows.internal_items, picked, terminalTarget, fluid_products);
     };
     const suggested = suggest();
 
     // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
-    const target = cut === undefined && products.length > 1 ? "" : cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
+    const target = needsProduct ? "" : cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
     const fluidTarget = fluid_products.includes(target);
     const walkTarget = fluidTarget ? "" : target;
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
@@ -995,14 +1010,6 @@ function assemble(
         }),
     ].sort((a, b) => SPEED_LISTS.indexOf(a.list) - SPEED_LISTS.indexOf(b.list) || a.id - b.id);
 
-    const machineConfig = new Map(listed.machines.map(config => [config.id, config]));
-    const fluidTopology = fluidTopologyOf({ world, entities, data, version: blueprint.version, tiles: blueprint.tiles,
-        machines: ids.machines.flatMap(({ id, entity_number }) => {
-            const config = machineConfig.get(id);
-            return config === undefined ? [] : [{ entity_number, config }];
-        }),
-        cut: cut && { removed: cut.removed, whole: cut.wholeFluid },
-    });
     const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
     const build: ImportBuild = {
