@@ -107,19 +107,19 @@ function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]
 }
 
 /**
- * The final product of these machines and what they make of it at their maximum, as a target output. The rule is
- * mirrored in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`); change both together.
+ * The final product of these machines and what they make of it at their maximum. The recipe-only rule is mirrored
+ * in the sidecar mod (`clock-generator-sidecar/scripts/suggested-target.lua`). A raw paste can also prove internal items.
  *
  * 1. The machines are grouped by recipe; an unknown recipe, or one without an item product, is skipped.
  * 2. A recipe's product is its main product (`RecipeMetadata.output`).
  * 3. A recipe is intermediate when another recipe of the selection has its product as an ingredient. By-products do
  *    not count, nor does a recipe consuming its own product.
- * 4. The others are final; when every recipe is intermediate (a circle) there is no suggestion.
+ * 4. A final recipe has no intermediate or proved internal main product. Without a final recipe there is no suggestion.
  * 5. Of several final recipes, the one whose machines make the most per second; on an exact tie, the one whose product
  *    name sorts first, then the one whose recipe name does.
  * 6. Its rate is the sum of the output rates of its machines, as the machine facts give them; copies is 1.
  */
-export function inferSuggestedTarget(machines: readonly MachineConfiguration[]): O.Option<NumericTarget> {
+export function inferSuggestedTarget(machines: readonly MachineConfiguration[], internalItems?: ReadonlySet<string>): O.Option<NumericTarget> {
     const by_recipe = new Map<string, MachineConfiguration[]>();
     for (const machine of machines) {
         by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
@@ -128,9 +128,7 @@ export function inferSuggestedTarget(machines: readonly MachineConfiguration[]):
         .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe))
         .filter((group): group is RecipeGroup => group !== null);
 
-    const final = groups.filter(group =>
-        !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)),
-    );
+    const final = eligibleRecipeGroups(groups, internalItems);
     if (final.length === 0) {
         return O.none;
     }
@@ -144,6 +142,11 @@ export function inferSuggestedTarget(machines: readonly MachineConfiguration[]):
         return group.recipe < best.recipe ? group : best;
     });
     return O.some({ item: best.product, items_per_second: best.items_per_second, copies: 1 });
+}
+
+function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ReadonlySet<string> | undefined): RecipeGroup[] {
+    return groups.filter(group => !internalItems?.has(group.product)
+        && !groups.some(other => other.recipe !== group.recipe && other.ingredients.has(group.product)));
 }
 
 /**
@@ -292,12 +295,12 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
  * belts, it is held to the belt the product is put on; with the rest of the paste too, to the engine's most for the
  * whole build. The lowest of the three is the suggestion, and the one that decides it is named.
  */
-export function suggestedTargetOf(raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest): O.Option<SuggestedTarget> {
+export function suggestedTargetOf(raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest, internalItems?: ReadonlySet<string>): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
         O.map((target): SuggestedTarget => ({ target, source: "mod" })),
         O.alt(() => pipe(
-            inferSuggestedTarget(machines),
+            inferSuggestedTarget(machines, internalItems),
             O.map((target): SuggestedTarget => ({ target, source: "inferred" })),
         )),
         O.map(suggestion => {

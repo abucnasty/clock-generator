@@ -1133,6 +1133,164 @@ describe("a belt whose inserters take nothing from its dropped lane but bring bi
     });
 });
 
+describe("the suggested setpoint of a paste with a nutrient return", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, fields: Raw = {}): Raw => ({
+        entity_number, name, position: { x: x + 0.5, y: y + 0.5 }, ...fields,
+    });
+    const belt = (n: number, x: number, y: number, direction = 4) => at(n, "turbo-transport-belt", x, y, { direction });
+    const arm = (n: number, x: number, y: number, direction: number, item?: string) => at(n, "stack-inserter", x, y, {
+        direction, ...(item !== undefined && { use_filters: true, filters: [{ index: 1, name: item }] }),
+    });
+    const chest = (n: number, x: number, y: number, name: string) => at(n, "infinity-chest", x, y, {
+        infinity_settings: { filters: [{ index: 1, name, count: 10, mode: "at-least" }] },
+    });
+    const maker = [
+        at(100, "biochamber", 4, 3, { recipe: "nutrients-from-bioflux" }),
+        arm(101, 4, 1, 8, "nutrients"),
+        chest(102, 1, 3, "bioflux"), arm(103, 2, 3, 12),
+    ];
+    const rocket = [
+        at(200, "biochamber", 7, -3, { recipe: "rocket-fuel-from-jelly" }),
+        arm(201, 7, -1, 8),
+        chest(202, 10, -3, "bioflux"), arm(203, 9, -3, 4),
+        chest(204, 10, -4, "jelly"), arm(205, 9, -4, 4),
+        arm(206, 7, -5, 8, "rocket-fuel"), belt(20, 6, -6), belt(21, 7, -6), belt(22, 8, -6),
+        belt(23, 9, -7, 8), belt(24, 9, -6, 8), belt(25, 9, -5, 8),
+    ];
+    const straight = [3, 4, 5, 6, 7, 8].map(x => belt(x, x, 0));
+    const separateExport = [
+        arm(104, 4, 5, 0, "nutrients"), belt(30, 3, 6), belt(31, 4, 6), belt(32, 5, 6),
+        belt(33, 6, 5, 8), belt(34, 6, 6, 8), belt(35, 6, 7, 8),
+    ];
+    const thirdPart = [
+        at(300, "assembling-machine-2", 20, 3, { recipe: "iron-gear-wheel" }),
+        arm(301, 20, 1, 8, "iron-gear-wheel"), belt(40, 19, 0), belt(41, 20, 0), belt(42, 21, 0),
+    ];
+    const imported = (entities: Raw[], extra: Partial<ImportInputs> = {}) => {
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+        const outcome = importBlueprint(text, { ...NO_RESEARCH, ...extra }, DATA);
+        expect(outcome.kind).toBe("build");
+        return buildOf(outcome, "nutrient return");
+    };
+    const rowId = (build: ImportBuild, entity: number) => build.entities.find(e => e.entity_number === entity)?.row?.id;
+    const inserter = (build: ImportBuild, entity: number) => build.inserters.find(i => i.id === rowId(build, entity));
+    const beltId = (build: ImportBuild, first: number) => build.layout.lines.find(l => l.first === first)?.belt;
+    const laneItem = (build: ImportBuild, first: number, lane: 1 | 2) => {
+        const line = build.layout.lines.find(l => l.first === first)!;
+        return build.belts.find(b => b.id === line.belt)?.lanes[line.lane_lines?.indexOf(lane) ?? -1]?.ingredient;
+    };
+
+    it("suggests rocket fuel when the dropped nutrients reach a taker into the rocket fuel biochamber", () => {
+        const build = imported([...maker, ...straight, ...rocket]);
+        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
+        expect(inserter(build, 101)).toMatchObject({
+            source: { type: "machine", id: rowId(build, 100) }, sink: { type: "belt", id: beltId(build, 3) },
+        });
+        expect(inserter(build, 201)).toMatchObject({
+            source: { type: "belt", id: beltId(build, 3), near_lane: 1 }, sink: { type: "machine", id: rowId(build, 200) },
+        });
+        expect(laneItem(build, 3, 1)).toBe("nutrients");
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it("still excludes nutrients when a separate nutrients lane leaves the build", () => {
+        const build = imported([...maker, ...straight, ...rocket, ...separateExport]);
+        expect(laneItem(build, 30, 2)).toBe("nutrients");
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it("follows the return through an underground pair", () => {
+        const underground = [
+            ...straight.filter(e => e.entity_number !== 5 && e.entity_number !== 6),
+            at(5, "turbo-underground-belt", 5, 0, { direction: 4, type: "input" }),
+            at(6, "turbo-underground-belt", 6, 0, { direction: 4, type: "output" }),
+        ];
+        const build = imported([...maker, ...underground, ...rocket, ...separateExport]);
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it.each(["upstream", "disconnected", "filtered"])("keeps a separate export eligible with a %s pickup", route => {
+        const belts = route === "disconnected" ? straight.filter(e => e.entity_number !== 6)
+            : route === "upstream" ? [3, 4, 5, 6, 7, 8].map(x => belt(x, x, 0, 12)) : straight;
+        const taker = route === "filtered" ? arm(201, 7, -1, 8, "bioflux") : rocket[1];
+        const answers: NonNullable<ImportInputs["answers"]> = route === "disconnected" ? { "lane-item:7:1": "nutrients", "lane-item:7:2": "jelly" } : {};
+        const build = imported([...maker, ...belts, rocket[0], taker, ...rocket.slice(2), ...separateExport], { answers });
+        expect(inserter(build, 201)).toMatchObject({ source: { type: "belt", near_lane: route === "upstream" ? 2 : 1 }, sink: { type: "machine", id: rowId(build, 200) } });
+        if (route === "disconnected") expect(laneItem(build, 7, 1)).toBe("nutrients");
+        expect(laneItem(build, 30, 2)).toBe("nutrients");
+        expect(build.suggested_target?.target.item).toBe("nutrients");
+    });
+
+    it("excludes nutrients returned from only the far lane of a side-straight pickup", () => {
+        const producer = [
+            at(100, "biochamber", 4, -3, { recipe: "nutrients-from-bioflux" }),
+            arm(101, 4, -1, 0, "nutrients"),
+            chest(102, 1, -3, "bioflux"), arm(103, 2, -3, 12),
+        ];
+        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6)];
+        const taker = arm(201, 7, -1, 8, "nutrients");
+        const build = imported([...producer, ...straight, rocket[0], taker, ...rocket.slice(2), ...exportLane]);
+        expect(inserter(build, 101)).toMatchObject({
+            source: { type: "machine", id: rowId(build, 100) }, sink: { type: "belt", id: beltId(build, 3) },
+        });
+        expect(inserter(build, 201)).toMatchObject({
+            source: { type: "belt", id: beltId(build, 3), near_lane: 1, pickup_layout: "side-straight" },
+            sink: { type: "machine", id: rowId(build, 200) },
+        });
+        expect(laneItem(build, 3, 1)).toBeUndefined();
+        expect(laneItem(build, 3, 2)).toBe("nutrients");
+        expect(laneItem(build, 30, 1)).toBe("nutrients");
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it("has no suggestion when the only product returns to its maker", () => {
+        const returnBelt = [
+            ...[1, 2, 3, 4, 5].map(y => belt(50 + y, 8, y, 8)),
+            ...[9, 8, 7, 6, 5, 4, 3].map(x => belt(60 + x, x, 6, 12)),
+        ];
+        const build = imported([...maker, ...straight.slice(0, -1), belt(8, 8, 0, 8), ...returnBelt, arm(105, 4, 5, 8)]);
+        const taker = inserter(build, 105);
+        expect(taker).toMatchObject({ source: { type: "belt", near_lane: 2 }, sink: { type: "machine", id: rowId(build, 100) } });
+        const line = build.layout.lines.find(l => l.belt === taker?.source.id)!;
+        expect(laneItem(build, line.first, 2)).toBe("nutrients");
+        expect(build.suggested_target).toBeNull();
+    });
+
+    const cutEntities = [...maker, ...straight, ...rocket, ...separateExport, ...thirdPart];
+    const cutResearch = { ...NO_RESEARCH.research, bonuses: { ...NO_RESEARCH.research.bonuses, belt_stack_size_bonus: 3 } };
+    const cutLane = (build: ImportBuild, line: number, lane: number) => build.selection?.lanes.find(l => l.line === line && l.lane === lane);
+    const exportQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-export").map(q => q.key);
+
+    it("uses the cut's eligible product for the output walk, lane flags and export questions", () => {
+        const build = imported(cutEntities, { selection: [100, 200], research: cutResearch });
+        expect(build.selection?.units).toEqual([100, 200]);
+        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
+        expect(cutLane(build, 20, 1)).toMatchObject({ role: "drops", item: "rocket-fuel", target: true });
+        expect(build.output_lines_item).toBe("rocket-fuel");
+        expect(cutLane(build, 30, 2)).toMatchObject({ role: "drops", item: "nutrients", target: false });
+        expect(exportQuestions(build)).toEqual(["lane-export:30:2"]);
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+
+    it("suggests nutrients again when a cut removes the taker", () => {
+        const build = imported(cutEntities, { selection: [100] });
+        expect(build.selection?.units).toEqual([100]);
+        expect(build.machines.map(m => m.recipe)).toEqual(["nutrients-from-bioflux"]);
+        expect(cutLane(build, 3, 1)).toMatchObject({ role: "drops", item: "nutrients", target: true });
+        expect(build.suggested_target?.target.item).toBe("nutrients");
+    });
+
+    it("walks and asks about a cut using the explicit item while suggesting the eligible product", () => {
+        const build = imported(cutEntities, { selection: [100, 200], research: cutResearch, setpoint: { item: "nutrients" } });
+        expect(build.selection?.units).toEqual([100, 200]);
+        expect(cutLane(build, 30, 2)).toMatchObject({ role: "drops", item: "nutrients", target: true });
+        expect(build.output_lines_item).toBe("nutrients");
+        expect(cutLane(build, 20, 1)).toMatchObject({ role: "drops", item: "rocket-fuel", target: false });
+        expect(exportQuestions(build)).toEqual(["lane-export:20:1"]);
+        expect(build.suggested_target?.target.item).toBe("rocket-fuel");
+    });
+});
+
 describe("an inserter that drops onto a belt that side-loads onto a belt running east (the game's reads in four facings)", () => {
     /** A stack inserter west of the side belt's first tile, taking iron plates from a wooden chest and dropping onto the belt's lane 1 */
     const arm: Raw[] = [
