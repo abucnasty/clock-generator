@@ -68,8 +68,8 @@ export interface Row2Tick {
 export const ROW2_STOCK_STEP = {
     clock: "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453",
     stock_guard: "Q449: the output block leaves a permanent step of -5 bricks in the furnace's output stock. The clock brings exactly "
-        + "48 stone a cycle (no stone headroom): while the furnace stood full the stone arm took 16 stone fewer (8 bricks) and the stuck "
-        + "output arm took 3 bricks fewer, and the stock never reaches 0, so nothing rebuilds the step. The simulator predicts the "
+        + "48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone "
+        + "(16 stone) the stone arm did not take while the furnace stood full, and the stock never reaches 0, so nothing rebuilds it. The simulator predicts the "
         + "same level tick for tick (diagnosis-1). After the step the stock's lowest is 1 against the baseline's 6: a second block "
         + "could starve the output. Net output, steady state and every recovery hold",
 } as const;
