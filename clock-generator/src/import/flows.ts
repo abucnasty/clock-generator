@@ -12,7 +12,7 @@
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import type { LaneItemQuestionReason, RequesterBlocker } from "./outcome";
+import type { LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -544,7 +544,7 @@ export function flowsOf(
     internal_items: ReadonlySet<string>;
     requester_blockers: RequesterBlocker[];
     outside_feed_keys: ReadonlySet<string>;
-    silo_belt_quality_entity?: number;
+    silo_belt_quality_problem?: { problem: SiloBeltQualityProblem; entity_number: number };
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -799,7 +799,7 @@ export function flowsOf(
 
     const siloTakers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");
-    let siloBeltQualityEntity: number | undefined;
+    let siloBeltQualityProblem: { problem: SiloBeltQualityProblem; entity_number: number } | undefined;
     if (siloTakers.length > 0) {
         type Feed = { item: string; quality: string; actual: boolean; flattened: boolean };
         const atPickup = new Map<number, Feed[]>();
@@ -826,20 +826,31 @@ export function flowsOf(
             const feed = stockOf(piece.loader.chest);
             for (const next of world.lineAfter(piece)) for (const lane of [1, 2]) trackFeed(next, lane, feed);
         }
-        siloBeltQualityEntity = siloTakers.find(ins => {
+        for (const ins of siloTakers) {
             const filter = filters.get(ins.n);
             const feeds = atPickup.get(ins.source!.entity_number) ?? [];
-            if (feeds.some(({ item, quality, actual, flattened }) => {
+            let problem: SiloBeltQualityProblem | undefined;
+            for (const { item, quality, actual, flattened } of feeds) {
                 const carries = actual && qualityFilterLetsThrough(filter, item, quality);
                 const bareCarries = flattened && filterLetsThrough(filter, item);
-                return (carries && quality !== "normal") || carries !== bareCarries;
-            })) return true;
+                if (quality !== "normal" && (carries || bareCarries)) {
+                    problem = "silo-belt-item-quality";
+                    break;
+                }
+                if (carries !== bareCarries) problem = "silo-belt-filter-quality-mismatch";
+            }
             // On a belt with no known feed, a qualified whitelist can itself supply the inferred bare item.
-            return feeds.length === 0 && filter?.savedBlacklist === false && filter.saved?.some(row =>
+            if (feeds.length === 0 && filter?.savedBlacklist === false && filter.saved?.some(row =>
                 row.item !== undefined && filterLetsThrough(filter, row.item)
                 && !qualityFilterLetsThrough(filter, row.item, "normal")
-                && QUALITY_ORDER.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)));
-        })?.n;
+                && QUALITY_ORDER.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)))) {
+                problem = "silo-belt-item-quality";
+            }
+            if (problem !== undefined) {
+                siloBeltQualityProblem = { problem, entity_number: ins.n };
+                break;
+            }
+        }
     }
 
     // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them, except one that a known drop
@@ -1576,7 +1587,7 @@ export function flowsOf(
                 internal_items: solved.internalItems(),
                 requester_blockers: requesterBlockers,
                 outside_feed_keys: new Set([...answeredOutside, ...outside]),
-                ...(siloBeltQualityEntity !== undefined && { silo_belt_quality_entity: siloBeltQualityEntity }),
+                ...(siloBeltQualityProblem !== undefined && { silo_belt_quality_problem: siloBeltQualityProblem }),
             };
         }
         seen.add(state);

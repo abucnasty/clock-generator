@@ -50,10 +50,10 @@ it.each([
 });
 
 it.each([
-    { feed: "normal", filter: "rare" },
-    { feed: "rare", filter: "normal" },
-])("cannot flatten a quality mismatch into a transfer ($feed feed, $filter filter)", options => {
-    expect(paste(options)).toMatchObject(problem);
+    { feed: "normal", filter: "rare", blocker: "silo-belt-filter-quality-mismatch" },
+    { feed: "rare", filter: "normal", blocker: "silo-belt-item-quality" },
+])("cannot flatten a quality mismatch into a transfer ($feed feed, $filter filter)", ({ feed, filter, blocker }) => {
+    expect(paste({ feed, filter })).toMatchObject({ kind: "problem", problem: blocker, entity_number: 6 });
 });
 
 it.each([

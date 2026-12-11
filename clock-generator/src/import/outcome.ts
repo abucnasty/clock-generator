@@ -10,7 +10,8 @@ import type { WorldEntityIdentity } from "./world";
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
  * - labs: an inserter reaches a lab, or labs are the paste's only machines
  */
-export type ImportProblem = Extract<DecodeOutcome, { kind: "problem" }>["problem"] | "labs" | "silo-belt-item-quality";
+export type SiloBeltQualityProblem = "silo-belt-item-quality" | "silo-belt-filter-quality-mismatch";
+export type ImportProblem = Extract<DecodeOutcome, { kind: "problem" }>["problem"] | "labs" | SiloBeltQualityProblem;
 
 /** The research put on the build: a profile's name, its template, and its final numbers (percent and items) */
 export type ImportResearch = Pick<ResearchBlock, "profile" | "template" | "bonuses">;

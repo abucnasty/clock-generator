@@ -48,6 +48,10 @@ export const BLUEPRINT_PROMPTS: Record<ImportProblem, PastePrompt> = {
         severity: 'error',
         text: 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.',
     },
+    'silo-belt-filter-quality-mismatch': {
+        severity: 'error',
+        text: "This inserter's filter quality does not match the item on its belt.",
+    },
 };
 
 /** The blueprint was read, but the site could not use what it gave; never the engine's own words */

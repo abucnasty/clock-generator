@@ -436,8 +436,8 @@ function assemble(
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
-    if (cut === undefined && flows.silo_belt_quality_entity !== undefined) {
-        return { kind: "problem", problem: "silo-belt-item-quality", entity_number: flows.silo_belt_quality_entity };
+    if (cut === undefined && flows.silo_belt_quality_problem !== undefined) {
+        return { kind: "problem", ...flows.silo_belt_quality_problem };
     }
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
