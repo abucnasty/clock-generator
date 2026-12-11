@@ -289,14 +289,14 @@ describe('a pasted blueprint', () => {
 
         it.each([false, true])('keeps circuit blacklist edits or clears them to automatic: clear=%s', async clear => {
             refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
-            const { user } = Render();
+            Render();
             await pasteText(blueprint({ blacklist: true, singleProduct: true }));
             const dialog = await dialogOpen();
             expect(await within(dialog).findByText(/this inserter does not pick up from a belt/)).toBeDefined();
             expect(apply().disabled).toBe(false);
             expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
-            await pickItem(user, dialog, /Filter 1: iron-plate/, /copper-ore/);
+            await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);
             if (clear) {
                 await settled();

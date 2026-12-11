@@ -17,9 +17,13 @@ function own(table: Record<string, string>, id: string): string | undefined {
     return Object.hasOwn(table, id) ? table[id] : undefined;
 }
 
-/** The name of an item, fluid or entity id; the id itself when it has none */
+/** The name of an item, fluid or entity id; the id itself when it has none. `iron-plate/uncommon` is "Uncommon iron plate" */
 export function itemName(names: GameNames, id: string): string {
-    return own(names.item, id) ?? id;
+    const name = own(names.item, id);
+    if (name !== undefined) return name;
+    const [base, quality, ...rest] = id.split('/');
+    const baseName = quality && rest.length === 0 ? own(names.item, base) : undefined;
+    return baseName === undefined ? id : `${quality[0].toUpperCase()}${quality.slice(1)} ${baseName[0].toLowerCase()}${baseName.slice(1)}`;
 }
 
 /** The name of a recipe id, else of the item of that id, else the id itself */

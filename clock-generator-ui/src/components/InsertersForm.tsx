@@ -80,7 +80,10 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
     const craftingMachines = useCraftingMachines();
     const detailsRequest = useMemo(() => focusRequest?.pickup ? { tab: 'General' } : undefined, [focusRequest]);
     const selectedRow = selecting && checked;
-    const filterItems = usesAutomaticFilters(value.filters) ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills) : value.filters?.filter(Boolean) ?? [];
+    const namedFilters = value.filters?.filter(Boolean) ?? [];
+    const filterItems = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
+        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.includes(item))
+        : namedFilters;
     return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selectedRow ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
         // its editor lays out its own lines, and the closed details after them take no room
         sx={[{ rowGap: 0 }, refused && {

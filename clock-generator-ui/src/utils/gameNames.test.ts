@@ -47,6 +47,8 @@ describe('itemName, recipeName and iconName', () => {
         ['the recipe of an id an item has too', recipeName, WATER_BARREL, 'Fill Water barrel'],
         ['a recipe that only the item table has, by the item', recipeName, 'stone-wall', 'Wall'],
         ['an icon by the item first', iconName, WATER_BARREL, 'Water barrel'],
+        ['an item of a quality', itemName, 'long-handed-inserter/uncommon', 'Uncommon long-handed inserter'],
+        ['an unknown item of a quality, by its id', itemName, 'no-such-item/uncommon', 'no-such-item/uncommon'],
     ])('name %s', (_, nameOf, id, name) => {
         expect(nameOf(NAMES, id)).toBe(name);
     });
