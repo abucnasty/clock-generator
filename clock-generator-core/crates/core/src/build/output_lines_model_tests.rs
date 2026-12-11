@@ -5,9 +5,77 @@
 use super::*;
 use crate::contracts::output_lines::OutputLines;
 use crate::output_belt_hands::HandRecord;
-use crate::output_belt::{GAP, STEP};
+use crate::output_belt::{JoinStack, GAP, STEP};
+use serde_json::json;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/src/import/fixtures/output-lines");
+
+#[test]
+fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    let config = crate::config::config_of_value(json!({
+        "setpoint": {"item": "iron-plate", "items_per_second": 1, "copies": 1},
+        "machines": [],
+        "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": [
+            {"ingredient": "copper-plate", "stack_size": 4}, {"ingredient": "iron-plate", "stack_size": 4}
+        ]}],
+        "chests": [{"id": 1, "type": "buffer-chest", "storage_size": 48, "item_filter": "iron-plate", "prototype": "steel-chest"}],
+        "inserters": [{"id": 1, "prototype": "stack-inserter", "quality": "legendary",
+            "source": {"type": "chest", "id": 1}, "sink": {"type": "belt", "id": 1}, "filters": ["iron-plate"]}],
+        "output_lines": {
+            "copies": 1, "fallbacks": [], "splitters": [], "side_loads": [],
+            "lines": [{"id": "last", "length": 256, "end": "shut"}, {"id": "upstream", "length": 1792, "feeds": "last"}],
+            "drops": [{"inserter": 1, "copy": 1, "entity": null, "line": "last", "spot": 179}],
+            "terminal_lanes": [{"line": "last", "belt": 1, "lane": 2, "physical": 2}]
+        }
+    })).unwrap();
+    let build = crate::config::build_of(&config, &data).unwrap();
+    let radius = crate::config::RadiusTable::builtin();
+    // kinds-4, front-east-stack-inserter-legendary: offset from first attempt, position from the downstream end, items.
+    let captures: [(i64, &[(i64, i64, f64)], f64); 4] = [
+        (0, &[(0, 147, 4.0), (1, 179, 4.0), (2, 211, 4.0), (4, 211, 4.0)], 16.0),
+        (2, &[(0, 147, 4.0), (1, 192, 4.0)], 8.0),
+        (3, &[(0, 192, 4.0)], 12.0),
+        (4, &[], 16.0),
+    ];
+    for (queue, expected, remaining) in captures {
+        let (mut world, mut labels) = crate::config::world_of(&build, &data, &radius, false).unwrap();
+        let installed = install_one_copy(&mut world, &mut labels, &config).unwrap().installed.expect("the output lines install");
+        assert_eq!(installed.ids[0], "last");
+        let belt = world.belts.output_belt.as_mut().unwrap();
+        belt.lines[0].stacks = (0..queue).map(|id| JoinStack { id, position: id * GAP }).collect();
+        belt.next_id = queue;
+
+        let item = world.items.iter().position(|name| name == "iron-plate").unwrap();
+        let mut actual = Vec::new();
+        let mut held = 16.0;
+        for offset in 0..=145 {
+            world.tick = offset;
+            if held == 0.0 {
+                held = 16.0;
+            }
+            let arm = &mut world.inserters[0];
+            arm.held = Some((item, held));
+            arm.inventory.set(item, held);
+            let room = world.drop_room_for_stack(0);
+            let mut env = crate::world::Env {
+                machines: &mut world.machines, containers: &mut world.containers, belts: &mut world.belts,
+                sched: &mut world.sched, rule_read: None, tick: world.tick,
+            };
+            crate::world::drop_drop(&mut world.inserters[0], &mut env).unwrap();
+            let after = world.inserters[0].held.map_or(0.0, |(_, count)| count);
+            assert_eq!(room, Some(after < held), "queue {queue}, offset {offset}");
+            if after < held {
+                let &(line, position) = world.belts.output_belt.as_ref().unwrap().put.last().expect("a placed stack");
+                assert_eq!(line, 0, "queue {queue}, offset {offset}");
+                actual.push((offset, position, held - after));
+            }
+            held = after;
+        }
+        assert_eq!(actual, expected, "queue {queue}");
+        assert_eq!(held, remaining, "queue {queue}");
+    }
+}
 
 fn fixture(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(format!("{FIXTURES}/{name}/output_lines.json")).expect("the fixture")).expect("JSON")

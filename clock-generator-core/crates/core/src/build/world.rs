@@ -174,6 +174,8 @@ fn inserter_update_order(list: &[Inserter], order: &TakerOrder) -> Vec<usize> {
 /// One lane's parts while the hands bind: its shared traffic, then each hand's own drop tile and reach, in binding order
 struct LaneParts {
     shared: Traffic,
+    front_end_position: Option<f64>,
+    last_drop_position: f64,
     drops: Vec<(usize, Traffic)>,
     pickups: Vec<(usize, Stock, usize)>,
 }
@@ -316,8 +318,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     let mut parts: Vec<Vec<LaneParts>> = belts
         .iter()
         .map(|(_, b)| {
-            let traffic = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed: speed_units(b), output_drop: None };
-            b.lanes.iter().map(|_| LaneParts { shared: traffic.clone(), drops: vec![], pickups: vec![] }).collect()
+            let traffic = Traffic::new(speed_units(b));
+            b.lanes.iter().map(|_| LaneParts { shared: traffic.clone(), front_end_position: None, last_drop_position: f64::NEG_INFINITY, drops: vec![], pickups: vec![] }).collect()
         })
         .collect();
     let mut tracked: Vec<Vec<bool>> = belts.iter().map(|(_, b)| vec![false; b.lanes.len()]).collect();
@@ -328,10 +330,20 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             // spotTicks: Belt.ticksPerTile (480 / speed, a reduced fraction's quotient) times the spot's position
             let ticks_per_tile = 480.0 / b.speed;
             match a.drop_spot {
-                Some(spot) => parts[bi][spot.lane as usize - 1].shared.register_spot(ticks_per_tile * spot.position),
+                Some(spot) => {
+                    let lane = &mut parts[bi][spot.lane as usize - 1];
+                    if let Some(end) = spot.front_end_position {
+                        if lane.front_end_position.is_some_and(|previous| previous != end) {
+                            return Err(format!("Lane {} of belt {} has conflicting front end positions", spot.lane, a.sink.1));
+                        }
+                        lane.front_end_position = Some(end);
+                    }
+                    lane.last_drop_position = libm::fmaximum(lane.last_drop_position, spot.position);
+                    lane.shared.register_spot(ticks_per_tile * spot.position);
+                }
                 None => {
                     for lane in parts[bi].iter_mut() {
-                        let mut own = Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed: speed_units(b), output_drop: None };
+                        let mut own = Traffic::new(speed_units(b));
                         own.register_spot(ticks_per_tile * 0.5);
                         lane.drops.push((k, own));
                     }
@@ -371,7 +383,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     for (bi, ((_, b), lane_parts)) in belts.iter().zip(parts).enumerate() {
         let mut inventory = Inventory { records: vec![], constant: true, writes: 0 };
         let mut lane_indices = Vec::new();
-        for (li, (lane, p)) in b.lanes.iter().zip(lane_parts).enumerate() {
+        for (li, (lane, mut p)) in b.lanes.iter().zip(lane_parts).enumerate() {
             // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written
             let it = item(&lane.item);
             match inventory.records.iter_mut().find(|(i, _)| *i == it) {
@@ -379,6 +391,16 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 None => inventory.records.push((it, lane.stack * 4.0)),
             }
             let shared = traffics.len();
+            if let Some(end) = p.front_end_position {
+                let end_units = (end * 256.0).round();
+                if !end_units.is_finite() {
+                    return Err(format!("The end position of lane {} of belt {} is out of range", li + 1, belts[bi].0));
+                }
+                if p.last_drop_position > end {
+                    return Err(format!("A drop is beyond the end of lane {} of belt {}", li + 1, belts[bi].0));
+                }
+                p.shared.end_units = Some(end_units);
+            }
             traffics.push(p.shared);
             shared_of.push(shared);
             for (k, t) in p.drops {

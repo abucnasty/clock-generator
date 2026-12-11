@@ -146,11 +146,12 @@ export const GEOMETRY: Record<string, { lane: 1 | 2; spot: number }> = {
 /** The config of a geometry case: a steel chest, the inserter with the hand the research gives it (or the case's), a turbo belt with the drop spot named */
 export function configOfCase(spec: DropCase, belt_stack: number): Config {
     const { lane, spot } = GEOMETRY[spec.approach]!;
+    const drop = { lane, position: spot, ...(spec.approach === "front" ? { front_end_position: SLOTS } : {}) };
     return ConfigSchema.parse({
         setpoint: { item: IRON, items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: IRON, stack_size: belt_stack }, { ingredient: IRON, stack_size: belt_stack }] }],
-        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "belt", id: 1, drop: { lane, position: spot } }, prototype: spec.inserter, quality: spec.quality, stack_size: spec.hand, filters: [IRON] }],
+        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "belt", id: 1, drop }, prototype: spec.inserter, quality: spec.quality, stack_size: spec.hand, filters: [IRON] }],
         chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: IRON, prototype: "steel-chest" }],
     }) as Config;
 }

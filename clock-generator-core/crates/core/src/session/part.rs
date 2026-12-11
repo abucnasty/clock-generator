@@ -10,6 +10,7 @@
 //! - `input {machine, item}`: what the machine holds of the item (the fuel slot for a fuel it does not craft with); a number
 //! - `hold {inserter, item, quantity}`: the hand set to hold it; null
 //! - `drop {inserter, tick}`: the inserter's drop port once at the tick (`drop_drop`); the quantity left in the hand
+//! - `drop_room {inserter}`: whether its belt drop can place a stack at the world's tick, or null for another sink
 //! - `drop_lanes {inserter}`: the stacks on each traffic a belt drop lands on, in its lanes' order; a list of counts
 //! - `traffic {speed, tick, positions}`: a lane traffic (LaneTraffic) of that speed (1/256 tile a tick) holding those
 //!   positions at the tick; its number
@@ -333,7 +334,7 @@ impl Parts {
                     .iter()
                     .map(|p| p.scalar().as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
                     .collect::<Result<Vec<f64>, String>>()?;
-                self.traffics.push(Traffic { positions, tick: tick(args, "tick")?, last_spot_units: f64::NEG_INFINITY, speed, output_drop: None });
+                self.traffics.push(Traffic { positions, tick: tick(args, "tick")?, ..Traffic::new(speed) });
                 Ok(json!(self.traffics.len() - 1))
             }
             "try_place" => {
@@ -366,7 +367,7 @@ impl Parts {
             "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" | "seed_fed" | "feed" | "line" => self.pickup_step(kind, args),
             "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
             "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
-            "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
+            "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_room" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "watch_drops" | "drops" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
         }
@@ -877,6 +878,7 @@ impl Parts {
         }
         let k = Self::inserter(labels, text(args, "inserter")?)?;
         match kind {
+            "drop_room" => Ok(json!(world.drop_room_for_stack(k))),
             "inserter_state" => {
                 let shown = world::shown_state(&world.inserters[k], &world.machines, &world.containers, Some(world.sched.listing_of(k)));
                 Ok(json!(crate::states::FACTORIO_STATE_NAMES[shown as usize]))
@@ -920,7 +922,7 @@ impl Parts {
                     .iter()
                     .map(|p| p.scalar().as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("part: a position {p}")))
                     .collect::<Result<Vec<f64>, String>>()?;
-                let mut seeded = Traffic { positions, tick: at, last_spot_units: f64::NEG_INFINITY, speed: traffic.speed, output_drop: None };
+                let mut seeded = Traffic { positions, tick: at, end_units: traffic.end_units, ..Traffic::new(traffic.speed) };
                 seeded.register_spot(number(args, "spot_ticks")?);
                 *traffic = seeded;
                 Ok(Value::Null)

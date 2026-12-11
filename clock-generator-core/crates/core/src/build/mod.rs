@@ -710,6 +710,11 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         if spot.lane as usize > lanes.len() || spot.lane == 0 {
             return Err(format!("{id}: drops on lane {} of belt {}, which has {}", spot.lane, c.sink.id, lanes.len()));
         }
+        if let Some(end) = spot.front_end_position {
+            if !(end - 1.0 <= spot.position && spot.position < end) {
+                return Err(format!("{id}: the front drop position must be on the last tile of the belt"));
+            }
+        }
     }
     let mut hands = Vec::new();
     for item in &items {

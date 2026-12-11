@@ -108,6 +108,8 @@ pub struct ChestConfig {
 pub struct DropSpot {
     pub lane: u8,
     pub position: f64,
+    /// Downstream edge of a straight last tile, in the same lane coordinates as the drop position
+    pub front_end_position: Option<f64>,
 }
 
 #[derive(Deserialize)]

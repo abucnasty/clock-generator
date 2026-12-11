@@ -40,13 +40,15 @@ pub struct Lane {
     pub motion: Motion,
 }
 
-/// Stacks put down on a freely draining lane (LaneTraffic): positions in the order kept, the tick they stand at
+/// Stacks put down on a lane (LaneTraffic): positions in the order kept, the tick they stand at
 #[derive(Debug, Clone)]
 pub struct Traffic {
     pub positions: Vec<f64>,
     pub tick: i64,
     pub last_spot_units: f64,
     pub speed: f64,
+    /// The downstream limit in 1/256 tile for a lane with a configured straight end
+    pub end_units: Option<f64>,
     /// An OutputBeltDrop (output-belt-run.ts 186-228): its number on the output belt, where its stacks go instead; its
     /// own fields above stay as built
     pub output_drop: Option<i64>,
@@ -58,6 +60,10 @@ fn sort_descending(values: &mut [f64]) {
 }
 
 impl Traffic {
+    pub fn new(speed: f64) -> Self {
+        Self { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, end_units: None, output_drop: None }
+    }
+
     fn spot_units(&self, spot_ticks: f64) -> f64 {
         (spot_ticks * self.speed).round()
     }
@@ -85,7 +91,7 @@ impl Traffic {
         self.register_spot(spot_ticks);
         self.advance_to(tick);
         let spot = self.spot_units(spot_ticks);
-        let mut landing = spot + self.speed;
+        let mut landing = libm::fminimum(spot + self.speed, self.end_units.unwrap_or(f64::INFINITY));
         let mut ahead = self.positions.clone();
         sort_descending(&mut ahead);
         for a in ahead {
@@ -93,7 +99,8 @@ impl Traffic {
                 landing = libm::fminimum(landing, a - STACK_SPACING);
             }
         }
-        if landing <= spot - DROP_REACH {
+        let leaves_last_tile = self.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
+        if landing <= spot - DROP_REACH || leaves_last_tile {
             None
         } else {
             Some(landing)
@@ -106,15 +113,17 @@ impl Traffic {
         if travel == 0.0 {
             return;
         }
-        let mut ahead = f64::INFINITY;
+        let mut limit = self.end_units.unwrap_or(f64::INFINITY);
         sort_descending(&mut self.positions);
         for p in self.positions.iter_mut() {
-            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, ahead - STACK_SPACING));
-            ahead = moved;
+            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, limit));
+            limit = moved - STACK_SPACING;
             *p = moved;
         }
-        let last = self.last_spot_units + 128.0;
-        self.positions.retain(|&p| p <= last);
+        if self.end_units.is_none() {
+            let last = self.last_spot_units + 128.0;
+            self.positions.retain(|&p| p <= last);
+        }
         self.tick = tick;
     }
 }
@@ -681,7 +690,7 @@ mod tests {
     use super::*;
 
     fn traffic() -> Traffic {
-        Traffic { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed: 32.0, output_drop: None }
+        Traffic::new(32.0)
     }
 
     fn fed(stacks: &[(f64, f64)], dead_end: bool) -> Stock {
