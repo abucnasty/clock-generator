@@ -371,6 +371,26 @@ describe('a pasted blueprint', () => {
             entity(2, 'assembling-machine-2', 9.5, 1.5, { recipe: 'copper-cable' }),
             arm(22, 9.5, -0.5), arm(23, 9.5, 3.5), entity(24, 'steel-chest', 9.5, 4.5),
         ]);
+        const nutrientReturn = () => {
+            const belt = (n: number, x: number, y: number, direction = 4) =>
+                entity(n, 'turbo-transport-belt', x + 0.5, y + 0.5, { direction });
+            const stack = (n: number, x: number, y: number, direction: number, item?: string, circuit = false) => ({
+                ...arm(n, x + 0.5, y + 0.5, direction, item), name: 'stack-inserter',
+                ...(circuit && { control_behavior: { circuit_set_filters: true } }),
+            });
+            return encode([
+                entity(100, 'biochamber', 4.5, 3.5, { recipe: 'nutrients-from-bioflux' }),
+                stack(101, 4, 1, 8, 'bioflux', true), source(102, 1.5, 3.5, 'bioflux'), stack(103, 2, 3, 12),
+                ...[3, 4, 5, 6, 7, 8].map(x => belt(x, x, 0)),
+                entity(200, 'biochamber', 7.5, -2.5, { recipe: 'rocket-fuel-from-jelly' }),
+                stack(201, 7, -1, 8, 'bioflux', true), source(202, 10.5, -2.5, 'bioflux'), stack(203, 9, -3, 4),
+                source(204, 10.5, -3.5, 'jelly'), stack(205, 9, -4, 4), stack(206, 7, -5, 8, 'rocket-fuel'),
+                belt(20, 6, -6), belt(21, 7, -6), belt(22, 8, -6),
+                belt(23, 9, -7, 8), belt(24, 9, -6, 8), belt(25, 9, -5, 8),
+                stack(104, 4, 5, 0, 'nutrients'), belt(30, 3, 6), belt(31, 4, 6), belt(32, 5, 6),
+                belt(33, 6, 5, 8), belt(34, 6, 6, 8), belt(35, 6, 7, 8),
+            ]);
+        };
         const gear = data.recipe['iron-gear-wheel'];
         const coproductData: FactorioData = { ...data, recipe: { ...data.recipe, 'iron-gear-wheel': {
             ...gear, results: [...gear.results, { type: 'item', name: 'iron-stick', amount: 1, independent_probability: 0.25 }],
@@ -412,6 +432,50 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? realAnswer(query) : incoming);
             props.currentForm.setpoint = { item: 'stone', items_per_second: 2, copies: 1 };
             props.target = props.currentForm.setpoint;
+        });
+
+        it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', async count => {
+            props.currentForm = createDefaultConfig();
+            props.target = props.currentForm.setpoint;
+            props.itemNames = ['bioflux', 'nutrients', 'rocket-fuel'];
+            if (count === 0) validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return incoming;
+                const answer = realAnswer(query);
+                return query.inputs.inserterFilters?.[201]?.includes('nutrients')
+                    ? { ...answer, products: [], suggested_target: Option.none } : answer;
+            });
+            const { user } = Render();
+            await pasteText(nutrientReturn());
+            const dialog = await dialogOpen();
+            const panel = within(dialog);
+            const editFilter = async (index: number, from: string, to: string) => {
+                const group = panel.getAllByRole('group', { name: /^Inserter \d+ filters$/ })[index];
+                await user.click(within(group).getByRole('button', { name: new RegExp(`Filter 1: ${from}`, 'i') }));
+                const picker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
+                await user.type(picker.getByRole('textbox', { name: 'Search items' }), to);
+                await user.click(picker.getByRole('button', { name: new RegExp(`^${to}$`, 'i') }));
+                await user.click(picker.getByRole('button', { name: 'Apply' }));
+                await vi.waitFor(() => expect(panel.queryAllByText('Reading the blueprint again…')).toHaveLength(0));
+            };
+
+            await editFilter(0, 'bioflux', 'nutrients');
+            expect(lastBlueprintQuery().inputs.inserterFilters).toEqual({ 101: ['nutrients'] });
+            expect(choice(dialog, /nutrients/i).checked).toBe(false);
+            expect(choice(dialog, /rocket.fuel/i).checked).toBe(false);
+            assertBlocked();
+
+            await editFilter(1, 'bioflux', 'nutrients');
+            expect(lastBlueprintQuery().inputs.inserterFilters).toEqual({ 101: ['nutrients'], 201: ['nutrients'] });
+            expect(panel.queryByRole('radio', { name: /^rocket.fuel$/i })).toBeNull();
+            const causes = panel.queryByRole('alert', { name: 'This paste cannot be imported yet:' });
+            expect(causes?.textContent ?? '').not.toContain(instruction);
+            expect(apply().disabled).toBe(false);
+            expect(panel.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value)
+                .toMatch(count === 1 ? /rocket.fuel/i : /^$/);
+
+            await editFilter(1, 'nutrients', 'bioflux');
+            expect(choice(dialog, /nutrients/i).checked).toBe(false);
+            assertBlocked();
         });
 
         it.each([false, true])('requires one product even with a destination setpoint (open lane: %s)', async open => {

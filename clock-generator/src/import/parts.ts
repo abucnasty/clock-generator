@@ -172,6 +172,8 @@ export function terminalProductsOf(
         const recipe = data.recipe[machine.recipe];
         if (recipe === undefined) continue;
         const supported = setpointOutputOfRecipe(recipe);
+        // A fluid setpoint uses the paste's fluid selector and has no item route to cut.
+        if (supported.kind === "output" && supported.product_kind === "fluid") continue;
         for (const output of facts.outputs ?? []) {
             const { item_name: item, rate_per_second: rate } = output;
             if (!Number.isFinite(rate) || rate <= 0 || closed.get(number)?.item === item) continue;

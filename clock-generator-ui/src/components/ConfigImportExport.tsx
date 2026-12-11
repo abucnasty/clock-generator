@@ -602,11 +602,35 @@ export function ConfigImportExport({
     const settle = useCallback(async (
         session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean, followSuggestion: () => boolean = () => true,
     ): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; item: string }> => {
-        const item = heldItem(session, ticked);
-        const answer = await askBlueprint(session, item);
+        let item = heldItem(session, ticked);
+        let answer = await askBlueprint(session, item);
         if (answer.kind !== 'build') return { session, answer, item };
-        const suggestion = Option.toNullable(answer.suggested_target);
-        if (session.product !== undefined || (answer.products?.length ?? 0) > 1) {
+        if ((answer.products?.length ?? 0) <= 1 && session.product !== undefined) {
+            const hadProduct = session.product !== null;
+            session = { ...session, product: undefined, selection: [], suggested: true, itemEdited: false,
+                setpoint: emptyRow(session.setpoint.copies) };
+            if (hadProduct) {
+                // An explicit product request can still return a cut when only one product remains.
+                item = heldItem(session, ticked);
+                answer = await askBlueprint(session, item);
+                if (answer.kind !== 'build') return { session, answer, item };
+            }
+        }
+        if ((answer.products?.length ?? 0) <= 1 && session.suggested && followSuggestion()) {
+            const suggestion = Option.toNullable(answer.suggested_target);
+            const filled = suggestion === null ? null : targetToFill(suggestion);
+            const setpoint = filled === null ? emptyRow(session.setpoint.copies)
+                : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
+            session = { ...session, setpoint };
+            const movedItem = heldItem(session, ticked);
+            if (movedItem !== item) {
+                item = movedItem;
+                answer = await askBlueprint(session, item);
+                if (answer.kind !== 'build') return { session, answer, item };
+            }
+        }
+        if ((answer.products?.length ?? 0) > 1) {
+            const suggestion = Option.toNullable(answer.suggested_target);
             const product = session.product ?? null;
             const valid = product !== null && answer.selection?.product === product && suggestion?.target.item === product;
             const setpoint = valid
@@ -615,13 +639,7 @@ export function ConfigImportExport({
             return { session: { ...session, product, setpoint, suggested: session.product === undefined || session.suggested, itemEdited: false },
                 answer, item: product ?? '' };
         }
-        if (!session.suggested || !followSuggestion()) return { session, answer, item };
-        const filled = suggestion === null ? null : targetToFill(suggestion);
-        const setpoint = filled === null ? emptyRow(session.setpoint.copies)
-            : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
-        const moved = { ...session, setpoint };
-        const movedItem = heldItem(moved, ticked);
-        return movedItem === item ? { session: moved, answer, item } : { session: moved, answer: await askBlueprint(moved, movedItem), item: movedItem };
+        return { session, answer, item };
     }, [askBlueprint, heldItem, emptyRow]);
 
     /** Reads a pasted blueprint through the import and opens the confirm dialog for it, or says why it could not */
@@ -670,6 +688,7 @@ export function ConfigImportExport({
                 return { ...answered, overrides: live.overrides, suggested: live.product !== answered.product || live.suggested,
                     setpoint: { ...answered.setpoint, items_per_second: rate } };
             }
+            if (live.product !== undefined) return { ...answered, overrides: live.overrides };
             // the rate follows the suggestion only while the live setpoint still does
             const rate = live.suggested ? answered.setpoint.items_per_second : live.setpoint.items_per_second;
             const item = live.itemEdited ? live.setpoint.item : answered.setpoint.item;

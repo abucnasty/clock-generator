@@ -1252,16 +1252,19 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const drop = { ...arm(101, 4, 1, 8, "bioflux"), control_behavior };
         const pickup = { ...arm(201, 7, -1, 8, "bioflux"), control_behavior };
         const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separateExport];
-        const importingWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
-            imported(entities, { inserterFilters }).suggested_target?.target.item;
-        expect(importingWith({ 101: ["nutrients"], 201: ["nutrients"] })).toBe("rocket-fuel");
+        const returned = imported(entities, { inserterFilters: { 101: ["nutrients"], 201: ["nutrients"] } });
+        expect(returned.suggested_target?.target.item).toBe("rocket-fuel");
         // One edited arm breaks the return, so nutrients also leave the build and the paste asks for a product.
-        const productsWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
-            imported(entities, { inserterFilters }).products?.map(product => product.item);
-        expect(importingWith({ 101: ["nutrients"] })).toBeUndefined();
-        expect(productsWith({ 101: ["nutrients"] })).toEqual(["nutrients", "rocket-fuel"]);
-        expect(importingWith({ 201: ["nutrients"] })).toBeUndefined();
-        expect(productsWith({ 201: ["nutrients"] })).toEqual(["nutrients", "rocket-fuel"]);
+        for (const [arm, rate] of [[101, 21.428571], [201, 10.714286]] as const) {
+            const inserterFilters = { [arm]: ["nutrients"] };
+            const whole = imported(entities, { inserterFilters });
+            expect(whole.suggested_target).toBeNull();
+            expect(whole.products?.map(product => product.item)).toEqual(["nutrients", "rocket-fuel"]);
+            const cut = imported(entities, { inserterFilters, product: "nutrients" });
+            expect(cut.selection?.product).toBe("nutrients");
+            expect(cut.suggested_target?.target.item).toBe("nutrients");
+            expect(cut.suggested_target?.target.items_per_second).toBeCloseTo(rate, 6);
+        }
     });
 
     it("follows the return through an underground pair", () => {

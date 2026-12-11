@@ -148,8 +148,9 @@ describe("terminal product sections", () => {
             expect(gears.selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
             expect(sticks.suggested_target?.target.item).toBe("iron-stick");
             expect(gears.suggested_target?.target.item).toBe("iron-gear-wheel");
-            expect(sticks.suggested_target!.target.items_per_second - control.suggested_target!.target.items_per_second)
-                .toBeCloseTo(gears.suggested_target!.target.items_per_second / 4);
+            // The stick recipe gives 3/s. The gear machine contributes 0.25 sticks per craft at 1.5 crafts/s.
+            expect(control.suggested_target?.target.items_per_second).toBeCloseTo(3);
+            expect(sticks.suggested_target?.target.items_per_second).toBeCloseTo(3.375);
         } finally {
             FactorioDataService.initialize(DATA);
         }
