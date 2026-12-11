@@ -26,7 +26,7 @@ interface Row3Run {
         belt: {unit: number; x: number; y: number}; arm: number; centre: {x: number; y: number};
         lanes: {length: number; stacks: unknown[]}[];
     };
-    played_save: {name: string; tick: number; baseline_tick: number};
+    played_save: {name: string; tick: number; run_tick: number};
     drops: {tick: number; arm: string; count: number}[];
     supply: {minimum: number[]};
     stages: {offset: number; protocol: Parameters<typeof runSummary>[0]}[];
@@ -83,13 +83,13 @@ export async function captureRow3(
         });
         fs.writeFileSync(path.join(directory, "opening.json"), JSON.stringify({harness: opening, saturation, observed: report.opening, wiring}, null, 2) + "\n");
 
-        const save = path.join(options.work_dir!, "saves", "row3-baseline.zip");
+        const save = path.join(options.work_dir!, "saves", "row3-end.zip");
         let played: (Row3Run["played_save"] & {sha256: string}) | null = null;
         if (report.played_save) {
-            expect(report.played_save.name).toBe("row3-baseline.zip");
+            expect(report.played_save.name).toBe("row3-end.zip");
             execFileSync("unzip", ["-tq", save], {stdio: "ignore"});
             const zip = fs.readFileSync(save);
-            fs.writeFileSync(path.join(directory, "row3-baseline.zip"), zip);
+            fs.writeFileSync(path.join(directory, "row3-end.zip"), zip);
             played = {...report.played_save, sha256: createHash("sha256").update(zip).digest("hex")};
         }
         const holds = stages.length === 2 && stages.every(stage => stage.holds);
@@ -125,9 +125,8 @@ export async function captureRow3(
         expect(report.supply.minimum.every(plates => plates > 0)).toBe(true);
         expect(new Set(report.drops.map(drop => drop.arm))).toEqual(new Set(["front", "cable", "output"]));
         expect(played, "completed server save before shutdown").not.toBeNull();
-        expect(played!.tick).toBe(opening.tick + played!.baseline_tick);
-        expect(played!.baseline_tick).toBeGreaterThan(stages[0].summary.steady!);
-        expect(played!.baseline_tick).toBeLessThan(stages[0].summary.disturbances[0]?.start ?? Infinity);
+        expect(played!.tick).toBe(opening.tick + played!.run_tick);
+        expect(played!.run_tick, "saved at the end of the run").toBe(report.ended);
         expect(holds, "both native losses and their recovery cycles").toBe(true);
     } finally {
         await session.close(false);

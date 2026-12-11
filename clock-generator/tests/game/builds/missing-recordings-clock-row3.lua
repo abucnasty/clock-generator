@@ -36,7 +36,6 @@ local report = {game_version = script.active_mods.base, stages = {}, drops = {},
 local arms = {front = front, cable = cable, output = output}
 local hands = {front = 0, cable = 0, output = 0}
 local opening_lanes = pickup.lanes(belt)
-local played_save_speed
 for lane, row in ipairs(opening_lanes) do
     local line = belt.get_transport_line(lane)
     assert(#row.stacks > 0, "row 3 opening lane is empty")
@@ -51,10 +50,6 @@ report.opening.lanes = opening_lanes
 
 local function observe()
     local t = game.tick - opened
-    if played_save_speed then
-        game.speed = played_save_speed
-        played_save_speed = nil
-    end
     if t == 1 then
         assert(helpers.table_to_json(pickup.lanes(belt)) == helpers.table_to_json(opening_lanes), "row 3 opening lanes moved")
         report.opening.standing = true
@@ -126,19 +121,18 @@ local function run_stage(index)
         report = stage, output = "row3-protocol-" .. index .. ".json",
         each_tick = function(t)
             observe()
-            if index == 1 and stage.protocol.steady and t == stage.protocol.steady + 1 then
-                report.played_save = {name = "row3-baseline.zip", tick = game.tick, baseline_tick = t}
-                played_save_speed = game.speed
-                game.speed = 1
-                game.server_save("row3-baseline")
-            end
         end,
         done = function()
             if index == 1 and stage.protocol.result == "holds" and options.cap - (game.tick - opened) > 3600 then
                 run_stage(2)
             else
                 report.ended = game.tick - opened
+                -- Saved once the run is over, at game speed 1 with nothing left to raise it, so a screenshot client
+                -- can keep up (Factorio writes a server save a few ticks after the request).
+                report.played_save = {name = "row3-end.zip", tick = game.tick, run_tick = report.ended}
                 write()
+                game.speed = 1
+                game.server_save("row3-end")
                 settle.record_samples(math.min(options.ticks, report.ended + 1))
             end
         end,
