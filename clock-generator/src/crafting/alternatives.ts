@@ -17,7 +17,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
 import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
 import { Logger, defaultLogger } from "../common/logger";
-import { DisturbanceTrialVerdict } from "./disturbance-trial";
+import { DisturbanceTrialVerdict, needsSampledCounterRecovery, withSampledCounterRecovery } from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
 import { chestDrillFallbackConfig, ChestDrillClock, hasPlannedChestDrill } from "./chest-drill-windows";
@@ -59,7 +59,7 @@ import { currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
-import { confirmationCutApplies, confirmationCutNote, madeUnderConfirmationCut, type TaskConfirmationCut } from "./confirmation-cut";
+import { confirmationCutApplies, confirmationCutNote, madeUnderConfirmationCut, mergedClockCheck, type TaskConfirmationCut } from "./confirmation-cut";
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOf, type RegionLayerInput } from "./region-layer-task";
 import { EntityRouteError } from "./enable-control-router";
 import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks } from "./checked-lanes";
@@ -774,7 +774,8 @@ function asBuiltNotes(as_built: AsBuiltStabilityCheck | undefined, expected_outp
 function withCopiesTrial(verdict: DisturbanceTrialVerdict | null, copies: CopiesTrialVerdict | null): DisturbanceTrialVerdict | null {
     if (verdict === null || copies === null) return verdict;
     // the window cycles to be back stay those of one copy, which the ranking reads; the copies' are in `on_copies`
-    if (copies.survives) return { ...verdict, on_copies: copies };
+    if (copies.survives) return withSampledCounterRecovery({ ...verdict, on_copies: copies },
+        needsSampledCounterRecovery(verdict) || needsSampledCounterRecovery(copies));
     return { ...verdict, survives: false, broken_by: [...verdict.broken_by, `${copies.broken_by} on the copies that share a lane`], recovered_after_window_cycles: null, on_copies: copies };
 }
 
@@ -1009,14 +1010,19 @@ export function runAlternativeOf(
     }
     const { id } = definition;
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
-    if (assessed?.has(signature)) {
-        // listed behind the run that assessed it, which combineClockAlternativeRuns keeps in its place
-        return { signature, alternatives: [], merged_away: { holds: holds(result) } };
+    const merged = assessed?.has(signature) === true;
+    const originally_held = holds(result);
+    // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
+    const list = (alternative: ClockAlternative): ClockAlternativeRun => merged
+        ? { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, alternative) }
+        : { signature, alternatives: [alternative] };
+    if (merged && (!originally_held || result.stability_check.as_built?.confirmation_cut === undefined)) {
+        return { signature, alternatives: [], merged_away: { holds: originally_held } };
     }
     const entity_registry = createEntityRegistryFromConfig(config);
     // the planning simulation drives inserters from inventory levels and can over- or undershoot
     // where the exported clock does not; in game, recordings matched the clock-only check
-    let held = holds(result);
+    let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
     const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence } : verification_cache?.get(signature);
@@ -1298,13 +1304,13 @@ export function runAlternativeOf(
     const exact = alternativeOf(exact_trial, { id, label, description_suffix: "", result });
     logger.log(`Clock "${label}": windows=${inserter_window_count} verdict=${exact.verdict} stable=${disturbance_trial?.survives ?? "not tried"} as-built=${as_built?.actual_output_items}/${expected_output_items} planned=${actual_output_items} belt=${clockBeltLabel(belt) || "none"}`);
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
-        return { signature, alternatives: [exact] };
+        return list(exact);
     }
     // a window cycle that is not a whole number of ticks is exported with its subtick clock where it has one: listed as that
     // clock, it runs the build at exactly the target rate
     if (result.subtick) {
         const { window_cycle_ticks: counted_ticks, scale } = result.subtick.clock;
-        return { signature, alternatives: [alternativeOf(exact_trial, {
+        return list(alternativeOf(exact_trial, {
             id: `${id}-subtick`,
             label: `${label}, subtick clock`,
             listing: { subtick_clock: true },
@@ -1313,7 +1319,7 @@ export function runAlternativeOf(
                 + `${counted_ticks} by two extra arithmetic combinators, giving the position in the window cycle in 1/${scale} ticks. `
                 + "Enable window starts can move by a tick between window cycles but never drift, so the build runs at exactly the setpoint.",
             result: { ...result, blueprint: result.subtick.blueprint, schedule: result.subtick.schedule },
-        })] };
+        }));
     }
     // with no subtick clock its blueprint counts the window cycle rounded down (blueprint.ts): listed as that clock, it is
     // judged by its own rate. One whose rate may meet goal 1 (at most 0.1% fast, within the machines) is tried on its
@@ -1342,7 +1348,7 @@ export function runAlternativeOf(
     if (rounded_trial !== null) {
         logger.log(`Clock "${label}" rounded to ${rounded_ticks} ticks (runs ${fast}): holds=${rounded_trial.held} stable=${rounded_trial.loss.disturbance_trial?.survives ?? "not tried"}`);
     }
-    return { signature, alternatives: [alternativeOf(rounded_trial ?? { ...exact_trial, clock_window_cycle: rounded_ticks, exact_window_cycle: undefined }, {
+    return list(alternativeOf(rounded_trial ?? { ...exact_trial, clock_window_cycle: rounded_ticks, exact_window_cycle: undefined }, {
         id,
         label: `${label} (rounded to ${rounded_ticks} ticks, ${fast})`,
         listing: { rounded: { window_cycle_ticks: rounded_ticks, runs_fast } },
@@ -1356,7 +1362,7 @@ export function runAlternativeOf(
                     + "the clock-only check models the exact window cycle."),
         result: rounded_trial?.result ?? result,
         rounded,
-    })] };
+    }));
 }
 
 /**

@@ -788,14 +788,36 @@ export interface DisturbanceTrialVerdict {
     trial_counts?: TrialCount[];
 }
 
+/**
+ * The recovery judge only tries sampled counter bins after the restore-aligned count fails.
+ * Read the final trial verdict, which includes checks such as export delivery.
+ */
+export function recoveredOnSampledCounter(outcome: LossOutcome): boolean {
+    return outcome.loss.kind !== "none" && outcome.recovers && outcome.trials.some(trial =>
+        trial.recovers && !trial.proven && (trial.ends_in_on_the_clock !== undefined
+            || trial.copies?.some(copy => copy.recovers && copy.ends_in_on_the_clock !== undefined)));
+}
+
+// Keep this with the verdict object so memoized assessments can use it without exporting it with the clock.
+const verdictsNeedingSampledRecovery = new WeakSet<object>();
+
+export function withSampledCounterRecovery<T extends { survives: boolean }>(verdict: T, needed: boolean): T {
+    if (verdict.survives && needed) verdictsNeedingSampledRecovery.add(verdict);
+    return verdict;
+}
+
+export function needsSampledCounterRecovery(verdict: object | null | undefined): boolean {
+    return verdict != null && verdictsNeedingSampledRecovery.has(verdict);
+}
+
 export function verdictOf(report: DisturbanceTrialReport): DisturbanceTrialVerdict {
     const trial_counts = report.losses.flatMap(outcome => trialCountOf(outcome) ?? []);
-    return {
+    return withSampledCounterRecovery({
         survives: report.survives,
         broken_by: report.losses.filter(outcome => !outcome.recovers).map(outcome => lossLabel(outcome.loss)),
         ...(report.not_tried.length > 0 && { not_tried: report.not_tried.map(lossLabel) }),
         recovered_after_window_cycles: report.recovered_after_window_cycles,
         ...(report.loss_limit !== null && { loss_limit: report.loss_limit }),
         ...(trial_counts.length > 0 && { trial_counts }),
-    };
+    }, report.survives && report.losses.some(recoveredOnSampledCounter));
 }

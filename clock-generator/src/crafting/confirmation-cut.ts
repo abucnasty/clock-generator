@@ -1,4 +1,5 @@
 import type { Config } from "../config";
+import { needsSampledCounterRecovery } from "./disturbance-trial";
 import { costKey, type StableClockOnOffer } from "./rank";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
@@ -16,8 +17,8 @@ import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
  * The stable clock is the one on offer when the stage of searches starts (`stableClockOnOffer`), never one a search of the same
  * stage made: Node's generation runs the stage's searches one after another, the site's coordinator sends them to its workers
  * together (`runClockAlternativeTask` with a `TaskConfirmationCut`), and both cut the same checks.
- * A maker whose cut run lists a clock that is not stable runs again without the cut (`madeUnderConfirmationCut`), so its
- * clocks are the ones it makes with the switch off. A check of the dozen handed a cut confirmation carries the cut too.
+ * A maker runs again without the cut where its cut run lists a clock that is not stable or a shortened confirmation
+ * that needs sampled counter recovery. A check of the dozen handed a cut confirmation carries the cut too.
  */
 export interface ConfirmationCut {
     /** The start phases the check was asked for and did not run */
@@ -76,39 +77,58 @@ export interface HeldMakerRun<R> {
     keep: () => void;
 }
 
+interface ListedAlternative {
+    verdict: string;
+    result?: { stability_check: { as_built?: { confirmation_cut?: ConfirmationCut } } };
+    assessment?: { disturbance_trial: object | null };
+}
+
+function needsFullConfirmation(alternative: ListedAlternative): boolean {
+    return alternative.verdict === "stable" && alternative.result?.stability_check.as_built?.confirmation_cut !== undefined
+        && needsSampledCounterRecovery(alternative.assessment?.disturbance_trial);
+}
+
+const mergedClocksNeedingFullConfirmation = new WeakSet<{ holds: boolean }>();
+
+/** A clock already assessed by another task can still need full confirmation in this search. */
+export function mergedClockCheck(holds: boolean, alternative?: ListedAlternative): { holds: boolean } {
+    const check = { holds };
+    if (alternative !== undefined && needsFullConfirmation(alternative)) mergedClocksNeedingFullConfirmation.add(check);
+    return check;
+}
+
 /** A maker's clocks as the redo reads them */
 interface ListedRun {
     signature?: string;
-    alternatives: readonly { verdict: string }[];
+    alternatives: readonly ListedAlternative[];
     also?: readonly ListedRun[];
     /** Set where the run made a clock another run assessed, and so lists nothing: whether that clock's own check held */
     merged_away?: { holds: boolean };
 }
 
 /**
- * A run that lists nothing, or lists a clock (its copies made with shared windows included) that is not stable. A run merged
- * away as a clock assessed before it (a site task's) counts as listing that clock, stable, where that clock's run lists only
+ * Checks for an empty list, a non-stable clock or a clock that needs full confirmation, including shared-window variants.
+ * A run merged away as a clock assessed before it (a site task's) counts as listing that clock, stable, where its run lists only
  * stable clocks (`stable_signatures`) and its own check held: Node, which passes no assessed clocks, lists the clock again
  * and judges it by its own check and the verdicts it shares by signature.
  */
-function listsNothingOrNotStable(run: ListedRun | null, stable_signatures: ReadonlySet<string>): boolean {
+function needsConfirmationRedo(run: ListedRun | null, stable_signatures: ReadonlySet<string>): boolean {
     if (run === null) return true;
     const listed_elsewhere = run.merged_away?.holds === true && run.signature !== undefined && stable_signatures.has(run.signature);
     return (run.alternatives.length === 0 && !listed_elsewhere)
-        || [run, ...(run.also ?? [])].some(it => it.alternatives.some(alternative => alternative.verdict !== "stable"));
+        || (run.merged_away !== undefined && mergedClocksNeedingFullConfirmation.has(run.merged_away))
+        || [run, ...(run.also ?? [])].some(it => it.alternatives.some(alternative => alternative.verdict !== "stable" || needsFullConfirmation(alternative)));
 }
 
 /**
- * A maker run with the cut of `context`. Where a check of that run was cut and the run lists nothing, or lists a clock
- * that is not stable, the cut may have hidden what the hundred and twelve phases would find: the maker runs again with no
- * cut, as it runs with the switch off, and only that run is kept. Its cuts are reported with `redone`. Else the run made
- * with the cut is kept. `make` holds its effects until `keep`. `stable_signatures`: see `listsNothingOrNotStable`.
+ * A maker run with the cut of `context`. A cut run that needs a redo runs again with the cut off, and only that run is kept.
+ * Its cuts are reported with `redone`. `make` holds its effects until `keep`. `stable_signatures`: see `needsConfirmationRedo`.
  */
 export function madeUnderConfirmationCut<R extends ListedRun | null>(context: ConfirmationCutContext | undefined, make: () => HeldMakerRun<R>,
     stable_signatures: ReadonlySet<string> = new Set()): R {
     const cuts: ConfirmationCutEvent[] = [];
     const first = withConfirmationCut(context === undefined ? undefined : { ...context, on_cut: event => { cuts.push(event); } }, make);
-    if (cuts.length === 0 || !listsNothingOrNotStable(first.run, stable_signatures)) {
+    if (cuts.length === 0 || !needsConfirmationRedo(first.run, stable_signatures)) {
         first.keep();
         cuts.forEach(event => context?.on_cut?.(event));
         return first.run;
