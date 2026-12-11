@@ -722,7 +722,7 @@ describe('a belt pickup into a chest moves one item', () => {
             ]);
         });
 
-        async function stableClock(config: Config) {
+        async function selectedClock(config: Config) {
             const { results: [messages] } = await generate(config, coreAssets);
             // The helper strips runId from worker responses, then appends the page's selection.
             const responses = messages.slice(0, -1) as (
@@ -737,8 +737,14 @@ describe('a belt pickup into a chest moves one item', () => {
                 ? alternativesOf(response.primary)
                 : response.type === 'task-completed' ? alternativesOf(response.run) : []);
             const clock = alternatives.find(alternative => alternative.id === selection?.selected);
-            expect(clock?.verdict).toBe('stable');
-            return clock!;
+            if (clock === undefined) throw new Error('No selected clock');
+            return clock;
+        }
+
+        async function stableClock(config: Config) {
+            const clock = await selectedClock(config);
+            expect(clock.verdict).toBe('stable');
+            return clock;
         }
 
         it('moves only iron into the keeping chest', async () => {
@@ -760,12 +766,13 @@ describe('a belt pickup into a chest moves one item', () => {
                 chests: base.chests!.map(chest => chest.id === 2
                     ? { ...chest, item_filter: [{ item_name: 'copper-plate', request_count: 192 }] } : chest),
             });
-            const clock = await stableClock(config);
+            const clock = await selectedClock(config);
             const transfers = clock.transferHistory.entities;
+            expect(transfers.find(row => row.entity_id === 'inserter:5')?.transfers ?? []).toEqual([]);
             expect(transfers.find(row => row.entity_id === 'inserter:3')?.transfers).toContainEqual(
                 expect.objectContaining({ item_name: 'copper-plate' }),
             );
-            expect(transfers.find(row => row.entity_id === 'inserter:5')?.transfers ?? []).toEqual([]);
+            expect(clock.verdict).toBe('stable');
         }, 60_000);
 
         it.each([
