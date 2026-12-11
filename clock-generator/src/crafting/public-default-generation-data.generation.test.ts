@@ -61,6 +61,7 @@ it("runs every public retry on the caller's current recipe data, including after
         shifted = count.rows.filter(row => row.maker === "fractional" && row.purpose === "start_phase")
             .map(({ loop, runs, ticks }) => ({ loop, runs, ticks }));
     }, () => generateClockAlternatives(config));
+    // Crafting before the drills refill adds one prepare tick per shifted start.
     expect(shifted).toEqual(expected.shifted);
     expect(projection(atFive)).toEqual(expected["5"]);
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);

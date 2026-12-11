@@ -41,7 +41,8 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
     expect(unobserved.events).toEqual(observed.events);
     expect(unobserved.ledger.memo_hits).toEqual(observed.ledger.memo_hits);
     expect(shiftedWorkOf(observed.ledger)).toEqual([
-        { loop: "prepare_step", runs: 48, ticks: 9072 },
+        // Crafting before the drills refill adds one prepare tick per shifted start.
+        { loop: "prepare_step", runs: 48, ticks: 9096 },
         { loop: "warmup_step", runs: 24, ticks: 207360 },
         { loop: "simulate_step", runs: 24, ticks: 20736 },
     ]);

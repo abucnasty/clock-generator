@@ -236,8 +236,8 @@ describe("generateClockForConfig", () => {
             expect(end - start).toBeLessThan(3 * 12);
         });
 
-        it("enables each drill for a few ticks a cycle, which fills the furnace up to what a drill may insert", () => {
-            expect(alternative("fractional").result.clock_windows["drill:1"].map(w => [w.start, w.end])).toEqual([[1, 3]]);
+        it("fills the furnace in two ticks when the furnace crafts before the drill refills it", () => {
+            expect(alternative("fractional").result.clock_windows["drill:1"].map(w => [w.start, w.end])).toEqual([[1, 2]]);
         });
     });
 

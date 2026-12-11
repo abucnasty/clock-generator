@@ -324,10 +324,9 @@ impl World {
         Some(opening)
     }
 
-    /// tick-phases.ts runTick: tick + 1, the update list (phase rule, phase step, completeUpdate), every inserter's
-    /// Wakes in the World's order, the machines in config order, then finishControls (no after-inserters hooks). The
-    /// drills first, in their order (runDrills): control rule, then mining, then their tick observers (the state history's
-    /// trackers, where the run asks for transitions).
+    /// Advance the tick, read controls for machine-target drills, then update chest and belt drills.
+    /// Run the inserter update list, wakes and recorders, then update the machines in order.
+    /// Let machine-target drills drop and mine after crafts have freed room. Observe the drills and finish controls.
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
         self.wakes.machine_drill_controls.clear();
