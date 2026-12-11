@@ -21,6 +21,7 @@ import { gcdNumberSigned } from "../../data-types/fraction";
 import { assertFeasible, graphOf } from "../feasibility/assert-feasible";
 import type { RegionOrbit } from "./regions";
 import { plannedOutputLinesOf } from "../../config/output-lines-plan";
+import { recipeForItemTransfers } from "../../config/output-transfer";
 
 export type RegionCutRefusal = "output_belt" | "output_lines" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export" | "infeasible";
 
@@ -75,7 +76,8 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     const mine = region_entities[k];
     const kept_entities = new Set([...mine, anchor_machine, ...unmatched.map(entityOf)]);
     const target = config.setpoint.item;
-    const outside = config.machines.filter(machine => machine.recipe === target && !any_region.has(`machine:${machine.id}`));
+    const outside = config.machines.filter(machine => !any_region.has(`machine:${machine.id}`)
+        && recipeForItemTransfers(machine).results.some(result => result.name === target));
     if (outside.length > 0) return refuse("target_outside_regions", outside.map(machine => `machine:${machine.id}`).join(" "));
 
     const kept = new Set(orbit.regions[k].arms.filter(arm => arm.startsWith("inserter:")));
