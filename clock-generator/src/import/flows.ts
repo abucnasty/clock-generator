@@ -10,6 +10,7 @@
  * Tiles, directions and lanes are as in `world.ts`.
  */
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
+import { ITEM_QUALITIES, itemKey } from "../data/item-key";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
 import type { LaneFeedConflict, LaneItemQuestionReason, RequesterBlocker, SiloBeltQualityProblem } from "./outcome";
@@ -277,7 +278,12 @@ export function resolveInserterFilters(
         if (resolved.has(e.entity_number)) continue;
         const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
         const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
-        const items = edited === undefined ? saved.flatMap(f => f.item ? [f.item] : []) : [...edited];
+        const items = edited === undefined ? saved.flatMap(row => {
+            const name = row.item;
+            if (!name) return [];
+            if (e.filter_mode !== "blacklist" || name.includes("/")) return [name];
+            return ITEM_QUALITIES.filter(quality => matchesFilterQuality(row, quality)).map(quality => itemKey(name, quality));
+        }) : [...edited];
         resolved.set(e.entity_number, {
             items,
             blacklist: items.length > 0 && e.filter_mode === "blacklist",
@@ -298,49 +304,33 @@ export function allowedBurnerFuels(fuels: readonly string[], filter: InserterFil
     return fuels.filter(item => filterLetsThrough(filter, item));
 }
 
-const QUALITY_ORDER = ["normal", "uncommon", "rare", "epic", "legendary"];
-
-/** Compare the decoded item quality before the import drops it from its item keys. */
+/** Match the saved filter where the import knows a route's item quality. */
 function qualityFilterLetsThrough(filter: InserterFilter | undefined, item: string, quality: string): boolean {
     if (!filter?.saved) return filterLetsThrough(filter, item);
-    const matches = filter.saved.some(row => {
-        if (row.item && row.item !== item) return false;
-        if (row.quality === "quality-unknown") return true;
-        const itemLevel = QUALITY_ORDER.indexOf(quality);
-        const filterLevel = QUALITY_ORDER.indexOf(row.quality);
-        if (itemLevel < 0 || filterLevel < 0) return false;
-        switch (row.comparator ?? "=") {
-            case "=": return itemLevel === filterLevel;
-            case "<": return itemLevel < filterLevel;
-            case "≤": case "<=": return itemLevel <= filterLevel;
-            case ">": return itemLevel > filterLevel;
-            case "≥": case ">=": return itemLevel >= filterLevel;
-            case "≠": case "!=": return itemLevel !== filterLevel;
-            default: return false;
-        }
-    });
+    const matches = filter.saved.some(row => (!row.item || row.item === item) && matchesFilterQuality(row, quality));
     return matches !== filter.savedBlacklist;
 }
 
-/** Match a normal item against a saved quality filter. Normal is the lowest concrete item quality. */
-function admitsNormal(filter: FilterRead): boolean | undefined {
+/** An unknown filter is distinct from a known filter that does not match. */
+function matchesFilterQuality(filter: FilterRead, quality: string): boolean | undefined {
     if (filter.quality === "quality-unknown") return true;
-    if (!["normal", "uncommon", "rare", "epic", "legendary"].includes(filter.quality)) return undefined;
-    const exact = filter.quality === "normal";
+    const itemLevel = ITEM_QUALITIES.findIndex(name => name === quality);
+    const filterLevel = ITEM_QUALITIES.findIndex(name => name === filter.quality);
+    if (itemLevel < 0 || filterLevel < 0) return undefined;
     switch (filter.comparator ?? "=") {
-        case "=": return exact;
-        case "<": return !exact;
-        case "≤": case "<=": return true;
-        case ">": return false;
-        case "≥": case ">=": return exact;
-        case "≠": case "!=": return !exact;
+        case "=": return itemLevel === filterLevel;
+        case "<": return itemLevel < filterLevel;
+        case "≤": case "<=": return itemLevel <= filterLevel;
+        case ">": return itemLevel > filterLevel;
+        case "≥": case ">=": return itemLevel >= filterLevel;
+        case "≠": case "!=": return itemLevel !== filterLevel;
         default: return undefined;
     }
 }
 
 function requesterFilterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
     if (!filter?.saved) return filterLetsThrough(filter, item);
-    const matching = filter.saved.filter(row => !row.item || row.item === item).map(admitsNormal);
+    const matching = filter.saved.filter(row => !row.item || row.item === item).map(row => matchesFilterQuality(row, "normal"));
     // An unknown comparator or quality cannot establish a supported route.
     if (matching.includes(undefined)) return false;
     return matching.includes(true) !== filter.savedBlacklist;
@@ -866,7 +856,7 @@ export function flowsOf(
             if (feeds.length === 0 && filter?.savedBlacklist === false && filter.saved?.some(row =>
                 row.item !== undefined && filterLetsThrough(filter, row.item)
                 && !qualityFilterLetsThrough(filter, row.item, "normal")
-                && QUALITY_ORDER.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)))) {
+                && ITEM_QUALITIES.slice(1).some(quality => qualityFilterLetsThrough(filter, row.item!, quality)))) {
                 problem = "silo-belt-item-quality";
             }
             if (problem !== undefined) {

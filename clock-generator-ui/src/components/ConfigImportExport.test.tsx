@@ -11,6 +11,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { readSavedConfig } from '../hooks/usePersistedConfigForm';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
 import twoUnitScaffold from '../../../clock-generator/resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold?raw';
@@ -160,8 +161,7 @@ describe('a pasted blueprint', () => {
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
         const missingRecipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
 
-        it('applies a static blacklist with an enable-only circuit and checks the applied build', async () => {
-            const send = await answerWithRealWorker();
+        function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }) {
             const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
                 ({ entity_number, name, position: { x, y }, ...fields });
             const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
@@ -171,7 +171,7 @@ describe('a pasted blueprint', () => {
                 ...[0, 1, 2].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
                 at(6, 'stack-inserter', 1.5, 1.5, {
                     direction: 0, quality: 'legendary', use_filters: true, filter_mode: 'blacklist',
-                    filters: [{ index: 1, name: 'copper-plate' }],
+                    filters: [{ index: 1, ...filter }],
                     control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } },
                 }),
                 at(7, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
@@ -179,10 +179,34 @@ describe('a pasted blueprint', () => {
                 at(9, 'steel-chest', 1.5, 6.5),
                 at(10, 'decider-combinator', 5.5, 1.5),
             ];
+            return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673,
+                wires: [[6, 1, 10, 1]] } } as never);
+        }
+
+        it.each([
+            { quality: 'uncommon', comparator: '=', filters: ['iron-plate/uncommon'] },
+            { quality: 'normal', comparator: '>', filters: ['iron-plate/uncommon', 'iron-plate/rare', 'iron-plate/epic', 'iron-plate/legendary'] },
+        ])('refuses a pasted blacklist of iron plate at $comparator $quality on a normal iron plate belt', async ({ quality, comparator, filters }) => {
+            await answerWithRealWorker();
+            refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
+            const { user } = Render();
+            await pasteText(beltBlacklist({ name: 'iron-plate', quality, comparator }));
+            const dialog = await dialogOpen();
+            await vi.waitFor(() => expect(screen.queryByText(/a blacklist, which is not supported/)).not.toBeNull());
+            expect(await within(dialog).findByText(/filters that are a blacklist, naming the items an inserter leaves, are out of scope/)).toBeDefined();
+            expect(apply().disabled).toBe(false);
+            await user.click(apply());
+            const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            const saved = JSON.stringify(applied);
+            const reopened = formDataToConfig(readSavedConfig(saved)!);
+            expect(reopened.inserters.find(arm => arm.source.type === 'belt')).toMatchObject({ filters, filter_mode: 'blacklist' });
+        });
+
+        it('applies a static blacklist with an enable-only circuit and checks the applied build', async () => {
+            const send = await answerWithRealWorker();
             refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
             Render();
-            await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673,
-                wires: [[6, 1, 10, 1]] } } as never));
+            await pasteText(beltBlacklist({ name: 'copper-plate' }));
             const dialog = await dialogOpen();
             expect(within(dialog).queryByRole('group', { name: /Inserter \d+ filters/ })).toBeNull();
             await vi.waitFor(() => expect(apply().disabled).toBe(false));

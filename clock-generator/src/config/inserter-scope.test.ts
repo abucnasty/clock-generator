@@ -4,7 +4,7 @@ import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives } from "../crafting/generate-blueprint";
+import { generateClockAlternatives, generateClockForConfig } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
@@ -234,6 +234,23 @@ describe("filters that are a blacklist", () => {
         expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
         const registry = createEntityRegistryFromConfig(config);
         expect(registry.getEntityById(EntityId.forInserter(1))).toMatchObject({ filtered_items: new Set(["iron-plate/uncommon"]) });
+    });
+
+    it("refuses qualified exclusions in Check and generation until a machine opts in", () => {
+        const config = fed({ filters: ["iron-plate/uncommon"], filter_mode: "blacklist",
+            source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" } },
+        [lane("iron-plate", 4, "dead_end"), lane("iron-plate/uncommon", 4, "dead_end")]);
+        config.setpoint.items_per_second = 4;
+        config.machines[0].crafting_speed = 3.125;
+        const refusal = 'Inserter 1: `filter_mode` "blacklist" is refused: filters that are a blacklist, naming the items an inserter leaves, are out of scope';
+        expect(() => validateConfig(config)).toThrow(refusal);
+        expect(() => generateClockForConfig(config, { logger: quiet })).toThrow(refusal);
+        config.machines[0].use_recipe_quality = true;
+        expect(() => validateConfig(config)).not.toThrow();
+        const clock = generateClockForConfig(config, { logger: quiet });
+        expect(clock.stability_check.actual_output_items).toBeGreaterThan(0);
+        expect(createEntityRegistryFromConfig(config).getEntityById(EntityId.forInserter(1)))
+            .toMatchObject({ filtered_items: new Set(["iron-plate"]) });
     });
 
     it("keeps a nonempty blacklist refused away from belt pickups", () => {
@@ -745,6 +762,11 @@ describe("a belt pickup into a chest", () => {
         });
 
         describe("into an empty infinity chest that keeps what it is given, whose arm's filters give it no item", () => {
+            it("names the blacklist when it excludes all items from an infinity chest", () => {
+                const config = offFilterMode(beltFed(empty, { lanes: [lane, copper], filters: ["iron-plate", "copper-plate"] }), "blacklist");
+                expect(() => validateConfig(config)).toThrow(", which gets no item through this inserter's blacklist");
+            });
+
             it("names the filters and the belt's item, before the parse's removal advice", () => {
                 const says = "Inserter 1 takes from Belt 1 and drops into Chest 1, which gets no item: the filters of Inserter 1 name copper "
                     + `plate and stone, and Belt 1 carries iron plate. ${movesOne} Set the filters of Inserter 1 to iron plate only.`;

@@ -29,6 +29,7 @@ export interface MachineFormData {
     _prototype_source?: 'sample' | 'hand' | 'recipe' | 'blueprint';
     quality?: Config['machines'][number]['quality'];
     recipe_quality?: Config['machines'][number]['recipe_quality'];
+    use_recipe_quality?: Config['machines'][number]['use_recipe_quality'];
     /** Placement in the game, kept for the layout and fluid connections. */
     position?: Config['machines'][number]['position'];
     direction?: Config['machines'][number]['direction'];
@@ -80,8 +81,8 @@ export interface InserterFormData {
     quality?: Config['inserters'][number]['quality'];
     /** Omitted means the prototype's fully researched capacity (Automatic). */
     stack_size?: number;
-    filters?: string[];
-    /** How the game reads `filters`; a blacklist with filters is refused by the engine, so it is kept as captured */
+    filters?: Config['inserters'][number]['filters'];
+    /** How the game reads the saved filter list. */
     filter_mode?: Config['inserters'][number]['filter_mode'];
     overrides?: InserterOverrides;
     /** Where it stands and the way it faces in the game; Sidecar exports them, nothing reads them */

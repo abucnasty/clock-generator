@@ -71,8 +71,10 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const capacityText = !Number.isFinite(capacity) ? 'capacity not known for this type'
         : `${capacity} items at a time${inserter.stack_size === undefined ? ' (assumes all inserter capacity research)' : ''}`;
     const listed = inserter.filters ?? [];
-    const verb = usesBlacklist(inserter) ? 'excludes' : listed.length === 1 ? 'filter' : 'filters';
-    const filters = usesAutomaticFilters(inserter.filters) ? 'no filter'
+    const blacklisting = usesBlacklist(inserter);
+    const verb = blacklisting ? 'excludes' : listed.length === 1 ? 'filter' : 'filters';
+    const filters = blacklisting && listed.some(item => item.includes('/')) ? 'a blacklist, which is not supported'
+        : usesAutomaticFilters(inserter.filters) ? 'no filter'
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;
     const rule = mode !== undefined && mode !== 'AUTO' ? `, enable rule ${mode}` : '';

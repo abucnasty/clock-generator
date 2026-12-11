@@ -5,14 +5,14 @@ import {
     type BeltPickupKey, type BeltPickupSupply,
 } from "../entities/inserter/metadata/inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
-import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
+import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
-import { itemKey, recipeItemQuality } from "../data/item-key";
+import { itemKey, parseItemKey, recipeItemQuality } from "../data/item-key";
 import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";
 
 /** What the scope checks read of an inserter of a config or a capture */
@@ -249,19 +249,23 @@ function beltPickupKindProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 }
 
 /**
- * A nonempty blacklist needs a belt source. A blacklist without entries leaves every item in.
+ * A nonempty blacklist needs a belt source. Qualified exclusions require a build that uses recipe quality.
  */
-function filterModeProblem(inserter: ScopedInserter): string | null {
-    if (inserter.source.type === "belt" || inserter.filter_mode !== "blacklist" || (inserter.filters?.length ?? 0) === 0) return null;
-    return '`filter_mode` "blacklist" is refused: this inserter does not pick up from a belt. Set its filters to a whitelist of '
+function filterModeProblem(inserter: ScopedInserter, config: BeltPickupCellConfig | undefined): string | null {
+    if (inserter.filter_mode !== "blacklist" || !inserter.filters?.length) return null;
+    const qualified = config !== undefined && !config.machines?.some(machine => machine.use_recipe_quality === true)
+        && inserter.filters.some(item => (parseItemKey(item)?.quality ?? "normal") !== "normal");
+    if (!qualified && inserter.source.type === "belt") return null;
+    const reason = qualified ? OUT_OF_SCOPE.blacklist_filters : "this inserter does not pick up from a belt";
+    return `\`filter_mode\` "blacklist" is refused: ${reason}. Set its filters to a whitelist of `
         + "the items it moves, in the game and paste the blueprint again, or in the configuration";
 }
 
 /**
  * Checks the pickup cell when the build is available and refuses filter modes the source cannot use.
  */
-export function assertInserterInScope(id: number, inserter: ScopedInserter, config: BeltPickupCellConfig = {}): void {
-    const problem = (config.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter);
+export function assertInserterInScope(id: number, inserter: ScopedInserter, config?: BeltPickupCellConfig): void {
+    const problem = (config?.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter, config);
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
@@ -516,7 +520,7 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
             const source = inserter.source;
             const problem = pickupOutOfScopeProblem(source)
                 ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
-                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
+                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter, config);
             if (problem) return pickupProblemOf(id, source, problem);
         } catch (error) {
             return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;
