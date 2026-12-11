@@ -1,12 +1,15 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 import {ChestType} from "../common/entity-types";
 import {ConfigPaths} from "../config/config-paths";
 import { TestConfigPaths } from "../../tests/configs/paths";
-import {loadConfigFromFile} from "../config/loader";
+import {loadConfigFromFile, parseConfig} from "../config/loader";
 import {withUnstatedLaneEnds} from "../entities/traits/lane-ends";
-import {EnableControlMode} from "../config/schema";
+import {EnableControlMode, type Config} from "../config/schema";
+import {Duration} from "../data-types";
 import {planClockAlternatives, runClockAlternativeTask} from "./alternatives";
 import {quiet} from "./generate-blueprint-test-helpers";
+import * as generation from "./generate-clock";
+import type {NotMadeClock} from "./why-not-stable";
 
 const options = {logger: quiet, factorio_states: false, fuel_consumption_view: false};
 
@@ -111,5 +114,77 @@ describe("the fractional swings task", () => {
         const plan = planClockAlternatives(await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20), options);
         expect(plan.context.fractional_is_primary).toBeUndefined();
         expect(ids(plan)).toContain("fractional");
+    });
+});
+
+describe("the primary window cycle limit for observed windows", () => {
+    const makers = [
+        { id: "derived", label: "Time-Study Windows" },
+        { id: "uneven-output", label: "Moved Output Swing" },
+    ];
+    const observed = (entry: { id: string }) => makers.some(maker => maker.id === entry.id);
+
+    function planAtPeriod(config: Config, ticks: number) {
+        const original = generation.generateClockWithSwingBackoff;
+        const duration = Duration.ofTicks(ticks);
+        let planning = true;
+        // Give the task planner the exact boundary period. Assess the clock on the repeat it was built for.
+        const generate = vi.spyOn(generation, "generateClockWithSwingBackoff").mockImplementationOnce((...args) => {
+            const clock = original(...args);
+            return { ...clock, get simulation_duration() { return planning ? duration : clock.simulation_duration; } };
+        });
+        const notMade: NotMadeClock[] = [];
+        try {
+            const plan = planClockAlternatives(config, { ...options, on_not_made: entry => notMade.push(entry) },
+                () => { planning = false; });
+            expect(plan.context.window_cycle_ticks).toBe(ticks);
+            return { tasks: plan.tasks, notMade: notMade.filter(observed) };
+        } finally {
+            generate.mockRestore();
+        }
+    }
+
+    it.each([
+        [2_399, false],
+        [2_400, false],
+        [2_400, true],
+    ])("offers both searches at %i ticks with forced search %s", async (ticks, forceSearch) => {
+        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: forceSearch } };
+        const { tasks, notMade } = planAtPeriod(config, ticks);
+        expect(tasks.filter(observed)).toEqual(makers.map(maker => ({ ...maker, only_when_needed: !forceSearch })));
+        expect(notMade).toEqual([]);
+    });
+
+    it.each([false, true])("reports both absent tasks over the limit with forced search %s", async forceSearch => {
+        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: forceSearch } };
+        const { tasks, notMade } = planAtPeriod(config, 2_401);
+        expect(tasks.filter(observed)).toEqual([]);
+        expect(notMade).toEqual(makers.map(maker => ({
+            ...maker, reason: expect.stringMatching(/primary.+2,401.+cycle.+2,400.+limit/i),
+        })));
+    });
+
+    it("keeps a fluid setpoint on the fluid-only path", async () => {
+        const config = await parseConfig(JSON.stringify({
+            setpoint: { item: "water", items_per_second: 10, copies: 1 },
+            machines: [{ id: 1, recipe: "ice-melting", prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
+            inserters: [{ id: 1, prototype: "bulk-inserter", quality: "normal", stack_size: 1,
+                source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, filters: ["ice"] }],
+            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: "ice", request_count: 50 }] }],
+            belts: [],
+        }));
+        const { tasks, notMade } = planAtPeriod(config, 2_401);
+        expect(tasks).toEqual([]);
+        expect(notMade).toEqual([]);
+    });
+
+    it("does not report observed-window refusals for a destroyed-item setpoint", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        expect(config.setpoint.counts).toBe("destroyed");
+        const { tasks, notMade } = planAtPeriod(config, 2_401);
+        expect(tasks.filter(observed)).toEqual([]);
+        expect(notMade).toEqual([]);
     });
 });
