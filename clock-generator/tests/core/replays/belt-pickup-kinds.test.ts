@@ -1,7 +1,7 @@
 import fs from "fs";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { cellOf } from "../../../src/config/inserter-scope";
@@ -23,6 +23,7 @@ import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, bel
  * that differ).
  *
  * BELT_PICKUP_KINDS_REPORT=<file> writes, per trace, the first sample that differs and what differs there.
+ * BELT_PICKUP_LEGACY_SAMPLES=<file> writes the two differing legacy traces' full core samples for comparison across revisions.
  */
 
 const replays = new Map<string, Replayed>();
@@ -206,6 +207,27 @@ const DEFERRED: Record<string, { sample: number; what: string; core: string; gam
     "matrix/turbo-s3-moving-lboth/14": { sample: 32, what: "held count", core: "3", game: "0" },
     "one-lane/turbo-s4-moving-l1/3": { sample: 42, what: "held count", core: "0", game: "4" },
 };
+
+describe("the recorded long-handed approaches", () => {
+    const traceIds = [
+        "matrix/turbo-s1-moving-lboth/14",
+        "matrix/turbo-s2-moving-lboth/14",
+        "matrix/turbo-s3-moving-lboth/14",
+        "one-lane/turbo-s4-moving-l1/3",
+    ];
+    for (const id of traceIds) {
+        const set = id.startsWith("matrix/") ? "matrix" : "one-lane";
+        const trace = all(set).find(t => t.id === id)!;
+        test(`${id}: matches every recorded replay sample`, () => {
+            expect(verdict(trace)).toBe("match");
+        });
+        test(`${id}: matches on product lanes at the recorded phase`, () => {
+            const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
+            const sample = trace.held.findIndex((count, s) => held[s] !== count);
+            expect(sample, `held at sample ${sample}: the core ${held[sample]}, the game ${trace.held[sample]}`).toBe(-1);
+        });
+    }
+});
 
 /** What the generator does with the config of a key: its lookup's outcome */
 const generatorRuns = (config: Config) => cellOf(config, config.inserters[0])?.outcome !== "refused";
@@ -506,6 +528,15 @@ describe("regressions, each tied to the held counts and departure samples of its
 });
 
 afterAll(() => {
+    const legacyFile = process.env.BELT_PICKUP_LEGACY_SAMPLES;
+    if (legacyFile) {
+        const samples: string[] = [];
+        for (const trace of all("matrix", t => LEGACY_NOT_MATCHED.includes(t.id))) {
+            let sample = 0;
+            replayKindTrace(trace, {}, observation => samples.push(JSON.stringify([trace.id, ++sample, observation])));
+        }
+        fs.writeFileSync(legacyFile, samples.join("\n") + "\n");
+    }
     const file = process.env.BELT_PICKUP_KINDS_REPORT;
     if (!file) return;
     const rows = ["trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key"];
