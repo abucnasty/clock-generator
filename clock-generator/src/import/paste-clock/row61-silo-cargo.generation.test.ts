@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { ConfigSchema } from "../../config/schema";
 import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
+import { askCorePart, type PartHand, type PartStep } from "../../../tests/core/core-part";
 
 const plate = "iron-plate";
 const gears = "iron-gear-wheel";
@@ -30,8 +31,30 @@ it("checks and clocks the gear chain alone", () => {
     expect(clock.stability_check.actual_output_items).toBeGreaterThan(0);
 });
 
-it("checks and scores gears with a silo cargo branch on the same belt", () => {
+it("checks and clocks the gear chain with cargo, and scores cargo separately from gears", () => {
     expect(() => validateConfig(withSilo, { logger: quiet })).not.toThrow();
     const clock = generateClockForConfig(withSilo, { logger: quiet, verify_as_built: true });
     expect(clock.stability_check.actual_output_items).toBeGreaterThan(0);
+    expect(clock.clock_windows).toHaveProperty("inserter:7", expect.arrayContaining([expect.objectContaining({
+        start: expect.any(Number), end: expect.any(Number),
+    })]));
+    const cycle = clock.simulation_duration.ticks;
+    expect(clock.clock_windows["inserter:7"]).toEqual([{ start: 0, end: 7 }]);
+    expect(cycle).toBeGreaterThan(8);
+    const controlled = {
+        ...withSilo,
+        inserters: withSilo.inserters.map(arm => {
+            const ranges = clock.clock_windows[`inserter:${arm.id}`];
+            return ranges ? { ...arm, overrides: { enable_control: { mode: "CLOCKED", ranges, window_cycle_ticks: cycle } } } : arm;
+        }),
+    };
+    const cargo = { container: "chest:3", item: plate };
+    const steps: PartStep[] = [{ container: cargo }];
+    for (let i = 0; i < Math.min(cycle * 2, 1200); i++) steps.push({ tick: {} });
+    steps.push({ hand: { inserter: "inserter:7" } }, { container: cargo });
+    const { answers } = askCorePart(controlled, steps, { configured_controls: true });
+    const accepted = (answers.at(-2) as PartHand).dropped;
+    const gain = Number(answers.at(-1)) - Number(answers[0]);
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBe(accepted);
 });
