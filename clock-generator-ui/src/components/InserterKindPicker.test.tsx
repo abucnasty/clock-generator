@@ -12,7 +12,7 @@ import { EntityEditDialog } from './EntityEditDialog';
 
 // the game's names of the five kinds, as the page has them from its game data
 const GAME_NAMES = names({ inserter: 'Inserter', 'long-handed-inserter': 'Long-handed inserter', 'fast-inserter': 'Fast inserter',
-    'bulk-inserter': 'Bulk inserter', 'stack-inserter': 'Stack inserter', 'burner-inserter': 'Burner inserter' });
+    'bulk-inserter': 'Bulk inserter', 'stack-inserter': 'Stack inserter', 'burner-inserter': 'Burner inserter', automatic: 'automatic' });
 const TYPES = ['Automatic', 'Inserter', 'Long-handed inserter', 'Fast inserter', 'Bulk inserter', 'Stack inserter'];
 const QUALITIES = ['Automatic', 'Normal', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 const type = () => screen.getByRole('combobox', { name: 'Type, Inserter 2' });
@@ -78,6 +78,19 @@ describe.each(['workbench', 'stacked'] as const)('the %s editor', layout => {
         await user.keyboard('{Escape}');
         await pick(user, type(), 'Inserter');
         expect(onChange.mock.calls[0][0]).toStrictEqual({ prototype: 'inserter' });
+    });
+
+    it('keeps a loaded prototype named automatic distinct from the Automatic option', async () => {
+        const { user } = showEditor({ prototype: 'automatic' });
+        const options = await optionsOf(user, type());
+        expect(options.map(option => option.textContent)).toEqual(['Automatic', 'automatic', ...TYPES.slice(1)]);
+        expect(options[1].getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('clears a loaded prototype named automatic when Automatic is chosen', async () => {
+        const { user, onChange } = showEditor({ prototype: 'automatic' });
+        await pick(user, type(), 'Automatic');
+        expect(onChange.mock.calls).toStrictEqual([[{ prototype: undefined }]]);
     });
 
     it('offers only kinds of the same reach on a row with captured geometry (INS-8)', async () => {

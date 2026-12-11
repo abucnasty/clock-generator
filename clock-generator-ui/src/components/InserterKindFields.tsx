@@ -12,6 +12,9 @@ const AUTOMATIC = 'automatic';
 type Quality = typeof MACHINE_QUALITIES[number];
 const QUALITY_CHOICES = [AUTOMATIC, ...MACHINE_QUALITIES] as const;
 const KNOWN_KINDS = new Set<string>(INSERTER_KINDS);
+const PROTOTYPE_PREFIX = 'prototype:';
+const prototypeChoice = (prototype: string) => `${PROTOTYPE_PREFIX}${prototype}`;
+const kindOf = (choice: string) => choice === AUTOMATIC ? undefined : choice.slice(PROTOTYPE_PREFIX.length);
 const withPicture = (picture: React.ReactNode, name: string) =>
     <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>{picture}{name}</Box>;
 
@@ -24,11 +27,15 @@ export function InserterKindFields({ value, label, compact, onChange }: {
 }) {
     const { itemLabel } = useGameNames();
     // a loaded kind outside the five stays the current value until another is chosen
-    const kinds = [AUTOMATIC, ...(value.prototype !== undefined && !KNOWN_KINDS.has(value.prototype) ? [value.prototype] : []), ...INSERTER_KINDS];
-    const current = value.prototype ?? AUTOMATIC;
-    const kindOf = (choice: string) => choice === AUTOMATIC ? undefined : choice;
+    const kinds = [AUTOMATIC,
+        ...(value.prototype !== undefined && !KNOWN_KINDS.has(value.prototype) ? [prototypeChoice(value.prototype)] : []),
+        ...INSERTER_KINDS.map(prototypeChoice)];
+    const current = value.prototype === undefined ? AUTOMATIC : prototypeChoice(value.prototype);
     const blocked = (choice: string) => choice !== current && reachChangeBlocked(value, kindOf(choice));
-    const kindName = (choice: string) => choice === AUTOMATIC ? 'Automatic' : withPicture(<FactorioIcon name={choice} size={16} alt="" />, itemLabel(choice));
+    const kindName = (choice: string) => {
+        const prototype = kindOf(choice);
+        return prototype === undefined ? 'Automatic' : withPicture(<FactorioIcon name={prototype} size={16} alt="" />, itemLabel(prototype));
+    };
     const fieldSx = compact ? { width: 220, maxWidth: '100%' } : { flex: '1 1 200px', minWidth: 0 };
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, ...(!compact && { width: '100%' }) }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, minWidth: 0 }}>
