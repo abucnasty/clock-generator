@@ -387,6 +387,8 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
         return None;
     }
     let mut budget = arm.motion_budget();
+    // The game tests the pickup box on the first update of a pickup. We test it on every update without a
+    // target. Both checks give the same results in these pickup replays.
     if arm.lock.is_none() && !arm.in_pickup_area() && !arm.step_with_budget(0.0, arm.reach, false, &mut budget) {
         return None;
     }
