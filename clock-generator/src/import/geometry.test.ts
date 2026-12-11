@@ -423,6 +423,54 @@ describe("vehicles, the box their ends are found by (derived)", () => {
     });
 });
 
+describe("a bulk inserter beside a parked car and a biochamber", () => {
+    const data = {
+        ...DATA,
+        "bulk-inserter": { type: "inserter", tile_width: 1, tile_height: 1, pickup_position: [0, -1], insert_position: [0, 1.2] } satisfies PrototypeRow & GeometryRow,
+        biochamber: { type: "assembling-machine", tile_width: 3, tile_height: 3, collision_box: [[-1.2, -1.2], [1.2, 1.2]] } satisfies PrototypeRow & GeometryRow,
+    };
+    const bookCar = { name: "car", x: -191.50390625, y: 5.15625, orientation: 0 };
+    const bookMachine = { name: "biochamber", x: -190.5, y: 7.5 };
+    const bookArm = { name: "bulk-inserter", x: -190.5, y: 5.5, direction: S };
+
+    function endOf(specs: Spec[]) {
+        const entities = blueprintOf(specs);
+        return geometryOf(worldOf(entities, data), entities, data).ends[0];
+    }
+
+    it.each([
+        { order: "car first", vehiclesAndMachines: [bookCar, bookMachine], car: 1, machine: 2 },
+        { order: "machine first", vehiclesAndMachines: [bookMachine, bookCar], car: 2, machine: 1 },
+    ])("picks up from the biochamber and drops into the car at the book offsets ($order)", ({ vehiclesAndMachines, car, machine }) => {
+        const end = endOf([...vehiclesAndMachines, bookArm]);
+        expect(end.pickup).toEqual({ x: -190.5, y: 6.5 });
+        expect(end.source_candidates).toEqual([1, 2]);
+        expect(end.sink_candidates).toEqual([car]);
+        expect(end.sink).toMatchObject({ entity_number: car, target: "chest", vehicle: true });
+        expect(end.source?.entity_number).toBe(machine);
+        expect(end.source?.target).toBe("machine");
+    });
+
+    it("leaves pickup unresolved at the forced offsets where both boxes contain the point", () => {
+        const end = endOf([
+            { name: "car", x: -0.125, y: 2.25, orientation: 0 },
+            { name: "biochamber", x: 0.5, y: 2.5 },
+            { name: "bulk-inserter", x: 0.5, y: 0.5, direction: S },
+            { name: "steel-chest", x: 0.5, y: -0.5 },
+        ]);
+        expect(end.pickup).toEqual({ x: 0.5, y: 1.5 });
+        expect(end.source_candidates).toEqual([1, 2]);
+        expect(end.source).toBeNull();
+        expect(end.sink).toMatchObject({ entity_number: 4, target: "chest" });
+    });
+
+    it("leaves the drop unresolved when the drop tile has both candidates", () => {
+        const end = endOf([bookCar, bookMachine, { ...bookArm, direction: N }]);
+        expect(end.sink_candidates).toEqual([1, 2]);
+        expect(end.sink).toBeNull();
+    });
+});
+
 const reporting = built(path.join(FIXTURES, "drop-and-lane-reads.scaffold"));
 const reportingRows = table(path.join(FIXTURES, "drop-and-lane-reads-expected.tsv"));
 

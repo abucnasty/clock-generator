@@ -1250,6 +1250,47 @@ describe("a paste with labs", () => {
     });
 });
 
+describe("a paste with a parked car beside the jelly biochambers", () => {
+    const biochamber = { name: "biochamber", quality: "legendary", recipe: "jellynut-processing" };
+    const arm = { name: "bulk-inserter", quality: "legendary", use_filters: true, filters: [{ index: 1, name: "jelly" }], spoil_priority: "spoiled-first" };
+    const otherSection = [72, 73, 74];
+    const blueprint = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [
+        { entity_number: 56, name: "car", position: { x: -191.50390625, y: 5.15625 }, orientation: 0 },
+        { ...biochamber, entity_number: 68, position: { x: -190.5, y: 2.5 } },
+        { ...arm, entity_number: 69, position: { x: -190.5, y: 4.5 }, mirror: true },
+        { ...arm, entity_number: 70, position: { x: -190.5, y: 5.5 }, direction: 8 },
+        { ...biochamber, entity_number: 71, position: { x: -190.5, y: 7.5 } },
+        { entity_number: 72, name: "wooden-chest", position: { x: 10.5, y: 0.5 } },
+        { entity_number: 73, name: "inserter", position: { x: 10.5, y: 1.5 } },
+        { entity_number: 74, name: "assembling-machine-2", position: { x: 10.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+    ] } });
+
+    it.each([
+        { part: "whole paste", selection: undefined },
+        { part: "selected jelly section", selection: [68, 71] },
+    ])("keeps inserter 70 from biochamber 71 to car 56 in the $part", ({ part, selection }) => {
+        const build = buildOf(importBlueprint(blueprint, { ...NO_RESEARCH, selection }, DATA), part);
+        const rowOf = (n: number) => build.entities.find((e) => e.entity_number === n)?.row;
+        expect(rowOf(68)?.list).toBe("machines");
+        expect(rowOf(71)?.list).toBe("machines");
+        if (selection) {
+            expect(build.selection?.units.length).toBeGreaterThan(0);
+            expect(build.entities.filter((e) => otherSection.includes(e.entity_number))).toEqual([]);
+        } else {
+            expect(rowOf(74)?.list).toBe("machines");
+        }
+        const row = rowOf(70);
+        expect(row?.list).toBe("inserters");
+        const inserter = build.inserters.find((i) => i.id === row?.id);
+        const machine = rowOf(71);
+        const car = rowOf(56);
+        expect(car?.list).toBe("chests");
+        expect(inserter?.source).toMatchObject({ type: "machine", id: machine?.id });
+        expect(inserter?.sink).toMatchObject({ type: "chest", id: car?.id });
+        expect(notesOf(build, "inserter-left-out:pickup")).not.toContain(70);
+    });
+});
+
 // ---------------------------------------------------------------- what the import leaves out: one reason each, also while a question is open
 
 describe("what the import leaves out", () => {

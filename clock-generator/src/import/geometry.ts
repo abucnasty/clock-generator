@@ -32,7 +32,7 @@ export type GeometryRow = {
     /** An inserter's pickup and drop vectors, facing north */
     pickup_position?: DataVector;
     insert_position?: DataVector;
-    /** A vehicle's box, facing north: [top-left, bottom-right] */
+    /** An entity's collision box, facing north: [top-left, bottom-right] */
     collision_box?: readonly [DataVector, DataVector];
     /** A belt piece's speed in tiles per tick */
     speed?: number;
@@ -57,10 +57,10 @@ export type InserterEnds = {
     inserter: number;
     pickup: Point;
     drop: Point;
-    /** The one entity of a target type whose box overlaps the tile of the point; null where none or more than one */
+    /** The resolved pickup and drop targets, or null when an end cannot be resolved */
     source: EndEntity | null;
     sink: EndEntity | null;
-    /** Every entity of a target type on that tile, by entity number: more than one makes the end null */
+    /** Every candidate on the end's tile, by entity number, including any resolved target */
     source_candidates: number[];
     sink_candidates: number[];
     basis: Basis;
@@ -291,17 +291,22 @@ function turnOf(orientation: number): { c: number; s: number } {
     return { c: Math.cos(a), s: Math.sin(a) };
 }
 
-function vehicleBox(entity: BlueprintEntityRead | undefined, placed: PlacedEntity, row: GeometryRow): Corners | null {
-    const box = row.collision_box;
+function collisionBox(position: Point, box: GeometryRow["collision_box"], orientation: number): Corners | null {
     const a = box ? prototypeVectorOf(box[0]) : null;
     const b = box ? prototypeVectorOf(box[1]) : null;
-    if (!a || !b) return null;
-    const orientation = entity?.orientation ?? 0;
-    if (!isNumber(orientation)) return null;
+    if (!a || !b || !isNumber(orientation)) return null;
     const { c, s } = turnOf(orientation);
-    const { x: px, y: py } = placed.position;
+    const { x: px, y: py } = position;
     const at = (x: number, y: number): Point => ({ x: px + x * c - y * s + 0, y: py + x * s + y * c + 0 });
     return [at(a.x, a.y), at(b.x, a.y), at(b.x, b.y), at(a.x, b.y)];
+}
+
+/** The corners are clockwise in blueprint coordinates, so the point must be on or inside every edge. */
+function containsPoint(box: Corners, point: Point): boolean {
+    return box.every((corner, i) => {
+        const next = box[(i + 1) % box.length];
+        return (next.x - corner.x) * (point.y - corner.y) - (next.y - corner.y) * (point.x - corner.x) >= 0;
+    });
 }
 
 /** Whether a convex polygon overlaps a tile shrunk by the margin: a separating axis test */
@@ -641,22 +646,30 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         if (e.prototype === null || !VEHICLE_TYPES.includes(e.prototype)) continue;
         const orientation = read.get(e.entity_number)?.orientation;
         if (orientation !== undefined && !isNumber(orientation)) problem("bad-orientation", e);
-        const box = vehicleBox(read.get(e.entity_number), e, rowOf(e.name) ?? { type: e.prototype });
+        const box = collisionBox(e.position, rowOf(e.name)?.collision_box, orientation ?? 0);
         if (box === null) problem("no-box", e);
         vehicles.push({ entity_number: e.entity_number, name: e.name, box });
     }
 
-    const endAt = (point: Point, self: number) => {
+    const endAt = (point: Point, self: number, side: "pickup" | "drop") => {
         const tile = tileOf(point);
-        const found: { entity: PlacedEntity; vehicle: boolean }[] = [];
+        const found: { entity: PlacedEntity; box: Corners | null }[] = [];
         const holder = world.entityAt(tile);
-        if (holder && holder.entity_number !== self && targetOf(holder.prototype)) found.push({ entity: holder, vehicle: false });
+        if (holder && holder.entity_number !== self && targetOf(holder.prototype)) found.push({ entity: holder, box: null });
         for (const v of vehicles) {
-            if (v.box && v.entity_number !== self && overlapsTile(v.box, tile)) found.push({ entity: world.entity(v.entity_number)!, vehicle: true });
+            if (v.box && v.entity_number !== self && overlapsTile(v.box, tile)) found.push({ entity: world.entity(v.entity_number)!, box: v.box });
         }
         found.sort((a, b) => a.entity.entity_number - b.entity.entity_number);
-        const one = found.length === 1 ? found[0] : null;
-        const end: EndEntity | null = one ? { entity_number: one.entity.entity_number, name: one.entity.name, target: targetOf(one.entity.prototype)!, vehicle: one.vehicle } : null;
+        let one = found.length === 1 ? found[0] : null;
+        if (side === "pickup" && found.length === 2 && holder?.prototype === "assembling-machine") {
+            const car = found.find((candidate) => candidate.entity.prototype === "car");
+            const machineBox = collisionBox(holder.position, rowOf(holder.name)?.collision_box, holder.direction / 16);
+            // In the recorded pickup, the machine holds the point and the car only overlaps the tile.
+            if (car?.box && machineBox && containsPoint(machineBox, point) && !containsPoint(car.box, point)) {
+                one = { entity: holder, box: null };
+            }
+        }
+        const end: EndEntity | null = one ? { entity_number: one.entity.entity_number, name: one.entity.name, target: targetOf(one.entity.prototype)!, vehicle: one.box !== null } : null;
         return { end, candidates: found.map((f) => f.entity.entity_number) };
     };
 
@@ -682,7 +695,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
             return { x: e.position.x + onGrid(t.x), y: e.position.y + onGrid(t.y) };
         };
         const pickup = at(pick), drop = at(put);
-        const source = endAt(pickup, e.entity_number), sink = endAt(drop, e.entity_number);
+        const source = endAt(pickup, e.entity_number, "pickup"), sink = endAt(drop, e.entity_number, "drop");
         const vehicleRead = (end: EndEntity | null) => !end || !end.vehicle || quarterTurned(read.get(end.entity_number));
         ends.push({
             inserter: e.entity_number,
