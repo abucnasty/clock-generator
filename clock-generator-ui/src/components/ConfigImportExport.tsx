@@ -81,6 +81,8 @@ interface BlueprintSession {
     selection: readonly number[];
     /** The setpoint is the import's suggestion, which follows each answer, until the user types one */
     suggested: boolean;
+    /** The user chose or cleared the item itself */
+    itemEdited: boolean;
     pasted: PastedBlueprint;
     /** The last ask failed: the dialog says so and imports nothing */
     failed: boolean;
@@ -553,10 +555,12 @@ export function ConfigImportExport({
      * can change, and is emptied where the answer suggests none; the import is asked once more where that changes the item
      * that holds, which can settle a drill's ore. Gives the item the answer was asked with.
      */
-    const settle = useCallback(async (session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; item: string }> => {
+    const settle = useCallback(async (
+        session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean, followSuggestion: () => boolean = () => true,
+    ): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; item: string }> => {
         const item = heldItem(session, ticked);
         const answer = await askBlueprint(session, item);
-        if (answer.kind !== 'build' || !session.suggested) return { session, answer, item };
+        if (answer.kind !== 'build' || !session.suggested || !followSuggestion()) return { session, answer, item };
         const suggestion = Option.toNullable(answer.suggested_target);
         const filled = suggestion === null ? null : targetToFill(suggestion);
         const setpoint = filled === null ? emptyRow(session.setpoint.copies)
@@ -574,7 +578,7 @@ export function ConfigImportExport({
         // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion, and is
         // empty, as over a build with no setpoint, where the paste suggests none; the copies start from the user's build
         const ticked = currentTarget.item === '';
-        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true, setpoint: emptyRow(currentTarget.copies) };
+        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true, itemEdited: false, setpoint: emptyRow(currentTarget.copies) };
         const ask = ++blueprintAskRef.current;
         let settled: Awaited<ReturnType<typeof settle>>;
         try {
@@ -599,19 +603,24 @@ export function ConfigImportExport({
     const askAgain = useCallback((first: BlueprintSession, firstTicked: boolean) => {
         const ask = ++blueprintAskRef.current;
         const request = pasteRequestRef.current;
+        const isCurrent = () => ask === blueprintAskRef.current && request === pasteRequestRef.current;
+        // A pick can keep the item already asked for. Use that answer without asking for its suggestion's item.
+        const followSuggestion = () => isCurrent() && !liveBlueprintRef.current.session?.itemEdited;
         setBlueprintAskOut(true);
-        // what the user changed since the ask started (a rate, an override) is in the live session, not in the one the ask began with
+        // Edits made while the ask was out are in the live session.
         const withTyped = (answered: BlueprintSession, live: BlueprintSession | undefined): BlueprintSession => {
             if (!live) return answered;
             // the rate follows the suggestion only while the live setpoint still does
             const rate = live.suggested ? answered.setpoint.items_per_second : live.setpoint.items_per_second;
-            return { ...answered, overrides: live.overrides, suggested: live.suggested, setpoint: { ...answered.setpoint, items_per_second: rate } };
+            const item = live.itemEdited ? live.setpoint.item : answered.setpoint.item;
+            return { ...answered, overrides: live.overrides, suggested: live.suggested, itemEdited: live.itemEdited,
+                setpoint: { ...answered.setpoint, item, items_per_second: rate } };
         };
         const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingOf(withTyped(answered, previous?.blueprint));
         const run = (next: BlueprintSession, ticked: boolean) => {
             const failed = (previous: PendingImport | null): PendingImport => pendingOf({ ...(previous?.blueprint ?? next), failed: true });
-            settle(next, ticked).then(({ session, answer, item }) => {
-                if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
+            settle(next, ticked, followSuggestion).then(({ session, answer, item }) => {
+                if (!isCurrent()) return;
                 if (answer.kind !== 'build') {
                     setBlueprintAskOut(false);
                     setPendingImport(failed);
@@ -629,7 +638,7 @@ export function ConfigImportExport({
                 }
                 setBlueprintAskOut(false);
             }, error => {
-                if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
+                if (!isCurrent()) return;
                 console.error('Blueprint paste error:', error);
                 setBlueprintAskOut(false);
                 setPendingImport(failed);
@@ -639,7 +648,7 @@ export function ConfigImportExport({
     }, [pendingOf, settle, heldItem]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
-    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'overrides' | 'selection'>>) => {
+    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection'>>) => {
         const current = pendingImport?.blueprint;
         if (!current) return;
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
@@ -1118,12 +1127,18 @@ export function ConfigImportExport({
                         {pendingImport.fill || pendingImport.blueprint ? (
                             <Box>
                                 {pendingImport.blueprint
-                                    ? <BlueprintSetpointRow setpoint={displayedSetpoint!} onSetpointChange={setpoint => changeBlueprint({ setpoint: {
-                                        ...pendingImport.blueprint!.setpoint,
-                                        ...(setpoint.item !== displayedSetpoint!.item && { item: setpoint.item }),
-                                        ...(setpoint.items_per_second !== displayedSetpoint!.items_per_second && { items_per_second: setpoint.items_per_second }),
-                                        ...(setpoint.copies !== displayedSetpoint!.copies && { copies: setpoint.copies }),
-                                    } })} itemNames={itemNames}
+                                    ? <BlueprintSetpointRow setpoint={displayedSetpoint!} onSetpointChange={setpoint => {
+                                        const itemChanged = setpoint.item !== displayedSetpoint!.item;
+                                        changeBlueprint({
+                                            ...(itemChanged && { itemEdited: true }),
+                                            setpoint: {
+                                                ...pendingImport.blueprint!.setpoint,
+                                                ...(itemChanged && { item: setpoint.item }),
+                                                ...(setpoint.items_per_second !== displayedSetpoint!.items_per_second && { items_per_second: setpoint.items_per_second }),
+                                                ...(setpoint.copies !== displayedSetpoint!.copies && { copies: setpoint.copies }),
+                                            },
+                                        });
+                                    }} itemNames={itemNames}
                                         checked={selectedSelections.target} locked={candidate !== undefined} onToggle={toggleBlueprintTarget}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel

@@ -1950,19 +1950,67 @@ describe('a pasted blueprint', () => {
                     expect(props.onApplyPaste).not.toHaveBeenCalled();
                 });
 
-                describe('a rate typed on the empty row of that section, with the row unticked, when the whole paste is picked again', () => {
-                    /** Pastes the two sections over the open setpoint, leaves the row unticked, and picks the section with no recipe */
-                    async function pasteUnticked() {
+                describe('returning to the whole paste from the section with no suggestion', () => {
+                    async function pasteEmptySection(ticked = false) {
                         openSetpoint();
                         const view = Render();
                         await pasteText(sectioned());
                         const dialog = await dialogOpen();
                         await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
                         expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
+                        if (ticked) await tickRow(dialog, view.user);
                         await pick(dialog, view.user, NO_RECIPE, 'Section 2 picked: 0 machines');
                         expect(itemOf(dialog)).toBe('');
                         return { ...view, dialog };
                     }
+
+                    it.each([
+                        { when: 'before', ticked: false },
+                        { when: 'during', ticked: false },
+                        { when: 'during', ticked: true },
+                        { when: 'after', ticked: false },
+                    ])('asks and imports with Iron gear wheel when picked $when the re-read (initially ticked: $ticked)', async ({ when, ticked }) => {
+                        props.itemNames = [A, B];
+                        const { user, dialog } = await pasteEmptySection(ticked);
+                        const chooseGear = async () => {
+                            await user.click(rowOf(dialog).getByRole('combobox', { name: 'Setpoint item' }));
+                            await user.click(await screen.findByRole('option', { name: A }));
+                            expect(itemOf(dialog)).toBe(A);
+                            expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
+                        };
+                        const beforeRead = askedItems().length;
+                        if (when === 'before') await chooseGear();
+
+                        let release!: () => void;
+                        const held = new Promise<void>(resolve => { release = resolve; });
+                        const worker = validate.getMockImplementation()!;
+                        validate.mockImplementation(async (query: EngineQuery) => {
+                            if (query.kind === 'pasted-blueprint') await held;
+                            return worker(query);
+                        });
+                        try {
+                            await user.click(within(dialog).getByRole('radio', { name: WHOLE }));
+                            await within(dialog).findByText('Reading the blueprint again…');
+                            expect(apply().disabled).toBe(true);
+                            if (when === 'during') await chooseGear();
+                            expect(askedItems().slice(beforeRead)).toEqual([A]);
+                        } finally {
+                            await act(async () => { release(); await held; });
+                        }
+                        await within(dialog).findByText('The whole paste: 1 machine', { exact: true });
+                        await settled(dialog);
+                        if (when === 'after') await chooseGear();
+
+                        const shownItem = itemOf(dialog);
+                        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                        await user.click(apply());
+                        expect({
+                            shownItem,
+                            askedItems: askedItems().slice(beforeRead),
+                            appliedItem: vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint.item,
+                        }).toEqual({ shownItem: A, askedItems: [A], appliedItem: A });
+                    });
+
                     /** The row, the last ask and what Apply writes: all with the whole paste's item B, at the typed 2/s */
                     async function expectOneItem(dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) {
                         expect(itemOf(dialog)).toMatch(/copper.cable/i);
@@ -1977,7 +2025,7 @@ describe('a pasted blueprint', () => {
                     }
 
                     it('asks again with the item the answer puts in the row, where the rate was typed while that answer was out', async () => {
-                        const { user, dialog } = await pasteUnticked();
+                        const { user, dialog } = await pasteEmptySection();
                         let release!: () => void;
                         const held = new Promise<void>(resolve => { release = resolve; });
                         const worker = validate.getMockImplementation()!;
@@ -1996,7 +2044,7 @@ describe('a pasted blueprint', () => {
                     });
 
                     it('asks with the item in the row, where the rate was typed after that answer (control)', async () => {
-                        const { user, dialog } = await pasteUnticked();
+                        const { user, dialog } = await pasteEmptySection();
                         await pick(dialog, user, WHOLE, 'The whole paste: 1 machine');
                         expect(askedItems().at(-1)).toBe(A);
                         await typeInto(user, rateOf(dialog), '2');
