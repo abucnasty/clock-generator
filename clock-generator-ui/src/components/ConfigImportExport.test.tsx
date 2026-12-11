@@ -312,8 +312,8 @@ describe('a pasted blueprint', () => {
             expect(slot(dialog, /Filter 1: iron-ore/)).toBeDefined();
 
             validate.mockImplementation(worker);
-            fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 });
-            fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) }));
+            await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+            await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
             await settled();
             expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: ['iron-ore'] } });
             fireEvent.click(within(dialog).getByLabelText(/iron.gear.wheel/i, { selector: 'input[type="radio"]' }));
