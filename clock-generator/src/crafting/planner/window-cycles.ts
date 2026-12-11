@@ -17,7 +17,7 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../sequence/cycle/target-ends";
 import { SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../plan/clock-window-cycle-limit";
-import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../sequence/cycle/swing-distribution";
 import { TargetProductionRate } from "../target-production-rate";
 import { CycleMeasure, cycleMeasureOf } from "./composition";
@@ -143,6 +143,7 @@ function choiceOf(count: ListedCount, group: number): WindowCycleChoice {
  * counts start from. It is the planned count but for fractional swings and takers that share a machine's output.
  */
 function outputSwingsOf(cycle: OutputCyclePlan, registry: ReadableEntityRegistry, target: TargetItem): number {
+    if (usesMachineOutputShares(cycle)) return Math.max(1, Math.round(plannedTerminalSwingCount(cycle)!));
     const machines = targetMachinesOf(target, registry);
     const takers_of = machines.map(machine => new Set(targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const inserters = registry.getAll().filter(Entity.isInserter);

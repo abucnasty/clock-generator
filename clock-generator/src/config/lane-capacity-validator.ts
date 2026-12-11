@@ -88,7 +88,7 @@ export function lanesCapacityOf(belt: Config['belts'][number], lanes: readonly n
 function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set()): LaneFlow[] {
     const read_sides = config.output_belt === undefined;
     const registry = createEntityRegistryFromConfig(config);
-    const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
+    const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);
     const seconds = cycle.total_duration_ticks.divide(60);
     const flows: LaneFlow[] = [];
     for (const transfer of cycle.entity_transfer_map.values()) {

@@ -32,4 +32,5 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- planning: made targets share whole output hands by machine speed and report cycle limits
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks

@@ -1209,7 +1209,7 @@ export function targetRatesOf(config: Config, ends: OutputEnds): TargetRates | n
         const crafts_per_second = new Map(computeMachineTargetRates(config).map(rate => [rate.machine_id,
             rate.output_rate_per_second / traitsOfMachine(traits, EntityId.forMachine(rate.machine_id).id).yield.results[0].expected_per_craft]));
         const registry = createEntityRegistryFromConfig(config);
-        const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
+        const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);
         const seconds = cycle.total_duration_ticks.divide(60);
         const output_inserters = new Map<number, { items_per_second: number; hand: number }>();
         // the machine each inserter of the config takes from, by the inserter's id

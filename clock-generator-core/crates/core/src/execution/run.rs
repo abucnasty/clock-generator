@@ -28,7 +28,7 @@ use super::repeat::{
 type Res<T> = Result<T, String>;
 
 /// `SIMULATION_BUDGET_TICKS` (plan/clock-window-cycle-limit.ts 10)
-pub(super) const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
+pub(crate) const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
 
 /// `DEFAULT_WARMUP_WINDOW_CYCLES` (unclocked-run.ts 1296)
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;

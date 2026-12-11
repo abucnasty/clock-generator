@@ -51,6 +51,7 @@ export function madeTargetBalance(
     swings: Fraction,
     output_stack_size: number,
     cycle_ticks?: number,
+    output_shares?: ReadonlyMap<string, Fraction>,
 ): Balance {
     assertMachineResultTargetsSupported(entity_registry);
     assert(output_machines.length > 0, "At least one output machine is required");
@@ -75,7 +76,7 @@ export function madeTargetBalance(
     });
     const { facts, graph } = balanceBuildOf(config);
     return balanceOf(facts, graph, {
-        counts: "made", item: output_machines[0].output.item_name, outputs, swings, hand: output_stack_size, cycle_ticks,
+        counts: "made", item: output_machines[0].output.item_name, outputs, swings, output_shares, hand: output_stack_size, cycle_ticks,
         idle_fillers: idleFillersOf(entity_registry),
     });
 }

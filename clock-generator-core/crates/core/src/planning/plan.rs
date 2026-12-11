@@ -9,6 +9,9 @@
 pub use crate::fraction::Fraction;
 use serde_json::Value;
 
+#[path = "output_shares.rs"]
+mod output_shares;
+
 type Res<T> = Result<T, String>;
 
 pub struct PlanOutput {
@@ -26,6 +29,7 @@ pub struct PlanOutput {
 
 pub struct PlanMachine {
     pub key: String,
+    pub recipe: String,
     pub productivity: f64,
     pub crafting_speed: f64,
     pub energy_required: f64,
@@ -172,6 +176,7 @@ pub struct Plan {
     /// `swingsMadeOf` the prepare's crafts (`fractionalStartOf`); none for a destroyed target (no prepare)
     pub fractional_start: Option<Fraction>,
     pub swings: Fraction,
+    shares_by_speed: bool,
     pub swings_overridden: bool,
     /// The sub-cycles of fractional swings (`OutputCyclePlan.cycle_multiplier`): set only where they are asked and above 1
     pub cycle_multiplier: Option<f64>,
@@ -232,12 +237,13 @@ impl Plan {
     /// plannedOutputSwingCount: the swings a cycle of the first output machine over all its output inserters (for a
     /// destroyed target, the hands brought into the first machine that destroys it)
     pub fn used_terminal_swing_count(&self, b: &PlanBuild) -> f64 {
-        1f64.max(self.first_machine_swings(b).round())
+        let swings = if self.shares_by_speed { self.swings.to_decimal() } else { self.first_machine_swings(b) };
+        1f64.max(swings.round())
     }
 
     /// `validateConfig`'s `output_swings_per_cycle` (validate-config.ts): the same sum unrounded, 1 where it is 0 (or NaN)
     pub fn output_swings_per_cycle(&self, b: &PlanBuild) -> f64 {
-        let swings = self.first_machine_swings(b);
+        let swings = if self.shares_by_speed { self.swings.to_decimal() } else { self.first_machine_swings(b) };
         if swings == 0.0 || swings.is_nan() {
             1.0
         } else {
@@ -934,10 +940,12 @@ struct OutputSeed {
 }
 
 /// balanceMade; `cycle_ticks` the seed's (`Duration.ofTicks` of the window cycle's decimal), for the export belts
-fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64) -> Res<Vec<Transfer>> {
+fn balance_made(view: &View, item: &str, outputs: &[OutputSeed], swings: &Fraction, hand: f64, cycle_ticks: f64,
+    shares: &std::collections::HashMap<&str, Fraction>) -> Res<Vec<Transfer>> {
     let mut listing = Listing::default();
     let mut direct = Asked::new();
     for o in outputs {
+        let swings = shares.get(o.machine.as_str()).unwrap_or(swings);
         let per_taker = swings.div(&parse(o.takers.len() as f64)?)?;
         for (entity, h) in &o.takers {
             listing.add(Transfer { entity: entity.clone(), items: vec![(item.to_string(), per_taker)], total: per_taker, needed: None, stack: *h })?;
@@ -1164,7 +1172,11 @@ pub fn plan_of(
             feeders: if container.is_none() { vec![] } else { feeders.iter().map(seed).collect() },
         });
     }
-    let transfers = balance_made(&view, targets[0].main(), &seeds, &swings, stack, total_duration_ticks.to_decimal())?;
+    let groups = output_shares::recipe_shares_of(b, &targets, stack)?;
+    let transfers = output_shares::allocate_output_transfers(
+        &groups, &swings, &total_duration_ticks, stack, s.exact, o,
+        |shares| balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares),
+    )?;
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
     // by entity in the transfers' order
     let mut cycle_multiplier = None;
@@ -1204,6 +1216,7 @@ pub fn plan_of(
         total_duration_ticks,
         fractional_start: Some(fractional_start),
         swings,
+        shares_by_speed: !groups.is_empty(),
         swings_overridden: o.terminal_swing_count.is_some(),
         cycle_multiplier,
         swing_distribution,
@@ -1497,6 +1510,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         total_duration_ticks,
         fractional_start: None,
         swings: parse(whole_hands)?,
+        shares_by_speed: false,
         swings_overridden: forced.is_some(),
         cycle_multiplier: None,
         swing_distribution: Vec::new(),

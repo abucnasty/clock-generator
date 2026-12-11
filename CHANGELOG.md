@@ -38,6 +38,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- generation: machines making the same recipe share the target according to their output rates
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint

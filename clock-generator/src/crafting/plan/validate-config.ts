@@ -8,7 +8,7 @@ import { assertFeasible } from "../feasibility/assert-feasible";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
-import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { Logger } from "../../common/logger";
 import { Inserter, type ReadableEntityRegistry } from "../../entities";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../plan/unclocked-run";
@@ -66,7 +66,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     const output_ids = new Set(all_output_inserters
         .filter(it => machine_of(it) === first_output_machine_id)
         .map(it => it.entity_id.id));
-    const output_swings_per_cycle = output_cycle_plan.entity_transfer_map.entries_array()
+    const output_swings_per_cycle = usesMachineOutputShares(output_cycle_plan) ? plannedTerminalSwingCount(output_cycle_plan)! : output_cycle_plan.entity_transfer_map.entries_array()
         .filter(([entity_id]) => output_ids.has(entity_id.id))
         .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
     return {

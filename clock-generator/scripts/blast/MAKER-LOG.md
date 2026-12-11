@@ -349,6 +349,7 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `has_drills` | none | `not_made`: Time-Division Windows are not made for a build with drills |
 | `no_search_pick` | `search` | `not_made`: the search for a moved output swing (`moved_output_swing`) or a shifted cycle (`phase_shifted_batch`) found none that passes the clock-only check |
 | `fractional_swings_over_limit` | `sub_cycle` (null where the swings divide evenly), `swings_required`, `swings_max`, `total_swings`, `cycle_multiplier` | `not_made`: the insertion limits do not allow the fractional swings |
+| `output_share_limit` | `hands_required` (exact text), `window_cycle_ticks` | `not_made`: the named machines or their output paths cannot fit the required whole hands in a balanced repeat |
 | `window_cycle_not_whole`, `recommended_not_a_part`, `plans_on_other_window_cycle`, `no_source_has_choice`, `keeps_recommended_clock` | `window_cycle_ticks`; none; `planned_ticks`, `recommended_ticks`; none; none | `not_made`: Coordinated Sources had nothing to compose |
 | `no_metered_takers` | `target_machines` (the machines that make the target) | `not_made`: Round-Robin Polling with metered takers needs a machine that hands an ingredient to two or more of the machines that make the target |
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |

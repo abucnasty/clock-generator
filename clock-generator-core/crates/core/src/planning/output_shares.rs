@@ -1,0 +1,231 @@
+//! Whole-hand output allocation, mirrored by sequence/cycle/output-shares.ts.
+use super::{Fraction, PlanBuild, PlanMachine, PlanOverrides, Res, Transfer, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
+use crate::execution::{repeat::subtick_period, run::SIMULATION_BUDGET_TICKS};
+use std::collections::HashMap;
+
+struct OutputArm<'a> {
+    id: &'a str,
+    hands: Fraction,
+    ticks: f64,
+}
+
+struct OutputMachine<'a> {
+    id: &'a str,
+    rate: Fraction,
+    arms: Vec<OutputArm<'a>>,
+}
+
+pub(super) struct RecipeShare<'a> {
+    machines: Vec<OutputMachine<'a>>,
+    rate: Fraction,
+}
+
+pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMachine], hand: f64) -> Res<Vec<RecipeShare<'a>>> {
+    let mut by_recipe = Vec::<(&str, Vec<&PlanMachine>)>::new();
+    for machine in machines {
+        if let Some((_, group)) = by_recipe.iter_mut().find(|(recipe, _)| *recipe == machine.recipe) {
+            group.push(machine);
+        } else {
+            by_recipe.push((&machine.recipe, vec![machine]));
+        }
+    }
+    let mut shares = Vec::new();
+    for (_, mut group) in by_recipe.into_iter().filter(|(_, group)| group.len() > 1) {
+        group.sort_by_key(|machine| machine.key.rsplit_once(':').and_then(|(_, id)| id.parse::<u64>().ok()));
+        let rates = group.iter().map(|machine| {
+            per_craft(&machine.outputs[0], machine.productivity)?
+                .mul(&parse(machine.crafting_speed)?)?.div(&parse(machine.energy_required)?)
+        }).collect::<Res<Vec<_>>>()?;
+        if rates.iter().all(|rate| *rate == rates[0]) {
+            continue;
+        }
+        let mut outputs = Vec::new();
+        let mut sum = Fraction::whole(0);
+        for (machine, rate) in group.into_iter().zip(rates) {
+            let (feeders, container, takers) = build.output_path_of(machine)?;
+            let final_arms = if container.is_some() { &takers } else { &feeders };
+            let arm_of = |arm: &'a super::PlanInserter, hands| -> Res<OutputArm<'a>> {
+                Ok(OutputArm { id: &arm.key, hands, ticks: arm.pickup_ticks + arm.drop_ticks.clone()? + 2.0 * arm.swing_ticks })
+            };
+            let each = Fraction::of(1.0, final_arms.len() as f64)?;
+            let mut arms = final_arms.iter().map(|arm| arm_of(arm, each)).collect::<Res<Vec<_>>>()?;
+            if container.is_some() {
+                for arm in &feeders {
+                    let hands = Fraction::of(hand, feeders.len() as f64 * arm.hand_for(machine.main()))?;
+                    arms.push(arm_of(arm, hands)?);
+                }
+            }
+            outputs.push(OutputMachine { id: &machine.key, rate, arms });
+            sum = sum.add(&rate)?;
+        }
+        shares.push(RecipeShare { machines: outputs, rate: sum });
+    }
+    Ok(shares)
+}
+
+struct HandLimit<'a, 'b> {
+    machine: &'b OutputMachine<'a>,
+    cap: f64,
+    path: String,
+    quantum: f64,
+}
+
+fn lcm(a: f64, b: f64) -> f64 {
+    a / gcd(a, b) * b
+}
+
+fn limit_of<'a, 'b>(machine: &'b OutputMachine<'a>, period: &Fraction, hand: f64) -> Res<HandLimit<'a, 'b>> {
+    let mut cap = machine.rate.mul(period)?.div(&parse(60.0 * hand)?)?.to_decimal().floor();
+    let mut path = format!("crafting at {} items/s", machine.rate.to_decimal());
+    let mut quantum = 1.0;
+    for arm in &machine.arms {
+        quantum = lcm(quantum, arm.hands.denominator());
+        let arm_cap = parse(period.div(&parse(arm.ticks)?)?.to_decimal().floor())?.div(&arm.hands)?.to_decimal().floor();
+        if arm_cap < cap {
+            cap = arm_cap;
+            path = format!("{} at {} ticks/hand", arm.id, arm.ticks);
+        }
+    }
+    Ok(HandLimit { machine, cap, path, quantum })
+}
+
+struct Share {
+    allocated: f64,
+    max: f64,
+    deficit: Fraction,
+}
+
+fn allocate(group: &RecipeShare, limits: &[HandLimit], demand: f64, quantum: f64) -> Res<Option<Vec<f64>>> {
+    if demand % quantum != 0.0 {
+        return Ok(None);
+    }
+    let units = demand / quantum;
+    let mut entries = limits.iter().map(|limit| {
+        let ideal = limit.machine.rate.mul(&parse(units)?)?.div(&group.rate)?;
+        let max = (limit.cap / quantum).floor();
+        let allocated = ideal.to_decimal().floor().min(max);
+        Ok(Share { allocated, max, deficit: ideal.sub(&parse(allocated)?)? })
+    }).collect::<Res<Vec<_>>>()?;
+    if entries.iter().map(|entry| entry.max).sum::<f64>() < units {
+        return Ok(None);
+    }
+    let mut left = units - entries.iter().map(|entry| entry.allocated).sum::<f64>();
+    while left > 0.0 {
+        let mut next: Option<usize> = None;
+        for (index, entry) in entries.iter().enumerate() {
+            if entry.allocated < entry.max && (next.is_none() || entry.deficit.sub(&entries[next.unwrap()].deficit)?.numerator() > 0.0) {
+                next = Some(index);
+            }
+        }
+        let entry = &mut entries[next.expect("the group has space for the residual hand")];
+        entry.allocated += 1.0;
+        entry.deficit = entry.deficit.sub(&Fraction::whole(1))?;
+        left -= 1.0;
+    }
+    Ok(Some(entries.into_iter().map(|entry| entry.allocated * quantum).collect()))
+}
+
+fn divisors(value: f64) -> Vec<f64> {
+    let (mut small, mut large) = (Vec::new(), Vec::new());
+    let mut at = 1.0;
+    while at * at <= value {
+        if value % at == 0.0 {
+            small.push(at);
+            if at * at != value {
+                large.push(value / at);
+            }
+        }
+        at += 1.0;
+    }
+    small.extend(large.into_iter().rev());
+    small
+}
+
+struct Attempt<'a, 'b> {
+    group: &'b RecipeShare<'a>,
+    period: Fraction,
+    demand: Fraction,
+    limits: Vec<HandLimit<'a, 'b>>,
+}
+
+impl<'a, 'b> Attempt<'a, 'b> {
+    fn at(group: &'b RecipeShare<'a>, swings: &Fraction, cycles: f64, period: Fraction, hand: f64) -> Res<Self> {
+        let demand = swings.mul(&parse(group.machines.len() as f64)?)?.mul(&parse(cycles)?)?;
+        let limits = group.machines.iter().map(|machine| limit_of(machine, &period, hand)).collect::<Res<_>>()?;
+        Ok(Self { group, period, demand, limits })
+    }
+
+    fn refusal(&self, why: &str) -> String {
+        let demand = if self.demand.denominator() == 1.0 { self.demand.numerator().to_string() }
+            else { format!("{}/{}", self.demand.numerator(), self.demand.denominator()) };
+        let details = self.limits.iter().map(|limit| {
+            let unit = if limit.cap == 1.0 { "hand" } else { "hands" };
+            let quantum = if limit.quantum == 1.0 { String::new() } else { format!(", in multiples of {} hands", limit.quantum) };
+            format!("{}: {} {unit} ({}{quantum})", limit.machine.id, limit.cap, limit.path)
+        }).collect::<Vec<_>>().join(", ");
+        format!("Output shares cannot fit {demand} hands in {} ticks. {details}. {why}", self.period.to_decimal())
+    }
+}
+
+pub(super) fn allocate_output_transfers<'a>(
+    groups: &[RecipeShare<'a>], swings: &Fraction, ticks: &Fraction, hand: f64, exact: Option<(f64, f64)>, overrides: &PlanOverrides,
+    balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
+) -> Res<Vec<Transfer>> {
+    let legacy = balance(&HashMap::new())?;
+    if groups.is_empty() {
+        return Ok(legacy);
+    }
+    let ignored = &overrides.ignored_lcm_ingredients;
+    let forced = overrides.lcm;
+    let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy, ignored, exact)? };
+    let period_of = |cycles| match exact {
+        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle"),
+        None => ticks.mul(&parse(cycles)?),
+    };
+    let mut cycles = first;
+    let mut last = None;
+    while safe_positive(cycles) {
+        let period = period_of(cycles)?;
+        if period.to_decimal() >= SIMULATION_BUDGET_TICKS ||
+            subtick_period(period.to_decimal(), exact.map(|_| period)).is_some_and(|(p, _)| p as f64 >= SIMULATION_BUDGET_TICKS) {
+            break;
+        }
+        let attempts = groups.iter().map(|group| Attempt::at(group, swings, cycles, period, hand)).collect::<Res<Vec<_>>>()?;
+        for batch in divisors(first) {
+            let mut shares = HashMap::new();
+            for attempt in &attempts {
+                last = Some(Attempt::at(attempt.group, swings, cycles, period, hand)?);
+                let quantum = attempt.limits.iter().fold(batch, |step, limit| lcm(step, limit.quantum));
+                if attempt.demand.denominator() != 1.0 {
+                    break;
+                }
+                let Some(allocation) = allocate(attempt.group, &attempt.limits, attempt.demand.numerator(), quantum)? else { break };
+                for (limit, hands) in attempt.limits.iter().zip(allocation) {
+                    shares.insert(limit.machine.id, Fraction::of(hands, cycles)?);
+                }
+            }
+            if shares.len() != attempts.iter().map(|attempt| attempt.limits.len()).sum::<usize>() {
+                continue;
+            }
+            let transfers = balance(&shares)?;
+            let computed = lcm_of(&transfers, ignored, exact)?;
+            if if forced.is_some() { cycles % computed == 0.0 } else { computed == cycles } {
+                return Ok(transfers);
+            }
+        }
+        let mut too_slow = false;
+        for attempt in attempts {
+            too_slow |= attempt.group.rate.mul(&period)?.div(&parse(60.0 * hand)?)?.sub(&attempt.demand)?.numerator() < 0.0;
+        }
+        if forced.is_some() || too_slow {
+            break;
+        }
+        cycles += first;
+    }
+    let attempt = match last { Some(attempt) => attempt, None => Attempt::at(&groups[0], swings, first, period_of(first)?, hand)? };
+    let why = match forced {
+        None => format!("No balanced whole-hand repeat fits below the {SIMULATION_BUDGET_TICKS}-tick period and counter limit."),
+        Some(cycles) => format!("The forced repeat of {cycles} cycles must also fit the balanced transfers and the {SIMULATION_BUDGET_TICKS}-tick limit."),
+    };
+    Err(attempt.refusal(&why))
+}
