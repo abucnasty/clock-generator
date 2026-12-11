@@ -1563,10 +1563,11 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
     };
 
     it.each([false, true])("clocks uncommon gear cargo like normal gear (from chest: %s)", from_chest => {
-        const normal = generateQuietClockAlternatives(gear(false, from_chest)).alternatives[0];
-        const uncommon = generateQuietClockAlternatives(gear(true, from_chest)).alternatives[0];
-        expect(normal.result.stability_check.expected_output_items).toBeGreaterThan(0);
-        expect(uncommon.result.stability_check.expected_output_items).toBe(normal.result.stability_check.expected_output_items);
+        // the selected clock alone: the alternatives of the chest-fed build take minutes on CI
+        const normal = generateClockForConfig(gear(false, from_chest), { logger: quiet });
+        const uncommon = generateClockForConfig(gear(true, from_chest), { logger: quiet });
+        expect(normal.stability_check.expected_output_items).toBeGreaterThan(0);
+        expect(uncommon.stability_check.expected_output_items).toBe(normal.stability_check.expected_output_items);
         expect(toPlannerFacts(gear(true, from_chest)).edges).toContainEqual(expect.objectContaining({
             entity: "inserter:2", item: "iron-gear-wheel/uncommon", lands_in: "storage",
         }));
