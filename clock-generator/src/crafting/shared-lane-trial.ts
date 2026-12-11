@@ -26,7 +26,8 @@ import { OpenRange } from "../data-types";
 import { buildToNameOf } from "./build-names";
 import { SerializableClockWindows } from "./clock";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
-import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, type SkippedTrial, trialCountOf, type TrialCount, withEveryTrialCounted } from "./disturbance-trial";
+import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, recoveredOnSampledCounter, type SkippedTrial, trialCountOf,
+    type TrialCount, withEveryTrialCounted, withSampledCounterRecovery } from "./disturbance-trial";
 import { canonicalKey } from "./plan/run-memo";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
@@ -169,6 +170,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     const base: CopiesTrialVerdict = { survives: true, lanes: shared_keys, expected_output_items, recovered_after_window_cycles: 0 };
     const not_judged = new Set<number>();
     let recovered = 0;
+    let needs_sampled_recovery = false;
     for (const { under, layouts } of readings) {
         for (const layout of layouts) {
             // `runOnSharedLanes(...).disturbance_trial`, through the run backend's hook above the seam where one is installed
@@ -206,8 +208,12 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                             loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && loss.item === under.setpoint.item, buildToNameOf(config)) };
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
+                needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);
             }
         }
     }
-    return { ...base, recovered_after_window_cycles: recovered, ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }) };
+    return withSampledCounterRecovery({
+        ...base, recovered_after_window_cycles: recovered,
+        ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
+    }, needs_sampled_recovery);
 }

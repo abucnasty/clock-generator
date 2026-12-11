@@ -905,10 +905,20 @@ const automation240: JobCheck[] = [
     },
 ];
 
+const rocketFuel: JobCheck[] = [{
+    name: 'fully confirms Time-Study Windows when shortened confirmation needs sampled recovery',
+    run: ({ generated }) => {
+        const check = byId(generated, 'time_study_windows').result.stability_check.as_built;
+        expect(check?.start_phases_checked).toBe(112);
+        expect(check?.confirmation_cut).toBeUndefined();
+    },
+}];
+
 export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
     'config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN': productivityChain,
     'config-AGRICULTURAL_SCIENCE_250': [...agriculturalScience, ...agriculturalBackedUp],
     'config-PROCESSING_UNIT_80_CIRCUIT_EXPORT': circuitExport,
+    'config-ROCKET_FUEL_60': rocketFuel,
     'config-STEEL_PLATE_26_WAGON_CHEST': steelWagon,
     'config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN': utility480,
     'config-UTILITY_SCIENCE_320_METERED_TAKERS': utility320,
