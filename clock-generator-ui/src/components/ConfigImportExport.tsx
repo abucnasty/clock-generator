@@ -534,20 +534,30 @@ export function ConfigImportExport({
         (ticked && session.setpoint.item !== '') || currentTarget.item === '' ? session.setpoint.item : currentTarget.item, [currentTarget.item]);
 
     /**
+     * The row where the paste suggests no setpoint: empty, as over a build with no setpoint, never the user's build's setpoint;
+     * the copies are kept
+     */
+    const emptyRow = useCallback((copies: number): BlueprintSession['setpoint'] => {
+        const empty = currentTarget.item === '' ? currentTarget : createDefaultConfig().setpoint;
+        return { item: empty.item, items_per_second: empty.items_per_second, copies };
+    }, [currentTarget]);
+
+    /**
      * Asks the import for the session's inputs, with the item that holds after import (`ticked`: the setpoint row is ticked).
      * While the row's setpoint is the import's suggestion (the user typed none), it follows the suggestion, which an answer
-     * can change, and the import is asked once more where that changes the item that holds, which can settle a drill's ore.
+     * can change, and is emptied where the answer suggests none; the import is asked once more where that changes the item
+     * that holds, which can settle a drill's ore.
      */
     const settle = useCallback(async (session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>> }> => {
         const answer = await askBlueprint(session, heldItem(session, ticked));
         if (answer.kind !== 'build' || !session.suggested) return { session, answer };
         const suggestion = Option.toNullable(answer.suggested_target);
-        if (suggestion === null) return { session, answer };
-        const filled = targetToFill(suggestion);
-        const setpoint = { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
+        const filled = suggestion === null ? null : targetToFill(suggestion);
+        const setpoint = filled === null ? emptyRow(session.setpoint.copies)
+            : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
         const moved = { ...session, setpoint };
         return heldItem(moved, ticked) === heldItem(session, ticked) ? { session: moved, answer } : { session: moved, answer: await askBlueprint(moved, heldItem(moved, ticked)) };
-    }, [askBlueprint, heldItem]);
+    }, [askBlueprint, heldItem, emptyRow]);
 
     /** Reads a pasted blueprint through the import and opens the confirm dialog for it, or says why it could not */
     const startBlueprintPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
@@ -557,9 +567,7 @@ export function ConfigImportExport({
         // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion, and is
         // empty, as over a build with no setpoint, where the paste suggests none; the copies start from the user's build
         const ticked = currentTarget.item === '';
-        const empty = ticked ? currentTarget : createDefaultConfig().setpoint;
-        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true,
-            setpoint: { item: empty.item, items_per_second: empty.items_per_second, copies: currentTarget.copies } };
+        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true, setpoint: emptyRow(currentTarget.copies) };
         const ask = ++blueprintAskRef.current;
         let settled: Awaited<ReturnType<typeof settle>>;
         try {
@@ -578,7 +586,7 @@ export function ConfigImportExport({
         // everything there is; the setpoint only where the user's build has none
         setImportSelections({ target: ticked, machines: true, drills: true, inserters: true, belts: true, chests: true });
         return null;
-    }, [settle, currentTarget, pendingOf, profileStore]);
+    }, [settle, currentTarget, emptyRow, pendingOf, profileStore]);
 
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
     const askAgain = useCallback((next: BlueprintSession, ticked: boolean) => {
