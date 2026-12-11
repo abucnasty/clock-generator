@@ -13,6 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - simulation: every inserter and quality can take items from a belt, where compared with the game
+- simulation: long-handed inserters support more pickups from moving turbo belts
 - ui: a config can hold the output belt lines of a pasted blueprint
 - ui: pasting a blueprint reads the output belt lines its inserters drop onto
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first

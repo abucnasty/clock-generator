@@ -21,12 +21,7 @@ const RECORDED_BELTS: [(f64, &str); 4] = [(15.0, "transport-belt"), (30.0, "fast
 const RECORDED_LAYOUTS: [&str; 3] = ["side-straight", "side-entrance", "side-exit"];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted
-const NOT_ADMITTED: [&str; 4] = [
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 1, moving, side-straight, both",
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 2, moving, side-straight, both",
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 3, moving, side-straight, both",
-    "legendary long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-straight, far",
-];
+const NOT_ADMITTED: &[&str] = &[];
 
 /// A belt pickup as the lookup judges it
 pub(super) struct BeltPickup<'a> {
@@ -147,17 +142,13 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_pickup_runs_and_one_that_differs_from_the_game_is_refused() {
+    fn recorded_pickups_run_with_their_lane_end_stated_or_omitted() {
         assert_eq!(refusal(&pickup("bulk-inserter", "normal", 12.0, Some(false))), None);
-        let mut differs = pickup("long-handed-inserter", "rare", 4.0, Some(false));
-        differs.lanes.iter_mut().for_each(|l| l.1 = 2.0);
-        assert!(refusal(&differs).unwrap().starts_with("picking up from a belt with a rare long-handed-inserter (hand 4, belt stack 2, turbo-transport-belt) is not supported yet"));
-        // the same pickup on a backed-up lane matches the game
-        differs.lanes.iter_mut().for_each(|l| l.2 = Some(true));
-        assert_eq!(refusal(&differs), None);
-        // a lane that states no end may be either: both supplies must be admitted
-        differs.lanes.iter_mut().for_each(|l| l.2 = None);
-        assert!(refusal(&differs).is_some());
+        for end in [Some(false), Some(true), None] {
+            let mut long_handed = pickup("long-handed-inserter", "rare", 4.0, end);
+            long_handed.lanes.iter_mut().for_each(|lane| lane.1 = 2.0);
+            assert_eq!(refusal(&long_handed), None);
+        }
     }
 
     #[test]

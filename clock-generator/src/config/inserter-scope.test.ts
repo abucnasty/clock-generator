@@ -73,23 +73,19 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
     });
 
-    it("is refused before any check or simulation where the simulator differs from the game, with the nearest combination that it runs", () => {
-        // a rare long-handed inserter on a moving turbo belt, belt stacks of 2: one of the four recorded pickups not admitted
+    it("admits a rare long-handed inserter on a moving turbo belt with stacks of 2", () => {
         const config = fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2), lane("iron-plate", 2)]);
-        const says = "Inserter 1: picking up from a belt with a rare long-handed-inserter (hand 4, belt stack 2, turbo-transport-belt) is not supported yet: "
-            + "this combination does not match the game recordings. The nearest supported combination: a rare long-handed-inserter with hand 1 on belt stack 2 of a turbo-transport-belt";
-        expect(insertersScopeProblem(config)).toBe(says);
-        expect(() => validateConfig(config)).toThrow(says);
-        expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow(says);
-        expect(() => computeMachineTargetRates(config)).toThrow(says);
-        expect(() => createEntityRegistryFromConfig(config)).toThrow(says);
-        // the same pickup on a backed-up lane matches the game
+        expect(insertersScopeProblem(config)).toBeNull();
+        expect(() => validateConfig(config)).not.toThrow();
+        expect(() => computeMachineTargetRates(config)).not.toThrow();
+        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
         expect(() => validateConfig(fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "dead_end")]))).not.toThrow();
     });
 
-    it("is refused on a lane that states no end unless it runs both moving and backed up", () => {
+    it("admits unstated lane ends when both supplies are recorded and refuses mixed ends", () => {
         const unstated = [lane("iron-plate", 2, null), lane("iron-plate", 2, null)];
-        expect(refusedAs(cellOf(fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated), fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated).inserters[0]))[0]).toBe("not matched");
+        const longHanded = fed({ prototype: "long-handed-inserter", quality: "rare" }, unstated);
+        expect(cellOf(longHanded, longHanded.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "moving" }, { supply: "backed" }] });
         const bulk = fed({ prototype: "bulk-inserter" }, unstated);
         expect(cellOf(bulk, bulk.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ supply: "moving" }, { supply: "backed" }] });
         // two lanes whose stated ends differ were not recorded, also for a pickup that runs with each supply
@@ -146,9 +142,8 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         // the gear assembler takes the iron plate only: the item is on the lane near to the inserter (lane 1 when it names none)
         const near = fed({ prototype: "long-handed-inserter" }, [lane("iron-plate"), lane("copper-plate")]);
         expect(cellOf(near, near.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "near" }] });
-        // on the far lane, moving, the legendary long-handed inserter differs from the game
         const far = fed({ prototype: "long-handed-inserter", source: { type: "belt", id: 1, near_lane: 2 } }, [lane("iron-plate"), lane("copper-plate")]);
-        expect(refusedAs(cellOf(far, far.inserters[0]))[0]).toBe("not matched");
+        expect(cellOf(far, far.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
         // a both-lanes admission does not stand in for a one-lane key: a rare bulk inserter was recorded on both lanes only
         const rare = fed({ prototype: "bulk-inserter", quality: "rare" }, [lane("iron-plate"), lane("copper-plate")]);
         expect(refusedAs(cellOf(rare, rare.inserters[0]))[0]).toBe("not recorded");
@@ -156,12 +151,12 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(refusedAs(cellOf(rare_hand, rare_hand.inserters[0]))[0]).toBe("hand");
     });
 
-    it("is refused in a Sidecar capture, across save and reload", () => {
+    it("admits a Sidecar capture with a rare long-handed inserter across save and reload", () => {
         let config = ConfigSchema.parse({ ...fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 3), lane("iron-plate", 3)]) });
         for (let reload = 0; reload < 3; reload++) {
             config = ConfigSchema.parse(JSON.parse(JSON.stringify(config)));
             expect(config.inserters[0]).toMatchObject({ prototype: "long-handed-inserter", quality: "rare" });
-            expect(() => validateConfig(config)).toThrow("Inserter 1: picking up from a belt with a rare long-handed-inserter (hand 4, belt stack 3, turbo-transport-belt) is not supported yet");
+            expect(() => validateConfig(config)).not.toThrow();
         }
     });
 

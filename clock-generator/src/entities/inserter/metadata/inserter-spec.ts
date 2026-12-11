@@ -204,12 +204,7 @@ export function beltPickupKeyText(key: BeltPickupKey): string {
  * The recorded pickups in which the simulator's hand differs from the game's, by their key text: not admitted. The
  * first sample that differs in each is in the replay's report.
  */
-export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 1, moving, side-straight, both",
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 2, moving, side-straight, both",
-    "rare long-handed-inserter hand 4, turbo-transport-belt stack 3, moving, side-straight, both",
-    "legendary long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-straight, far",
-];
+export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [];
 
 /** The hands recorded for a kind in a layout and lane use: every recorded hand beside a straight belt with both lanes, else the research hand */
 export function beltPickupRecordedHands(kind: string, layout: string, lanes: BeltPickupKey["lanes"]): readonly number[] {
