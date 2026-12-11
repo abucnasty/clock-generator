@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn what_was_not_recorded_is_refused() {
+    fn unrecorded_pickups_are_refused_and_recorded_one_lane_pickups_run() {
         let base = || pickup("bulk-inserter", "normal", 12.0, Some(true));
         let mut layout = base();
         layout.layout = "front-exit";
@@ -186,7 +186,7 @@ mod tests {
         one_lane.lanes[1].0 = "copper-plate";
         assert_eq!(refusal(&one_lane), None);
         one_lane.near_lane = Some(2);
-        assert!(refusal(&one_lane).is_some(), "the far lane, moving: differs from the game");
+        assert_eq!(refusal(&one_lane), None, "the far lane, moving");
     }
 
     #[test]

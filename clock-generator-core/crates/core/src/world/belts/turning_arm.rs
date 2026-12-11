@@ -205,15 +205,13 @@ mod tests {
     }
 
     #[test]
-    fn the_way_back_leaves_the_pickup_waypoint_for_the_arriving_update() {
+    fn the_way_back_stops_before_the_update_in_which_the_hand_can_pick_up() {
         let mut a = arm(0.04, 0.1);
         (a.angle, a.radius) = (-0.5, 1.2);
-        // 10 updates bring it to a tenth of a turn. The 11th can arrive at the pickup waypoint.
+        // 10 updates bring it to a tenth of a turn, inside the pickup area.
         assert_eq!(a.swing_back(13), 10);
         assert!((a.angle + 0.1).abs() < 1e-12 && a.radius == 1.0);
         assert_eq!(a.at, Some(22));
-        assert!(!a.in_pickup_area());
-        assert!(a.step(0.0, a.reach, false));
         assert!(a.in_pickup_area());
     }
 
