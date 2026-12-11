@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessSession } from "../../../src/harness/factorio-harness";
 import { parseRecording } from "../../../src/verification/recording";
-import { captureRow2, judgeArmTrace, judgeRow2, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
+import { captureRow2, judgeArmTrace, judgeRow2, ROW2_STOCK_STEP, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
 
 const period = 120;
 const windows = {stone: [{start: 8, end: 32}], brick: [{start: 74, end: 85}]};
@@ -219,6 +219,31 @@ it("finds the repeat when only the drill and its lane drift", () => {
         row.terminal += row.t % 5;
     }
     expect(judgeRow2(report, identity)).toMatchObject({holds: true});
+});
+
+// The block leaves a flat step in the output stock: the baseline's lowest is 6, the tail settles at a lowest of 1 (capture-05)
+function steppedCapture(tail: (k: number) => number) {
+    const report = capture();
+    const {cycles} = report.protocol.series!;
+    const tailFrom = report.protocol.tail!.from;
+    cycles.forEach((row, k) => {
+        if (row.t < tailFrom) Object.assign(row, {s: [8], low: 6});
+        else Object.assign(row, {s: [tail(k)], low: 1});
+    });
+    return report;
+}
+const recordClock = {...identity, clock: ROW2_STOCK_STEP.clock};
+
+it("accepts the recorded stock step of this record's clock (Q449, as backlog-01-037)", () => {
+    expect(judgeRow2(steppedCapture(() => 3), recordClock)).toMatchObject({holds: true, knownDifferences: {stock_guard: ROW2_STOCK_STEP.stock_guard}});
+});
+
+it("still rejects the same stock step on a clock with no exception", () => {
+    expect(judgeRow2(steppedCapture(() => 3), identity)).toMatchObject({holds: false, summary: {stock: {holds: false}}});
+});
+
+it("still rejects a falling stock under the exception", () => {
+    expect(judgeRow2(steppedCapture(k => 200 - k), recordClock)).toMatchObject({holds: false});
 });
 
 it.each(["stone", "brick"] as const)("rejects the full capture if the %s arm is continuously enabled", name => {

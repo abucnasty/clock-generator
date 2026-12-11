@@ -60,6 +60,20 @@ export interface Row2Tick {
     furnace_full: boolean;
 }
 
+/**
+ * The record's known difference (abucnasty, Q449, 2026-12-11, as the car clocks' backlog-01-037): bound to the record's clock, so a
+ * moved record does not inherit it. Every other rule of the run is still asserted, and the stock after the tail must still settle
+ * flat and above zero.
+ */
+export const ROW2_STOCK_STEP = {
+    clock: "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453",
+    stock_guard: "Q449: the output block leaves a permanent step of -5 bricks in the furnace's output stock. The clock brings exactly "
+        + "48 stone a cycle (no stone headroom): while the furnace stood full the stone arm took 16 stone fewer (8 bricks) and the stuck "
+        + "output arm took 3 bricks fewer, and the stock never reaches 0, so nothing rebuilds the step. The simulator predicts the "
+        + "same level tick for tick (diagnosis-1). After the step the stock's lowest is 1 against the baseline's 6: a second block "
+        + "could starve the output. Net output, steady state and every recovery hold",
+} as const;
+
 interface Row2Identity {
     clock: string;
     generationVerdict: string;
@@ -172,7 +186,13 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const ordered = cut?.kind === "cut stone" && block?.kind === "block" && cut.recovered === block.start
         && [cut, block].every(loss => loss.drop !== undefined && loss.release === loss.drop && loss.recovered !== undefined
             && loss.start < loss.drop && loss.release < loss.recovered && loss.recovered - loss.release <= recoverBound);
-    const holds = runHolds(summary) && !protocol.error && ordered && period > 0 && identity.counted % period === 0
+    // The record's known stock step (Q449): the stock guard gives way to a settled, flat level above zero; nothing else does
+    const knownDifferences = identity.clock === ROW2_STOCK_STEP.clock ? {stock_guard: ROW2_STOCK_STEP.stock_guard} : undefined;
+    const settled = summary.stock?.after?.settled;
+    const stockHolds = knownDifferences
+        ? runHolds({...summary, stock: null}) && settled != null && !settled.falling && settled.lowest > 0
+        : runHolds(summary);
+    const holds = stockHolds && !protocol.error && ordered && period > 0 && identity.counted % period === 0
         && summary.steady !== null && summary.steady <= steadyBound && summary.baseline?.ticks === MINUTE && protocol.tail?.ticks === MINUTE
         && trace.length === report.ended + 1 && trace.every((row, tick) => row.t === tick && row.powered)
         && trace.some(row => row.recipe === "stone-brick") && from(0)?.input === 0
@@ -180,7 +200,7 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
         && report.block.cleared >= 0 && armChecks.stone.holds && armChecks.brick.holds
         && repeat !== undefined && baselineCycles.length > 0 && tailCycles.length > 0
         && cycles.filter(cycle => cycle.judged).every(cycle => cycle.holds);
-    return {holds, summary, cutHeld, full, restarted, repeat: repeat?.t, armChecks, cycles,
+    return {holds, summary, knownDifferences, cutHeld, full, restarted, repeat: repeat?.t, armChecks, cycles,
         refill: {placed: placed?.t, arrived: arrived?.t, picked: picked?.t, fed: fed?.t}};
 }
 
@@ -226,7 +246,7 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
             game_version: report.game_version, total_ticks: total, cap: TOTAL_CAP, played});
         write("summary.json", judged.summary);
         write("controls-entry.json", {case: ROW2, clock: identity.clock, period: identity.period, native: judged.summary,
-            game_version: report.game_version});
+            game_version: report.game_version, ...(judged.knownDifferences && {known_differences: judged.knownDifferences})});
         expect(report.game_version).toBe("2.1.24");
         expect(total + SAVE_RESERVE).toBeLessThanOrEqual(TOTAL_CAP);
         expect(report.ended).toBeLessThan(cap);
