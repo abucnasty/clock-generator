@@ -270,6 +270,7 @@ type BeaconInfo = {
     row: BeaconRow;
     quality: QualityInfo;
     modules: Modules;
+    speedModuleOfPair: Modules["items"][number] | undefined;
     /** A module of this beacon has an effect that the beacon's own list of allowed effects drops (not a negative quality or pollution effect) */
     dropsAnEffect: boolean;
     /** The effects of this beacon's modules that it lets through, each at the beacon's effectivity */
@@ -395,9 +396,13 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         for (let x = left - distance; x < left + size + distance; x += 1) {
             for (let y = top - distance; y < top + size + distance; y += 1) area.push({ x, y });
         }
-        const efficiencyOnly = modules.items.length > 0 && modules.items.every(held => rowOf(data.module, held.item)?.category === "efficiency");
+        const categories = modules.items.map(held => rowOf(data.module, held.item)?.category);
+        const efficiencyOnly = categories.length > 0 && categories.every(category => category === "efficiency");
+        const speedModuleOfPair = categories.length === 2 && categories.includes("efficiency")
+            ? modules.items.find((_, index) => categories[index] === "speed")
+            : undefined;
         const hasSpeed = modules.items.some(held => (rowOf(data.module, held.item)?.effect.speed ?? 0) !== 0);
-        beacons.push({ entity, row, quality, modules, dropsAnEffect, passed, area, counter: row.beacon_counter ?? "total", slots, efficiencyOnly, hasSpeed });
+        beacons.push({ entity, row, quality, modules, speedModuleOfPair, dropsAnEffect, passed, area, counter: row.beacon_counter ?? "total", slots, efficiencyOnly, hasSpeed });
     }
 
     // the machines, silos and drills each beacon reaches
@@ -601,14 +606,20 @@ const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];
 const contents = (beacon: BeaconInfo): string => beacon.modules.items.map(held => `${held.item}/${held.quality}`).sort().join(",");
 
 /**
- * Beacons of different kinds reach a machine, in a way that no read of the game holds: a beacon with modules of two names or two qualities,
- * beacons of two prototypes or two qualities, or beacons whose modules differ other than by an empty slot, an empty beacon or an efficiency-only beacon
+ * Crafting machines flag beacons of different prototypes or qualities, and differences in their modules.
+ * Empty slots, empty beacons and efficiency-only beacons are allowed. For a beacon with one speed and one
+ * efficiency module, compare just its speed module with the modules of other beacons.
  */
 function machineBeaconMix(beacons: readonly BeaconInfo[]): boolean {
     if (distinct(beacons.map(beacon => beacon.entity.name)).length > 1 || distinct(beacons.map(beacon => beacon.quality.name)).length > 1) return true;
-    if (beacons.some(beacon => distinct(beacon.modules.items.map(held => held.item)).length > 1 || distinct(beacon.modules.items.map(held => held.quality)).length > 1)) return true;
+    const hasModuleMix = beacons.some(({ modules, speedModuleOfPair }) => speedModuleOfPair === undefined
+        && (distinct(modules.items.map(held => held.item)).length > 1 || distinct(modules.items.map(held => held.quality)).length > 1));
+    if (hasModuleMix) return true;
     const kept = beacons.filter(beacon => beacon.modules.items.length > 0 && !beacon.efficiencyOnly);
-    return distinct(kept.map(beacon => distinct(beacon.modules.items.map(held => `${held.item}/${held.quality}`)).sort().join(","))).length > 1;
+    return distinct(kept.map(({ modules, speedModuleOfPair }) => {
+        const compared = speedModuleOfPair === undefined ? modules.items : [speedModuleOfPair];
+        return distinct(compared.map(held => `${held.item}/${held.quality}`)).sort().join(",");
+    })).length > 1;
 }
 
 /** On a drill no read holds an empty slot, a mix, or a beacon with no speed effect: every beacon in reach must be full, alike and a speed beacon */

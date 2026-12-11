@@ -4652,7 +4652,6 @@
    "beacons_count": 2,
    "value_compared": true,
    "expected_unread": [
-    "beacon-mix",
     "rounding-tie"
    ]
   },
@@ -4834,9 +4833,7 @@
    "read": 3.546125,
    "beacons_count": 6,
    "value_compared": true,
-   "expected_unread": [
-    "beacon-mix"
-   ]
+   "expected_unread": []
   },
   {
    "id": "P04",
@@ -5014,9 +5011,7 @@
    "read": 6.77425,
    "beacons_count": 2,
    "value_compared": true,
-   "expected_unread": [
-    "beacon-mix"
-   ]
+   "expected_unread": []
   },
   {
    "id": "P06",
@@ -5194,9 +5189,7 @@
    "read": 10.817250000000001,
    "beacons_count": 6,
    "value_compared": true,
-   "expected_unread": [
-    "beacon-mix"
-   ]
+   "expected_unread": []
   },
   {
    "id": "P08",

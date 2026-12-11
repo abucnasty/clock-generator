@@ -19,6 +19,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint draws each machine it cannot clock, marked not clocked with the reason
 
 ### Changed
+- ui: fewer speed checks when a beacon has one speed module and one efficiency module
 - ui: a pasted blueprint's Read line and section counts leave out machines it cannot clock
 - generation: inserters can take from belts into plain chests and infinity chests that keep incoming items
 - ui: pasting a blueprint no longer asks you to check belt tiles before a side load
