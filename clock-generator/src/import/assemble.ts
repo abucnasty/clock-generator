@@ -331,6 +331,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         wholeFluid: whole.fluid_topology,
         selectedInserters,
         outsideFeedKeys,
+        feedConflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
         supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
         requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
@@ -412,6 +413,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     supplyItems: ReadonlyMap<string, string>;
     requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
     outsideFeedKeys: ReadonlySet<string>;
+    feedConflicts: NonNullable<FlowsInputs["feedConflicts"]>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
@@ -432,7 +434,7 @@ function assemble(
 
     const answers = inputs.answers ?? {};
     const flowsInputs: FlowsInputs = { answers,
-        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys }),
+        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys, feedConflicts: cut.feedConflicts }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -512,6 +514,8 @@ function assemble(
         },
         candidates: [...q.candidates],
         ...(q.reason && { reason: q.reason }),
+        ...(q.suggested_fuel !== undefined && { suggested_fuel: q.suggested_fuel }),
+        ...(q.feed_conflict !== undefined && { feed_conflict: q.feed_conflict }),
     }));
 
     // (f) where the blueprint cannot show whether the copies share a line, and the user has more than one copy, it asks
@@ -800,8 +804,6 @@ function assemble(
     for (const p of world.problems) notes.add(WORLD_NOTES[p.code], p.entity_number);
     for (const p of geometry.problems) notes.add(GEOMETRY_NOTES[p.code], p.entity_number);
     for (const u of flows.unread) notes.add(FLOWS_UNREAD_NOTES[u.code], u.entity_number, u.lane === undefined ? {} : { lane: u.lane });
-    // a lane the fuel rule filled: what it holds rests on that rule, not on a read of the game
-    for (const l of flows.lanes) if (l.source === "fuel") notes.add("unread:lane-item", l.line, { lane: l.lane });
     for (const c of flows.circuit_set) notes.add(c.sets === "recipe" && c.wired ? "circuit:wired-recipe" : CIRCUIT_NOTES[c.sets], c.entity_number);
     for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);

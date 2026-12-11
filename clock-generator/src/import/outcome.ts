@@ -36,7 +36,10 @@ export interface ImportInputs {
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
 
-export type LaneItemQuestionReason = "outside-feed";
+export type LaneItemQuestionReason = "outside-feed" | "fuel";
+
+/** A known feed into a pickup whose item disagrees with the lane answer. */
+export type LaneFeedConflict = { entity_number: number; item: string; source: "inserter" | "loader" | "belt" };
 
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`: entity numbers of the blueprint, never an id */
@@ -52,8 +55,10 @@ export interface ImportQuestion {
     subject: { label: string; entity_number: number; lane?: 1 | 2; item?: string };
     /** Sorted; for a sharing question the two ways; none for a rate question */
     candidates: string[];
-    /** Why a lane-item question with no candidates asks for a catalog item. */
+    /** Why a lane needs an answer even if its candidates would otherwise settle it. */
     reason?: LaneItemQuestionReason;
+    suggested_fuel?: string;
+    feed_conflict?: LaneFeedConflict;
 }
 
 /** The answers of a sharing question */
@@ -73,9 +78,9 @@ export const NOTE_CODES = [
     "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation",
     ...GEOMETRY_NOTE_FIELDS.map(field => `unread:${field}` as const),
     ...GEOMETRY_NOTE_FIELDS.map(field => `default:${field}` as const),
-    // the flows: values with no game read (a lane's item that the fuel rule gives among them), what a circuit sets (a
+    // the flows: values with no game read, what a circuit sets (a
     // recipe with no wire: the blueprint's; a recipe a wire sets: the machine is not read), the drills and recyclers left out
-    "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin", "unread:lane-item",
+    "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin",
     "circuit:recipe", "circuit:wired-recipe", "circuit:filters", "circuit:enable",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",

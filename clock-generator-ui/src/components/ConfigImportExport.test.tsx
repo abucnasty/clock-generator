@@ -499,6 +499,9 @@ describe('a pasted blueprint', () => {
             expect(panel.queryByRole('radio', { name: /^rocket.fuel$/i })).toBeNull();
             const causes = panel.queryByRole('alert', { name: 'This paste cannot be imported yet:' });
             expect(causes?.textContent ?? '').not.toContain(instruction);
+            expect(apply().disabled).toBe(true);
+            const otherLane = dialog.querySelector<HTMLElement>('[data-question="lane-item:3:2"]')!;
+            await act(async () => { fireEvent.click(within(otherLane).getByRole('button', { name: /^nutrients$/i })); });
             expect(apply().disabled).toBe(false);
             expect(panel.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value)
                 .toMatch(count === 1 ? /rocket.fuel/i : /^$/);
@@ -1728,6 +1731,109 @@ describe('a pasted blueprint', () => {
         await user.type(copies, '3');
         await user.tab();
         expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'iron-plate', copies: 3 });
+    });
+
+    describe('fuel lane questions', () => {
+        const at = (entity_number: number, name: string, x: number, y: number, more: object = {}) =>
+            ({ entity_number, name, position: { x, y }, ...more });
+        const taker = (n: number, y: number, more: object = {}) => [
+            at(n, 'stack-inserter', 1.5, y, { direction: 12, ...more }),
+            at(n + 1, 'biochamber', 3.5, y, { recipe: 'jellynut-processing' }),
+        ];
+        const line = Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 }));
+        const fuelQuestion = (dialog: HTMLElement, lane: number) =>
+            dialog.querySelector<HTMLElement>(`[data-question="lane-item:1:${lane}"]`)!;
+        const paste = async (entities: ReturnType<typeof at>[]) => {
+            props.itemNames = FactorioDataService.getAllItemNames();
+            const rendered = Render();
+            const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+            await act(async () => { await pasteText(text); });
+            return { ...rendered, dialog: await dialogOpen() };
+        };
+
+        it('requires both fuel lane answers, keeps them editable, and applies the chosen items', async () => {
+            const { dialog, user } = await paste([...line, ...taker(20, 2.5)]);
+            const first = fuelQuestion(dialog, 1);
+            const second = fuelQuestion(dialog, 2);
+            expect(first).not.toBeNull();
+            expect(second).not.toBeNull();
+            const nutrients = within(first).getByRole('button', { name: /nutrients/i });
+            expect(nutrients.getAttribute('aria-pressed')).toBe('false');
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await user.click(nutrients);
+            await vi.waitFor(() => expect(fuelQuestion(dialog, 1).hasAttribute('data-answered')).toBe(true));
+            expect(apply().disabled).toBe(true);
+            await user.click(within(fuelQuestion(dialog, 2)).getByRole('button', { name: /jellynut/i }));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(within(fuelQuestion(dialog, 1)).getByRole('combobox')).toHaveProperty('disabled', false);
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].belts[0].lanes.map(lane => lane.ingredient)).toEqual(['nutrients', 'jellynut']);
+        });
+
+        it('leaves a single compatible fuel choice unselected', async () => {
+            const { dialog } = await paste([...line, ...taker(20, 2.5, { use_filters: true, filters: [{ index: 1, name: 'nutrients' }] })]);
+            const row = fuelQuestion(dialog, 1);
+            expect(row).not.toBeNull();
+            expect(within(row).getByRole('button', { name: /nutrients/i }).getAttribute('aria-pressed')).toBe('false');
+            expect(apply().disabled).toBe(true);
+        });
+
+        it('keeps fuel in Possible items beyond the quick choices', async () => {
+            const filter = (items: string[]) => ({ use_filters: true, filters: items.map((name, index) => ({ name, index: index + 1 })) });
+            const { dialog, user } = await paste([
+                ...line, ...taker(20, 2.5, filter(['accumulator', 'advanced-circuit', 'agricultural-science-pack', 'arithmetic-combinator', 'nutrients'])),
+                ...taker(30, 7.5, filter(['artillery-shell', 'automation-science-pack', 'battery', 'bioflux', 'calcite'])),
+            ]);
+            const row = fuelQuestion(dialog, 1);
+            expect(row).not.toBeNull();
+            expect(within(row).queryByRole('button', { name: /nutrients/i })).toBeNull();
+            const picker = within(row).getByRole('combobox');
+            await user.click(picker);
+            const listbox = document.getElementById(picker.getAttribute('aria-controls')!)!;
+            expect(within(listbox).getByText('Possible items')).toBeTruthy();
+            expect(within(listbox).getByRole('option', { name: /nutrients/i })).toBeTruthy();
+        });
+
+        it('shows the suggested fuel without choosing it when seeds feed the other lane', async () => {
+            const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
+            const { dialog, user } = await paste([
+                ...line, ...taker(20, 3.5),
+                at(40, 'infinity-chest', 2.5, 1.5, stock('jellynut-seed')),
+                at(41, 'stack-inserter', 1.5, 1.5, { direction: 4 }),
+                at(50, 'infinity-chest', 6.5, 3.5, stock('jellynut')),
+                at(51, 'stack-inserter', 5.5, 3.5, { direction: 4 }),
+            ]);
+            const row = fuelQuestion(dialog, 1);
+            expect(row).not.toBeNull();
+            expect(fuelQuestion(dialog, 2)).toBeNull();
+            expect(within(row).getByText(/suggested fuel/i).textContent).toMatch(/nutrients/i);
+            expect(within(row).getByRole('button', { name: /nutrients/i }).getAttribute('aria-pressed')).toBe('false');
+            await user.click(within(row).getByRole('combobox'));
+            const picker = within(row).getByRole('combobox');
+            const listbox = document.getElementById(picker.getAttribute('aria-controls')!)!;
+            expect(within(listbox).getByText('Possible items')).toBeTruthy();
+        });
+
+        it('blocks Apply and names a conflicting downstream dropper until the answer is corrected', async () => {
+            const { dialog, user } = await paste([
+                ...line, ...taker(20, 2.5), ...taker(30, 7.5),
+                at(40, 'infinity-chest', -1.5, 4.5, { infinity_settings: { filters: [{ index: 1, name: 'jellynut', count: 50, mode: 'at-least' }] } }),
+                at(41, 'stack-inserter', -0.5, 4.5, { direction: 12 }),
+            ]);
+            const row = () => fuelQuestion(dialog, 1);
+            expect(row()).not.toBeNull();
+            await user.click(within(row()).getByRole('button', { name: /nutrients/i }));
+            expect(await within(row()).findByText(/inserter 41.*jellynut/i)).toBeTruthy();
+            await user.click(within(fuelQuestion(dialog, 2)).getByRole('button', { name: /nutrients/i }));
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await user.click(within(row()).getByRole('button', { name: /jellynut/i }));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(within(row()).queryByText(/inserter 41.*jellynut/i)).toBeNull();
+        });
     });
 
     it.each([true, false])('offers catalog items for an empty lane question, with outside feed %s', async outside => {

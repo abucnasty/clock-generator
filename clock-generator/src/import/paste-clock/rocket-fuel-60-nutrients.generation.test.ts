@@ -18,7 +18,7 @@ type Entity = Raw & { name: string; position: { x: number; y: number } };
 
 /**
  * The rocket fuel sample's scaffold cut out of a factory: no infinity chest gives anything, and the nutrients chest and
- * its inserter are taken out, so only the jellynut seeds drop onto the nutrients row and the import fills its nutrients
+ * its inserter are taken out, so only the jellynut seeds drop onto the nutrients row and the import asks what it carries
  */
 function cutOut(): string {
     const text = read(path.join(SAMPLE, "rocket-fuel-60.scaffold")).trim();
@@ -43,7 +43,8 @@ function settled(): ImportBuild {
         if (build.kind !== "build") throw new Error(build.problem);
         if (build.questions.length === 0) return build;
         for (const q of build.questions) {
-            answers[q.key] = q.kind === "lane-item" && q.subject.label === "Belt 1" ? (q.subject.lane === 1 ? "bioflux" : "jellynut")
+            answers[q.key] = q.key === "lane-item:13:1" ? "nutrients" : q.key === "lane-item:13:2" ? "jellynut-seed"
+                : q.kind === "lane-item" && q.subject.label === "Belt 1" ? (q.subject.lane === 1 ? "bioflux" : "jellynut")
                 : q.kind === "lane-export" ? "10" : q.kind === "lane-sharing" ? "per_copy" : q.candidates[0];
         }
     }
@@ -78,6 +79,10 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
     });
 
     it("imports the nutrients lane beside the seeds", () => {
+        const initial = importBlueprint(cutOut(), { research: RESEARCH, answers: {} }, DATA);
+        expect(initial).toMatchObject({
+            kind: "build", questions: expect.arrayContaining([expect.objectContaining({ key: "lane-item:13:1", suggested_fuel: "nutrients" })]),
+        });
         expect(build.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual(["nutrients", "jellynut-seed"]);
     });
 

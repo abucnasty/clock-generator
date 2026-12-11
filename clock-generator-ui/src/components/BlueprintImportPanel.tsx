@@ -4,7 +4,7 @@ import type { ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpee
 import { useGameNames } from '../hooks/useGameNames';
 import {
     ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
-    readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel,
+    readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel, laneFeedConflictText, POSSIBLE_ITEMS, SUGGESTED_FUEL,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
 import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
@@ -178,7 +178,8 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
-                marked={marked(question)} answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
+                marked={marked(question)} open={asked.has(question.key)}
+                answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
         </Box>}
         {onFilterEdit && filterRows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
             <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
@@ -328,17 +329,18 @@ function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | u
     </Box>;
 }
 
-function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, answered, onSelect }: {
+function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, open, answered, onSelect }: {
     question: ImportQuestion; entity: ImportEntity | undefined; answer: string | undefined; onAnswer: (value: string) => void; itemNames: readonly string[];
     /** The row's belt or drill is selected on the layout (and, for a lane row, its lane) */
-    marked: boolean; answered: boolean; onSelect: () => void;
+    marked: boolean; open: boolean; answered: boolean; onSelect: () => void;
 }) {
     const { itemLabel } = useGameNames();
     const text = questionText(question, itemLabel);
     const outside = outsideFeedText(question);
+    const conflict = open ? question.feed_conflict : undefined;
     const icon = entity && <FactorioIcon name={entity.name} size={20} />;
     // the row's own element carries what links it to the layout: a focus or a pointer on it selects its belt
-    const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
+    const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered && !conflict ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
     const markSx = { p: 0.5, borderRadius: 1, border: '2px solid', borderColor: marked ? 'secondary.main' : 'transparent' } as const;
     if (question.kind === 'lane-sharing') {
         return <FormControl {...link} sx={markSx}>
@@ -367,10 +369,17 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, an
                 <FactorioIcon name={item} size={20} alt="" />
             </IconButton>)}
         </Box>
+        {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
+            {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
+        </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
         <ItemSelector label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={answer ?? null} size="small" minWidth={220}
-            priority={{ label: FOUND_IN_BLUEPRINT, ids: question.candidates }} options={[...new Set([...question.candidates, ...itemNames])]}
+            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, ids: question.candidates }}
+            options={[...new Set([...question.candidates, ...itemNames])]}
             onChange={value => { if (value !== null) onAnswer(value); }} />
-        {answered && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
+        {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
+        {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
+            {laneFeedConflictText(conflict, itemLabel)}
+        </Typography>}
     </Box>;
 }
