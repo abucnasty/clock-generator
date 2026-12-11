@@ -157,6 +157,11 @@ export interface FluidBalance {
     }[];
     exhausted_buffer?: FluidBalance;
     draining_buffer?: FluidBalance;
+    settling?: {
+        first_repeat_tick: number;
+        startup_denied_pickups: number;
+        repeat_denied_pickups: number;
+    };
 }
 
 const MODEL_ISSUES = [

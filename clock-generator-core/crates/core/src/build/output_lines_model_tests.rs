@@ -59,6 +59,7 @@ fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
             arm.inventory.set(item, held);
             let room = world.drop_room_for_stack(0);
             let mut env = crate::world::Env {
+                casting: None,
                 machines: &mut world.machines, containers: &mut world.containers, belts: &mut world.belts,
                 sched: &mut world.sched, rule_read: None, tick: world.tick,
             };

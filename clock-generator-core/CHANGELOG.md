@@ -31,6 +31,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- simulation: hold an empty hand while its producer’s fluid output is full
 - build: the core builds with Rust 1.100.1
 - execution: a run of the copies takes inserters that carry only fuel on the planner's control, each later copy on its twin's clock
 - core: use IEEE minimum and maximum (libm) and ties-away rounding in place of the JavaScript-style helpers

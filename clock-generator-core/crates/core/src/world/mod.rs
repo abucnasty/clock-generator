@@ -483,7 +483,7 @@ pub(crate) mod tests {
             world.inserters[0].control.kind = ControlKind::Planned(vec![
                 Node::All(vec![1, 4]), Node::Latched { latched, base: 2, release: 3 },
                 Node::Fixed(true), Node::Fixed(false),
-                Node::SpanBudget { items: 1.0, span_ticks: 1.0, slack: 0.0, span: Some(span), allowed: 0.0, start: 0 },
+                Node::SpanBudget { items: 1.0, span_ticks: 1.0, exact_span: None, slack: 0.0, span: Some(span), allowed: 0.0, start: 0 },
             ]);
             world
         };

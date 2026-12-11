@@ -247,7 +247,7 @@ mod tests {
         let clock = |period, dark_until| ControlKind::Clock {window_cycle_ticks: period, scale: 1,
             starts: vec![0], ends: vec![1], offset: 0, dark_until, memo: ClockMemo::default()};
         let plan = |node| ControlKind::Planned(vec![node]);
-        let count = |span_ticks| Node::SpanBudget {items: 4.0, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: 0};
+        let count = |span_ticks| Node::SpanBudget {items: 4.0, span_ticks, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: 0};
         let bin = |w: &World| warm_up_bin(installed(w), Some(60), 600.0).unwrap();
         w.inserters[0].control.kind = clock(60, 2);
         w.inserters[1].control.kind = ControlKind::Always;

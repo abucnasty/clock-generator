@@ -537,7 +537,7 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
         return Ok(None);
     }
     let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
-    Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
+    Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
 /// A game clock with its own indexed window. Its duration has no trial exact pair.
@@ -653,7 +653,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let hand = a.hand_for(m.main());
         let budget = |slack: f64| -> Res<Node> {
             let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
-            Ok(Node::SpanBudget { items: t.total.numerator() * hand, span_ticks, slack, span: None, allowed: 0.0, start: relative_start })
+            Ok(Node::SpanBudget { items: t.total.numerator() * hand, span_ticks, exact_span: None, slack, span: None, allowed: 0.0, start: relative_start })
         };
         if !f.fractional && fills_its_hand_after_its_window(f, a, t, mode, m, held)? {
             late.push(a.key.clone());

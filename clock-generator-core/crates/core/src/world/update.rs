@@ -22,6 +22,7 @@ use super::{
     shown_state, sleep_reason,
 };
 use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
+use crate::fluid::timeline::Timeline;
 #[cfg(feature = "wakecheck")]
 use super::inserter::shown_enabled_unkept;
 use crate::scheduling::WaitList;
@@ -69,11 +70,14 @@ pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64
 
 /// `target.insert(item, amount)` of a placer's target: into the machine's input inventory bare (no notification), into a
 /// container's storage
-pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, machines: &mut [Machine], containers: &mut [Container]) -> Result<(), String> {
+pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, machines: &mut [Machine], containers: &mut [Container], fluid_timeline: Option<&mut Timeline>) -> Result<(), String> {
     match target {
         Target::Machine { machine, inputs } => {
             let (kind, _) = inputs[k].expect("a placer input");
             machines[*machine].inv_mut(kind).add(item, amount);
+            if let Some(timeline) = fluid_timeline {
+                timeline.deliver(*machine);
+            }
         }
         Target::Container { container } => containers[*container].insert(item, amount)?,
         Target::Belt { .. } => unreachable!("a belt offer uses the drill's lane"),
@@ -132,8 +136,8 @@ impl World {
     /// `hand.drop.roomForStack?.()` of inserter `i` asked between ticks (the stock recorder's `drop_room`): none where it
     /// drops on no belt; on a belt it brings the lane's traffic up to the tick that stands
     pub fn drop_room_for_stack(&mut self, i: usize) -> Option<bool> {
-        let World { inserters, machines, containers, sched, tick, belts, .. } = self;
-        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+        let World { inserters, machines, containers, sched, tick, belts, casting, .. } = self;
+        let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
         drop_room_for_stack(&inserters[i], &mut env)
     }
 
@@ -155,7 +159,7 @@ impl World {
     /// InserterScheduling.completeUpdate (nobody observes). `linesStill` and `roomForStack` advance lanes, so they are
     /// asked only where the TypeScript's conditions reach them, in its order.
     fn complete_update(&mut self, i: usize) {
-        let World { inserters, machines, containers, sched, tick, belts, .. } = self;
+        let World { inserters, machines, containers, sched, tick, belts, casting, .. } = self;
         let ins = &mut inserters[i];
         let member = sched.member_of[i];
         let picked = sched.updating == Some(member) && ins.items_picked_up > sched.updating_pickups_before;
@@ -163,7 +167,7 @@ impl World {
         if !ins.control.looks_ahead {
             return;
         }
-        let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+        let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
         let reason = sleep_reason(ins, &env);
         let Some(reason) = reason else {
             env.sched.members[member].leaving = false;
@@ -329,6 +333,9 @@ impl World {
     /// Let machine-target drills drop and mine after crafts have freed room. Observe the drills and finish controls.
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
+        if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
+            timeline.begin_tick();
+        }
         self.wakes.machine_drill_controls.clear();
         for (d, drill) in self.drills.iter_mut().enumerate() {
             if matches!(drill.target, Target::Machine { .. }) {
@@ -383,8 +390,8 @@ impl World {
             #[cfg(feature = "wakecheck")]
             let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
             {
-                let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, .. } = self;
-                let mut env = Env { machines, containers, belts, sched, rule_read: None, tick: *tick };
+                let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, casting, .. } = self;
+                let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
                 let read = std::cell::Cell::new(0);
                 env.rule_read = self.timetable.as_ref().map(|_| &read);
                 let told = phase_rule(&mut inserters[i], &mut env);
@@ -610,19 +617,26 @@ impl World {
     fn visit_casting_machine(&mut self, m: usize, port: crate::fluid::pacing::CastingPort) -> Result<(), String> {
         use crate::fluid::pacing::CastingPort;
         match port {
-            CastingPort::Producer(pool) => {
+            CastingPort::Producer { pool, .. } => {
                 let produced = |world: &Self| world.machines[m].fluid_produced().expect("a connected fluid producer");
                 let before = produced(self);
                 self.run_machine(m)?;
                 let paid = produced(self) - before;
                 self.casting.as_mut().expect("connected fluid stock").pools[pool].paid += paid;
             }
-            CastingPort::Consumer { pool, amount } => {
+            CastingPort::Consumer { pool, amount, .. } => {
                 let available = self.casting.as_ref().expect("connected fluid stock").pools[pool].available;
                 self.machines[m].casting_input = Some((amount, available));
+                let had_drawn = self.machines[m].crafts_started > 0;
+                let dry = self.machines[m].casting_waits_this_tick();
                 self.run_machine(m)?;
                 let (_, stock) = self.machines[m].casting_input.take().expect("a connected fluid consumer");
-                self.casting.as_mut().expect("connected fluid stock").pools[pool].available = stock;
+                let casting = self.casting.as_mut().expect("connected fluid stock");
+                casting.pools[pool].available = stock;
+                casting.dry[m] = dry;
+                if dry && had_drawn {
+                    casting.fix_phase(m, pool, amount);
+                }
             }
         }
         Ok(())
@@ -656,6 +670,9 @@ impl World {
     /// tick-phases.ts runMachines for one machine: place, held products to the output, status rule, status step, place
     /// again (so a tick's crafts reach the target in that tick), the Wakes
     pub(crate) fn run_machine(&mut self, m: usize) -> Result<(), String> {
+        if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
+            timeline.visit_machine(m);
+        }
         self.place(m)?;
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
@@ -695,7 +712,7 @@ impl World {
     }
 
     fn run_drill_with_control(&mut self, d: usize, enabled: bool) -> Result<(), String> {
-        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick, enabled)?;
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick, enabled, self.sched.fluid_timeline.as_deref_mut())?;
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
         }
@@ -754,7 +771,7 @@ impl World {
                 }
                 let target = self.machines[m].target.take().unwrap();
                 self.machines[m].take_output(item, amount, &mut self.sched);
-                let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers);
+                let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers, self.sched.fluid_timeline.as_deref_mut());
                 self.machines[m].target = Some(target);
                 put?;
                 self.machines[m].results_placed += amount;

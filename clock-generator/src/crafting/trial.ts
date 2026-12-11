@@ -383,6 +383,7 @@ export function firstClockSpan(
     if (repeat === null) return runClockOnBuild(config, windows, window_cycle_ticks, logger, options);
     const run = runClockOnBuild(config, windows, window_cycle_ticks, logger,
         { ...options, simulate_window_cycles: repeat.scale, observation_ticks: repeat.window_cycle_ticks, counter_runs_through: true, machine_stock: true, stock_detail: "hands" });
+    if (run.stability_check.fluid_balance !== undefined) return run;
     const measured = run.stability_check.actual_output_items;
     const judged = judgeCounterSpan(measured, run.stability_check.expected_output_items, repeat, LCM_STABILITY_TOLERANCE);
     const registry = createEntityRegistryFromConfig(config), target = targetItemOf(config.setpoint);
@@ -668,7 +669,8 @@ function longRunOfFreeRunningBuild(
         logger.log(`Free running build: results not taken out as they came: ${JSON.stringify(results_taken)}`);
     }
     return {
-        keeps_up: verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up,
+        keeps_up: (run.stability_check.fluid_balance === undefined || run.stability_check.holds)
+            && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up,
         target_production,
         start_up_shortfall,
         results_taken,
@@ -1009,6 +1011,9 @@ export function exhaustiveStartPhases(
     // one run with the full machinery gives the crafting cycle plan, the expected output and the output inserters,
     // which rotating the windows changes nothing of; every phase's cold build reuses them
     const base = runBuild(as_built, { ...swings, logger: quiet, cold_start: true, output_belt: true, factorio_states: false });
+    if (base.stability_check.fluid_balance !== undefined) {
+        return exhaustiveFluidStartPhases(config, decider_windows, window_cycle_ticks, counter_ticks, quiet, report, swings);
+    }
     const stride_window_cycles = proof_bin.ticks / window_cycle_ticks;
     // the belts with a consumption rate are held to what their consumers take, in the bins the output is
     const registry = base.entity_registry, target = targetItemOf(config.setpoint);
@@ -1124,6 +1129,39 @@ export function exhaustiveStartPhases(
     logger.log(`Exhaustive start phases: ${outcome.phases_checked} of ${counter_ticks} checked, ${outcome.merged_phases} merged into earlier orbits, `
         + `${outcome.unresolved_phases} unresolved, ${outcome.ticks} ticks${outcome.holds ? "" : `, failed at offset ${outcome.failed_start_offset}`}`);
     return outcome;
+}
+
+/** Fluid phases use the native verdict so a repeating denial cannot be hidden by the output count. */
+function exhaustiveFluidStartPhases(
+    config: Config, windows: Map<string, OpenRange[]>, period: number, counter_ticks: number,
+    logger: Logger, report: ((checked: number, total: number) => void) | undefined, swings: FractionalSwings,
+): ExhaustiveStartPhasesOutcome {
+    const result: ExhaustiveStartPhasesOutcome = {
+        holds: true, phases_checked: 0, proven: true, unresolved_phases: 0, merged_phases: 0, ticks: 0,
+    };
+    for (let offset = 0; offset < counter_ticks; offset++) {
+        const run = withMembersUnread(() => clockBuildRun(config, windows, period, logger,
+            { ...swings, main_clock_shift: offset, warmup_window_cycles: 0, factorio_states: false }));
+        const check = run.stability_check;
+        const amount = measuredAmountOf(check);
+        const settling = check.fluid_balance?.settling;
+        result.ticks += run.ticks_simulated + (settling === undefined ? 0 : settling.first_repeat_tick + check.fluid_balance!.period_ticks);
+        result.phases_checked++;
+        report?.(result.phases_checked, counter_ticks);
+        if (settling === undefined) {
+            result.proven = false;
+            result.unresolved_phases++;
+        }
+        if (!check.holds || !amount.target_production.valid) {
+            result.holds = false;
+            result.failed_start_offset = offset;
+            result.failed_output_items = check.actual_output_items;
+            result.failed_target_production = amount.target_production;
+            result.failed_output_basis = amount.output_basis;
+            break;
+        }
+    }
+    return result;
 }
 
 /**

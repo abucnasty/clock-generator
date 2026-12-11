@@ -86,7 +86,7 @@ pub enum Node {
     Any(Vec<usize>),
     /// `pickedUpAndNoMore`: every span of the run's ticks allows `items` more, enabled while the inserter picked up
     /// less than allowed and `slack`. `start` is the absolute tick the run's relative ticks count from.
-    SpanBudget { items: f64, span_ticks: f64, slack: f64, span: Option<f64>, allowed: f64, start: i64 },
+    SpanBudget { items: f64, span_ticks: f64, exact_span: Option<crate::fraction::Fraction>, slack: f64, span: Option<f64>, allowed: f64, start: i64 },
     /// `fromChestToMachineForItem`'s base: the chest gives the item and the machine holds less than `below` of it
     ChestFeeds { container: usize, machine: usize, input: ChestInput, item: Item, below: f64 },
     /// `fromChestToMachineForItem`'s release: the machine holds its limit of the item, or the chest is empty
@@ -118,6 +118,15 @@ pub enum Node {
     /// `latchedUntilLessThanMinimum`'s base: the machine holds at most `at_most` of the item (`quantityPutInOf`, inventory
     /// `kind`)
     PutInAtMost { machine: usize, kind: InvKind, item: Item, at_most: f64 },
+}
+
+fn budget_span_at(elapsed: i64, span_ticks: f64, exact_span: Option<crate::fraction::Fraction>) -> f64 {
+    if let Some(span) = exact_span {
+        let scaled = i128::from(elapsed) * span.denominator() as i128;
+        scaled.div_euclid(span.numerator() as i128) as f64
+    } else {
+        (elapsed as f64 / span_ticks).floor()
+    }
 }
 
 /// The answer of node `i` of a planner's control, asked by an inserter that has picked up `picked` items so far and holds
@@ -176,8 +185,8 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
             on
         }
         Node::All(_) | Node::Any(_) => unreachable!(),
-        Node::SpanBudget { items, span_ticks, slack, span, allowed, start } => {
-            let current = ((now - *start) as f64 / *span_ticks).floor();
+        Node::SpanBudget { items, span_ticks, exact_span, slack, span, allowed, start } => {
+            let current = budget_span_at(now - *start, *span_ticks, *exact_span);
             if *span != Some(current) {
                 // the ticks start over between the warm-up and the recorded run: one span more, as any other
                 let passed = match *span {
@@ -564,7 +573,7 @@ mod tests {
         fn answers(warmup: i64, skipped: i64) -> Vec<bool> {
             let mut w = belt_machine("iron-gear-wheel", 16);
             w.inserters[0].control.kind = ControlKind::Planned(vec![Node::SpanBudget {
-                items: 4.0, span_ticks: 10.0, slack: 0.0, span: None, allowed: 0.0, start: 0
+                items: 4.0, span_ticks: 10.0, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: 0
             }]);
             let ask = |w: &mut World, tick: i64| {
                 let hand = &mut w.inserters[0];
@@ -588,7 +597,7 @@ mod tests {
         let mut w = belt_machine("iron-gear-wheel", 16);
         let tree = vec![Node::All(vec![1,4]), Node::Latched {latched: false, base:2, release:3},
             Node::Fixed(true), Node::Fixed(false),
-            Node::SpanBudget {items: 1.0, span_ticks: 1.0, slack: 0.0, span: Some(4.0), allowed: 0.0, start: 0}];
+            Node::SpanBudget {items: 1.0, span_ticks: 1.0, exact_span: None, slack: 0.0, span: Some(4.0), allowed: 0.0, start: 0}];
         w.inserters[0].control.kind = ControlKind::Planned(tree);
         let key = |w: &World| {
             let mut words = Vec::new();
@@ -979,6 +988,21 @@ fn trees_mut(world: &mut World) -> impl Iterator<Item = &mut Vec<Node>> {
     })
 }
 
+/// Check runs the plan from empty. A fractional feed budget repeats after the
+/// numerator of its exact span ticks, when a whole number of spans has passed.
+pub(crate) fn exact_check_budgets(world: &mut World, plan: &crate::plan::Plan) -> Res<()> {
+    let spans = plan.transfers.iter().map(|transfer| {
+        plan.ticks_of_cycles(transfer.total.denominator())
+    }).collect::<Res<Vec<_>>>()?;
+    for node in trees_mut(world).flatten() {
+        if let Node::SpanBudget { span_ticks, exact_span, .. } = node {
+            *exact_span = spans.iter().copied().find(|span|
+                span.denominator() > 1.0 && span.to_decimal() == *span_ticks);
+        }
+    }
+    Ok(())
+}
+
 /// `resetAll` over the planner clocks inside the trees: each counts from this tick
 pub fn reset_planner_clocks(world: &mut World) {
     let tick = world.tick;
@@ -1012,8 +1036,12 @@ pub fn skip_repeated_ticks(world: &mut World, ticks: i64) -> Res<()> {
     for nodes in trees_mut(world) {
         {
             for node in nodes {
-                if let Node::SpanBudget { span: Some(span), span_ticks, .. } = node {
-                    let spans = ticks as f64 / *span_ticks;
+                if let Node::SpanBudget { span: Some(span), span_ticks, exact_span, .. } = node {
+                    let spans = match exact_span {
+                        Some(exact) if ticks % exact.numerator() as i64 == 0 =>
+                            budget_span_at(ticks, *span_ticks, *exact_span),
+                        _ => ticks as f64 / *span_ticks,
+                    };
                     if spans.fract() != 0.0 {
                         return Err(format!("A warm-up's stop left out {ticks} ticks, no whole number of spans of {span_ticks}"));
                     }
@@ -1040,7 +1068,7 @@ pub fn repeats_of(nodes: &[Node], i: usize, clocks: &mut Vec<Option<i64>>, perio
     match &nodes[i] {
         Node::Clock { window_cycle_ticks, .. } => clocks.push(Some(*window_cycle_ticks)),
         Node::FloatClock(_) => clocks.push(None),
-        Node::SpanBudget { span_ticks, .. } => periods.push(*span_ticks),
+        Node::SpanBudget { span_ticks, exact_span, .. } => periods.push(exact_span.map_or(*span_ticks, |span| span.numerator())),
         Node::Latched { base, release, .. } => {
             repeats_of(nodes, *base, clocks, periods);
             repeats_of(nodes, *release, clocks, periods);
@@ -1060,10 +1088,10 @@ pub fn key_words(nodes: &[Node], i: usize, now: i64, picked: f64, word: &dyn Fn(
             key_words(nodes, *release, now, picked, word, out);
         }
         Node::All(c) | Node::Any(c) => c.iter().for_each(|&k| key_words(nodes, k, now, picked, word, out)),
-        Node::SpanBudget { span_ticks, span, allowed, start, .. } => {
+        Node::SpanBudget { span_ticks, exact_span, span, allowed, start, .. } => {
             match span {
                 None => out.push(0),
-                Some(s) => out.extend([1, word(((now - start) as f64 / span_ticks).floor() - s)]),
+                Some(s) => out.extend([1, word(budget_span_at(now - start, *span_ticks, *exact_span) - s)]),
             }
             out.push(word(allowed - picked));
         }

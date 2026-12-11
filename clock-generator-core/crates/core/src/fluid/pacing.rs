@@ -4,12 +4,13 @@ use crate::fraction::Fraction;
 use crate::game_data::FactorioGameData;
 use crate::plan::{PlanBuild, Setpoint, per_craft};
 use crate::world::{ControlKind, Pickup, World};
+use fraction::ToPrimitive;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
     Boundary, Candidate, Direction, InputPort, Issue, Machine, MachineState, OutputPort, Period,
-    Pool, Quota, capacity, passive_pool, recipe_fluids,
+    Pool, Quota, capacity, passive_pool, recipe_fluids, timeline::{Timeline, downstream_capacity},
 };
 
 type Res<T> = Result<T, String>;
@@ -262,7 +263,9 @@ fn check_edges(topology: &Value, pool: &str, boundaries: &[Boundary]) -> Result<
         .flatten()
         .filter(|segment| segment["system"] == pool);
     let mut box_ids = Vec::new();
+    let mut segment_ids = Vec::new();
     for segment in segments {
+        segment_ids.extend(segment["id"].as_str());
         box_ids.extend(
             segment["storage"]
                 .as_array()
@@ -280,10 +283,9 @@ fn check_edges(topology: &Value, pool: &str, boundaries: &[Boundary]) -> Result<
     }
     for diagnostic in topology["diagnostics"].as_array().into_iter().flatten() {
         let reason = diagnostic["reason"].as_str();
-        if !diagnostic["box"]
-            .as_str()
-            .is_some_and(|id| box_ids.contains(&id))
-        {
+        let names_box = diagnostic["box"].as_str().is_some_and(|id| box_ids.contains(&id));
+        let names_segment = diagnostic["segment"].as_str().is_some_and(|id| segment_ids.contains(&id));
+        if !names_box && !names_segment {
             continue;
         }
         if matches!(reason, Some("open-end" | "selection-cut")) {
@@ -317,14 +319,17 @@ pub(crate) struct Pacing {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum CastingPort {
-    Producer(usize),
-    Consumer { pool: usize, amount: f64 },
+    Producer { pool: usize, limit: f64 },
+    Consumer { pool: usize, amount: f64, free: bool },
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct CastingStock {
     pub ports: Vec<Option<CastingPort>>,
     pub pools: Vec<CastingPool>,
+    pub phase_fixed: Vec<bool>,
+    pub dry: Vec<bool>,
+    pub denied_pickups: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -332,9 +337,29 @@ pub(crate) struct CastingPool {
     pub available: f64,
     pub paid: f64,
     boundary_flow: f64,
+    downstream: f64,
+    allowance: f64,
 }
 
 impl CastingStock {
+    pub fn denies_pickup(&mut self, machine: usize) -> bool {
+        let Some(CastingPort::Producer { pool, limit }) = self.ports[machine] else { return false };
+        let stock = &self.pools[pool];
+        let stock_with_allowance = stock.available + stock.paid + stock.allowance;
+        if stock_with_allowance + 1e-9 < stock.downstream + limit {
+            return false;
+        }
+        self.denied_pickups += 1;
+        true
+    }
+
+    pub fn fix_phase(&mut self, machine: usize, pool: usize, draw: f64) {
+        if !self.phase_fixed[machine] {
+            self.phase_fixed[machine] = true;
+            self.pools[pool].allowance -= draw;
+        }
+    }
+
     pub fn advance(&mut self) {
         for pool in &mut self.pools {
             // A payout goes into the producer's box first. Casters can draw it on the next tick.
@@ -521,10 +546,10 @@ impl Pacing {
         Ok(())
     }
 
-    /// A free caster draws from the connected pool at each craft start. A pool with only paced
-    /// casters still uses the planning model.
-    pub fn start_free_casters(&self, world: &mut World, labels: &[String]) -> Res<()> {
+    /// Export-only pools have no live caster to draw their stock.
+    pub fn start_casting_stock(&self, world: &mut World, labels: &[String]) -> Res<()> {
         let mut active = vec![false; self.pools.len()];
+        let mut allowances = vec![0.0; self.pools.len()];
         let mut ports = vec![None; world.machines.len()];
         for machine in &self.machines {
             let index = labels.iter().position(|id| id == &machine.id)
@@ -533,41 +558,65 @@ impl Pacing {
                 .ok_or_else(|| issue(Issue::InvalidPort));
             if let Some(input) = machine.inputs.first() {
                 let pool = pool_of(&input.pool)?;
+                let amount = input.amount.to_decimal();
+                active[pool] = true;
+                allowances[pool] += amount;
                 let free = world.inserters.iter().any(|arm|
                     matches!(arm.pickup, Pickup::Machine { machine, .. } if machine == index)
                         && matches!(arm.control.kind, ControlKind::Always));
                 if free {
-                    active[pool] = true;
                     world.machines[index].powered_share = 1.0;
                 }
-                ports[index] = Some(CastingPort::Consumer { pool, amount: input.amount.to_decimal() });
+                ports[index] = Some(CastingPort::Consumer { pool, amount, free });
             } else if let Some(output) = machine.outputs.first() {
-                ports[index] = Some(CastingPort::Producer(pool_of(&output.pool)?));
+                let producer = &world.machines[index];
+                let multiplier = crate::build::overload_multiplier(producer.crafting_speed, producer.recipe_seconds);
+                ports[index] = Some(CastingPort::Producer {
+                    pool: pool_of(&output.pool)?, limit: output.ordinary.to_decimal() * f64::from(multiplier),
+                });
             }
         }
         if !active.iter().any(|&active| active) {
             return Ok(());
         }
         for port in &mut ports {
-            if port.is_some_and(|port| match port {
-                CastingPort::Producer(pool) | CastingPort::Consumer { pool, .. } => !active[pool],
-            }) {
+            if matches!(port, Some(CastingPort::Producer { pool, .. }) if !active[*pool]) {
                 *port = None;
             }
         }
-        let pools = self.pools.iter().zip(active).map(|(pool, active)| {
-            let boundary_flow = self.boundaries.iter().filter(|boundary| active && boundary.pool == pool.id).map(|boundary| {
+        let pools = self.pools.iter().enumerate().map(|(index, pool)| {
+            let boundary_flow = self.boundaries.iter().filter(|boundary| active[index] && boundary.pool == pool.id).map(|boundary| {
                 let flow = boundary.units_per_tick.expect("a resolved fluid boundary").to_decimal();
                 match boundary.direction {
                     Direction::Input => flow,
                     Direction::Output => -flow,
                 }
             }).sum();
-            CastingPool { available: 0.0, paid: 0.0, boundary_flow }
-        }).collect();
-        world.casting = Some(CastingStock { ports, pools });
+            let downstream = downstream_capacity(pool, &self.machines).map_err(issue)?
+                .to_f64().ok_or_else(|| issue(Issue::Precision))?;
+            Ok(CastingPool { available: 0.0, paid: 0.0, boundary_flow, downstream, allowance: allowances[index] })
+        }).collect::<Res<Vec<_>>>()?;
+        world.casting = Some(CastingStock {
+            ports, pools, phase_fixed: vec![false; world.machines.len()],
+            dry: vec![false; world.machines.len()], denied_pickups: 0,
+        });
         world.machines_changed();
         Ok(())
+    }
+
+    pub fn record_timeline(&self, world: &World, labels: &[String], live: bool) -> Res<Option<Box<Timeline>>> {
+        use crate::world::Target;
+        let direct_feeds = world.machines.iter().filter_map(|machine| machine.target.as_ref())
+            .chain(world.drills.iter().map(|drill| &drill.target))
+            .any(|target| matches!(target, Target::Machine { machine, .. }
+                if self.machines.iter().any(|m| m.id == labels[*machine] && !m.outputs.is_empty())));
+        let export_only = self.machines.iter().flat_map(|m| &m.outputs).any(|output|
+            !self.machines.iter().flat_map(|m| &m.inputs).any(|input| input.pool == output.pool));
+        if !direct_feeds && !export_only {
+            return Ok(None);
+        }
+        Timeline::new(&self.pools, &self.machines, &self.boundaries, world, labels, live)
+            .map(|timeline| Some(Box::new(timeline))).map_err(issue)
     }
 
     pub fn capture(&self, world: &World, labels: &[String]) -> Res<Vec<Counts>> {
@@ -592,6 +641,7 @@ impl Pacing {
                     craft_phase: actual.seconds / actual.recipe_seconds,
                     bonus_phase: actual.bonus_progress,
                     stock,
+                    dry: world.casting.as_ref().is_some_and(|casting| casting.dry[index]),
                 })
             })
             .collect()
@@ -613,8 +663,12 @@ impl Pacing {
             let starts = count(end.starts - start.starts)?;
             let completions = count(end.completions - start.completions)?;
             let bonus = count(end.payouts - start.payouts - i64::from(completions))?;
-            machine.quota.start_limit = starts;
-            machine.quota.completion_limit = completions;
+            // A dry caster's counter already reflects the shortage. Let the balance
+            // replay ask for its quota so it can explain how much fluid was missing.
+            if !end.dry {
+                machine.quota.start_limit = starts;
+                machine.quota.completion_limit = completions;
+            }
             let bonus_progress = machine
                 .productivity
                 .mul(&Fraction::whole(start.completions))?;
@@ -710,6 +764,7 @@ pub(crate) struct Counts {
     craft_phase: f64,
     bonus_phase: f64,
     stock: Vec<(String, f64)>,
+    dry: bool,
 }
 
 pub(crate) struct Observed {
@@ -780,4 +835,36 @@ fn max(a: Fraction, b: Fraction) -> Fraction {
 fn less(a: Fraction, b: Fraction) -> bool {
     a.numerator() as i128 * (b.denominator() as i128)
         < b.numerator() as i128 * (a.denominator() as i128)
+}
+
+
+#[cfg(test)]
+mod casting_stock_tests {
+    use super::*;
+
+    #[test]
+    fn a_pending_payout_counts_at_pickup_and_a_dry_spell_removes_one_draw_of_allowance() {
+        let mut stock = CastingStock {
+            ports: vec![Some(CastingPort::Producer { pool: 0, limit: 1000.0 }),
+                Some(CastingPort::Consumer { pool: 0, amount: 20.0, free: true })],
+            pools: vec![CastingPool { available: 800.0, paid: 500.0, boundary_flow: 0.0,
+                downstream: 320.0, allowance: 20.0 }],
+            phase_fixed: vec![false, false],
+            dry: vec![false, false],
+            denied_pickups: 0,
+        };
+        assert!(stock.denies_pickup(0));
+        stock.advance();
+        assert!(stock.denies_pickup(0));
+        stock.fix_phase(1, 0, 20.0);
+        assert!(!stock.denies_pickup(0));
+        stock.pools[0].available += 20.0;
+        assert!(stock.denies_pickup(0));
+
+        stock.pools[0].available = 0.0;
+        stock.pools[0].downstream = 12_000.0;
+        stock.pools[0].allowance = 1_000.0;
+        assert!(!stock.denies_pickup(0));
+        assert_eq!(stock.denied_pickups, 3);
+    }
 }
