@@ -1,7 +1,11 @@
-import { setpointOutputOf, SetpointOutput } from "../data/setpoint-output";
+import { setpointOutputOf, setpointOutputOfRecipe, SetpointOutput } from "../data/setpoint-output";
 import { fluidSetpointProductOf, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
 import { FactorioDataService } from "../data/factorio-data-service";
-import type { Config, TargetCounts } from "./schema";
+import { recipeItemQuality } from "../data/item-key";
+import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
+import type { Config, MachineConfiguration, TargetCounts } from "./schema";
+
+type MachineRecipe = Pick<MachineConfiguration, "recipe" | "recipe_quality" | "use_recipe_quality">;
 
 /** `setpointOutputOf`, read once for each recipe of one check */
 function memoOutputOf(): (recipe: string) => SetpointOutput | null {
@@ -27,18 +31,25 @@ export function refusalOfPick(item: string, recipes: readonly string[]): Setpoin
  * else `no-countable-output` where the name is a recipe with no item result and no machine of the build makes that name
  * as its output; null otherwise.
  */
-export function refusalOfSetpoint(item: string, recipes: readonly string[]): SetpointReason | null {
+export function refusalOfSetpoint(item: string, machines: readonly (string | MachineRecipe)[]): SetpointReason | null {
     const outputOf = memoOutputOf();
-    const pick = refusalOfPickIn(item, recipes, outputOf);
-    if (pick !== null) {
-        return pick;
+    const outputOfMachine = (machine: string | MachineRecipe): SetpointOutput | null => {
+        if (typeof machine === "string") return outputOf(machine);
+        const quality = recipeItemQuality(machine);
+        if (quality === undefined) return outputOf(machine.recipe);
+        const recipe = FactorioDataService.findRecipe(machine.recipe);
+        return recipe === null ? null : setpointOutputOfRecipe(recipeWithItemQuality(recipe, quality));
+    };
+    let choice: string | undefined;
+    for (const machine of machines) {
+        const output = outputOfMachine(machine);
+        if (output?.kind !== "output") continue;
+        if (output.item === item || output.fluid_choice === item) return null;
+        if (choice === undefined && output.choices.includes(item)) choice = output.item;
     }
+    if (choice !== undefined) return { code: "not-counted-yet", item, choice };
     const named = outputOf(item);
-    const made = recipes.some(recipe => {
-        const output = outputOf(recipe);
-        return output?.kind === "output" && (output.item === item || output.fluid_choice === item);
-    });
-    return named?.kind === "none" && !made ? { code: "no-countable-output", recipe: item } : null;
+    return named?.kind === "none" ? { code: "no-countable-output", recipe: item } : null;
 }
 
 /** A fluid target must count a supported fluid made without a consumer in the build. */

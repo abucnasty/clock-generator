@@ -47,7 +47,8 @@ after the engine reads the file: a field with a default is required, but a confi
 | `machines[].fuel` | string | no | The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |
 | `machines[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the machine, for labels only: the crafting speed already includes it. |
-| `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe that the machine makes, for labels only. |
+| `machines[].recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the recipe. It changes the recipe's items only when use_recipe_quality is true. |
+| `machines[].use_recipe_quality` | boolean | no | Whether the recipe's item ingredients and products use the recipe quality. The default is false. |
 | `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |

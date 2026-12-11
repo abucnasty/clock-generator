@@ -65,7 +65,7 @@ pub fn recipe_fluids(data: &FactorioGameData, recipe: &str) -> Result<FluidRecip
     let outputs = fixed_fluids(&row["results"])
         .map(|entry| {
             let (fluid, row) = entry?;
-            let output = output_of(data, recipe, row).map_err(|_| Issue::UnsupportedRecipe)?;
+            let output = output_of(data, recipe, row, None).map_err(|_| Issue::UnsupportedRecipe)?;
             if output.amount <= 0.0 || output.chance != 1.0 || output.extra != 0.0 {
                 return Err(Issue::UnsupportedRecipe);
             }

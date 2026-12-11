@@ -1,5 +1,6 @@
 //! The configuration as supplied by the caller.
 use crate::contracts::output_lines::OutputLines;
+use crate::game_data::item_key;
 use crate::serialization::OrderedJsonValue;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
@@ -72,9 +73,10 @@ pub struct MachineConfig {
     pub fuel: Option<String>,
     /// The energy consumption effect in percent (a burner's fuel burn reads it)
     pub energy_consumption_bonus: Option<f64>,
-    // labels fromConfig does not read
+    // The supplied speed already includes machine quality.
     pub quality: Option<String>,
     pub recipe_quality: Option<String>,
+    pub use_recipe_quality: Option<bool>,
     pub position: Option<Value>,
     pub direction: Option<u8>,
     pub mirror: Option<bool>,
@@ -241,7 +243,8 @@ pub(crate) fn config_input(text: &str) -> Res<OrderedJsonValue> {
 
 pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
     check_conditions(&input.clone().value())?;
-    let config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
+    let mut config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
+    normalize_item_keys(&mut config)?;
     for drill in config.drills.iter().flat_map(|drills| &drills.configs) {
         if drill.target.stop_margin.is_some() && drill.target.kind != "machine" {
             return Err(format!("drill:{}: stop_margin requires a machine target", drill.id));
@@ -256,6 +259,52 @@ pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
         lines.decoded()?;
     }
     Ok(config)
+}
+
+fn normalize_item_keys(config: &mut Config) -> Res<()> {
+    fn value(item: &mut Value) -> Res<()> {
+        if let Value::String(key) = item {
+            item_key::normalize(key)?;
+        }
+        Ok(())
+    }
+
+    fn entries(list: &mut OrderedJsonValue, member: &str) -> Res<()> {
+        if let OrderedJsonValue::Array(entries) = list {
+            for entry in entries {
+                if let OrderedJsonValue::Object(object) = entry {
+                    if let Some((_, OrderedJsonValue::Scalar(item))) = object.0.iter_mut().find(|(key, _)| key == member) {
+                        value(item)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    if let Some(item) = config.setpoint.get_mut("item") {
+        value(item)?;
+    }
+    for fuel in config.machines.iter_mut().filter_map(|machine| machine.fuel.as_mut()) {
+        item_key::normalize(fuel)?;
+    }
+    for filter in config.inserters.iter_mut().flat_map(|arm| arm.filters.iter_mut().flatten()) {
+        item_key::normalize(filter)?;
+    }
+    for lane in config.belts.iter_mut().flat_map(|belt| &mut belt.lanes) {
+        item_key::normalize(&mut lane.ingredient)?;
+    }
+    for chest in config.chests.iter_mut().flatten() {
+        match &mut chest.item_filter {
+            Some(OrderedJsonValue::Scalar(item)) => value(item)?,
+            Some(filters) => entries(filters, "item_name")?,
+            None => {}
+        }
+        for list in [&mut chest.slot_filters, &mut chest.contents].into_iter().flatten() {
+            entries(list, "item")?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

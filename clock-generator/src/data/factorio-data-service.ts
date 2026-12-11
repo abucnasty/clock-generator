@@ -3,6 +3,7 @@ import { MiningDrillType } from "../entities/drill/mining-drill";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
 import { isPlainBundledData } from "./bundled-data";
+import { itemPrototypeName, parseItemKey } from "./item-key";
 
 export type EnrichedIngredient = Ingredient & {
     item: Item;
@@ -95,7 +96,8 @@ export class FactorioDataService {
 
     /** Whether the game has an item of that name (a module, tool, ammo or capsule counts as an item) */
     public static hasItem(itemName: string): boolean {
-        return Object.prototype.hasOwnProperty.call(this.getData().item, itemName);
+        const item = parseItemKey(itemName);
+        return item !== null && Object.prototype.hasOwnProperty.call(this.getData().item, item.name);
     }
 
     // ============ Recipe Listing Methods ============
@@ -192,7 +194,7 @@ export class FactorioDataService {
 
     public static findItemOrThrow(itemName: ItemName): Item {
         const data = this.getData();
-        const item = data.item[itemName] 
+        const item = data.item[itemPrototypeName(itemName)];
 
         if(!item) {
             throw new Error(`Item ${itemName} was not found`);
@@ -206,7 +208,7 @@ export class FactorioDataService {
 
     /** The ticks an item takes to spoil, as the game data has them; null for an item that does not spoil or that the data does not have */
     public static itemSpoilTicks(itemName: ItemName): number | null {
-        const spoil_ticks = this.getData().item[itemName]?.spoil_ticks;
+        const spoil_ticks = this.getData().item[itemPrototypeName(itemName)]?.spoil_ticks;
         return typeof spoil_ticks === "number" && spoil_ticks > 0 ? spoil_ticks : null;
     }
 
@@ -360,10 +362,11 @@ export class FactorioDataService {
     /** An item's weight as the game holds it; an item without one is refused */
     public static itemWeightOrThrow(item: ItemName): number {
         const weights = this.getData().item_weight;
-        if (!Object.prototype.hasOwnProperty.call(weights, item)) {
+        const prototype = itemPrototypeName(item);
+        if (!Object.prototype.hasOwnProperty.call(weights, prototype)) {
             throw new Error(`Item ${item} has no weight in the game data`);
         }
-        return weights[item];
+        return weights[prototype];
     }
 
     /**
@@ -374,7 +377,7 @@ export class FactorioDataService {
         if (this.item_ranks === null) {
             this.item_ranks = new Map(this.getData().item_order.map((name, rank) => [name, rank]));
         }
-        const rank = this.item_ranks.get(item);
+        const rank = this.item_ranks.get(itemPrototypeName(item));
         if (rank === undefined) {
             throw new Error(`Item ${item} has no place in the game data's inventory order`);
         }

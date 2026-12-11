@@ -122,7 +122,7 @@ export class Machine implements Entity {
 
 function fromConfig(config: MachineConfiguration, target?: string): Machine {
     return createMachine(config.id, {
-        recipe: RecipeMetadata.fromRecipeName(config.recipe, target),
+        recipe: RecipeMetadata.fromConfig(config, target),
         productivity: config.productivity,
         crafting_speed: config.crafting_speed,
         energy_consumption_bonus: config.energy_consumption_bonus,

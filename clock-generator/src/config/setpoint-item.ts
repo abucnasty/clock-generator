@@ -1,13 +1,14 @@
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOf } from "../data/setpoint-output";
+import { recipeItemQuality } from "../data/item-key";
 
 /**
  * The item that a machine on a recipe counts as its output: the item result with the largest expected amount per craft
  * (the first on a tie). Null where the recipe is not in the game data or makes no item (a recipe of a fluid only).
  */
-export function outputItemOf(recipe: string): string | null {
+export function outputItemOf(recipe: string, quality?: ReturnType<typeof recipeItemQuality>): string | null {
     try {
-        return RecipeMetadata.fromRecipeName(recipe).output.name;
+        return RecipeMetadata.fromRecipeName(recipe, undefined, quality).output.name;
     } catch {
         return null;
     }
@@ -30,10 +31,17 @@ export function readRecipeSetpointAsItem(value: unknown): unknown {
         return value;
     }
     const setpoint = value.setpoint;
-    if (typeof setpoint.item !== "string" || (setpoint.counts ?? "made") !== "made") {
+    if (typeof setpoint.item !== "string" || setpoint.item.includes("/") || (setpoint.counts ?? "made") !== "made") {
         return value;
     }
-    const made = new Set(value.machines.flatMap(machine => isRecord(machine) && typeof machine.recipe === "string" ? [outputItemOf(machine.recipe)] : []));
+    const made = new Set(value.machines.flatMap(machine => {
+        if (!isRecord(machine) || typeof machine.recipe !== "string") return [];
+        try {
+            return [outputItemOf(machine.recipe, recipeItemQuality(machine))];
+        } catch {
+            return [];
+        }
+    }));
     if (made.has(setpoint.item)) {
         return value;
     }

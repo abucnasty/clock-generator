@@ -18,6 +18,7 @@ import { readRecipeSetpointAsItem } from "./setpoint-item";
 import { reasonString } from "./setpoint-refusal";
 import { refusalOfFluidSetpoint, refusalOfSetpoint } from "./setpoint-check";
 import { FactorioDataService } from "../data/factorio-data-service";
+import { ITEM_QUALITIES, itemKey, parseItemKey } from "../data/item-key";
 import { machinePlacesResults } from "./machine-prototype";
 import { OutputBeltSchema, outputBeltProblems } from "./output-belt";
 import { OutputLinesSchema, outputLinesProblems } from "./output-lines";
@@ -62,7 +63,12 @@ const MapPositionSchema = z.object({ x: z.number().describe("The x coordinate, i
 const DirectionSchema = z.number().int().min(0).max(15);
 
 /** The qualities of the game, for the fields that name one */
-const MachineQualitySchema = z.enum(["normal", "uncommon", "rare", "epic", "legendary"]);
+const MachineQualitySchema = z.enum(ITEM_QUALITIES);
+
+const ItemKeySchema = z.string().refine(key => parseItemKey(key) !== null).overwrite(key => {
+    const item = parseItemKey(key);
+    return item === null ? key : itemKey(item.name, item.quality);
+});
 
 /**
  * A machine of the build. What it is is its `prototype`, whose game data gives the rule it is simulated under (a furnace
@@ -75,7 +81,7 @@ export const MachineConfigurationSchema = z.object({
     productivity: z.number().min(0).describe("The productivity bonus of the machine, in percent."),
     crafting_speed: z.number().positive().describe("The crafting speed of the machine, with its modules and beacons."),
     energy_consumption_bonus: z.number().min(-80).optional().describe("The change in energy consumption of the machine from modules and beacons, in percent."),
-    fuel: z.string().optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
+    fuel: ItemKeySchema.optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
     /**
      * The machine's prototype name in the game data ("electric-furnace", "assembling-machine-3"): its game data gives the
      * rule it is simulated under and the recipes it can make (a recipe it cannot make is warned about), and the clock's
@@ -89,8 +95,8 @@ export const MachineConfigurationSchema = z.object({
      * simulates. Sidecar 0.12.0 exports it.
      */
     quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
-    /** The quality of the recipe the machine is set to; kept for labels. Sidecar 0.12.0 exports it. */
-    recipe_quality: MachineQualitySchema.optional().describe("The quality of the recipe that the machine makes, for labels only."),
+    recipe_quality: MachineQualitySchema.optional().describe("The quality of the recipe. It changes the recipe's items only when use_recipe_quality is true."),
+    use_recipe_quality: z.boolean().optional().describe("Whether the recipe's item ingredients and products use the recipe quality. The default is false."),
     /** Where the machine stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
@@ -140,7 +146,7 @@ export const TARGET_COUNTS = ["made", "destroyed"] as const;
 export type TargetCounts = typeof TARGET_COUNTS[number];
 
 export const TargetProductionRateConfigSchema = z.object({
-    item: z.string().describe("The name of the item that the setpoint counts. The name of a recipe is read as the output the setpoint counts of it, where a machine of the build makes it."),
+    item: ItemKeySchema.describe("The name of the item that the setpoint counts. The name of a recipe is read as the output the setpoint counts of it, where a machine of the build makes it."),
     items_per_second: z.union([z.number().positive(), z.strictObject({
         numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
         denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
@@ -555,7 +561,7 @@ export const InserterConfigSchema = z.object({
      * for a bulk inserter, 4 for the others); with it, it overrides that, as when a technology is not researched.
      */
     stack_size: z.number().int().positive().optional().describe("The number of items that the hand holds; the default is what all research gives."),
-    filters: z.array(z.string()).optional().describe("The names of the items that the inserter moves."),
+    filters: z.array(ItemKeySchema).optional().describe("The names of the items that the inserter moves."),
     /**
      * How the game reads `filters`: "whitelist" (default), the items the inserter moves. "blacklist", the items it
      * leaves, is refused when there are filters: the generator models a whitelist only. Kept so that a captured
@@ -619,7 +625,7 @@ const LaneSharingConfigSchema = z.enum(["shared", "per_copy"]);
  * default, so that a config that states none is written back without them.
  */
 const BeltLaneConfigSchema = z.object({
-    ingredient: z.string().describe("The name of the item on the lane."),
+    ingredient: ItemKeySchema.describe("The name of the item on the lane."),
     stack_size: z.number().int().positive().describe("The number of items in each stack on the lane."),
     supply_rate: z.number().positive().optional().describe("The items per second that come onto the lane where it starts. The default is the lane's capacity."),
     lane_end: LaneEndConfigSchema.optional().describe("The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end."),
@@ -690,7 +696,7 @@ export const BufferChestConfigSchema = z.object({
      * The single item type this chest is filtered to hold.
      * Chests only support one item type for simplicity.
      */
-    item_filter: z.string().describe("The name of the one item that the chest holds."),
+    item_filter: ItemKeySchema.describe("The name of the one item that the chest holds."),
     /** The chest's prototype name in the game data ("steel-chest"), which the clock's descriptions show as its icon; without it they name it by its id. Sidecar 0.12.0 exports it. */
     prototype: z.string().optional().describe("The prototype name of the chest in the game data, for example \"steel-chest\"."),
     /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
@@ -704,7 +710,7 @@ export const InfinityFilterConfigSchema = z.object({
     /**
      * The entity name of the item to request
      */
-    item_name: z.string().min(1).describe("The name of the item that the chest supplies."),
+    item_name: ItemKeySchema.min(1).describe("The name of the item that the chest supplies."),
     /**
      * The count of items to request from the infinity chest each time.
      */
@@ -731,7 +737,7 @@ export const InfinityChestConfigSchema = z.object({
 
 export type InfinityChestConfig = z.infer<typeof InfinityChestConfigSchema>;
 
-const QualityNameSchema = z.enum(["normal", "uncommon", "rare", "epic", "legendary"]);
+const QualityNameSchema = MachineQualitySchema;
 
 /** `storage_size` on a chest whose slots come from the game data: refused, not read as an override */
 const storageSizeRefused = z.custom<never>(() => false, {
@@ -747,7 +753,7 @@ const SlotFilterConfigSchema = z.union([
         /** The slot, from 1 */
         slot: z.number().int().positive().describe("The slot number, from 1."),
         /** The only item the slot takes */
-        item: z.string().min(1).describe("The only item that the slot takes."),
+        item: ItemKeySchema.min(1).describe("The only item that the slot takes."),
         blocked: z.never({ error: BOTH_IN_SLOT_FILTER }).optional().describe("Not used with item."),
     }),
     z.object({
@@ -762,7 +768,7 @@ const SlotFilterConfigSchema = z.union([
 export const SlotContentConfigSchema = z.object({
     /** The slot, from 1 */
     slot: z.number().int().positive().describe("The slot number, from 1."),
-    item: z.string().min(1).describe("The name of the item in the slot."),
+    item: ItemKeySchema.min(1).describe("The name of the item in the slot."),
     /** At most the item's stack size */
     count: z.number().int().positive().describe("The number of items in the slot, at most one stack."),
 });
@@ -798,7 +804,7 @@ export type CargoWagonConfig = z.infer<typeof CargoWagonConfigSchema>;
 export type SlotContainerConfig = CarConfig | TankConfig | CargoWagonConfig;
 
 export const ItemCountConfigSchema = z.object({
-    item: z.string().min(1).describe("The name of the item."),
+    item: ItemKeySchema.min(1).describe("The name of the item."),
     count: z.number().int().positive().describe("The number of items."),
 });
 
@@ -979,7 +985,7 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         const { item, counts } = config.setpoint;
         const recipes = config.machines.map(machine => machine.recipe);
         const reason = refusalOfFluidSetpoint(item, counts, recipes)
-            ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, recipes));
+            ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
         if (reason !== null) {
             context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason }, message: reasonString(reason) });
         }

@@ -96,7 +96,7 @@ export type ConfigTraits = Readonly<Record<string, NodeTraits>>;
  */
 export function machineTraitsOf(config: MachineConfiguration, target?: string): MachineTraits {
     const prototype = config.prototype === undefined ? null : FactorioDataService.findCraftingMachine(config.prototype);
-    const recipe = RecipeMetadata.fromRecipeName(config.recipe, target);
+    const recipe = RecipeMetadata.fromConfig(config, target);
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(config.crafting_speed, recipe.energy_required);
     const inputs = recipe.raw.ingredients.map(ingredient => machineInputOf(ingredient, config.crafting_speed, recipe.energy_required, overload_multiplier));
     const crafting_rate = machineCraftingRate(recipe, config.crafting_speed);
