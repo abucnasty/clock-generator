@@ -45,15 +45,19 @@ async function cutOut(): Promise<string> {
     return '0' + btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
 }
 
-/** Belt 1 answered bioflux and jellynut, as the sample's belt 1; every other question with its first candidate */
+/**
+ * Belt 1 answered bioflux and jellynut, as the sample's belt 1; the nutrients row's lanes answered nutrients and jellynut seeds,
+ * since a fuel lane is never settled by its first candidate; every other question with its first candidate
+ */
 async function settled(): Promise<ImportBuild> {
     const text = await cutOut();
-    const answers: Record<string, string> = {};
+    const answers: Record<string, string> = { 'lane-item:13:1': 'nutrients', 'lane-item:13:2': 'jellynut-seed' };
     for (let round = 0; round < 20; round++) {
         const outcome = importBlueprint(text, { research: ALL_RESEARCH, answers }, data);
         if (outcome.kind !== 'build') throw new Error('no build');
         if (outcome.questions.length === 0) return outcome;
         for (const q of outcome.questions) {
+            if (q.key in answers) continue;
             answers[q.key] = q.kind === 'lane-item' && q.subject.label === 'Belt 1' ? (q.subject.lane === 1 ? 'bioflux' : 'jellynut')
                 : q.kind === 'lane-export' ? '10' : q.kind === 'lane-sharing' ? 'per_copy' : q.candidates[0];
         }
