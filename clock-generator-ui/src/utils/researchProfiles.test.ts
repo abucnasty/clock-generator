@@ -416,10 +416,16 @@ describe('the templates', () => {
 
     it.each([[0, 30000], [50, 30050]])('give a drill of base %s a productivity of %s', (base, expected) => {
         const choice = { profile: 'All', template: TEMPLATES[1].id, bonuses: TEMPLATES[1].bonuses };
-        const build = { machines: [], drills: { configs: [{ id: 1, productivity: 0 }] }, inserters: [], belts: [] };
+        const build = {
+            machines: [], inserters: [], belts: [],
+            drills: { configs: [{
+                id: 1, type: 'electric-mining-drill', mined_item_name: 'iron-ore', speed_bonus: 0, productivity: 0,
+                target: { type: 'chest', id: 1 },
+            }] },
+        } satisfies ResearchBuild;
         const rows = { machines: [], drills: [{ id: 1, productivity: base }], silos: [], inserters: [], belts: [] };
-        const result = applyResearch(build as unknown as ResearchBuild, rows, choice as never, DATA);
-        expect((result.build.drills as unknown as { configs: { productivity: number }[] }).configs[0].productivity).toBe(expected);
+        const result = applyResearch(build, rows, choice, DATA);
+        expect(result.build.drills.configs[0].productivity).toBe(expected);
     });
 
     it('give the All template 300 for each of the 18 recipes that research changes', () => {
