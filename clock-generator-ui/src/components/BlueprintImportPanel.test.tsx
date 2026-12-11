@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ImportQuestion } from 'clock-generator/browser';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import { importBlueprint, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
+import { Option } from 'clock-generator/light';
+import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import researchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
@@ -515,6 +519,20 @@ describe('the machines that are not clocked', () => {
         expect(onSelectUnits).not.toHaveBeenCalled();
     });
 
+    it('draws a standalone machine without a row without giving it a selectable section', () => {
+        const onSelectUnits = vi.fn();
+        const pasted = workerAnswerOfEntities([MIXED_UNIT[0], MIXED_UNIT[3],
+            { ...MIXED_UNIT[2], position: { x: 20.5, y: 1.5 } },
+        ]);
+        const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+        const panel = within(container);
+        expect(panel.getAllByRole('radio')).toHaveLength(3);
+        fireEvent.click(panel.getByRole('img', { name: /not clocked: it has no recipe/ }));
+        expect(onSelectUnits).not.toHaveBeenCalled();
+        fireEvent.click(panel.getByRole('button', { name: 'Machine 2' }));
+        expect(onSelectUnits).toHaveBeenLastCalledWith([4]);
+    });
+
     it('gives a recycler the import leaves out its recycler note as its one reason, in its box and in what is not read', () => {
         const { container } = draw(workerAnswerOfEntities([{ entity_number: 1, name: 'recycler', position: { x: 1, y: 2 } }]));
         expect(within(container).queryByRole('img', { name: 'not clocked: its results go into nothing the site reads.' })).not.toBeNull();
@@ -547,7 +565,43 @@ describe('the machines that are not clocked', () => {
     it('names the machine the world keeps where a chest shares its entity number, in its note', () => {
         const { container } = show(<BlueprintNotes pasted={workerAnswerOfEntities(SHARED_NUMBER)} />);
         expect(container.querySelector('[data-note="machine:no-recipe"]')?.textContent).toMatch(/^assembling.machine.2: not clocked: it has no recipe\.$/i);
-        expect(container.querySelector('[data-note="world:duplicate-number"]')?.textContent).toMatch(/^wooden.chest: not read: another entity of the blueprint has its number\.$/i);
+        expect(container.querySelector('[data-note="world:duplicate-number"]')?.textContent).toMatch(/Entity number 1 is used more than once\. The paste kept assembling.machine.2 at \(1\.5, 1\.5\)\./i);
+        expect(container.textContent).toMatch(/wooden.chest at \(20\.5, 20\.5\) was left out\./i);
+    });
+
+    it('renders the real kept and dropped identities after an invalid entry, through a section cut', async () => {
+        const kept = { ...SHARED_NUMBER[0], recipe: 'iron-gear-wheel' };
+        const samePlace = { ...kept, recipe: 'advanced-circuit' };
+        const chest = SHARED_NUMBER[1];
+        const bad = { ...chest, name: 'iron-chest', position: { x: 'non-finite', y: 0.5 } };
+        const other = { ...kept, entity_number: 2, recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } };
+        const raw = JSON.stringify({ blueprint: { entities: [bad, kept, chest, other, samePlace] } }).replace('"non-finite"', '1e400');
+        const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));
+        const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+        const text = '0' + btoa(String.fromCharCode(...bytes));
+        const read = (selection?: number[]) => {
+            const build = importBlueprint(text, { research: JSON.parse(researchJson), answers: {}, selection }, JSON.parse(factorioData) as FactorioData);
+            if (build.kind !== 'build') throw new Error(build.problem);
+            return { ...build, guidance: Option.none, suggested_target: Option.fromNullable(build.suggested_target) };
+        };
+        const cut = read([1]);
+        const otherCut = read([2]);
+        expect(cut.selection?.units).toEqual([1]);
+        expect(otherCut.selection?.units).toEqual([2]);
+        for (const selected of [cut, otherCut]) expect(selected.whole?.machines).toHaveLength(2);
+        for (const pasted of [read(), cut]) {
+            const { container } = show(<BlueprintNotes pasted={pasted} />);
+            const group = container.querySelector('[data-note="world:duplicate-number"]')!;
+            expect(group.firstElementChild?.textContent).toMatch(/^Entity number 1 is used more than once\. The paste kept assembling.machine.2 at \(1\.5, 1\.5\) \(entry 2\)\.$/i);
+            const drops = [...group.querySelectorAll('li')].map(row => row.textContent);
+            expect(drops).toEqual([
+                expect.stringMatching(/^wooden.chest at \(20\.5, 20\.5\) was left out\.$/i),
+                expect.stringMatching(/^assembling.machine.2 at \(1\.5, 1\.5\) \(entry 4\) was left out\.$/i),
+            ]);
+            expect(container.querySelector('[data-note="world:bad-entity"]')?.textContent).toMatch(/^iron.chest: not read:/i);
+        }
+        const { container } = show(<BlueprintNotes pasted={otherCut} />);
+        expect(container.querySelector('[data-note="world:duplicate-number"]')).toBeNull();
     });
 
     it('draws the same machines as before where every machine is clocked, and no mark', () => {

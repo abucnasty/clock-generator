@@ -263,29 +263,60 @@ type Work = {
 /** One belt piece pushing into the tile in front of it: `how` is how the receiver takes it */
 type Feed = { source: Work; receiver: Work; half: "left" | "right" | null; how: "behind" | "side" | "curve"; direction: number; tile: Tile };
 
-/** The world of these entities. `data` holds a row for each entity name the blueprint uses. */
-export function worldOf(entities: readonly WorldEntity[], data: WorldData): BuildWorld {
-    const problems: WorldProblem[] = [];
-    const placed: PlacedEntity[] = [];
-    const seen = new Set<number>();
-    const rowOf = (name: string): PrototypeRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
+export type WorldEntityIdentity = {
+    name: string;
+    position: Point;
+    /** One-based order among entries of this number, including invalid entries. */
+    order: number;
+};
 
-    // the entities, each with its kind and tiles
-    const sources = new Map<PlacedEntity, WorldEntity>();
-    for (const raw of entities as readonly unknown[]) {
+/** The first valid entry claims its number before the world checks its prototype or footprint. */
+export function admitWorldEntities<T extends WorldEntity>(entities: readonly T[]) {
+    const kept = new Map<number, { entity: T; order: number }>();
+    const counts = new Map<number, number>();
+    const duplicates = new Map<number, { kept: WorldEntityIdentity; dropped: WorldEntityIdentity[] }>();
+    const invalid: { entity_number: number; name: string }[] = [];
+    for (const entry of entities) {
+        const raw: unknown = entry;
         const entity = isRecord(raw) ? raw : {};
         const number = isNumber(entity.entity_number) ? entity.entity_number : 0;
         const name = typeof entity.name === "string" ? entity.name : "";
         const position = isRecord(entity.position) ? entity.position : {};
+        const order = (counts.get(number) ?? 0) + 1;
+        counts.set(number, order);
         if (!isNumber(entity.entity_number) || typeof entity.name !== "string" || !isNumber(position.x) || !isNumber(position.y)) {
-            problems.push({ code: "bad-entity", entity_number: number, name });
+            invalid.push({ entity_number: number, name });
             continue;
         }
-        if (seen.has(number)) {
-            problems.push({ code: "duplicate-number", entity_number: number, name });
+        const first = kept.get(number);
+        if (first === undefined) {
+            kept.set(number, { entity: entry, order });
             continue;
         }
-        seen.add(number);
+        const group = duplicates.get(number) ?? {
+            kept: { name: first.entity.name, position: first.entity.position, order: first.order },
+            dropped: [],
+        };
+        group.dropped.push({ name, position: { x: position.x, y: position.y }, order });
+        duplicates.set(number, group);
+    }
+    return { entities: [...kept.values()].map(({ entity }) => entity), duplicates, invalid };
+}
+
+/** The world of these entities. `data` holds a row for each entity name the blueprint uses. */
+export function worldOf(entities: readonly WorldEntity[], data: WorldData): BuildWorld {
+    const admission = admitWorldEntities(entities);
+    const problems: WorldProblem[] = admission.invalid.map(entity => ({ code: "bad-entity", ...entity }));
+    for (const [entity_number, group] of admission.duplicates) {
+        for (const { name } of group.dropped) problems.push({ code: "duplicate-number", entity_number, name });
+    }
+    const placed: PlacedEntity[] = [];
+    const rowOf = (name: string): PrototypeRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
+
+    // the entities, each with its kind and tiles
+    const sources = new Map<PlacedEntity, WorldEntity>();
+    for (const entity of admission.entities) {
+        const { entity_number: number, name, position } = entity;
         const row = rowOf(name);
         let direction = isNumber(entity.direction) ? entity.direction : 0;
         if (!Number.isInteger(direction) || direction < 0 || direction > 15) {
@@ -322,7 +353,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             }
         }
         placed.push(made);
-        sources.set(made, entity as WorldEntity);
+        sources.set(made, entity);
     }
     placed.sort(byNumber);
 
