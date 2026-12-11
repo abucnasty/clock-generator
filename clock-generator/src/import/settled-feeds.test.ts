@@ -248,7 +248,6 @@ describe("ruling 5: a lane reached through a splitter waits for the drills upstr
         { entity_number: 32, name: "steel-chest", position: { x: -1.5, y: -5.5 } },
         arm(33, -0.5, -5.5, 12),
         belt(25, 0.5, -5.5), belt(24, 0.5, -4.5), belt(26, 0.5, -3.5), belt(27, 0.5, -2.5),
-        chest(34, 0.5, -6.5),
     ];
     const OTHER_LANE = [
         { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: -3.5 } },

@@ -12,8 +12,6 @@ const textOf = (file: string) => fs.readFileSync(path.join(ENGINE, file), "utf8"
 const MADE = textOf("src/import/fixtures/parts/chemical-blade.scaffold");
 const BEACON = textOf("src/import/fixtures/parts/chemical-blade-beacon.scaffold");
 const PUBLIC = textOf("resources/config-samples/science/automation/automation-120-foundries-feed-belt-to-assembler.scaffold");
-// Give the open side of the public build’s science output a catalog item.
-const PUBLIC_ANSWERS = { "lane-item:32:1": "automation-science-pack" };
 const RESEARCH = JSON.parse(textOf("src/import/fixtures/parts/all-research.json")) as ImportInputs["research"];
 const INPUTS: ImportInputs = { research: RESEARCH, answers: {} };
 type PasteChanges = Partial<ImportInputs> & { product?: string };
@@ -283,7 +281,7 @@ describe("parts and canonical unit selections", () => {
         }
     });
     it("merges producers on opposite lanes of the public build's common belt", () => {
-        expect(settle(PUBLIC, { answers: PUBLIC_ANSWERS }).parts).toEqual([{ key: 5, units: [5, 6] }, { key: 30, units: [30] }]);
+        expect(settle(PUBLIC).parts).toEqual([{ key: 5, units: [5, 6] }, { key: 30, units: [30] }]);
     });
     it.each([
         "resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold",
@@ -430,7 +428,7 @@ describe("cut lane protocol", () => {
         const changed = settle(PUBLIC, { selection: [5, 6], setpoint: { item: "copper-plate" }, answers: { [q.key]: "17" } });
         expect(beltLane(changed, lane.line, lane.lane)?.consumption_per_second).toBeUndefined();
         expect(run(PUBLIC).questions.filter(q => q.kind === "lane-export")).toEqual([]);
-        expect(settle(PUBLIC, { selection: [30], answers: PUBLIC_ANSWERS }).selection?.lanes.filter(l => l.role === "takes" && l.place === 1).map(l => l.lane)).toEqual([1, 2]);
+        expect(settle(PUBLIC, { selection: [30] }).selection?.lanes.filter(l => l.role === "takes" && l.place === 1).map(l => l.lane)).toEqual([1, 2]);
     });
     it("uses each cut's suggestion unless the user has chosen an item", () => {
         expect(settle(MADE, { selection: keysets[0] }).suggested_target?.target.item).toBe("advanced-circuit");

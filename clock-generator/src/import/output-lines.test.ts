@@ -37,11 +37,6 @@ interface Lists {
 }
 const read = <T>(shape: string, file: string): T => JSON.parse(fs.readFileSync(path.join(FIXTURES, shape, file), "utf8")) as T;
 const SHAPES = fs.readdirSync(FIXTURES).sort();
-// Close the unused inlets for the paste comparison. The line model still reads the original fixtures.
-const CLOSED_INLETS: Readonly<Record<string, Entity["position"]>> = {
-    d: { x: 1.5, y: 2.5 },
-    j: { x: -0.5, y: 0.5 },
-};
 /**
  * The shapes the join model runs: all but the splitter with no priority (j). j has a drop onto each splitter output for the
  * round trip: an output that no inserter touches has no belt row in the import, so its lines would be written as fallbacks
@@ -82,11 +77,7 @@ describe.each(SHAPES)("the output-lines fixture %s", shape => {
 
     it("is a blueprint of the game's version that imports with the belts and inserters of its lists", () => {
         expect((blueprint.blueprint as unknown as { version: number }).version).toBe(VERSION_2);
-        const inlet = CLOSED_INLETS[shape];
-        const paste = inlet === undefined ? blueprint : { blueprint: { ...blueprint.blueprint, entities: [
-            ...entities, { entity_number: entities.length + 1, name: "steel-chest", position: inlet },
-        ] } };
-        const outcome = importBlueprint(pack(paste), STACKS_OF_4, DATA);
+        const outcome = importBlueprint(pack(blueprint), STACKS_OF_4, DATA);
         expect(outcome.kind).toBe("build");
         if (outcome.kind !== "build") return;
         expect(outcome.belts).toEqual(lists.belts);

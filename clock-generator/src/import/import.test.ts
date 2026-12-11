@@ -33,26 +33,6 @@ const FIXTURES = path.join(__dirname, "fixtures", "assemble");
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const DATA = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 
-/** A blueprint string for a JSON text, as the game writes them: a zero, then base64 of the deflated text */
-const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
-const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.parse(new TextDecoder().decode(pako.inflate(Buffer.from(text.slice(1), "base64"))));
-
-/** Occupy the tile behind each specified mouth for comparisons with reads that leave those output lanes empty. */
-function withClosedMouths(text: string, tiles: readonly (readonly [number, number])[]): string {
-    if (tiles.length === 0) return text;
-    const file = unpack(text);
-    const highest = Math.max(...file.blueprint.entities.map(e => Number(e.entity_number)));
-    file.blueprint.entities.push(...tiles.map(([x, y], i) => ({
-        entity_number: highest + i + 1, name: "steel-chest", position: { x: x + 0.5, y: y + 0.5 },
-    })));
-    return pack(file);
-}
-
-const READ_MOUTHS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
-    "logistic-240": [[-386, -874], [-386, -870]],
-    "productivity-module-80": [[-669, -827]],
-};
-
 type Bonuses = ImportInputs["research"]["bonuses"];
 type NotHeld = { kind: "inserter" | "belt"; entity_number?: number; read_belt?: number; line?: number; lane?: number; field: string; class: string; source: string };
 type Tier1Build = {
@@ -96,7 +76,7 @@ function buildOf(outcome: ImportOutcome, what: string): ImportBuild {
 
 /** The answers the build's configuration (or its export) gives, asked again until no question is open */
 function settle(build: Tier1Build): Run {
-    const text = withClosedMouths(read(path.join(ENGINE, build.blueprint)).trim(), READ_MOUTHS[build.name] ?? []);
+    const text = read(path.join(ENGINE, build.blueprint)).trim();
     const source = JSON.parse(read(build.read_kind === "config" ? path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json")) : path.join(FIXTURES, build.read))) as ReadFile;
     const settled = settleAnswers({ name: build.name, text, data: DATA, source, translation: build.frame.translation, research: build.research, setpoint: build.setpoint });
     return { build, text, ...settled };
@@ -506,6 +486,9 @@ describe("a belt for each separate belt line", () => {
 
 // ---------------------------------------------------------------- texts that are no build
 
+/** A blueprint string for a JSON text, as the game writes them: a zero, then base64 of the deflated text */
+const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
+const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.parse(new TextDecoder().decode(pako.inflate(Buffer.from(text.slice(1), "base64"))));
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
@@ -1004,13 +987,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             profile: "save force", template: null,
             bonuses: { mining_drill_productivity_bonus: 79990.00000001134, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: { "processing-unit": { productivity_bonus: 250 } } },
         };
-        const asked = (answers: Record<string, string>, blueprint = withClosedMouths(text(), [[-426, -682], [-426, -672]])) =>
-            buildOf(importBlueprint(blueprint, { research, answers, setpoint: { item: "processing-unit", copies: 1 } }, DATA), "circuit export");
-
-        it("asks for the open lane of each downstream belt", () => {
-            expect(asked({}, text()).questions.filter(q => q.reason === "outside-feed").map(q => q.key))
-                .toEqual(["lane-item:82:1", "lane-item:84:2"]);
-        });
+        const asked = (answers: Record<string, string>) => buildOf(importBlueprint(text(), { research, answers, setpoint: { item: "processing-unit", copies: 1 } }, DATA), "circuit export");
         const BOTH = { "lane-export:30:1": "40", "lane-export:30:2": "40" };
 
         it("asks the rate of each lane of the circuit belt, and leaves out its four throttles and their chests", () => {
@@ -1325,7 +1302,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             arm(101, 4, -1, 0, "nutrients"),
             chest(102, 1, -3, "bioflux"), arm(103, 2, -3, 12),
         ];
-        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6), at(32, "steel-chest", 2, -6)];
+        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6)];
         const taker = arm(201, 7, -1, 8, "nutrients");
         const build = imported([...producer, ...straight, rocket[0], taker, ...rocket.slice(2), ...exportLane]);
         expect(inserter(build, 101)).toMatchObject({
@@ -1433,8 +1410,6 @@ describe("an inserter that drops onto a belt that side-loads onto a belt running
         const exit: Raw[] = [
             { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
             { entity_number: 2, name: "turbo-underground-belt", position: { x: 4.5, y: 0.5 }, direction: 4, type: "output" },
-            { entity_number: 3, name: "steel-chest", position: { x: 0.5, y: 0.5 } },
-            { entity_number: 8, name: "steel-chest", position: { x: 4.5, y: -2.5 } },
         ];
         expect(notes(exit)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
     });
@@ -2030,6 +2005,20 @@ describe("outside-fed lane questions", () => {
         const settled = importLine(feed, { answers: { [key(2)]: "raw-fish" } });
         expect(choices(settled)).toEqual([]);
         expect(physicalItems(settled)).toEqual([[1, "iron-plate"], [2, "raw-fish"]]);
+    });
+
+    it("leaves the empty lane of an open output belt without a question when the line has no pickup", () => {
+        const output = [
+            ...line.filter(entity => entity.entity_number !== 10 && entity.entity_number !== 11),
+            at(30, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            at(31, "infinity-chest", -1.5, 0.5, {
+                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] },
+            }),
+        ];
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: output } });
+        const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "open output");
+        expect(choices(build)).toEqual([]);
+        expect(physicalItems(build)).toContainEqual([1, "iron-plate"]);
     });
 
     it.each(["steel-chest", "infinity-chest"])("excludes a side-loading output after the last pickup from a %s", (chest) => {

@@ -232,13 +232,10 @@ describe("the rows as built, with each build's setpoint item", () => {
         expect(differ).toEqual([]);
     });
 
-    it("asks for the iron drill's ore and for the open sides of three output belts", () => {
-        const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build).questions.map((q) => ({ build, key: q.key, candidates: q.candidates, ...(q.reason && { reason: q.reason }) })));
+    it("asks exactly one question, the ore of the iron build's drill: each lane of logistic 240's row inputs holds one item past the splitters", () => {
+        const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build).questions.map((q) => ({ build, key: q.key, candidates: q.candidates })));
         expect(asked).toEqual([
             { build: "iron", key: "drill-ore:1", candidates: ["calcite", "coal", "copper-ore", "iron-ore", "scrap", "stone", "tungsten-ore", "uranium-ore"] },
-            { build: "logistic-240", key: "lane-item:448:1", candidates: [], reason: "outside-feed" },
-            { build: "logistic-240", key: "lane-item:449:2", candidates: [], reason: "outside-feed" },
-            { build: "productivity-module-80", key: "lane-item:65:2", candidates: [], reason: "outside-feed" },
         ]);
     });
 
@@ -263,9 +260,7 @@ describe("the rows as built, with each build's setpoint item", () => {
             for (const row of rowsOf2("as-built", build)) {
                 if (row.kind === "lane") {
                     const lane = flows.lanes.find((l) => l.line === row.line && l.lane === row.lane)!;
-                    const outside = flows.questions.some(q => q.key === `lane-item:${row.line}:${row.lane}` && q.reason === "outside-feed");
-                    const expectedSource = outside && row.source === "other-lane" ? "takers" : row.source;
-                    if (lane.source !== expectedSource) differ.push(`${build} ${row.label}: ${lane.source} against ${row.source}`);
+                    if (lane.source !== row.source) differ.push(`${build} ${row.label}: ${lane.source} against ${row.source}`);
                     if (lane.waiting !== row.waits_on_drill) differ.push(`${build} ${row.label}: waiting ${lane.waiting}`);
                     if (lane.read_at !== row.read_at) differ.push(`${build} ${row.label}: read at ${lane.read_at}`);
                 } else if (row.kind === "furnace") {
@@ -313,8 +308,8 @@ describe("the rows with the infinity chests giving nothing", () => {
         expect(differ).toEqual([]);
     });
 
-    it("keeps the open output lane questions beside the ore and input questions", () => {
-        const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build, {}, withoutFeeds(SCAFFOLD_ENTITIES.get(build)!)).questions.map((q) => ({ build, key: q.key, candidates: q.candidates, ...(q.reason && { reason: q.reason }) })));
+    it("asks the ore of iron's drill, a lane question for each of the 6 rows with more than one candidate, logistic 240's two row inputs from the takers and its two feed belts with none", () => {
+        const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build, {}, withoutFeeds(SCAFFOLD_ENTITIES.get(build)!)).questions.map((q) => ({ build, key: q.key, candidates: q.candidates })));
         const more = ["accumulator", "supercapacitor"];
         const four = ["battery", "electronic-circuit", "holmium-plate", "superconductor"];
         expect(asked).toEqual([
@@ -327,15 +322,12 @@ describe("the rows with the infinity chests giving nothing", () => {
             { build: "logistic-240", key: "lane-item:25:2", candidates: ["inserter", "transport-belt"] },
             { build: "logistic-240", key: "lane-item:32:1", candidates: ["inserter", "transport-belt"] },
             { build: "logistic-240", key: "lane-item:32:2", candidates: ["inserter", "transport-belt"] },
-            { build: "logistic-240", key: "lane-item:448:1", candidates: [], reason: "outside-feed" },
-            { build: "logistic-240", key: "lane-item:449:2", candidates: [], reason: "outside-feed" },
             { build: "electromagnetic-240", key: "lane-item:3:1", candidates: more },
             { build: "electromagnetic-240", key: "lane-item:3:2", candidates: more },
             { build: "electromagnetic-240", key: "lane-item:10:1", candidates: four },
             { build: "electromagnetic-240", key: "lane-item:10:2", candidates: four },
             { build: "electromagnetic-240", key: "lane-item:20:1", candidates: four },
             { build: "electromagnetic-240", key: "lane-item:20:2", candidates: four },
-            { build: "productivity-module-80", key: "lane-item:65:2", candidates: [], reason: "outside-feed" },
         ]);
     });
 
@@ -884,11 +876,7 @@ describe("keys, order and purity", () => {
 
     it("keys the questions by the drill's entity number and by the line's first piece and lane", () => {
         const flows = flowsOfBuild("logistic-240", {}, withoutFeeds(SCAFFOLD_ENTITIES.get("logistic-240")!));
-        expect(flows.questions.map((q) => [q.type, q.key, q.subject])).toEqual([
-            ...[3, 13, 25, 32].flatMap((line) => [1, 2].map((lane) => ["lane-item", `lane-item:${line}:${lane}`, { entity_number: line, lane }])),
-            ["lane-item", "lane-item:448:1", { entity_number: 448, lane: 1 }],
-            ["lane-item", "lane-item:449:2", { entity_number: 449, lane: 2 }],
-        ]);
+        expect(flows.questions.map((q) => [q.type, q.key, q.subject])).toEqual([3, 13, 25, 32].flatMap((line) => [1, 2].map((lane) => ["lane-item", `lane-item:${line}:${lane}`, { entity_number: line, lane }])));
         expect(flowsOfBuild("iron").questions.map((q) => [q.type, q.key, q.subject])).toEqual([["drill-ore", "drill-ore:1", { entity_number: 1 }]]);
     });
 
@@ -1613,7 +1601,7 @@ describe("outside-fed lane graph", () => {
         ];
         expect(outside([...line, ...taker, ...feed])).toEqual(both);
         const source = [ent(12, "stack-inserter", 0.5, -1.5, { direction: 12 }), ent(13, "steel-chest", -0.5, -1.5)];
-        expect(outside([...line, ...taker, ...feed, ...source])).toEqual(["lane-item:1:2", "lane-item:11:2"]);
+        expect(outside([...line, ...taker, ...feed, ...source])).toEqual(["lane-item:1:2"]);
     });
 
     it("keeps a physical drop excluded when a circuit sets the machine recipe", () => {

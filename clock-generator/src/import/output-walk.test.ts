@@ -27,6 +27,7 @@ const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextE
 type Entity = Record<string, unknown> & { entity_number: number; name: string; position: { x: number; y: number } };
 type Blueprint = { blueprint: { item: string; label: string; version: number; entities: Entity[] } };
 const read = <T>(shape: string, file: string): T => JSON.parse(fs.readFileSync(path.join(FIXTURES, shape, file), "utf8")) as T;
+const fixture = (shape: string) => read<Blueprint>(shape, "blueprint.json");
 const sectionOf = (shape: string) => read<OutputLinesGraph>(shape, "output_lines.json");
 
 function build(blueprint: Blueprint, inputs: ImportInputs = IRON): ImportBuild {
@@ -48,18 +49,6 @@ const added = (entities: Entity[], more: Omit<Entity, "entity_number">[]): Entit
     const last = Math.max(...entities.map((e) => e.entity_number));
     return [...entities, ...more.map((e, k) => ({ ...e, entity_number: last + 1 + k }) as Entity)];
 };
-// Close the unused inlets while keeping the output path and all drop positions.
-const CLOSED_INLETS: Readonly<Record<string, Entity["position"]>> = {
-    d: { x: 1.5, y: 2.5 },
-    j: { x: -0.5, y: 0.5 },
-};
-function fixture(shape: string): Blueprint {
-    const blueprint = read<Blueprint>(shape, "blueprint.json");
-    const inlet = CLOSED_INLETS[shape];
-    if (inlet !== undefined) blueprint.blueprint.entities = added(blueprint.blueprint.entities, [{ name: "steel-chest", position: inlet }]);
-    return blueprint;
-}
-
 const ironChest = (x: number, y: number, item = "iron-plate") => ({ name: "infinity-chest", position: { x, y }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: "exactly" }] } });
 /** Fixture d moved down by `dy` tiles, its entity numbers after `after` */
 function shiftedD(after: number, dy: number): Entity[] {
@@ -253,8 +242,6 @@ describe("marked drops that no component holds", () => {
         { entity_number: 6, name: "turbo-transport-belt", position: { x: 4.5, y: 1.5 }, direction: 0 },
         { entity_number: 7, name: "stack-inserter", position: { x: 5.5, y: 1.5 }, direction: 4 },
         { entity_number: 8, ...ironChest(6.5, 1.5) },
-        { entity_number: 100, name: "steel-chest", position: { x: 0.5, y: 0.5 } },
-        { entity_number: 101, name: "steel-chest", position: { x: 4.5, y: 2.5 } },
     ] as Entity[];
     const version = fixture("a").blueprint.version;
 

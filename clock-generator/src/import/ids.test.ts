@@ -946,19 +946,8 @@ function checkUnder(entities: BlueprintEntityRead[], file: ReadFile, frame: Fram
 
 type BuildRun = { name: string; entities: BlueprintEntityRead[]; file: ReadFile; frames: Frame[]; answered: Answered; pipeline: Pipeline; check: Check; tied: { frame: Frame; problems: string[]; answers: Record<string, string>; unanswered: string[]; check: Check }[] };
 
-// The reference reads leave these sibling output lanes empty. Occupy the inlets for the ID comparison.
-const READ_INLETS: Readonly<Record<string, readonly BlueprintEntityRead["position"][]>> = {
-    "logistic-240": [{ x: -385.5, y: -873.5 }, { x: -385.5, y: -869.5 }],
-    "productivity-module-80": [{ x: -668.5, y: -826.5 }],
-};
-
 function runBuild(build: (typeof BUILDS)[number]): BuildRun {
     const entities = decoded(path.join(SAMPLES, build.stem + ".scaffold"));
-    const highest = Math.max(...entities.map(e => e.entity_number));
-    for (const [i, position] of (READ_INLETS[build.name] ?? []).entries()) {
-        entities.push({ entity_number: highest + i + 1, name: "steel-chest", position, direction: 0, mirror: false,
-            quality: "normal", requests: [], filters: [], use_filters: false });
-    }
     const file = JSON.parse(read(build.ext === ".sidecar-export.json" ? path.join(READS, `${build.name}.json`) : path.join(SAMPLES, build.stem + build.ext))) as ReadFile;
     const config = JSON.parse(read(path.join(SAMPLES, build.stem + ".json"))) as ReadFile;
     const setpoint = config.setpoint?.item;

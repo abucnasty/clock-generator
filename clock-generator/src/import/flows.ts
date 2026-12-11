@@ -9,11 +9,10 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import type { RequesterBlocker } from "./outcome";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
-import type { LaneItemQuestionReason } from "./outcome";
+import type { LaneItemQuestionReason, RequesterBlocker } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -502,7 +501,8 @@ function outsideFeedPaths(
         return !fed;
     };
     for (const line of lines) {
-        const starts = line.pickups.length ? line.pickups.map(pickup => pickup.piece) : line.pieces;
+        if (line.pickups.length === 0) continue;
+        const starts = line.pickups.map(pickup => pickup.piece);
         const members = new Set(line.pieces);
         for (const l of PHYSICAL_LANES) if (isExposed(starts, members, l)) outside.add(`lane-item:${line.first}:${l}`);
     }

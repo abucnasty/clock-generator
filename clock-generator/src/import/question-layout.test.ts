@@ -80,25 +80,8 @@ function settleText(build: { name: string }, text: string, inputsOf: (answers: R
     throw new Error(`${build.name}: the answers did not settle`);
 }
 
-// The reference reads leave these sibling output lanes empty. Occupy the inlets for the layout comparison.
-const READ_INLETS: Readonly<Record<string, readonly Point[]>> = {
-    "logistic-240": [{ x: -385.5, y: -873.5 }, { x: -385.5, y: -869.5 }],
-    "productivity-module-80": [{ x: -668.5, y: -826.5 }],
-};
-
-function closeReadInlets(text: string, inlets: readonly Point[]): string {
-    if (inlets.length === 0) return text;
-    const raw = JSON.parse(pako.inflate(Buffer.from(text.slice(1), "base64"), { to: "string" })) as
-        { blueprint: { entities: ({ entity_number: number } & Raw)[] } };
-    const highest = Math.max(...raw.blueprint.entities.map(e => e.entity_number));
-    raw.blueprint.entities.push(...inlets.map((position, i) => ({
-        entity_number: highest + i + 1, name: "steel-chest", position,
-    })));
-    return pack(raw);
-}
-
 function askedOf(build: Tier1Build): Asked {
-    const text = closeReadInlets(read(path.join(ENGINE, build.blueprint)).trim(), READ_INLETS[build.name] ?? []);
+    const text = read(path.join(ENGINE, build.blueprint)).trim();
     const decoded = decodeBlueprint(text);
     if (decoded.kind !== "blueprint") throw new Error(`${build.name}: not a blueprint`);
     const entities = decoded.entities;
