@@ -83,8 +83,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
 - ui: pasted blueprints keep inserters that can pick up beside parked cars
 - generation: refuse a target its output inserters or single-item output lanes cannot carry
-
-### Fixed
 - generation: inserters other than the stack inserter drop single items at the belt's ticks
 
 ## [0.33.0] - 2026-12-09

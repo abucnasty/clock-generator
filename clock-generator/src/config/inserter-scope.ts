@@ -8,7 +8,7 @@ import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/met
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem, filtersExclude } from "./output-transfer";
-import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
+import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
@@ -466,9 +466,7 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
                 if (verdict !== null) return;
                 const belt = config.belts?.find(it => it.id === inserter.source.id);
                 if (belt === undefined) return;
-                const hasFilters = Array.isArray(chest.item_filter) && chest.item_filter.some(row =>
-                    typeof row?.item_name !== "string" || row.item_name.trim() !== "");
-                const setting = chest.remove_unfiltered_items === true ? "removes" : hasFilters ? "filters" : null;
+                const setting = chest.remove_unfiltered_items === true ? "removes" : namedRows(chest).length > 0 ? "filters" : null;
                 if (setting !== null) {
                     const belt_empty = belt.lanes.every(lane => lane.ingredient === "");
                     found.push({ named: { ...named, idle: { belt_empty, setting } }, inserter });

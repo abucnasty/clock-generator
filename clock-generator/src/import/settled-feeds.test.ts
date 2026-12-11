@@ -236,6 +236,12 @@ describe("ruling 4: the export rate of a throttled lane", () => {
     const localPaste = (additional: Record<string, string> = {}) =>
         paste([...BASE(only("iron-ore")), ...LOCAL, ...THROTTLE], { ...answers, ...additional }, { wires: [[43, 1, 50, 1]] });
 
+    it("asks no item when a local wired drop and a known drop feed opposite lanes with no taker", () => {
+        const farDrop = [arm(3, 1.5, 1.5, 4), infinity(4, 2.5, 1.5, stock("iron-ore"))];
+        const build = paste([...LINE, ...LOCAL, ...farDrop], {}, { wires: [[43, 1, 50, 1]] });
+        expect(keys(build)).toEqual([]);
+    });
+
     it("asks only for the item when the local wired drop is the only feed, even with one candidate", () => {
         expect(localPaste().questions).toEqual([
             { key: "lane-item:1:1", kind: "lane-item", subject: { label: "Belt 1", entity_number: 1, lane: 1 }, candidates: ["iron-ore"] },

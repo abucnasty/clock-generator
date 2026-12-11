@@ -870,10 +870,15 @@ export function flowsOf(
 
     // A wired recipe leaves the drop's item unknown on every lane it reaches, including on its own line.
     const wiredReach = new Set<string>();
+    const wiredReachOther = new Set<string>();
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
         if (!wiredArms.has(d.inserter) || piece === undefined || d.line.value === null) continue;
-        walkLane(piece, d.line.value, wiredReach, () => {});
+        const fromLine = lineOfPiece.get(d.piece);
+        walkLane(piece, d.line.value, new Set(), (key, reached) => {
+            wiredReach.add(key);
+            if (lineOfPiece.get(reached.entity_number) !== fromLine) wiredReachOther.add(key);
+        });
     }
 
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
@@ -1401,8 +1406,9 @@ export function flowsOf(
         for (const line of readLines) {
             const pickupPieces = line.pickups.map((p) => p.piece);
             const waiting = waitsForDrill(line);
+            const pickupArms = lineTakers.get(line.first) ?? [];
             const takers = new Set<string>();
-            for (const ins of lineTakers.get(line.first) ?? []) {
+            for (const ins of pickupArms) {
                 const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
                 if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
             }
@@ -1437,6 +1443,9 @@ export function flowsOf(
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
                 const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
+                // A wired drop from another line or sharing this lane with a known drop already needs an answer.
+                const askWiredFeed = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
+                const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
                 const feeds = (p: number) => knownFeeds.get(laneKey(p, l));
                 if (answer !== undefined && fuels.size > 0) {
                     const mismatch = pickupPieces.flatMap(p => [...(feeds(p)?.values() ?? [])]).find(feed => feed.item !== answer);
@@ -1466,9 +1475,9 @@ export function flowsOf(
                             source = "takers";
                             wait = waiting && conflict === undefined;
                             fuelQuestion = true;
-                            if (!wait && fed && found.size === 0 && reached.size === 0 && !unreadDrop) suggestion = suggestedFuel(line, l);
+                            if (!wait && fed && found.size === 0 && reached.size === 0 && !askWiredFeed) suggestion = suggestedFuel(line, l);
                         }
-                    } else if (unreadDrop) {
+                    } else if (askWired) {
                         // Ask even with one candidate, after any drill question for this line.
                         items = new Set([...found, ...takers]);
                         source = "takers";
@@ -1503,7 +1512,8 @@ export function flowsOf(
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
                     ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
                 lanes.push(row);
-                if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || items.size !== 1 || unreadDrop)) {
+                const askItem = unreadDrop ? askWired : items.size !== 1;
+                if (source !== "answered" && source !== "other-lane" && !wait && (fuelQuestion || askItem)) {
                     questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
                         ...(fuelQuestion ? { reason: "fuel" } : outsideFeed ? { reason: "outside-feed" } : {}),
                         ...(suggestion !== null && { suggested_fuel: suggestion }),
