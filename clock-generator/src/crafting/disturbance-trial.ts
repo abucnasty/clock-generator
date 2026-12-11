@@ -397,6 +397,10 @@ export interface CopyAfterLoss {
     recovers: boolean;
     /** The bins the copy ended in: those that repeat when the state did, or the last ones it was held to */
     ends_in: number[];
+    /** The complete counter bins the copy was held to when sampled on its clock */
+    ends_in_on_the_clock?: number[];
+    /** When the copy recovered on its sampled counter, in bins from the first tick after restoration */
+    recovered_after_bins?: number;
 }
 
 export interface LossTrial {
@@ -424,12 +428,13 @@ export interface LossTrial {
     output_per_bin: number[];
     /**
      * The build is back at its expected output, exactly or at the rate of every branch, and stays there (see judgeRecovery);
-     * where its state repeats, in the bins or in the window cycles of the repeat counted on the clock (see judgedOnTheClock)
+     * in the restore-aligned bins or in complete cycles counted from the output clock's zero (see judgedCopies)
      */
     recovers: boolean;
     /**
-     * Bins after the item was back before the first from which it is at the rate; for a trial back only on the clock, the
-     * bin its repeat begins at; null when it does not recover
+     * Bins after the item was back before the first from which it is at the rate. For a repeat counted on the clock, this
+     * is the bin its repeat begins at. For a sampled counter, this is the wait from the first tick after restoration in
+     * units of one complete bin. Null when it does not recover.
      */
     recovered_after_bins: number | null;
     /** The state of the build repeated, so what it did in its last bins it does for good; without it the verdict is of the bins run */
@@ -437,8 +442,8 @@ export interface LossTrial {
     /** The bins the build ended in: those that repeat when `proven`, or the last ones it was held to */
     ends_in: number[];
     /**
-     * In a run of one copy, the window cycles of the repeat counted on the clock, where its bins are not at the rate (see
-     * judgedOnTheClock); absent where they are, where no state repeated, and in a run with nothing cut
+     * In a run of one copy that was counted on the clock, the cycles of the repeat or the complete sampled bins it was
+     * held to. In a run of the copies, each copy's sampled bins are reported on that copy.
      */
     ends_in_on_the_clock?: number[];
     /** Bins run past the recovery window, as a trial short late in it runs on; absent when it did not */
@@ -577,7 +582,7 @@ export function judgedWithExports(
     return short.length === 0 ? judged : { ...judged, recovers: false, recovered_after_bins: null, export_shortfalls: short };
 }
 
-/** What a trial's output is judged to have done: its recovery, and where counted, its repeat on the clock */
+/** What a trial's output is judged to have done, including the bins counted on the clock where used */
 export type JudgedRecovery = Pick<LossTrial, "recovers" | "recovered_after_bins" | "proven" | "ends_in" | "ends_in_on_the_clock">;
 
 /**
@@ -631,6 +636,23 @@ export function judgedOnTheClock(judged: JudgedRecovery, on_the_clock: readonly 
         : { ...judged, ends_in_on_the_clock: window_cycles };
 }
 
+interface SampledCounter {
+    /** Ticks from the first post-restore tick to the first observed boundary */
+    first_boundary_after_ticks: number;
+    /** Cumulative output before the boundary tick in each restore bin */
+    marks: readonly number[];
+    /** Cumulative output after the last observed tick */
+    end: number;
+}
+
+/** Complete cycles between observed counter boundaries. The observation end can supply a boundary if it aligns. */
+export function sampledCounterBins(counter: SampledCounter): number[] {
+    const { first_boundary_after_ticks, marks, end } = counter;
+    const bins = marks.slice(1).map((total, index) => total - marks[index]);
+    if (first_boundary_after_ticks === 0 && marks.length > 0) bins.push(end - marks[marks.length - 1]);
+    return bins;
+}
+
 /** What one copy of a trial put down after the item was back (with one copy, the build's output) */
 export interface CopyBins {
     bins: readonly number[];
@@ -641,21 +663,39 @@ export interface CopyBins {
      * last (`starts`), and at the tick the clock counts 1 in each bin (`marks`), as repeatOnTheClock takes them
      */
     on_the_clock?: { starts: readonly (readonly number[])[]; marks: readonly (readonly number[])[] };
+    /** Counts for a sampled trial whose output clocks on this copy agree on zero */
+    sampled_on_the_clock?: SampledCounter;
 }
 
 /**
  * A trial of one copy or of the copies: each copy judged on its own (judgeRecovery), its repeat counted again on the clock
- * where its bins are not at the rate and it has the totals for it (judgedOnTheClock), and the trial back where every copy
- * is (judgedTogether)
+ * where its bins are not at the rate and it has the totals for it (judgedOnTheClock). Once observation is finished, an
+ * exact-target copy of a disturbed trial may also be counted over its complete observed cycles. The trial is back when
+ * every copy is (judgedTogether).
  */
 export function judgedCopies(copies: readonly CopyBins[], output_per_bin: readonly number[], expected_per_bin: number, repeats_from: number | null,
-    hold_bins: number): { each: JudgedRecovery[]; judged: JudgedRecovery } {
+    hold_bins: number, sampled?: { disturbed: boolean; bin_ticks: number }): { each: JudgedRecovery[]; judged: JudgedRecovery } {
     const each = copies.map(copy => {
         const judged = judgeRecovery(copy.bins, expected_per_bin, repeats_from, hold_bins, copy.branches);
+        if (judged.recovers) return judged;
         const totals = copy.on_the_clock;
-        if (totals === undefined || judged.recovers || repeats_from === null) return judged;
-        const counted = copy.branches.map((branch, index) => ({ ...branch, bins: repeatOnTheClock(totals.starts[index], totals.marks[index], repeats_from) }));
-        return judgedOnTheClock(judged, counted, repeats_from);
+        if (repeats_from !== null) {
+            if (totals === undefined) return judged;
+            const counted = copy.branches.map((branch, index) => ({ ...branch, bins: repeatOnTheClock(totals.starts[index], totals.marks[index], repeats_from) }));
+            return judgedOnTheClock(judged, counted, repeats_from);
+        }
+        const counter = copy.sampled_on_the_clock;
+        const [branch] = copy.branches;
+        if (!sampled?.disturbed || counter === undefined || copy.branches.length !== 1 || branch.takes_surplus || branch.hand !== 0) return judged;
+        const bins = sampledCounterBins(counter);
+        const counted = judgeRecovery(bins, expected_per_bin, null, hold_bins, [{ ...branch, bins }]);
+        const from = counted.recovered_after_bins;
+        return {
+            ...judged,
+            recovers: counted.recovers,
+            recovered_after_bins: from === null ? null : (counter.first_boundary_after_ticks + from * sampled.bin_ticks) / sampled.bin_ticks,
+            ends_in_on_the_clock: counted.ends_in,
+        };
     });
     return { each, judged: judgedTogether(each, output_per_bin, repeats_from, hold_bins) };
 }
