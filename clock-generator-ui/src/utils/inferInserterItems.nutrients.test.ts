@@ -28,7 +28,7 @@ async function throughStream(bytes: Uint8Array, stream: CompressionStream | Deco
 
 /**
  * The rocket fuel sample's scaffold cut out of a factory: no infinity chest gives anything, and the nutrients chest and its
- * inserter are taken out, so only the jellynut seeds drop onto the nutrients row
+ * inserter are taken out, so only the jellynut seeds drop onto the nutrients row and its lanes are asked
  */
 async function cutOut(): Promise<string> {
     const packed = Uint8Array.from(atob(scaffold.trim().slice(1)), c => c.charCodeAt(0));
@@ -66,7 +66,7 @@ async function settled(): Promise<ImportBuild> {
 }
 
 describe('the inserters that take a pasted belt\'s nutrients into biochambers', () => {
-    it('move nutrients, each of the three, once the paste fills the nutrients lane beside the dropped seeds', async () => {
+    it('move nutrients, each of the three, once the nutrients lane beside the dropped seeds is answered nutrients', async () => {
         const build = await settled();
         const config = ConfigSchema.parse({
             setpoint: { item: 'rocket-fuel', items_per_second: 60, copies: 1 },
