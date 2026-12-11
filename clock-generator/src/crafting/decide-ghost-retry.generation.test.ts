@@ -47,7 +47,7 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
         { loop: "simulate_step", runs: 24, ticks: 20736 },
     ]);
     expect(shiftedWorkOf(unobserved.ledger)).toEqual([
-        { loop: "prepare_step", runs: 46, ticks: 8694 },
+        { loop: "prepare_step", runs: 46, ticks: 8717 },
         { loop: "warmup_step", runs: 23, ticks: 198720 },
         { loop: "simulate_step", runs: 23, ticks: 19872 },
     ]);

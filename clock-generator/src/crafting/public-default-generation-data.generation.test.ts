@@ -63,6 +63,7 @@ it("runs every public retry on the caller's current recipe data, including after
     }, () => generateClockAlternatives(config));
     // Crafting before the drills refill adds one prepare tick per shifted start.
     expect(shifted).toEqual(expected.shifted);
+    // The drills can also finish refilling one tick earlier after a craft starts.
     expect(projection(atFive)).toEqual(expected["5"]);
     expect(runBackendCounts()?.answered.seam).toBeGreaterThan(0);
 
