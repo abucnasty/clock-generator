@@ -434,7 +434,7 @@ describe('a pasted blueprint', () => {
             props.target = props.currentForm.setpoint;
         });
 
-        // Each case waits for a fresh blueprint read after each of three filter edits.
+        // Each case waits for a fresh blueprint read after each of three filter edits, slow on CI runners.
         it.each([1, 0])('restores the optional setpoint when filter edits leave %i product choices', { timeout: 10_000 }, async count => {
             props.currentForm = createDefaultConfig();
             props.target = props.currentForm.setpoint;
@@ -453,7 +453,7 @@ describe('a pasted blueprint', () => {
                 const group = panel.getAllByRole('group', { name: /^Inserter \d+ filters$/ })[index];
                 await user.click(within(group).getByRole('button', { name: new RegExp(`Filter 1: ${from}`, 'i') }));
                 const picker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
-                // Both filter items are in the category that opens with the current filter.
+                await user.type(picker.getByRole('textbox', { name: 'Search items' }), to);
                 await user.click(picker.getByRole('button', { name: new RegExp(`^${to}$`, 'i') }));
                 await user.click(picker.getByRole('button', { name: 'Apply' }));
                 await vi.waitFor(() => expect(panel.queryAllByText('Reading the blueprint again…')).toHaveLength(0));
