@@ -1255,8 +1255,13 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const importingWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
             imported(entities, { inserterFilters }).suggested_target?.target.item;
         expect(importingWith({ 101: ["nutrients"], 201: ["nutrients"] })).toBe("rocket-fuel");
-        expect(importingWith({ 101: ["nutrients"] })).toBe("nutrients");
-        expect(importingWith({ 201: ["nutrients"] })).toBe("nutrients");
+        // One edited arm breaks the return, so nutrients also leave the build and the paste asks for a product.
+        const productsWith = (inserterFilters: NonNullable<ImportInputs["inserterFilters"]>) =>
+            imported(entities, { inserterFilters }).products?.map(product => product.item);
+        expect(importingWith({ 101: ["nutrients"] })).toBeUndefined();
+        expect(productsWith({ 101: ["nutrients"] })).toEqual(["nutrients", "rocket-fuel"]);
+        expect(importingWith({ 201: ["nutrients"] })).toBeUndefined();
+        expect(productsWith({ 201: ["nutrients"] })).toEqual(["nutrients", "rocket-fuel"]);
     });
 
     it("follows the return through an underground pair", () => {
