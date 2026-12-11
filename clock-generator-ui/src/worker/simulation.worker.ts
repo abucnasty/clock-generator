@@ -569,6 +569,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return clockGenerator.regionOrbitsOfConfig(query.config);
         case 'repeated-unit-conversion':
             return checkRepeatedUnitConversion(query.config);
+        case 'repeated-unit-structure':
+            return clockGenerator.repeatedUnitStructure(query.source);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clockGenerator.laneFactsOfConfig(query.config));
         case 'saved-config':

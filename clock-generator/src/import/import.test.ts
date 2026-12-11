@@ -487,6 +487,37 @@ const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
+describe("a drill waiting for ore", () => {
+    const read = (target: string, answers: Record<string, string> = {}) => buildOf(importBlueprint(pack({
+        blueprint: { item: "blueprint", version: VERSION_2, entities: [
+            { entity_number: 1, name: "electric-mining-drill", position: { x: 1.5, y: 4.5 }, direction: 0 },
+            { entity_number: 2, name: target, position: { x: 1.5, y: 1.5 } },
+            { entity_number: 3, name: "electric-mining-drill", position: { x: 10.5, y: 4.5 }, direction: 0 },
+        ] },
+    }), { ...NO_RESEARCH, answers }, DATA), "drill ore");
+
+    it("waits even without a drawable target, and reports the missing target after an answer", () => {
+        const open = read("assembling-machine-2");
+        const settled = read("assembling-machine-2", { "drill-ore:1": "iron-ore" });
+        expect(open.read).toContainEqual({ name: "drill", count: 2 });
+        expect(open.questions).toMatchObject([{ kind: "drill-ore", subject: { entity_number: 1 } }]);
+        expect(open.drills).toEqual([]);
+        expect(open.layout.held_back.drills).toEqual([]);
+        expect(open.notes).toContainEqual(expect.objectContaining({ code: "drill:no-target", entity_number: 3 }));
+        expect(settled.questions).toEqual([]);
+        expect(settled.drills).toEqual([]);
+        expect(settled.notes).toContainEqual(expect.objectContaining({ code: "drill-left-out:target-has-no-id", entity_number: 1 }));
+        expect(open.notes).not.toContainEqual(expect.objectContaining({ code: "drill-left-out:no-ore", entity_number: 1 }));
+    });
+
+    it("imports the drill after the answer gives a furnace its recipe", () => {
+        const settled = read("electric-furnace", { "drill-ore:1": "iron-ore" });
+        expect(settled.questions).toEqual([]);
+        expect(settled.drills).toMatchObject([{ mined_item_name: "iron-ore", target: { type: "machine", id: 1 } }]);
+        expect(settled.notes).toContainEqual(expect.objectContaining({ code: "drill:no-target", entity_number: 3 }));
+    });
+});
+
 describe("a text that gives no build", () => {
     it.each([
         ["book", pack({ blueprint_book: { blueprints: [{ index: 0, blueprint: { item: "blueprint", entities: [], version: VERSION_2 } }], item: "blueprint-book", version: VERSION_2 } })],

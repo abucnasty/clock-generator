@@ -1,46 +1,58 @@
 import { canonicalRate } from 'clock-generator/light';
-import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
+import type { Config, RepeatedUnitConversionPlan, RepeatedUnitSource, RepeatedUnitStructure } from 'clock-generator/browser';
 import { useEffect, useState } from 'react';
 import { askEngine } from '../worker/engineClient';
-import type { CheckedRepeatedUnitConversion } from '../worker/types';
+import type { CheckedRepeatedUnitConversion, EngineAnswers, EngineQuery } from '../worker/types';
 import type { UnitOutline } from '../utils/layoutRegions';
 
-/** A check of this exact preview; a late answer cannot supply a plan for a changed paste. No generation runs here. */
-export function usePlanAs(config: Config | null): CheckedRepeatedUnitConversion | null {
-    const key = config ? JSON.stringify(canonicalRate(config)) : null;
-    const [result, setResult] = useState<{ key: string; answer: CheckedRepeatedUnitConversion | null } | null>(null);
-    if (key === null && result !== null) setResult(null);
+type PlanQuery = Extract<EngineQuery, { kind: 'repeated-unit-conversion' | 'repeated-unit-structure' }>;
+
+/** Each proof or Check belongs to the exact preview that requested it. */
+function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object): EngineAnswers[Q['kind']] | null {
+    const key = query ? JSON.stringify(query) : null;
+    const [result, setResult] = useState<{ key: string; revision?: object; answer: EngineAnswers[Q['kind']] | null } | null>(null);
+    const matches = result !== null && result.key === key && result.revision === revision;
+    if (result !== null && !matches) setResult(null);
     useEffect(() => {
         if (!key) return;
         let current = true;
         const timer = setTimeout(() => {
-            askEngine({ kind: 'repeated-unit-conversion', config: JSON.parse(key) as Config }).then(
-                answer => { if (current) setResult({ key, answer }); },
-                () => { if (current) setResult({ key, answer: null }); },
+            askEngine(JSON.parse(key) as Q).then(
+                answer => { if (current) setResult({ key, revision, answer }); },
+                () => { if (current) setResult({ key, revision, answer: null }); },
             );
         }, 200);
         return () => { current = false; clearTimeout(timer); };
-    }, [key]);
-    return key !== null && result?.key === key ? result.answer : null;
+    }, [key, revision]);
+    return matches ? result.answer : null;
+}
+
+export function usePlanAs(config: Config | null, revision?: object): CheckedRepeatedUnitConversion | null {
+    return usePlanAnswer(config ? { kind: 'repeated-unit-conversion', config: canonicalRate(config) } : null, revision);
+}
+
+export function usePlanStructure(source: RepeatedUnitSource | null): RepeatedUnitStructure | null {
+    return usePlanAnswer(source ? { kind: 'repeated-unit-structure', source } : null);
 }
 
 /** The proof's unit membership and names, drawn on the original paste even when fewer units are selected. */
-export function planUnitOutline(answer: CheckedRepeatedUnitConversion | null, selected: RepeatedUnitConversionPlan | null): UnitOutline | null {
-    if (!answer) return null;
+export function planUnitOutline(answer: CheckedRepeatedUnitConversion | null, selected: RepeatedUnitConversionPlan | null,
+    structure?: RepeatedUnitStructure | null): UnitOutline | null {
     const of = new Map<string, number>();
-    if (answer.kind === 'available') {
-        const plan = selected ?? answer.plan;
-        const frames = plan.units.map((unit, index) => {
+    const proved = answer?.kind === 'available' ? (selected ?? answer.plan).units : structure?.units;
+    if (proved) {
+        const frames = proved.map((unit, index) => {
             const number = index + 1;
             for (const kind of ['machines', 'inserters', 'chests', 'drills'] as const) {
                 const singular = kind === 'machines' ? 'machine' : kind === 'inserters' ? 'inserter' : kind === 'chests' ? 'chest' : 'drill';
                 for (const id of unit[kind]) of.set(`${singular}:${id}`, number);
             }
-            const kept = selected === null ? null : unit.kept;
+            const kept = selected?.units[index].kept ?? null;
             return { unit: number, kept, label: `Unit ${number}${kept === null ? '' : kept ? ' (kept)' : ' (repeated)'}` };
         });
         return { of, twins: new Map(), count: frames.length, frames };
     }
+    if (!answer || answer.kind === 'available') return null;
     const reason = answer.reason;
     const units = 'units' in reason ? reason.units ?? [] : [];
     const belts = 'belts' in reason ? reason.belts ?? [] : [];

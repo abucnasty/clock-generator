@@ -314,16 +314,19 @@ const READ_KINDS_OF: Record<PasteCategory, readonly string[]> = {
  * all of it: "2 of the 4 read are not imported: 1 wait for an answer, 1 left out: it drops into nothing the site reads.".
  * Read and the lists are of the import's own answer, so a split or a category left unticked is never counted here.
  */
-export function leftOutLine(category: PasteCategory, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | PasteCategory>): string | null {
+export function leftOutLine(category: PasteCategory, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | 'questions' | PasteCategory>): string | null {
     const read = pasted.read.filter(row => READ_KINDS_OF[category].includes(row.name)).reduce((sum, row) => sum + row.count, 0);
     const missing = read - pasted[category].length;
     if (missing <= 0) return null;
-    const held = category === 'belts' || category === 'inserters' || category === 'drills' ? pasted.layout.held_back[category].length : 0;
     const withRow = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
+    const oreAsked = category === 'drills' ? new Set(pasted.questions.flatMap(question =>
+        question.kind === 'drill-ore' && !withRow.has(question.subject.entity_number) ? [question.subject.entity_number] : [])) : null;
+    const held = oreAsked?.size ?? (category === 'belts' || category === 'inserters' ? pasted.layout.held_back[category].length : 0);
     // each left-out part once, by the words of its note, in the order of the notes
     const byWords = new Map<string, Set<number>>();
     for (const note of pasted.notes) {
         if (LEFT_OUT_CATEGORY[note.code] !== category || withRow.has(note.entity_number)) continue;
+        if (note.code === 'drill-left-out:no-ore' && oreAsked?.has(note.entity_number)) continue;
         const words = noteText(note).split('. ')[0].replace(/\.$/, '');
         byWords.set(words, (byWords.get(words) ?? new Set()).add(note.entity_number));
     }
@@ -344,7 +347,7 @@ export const IMPORT_CAUSE_WORDS = {
         `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
     asking: 'Reading the blueprint again…',
-    crossings: 'Tick the box under the entity-number warning.',
+    crossings: 'Select the box under the entity-number warning.',
     nothing: 'Nothing is selected to import.',
 } as const;
 

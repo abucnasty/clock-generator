@@ -41,6 +41,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- ui: a pasted blueprint with no suggested setpoint offers its splits once a setpoint is checked
+- ui: pasted drills waiting for an ore answer are counted as waiting, not as having no ore
 - ui: a pasted blueprint offers only sections with a machine it can clock
 - ui: a pasted entity number used twice keeps the first entity and names those left out
 - ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines

@@ -846,9 +846,9 @@ function assemble(
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
     const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
-    // The held parts are compared by entity number: a held inserter's id is a new one after the kept ids, a held drill's its place
+    // A drill can be waiting even when its target has no row to draw in the layout.
     const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
-    const heldDrills = new Set(numbered.held.drills.map((d) => d.entity_number));
+    const oreAsked = new Set(questions.filter((q) => q.kind === "drill-ore").map((q) => q.subject.entity_number));
     // the pickup comes before the drop: one whose drop reaches nothing but whose pickup is a chest with no slot gets the pickup's note
     const noSlotChests = new Set(ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number));
     const pickupAtNoSlots = new Set(geometry.ends.filter((e) => e.source?.target === "chest" && noSlotChests.has(e.source.entity_number)).map((e) => e.inserter));
@@ -856,7 +856,10 @@ function assemble(
         if (heldInserters.has(i.entity_number)) continue;
         leaveOut(pickupAtNoSlots.has(i.entity_number) ? LEFT_OUT_INSERTER_NOTES.pickup : LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
     }
-    for (const d of ids.left_out_drills) if (!heldDrills.has(d.entity_number)) notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
+    for (const d of ids.left_out_drills) {
+        if (d.reason === "no-ore" && oreAsked.has(d.entity_number)) continue;
+        notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
+    }
     const unlisted = new Notes();
     const held_back = {
         belts: numbered.held.belts.map((b) => beltRow({ id: b.place, signature: "", lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),

@@ -24,7 +24,13 @@ export interface RepeatedUnitConversionReason {
     belts?: number[];
 }
 /** A unit of the build as the proof finds it, in the order of its lowest machine: the ids of its entities, and whether the plan keeps it */
-export interface ConversionUnit { machines: number[]; inserters: number[]; chests: number[]; drills: number[]; kept: boolean }
+interface ConversionUnitMembers { machines: number[]; inserters: number[]; chests: number[]; drills: number[] }
+export interface ConversionUnit extends ConversionUnitMembers { kept: boolean }
+export type RepeatedUnitSource = Pick<Config, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills' | 'output_lines' | 'overrides'>;
+export interface RepeatedUnitStructure {
+    units: ConversionUnitMembers[];
+    splits: number[];
+}
 export interface RepeatedUnitConversionPlan {
     kind: 'available'; sourceConfigKey: string;
     /** How many copies of one unit the build holds by the proof */
@@ -408,6 +414,39 @@ function groupedUnits(config: Config, analysis: Analysis): Map<string, Witnessed
 }
 const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
 
+function orderedComponents(analysis: Analysis): Component[] {
+    return [...analysis.components].sort((a, b) => a.minimumMachine - b.minimumMachine);
+}
+
+function unitMembers(config: RepeatedUnitSource, component: Component): ConversionUnitMembers {
+    const ids = (kind: NodeKind, rows: { id: number }[]): number[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id))).map(row => row.id);
+    return {
+        machines: ids('machine', config.machines),
+        inserters: component.inserters.map(index => config.inserters[index].id ?? index + 1).sort((a, b) => a - b),
+        chests: ids('chest', config.chests ?? []),
+        drills: ids('drill', config.drills?.configs ?? []),
+    };
+}
+
+/** Exact ordered repeats of the pasted rows. Each divisor is a proposal for a later candidate Check. */
+export function repeatedUnitStructure(source: RepeatedUnitSource): RepeatedUnitStructure | null {
+    if (source.machines.length === 0) return null;
+    // The shared schema validates an editable draft with no output item. The witness reads only its build rows.
+    const config: Config = { ...source, setpoint: { item: '', items_per_second: 1, copies: 1 } };
+    try {
+        const analysis = analyze(config);
+        const multiplicity = multiplicityOf(groupedUnits(config, analysis));
+        if (multiplicity <= 1) return null;
+        return {
+            units: orderedComponents(analysis).map(component => unitMembers(config, component)),
+            splits: Array.from({ length: multiplicity - 1 }, (_, i) => i + 2).filter(split => multiplicity % split === 0),
+        };
+    } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        return null;
+    }
+}
+
 /** Numbers in a sentence, runs of three or more as "a to b": [1, 2, 4, 5, 6] is "1, 2 and 4 to 6" */
 function listed(numbers: readonly number[]): string {
     const parts: string[] = [];
@@ -584,12 +623,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         if (split === multiplicity && findRepeatedUnits(candidate, 'with-speed').gcd > 1) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
-        const unitOf = (component: Component): ConversionUnit => {
-            const ids = (kind: NodeKind, rows: { id: number }[]): number[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id))).map(row => row.id);
-            return { machines: ids('machine', config.machines), inserters: component.inserters.map(index => config.inserters[index].id ?? index + 1).sort((a, b) => a - b),
-                chests: ids('chest', config.chests ?? []), drills: ids('drill', config.drills?.configs ?? []), kept: keptUnits.has(component) };
-        };
-        const units = [...analysis.components].sort((a, b) => a.minimumMachine - b.minimumMachine).map(unitOf);
+        const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: keptUnits.has(component) }));
         return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity, split,
             previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
