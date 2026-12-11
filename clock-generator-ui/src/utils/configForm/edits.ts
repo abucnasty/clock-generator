@@ -76,9 +76,10 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
     const type = kind === 'machines' ? 'machine' : kind === 'belts' ? 'belt' : kind === 'chests' ? 'chest' : undefined;
     // nothing refers to an inserter or a drill
     if (type === undefined) return prev;
+    const followedId = (end: { type: string; id: number }): number =>
+        end.type !== type || end.id === UNSET_ID ? end.id : idMap.get(end.id) ?? UNSET_ID;
     const follow = <E extends { type: string; id: number }>(end: E): E => {
-        if (end.type !== type || end.id === UNSET_ID) return end;
-        const id = idMap.get(end.id) ?? UNSET_ID;
+        const id = followedId(end);
         if (id === end.id) return end;
         // an unset end has no lane
         return id === UNSET_ID ? { type: end.type, id } as E : { ...end, id };
@@ -87,7 +88,11 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
         ...prev,
         inserters: prev.inserters.map((ins) => ({ ...ins, source: follow(ins.source), sink: follow(ins.sink) })),
         ...(prev.drills && (type === 'machine' || type === 'chest') && {
-            drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({ ...d, target: follow(d.target) })) },
+            drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
+                ...d,
+                // Keep the drill's margin while its target is unset.
+                target: { ...d.target, id: followedId(d.target) },
+            })) },
         }),
         // a machine that places its results itself names the container they go into
         ...((type === 'chest' || type === 'machine') && {

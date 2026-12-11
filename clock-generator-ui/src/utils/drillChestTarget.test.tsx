@@ -10,7 +10,7 @@ import { openCoreJob } from '../worker/coreSession';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import type { ConfigFormData } from './configForm/formData';
 import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { removeChest, removeMachine, updateDrill } from './configForm/edits';
+import { removeChest, removeInserter, removeMachine, updateDrill } from './configForm/edits';
 import { TEMPLATES } from './researchProfiles';
 import { removalMessage } from './undoSnapshot';
 import { DrillsForm } from '../components/DrillsForm';
@@ -55,34 +55,58 @@ it("shows a drill's container in the one Target picker, with its icon and the or
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith(0, { target: { type: 'machine', id: 1 } });
 });
 
-it('R3 keeps the pasted No research stop when the stone drill moves to a rail assembler', async () => {
+function pastedStoneBuild(): ConfigFormData {
     const data = JSON.parse(factorioData) as FactorioData;
     const research = { profile: 'No research', template: 'no-research' as const, bonuses: TEMPLATES[0].bonuses };
     const pasted = importBlueprint(stoneScaffold.trim(), { research, answers: { 'drill-ore:3': 'stone' } }, data);
     if (pasted.kind !== 'build') throw new Error('Expected the stone blueprint to import');
-    let form = configToFormData(ConfigSchema.parse({
+    return configToFormData(ConfigSchema.parse({
         setpoint: { item: 'rail', items_per_second: 1, copies: 1 },
         machines: [...pasted.machines, { id: 2, recipe: 'rail', prototype: 'assembling-machine-1', crafting_speed: 0.5, productivity: 0 }],
         drills: { configs: pasted.drills },
         belts: pasted.belts, inserters: pasted.inserters, chests: pasted.chests, research: pasted.research,
     }));
+}
+
+function stoneInMachine(form: ConfigFormData, id: number): number {
+    const { research: _research, ...edited } = formDataToConfig(form);
+    const job = openCoreJob(coreModule, factorioData);
+    try {
+        // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
+        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: 'stone' } }];
+        const answer = JSON.parse(job.run(JSON.stringify({ kind: 'part', config: JSON.stringify(edited), options: '{}', steps })));
+        expect(answer).toHaveProperty('ok', true);
+        return answer.answers.at(-1);
+    } finally {
+        job.close();
+    }
+}
+
+it('R3 keeps the pasted No research stop when the stone drill moves to a rail assembler', async () => {
+    let form = pastedStoneBuild();
     expect(form.drills?.configs[0].target).toEqual({ type: 'machine', id: 1, stop_margin: 20 });
     const { user } = showDrills(form, (index, updates) => { form = updateDrill(form, index, updates); });
     await user.click(target());
     await user.click(screen.getByRole('option', { name: /^Machine 2/ }));
 
-    const { research: _research, ...edited } = formDataToConfig(form);
-    const job = openCoreJob(coreModule, factorioData);
-    try {
-        // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
-        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: 'machine:2', item: 'stone' } }];
-        const answer = JSON.parse(job.run(JSON.stringify({ kind: 'part', config: JSON.stringify(edited), options: '{}', steps })));
-        expect(answer).toHaveProperty('ok', true);
-        expect(answer.answers.at(-1)).toBe(70);
-    } finally {
-        job.close();
-    }
+    expect(stoneInMachine(form, 2)).toBe(70);
     expect(form.drills?.configs[0].target).toEqual({ type: 'machine', id: 2, stop_margin: 20 });
+});
+
+it('R4 keeps the pasted No research stop after deleting the drill’s machine and picking another', async () => {
+    const pasted = pastedStoneBuild();
+    expect(pasted.drills?.configs[0].target).toEqual({ type: 'machine', id: 1, stop_margin: 20 });
+    // Remove the old machine's output inserter too, so the remaining build can run.
+    let form = removeInserter(removeMachine(pasted, 0), 0);
+    const unset = form.drills?.configs[0].target;
+    const { user } = showDrills(form, (index, updates) => { form = updateDrill(form, index, updates); });
+    expect(target().value).toBe('');
+    await user.click(target());
+    await user.click(screen.getByRole('option', { name: /^Machine 1/ }));
+
+    expect(stoneInMachine(form, 1)).toBe(70);
+    expect(unset).toEqual({ type: 'machine', id: 0, stop_margin: 20 });
+    expect(form.drills?.configs[0].target).toEqual({ type: 'machine', id: 1, stop_margin: 20 });
 });
 
 it.each([
