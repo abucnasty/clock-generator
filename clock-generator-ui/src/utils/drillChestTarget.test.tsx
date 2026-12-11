@@ -69,7 +69,8 @@ function pastedStoneBuild(): ConfigFormData {
 }
 
 function stoneInMachine(form: ConfigFormData, id: number): number {
-    const { research: _research, ...edited } = formDataToConfig(form);
+    const edited: Record<string, unknown> = { ...formDataToConfig(form) };
+    delete edited.research;
     const job = openCoreJob(coreModule, factorioData);
     try {
         // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
