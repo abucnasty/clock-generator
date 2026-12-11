@@ -1142,7 +1142,7 @@ export function ConfigImportExport({
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
-                        itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline}
+                        itemNames={itemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
                         onSelectUnits={units => changeBlueprint({ selection: units })} />
                 )}
                 {pendingImport && !pendingImport.reduction && (
