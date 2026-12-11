@@ -75,8 +75,6 @@ end
 -- The output belt starts empty and has one inserter feeding it. A stack's first appearance on
 -- either drop line counts it once, independent of the arm's hand and of when the loader drains it.
 observe(0)
-local saved = false
-local run_speed = nil
 steady.run{
     finals = finals, clock = clock, window = options.window, expected = options.expected,
     -- Leave a full minute of whole cycles even when the probe's steady tick falls mid-cycle.
@@ -84,19 +82,13 @@ steady.run{
     cap = options.cap, disturbances = {}, report = report, output = options.output,
     each_tick = function(tick)
         if tick > 0 then observe(tick) end
-        if run_speed then
-            game.speed = run_speed
-            run_speed = nil
-        end
-        if options.save and report.protocol.steady and not saved then
-            saved = true
-            -- the save opens at speed 1 for a screenshot client to keep up; the run's speed returns next tick
-            run_speed = game.speed
+    end,
+    done = function()
+        -- saved once the run is over, at game speed 1 with nothing left to raise it, for a screenshot client to keep up
+        if options.save and report.protocol.steady then
             game.speed = 1
             game.server_save("sample-scaffold")
         end
-    end,
-    done = function()
         settle.record_samples(math.min(options.ticks, report.protocol.ended + 1))
     end,
 }
