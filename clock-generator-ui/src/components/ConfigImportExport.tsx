@@ -281,6 +281,11 @@ export function ConfigImportExport({
     if (acknowledged && !acknowledgedCurrent) setAcknowledged(null);
     // the last ask of a pasted blueprint is out: the preview still holds the answer of the ask before it
     const [blueprintAskOut, setBlueprintAskOut] = useState(false);
+    // the dialog's session and setpoint tick as they are now, for an answer that comes in after the user changed them
+    const liveBlueprintRef = useRef<{ session: BlueprintSession | undefined; ticked: boolean }>({ session: undefined, ticked: false });
+    useEffect(() => {
+        liveBlueprintRef.current = { session: pendingImport?.blueprint, ticked: importSelections.target };
+    }, [pendingImport, importSelections.target]);
     // the panel of a pasted blueprint shows the layout once a question was asked, so the dialog is wider then
     const blueprintAsked = pendingImport?.blueprint !== undefined && !pendingImport.reduction
         && (pendingImport.blueprint.pasted.questions.length > 0 || Object.keys(pendingImport.blueprint.answers).length > 0);
@@ -546,17 +551,19 @@ export function ConfigImportExport({
      * Asks the import for the session's inputs, with the item that holds after import (`ticked`: the setpoint row is ticked).
      * While the row's setpoint is the import's suggestion (the user typed none), it follows the suggestion, which an answer
      * can change, and is emptied where the answer suggests none; the import is asked once more where that changes the item
-     * that holds, which can settle a drill's ore.
+     * that holds, which can settle a drill's ore. Gives the item the answer was asked with.
      */
-    const settle = useCallback(async (session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>> }> => {
-        const answer = await askBlueprint(session, heldItem(session, ticked));
-        if (answer.kind !== 'build' || !session.suggested) return { session, answer };
+    const settle = useCallback(async (session: Omit<BlueprintSession, 'pasted' | 'failed'>, ticked: boolean): Promise<{ session: Omit<BlueprintSession, 'pasted' | 'failed'>; answer: Awaited<ReturnType<typeof askBlueprint>>; item: string }> => {
+        const item = heldItem(session, ticked);
+        const answer = await askBlueprint(session, item);
+        if (answer.kind !== 'build' || !session.suggested) return { session, answer, item };
         const suggestion = Option.toNullable(answer.suggested_target);
         const filled = suggestion === null ? null : targetToFill(suggestion);
         const setpoint = filled === null ? emptyRow(session.setpoint.copies)
             : { item: filled.item, items_per_second: filled.items_per_second, copies: session.setpoint.copies };
         const moved = { ...session, setpoint };
-        return heldItem(moved, ticked) === heldItem(session, ticked) ? { session: moved, answer } : { session: moved, answer: await askBlueprint(moved, heldItem(moved, ticked)) };
+        const movedItem = heldItem(moved, ticked);
+        return movedItem === item ? { session: moved, answer, item } : { session: moved, answer: await askBlueprint(moved, movedItem), item: movedItem };
     }, [askBlueprint, heldItem, emptyRow]);
 
     /** Reads a pasted blueprint through the import and opens the confirm dialog for it, or says why it could not */
@@ -589,30 +596,47 @@ export function ConfigImportExport({
     }, [settle, currentTarget, emptyRow, pendingOf, profileStore]);
 
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
-    const askAgain = useCallback((next: BlueprintSession, ticked: boolean) => {
+    const askAgain = useCallback((first: BlueprintSession, firstTicked: boolean) => {
         const ask = ++blueprintAskRef.current;
         const request = pasteRequestRef.current;
         setBlueprintAskOut(true);
         // what the user changed since the ask started (a rate, an override) is in the live session, not in the one the ask began with
-        const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => {
-            const live = previous?.blueprint;
-            if (!live) return pendingOf(answered);
+        const withTyped = (answered: BlueprintSession, live: BlueprintSession | undefined): BlueprintSession => {
+            if (!live) return answered;
             // the rate follows the suggestion only while the live setpoint still does
             const rate = live.suggested ? answered.setpoint.items_per_second : live.setpoint.items_per_second;
-            return pendingOf({ ...answered, overrides: live.overrides, suggested: live.suggested, setpoint: { ...answered.setpoint, items_per_second: rate } });
+            return { ...answered, overrides: live.overrides, suggested: live.suggested, setpoint: { ...answered.setpoint, items_per_second: rate } };
         };
-        const failed = (previous: PendingImport | null): PendingImport => pendingOf({ ...(previous?.blueprint ?? next), failed: true });
-        settle(next, ticked).then(({ session, answer }) => {
-            if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
-            setBlueprintAskOut(false);
-            setPendingImport(answer.kind === 'build' ? keepTyped({ ...session, selection: answer.selection?.units ?? [], pasted: answer, failed: false }) : failed);
-        }, error => {
-            if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
-            console.error('Blueprint paste error:', error);
-            setBlueprintAskOut(false);
-            setPendingImport(failed);
-        });
-    }, [pendingOf, settle]);
+        const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingOf(withTyped(answered, previous?.blueprint));
+        const run = (next: BlueprintSession, ticked: boolean) => {
+            const failed = (previous: PendingImport | null): PendingImport => pendingOf({ ...(previous?.blueprint ?? next), failed: true });
+            settle(next, ticked).then(({ session, answer, item }) => {
+                if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
+                if (answer.kind !== 'build') {
+                    setBlueprintAskOut(false);
+                    setPendingImport(failed);
+                    return;
+                }
+                const answered: BlueprintSession = { ...session, selection: answer.selection?.units ?? [], pasted: answer, failed: false };
+                setPendingImport(keepTyped(answered));
+                // an edit made while the ask was out can change the item that holds after import (a typed rate ticks the row,
+                // which then holds the answer's item): the import is asked once more with that item, and Import stays off till then
+                const live = liveBlueprintRef.current;
+                const shown = withTyped(answered, live.session);
+                if (heldItem(shown, live.ticked) !== item) {
+                    run(shown, live.ticked);
+                    return;
+                }
+                setBlueprintAskOut(false);
+            }, error => {
+                if (ask !== blueprintAskRef.current || request !== pasteRequestRef.current) return;
+                console.error('Blueprint paste error:', error);
+                setBlueprintAskOut(false);
+                setPendingImport(failed);
+            });
+        };
+        run(first, firstTicked);
+    }, [pendingOf, settle, heldItem]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
     const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'overrides' | 'selection'>>) => {
@@ -1013,7 +1037,8 @@ export function ConfigImportExport({
                         variant={forceFullImport ? 'outlined' : 'contained'}
                         color={forceFullImport ? 'inherit' : 'secondary'}
                         disabled={!canImport}
-                        aria-describedby={importCauses.length === 0 ? undefined : [IMPORT_LINE_ID, ...(laterProgress ? [IMPORT_PROGRESS_ID] : []), ...(importErrors.length > 0 ? [IMPORT_CAUSES_ID] : [])].join(' ')}
+                        // the causes once: the progress lines and the alert's list, not the footer line where it repeats the list's first error
+                        aria-describedby={importCauses.length === 0 ? undefined : [...(importCauses[0].progress ? [IMPORT_LINE_ID] : []), ...(laterProgress ? [IMPORT_PROGRESS_ID] : []), ...(importErrors.length > 0 ? [IMPORT_CAUSES_ID] : [])].join(' ')}
                     >
                         {pendingImport?.reduction ? 'Import simpler build' : forceFullImport ? 'Force import full pasted build' : 'Import Selected'}
                     </Button>

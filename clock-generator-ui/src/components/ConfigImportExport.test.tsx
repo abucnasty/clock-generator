@@ -1430,6 +1430,8 @@ describe('a pasted blueprint', () => {
             expect(ids).not.toBeNull();
             return ids!.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ');
         };
+        /** Checks that the description of Import Selected names the text once: the footer line beside it is the one repeat */
+        const describedOnce = (text: string) => expect(description().split(text).length - 1).toBe(1);
         const blueprintOf = (entities: object[]) => encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
         const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } });
         /** Fixture a of the output lines: a drop from an infinity chest onto a curve that joins a straight belt, whose loader ends in an unfiltered infinity chest */
@@ -1494,7 +1496,7 @@ describe('a pasted blueprint', () => {
                 // the failed answer comes after the ask, which keeps Import off in the meantime
                 await vi.waitFor(() => expect(importAlert()).not.toBeNull());
                 expect(within(importAlert()!).queryByText(BLUEPRINT_FAILED_PROMPT.text)).not.toBeNull();
-                expect(description()).toContain(BLUEPRINT_FAILED_PROMPT.text);
+                describedOnce(BLUEPRINT_FAILED_PROMPT.text);
             });
 
             it('says how many questions are open', async () => {
@@ -1507,7 +1509,7 @@ describe('a pasted blueprint', () => {
                 expect(apply().disabled).toBe(true);
                 expect(importAlert()).not.toBeNull();
                 expect(within(importAlert()!).queryByText(words)).not.toBeNull();
-                expect(description()).toContain(words);
+                describedOnce(words);
             });
 
             it('shows an ask still out as progress, not as an error', async () => {
@@ -1515,7 +1517,7 @@ describe('a pasted blueprint', () => {
                 validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? new Promise(() => {}) : incoming);
                 typeCopies(dialog, '3');
                 await vi.waitFor(() => expect(apply().disabled).toBe(true));
-                expect(description()).toContain('Reading the blueprint again…');
+                describedOnce('Reading the blueprint again…');
                 expect(importAlert()).toBeNull();
             });
 
@@ -1535,7 +1537,8 @@ describe('a pasted blueprint', () => {
                 expect(importAlert()).not.toBeNull();
                 expect(within(importAlert()!).queryByText(words)).not.toBeNull();
                 expect(within(importAlert()!).queryByText('Reading the blueprint again…')).toBeNull();
-                expect(description()).toContain('Reading the blueprint again…');
+                describedOnce('Reading the blueprint again…');
+                describedOnce(words);
                 expect(screen.queryAllByRole('status').some(it => it.textContent === 'Reading the blueprint again…')).toBe(true);
             });
 
@@ -1548,7 +1551,7 @@ describe('a pasted blueprint', () => {
                 expect(apply().disabled).toBe(true);
                 expect(importAlert()).not.toBeNull();
                 expect(within(importAlert()!).queryByText(/^Inserter 1 has an imported drop position tied to its route\./)).not.toBeNull();
-                expect(description()).toMatch(/Inserter 1 has an imported drop position tied to its route\./);
+                expect(description().match(/Inserter 1 has an imported drop position tied to its route\./g)).toHaveLength(1);
             });
 
             it('says that the crossings wait for their box', async () => {
@@ -1558,7 +1561,7 @@ describe('a pasted blueprint', () => {
                 expect(apply().disabled).toBe(true);
                 expect(importAlert()).not.toBeNull();
                 expect(within(importAlert()!).queryByText('Tick the box under the entity-number warning.')).not.toBeNull();
-                expect(description()).toContain('Tick the box under the entity-number warning.');
+                describedOnce('Tick the box under the entity-number warning.');
             });
 
             it('says that nothing is selected', async () => {
@@ -1570,7 +1573,7 @@ describe('a pasted blueprint', () => {
                 expect(apply().disabled).toBe(true);
                 expect(importAlert()).not.toBeNull();
                 expect(within(importAlert()!).queryByText('Nothing is selected to import.')).not.toBeNull();
-                expect(description()).toContain('Nothing is selected to import.');
+                describedOnce('Nothing is selected to import.');
             });
 
             it('draws no import alert, and Import is on, where no condition holds (control)', async () => {
@@ -1945,6 +1948,61 @@ describe('a pasted blueprint', () => {
                     expect(apply().disabled).toBe(true);
                     tryApply();
                     expect(props.onApplyPaste).not.toHaveBeenCalled();
+                });
+
+                describe('a rate typed on the empty row of that section, with the row unticked, when the whole paste is picked again', () => {
+                    /** Pastes the two sections over the open setpoint, leaves the row unticked, and picks the section with no recipe */
+                    async function pasteUnticked() {
+                        openSetpoint();
+                        const view = Render();
+                        await pasteText(sectioned());
+                        const dialog = await dialogOpen();
+                        await within(dialog).findByRole('radiogroup', { name: 'Section to clock' });
+                        expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
+                        await pick(dialog, view.user, NO_RECIPE, 'Section 2 picked: 0 machines');
+                        expect(itemOf(dialog)).toBe('');
+                        return { ...view, dialog };
+                    }
+                    /** The row, the last ask and what Apply writes: all with the whole paste's item B, at the typed 2/s */
+                    async function expectOneItem(dialog: HTMLElement, user: ReturnType<typeof userEvent.setup>) {
+                        expect(itemOf(dialog)).toMatch(/copper.cable/i);
+                        expect(rateOf(dialog).value).toBe('2');
+                        expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
+                        expect(askedItems().at(-1)).toBe(B);
+                        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                        await user.click(apply());
+                        const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint;
+                        expect(applied).toMatchObject({ item: B, items_per_second: 2 });
+                        expect(askedItems().at(-1)).toBe(applied.item);
+                    }
+
+                    it('asks again with the item the answer puts in the row, where the rate was typed while that answer was out', async () => {
+                        const { user, dialog } = await pasteUnticked();
+                        let release!: () => void;
+                        const held = new Promise<void>(resolve => { release = resolve; });
+                        const worker = validate.getMockImplementation()!;
+                        validate.mockImplementation(async (query: EngineQuery) => { if (query.kind === 'pasted-blueprint') await held; return worker(query); });
+                        await user.click(within(dialog).getByRole('radio', { name: WHOLE }));
+                        await within(dialog).findByText('Reading the blueprint again…');
+                        const asks = askedItems().length;
+                        expect(askedItems().at(-1)).toBe(A);
+                        await typeInto(user, rateOf(dialog), '2');
+                        // the typed rate ticks the empty row, and the item that holds is still the open build's: no new ask yet
+                        expect(askedItems()).toHaveLength(asks);
+                        await act(async () => { release(); await held; });
+                        await within(dialog).findByText('The whole paste: 1 machine', { exact: true });
+                        await settled(dialog);
+                        await expectOneItem(dialog, user);
+                    });
+
+                    it('asks with the item in the row, where the rate was typed after that answer (control)', async () => {
+                        const { user, dialog } = await pasteUnticked();
+                        await pick(dialog, user, WHOLE, 'The whole paste: 1 machine');
+                        expect(askedItems().at(-1)).toBe(A);
+                        await typeInto(user, rateOf(dialog), '2');
+                        await settled(dialog);
+                        await expectOneItem(dialog, user);
+                    });
                 });
             });
         });
