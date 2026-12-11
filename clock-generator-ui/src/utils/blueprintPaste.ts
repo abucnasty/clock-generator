@@ -3,6 +3,8 @@ import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import { inserterHand, laneStack } from './researchProfiles';
 import type { PastePrompt } from './wayIn';
+import type { PasteCategory } from './pastePreview';
+import type { PastedBlueprint } from '../worker/types';
 
 /**
  * The words of the blueprint paste: its prompts, its questions, the notes on what the import read and what it did not,
@@ -281,9 +283,67 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'chest:no-slots': 'left out, with the inserters at it: its limit leaves it no slot.',
     'chest:throttle': 'left out: it removes every item, and only inserters the site leaves out drop into it.',
     'chest:untouched': 'left out: no inserter takes from it or drops into it.',
+    'chest:item-unknown': 'left out: the site does not know the one item it holds.',
+    'chest:linked': 'left out: the site does not read a linked chest.',
+    'chest:line-end': 'left out: an output belt line ends in it.',
+    'belt-left-out:no-value': 'left out: nothing the site reads moves on it.',
+    'belt-left-out:no-item': 'left out: the site reads no item on it.',
     'inserter:spoiled-first': 'it takes spoiled items first. The clock does not model spoiling.',
     'inserter:fresh-first': 'it takes fresh items first. The clock does not model spoiling.',
 };
+
+/** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
+const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, PasteCategory>> = {
+    'inserter-left-out:pickup': 'inserters', 'inserter-left-out:drop': 'inserters', 'inserter-left-out:throttle': 'inserters',
+    // an inserter the geometry cannot place has no ends: its note is why it is left out
+    'geometry:no-vectors': 'inserters', 'geometry:bad-direction': 'inserters',
+    'drill:no-target': 'drills', 'drill:two-targets': 'drills', 'drill:onto-belt': 'drills', 'drill:no-ore-item': 'drills', 'drill:no-data': 'drills',
+    'drill-left-out:no-ore': 'drills', 'drill-left-out:target-has-no-id': 'drills',
+    'belt-left-out:no-value': 'belts', 'belt-left-out:no-item': 'belts',
+    'chest:no-slots': 'chests', 'chest:throttle': 'chests', 'chest:item-unknown': 'chests', 'chest:linked': 'chests', 'chest:line-end': 'chests',
+};
+
+/** The kinds `read` counts for each category row: the chests row lists chests, cars, wagons and rocket silos */
+const READ_KINDS_OF: Record<PasteCategory, readonly string[]> = {
+    machines: ['machine'], drills: ['drill'], inserters: ['inserter'], belts: ['belt'], chests: ['chest', 'vehicle', 'rocket-silo'],
+};
+
+/**
+ * What a category row of a pasted blueprint does not import of what was read, with the reasons, or null where it imports
+ * all of it: "2 of the 4 read are not imported: 1 wait for an answer, 1 left out: it drops into nothing the site reads.".
+ * Read and the lists are of the import's own answer, so a split or a category left unticked is never counted here.
+ */
+export function leftOutLine(category: PasteCategory, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | PasteCategory>): string | null {
+    const read = pasted.read.filter(row => READ_KINDS_OF[category].includes(row.name)).reduce((sum, row) => sum + row.count, 0);
+    const missing = read - pasted[category].length;
+    if (missing <= 0) return null;
+    const held = category === 'belts' || category === 'inserters' || category === 'drills' ? pasted.layout.held_back[category].length : 0;
+    const withRow = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
+    // each left-out part once, by the words of its note, in the order of the notes
+    const byWords = new Map<string, Set<number>>();
+    for (const note of pasted.notes) {
+        if (LEFT_OUT_CATEGORY[note.code] !== category || withRow.has(note.entity_number)) continue;
+        const words = noteText(note).split('. ')[0].replace(/\.$/, '');
+        byWords.set(words, (byWords.get(words) ?? new Set()).add(note.entity_number));
+    }
+    const parts = [...(held > 0 ? [`${held} ${WAIT_FOR_AN_ANSWER}`] : []), ...[...byWords].map(([words, numbers]) => `${numbers.size} ${words}`)];
+    return `${missing} of the ${read} read are not imported: ${parts.join(', ')}.`;
+}
+
+/** The left-out line's words for the parts an open question holds back */
+const WAIT_FOR_AN_ANSWER = 'wait for an answer';
+
+/** The heading of the causes that keep Import off */
+export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
+/** The heading of the clock generator's refusals of the build after import */
+export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
+/** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
+export const IMPORT_CAUSE_WORDS = {
+    questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
+    asking: 'Reading the blueprint again…',
+    crossings: 'Tick the box under the entity-number warning.',
+    nothing: 'Nothing is selected to import.',
+} as const;
 
 /** The words of a note, after the name of its entity */
 export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'reason'>): string {

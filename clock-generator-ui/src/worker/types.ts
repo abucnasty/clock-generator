@@ -61,6 +61,7 @@ import type {
     ResearchBuild,
     ResearchChoice,
     ResearchDifferences,
+    PasteRefusal,
 } from 'clock-generator/browser';
 import type { SideLoadedDropFact } from '../utils/advisory';
 import type { ClockInstallFacts } from './installFacts';
@@ -575,6 +576,8 @@ export type EngineQuery =
     /** The copied regions of a build, for the Layout view to tint */
     | { kind: 'region-orbits'; config: Config }
     | { kind: 'inserter-coverage'; config: Config }
+    /** The clock generator's refusals of the inserters of the build an import would make */
+    | { kind: 'paste-refusals'; config: Config }
     | { kind: 'repeated-unit-conversion'; config: Config }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */
     | { kind: 'lane-roles'; config: Config }
@@ -643,6 +646,7 @@ export interface EngineAnswers {
      * the warning for belt pickups whose timing is not tested, as generation logs it
      */
     'inserter-coverage': LiveCoverage;
+    'paste-refusals': PasteRefusal[];
     'repeated-unit-conversion': CheckedRepeatedUnitConversion;
     /** Each lane the belts state, belt by belt and lane 1 first, with its role; null where no inserter takes or drops its item */
     'lane-roles': LaneRoleOfLane[];

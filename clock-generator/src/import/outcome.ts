@@ -90,6 +90,11 @@ export const NOTE_CODES = [
     // a chest whose limit leaves it no slot: it is left out, with the inserters at it; a voiding chest that only throttles drop into: left out with them;
     // a chest that no inserter touches, nor a drill or a machine's own results fill: left out, and not counted as read
     "chest:no-slots", "chest:throttle", "chest:untouched",
+    // a chest an inserter touches that gets no chest row: its flows give it no one item, or it is a linked chest; a chest that a
+    // written output line's loader ends in, with no row: each left out, and still counted as read
+    "chest:item-unknown", "chest:linked", "chest:line-end",
+    // a belt line with no id: no lane flow is known on it, or the flows put no item on it
+    "belt-left-out:no-value", "belt-left-out:no-item",
     // an inserter set to take spoiled or fresh items first: the clock does not model spoiling, so its row is as without the setting
     "inserter:spoiled-first", "inserter:fresh-first",
 ] as const;

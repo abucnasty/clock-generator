@@ -257,10 +257,13 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, 
     </Box>;
 });
 
-/** The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about */
-export function BlueprintNotes({ pasted }: { pasted: PastedBlueprint }) {
+/**
+ * The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about. A note the
+ * dialog already gives as a cause at its top is not said again here.
+ */
+export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBlueprint; shownAsCauses?: ReadonlySet<ImportNote> }) {
     const entityOf = entitiesOf(pasted);
-    const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE);
+    const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note));
     if (notes.length === 0) return null;
     // a duplicate-number note is about an entity the import leaves out: the later entities of that number, in paste order
     const leftOut = new Map<number, ImportEntity[]>();

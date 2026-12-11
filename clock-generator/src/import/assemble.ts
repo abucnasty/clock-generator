@@ -161,6 +161,7 @@ export const ID_DIFFERENCE_NOTES: Record<BuildIds["differences"][number]["code"]
     crusher: "ids:crusher", "splitter-drop": "ids:splitter-drop", "splitter-or-loader-lane": "ids:splitter-or-loader-lane",
 };
 export const LEFT_OUT_INSERTER_NOTES: Record<BuildIds["left_out_inserters"][number]["end"], NoteCode> = { pickup: "inserter-left-out:pickup", drop: "inserter-left-out:drop" };
+const BELT_LEFT_OUT_NOTES: Record<"no-value" | "no-item", NoteCode> = { "no-value": "belt-left-out:no-value", "no-item": "belt-left-out:no-item" };
 export const LEFT_OUT_DRILL_ID_NOTES: Record<BuildIds["left_out_drills"][number]["reason"], NoteCode> = { "no-ore": "drill-left-out:no-ore", "target-has-no-id": "drill-left-out:target-has-no-id" };
 export const ID_PROBLEM_NOTES: Record<BuildIds["problems"][number]["code"], NoteCode> = {
     "bad-input": "ids-problem:bad-input", "bad-entry": "ids-problem:bad-entry", "no-machine-data": "ids-problem:no-machine-data",
@@ -528,13 +529,20 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     // a throttle and its chest are left out too
     const throttleInserters = new Set(throttles.map((t) => t.inserter));
     const throttleChests = new Set(throttles.map((t) => t.chest));
+    // an inserter left out gets one note, the first that holds: a throttle, its pickup, its drop
+    const leftOutInserters = new Set<number>();
+    const leaveOut = (code: NoteCode, entity_number: number) => {
+        if (leftOutInserters.has(entity_number)) return;
+        leftOutInserters.add(entity_number);
+        notes.add(code, entity_number);
+    };
     for (const t of throttles) {
-        notes.add("inserter-left-out:throttle", t.inserter);
+        leaveOut("inserter-left-out:throttle", t.inserter);
         notes.add("chest:throttle", t.chest);
     }
     const keptInserters = ids.inserters.filter((i) => {
-        if (atNoSlots(i.source)) notes.add(LEFT_OUT_INSERTER_NOTES.pickup, i.entity_number);
-        if (atNoSlots(i.sink)) notes.add(LEFT_OUT_INSERTER_NOTES.drop, i.entity_number);
+        if (atNoSlots(i.source)) leaveOut(LEFT_OUT_INSERTER_NOTES.pickup, i.entity_number);
+        else if (atNoSlots(i.sink)) leaveOut(LEFT_OUT_INSERTER_NOTES.drop, i.entity_number);
         return !atNoSlots(i.source) && !atNoSlots(i.sink) && !throttleInserters.has(i.entity_number);
     });
     // a chest that no inserter touches (a sink that a loader fills, say), nor a drill or a machine's own results fill: the clock has no use for it
@@ -547,6 +555,13 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
         && !leftOut.has(e.entity_number)).map((e) => e.entity_number));
     for (const n of untouched) notes.add("chest:untouched", n);
     const keptChests = ids.chests.filter((c) => !noSlots.has(c.id) && !throttleChests.has(c.entity_number) && !untouched.has(c.entity_number));
+    // a chest an inserter touches that has no chest row is read, and left out: its flows give it no one item, or it is linked to others
+    const chestRows = new Set(ids.chests.map((c) => c.entity_number));
+    for (const e of world.entities) {
+        if (!touched.has(e.entity_number) || chestRows.has(e.entity_number)) continue;
+        if (e.prototype === "linked-container") notes.add("chest:linked", e.entity_number);
+        else if (e.prototype === "container" || e.prototype === "logistic-container") notes.add("chest:item-unknown", e.entity_number);
+    }
 
     // ------------------------------------------------ inserters (b, e)
     const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
@@ -681,11 +696,8 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     for (const p of speeds.problems) notes.add(SPEED_PROBLEM_NOTES[p.problem], p.entity_number);
     for (const d of ids.differences) notes.add(ID_DIFFERENCE_NOTES[d.code], d.entity_number, d.lane === undefined ? {} : { lane: d.lane });
     for (const p of ids.problems) notes.add(ID_PROBLEM_NOTES[p.code], p.entity_number ?? 0);
-    // what the ids leave out is final only once no question is open: before, it is what waits on an answer
-    if (ids.final) {
-        for (const i of ids.left_out_inserters) notes.add(LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
-        for (const d of ids.left_out_drills) notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
-    }
+    // a belt line with no id: nothing is known to move on it, or the flows put no item on it
+    for (const l of ids.lines) if (l.why === "no-value" || l.why === "no-item") notes.add(BELT_LEFT_OUT_NOTES[l.why], l.line);
 
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
     const notClocked = notClockedOf(world, entities, flows, ids);
@@ -750,7 +762,11 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     // the chests of the loaders that end the written lines are their ends: no longer untouched
     for (const loader of lines.loaders) {
         const chest = world.piece(loader)?.loader?.chest;
-        if (chest != null && untouched.delete(chest)) notes.remove("chest:untouched", chest);
+        if (chest != null && untouched.delete(chest)) {
+            notes.remove("chest:untouched", chest);
+            // read now, as the line's end, with no row of the lists (the untouched chests got none): left out, with its reason
+            notes.add("chest:line-end", chest);
+        }
     }
 
     // ------------------------------------------------ what is read and what is not
@@ -776,6 +792,18 @@ function assemble(entities: readonly BlueprintEntityRead[], inputs: ImportInputs
     const output_lines: OutputLine[] = outputFirsts.map((first) => ({ first, pieces: [...lineOf.get(first)!.pieces] }));
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
     const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests });
+    // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
+    // The held parts are compared by entity number: a held inserter's id is a new one after the kept ids, a held drill's its place
+    const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
+    const heldDrills = new Set(numbered.held.drills.map((d) => d.entity_number));
+    // the pickup comes before the drop: one whose drop reaches nothing but whose pickup is a chest with no slot gets the pickup's note
+    const noSlotChests = new Set(ids.chests.filter((c) => noSlots.has(c.id)).map((c) => c.entity_number));
+    const pickupAtNoSlots = new Set(geometry.ends.filter((e) => e.source?.target === "chest" && noSlotChests.has(e.source.entity_number)).map((e) => e.inserter));
+    for (const i of ids.left_out_inserters) {
+        if (heldInserters.has(i.entity_number)) continue;
+        leaveOut(pickupAtNoSlots.has(i.entity_number) ? LEFT_OUT_INSERTER_NOTES.pickup : LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+    }
+    for (const d of ids.left_out_drills) if (!heldDrills.has(d.entity_number)) notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
     const unlisted = new Notes();
     const held_back = {
         belts: numbered.held.belts.map((b) => beltRow({ id: b.place, signature: "", lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
