@@ -308,6 +308,7 @@ export interface ImportWhole {
     /** The whole paste's own output lines and the item they were walked for (see `ImportBuild`) */
     output_lines: OutputLines | null;
     output_lines_item: string | null;
+    fluid_topology?: ImportBuild["fluid_topology"];
 }
 
 export type RequesterBlocker = { entity_number: number } & (
@@ -337,6 +338,7 @@ export interface ImportBuild {
     /** The item the output lines were walked for: the setpoint's, else the one the machines suggest; null with no section */
     output_lines_item: string | null;
     fluid_products?: string[];
+    fluid_topology?: import("../config/fluid-topology").FluidTopology;
     /** The step from one copy to the next, where the paste shows copies at one spacing */
     copy_offset: { x: number; y: number } | null;
     research: ResearchBlock;

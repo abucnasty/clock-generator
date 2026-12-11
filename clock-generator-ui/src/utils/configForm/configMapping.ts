@@ -61,6 +61,8 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
             ...(m.quality !== undefined && { quality: m.quality }),
             ...(m.recipe_quality !== undefined && { recipe_quality: m.recipe_quality }),
             ...(m.position !== undefined && { position: m.position }),
+            ...(m.direction !== undefined && { direction: m.direction }),
+            ...(m.mirror !== undefined && { mirror: m.mirror }),
             ...(m.result_target !== undefined && { result_target: m.result_target }),
         })),
         inserters: imported.inserters.map((ins, index) => ({
@@ -145,6 +147,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
         ...(imported.output_belt !== undefined && { output_belt: imported.output_belt }),
         // nor have the output lines that the import read from the blueprint
         ...(imported.output_lines !== undefined && { output_lines: imported.output_lines }),
+        ...(imported.fluid_topology !== undefined && { fluid_topology: imported.fluid_topology }),
         // the research block has no editor either: it is kept as it was stated
         ...(imported.research !== undefined && { research: imported.research }),
     };
@@ -168,10 +171,25 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
 
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(config: ConfigFormData): Config {
+    const { fluid_topology: topology, ...canonical } = canonicalRate(config);
+    const machines = new Map(config.machines.map(machine => [machine.id, machine]));
+    const layoutMatches = topology?.machines.every(profile => {
+        const row = machines.get(profile.machine_id);
+        return row?.recipe === profile.recipe && row.prototype === profile.prototype && (row.quality ?? 'normal') === profile.quality
+            && (row.recipe_quality ?? 'normal') === profile.recipe_quality
+            && row.position?.x === profile.position.x && row.position?.y === profile.position.y
+            // Older saved builds give the orientation only in the topology profile.
+            && (row.direction ?? profile.direction) === profile.direction && (row.mirror ?? profile.mirror) === profile.mirror;
+    });
+    const fluidTopology = topology && layoutMatches ? { ...topology, machines: topology.machines.map(profile => {
+        const row = machines.get(profile.machine_id)!;
+        return { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
+    }) } : undefined;
     // Strip the UI-only fields (every entity's _uuid, an inserter's _forced_always) before handing the config to any
     // external consumer.
     return {
-        ...canonicalRate(config),
+        ...canonical,
+        ...(fluidTopology !== undefined && { fluid_topology: fluidTopology }),
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(({ _forced_always: _f, ...ins }) => {
             void _f;

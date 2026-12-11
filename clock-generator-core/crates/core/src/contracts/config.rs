@@ -76,6 +76,8 @@ pub struct MachineConfig {
     pub quality: Option<String>,
     pub recipe_quality: Option<String>,
     pub position: Option<Value>,
+    pub direction: Option<u8>,
+    pub mirror: Option<bool>,
 }
 
 #[derive(Deserialize)]

@@ -51,6 +51,8 @@ after the engine reads the file: a field with a default is required, but a confi
 | `machines[].position` | object | no | Where the machine is in the game, in tiles, from the blueprint. |
 | `machines[].position.x` | number | yes | The x coordinate, in tiles. |
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |
+| `machines[].direction` | integer 0 to 15 | no | The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west). |
+| `machines[].mirror` | boolean | no | Whether the machine is mirrored in the blueprint. |
 | `machines[].result_target` | one of 2 objects, by `type`: `chest`, `machine` | no | The machine or chest into which a machine that puts its own results, such as a recycler, puts them. |
 | `machines[].result_target{type=chest}.id` | integer > 0 | yes | The id of the chest that receives the results. |
 | `machines[].result_target{type=machine}.id` | integer > 0 | yes | The id of the machine that receives the results. |
@@ -415,6 +417,107 @@ after the engine reads the file: a field with a default is required, but a confi
 | `output_lines{2}.fallbacks[].entity` | integer > 0 or null | yes | The entity number of the inserter in the blueprint, or null. |
 | `output_lines{2}.fallbacks[].rule` | one of `drop-no-rule`, `loader-end-not-modelled`, `splitter-priority-none`, `splitter-several`, `splitter-filtered`, `belt-not-modelled`, `pickup-from-line`, `other-feed`, `cycle-no-end`, `graph-refused`, `runtime-refused` | yes | Why the drop is not on the output lines. |
 | `output_lines{2}.fallbacks[].reason` | string | yes | The words of the note. |
+
+## fluid_topology
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `fluid_topology` | object | no |  |
+| `fluid_topology.prototype_version` | string | yes |  |
+| `fluid_topology.prototype_build` | integer > 0 | yes |  |
+| `fluid_topology.blueprint_version` | string or null | yes |  |
+| `fluid_topology.machines` | array of objects | yes |  |
+| `fluid_topology.machines[].entity_number` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.machines[].machine_id` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.machines[].prototype` | string | yes |  |
+| `fluid_topology.machines[].recipe` | string | yes |  |
+| `fluid_topology.machines[].quality` | string | yes |  |
+| `fluid_topology.machines[].recipe_quality` | string | yes |  |
+| `fluid_topology.machines[].crafting_speed` | number > 0 | yes |  |
+| `fluid_topology.machines[].productivity` | number | yes |  |
+| `fluid_topology.machines[].position` | object | yes |  |
+| `fluid_topology.machines[].position.x` | number | yes |  |
+| `fluid_topology.machines[].position.y` | number | yes |  |
+| `fluid_topology.machines[].direction` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.machines[].mirror` | boolean | yes |  |
+| `fluid_topology.machines[].boxes` | array of objects | yes |  |
+| `fluid_topology.machines[].boxes[].id` | string, not empty | yes |  |
+| `fluid_topology.machines[].boxes[].index` | integer > 0 | yes |  |
+| `fluid_topology.machines[].boxes[].role` | one of `input`, `output` | yes |  |
+| `fluid_topology.machines[].boxes[].fluid` | string | yes |  |
+| `fluid_topology.machines[].boxes[].amount` | number or null | yes |  |
+| `fluid_topology.machines[].boxes[].multiplier` | number > 0 | yes |  |
+| `fluid_topology.machines[].boxes[].prototype_volumes` | array of number > 0 or null | yes |  |
+| `fluid_topology.machines[].boxes[].live_ports` | integer ≥ 0 | yes |  |
+| `fluid_topology.machines[].boxes[].system` | string, not empty | yes |  |
+| `fluid_topology.machines[].boxes[].segments` | array of string, not empty | yes |  |
+| `fluid_topology.machines[].boxes[].ports` | array of objects | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].id` | string, not empty | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].position` | object | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].position.x` | number | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].position.y` | number | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].direction` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].flow` | one of `input`, `output`, `input-output` | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].kind` | one of `surface`, `underground` | yes |  |
+| `fluid_topology.machines[].boxes[].ports[].prototype_box` | integer > 0 | yes |  |
+| `fluid_topology.machines[].boxes[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.machines[].boxes[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
+| `fluid_topology.systems` | array of objects | yes |  |
+| `fluid_topology.systems[].id` | string, not empty | yes |  |
+| `fluid_topology.systems[].fluid` | string or null | yes |  |
+| `fluid_topology.systems[].segments` | array of string, not empty | yes |  |
+| `fluid_topology.segments` | array of objects | yes |  |
+| `fluid_topology.segments[].id` | string, not empty | yes |  |
+| `fluid_topology.segments[].system` | string, not empty | yes |  |
+| `fluid_topology.segments[].fluid` | string or null | yes |  |
+| `fluid_topology.segments[].boxes` | array of string, not empty | yes |  |
+| `fluid_topology.segments[].storage` | array of objects | yes |  |
+| `fluid_topology.segments[].storage[].id` | string, not empty | yes |  |
+| `fluid_topology.segments[].storage[].entity_number` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.segments[].storage[].prototype` | string | yes |  |
+| `fluid_topology.segments[].storage[].quality` | string | yes |  |
+| `fluid_topology.segments[].storage[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.segments[].storage[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
+| `fluid_topology.segments[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
+| `fluid_topology.segments[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
+| `fluid_topology.segments[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.segments[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
+| `fluid_topology.connections` | array of objects | yes |  |
+| `fluid_topology.connections[].a` | string, not empty | yes |  |
+| `fluid_topology.connections[].b` | string, not empty | yes |  |
+| `fluid_topology.connections[].kind` | one of `surface`, `underground` | yes |  |
+| `fluid_topology.connections[].segment` | string, not empty | yes |  |
+| `fluid_topology.connections[].terrain_unverified` | `true` | no |  |
+| `fluid_topology.pumps` | array of objects | yes |  |
+| `fluid_topology.pumps[].entity_number` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.pumps[].system` | string, not empty or null | yes |  |
+| `fluid_topology.pumps[].from` | string, not empty or null | yes |  |
+| `fluid_topology.pumps[].to` | string, not empty or null | yes |  |
+| `fluid_topology.pumps[].control` | one of `always-on`, `circuit-dependent` | yes |  |
+| `fluid_topology.pumps[].capacity` | one of 2 objects, by `kind`: `known`, `unresolved` | yes |  |
+| `fluid_topology.pumps[].capacity{kind=known}.volume` | number ≥ 0 | yes |  |
+| `fluid_topology.pumps[].capacity{kind=known}.source` | `prototype` | yes |  |
+| `fluid_topology.pumps[].capacity{kind=unresolved}.reason` | one of `effective-machine-volume`, `storage-volume` | yes |  |
+| `fluid_topology.boundaries` | array of objects | yes |  |
+| `fluid_topology.boundaries[].entity_number` | integer ≥ -9007199254740991 | yes |  |
+| `fluid_topology.boundaries[].kind` | `infinity-pipe` | yes |  |
+| `fluid_topology.boundaries[].segment` | string, not empty | yes |  |
+| `fluid_topology.boundaries[].filter` | object | no |  |
+| `fluid_topology.boundaries[].filter.name` | string | yes |  |
+| `fluid_topology.boundaries[].filter.mode` | string | no |  |
+| `fluid_topology.boundaries[].filter.percentage` | number ≥ 0 | no |  |
+| `fluid_topology.boundaries[].filter.temperature` | number | no |  |
+| `fluid_topology.diagnostics` | array of objects | yes |  |
+| `fluid_topology.diagnostics[].reason` | one of `missing-geometry`, `ambiguous-port`, `incompatible-fluid`, `unconnected-box`, `open-end`, `selection-cut`, `unpaired-underground`, `underground-tile-blocked`, `underground-tiles-unknown`, `pipeline-extent`, `machine-capacity-unknown`, `storage-capacity-unknown`, `external-rate-unknown`, `pump-transfer-unverified`, `prototype-version-mismatch` | yes |  |
+| `fluid_topology.diagnostics[].entity_number` | integer ≥ -9007199254740991 | no |  |
+| `fluid_topology.diagnostics[].other_entity_number` | integer ≥ -9007199254740991 | no |  |
+| `fluid_topology.diagnostics[].port` | string, not empty | no |  |
+| `fluid_topology.diagnostics[].box` | string, not empty | no |  |
+| `fluid_topology.diagnostics[].segment` | string, not empty | no |  |
 
 ## research
 

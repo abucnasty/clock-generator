@@ -137,7 +137,7 @@ const FOOTPRINT_TYPES = [
     "assembling-machine", "furnace", "lab", "rocket-silo",
     "transport-belt", "underground-belt", "splitter", "loader", "loader-1x1",
     "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon",
-    "mining-drill", "inserter", "beacon",
+    "mining-drill", "inserter", "beacon", "pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe",
 ];
 
 /**
@@ -161,6 +161,36 @@ function entityFootprints(rawData) {
         }
     }
     return footprints;
+}
+
+/** Only the parts of a fluid box that affect topology or capacity. Graphics and visualization fields stay in the dump. */
+function fluidPrototypes(rawData, { factorio_version: version, build }) {
+    const entities = {};
+    const layers = new Set();
+    const portFields = ["position", "positions", "direction", "alt_direction", "flow_direction", "connection_type",
+        "connection_category", "max_underground_distance"];
+    const boxFields = ["production_type", "volume", "filter", "max_pipeline_extent"];
+    const fieldsOf = (row, fields) => Object.fromEntries(fields.filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+    for (const type of ["assembling-machine", "furnace", "pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"]) {
+        for (const [name, row] of Object.entries(rawData[type] ?? {})) {
+            const boxes = row.fluid_boxes ?? (row.fluid_box ? [row.fluid_box] : []);
+            if (!Array.isArray(boxes) || boxes.length === 0) continue;
+            entities[name] = boxes.map(box => ({
+                ...fieldsOf(box, boxFields),
+                pipe_connections: (Array.isArray(box.pipe_connections) ? box.pipe_connections : []).map(port => {
+                    const underground_layers = Object.keys(port.underground_collision_mask?.layers ?? {});
+                    for (const layer of underground_layers) layers.add(layer);
+                    return { ...fieldsOf(port, portFields), ...(underground_layers.length > 0 && { underground_layers }) };
+                }),
+            }));
+        }
+    }
+    const tiles = Object.keys(rawData.tile ?? {});
+    const tile_obstructions = Object.fromEntries([...layers].map(layer => [
+        layer, tiles.filter(name => rawData.tile[name].collision_mask?.layers?.[layer] === true),
+    ]));
+    return { version, build, default_pipeline_extent: rawData["utility-constants"].default.default_pipeline_extent,
+        entities, tiles, tile_obstructions };
 }
 
 /**
@@ -222,6 +252,8 @@ async function main() {
     }
     const rawData = JSON.parse(await fs.readFile(dump, "utf-8"));
     const filtered = mapRawDataToFilteredFactorioData(rawData);
+    const version = dataVersion(version_line, rawData);
+    filtered["fluid_prototypes"] = fluidPrototypes(rawData, version);
     const weights_file = argValue("weights");
     if (!weights_file) {
         throw new Error("--weights=<the item weights of the running game, from resources/dump-item-weights.js> is required");
@@ -236,8 +268,14 @@ async function main() {
         console.log(`${kind} names: ${count - fallbackCount[kind]} from the locale in ${FACTORIO_DATA_DIR}, ${fallbackCount[kind]} sentence-case fallbacks, ${count} in all`);
     }
     console.log(`The ${fallbackIds.length} ids with a fallback name: ${fallbackIds.join(", ")}`);
-    await fs.writeFile(path.join(__dirname, "data-filtered.json"), JSON.stringify(filtered, null, 2));
-    await fs.writeFile(path.join(__dirname, "data-version.json"), JSON.stringify(dataVersion(version_line, rawData), null, 2) + "\n");
+    const json = JSON.stringify(filtered, null, 2);
+    const fluidJson = JSON.stringify(filtered.fluid_prototypes, null, 2).replace(/\[\s+(-?[\d.]+),\s+(-?[\d.]+)\s+\]/g, "[$1, $2]");
+    const indented = (section) => section.replace(/\n/g, "\n  ");
+    await fs.writeFile(path.join(__dirname, "data-filtered.json"), json.replace(
+        `"fluid_prototypes": ${indented(JSON.stringify(filtered.fluid_prototypes, null, 2))}`,
+        `"fluid_prototypes": ${indented(fluidJson)}`,
+    ));
+    await fs.writeFile(path.join(__dirname, "data-version.json"), JSON.stringify(version, null, 2) + "\n");
     console.log(`Done: ${Object.keys(filtered.recipe).length} recipes, ${Object.keys(filtered.item).length} items, from ${version_line}`);
 }
 

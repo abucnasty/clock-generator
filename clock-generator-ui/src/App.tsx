@@ -1270,6 +1270,11 @@ function App() {
                                     {loadNotice}
                                 </Alert>
                             )}
+                            {config.fluid_topology !== undefined && engineConfig.fluid_topology === undefined && (
+                                <Alert severity="warning" sx={{ mb: 2 }}>
+                                    Dropped the imported fluid connections and storage because the machines changed.
+                                </Alert>
+                            )}
                             {error && !generationRecovery && (
                                 <Alert severity="error" sx={{ mb: 2 }}>
                                     {error}

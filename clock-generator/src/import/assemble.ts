@@ -19,7 +19,8 @@ import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
-import { decodeBlueprint } from "./decode";
+import { decodeBlueprint, type DecodeOutcome } from "./decode";
+import { fluidTopologyOf } from "./fluid-topology";
 import { flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
@@ -302,7 +303,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
     const pasteNotes = inputNotes.list();
     const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
-    const { build: whole, allUnits, products, outsideFeedKeys } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
+    const { build: whole, allUnits, products, outsideFeedKeys } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters, decoded);
     const product = inputs.product === undefined ? undefined : products.find(candidate => candidate.item === inputs.product);
     const section = whole.products?.find(candidate => candidate.item === product?.item);
     if (inputs.product !== undefined && section === undefined) return whole;
@@ -323,7 +324,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const { build: cut, products: cutProducts } = assemble(cutEntities, {
         ...inputs, answers: { ...answers, ...inputs.answers },
         ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product.item } }),
-    }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
+    }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, decoded, {
+        removed,
+        wholeFluid: whole.fluid_topology,
         selectedInserters,
         outsideFeedKeys,
         supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
@@ -357,6 +360,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
+            ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
         },
     };
 }
@@ -398,6 +402,8 @@ function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[]
 const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world), wholeDeadEnds: deadEndEdges(world) });
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
+    removed: ReadonlySet<number>;
+    wholeFluid: ImportBuild["fluid_topology"];
     selectedInserters: ReadonlySet<number>;
     supplyItems: ReadonlyMap<string, string>;
     requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
@@ -410,7 +416,8 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
 
 function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
-    pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>, cut?: Cut,
+    pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>,
+    blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
 ): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> } {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
@@ -968,11 +975,22 @@ function assemble(
         }),
     ].sort((a, b) => SPEED_LISTS.indexOf(a.list) - SPEED_LISTS.indexOf(b.list) || a.id - b.id);
 
+    const machineConfig = new Map(listed.machines.map(config => [config.id, config]));
+    const fluidTopology = fluidTopologyOf({ world, entities, data, version: blueprint.version, tiles: blueprint.tiles,
+        machines: ids.machines.flatMap(({ id, entity_number }) => {
+            const config = machineConfig.get(id);
+            return config === undefined ? [] : [{ entity_number, config }];
+        }),
+        cut: cut && { removed: cut.removed, whole: cut.wholeFluid },
+    });
+    const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
+        [machine_id, { direction, mirror }]));
     const build: ImportBuild = {
         kind: "build",
         ...(missingCircuitRecipes.length > 0 && { missing_circuit_recipes: missingCircuitRecipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
-        machines: listed.machines,
+        machines: fluidMachineLayout.size > 0
+            ? listed.machines.map(machine => ({ ...machine, ...fluidMachineLayout.get(machine.id) })) : listed.machines,
         drills: listed.drills?.configs ?? [],
         inserters: listed.inserters,
         belts: listed.belts,
@@ -981,6 +999,7 @@ function assemble(
         output_lines: lines.section,
         output_lines_item: lines.section === null || fluidTarget ? null : walkTarget,
         ...(fluid_products.length > 0 && { fluid_products }),
+        ...(fluidTopology && { fluid_topology: fluidTopology }),
         copy_offset: geometry.copy_offset.value === null ? null : { x: geometry.copy_offset.value.x, y: geometry.copy_offset.value.y },
         research: researched.block,
         questions,

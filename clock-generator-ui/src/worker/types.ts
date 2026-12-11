@@ -550,6 +550,7 @@ export interface PastedEntities {
      */
     output_lines?: ImportBuild['output_lines'];
     output_lines_item?: ImportBuild['output_lines_item'];
+    fluid_topology?: ImportBuild['fluid_topology'];
 }
 
 /**
