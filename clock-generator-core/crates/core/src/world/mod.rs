@@ -257,7 +257,7 @@ pub(crate) mod tests {
             "machines":[{"id":1,"recipe":"iron-gear-wheel","crafting_speed":1,"productivity":0},
                         {"id":2,"recipe":"transport-belt","crafting_speed":1,"productivity":0}],
             "belts":[{"id":1,"type":"turbo-transport-belt","flow_direction":4,
-                "lanes":[{"ingredient":"iron-plate","stack_size":4,"lane_end":{"kind":"dead_end"}}]}],
+                "lanes":[{"ingredient":"iron-gear-wheel","stack_size":4,"lane_end":{"kind":"dead_end"}}]}],
             "inserters":[{"id":1,"source":{"type": if from_belt {"belt"} else {"machine"},"id":1},
                 "sink":{"type":"machine","id":2},"stack_size":16,"filters":["iron-gear-wheel"]}]
         })).unwrap();
