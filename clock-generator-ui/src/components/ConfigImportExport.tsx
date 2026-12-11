@@ -2,7 +2,7 @@ import { canonicalRate, configFormatProblem, rateText, withConfigFormat } from '
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
-import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, SuggestedTarget } from 'clock-generator/browser';
+import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource, SuggestedTarget } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { readConfigFile } from '../hooks/useConfigForm';
 import { useDismissMessage, useNotify } from '../hooks/useMessages';
@@ -44,7 +44,7 @@ import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 import { ExamplesDialog } from './ExamplesDialog';
 import { ImportSimplification } from './ImportSimplification';
 import { PlanAs } from './PlanAs';
-import { planUnitOutline, usePlanAs } from './planAsState';
+import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { importReduction, researchForPlan, type ImportReduction } from '../utils/importReduction';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
@@ -301,23 +301,41 @@ export function ConfigImportExport({
         blueprint: blueprintState, acknowledged: acknowledgedCurrent }) : [];
 
     // Simplification can replace a complete import, never a category the user chose to retain.
-    const canSimplify = pendingImport && !pendingImport.reduction && pasteCauses.length === 0 && pendingImport.fill && prospectiveTarget.item !== ''
+    const completePreview = pendingImport && !pendingImport.reduction && pasteCauses.length === 0
         && preview?.counts.every(row => (row.incoming === 0 || row.replacing) && (row.current === 0 || row.replacing));
+    const pastedBlueprint = pendingImport?.blueprint;
+    const noSuggestion = pastedBlueprint !== undefined && Option.isNone(pastedBlueprint.pasted.suggested_target);
+    let structureSource: RepeatedUnitSource | null = null;
     let simplificationConfig: Config | null = null;
-    if (canSimplify && pendingImport) {
-        const base = formDataToConfig(currentForm);
-        simplificationConfig = {
-            ...base,
-            setpoint: prospectiveTarget,
+    if (completePreview && pendingImport) {
+        const rows = {
             machines: pendingImport.machines,
             inserters: pendingImport.inserters,
             belts: pendingImport.belts,
             chests: pendingImport.chests,
             ...(pendingImport.drills.length > 0 && { drills: { configs: pendingImport.drills } }),
         };
+        if (noSuggestion) {
+            if (rows.machines.length > 0) {
+                const settings = currentForm.overrides === undefined ? {} : { overrides: currentForm.overrides };
+                structureSource = { ...rows, ...settings,
+                    ...(pendingImport.output_lines != null && { output_lines: pendingImport.output_lines }) };
+                if (importSelections.target && pendingImport.fill) {
+                    // A split has its own output lines. The whole paste's graph spans the original rows.
+                    simplificationConfig = { ...rows, ...settings, setpoint: pendingImport.fill.values };
+                }
+            }
+        } else if (pendingImport.fill && prospectiveTarget.item !== '') {
+            simplificationConfig = { ...formDataToConfig(currentForm), ...rows, setpoint: prospectiveTarget };
+        }
     }
 
-    const planAs = usePlanAs(pendingImport?.blueprint ? simplificationConfig : null);
+    const structure = usePlanStructure(structureSource);
+    const planAs = usePlanAs(pastedBlueprint ? simplificationConfig : null, noSuggestion ? pastedBlueprint : undefined);
+    const planPreview = structureSource && pastedBlueprint
+        ? { ...structureSource, setpoint: pastedBlueprint.setpoint } : simplificationConfig;
+    const setpointPrompt = !noSuggestion ? undefined : pendingImport?.fill == null ? 'Set a setpoint to check these splits.'
+        : !importSelections.target ? 'Select the Setpoint box to check these splits.' : undefined;
     const selectedPlan = planned?.source === pendingImport && simplificationConfig && planAs?.kind === 'available'
         && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
         && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
@@ -384,7 +402,7 @@ export function ConfigImportExport({
     const displayedSetpoint = candidate?.setpoint ?? pendingImport?.blueprint?.setpoint;
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;
     const selectedMachines = candidate?.machines ?? prospectiveMachines;
-    const unitOutline = planUnitOutline(planAs, selectedPlan);
+    const unitOutline = planUnitOutline(planAs, selectedPlan, structure);
     const forceFullImport = !pendingImport?.blueprint && simplificationConfig !== null && pendingImport?.repeatedSourceKey === JSON.stringify(canonicalRate(simplificationConfig));
 
     // the Paste from Factorio dialog, open when the clipboard could not be used, with why
@@ -1077,7 +1095,8 @@ export function ConfigImportExport({
                     (message: string) => <Alert severity="warning" sx={{ mb: 2 }}>{message}</Alert>,
                 )(pendingImport.guidance)}
 
-                {pendingImport?.blueprint && simplificationConfig && planAs && <PlanAs config={simplificationConfig} checked={planAs} selected={selectedPlan}
+                {pendingImport?.blueprint && planPreview && (planAs || structure) && <PlanAs config={planPreview} checked={planAs}
+                    structure={structure} setpointPrompt={setpointPrompt} selected={selectedPlan}
                     onSelect={plan => {
                         // back to Whole build, a value typed under the plan goes to that machine in every copy; any other change of the plan drops it
                         if (plan === null && selectedPlan && planned && Object.keys(planned.overrides).length > 0 && pendingImport.blueprint) {
@@ -1123,7 +1142,7 @@ export function ConfigImportExport({
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
-                        itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline}
+                        itemNames={itemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
                         onSelectUnits={units => changeBlueprint({ selection: units })} />
                 )}
                 {pendingImport && !pendingImport.reduction && (

@@ -50,6 +50,8 @@ import type {
     RepeatedUnitConversionPlan,
     RepeatedUnitConversionReason,
     RepeatedUnitConversionReasonCode,
+    RepeatedUnitSource,
+    RepeatedUnitStructure,
     RecordTimelineRequest,
     TimelineRecording,
     UncalibratedBeltPickup,
@@ -579,6 +581,7 @@ export type EngineQuery =
     /** The clock generator's refusals of the inserters of the build an import would make */
     | { kind: 'paste-refusals'; config: Config }
     | { kind: 'repeated-unit-conversion'; config: Config }
+    | { kind: 'repeated-unit-structure'; source: RepeatedUnitSource }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */
     | { kind: 'lane-roles'; config: Config }
     /** The form state saved in localStorage, migrated but not yet checked against the config schema */
@@ -648,6 +651,7 @@ export interface EngineAnswers {
     'inserter-coverage': LiveCoverage;
     'paste-refusals': PasteRefusal[];
     'repeated-unit-conversion': CheckedRepeatedUnitConversion;
+    'repeated-unit-structure': RepeatedUnitStructure | null;
     /** Each lane the belts state, belt by belt and lane 1 first, with its role; null where no inserter takes or drops its item */
     'lane-roles': LaneRoleOfLane[];
     /** Why the saved config cannot be used; null when it can */
