@@ -206,9 +206,9 @@ describe("the 73 cells of a recording of beacon mixes and qualities", () => {
     it.each(CELLS.map(cell => [`${cell.id}: ${cell.note}`, cell] as const))("%s", (_, cell) => {
         const row = rowOf(solve(cellEntities(cell)), 1);
         expect(row.beacons.length).toBe(cell.beacons_count);
-        expect(row.unread.filter(entry => entry.field === "crafting_speed").map(entry => entry.reason)).toEqual(cell.expected_unread);
         const value = (row.crafting_speed as Fraction).toDecimal();
         if (cell.value_compared) expect(Math.abs(value - cell.read)).toBeLessThanOrEqual(1e-9 * cell.read);
+        expect(row.unread.filter(entry => entry.field === "crafting_speed").map(entry => entry.reason)).toEqual(cell.expected_unread);
     });
 
     it("T21 has an even tie and Q15 an epic beacon with legendary modules: marked, and not compared", () => {
@@ -253,6 +253,67 @@ describe("rounding-tie", () => {
 
 describe("beacon-mix", () => {
     const standing = (extra: BlueprintEntityRead[]) => solve([entity(1, "assembling-machine-3", AT_MACHINE.x, AT_MACHINE.y), ...extra]);
+    const pair = (speed = "speed-module-3", efficiencyQuality = "normal") =>
+        modulesIn(1, [[speed], ["efficiency-module-3", efficiencyQuality]]);
+
+    it.each([
+        ["speed-module-3", 2.1875],
+        ["speed-module-2", 1.8125],
+    ] as const)("reads an assembling machine with %s and efficiency module 3 in one beacon", (speed, expected) => {
+        const row = rowOf(standing([beaconAt(2, 6.5, 1.5, { requests: pair(speed) })]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(row.crafting_speed?.toDecimal()).toBe(expected);
+        expect(marks(row, "crafting_speed")).not.toContain("crafting_speed:beacon-mix");
+    });
+
+    it("reads a biochamber's crafting speed and consumption with the pair", () => {
+        const row = rowOf(solve([
+            entity(1, "biochamber", 1.5, 1.5),
+            beaconAt(2, 6.5, 1.5, { requests: pair() }),
+        ]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(row.crafting_speed?.toDecimal()).toBe(3.5);
+        expect(row.energy_consumption_bonus?.toDecimal()).toBe(30);
+        expect(marks(row).filter(mark => mark.endsWith(":beacon-mix"))).toEqual([]);
+    });
+
+    it.each([
+        ["electric-furnace", 1.5, 6.5, 3.5],
+        ["rocket-silo", 4.5, 12.5, 1.75],
+    ] as const)("reads a %s with the pair", (name, center, beaconX, expected) => {
+        const row = rowOf(solve([
+            entity(1, name, center, center),
+            beaconAt(2, beaconX, center, { requests: pair() }),
+        ]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(row.crafting_speed?.toDecimal()).toBe(expected);
+        expect(marks(row, "crafting_speed")).not.toContain("crafting_speed:beacon-mix");
+    });
+
+    it("reads a mixed beacon beside a pure speed beacon with the same speed module", () => {
+        const row = rowOf(standing([
+            beaconAt(2, 6.5, 0.5, { requests: pair() }),
+            beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module-3"], ["speed-module-3"]]) }),
+        ]), 1);
+        expect(row.beacons).toEqual([2, 3]);
+        expect(marks(row, "crafting_speed")).not.toContain("crafting_speed:beacon-mix");
+    });
+
+    it("keeps the quality mark for a normal speed module paired with a legendary efficiency module", () => {
+        const row = rowOf(standing([beaconAt(2, 6.5, 1.5, { requests: pair("speed-module-3", "legendary") })]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(marks(row, "crafting_speed")).toContain("crafting_speed:quality");
+        expect(marks(row, "crafting_speed")).not.toContain("crafting_speed:beacon-mix");
+    });
+
+    it("keeps the mix mark on a drill reached by a normal speed module paired with a legendary efficiency module", () => {
+        const row = rowOf(solve([
+            entity(1, "electric-mining-drill", 1.5, 1.5),
+            beaconAt(2, 6.5, 1.5, { requests: pair("speed-module-3", "legendary") }),
+        ]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(marks(row, "speed_bonus")).toContain("speed_bonus:beacon-mix");
+    });
 
     it("marks a beacon with modules of two names, and of two qualities", () => {
         const names = standing([beaconAt(2, 6.5, 1.5, { requests: modulesIn(1, [["speed-module-3"], ["speed-module-2"]]) })]);
@@ -266,6 +327,9 @@ describe("beacon-mix", () => {
         const speed3 = { requests: modulesIn(1, times(2, ["speed-module-3"] as [string])) };
         expect(marks(rowOf(two({ ...speed3 }, { ...speed3, quality: "rare" }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
         expect(marks(rowOf(two(speed3, { requests: modulesIn(1, times(2, ["speed-module-2"] as [string])) }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
+        expect(marks(rowOf(two(speed3, { requests: pair("speed-module-2") }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
+        const legendarySpeed = { requests: modulesIn(1, [SPEED3, ["efficiency-module-3"]]) };
+        expect(marks(rowOf(two(speed3, legendarySpeed), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
     });
 
     it("does not mark an empty slot, an empty beacon or an efficiency-only beacon, which all count in the one number of beacons", () => {
