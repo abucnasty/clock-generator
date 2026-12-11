@@ -558,8 +558,11 @@ export function flowsOf(
         const chest = reads.get(n);
         if (chest?.name !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
         const requested = inputs.requesterBlockers?.get(n) ?? requestsOf(chest, itemNames);
+        const hasIncoming = incoming.has(n);
+        // A requester with no active requests can still act as an ordinary chest on an incoming route.
+        if (requested instanceof Set && requested.size === 0 && hasIncoming) continue;
         const blocker: RequesterBlocker | undefined = requested instanceof Set
-            ? (requested.size > 0 && incoming.has(n) ? { entity_number: n, reason: "incoming" } : undefined)
+            ? (hasIncoming ? { entity_number: n, reason: "incoming" } : undefined)
             : requested;
         if (blocker && routedRequesters.has(n)) requesterBlockers.push(blocker);
         requesterStock.set(n, !blocker && requested instanceof Set ? requested : new Set());

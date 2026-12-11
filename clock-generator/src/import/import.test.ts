@@ -1903,6 +1903,27 @@ describe("requester feeds", () => {
         expect(cut).not.toHaveProperty("requester_blockers");
     });
 
+    it.each([
+        { name: "no requests", requester: source },
+        { name: "only an inactive section", requester: request(source, { index: 1, active: false, filters: [filter("iron-plate", 5)] }) },
+    ])("keeps a requester used as an ordinary chest with $name", ({ requester }) => {
+        const build = run([
+            stock(10, 0.5, -1.5, "iron-plate"),
+            arm(11, 0.5, -0.5, 0),
+            requester,
+            arm(2, 0.5, 1.5, 0),
+            at(3, "assembling-machine-2", 0.5, 3.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        expect(row(build, 1)?.list).toBe("chests");
+        expect(chest(build, 1)).toMatchObject({ type: "buffer-chest", item_filter: "iron-plate" });
+        expect(inserter(build, 11)).toMatchObject({
+            source: { type: "chest", id: row(build, 10)?.id },
+            sink: { type: "chest", id: row(build, 1)?.id },
+        });
+        expectArm(build, 2, 3);
+        expect(build).not.toHaveProperty("requester_blockers");
+    });
+
     it("does not guess a pickup-only requester's items from its taker", () => {
         expect(inserter(run([source, ...foundry]), 2)).toBeUndefined();
     });
