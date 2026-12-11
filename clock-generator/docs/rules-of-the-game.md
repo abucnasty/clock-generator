@@ -43,7 +43,7 @@ Mechanic: the swing and the hand by prototype and quality, standing Measured onc
 
 Mining drills are an exception to the insertion limit rule as defined in the function: `clock-generator/src/entities/drill/mining-drill-ext.ts`
 
-The actual limit of how much the drill can insert into a machine per tick is the larger of the item's stack size and the automated insertion limit, plus 64. The drill therefore stops at 114 items at the least for stone, whose stack size is 50: 50 + 64 = 114.
+The drill fills the machine to the larger of the item's stack size and the automated insertion limit, plus its machine target's `stop_margin`. The margin defaults to 64 items.
 
 The rest of the drill's mechanics are on [drills.md](drills.md).
 

@@ -40,14 +40,8 @@ export function watchRequests(onRequest: (request: string) => void): void {
     vi.stubGlobal('WebAssembly', watched);
 }
 
-/**
- * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
- * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
- * clock and the region step. Every message to and from the worker is copied as a message between threads is. Gives the
- * results the worker posted (the plan's and each task's, in order) and the core's counts of each plan and task. With
- * `onRequest`, every request the core is given goes to it.
- */
-export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void) {
+/** Starts the worker through its own entry and copies messages as they would be copied between threads. */
+async function startWorker(given?: CoreAssets, onRequest?: (request: string) => void) {
     vi.resetModules();
     const posted: WorkerResponse[] = [];
     const port = { postMessage: (response: WorkerResponse) => posted.push(structuredClone(response)), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
@@ -61,6 +55,32 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         return posted.slice(from);
     };
     expect(await send({ type: 'initialize', factorioData, ...(given && { core: given }) })).toEqual([{ type: 'initialized' }]);
+    return send;
+}
+
+/** Reads the core requests the worker makes during its plan, without sending any generation tasks. */
+export async function planCoreRequests(config: Config, core: CoreAssets): Promise<string[]> {
+    const requests: string[] = [];
+    const send = await startWorker(core, request => requests.push(request));
+    try {
+        const responses = await send({ type: 'plan', runId: 1, config, streamLogs: false });
+        const error = responses.find(response => response.type === 'error');
+        if (error) throw new Error(error.message);
+        expect(responses).toContainEqual(expect.objectContaining({ type: 'planned' }));
+        return requests;
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}
+
+/**
+ * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
+ * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
+ * clock and the region step. Gives the results the worker posted (the plan's and each task's, in order) and the core's
+ * counts of each plan and task. With `onRequest`, every request the core is given goes to it.
+ */
+export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void) {
+    const send = await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
     for (let runId = 1; runId <= generations; runId++) {

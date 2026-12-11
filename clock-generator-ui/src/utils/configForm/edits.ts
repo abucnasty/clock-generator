@@ -1,6 +1,7 @@
 import type { SerializableTransferPlan } from 'clock-generator/browser';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, drillStopMarginForResearch } from 'clock-generator/light';
 import { beltGeometryEditProblem, endpointEditProblem } from '../inserterMetadata';
+import { INSERTER_HANDS } from '../researchProfiles';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
     BELT_FORM_DEFAULT_TYPE,
@@ -75,9 +76,10 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
     const type = kind === 'machines' ? 'machine' : kind === 'belts' ? 'belt' : kind === 'chests' ? 'chest' : undefined;
     // nothing refers to an inserter or a drill
     if (type === undefined) return prev;
+    const followedId = (end: { type: string; id: number }): number =>
+        end.type !== type || end.id === UNSET_ID ? end.id : idMap.get(end.id) ?? UNSET_ID;
     const follow = <E extends { type: string; id: number }>(end: E): E => {
-        if (end.type !== type || end.id === UNSET_ID) return end;
-        const id = idMap.get(end.id) ?? UNSET_ID;
+        const id = followedId(end);
         if (id === end.id) return end;
         // an unset end has no lane
         return id === UNSET_ID ? { type: end.type, id } as E : { ...end, id };
@@ -86,7 +88,11 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
         ...prev,
         inserters: prev.inserters.map((ins) => ({ ...ins, source: follow(ins.source), sink: follow(ins.sink) })),
         ...(prev.drills && (type === 'machine' || type === 'chest') && {
-            drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({ ...d, target: follow(d.target) })) },
+            drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
+                ...d,
+                // Keep the drill's margin while its target is unset.
+                target: { ...d.target, id: followedId(d.target) },
+            })) },
         }),
         // a machine that places its results itself names the container they go into
         ...((type === 'chest' || type === 'machine') && {
@@ -408,15 +414,24 @@ export function addDrill(prev: ConfigFormData): ConfigFormData {
     };
 }
 
+function movedDrillTarget(from: DrillFormData['target'], to: DrillFormData['target'], research: ConfigFormData['research']): DrillFormData['target'] {
+    if (to.type === 'chest' || to.stop_margin !== undefined) return to;
+    const margin = from.type === 'machine' ? from.stop_margin
+        : research && drillStopMarginForResearch(INSERTER_HANDS['stack-inserter'].bonus, research.bonuses.bulk_inserter_capacity_bonus);
+    return margin === undefined ? to : { ...to, stop_margin: margin };
+}
+
 export function updateDrill(prev: ConfigFormData, index: number, updates: Partial<DrillFormData>): ConfigFormData {
     if (!prev.drills) return prev;
     return {
         ...prev,
         drills: {
             ...prev.drills,
-            configs: prev.drills.configs.map((d, i) =>
-                i === index ? { ...d, ...updates } : d
-            ),
+            configs: prev.drills.configs.map((d, i) => {
+                if (i !== index) return d;
+                const target = updates.target === undefined ? d.target : movedDrillTarget(d.target, updates.target, prev.research);
+                return { ...d, ...updates, target };
+            }),
         },
     };
 }

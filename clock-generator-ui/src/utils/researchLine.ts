@@ -38,12 +38,13 @@ export const RESEARCH_LINE = {
     undo: (name: string) => `Research profile set to "${name}".`,
 } as const;
 
-const EDIT_KINDS = { machine: 'machine', drill: 'drill', silo: 'chest', inserter: 'inserter', lane: 'belt' } as const;
+const EDIT_KINDS = { machine: 'machine', drill: 'drill', 'drill-stop-margin': 'drill', silo: 'chest', inserter: 'inserter', lane: 'belt' } as const;
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** "machine 3 productivity 250 %", "inserter 7 hand 8", "belt 2 lane 1 stack 4" */
 export function editText(edit: Pick<ResearchEdit, 'kind' | 'id' | 'lane'>, value: number): string {
     const who = lower(entityLabel(EDIT_KINDS[edit.kind], edit.id));
+    if (edit.kind === 'drill-stop-margin') return `${who} stop margin ${formatNumberText(value)} items`;
     if (edit.kind === 'inserter') return `${who} hand ${formatNumberText(value)}`;
     if (edit.kind === 'lane') return `${who} lane ${edit.lane} stack ${formatNumberText(value)}`;
     return `${who} productivity ${formatNumberText(value)} %`;
@@ -51,7 +52,8 @@ export function editText(edit: Pick<ResearchEdit, 'kind' | 'id' | 'lane'>, value
 
 /** What the user had: "250 %", or a hand or stack with no unit */
 export function yoursText(edit: Pick<ResearchEdit, 'kind' | 'actual'>): string {
-    return `(yours ${formatNumberText(edit.actual)}${edit.kind === 'inserter' || edit.kind === 'lane' ? '' : ' %'})`;
+    const unit = edit.kind === 'drill-stop-margin' ? ' items' : edit.kind === 'inserter' || edit.kind === 'lane' ? '' : ' %';
+    return `(yours ${formatNumberText(edit.actual)}${unit})`;
 }
 
 const OUTSIDE_KINDS = { machine: 'machine', drill: 'drill', silo: 'chest', inserter: 'inserter', belt: 'belt' } as const;

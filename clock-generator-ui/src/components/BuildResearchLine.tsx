@@ -1,6 +1,7 @@
 import { Box, Button, Typography } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import type { ResearchBuild, ResearchDifferences, ResearchEdit } from 'clock-generator/browser';
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from 'clock-generator/light';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import type { StorageLike } from '../utils/buildLibrary';
@@ -37,7 +38,11 @@ function withResearch(form: ConfigFormData, build: ResearchBuild, block: NonNull
         }),
         ...(form.drills && { drills: { ...form.drills, configs: form.drills.configs.map(row => {
             const next = drillOf.get(row.id);
-            return next ? { ...row, productivity: keep('drill', row.id) ?? next.productivity } : row;
+            if (!next) return row;
+            const margin = keep('drill-stop-margin', row.id);
+            const target = next.target.type === 'machine' && margin !== undefined
+                ? { ...next.target, stop_margin: margin } : next.target;
+            return { ...row, productivity: keep('drill', row.id) ?? next.productivity, target };
         }) } }),
         inserters: form.inserters.map(row => {
             const next = inserterOf.get(row.id);
@@ -124,6 +129,10 @@ export function BuildResearchLine({ form, onApply, storage = pageStorage }: Buil
         const rows = asking!.next.build;
         if (edit.kind === 'machine') return rows.machines.find(row => row.id === edit.id)?.productivity;
         if (edit.kind === 'drill') return rows.drills?.configs.find(row => row.id === edit.id)?.productivity;
+        if (edit.kind === 'drill-stop-margin') {
+            const target = rows.drills?.configs.find(row => row.id === edit.id)?.target;
+            return target?.type === 'machine' ? target.stop_margin ?? DEFAULT_DIRECT_MACHINE_STOP_MARGIN : undefined;
+        }
         if (edit.kind === 'inserter') return rows.inserters.find(row => row.id === edit.id)?.stack_size;
         if (edit.kind === 'lane') return rows.belts.find(row => row.id === edit.id)?.lanes[(edit.lane ?? 1) - 1]?.stack_size;
         const silo = rows.chests?.find(row => row.id === edit.id);

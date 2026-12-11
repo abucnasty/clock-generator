@@ -35,6 +35,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: drill drops into machines use the configured stop margin and default to 64 items
 - planning: made targets share whole output hands by machine speed and report cycle limits
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks

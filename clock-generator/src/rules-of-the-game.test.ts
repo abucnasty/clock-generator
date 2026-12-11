@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigSchema } from "./config";
+import { ConfigSchema, MiningDrillConfigSchema } from "./config";
 import { ConfigPaths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
 import { Lane } from "./entities/belt/belt";
 import { createEntityRegistryFromConfig } from "./crafting/sequence/config-registry";
+import { drillWindowTicks } from "./crafting/candidates/round-robin-polling";
+import { buildTraits } from "./entities/traits/build-traits";
 import { withUnstatedLaneEnds } from "./entities/traits/lane-ends";
 import { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, miningDrillMaxInsertion, nearestLaneFirst } from "./rules-of-the-game";
 import { TestConfigPaths } from "../tests/configs/paths";
@@ -33,22 +35,41 @@ describe("the rules of the game", () => {
     });
 
     describe("the mining drill limit", () => {
-        // GOALS.md: the limit is the automated insertion limit + 64, and in practice the drill stops at a minimum of
-        // 114 items, the stack of stone (50) + 64. The function takes the larger of the stack and the limit, + 64.
-        const machineInto = (recipe: string) => createEntityRegistryFromConfig(ConfigSchema.parse({
+        // A drill adds its configured margin, or the default 64, to the larger of the stack and the insertion limit.
+        const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
             setpoint: { item: recipe, items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
             machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
-            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity: 440, target: { type: "machine", id: 1 } }] } }));
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: "stone", speed_bonus: 5, productivity,
+                target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
 
         // recorded in the game (the drills mechanics family, #308): a big mining drill on stone into an assembling
         // machine 1 stopped at 114 on rail (1 stone a craft, limit 3) and at 214 on landfill (50 a craft, limit 150),
         // at 0.43 to 1.35 stone a tick
         it.each([["rail", 3, 114], ["landfill", 150, 214]])("fills an assembler on %s (limit %i) to %i", (recipe, limit, stop) => {
-            const registry = machineInto(recipe as string);
+            const registry = createEntityRegistryFromConfig(drillBuild(recipe as string));
             const drill = registry.getAll().filter(Entity.isDrill)[0];
             const machine = registry.getAll().filter(Entity.isMachine)[0];
             expect(machine.inputs.getOrThrow("stone").automated_insertion_limit.quantity).toBe(limit);
             expect(miningDrillMaxInsertion(drill, machine)).toBe(stop);
+        });
+
+        it.each([[20, 70, 3], [0, 50, 4]])("uses a margin of %i for placement and drill windows", (margin, stop, ticks) => {
+            const config = drillBuild("rail", margin, 79990);
+            const registry = createEntityRegistryFromConfig(config);
+            const drill = registry.getAll().filter(Entity.isDrill)[0];
+            const machine = registry.getAll().filter(Entity.isMachine)[0];
+            expect(buildTraits(config)[drill.entity_id.id]).toMatchObject({
+                placement: { per_result: [{ into_machine_stop: stop }] },
+            });
+            expect(drillWindowTicks(drill, machine, 180)).toBe(ticks);
+        });
+
+        it("refuses a machine stop margin on a chest target", () => {
+            const [drill] = drillBuild("rail").drills!.configs;
+            const parsed = MiningDrillConfigSchema.safeParse({
+                ...drill, target: { type: "chest", id: 1, stop_margin: 20 },
+            });
+            expect(parsed.success).toBe(false);
         });
 
         // the function on the stone brick sample, whose furnaces have a limit of 70 for stone, above the stack

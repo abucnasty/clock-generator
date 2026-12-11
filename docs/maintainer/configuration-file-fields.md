@@ -70,7 +70,9 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].productivity` | number ≥ 0 | yes | The mining productivity of the drill from research and modules, in percent. |
 | `drills.configs[].target` | one of 2 objects, by `type`: `machine`, `chest` | yes | The machine or chest into which the drill puts its items. |
 | `drills.configs[].target{type=machine}.id` | integer > 0 | yes | The id of the machine. |
+| `drills.configs[].target{type=machine}.stop_margin` | integer ≥ 0 | no | Items added to the larger of the item's stack size and the machine's automated insertion limit. Defaults to 64, including when a research block is present. |
 | `drills.configs[].target{type=chest}.id` | integer > 0 | yes | The id of the chest. |
+| `drills.configs[].target{type=chest}.stop_margin` | not allowed | no | Machine targets only. |
 | `drills.configs[].overrides` | object | no | Settings that replace what the generator chooses for this drill. |
 | `drills.configs[].overrides.enable_control` | one of 4 objects, by `mode`: `AUTO`, `ALWAYS`, `CLOCKED`, `CONDITIONAL` | no | The Enable Control Strategy override of the drill. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |

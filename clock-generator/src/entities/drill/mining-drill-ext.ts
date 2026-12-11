@@ -1,27 +1,23 @@
-import { MiningDrill } from "./mining-drill";
-import { Machine } from "../machine";
-import { Item } from "../../data";
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../../common/rule-constants";
+import type { MiningDrill } from "./mining-drill";
+import type { Machine } from "../machine";
+import type { Item } from "../../data";
 
-/**
- * the actual limit of how much the drill can insert into a machine per tick is the automated insertion limit + 64
- * however, in practice it is observed that the mining drill will stop at a minimum of 114 items
- * the assumption is due to the stack size of stone being 50 + 64 = 114
- */
+/** The stock a drill can fill its machine to with the drill's configured margin. */
 export function miningDrillMaxInsertion(
     drill: MiningDrill,
     sink_machine: Machine
 ): number {
-    return directMachineInsertionLimit(drill.item, sink_machine);
+    return directMachineInsertionLimit(drill.item, sink_machine, drill.stop_margin);
 }
 
-/** Results placed directly into a machine use the mining drill's stop, not an inserter's limit. */
-export function directMachineInsertionLimit(mined_item: Item, sink_machine: Machine): number {
+/** The stock a direct drop can fill its machine to. */
+export function directMachineInsertionLimit(mined_item: Item, sink_machine: Machine, stop_margin?: number): number {
     const machine_input = sink_machine.inputs.getOrThrow(mined_item.name);
-    return directMachineStop(mined_item.stack_size, machine_input.automated_insertion_limit.quantity);
+    return directMachineStop(mined_item.stack_size, machine_input.automated_insertion_limit.quantity, stop_margin);
 }
 
-/** The stop of a drill or a placer into a machine: the larger of the item's stack and the input's limit, + 64 */
-export function directMachineStop(mined_item_stack_size: number, automated_insertion_limit: number): number {
-    const max_insertion_per_tick = Math.max(mined_item_stack_size, automated_insertion_limit);
-    return max_insertion_per_tick + 64;
+/** The larger of the item's stack and the input's limit, plus the margin for the direct drop. */
+export function directMachineStop(mined_item_stack_size: number, automated_insertion_limit: number, stop_margin = DEFAULT_DIRECT_MACHINE_STOP_MARGIN): number {
+    return Math.max(mined_item_stack_size, automated_insertion_limit) + stop_margin;
 }
