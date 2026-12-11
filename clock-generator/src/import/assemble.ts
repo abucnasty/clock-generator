@@ -877,7 +877,8 @@ function assemble(
     const importEntities: ImportEntity[] = [...entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
         const row = rowOf.get(e.entity_number);
         const editable = endsOf.has(e.entity_number) && e.control_behavior?.circuit_set_filters === true;
-        return { entity_number: e.entity_number, name: e.name, ...(row !== undefined && { row }),
+        const inserter = own(data.inserter, e.name) !== undefined;
+        return { entity_number: e.entity_number, name: e.name, ...(inserter && { quality: e.quality }), ...(row !== undefined && { row }),
             ...(editable && { circuit_filters: inserterFilters.get(e.entity_number)!.items }) };
     });
 

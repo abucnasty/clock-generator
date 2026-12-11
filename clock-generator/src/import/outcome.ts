@@ -203,6 +203,8 @@ export type ImportList = "machines" | "drills" | "inserters" | "belts" | "chests
 export interface ImportEntity {
     entity_number: number;
     name: string;
+    /** An inserter's quality as the blueprint gives it ("normal" where it leaves it out), kept or left out of the lists, for the dialog's icon */
+    quality?: string;
     /** Absent for an entity that is in no list: a beacon, a pole, an inserter left out. Each piece of a belt line names the belt. */
     row?: { list: ImportList; id: number };
     /** The effective list for an editable circuit-set inserter, including an empty list for automatic filtering. */

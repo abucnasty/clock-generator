@@ -29,7 +29,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
             {props.shiftOptions && hasShiftPlaces(props.shiftOptions) && <ShiftRangePanel options={props.shiftOptions} />}
         </InsightsPanel>
         {props.fuelView && <Disclosure summary="Fuel use" sx={{ mt: 2 }}>
-            <FuelPanel fuel={props.fuelView} />
+            <FuelPanel fuel={props.fuelView} inserters={props.inserters} />
         </Disclosure>}
     </Box>;
 }

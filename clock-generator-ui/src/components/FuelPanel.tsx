@@ -1,3 +1,6 @@
+import type { NoteInserter } from './ClockNoteLine';
+import { InserterChipIcon } from './NoteLine';
+import { inserterNumbered } from '../utils/inserterMetadata';
 import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import { memo, useId } from 'react';
 import type { FuelInserterPlan, FuelLevelSeries, FuelMachinePlan } from 'clock-generator/browser';
@@ -30,6 +33,8 @@ const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 
 interface FuelPanelProps {
     fuel: FuelViewData;
+    /** The saved configuration's inserters: a fuel plan's `inserter_number` is an inserter's id there */
+    inserters?: readonly NoteInserter[];
 }
 
 /** Whether the clock of the blueprint counts the fuel clocks too, or each has a counter of its own */
@@ -191,7 +196,7 @@ function SwingBar({ swing, durationTicks, inserterNumber }: { swing: FuelSwing; 
 }
 
 /** One fuel inserter over the run: every enable window of its fuel clock, and the windows it swung in */
-function FuelClockRow({ inserter, swings, durationTicks, descriptionId }: { inserter: FuelInserterPlan; swings: FuelSwing[]; durationTicks: number; descriptionId: string }) {
+export function FuelClockRow({ inserter, identity, swings, durationTicks, descriptionId }: { inserter: FuelInserterPlan; identity: NoteInserter | undefined; swings: FuelSwing[]; durationTicks: number; descriptionId: string }) {
     const { palette, track: TIMELINE_TRACK_COLOR } = useChartColors();
     const WINDOW_COLOR = palette.lightGrey;
     const windowStarts: number[] = [];
@@ -203,7 +208,7 @@ function FuelClockRow({ inserter, swings, durationTicks, descriptionId }: { inse
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', height: ROW_HEIGHT, mt: 0.5 }}>
             <Box sx={{ width: LABEL_WIDTH, flexShrink: 0, pr: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <FactorioIcon name="stack-inserter" size={16} />
+                <InserterChipIcon value={identity} size={16} />
                 <Typography variant="body2" noWrap sx={{ fontSize: '0.75rem' }}>
                     {entityLabel('inserter', inserter.inserter_number)}
                 </Typography>
@@ -244,7 +249,7 @@ function LegendItem({ color, label }: { color: string; label: string }) {
     );
 }
 
-function FuelTimeline({ fuel, run }: { fuel: FuelViewData; run: FuelRunView }) {
+function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelRunView; inserters?: readonly NoteInserter[] }) {
     const { palette, inserter, machine } = useChartColors();
     const LEVEL_COLOR = palette.skyBlue, WINDOW_COLOR = palette.lightGrey, SWING_COLOR = inserter[InserterStatus.SWING], EMPTY_COLOR = machine[MachineStatus.NO_FUEL];
     const { durationTicks } = run;
@@ -338,6 +343,7 @@ function FuelTimeline({ fuel, run }: { fuel: FuelViewData; run: FuelRunView }) {
                             <FuelClockRow
                                 key={inserter.inserter_id}
                                 inserter={inserter}
+                                identity={inserterNumbered(inserters, inserter.inserter_number)}
                                 swings={run.swings[inserter.inserter_id] ?? []}
                                 durationTicks={durationTicks}
                                 descriptionId={`${summaryId}-inserter-${inserter.inserter_number}`}
@@ -355,7 +361,7 @@ function FuelTimeline({ fuel, run }: { fuel: FuelViewData; run: FuelRunView }) {
  * Fuel is outside the swing plan: what each burner machine uses, the fuel clocks the blueprint exports to refill
  * them, and the exported clock run long enough to show the fuel going down and being refilled.
  */
-function FuelPanelComponent({ fuel }: FuelPanelProps) {
+function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
     const { plan, run } = fuel;
     return (
         <Box>
@@ -384,7 +390,7 @@ function FuelPanelComponent({ fuel }: FuelPanelProps) {
                         The blueprint clock run for {run.window_cycles} window cycles: {durationText(run.durationTicks)}.
                         The dashed line is the fuel slot's limit.
                     </Typography>
-                    <FuelTimeline fuel={fuel} run={run} />
+                    <FuelTimeline fuel={fuel} run={run} inserters={inserters} />
                 </Panel>
             )}
         </Box>

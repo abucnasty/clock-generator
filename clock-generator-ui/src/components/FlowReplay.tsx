@@ -18,6 +18,7 @@ import { useMeasuredFlowNodes } from '../hooks/useMeasuredFlowNodes';
 import { useGameNames } from '../hooks/useGameNames';
 import { formatNumberText } from '../utils/numberText';
 import { FactorioIcon } from './FactorioIcon';
+import { InserterChipIcon } from './NoteLine';
 import { ChartSwatch } from './BeltChart';
 import { FLOW_EDGE_TYPES } from '../utils/flowEdgeTypes';
 import { FlowNodeHandles } from './FlowNodeHandles';
@@ -35,7 +36,7 @@ type ReplayData = (EntityNodeData | InserterNodeData | DrillNodeData) & {
 };
 
 /** Fixed geometry: changing a state, held item or quantity never moves a neighbour. */
-function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
+export function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const tokens = themeTokens(useTheme());
     const { itemLabel, recipeLabel } = useGameNames();
     const compact = useStore(state => state.transform[2] < 0.65);
@@ -43,7 +44,7 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const ins = 'inserterId' in data ? data : null;
     const drill = 'drillId' in data ? data : null;
     const label = entity?.label ?? (ins ? `Inserter ${ins.inserterId}` : `Drill ${drill?.drillId}`);
-    const icon = entity?.iconName ?? drill?.drillType ?? 'stack-inserter';
+    const icon = entity?.iconName ?? drill?.drillType ?? '';
     const role = entity?.entityType === 'belt' ? 'blue' : entity?.entityType === 'chest' ? 'green' : 'orange';
     const color = ins ? tokens.control.border : tokens.role[role].main;
     const snapshot = data.snapshot;
@@ -52,7 +53,7 @@ function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     return <>
         <Box title={entity?.entityType === 'belt' ? `${entity.halfTitle ?? entity.label}. Select to highlight all connected inserter routes; physical belt contents are not recorded.` : entity?.halfTitle} sx={{ width, height: NODE_HEIGHT, boxSizing: 'border-box', bgcolor: tokens.surface.page, border: `2px solid ${color}`, borderRadius: 1, p: 1, overflow: 'hidden' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <FactorioIcon name={icon} size={28} alt="" />
+                {ins ? <InserterChipIcon value={ins} size={28} /> : <FactorioIcon name={icon} size={28} alt="" />}
                 <Typography variant="subtitle2" sx={{ fontSize: compact ? 17 : 13, whiteSpace: 'nowrap', color: ins ? tokens.text.primary : flowNodeTitleColor(tokens, role) }}>{label}</Typography>
             </Box>
             <Typography variant="caption" noWrap component="div" sx={{ height: 15, lineHeight: 1.25, visibility: compact ? 'hidden' : 'visible' }}>

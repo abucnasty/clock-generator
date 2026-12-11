@@ -15,6 +15,7 @@ import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterSlotSelector } from './FilterSlotSelector';
+import { WithQuality } from './QualityBadge';
 import { ItemSelector } from './ItemSelector';
 import { PartPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
@@ -307,7 +308,8 @@ function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | u
     }
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
-            {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}><FactorioIcon name={entity.name} size={18} /></Box>}
+            {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>
+                <WithQuality quality={entity.quality} size={18}><FactorioIcon name={entity.name} size={18} /></WithQuality></Box>}
             {note.code === 'circuit:enable' ? circuitEnableNote(entity?.row?.id ?? note.entity_number) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
         </Typography>
         {note.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}

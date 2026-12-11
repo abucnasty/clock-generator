@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material';
 import type { EntitySelectorOption } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';
 import { FactorioIcon } from './FactorioIcon';
+import { WithQuality } from './QualityBadge';
 import { BeltLanePreview } from './BeltLanePreview';
 
 /** Shared visual identity for route fields and suggested connections. */
@@ -10,7 +11,7 @@ export function RouteBadge({ option }: { option: EntitySelectorOption }) {
         <EntityBadge id={option.id} size="small">
             {option.belt
                 ? <Box component="span" sx={{ width: 31, height: 28, position: 'relative', '& > span': { position: 'absolute', left: 0, top: 0, transform: 'scale(0.7)', transformOrigin: 'top left' } }}><BeltLanePreview belt={option.belt} /></Box>
-                : <FactorioIcon name={option.icon} size={22} alt="" />}
+                : <WithQuality quality={option.quality} size={22}><FactorioIcon name={option.icon} size={22} alt="" /></WithQuality>}
         </EntityBadge>
     </Box>;
 }

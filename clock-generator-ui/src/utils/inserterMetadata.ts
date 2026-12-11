@@ -52,6 +52,11 @@ export function inserterStackSizeHelp(inserter: Pick<InserterFormData, 'prototyp
         : 'Automatic capacity is unavailable for this inserter type. Check the build for details.';
 }
 
+/** Inserter `id` of a list: the row whose id it is, else the row at its place where ids were left out (`id ?? index + 1`) */
+export function inserterNumbered<T extends { id?: number }>(rows: readonly T[] | undefined, id: number): T | undefined {
+    return rows?.find((row, index) => (row.id ?? index + 1) === id);
+}
+
 export const INSERTER_TIMING_ASSUMPTION = 'When missing, type defaults to Stack inserter and quality to Legendary.';
 
 export const DROP_ROUTE_READ_ONLY = 'Imported geometry: route read-only. Edit and reopen the configuration file to change it.';

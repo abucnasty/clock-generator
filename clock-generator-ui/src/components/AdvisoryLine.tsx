@@ -44,7 +44,7 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
             const words = ADVISORY_COPY.sideLoadedDrop;
             return <Box sx={{ display: 'grid', gap: 2 }}>
                 {dropsByTiles(advisory.drops).map(group => <SideLoadDrawing key={group.tiles} tiles={group.tiles} inserters={group.inserters}
-                    icon={inserters.find(row => row.id === group.inserters[0])?.prototype ?? 'stack-inserter'} />)}
+                    kinds={kindsOf(group.inserters.map(id => inserters.find(row => row.id === id)))} />)}
                 <Facts rows={[[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.cost, words.cost], [ADVISORY_COPY.labels.fix, words.fix]]} />
             </Box>;
         }
@@ -92,7 +92,13 @@ function BeltTiles({ x, y, count, direction, size, fill, edge, chevron }: {
  * the other belt, which is fed from behind; other inserters drop onto the other belt further on. At most four tiles of the
  * short belt are drawn; the count says how many it has.
  */
-function SideLoadDrawing({ tiles, inserters, icon }: { tiles: number; inserters: number[]; icon: string }) {
+/** The kinds and qualities of a group's inserters, each pair once, in the group's order; omitted fields are the stack inserter and Legendary */
+function kindsOf(rows: readonly (Pick<InserterFormData, 'prototype' | 'quality'> | undefined)[]): { prototype: string; quality: string }[] {
+    const pairs = rows.map(row => ({ prototype: row?.prototype ?? 'stack-inserter', quality: row?.quality ?? 'legendary' }));
+    return pairs.filter((pair, index) => pairs.findIndex(other => other.prototype === pair.prototype && other.quality === pair.quality) === index);
+}
+
+function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters: number[]; kinds: { prototype: string; quality: string }[] }) {
     const theme = useTheme();
     const arrow = `advisory-arrow-${useId().replace(/:/g, '')}`;
     const words = ADVISORY_COPY.sideLoadedDrop;
@@ -110,7 +116,10 @@ function SideLoadDrawing({ tiles, inserters, icon }: { tiles: number; inserters:
         text: theme.palette.text.primary, muted: theme.palette.text.secondary, edge: alpha(theme.palette.text.primary, 0.35),
         belt: alpha(theme.palette.text.primary, 0.08), chevron: alpha(theme.palette.text.primary, 0.55), warn: theme.palette.warning.main,
     };
-    const iconHref = `/icons/${icon.toLowerCase().replace(/_/g, '-')}.png`;
+    // the group's own kinds, side by side and right-aligned at the arrow, each with its quality pip
+    const shownKinds = kinds.slice(0, 3);
+    const kindX = (index: number) => shortX - T - 26 - (shownKinds.length - 1 - index) * (T + 4);
+    const textX = kindX(0) - 6;
     // on a narrow window it scrolls sideways rather than shrink its words below reading size
     return <ScrollX label={words.drawingRegion} minWidth={DRAWING_MIN_WIDTH} sx={{ m: 0 }}>
         <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ maxWidth: 540, display: 'block' }} role="img" aria-label={words.drawing(inserters, tiles)}>
@@ -129,13 +138,21 @@ function SideLoadDrawing({ tiles, inserters, icon }: { tiles: number; inserters:
                 <path d={`M ${shortX + T + 8} ${top} h 6 V ${beltY} h -6`} fill="none" stroke={c.muted} />
                 <text x={shortX + T + 20} y={top + (beltY - top) / 2 + 4} fontSize={12} fill={c.muted}>{words.tiles(tiles)}</text>
                 {/* the inserters of the advisory, dropping onto the short belt's first tile */}
-                <image href={iconHref} x={shortX - T - 26} y={top} width={T} height={T} />
+                {shownKinds.map((kind, index) => <g key={`${kind.prototype}|${kind.quality}`} data-kind={kind.prototype} data-quality={kind.quality}>
+                    <image href={`/icons/${kind.prototype}.png`} x={kindX(index)} y={top} width={T} height={T} />
+                    <image href={`/images/inserter-preview/badge-${kind.quality}.png`} x={kindX(index) - 1} y={top + T - Math.round(T * 0.42) + 1}
+                        width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} />
+                </g>)}
                 <line x1={shortX - 24} y1={top + T / 2} x2={shortX - 2} y2={top + T / 2} stroke={c.text} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
-                <text x={shortX - T - 32} y={top + T / 2 + 4} fontSize={13} fontWeight={700} fill={c.text} textAnchor="end">
-                    {lines.map((text, index) => <tspan key={index} x={shortX - T - 32} dy={index === 0 ? 0 : 16}>{text}</tspan>)}
+                <text x={textX} y={top + T / 2 + 4} fontSize={13} fontWeight={700} fill={c.text} textAnchor="end">
+                    {lines.map((text, index) => <tspan key={index} x={textX} dy={index === 0 ? 0 : 16}>{text}</tspan>)}
                 </text>
                 {/* other inserters dropping onto the other belt further on */}
-                <image href={iconHref} x={otherX + 2} y={beltY - T - 8} width={T - 4} height={T - 4} opacity={0.55} />
+                {/* a schematic inserter: the drawing does not know which inserters these are */}
+                <g data-kind="schematic" fill="none" stroke={c.muted} strokeWidth={1.5}>
+                    <rect x={otherX + 6} y={beltY - T - 2} width={T - 12} height={T - 12} rx={2} />
+                    <line x1={otherX + T / 2} y1={beltY - T - 2} x2={otherX + T / 2} y2={beltY - T - 8} />
+                </g>
                 <line x1={otherX + T / 2} y1={beltY - 12} x2={otherX + T / 2} y2={beltY + 6} stroke={c.muted} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
                 <text x={otherX + T + 6} y={beltY - 14} fontSize={12} fill={c.muted}>{words.others}</text>
             </g>
