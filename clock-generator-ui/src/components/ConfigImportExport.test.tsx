@@ -452,7 +452,7 @@ describe('a pasted blueprint', () => {
                 const group = panel.getAllByRole('group', { name: /^Inserter \d+ filters$/ })[index];
                 await user.click(within(group).getByRole('button', { name: new RegExp(`Filter 1: ${from}`, 'i') }));
                 const picker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
-                await user.type(picker.getByRole('textbox', { name: 'Search items' }), to);
+                // Both filter items are in the category that opens with the current filter.
                 await user.click(picker.getByRole('button', { name: new RegExp(`^${to}$`, 'i') }));
                 await user.click(picker.getByRole('button', { name: 'Apply' }));
                 await vi.waitFor(() => expect(panel.queryAllByText('Reading the blueprint again…')).toHaveLength(0));
