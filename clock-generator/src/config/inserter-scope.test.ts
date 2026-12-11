@@ -98,6 +98,22 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(cellOf(one_lane, one_lane.inserters[0])).toMatchObject({ outcome: "admitted" });
     });
 
+    it("refuses unknown lane ends when only the backed-up pickup is admitted", () => {
+        // Every recorded key is now admitted for both supplies. Refuse the moving key for this test.
+        const longHanded = facts({ prototype: "long-handed-inserter", quality: "rare", hand: 4 });
+        const moving = beltPickupKeyText({
+            kind: "long-handed-inserter", quality: "rare", hand: 4, belt: "turbo-transport-belt", stack: 4,
+            supply: "moving", layout: "side-straight", lanes: "both",
+        });
+        const withEnds = (end: "dead_end" | "unknown") => ({
+            ...longHanded, lanes: longHanded.lanes.map(lane => ({ ...lane, end })),
+        });
+
+        expect(cellOfFacts(withEnds("dead_end"), [moving])).toMatchObject({ outcome: "admitted", keys: [{ supply: "backed" }] });
+        expect(refusedAs(cellOfFacts(withEnds("unknown"), [moving]))).toEqual(
+            ["not matched", expect.stringContaining("this combination does not match the game recordings")]);
+    });
+
     it("is refused for what the game recordings do not hold, one reason each", () => {
         const told = (config: Config) => refusedAs(cellOf(config, config.inserters[0]));
         // quality and belt stack: an item on one lane was recorded with normal and legendary inserters only; no belt stack of 8
