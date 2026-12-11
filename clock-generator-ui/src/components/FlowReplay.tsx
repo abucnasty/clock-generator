@@ -36,7 +36,7 @@ type ReplayData = (EntityNodeData | InserterNodeData | DrillNodeData) & {
 };
 
 /** Fixed geometry: changing a state, held item or quantity never moves a neighbour. */
-export function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
+function ReplayNode({ data }: NodeProps<Node<ReplayData>>) {
     const tokens = themeTokens(useTheme());
     const { itemLabel, recipeLabel } = useGameNames();
     const compact = useStore(state => state.transform[2] < 0.65);

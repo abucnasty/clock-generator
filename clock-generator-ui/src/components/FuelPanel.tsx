@@ -196,7 +196,7 @@ function SwingBar({ swing, durationTicks, inserterNumber }: { swing: FuelSwing; 
 }
 
 /** One fuel inserter over the run: every enable window of its fuel clock, and the windows it swung in */
-export function FuelClockRow({ inserter, identity, swings, durationTicks, descriptionId }: { inserter: FuelInserterPlan; identity: NoteInserter | undefined; swings: FuelSwing[]; durationTicks: number; descriptionId: string }) {
+function FuelClockRow({ inserter, identity, swings, durationTicks, descriptionId }: { inserter: FuelInserterPlan; identity: NoteInserter | undefined; swings: FuelSwing[]; durationTicks: number; descriptionId: string }) {
     const { palette, track: TIMELINE_TRACK_COLOR } = useChartColors();
     const WINDOW_COLOR = palette.lightGrey;
     const windowStarts: number[] = [];
