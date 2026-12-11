@@ -37,6 +37,43 @@ beforeEach(async () => {
 });
 
 describe('shared machine facts cache', () => {
+    it('asks separately for normal, opted-in uncommon and label-only uncommon facts', async () => {
+        const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
+        const legacy = { ...params, recipe_quality: 'uncommon' as const };
+        const uncommonFacts = { ...facts, output_item: 'iron-plate/uncommon' };
+        askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts).mockResolvedValueOnce(facts);
+        const normalResult = renderFacts();
+        const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
+        const legacyResult = renderHook(() => hooks.useMachineFacts(legacy));
+        const capacity = renderHook(() => hooks.useMachinesMax('iron-plate/uncommon', [{ ...qualified, id: 1 }, { ...legacy, id: 2 }]));
+        await settle();
+
+        expect(askEngine.mock.calls).toEqual([params, qualified, legacy].map(params => [{ kind: 'machine-facts', params }]));
+        expect(normalResult.result.current.facts?.output_item).toBe('iron-plate');
+        expect(uncommonResult.result.current.facts?.output_item).toBe('iron-plate/uncommon');
+        expect(legacyResult.result.current.facts?.output_item).toBe('iron-plate');
+        expect(capacity.result.current).toEqual({ machineIds: [1], perCopy: 2 });
+    });
+
+    it('drops settled facts on a draft change and ignores a late answer for the previous draft', async () => {
+        const older = deferred();
+        const current = deferred();
+        const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
+        askEngine.mockResolvedValueOnce(facts).mockReturnValueOnce(older.promise).mockReturnValueOnce(current.promise);
+        const draft = renderHook(({ crafting_speed }) => hooks.useMachineFacts(
+            crafting_speed === 1 ? params : { ...qualified, crafting_speed }), { initialProps: { crafting_speed: 1 } });
+        await settle();
+        expect(draft.result.current.facts).toBe(facts);
+
+        draft.rerender({ crafting_speed: 2 });
+        expect(draft.result.current).toEqual({ facts: null, error: null, updating: true });
+        draft.rerender({ crafting_speed: 3 });
+        const newFacts = { ...facts, crafting_speed: 3, output_item: 'iron-plate/uncommon' };
+        await act(async () => current.resolve(newFacts));
+        await act(async () => older.resolve({ ...newFacts, crafting_speed: 2 }));
+        expect(draft.result.current).toEqual({ facts: newFacts, error: null, updating: false });
+    });
+
     it('deduplicates pending work across machine facts and capacity consumers, then serves cached facts immediately', async () => {
         const pending = deferred();
         askEngine.mockReturnValue(pending.promise);

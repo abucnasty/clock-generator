@@ -50,6 +50,7 @@ import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from './entityTypes';
 import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '../utils/inserterMetadata';
 import { speedBonusOfPercent, speedBonusPercent } from '../utils/drillsSection';
 import type { OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
+import type { RecipeLookup } from '../worker/types';
 import { OutputTransferPanel } from './OutputTransferPanel';
 
 // ---- Props ----
@@ -71,7 +72,7 @@ export interface EntityEditDialogProps {
     onEditInserter?: (id: number) => void;
     recipeNames: string[];
     itemNames: string[];
-    getRecipeInfo: (name: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
     /** Saves a machine's edited fields as one edit; a field set to undefined is removed */
     onPatchMachine: (index: number, patch: Partial<MachineFormData>) => void;
     onUpdateInserter: (index: number, updates: Partial<InserterFormData>) => void;
@@ -354,12 +355,11 @@ export function EntityEditDialog({
     };
 
     const machineEntity = draft && entityType === 'machine' ? draft as MachineFormData : null;
-    const { facts: machineFacts, error: machineFactsError, updating: machineFactsUpdating } = useMachineFacts({
-        recipe: machineEntity?.recipe ?? '',
-        productivity: machineEntity?.productivity ?? 0,
-        crafting_speed: machineEntity?.crafting_speed ?? 1,
-        prototype: machineEntity?.prototype,
-    });
+    const { facts: machineFacts, error: machineFactsError, updating: machineFactsUpdating } = useMachineFacts(
+        machineEntity ?? { recipe: '', productivity: 0, crafting_speed: 1 }, open);
+    const savedMachine = entityType === 'machine' ? entity as MachineFormData | null : null;
+    const routesMatchDraft = machineEntity && savedMachine && Object.keys(changedFields(machineEntity, savedMachine,
+        ['recipe', 'recipe_quality', 'use_recipe_quality', 'prototype', 'result_target'])).length === 0;
 
     return (
         <>
@@ -407,30 +407,30 @@ export function EntityEditDialog({
                 {/* the inserter editor keeps Cancel and Save in a bar stuck to the bottom: a field reached with Tab stops
                     above it instead of under it (WCAG 2.4.11) */}
                 <DialogContent sx={{ p: 0, scrollPaddingBottom: 72 }}>
-                    {draft && entityType === 'machine' && (
+                    {machineEntity && (
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <ItemSelector kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={(draft as MachineFormData).recipe || null}
-                                    onChange={value => updateDraft(entityIndex, recipePatch(draft as MachineFormData, value || '', craftingMachines))}
+                                <ItemSelector kind="recipe" options={machineRecipes.options} searchOnlyIds={machineRecipes.searchOnly} value={machineEntity.recipe || null}
+                                    onChange={value => updateDraft(entityIndex, recipePatch(machineEntity, value || '', craftingMachines))}
                                     label="Recipe" placeholder="Search recipes..." freeSolo />
-                                <RecipeNotMadeNote machine={draft as MachineFormData} sx={{ mt: -1 }} />
+                                <RecipeNotMadeNote machine={machineEntity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
-                                    summary={entity && JSON.stringify((draft as MachineFormData).result_target) === JSON.stringify((entity as MachineFormData).result_target)
-                                        && (draft as MachineFormData).recipe === (entity as MachineFormData).recipe
+                                    summary={routesMatchDraft
                                         ? outputTransfers?.find(transfer => transfer.source.type === 'machine' && transfer.source.id === entityId) ?? null : null}
-                                    chests={chests} inserters={inserters} belts={belts} facts={machineFactsUpdating ? null : machineFacts} fallbackItems={getRecipeInfo((draft as MachineFormData).recipe)?.results ?? []} loading={outputTransfersLoading}
-                                    generationIssues={outputGenerationIssues.filter(issue => issue.machine_id === entityId)}
+                                    chests={chests} inserters={inserters} belts={belts} facts={machineFactsUpdating ? null : machineFacts}
+                                    fallbackItems={getRecipeInfo(machineEntity.recipe, machineEntity)?.results ?? []} loading={Boolean(routesMatchDraft && outputTransfersLoading)}
+                                    generationIssues={routesMatchDraft ? outputGenerationIssues.filter(issue => issue.machine_id === entityId) : []}
                                     onFix={onFixOutput ? item => requestRouteAction(() => onFixOutput(entityId ?? 0, item)) : undefined}
                                     onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}
-                                    control={placesResults(draft as MachineFormData, craftingMachines) ? <ResultTargetField machine={draft as MachineFormData} machineLabel={title}
+                                    control={placesResults(machineEntity, craftingMachines) ? <ResultTargetField machine={machineEntity} machineLabel={title}
                                         build={drillTargetBuild} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
                                         onChange={result_target => updateDraft(entityIndex, { result_target })} /> : undefined} />
-                                <MachineSettingsFields machine={draft as MachineFormData} dialog
+                                <MachineSettingsFields machine={machineEntity} dialog
                                     onChange={(field, value) => updateDraft(entityIndex, { [field]: value })}
                                     onPatch={patch => updateDraft(entityIndex, patch)} />
                             </Box>
-                            {machineEntity?.recipe && (
-                                <MachineFactsAccordion machineId={entityId ?? 0} facts={machineFacts} error={machineFactsError} headingLevel={3} />
+                            {machineEntity.recipe && (
+                                <MachineFactsAccordion machineId={entityId ?? 0} facts={machineFactsUpdating ? null : machineFacts} error={machineFactsError} headingLevel={3} />
                             )}
                         </Box>
                     )}

@@ -512,6 +512,9 @@ export interface RecipeInfo {
     output?: SetpointOutput;
 }
 
+export type RecipeSettings = Pick<ComputeMachineFactsParams, 'recipe_quality' | 'use_recipe_quality'>;
+export type RecipeLookup = (name: string, settings?: RecipeSettings) => RecipeInfo | null;
+
 /** The names the forms offer and what each recipe takes and makes, from the game data */
 export interface FactorioLookups {
     recipeNames: string[];
@@ -519,6 +522,8 @@ export interface FactorioLookups {
     resourceNames: string[];
     /** By recipe name; a recipe the generator cannot use is left out */
     recipes: Map<string, RecipeInfo>;
+    /** The supported opt-in variants by recipe name and quality */
+    recipeVariants: Map<string, Map<NonNullable<RecipeSettings['recipe_quality']>, RecipeInfo>>;
     /** The in-game names of the ids, from the data's `names` key (none when the data has no such key) */
     names: GameNames;
     /** The recipes the data marks hidden (recycling, parameters, mod and unused recipes) */

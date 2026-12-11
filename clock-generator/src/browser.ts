@@ -52,7 +52,9 @@ export type { ConfigFormatProblem } from './config/format';
 export { readRecipeSetpointAsItem } from './config/setpoint-item';
 export { refusalOfPick, refusalOfSetpoint } from './config/setpoint-check';
 export { FluidModelError } from './config/fluid-topology';
-export { setpointOutputOf } from './data/setpoint-output';
+export { setpointOutputOf, setpointOutputOfRecipe } from './data/setpoint-output';
+export { ITEM_QUALITIES } from './data/item-key';
+export { recipeWithItemQuality } from './entities/machine/recipe/recipe-metadata';
 export type { SuggestedTarget } from './config/suggested-target';
 export * as Option from 'fp-ts/Option';
 

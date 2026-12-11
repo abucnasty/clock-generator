@@ -1,18 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { SerializableMachineFacts } from 'clock-generator/browser';
+import type { ComputeMachineFactsParams, SerializableMachineFacts } from 'clock-generator/browser';
 import { askEngine } from '../worker/engineClient';
 import { machinesMaxOf, type MachinesMax } from '../utils/targetRateLimit';
 import type { TargetCounts } from '../utils/targetCounts';
-
-interface UseMachineFactsParams {
-    recipe: string;
-    productivity: number;
-    crafting_speed: number;
-    /** The machine's prototype, from which the engine works out how it is simulated */
-    prototype?: string;
-    energy_consumption_bonus?: number;
-    fuel?: string;
-}
 
 interface UseMachineFactsResult {
     facts: SerializableMachineFacts | null;
@@ -24,24 +14,18 @@ interface UseMachineFactsResult {
 const requests = new Map<string, Promise<SerializableMachineFacts | null>>();
 const known = new Map<string, SerializableMachineFacts | null>();
 
-type FactsKey = [string, number, number, string | null, number | null, string | null];
-
-function keyOf({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel }: UseMachineFactsParams): string {
-    const key: FactsKey = [recipe, productivity, crafting_speed, prototype ?? null, energy_consumption_bonus ?? null, fuel ?? null];
-    return JSON.stringify(key);
+function keyOf({
+    recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality,
+}: ComputeMachineFactsParams): string {
+    return JSON.stringify({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality });
 }
 
-function paramsOf(key: string): UseMachineFactsParams {
-    const [recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel] = JSON.parse(key) as FactsKey;
-    return { recipe, productivity, crafting_speed, prototype: prototype ?? undefined, energy_consumption_bonus: energy_consumption_bonus ?? undefined, fuel: fuel ?? undefined };
-}
-
-function requestFacts(key: string, params: UseMachineFactsParams): Promise<SerializableMachineFacts | null> {
+function requestFacts(key: string): Promise<SerializableMachineFacts | null> {
     // A request may finish between another consumer's render and its effect.
     if (known.has(key)) return Promise.resolve(known.get(key) ?? null);
     let request = requests.get(key);
     if (!request) {
-        request = askEngine({ kind: 'machine-facts', params }).then(
+        request = askEngine({ kind: 'machine-facts', params: JSON.parse(key) as ComputeMachineFactsParams }).then(
             (facts) => {
                 known.set(key, facts);
                 requests.delete(key);
@@ -60,11 +44,10 @@ function requestFacts(key: string, params: UseMachineFactsParams): Promise<Seria
 /**
  * Hook to compute machine facts on-the-fly based on the machine's settings.
  *
- * The engine's worker computes them. Facts computed before are at hand at once; while new ones are computed, the
- * last ones stay shown, so the form does not flicker.
+ * The engine's worker computes them. Previously computed facts for these settings are at hand at once.
  */
-export function useMachineFacts(params: UseMachineFactsParams, enabled = true): UseMachineFactsResult {
-    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
+export function useMachineFacts(params: ComputeMachineFactsParams, enabled = true): UseMachineFactsResult {
+    const { recipe } = params;
     const key = keyOf(params);
     const [shown, setShown] = useState<{ key: string; facts: SerializableMachineFacts | null; error: string | null }>({ key: '', facts: null, error: null });
 
@@ -73,7 +56,7 @@ export function useMachineFacts(params: UseMachineFactsParams, enabled = true): 
             return;
         }
         let current = true;
-        requestFacts(key, { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel }).then(
+        requestFacts(key).then(
             (facts) => {
                 if (current) setShown({ key, facts, error: null });
             },
@@ -84,7 +67,7 @@ export function useMachineFacts(params: UseMachineFactsParams, enabled = true): 
         return () => {
             current = false;
         };
-    }, [enabled, key, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel]);
+    }, [enabled, key, recipe]);
 
     if (!enabled || !recipe) {
         return { facts: null, error: null, updating: false };
@@ -92,10 +75,11 @@ export function useMachineFacts(params: UseMachineFactsParams, enabled = true): 
     const facts = known.get(key);
     return known.has(key)
         ? { facts: facts ?? null, error: null, updating: false }
-        : { facts: shown.facts, error: shown.error, updating: shown.key !== key };
+        : shown.key === key ? { facts: shown.facts, error: shown.error, updating: false }
+            : { facts: null, error: null, updating: true };
 }
 
-interface MachineSettings extends UseMachineFactsParams {
+interface MachineSettings extends ComputeMachineFactsParams {
     id: number;
     /** What the machine puts into its result target is taken back into it (see `resultComesBack`) */
     comesBack?: boolean;
@@ -116,7 +100,7 @@ export function useMachinesMax(recipe: string, machines: MachineSettings[], coun
     useEffect(() => {
         let current = true;
         for (const key of JSON.parse(wanted) as string[]) {
-            requestFacts(key, paramsOf(key)).then(
+            requestFacts(key).then(
                 () => {
                     if (current) setArrived((count) => count + 1);
                 },

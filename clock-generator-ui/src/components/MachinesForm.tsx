@@ -12,7 +12,7 @@ import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import { prototypeTraitsOf } from 'clock-generator/light';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import { useMachineFacts } from '../hooks/useMachineFacts';
 import { useMachineRowFuels } from '../hooks/useMachineRowFuels';
 import { useMachineTargetRates } from '../hooks/useMachineTargetRates';
@@ -48,7 +48,7 @@ interface MachinesFormProps {
     chests: ChestFormData[];
     inserters: InserterFormData[];
     drills: readonly DrillFormData[];
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     recipeNames: string[];
     onAdd: () => void;
     onUpdate: (index: number, field: keyof MachineFormData, value: string | number) => void;
@@ -188,7 +188,7 @@ interface MachineRowProps {
     index: number;
     recipeNames: string[];
     build: ResultTargetBuild;
-    getRecipeInfo?: (name: string) => RecipeInfo | null;
+    getRecipeInfo?: RecipeLookup;
     count: number;
     onDuplicate: (index: number) => void;
     onReorder: (fromIndex: number, toIndex: number) => void;
@@ -202,18 +202,13 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
     const craftingMachines = useCraftingMachines();
     const recipes = useMachineRecipeOptions(machine.prototype, recipeNames);
     const fuel = machine.fuel ?? rowFuels?.fuels[machine.id];
-    const { facts, error: factsError, updating: factsUpdating } = useMachineFacts({
-        recipe: machine.recipe,
-        productivity: machine.productivity,
-        crafting_speed: machine.crafting_speed,
-        prototype: machine.prototype,
-        energy_consumption_bonus: machine.energy_consumption_bonus,
-        fuel,
-    }, rowFuels !== null && !rowFuels?.error);
+    const { facts, error: factsError, updating: factsUpdating } = useMachineFacts({ ...machine, fuel },
+        rowFuels !== null && !rowFuels?.error);
     const updating = rowFuels === null || factsUpdating;
     const error = rowFuels?.error ?? factsError;
+    const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe, machine) : null;
     const inputs = [...new Set(!updating && facts ? facts.inputs.map(input => input.item_name)
-        : [...(getRecipeInfo?.(machine.recipe)?.ingredients ?? []), ...(machine.fuel ? [machine.fuel] : [])])];
+        : [...(recipe?.ingredients ?? []), ...(machine.fuel ? [machine.fuel] : [])])];
     const missingOutputs = outputTransfer?.results.filter(result => result.coverage === 'missing').length ?? 0;
 
     const label = entityLabel('machine', machine.id);
@@ -264,7 +259,7 @@ function MachineRow({ machine, index, recipeNames, build, rowFuels, getRecipeInf
                 { label: 'Input Routes', content: <InputRoutesPanel machineId={machine.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs}
                     transfers={allOutputTransfers} loading={outputTransfersLoading || updating} onEditInserter={onEditInserter} /> },
                 { label: 'Output Routes', content: <OutputTransferPanel summary={outputTransfer} chests={build.chests} inserters={build.inserters} belts={build.belts} facts={updating ? null : facts}
-                    fallbackItems={machine.recipe ? getRecipeInfo?.(machine.recipe)?.results ?? [] : []} targetRate={atTarget ? targetRate : undefined} atTarget={atTarget}
+                    fallbackItems={recipe?.results ?? []} targetRate={atTarget ? targetRate : undefined} atTarget={atTarget}
                     generationIssues={outputGenerationIssues} loading={outputTransfersLoading} onFix={item => onFixOutput?.(machine.id, item)} onEditInserter={onEditInserter} /> },
                 { label: 'Machine Facts', content: !machine.recipe
                 ? <Typography variant="body2">Choose a recipe to see machine facts.</Typography>

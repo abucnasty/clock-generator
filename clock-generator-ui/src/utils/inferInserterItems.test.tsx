@@ -37,6 +37,34 @@ function build(type: 'car' | 'tank' | 'cargo-wagon' | 'rocket-silo' = 'rocket-si
 }
 
 describe('automatic filters through containers', () => {
+    it('infers configured item keys, keeps fluid names and legacy labels, and distinguishes silo cargo', () => {
+        const form = build();
+        const [source, sink] = form.machines;
+        source.recipe_quality = sink.recipe_quality = 'uncommon';
+        source.use_recipe_quality = sink.use_recipe_quality = true;
+        const configuredRecipeInfo = (name: string, settings?: { use_recipe_quality?: boolean; recipe_quality?: string }) => {
+            if (!settings?.use_recipe_quality) return recipeInfo(name);
+            if (name === 'lithium') return { ingredients: ['holmium-plate/uncommon', 'ammonia'], results: ['lithium/uncommon'] };
+            if (name === 'lithium-plate') return { ingredients: ['lithium/uncommon'], results: ['lithium-plate/uncommon'] };
+            return { ingredients: ['processing-unit/uncommon'], results: ['rocket-part/uncommon'] };
+        };
+        const offered = (type: 'machine' | 'chest', id: number) =>
+            sourceItemsOf({ type, id }, form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters);
+
+        expect(offered('machine', 1)).toEqual(['lithium/uncommon']);
+        expect(itemsAround(form.inserters[0], form.machines, [], form.chests, configuredRecipeInfo)).toEqual([
+            'lithium/uncommon', 'holmium-plate/uncommon', 'ammonia',
+        ]);
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters)).toEqual(['lithium/uncommon']);
+        delete source.use_recipe_quality;
+        expect(offered('machine', 1)).toEqual(['lithium']);
+
+        form.chests[0] = containerChest(1, 'rocket-silo', { recipe_quality: 'uncommon', contents: [
+            { item: 'processing-unit/uncommon', count: 1 }, { item: 'processing-unit', count: 1 },
+        ] });
+        expect(offered('chest', 1)).toEqual(['processing-unit', 'lithium']);
+    });
+
     it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s and shows it on its selector, without configured contents or filters', type => {
         const form = build(type);
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(['lithium']);
