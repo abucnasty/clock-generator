@@ -108,6 +108,8 @@ interface MadeSeed extends SeedBase {
     readonly outputs: readonly { readonly machine: string; readonly takers: readonly SeedInserter[]; readonly feeders: readonly SeedInserter[] }[];
     /** Output swings a cycle of each machine, split among its takers */
     readonly swings: Fraction;
+    /** Per-machine shares where machines of the same recipe run at different speeds */
+    readonly output_shares?: ReadonlyMap<string, Fraction>;
     /** The hand the output swings are counted in */
     readonly hand: number;
     /** Ticks of the cycle, for what consumers outside the build take off export belts; absent: none is drawn */
@@ -591,19 +593,20 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
     if (seed.counts === "fluid") {
         for (const output of seed.outputs) ask(direct, output.machine, output.amount);
     } else for (const output of seed.outputs) {
-        const per_taker = seed.swings.divide(output.takers.length);
+        const swings = seed.output_shares?.get(output.machine) ?? seed.swings;
+        const per_taker = swings.divide(output.takers.length);
         for (const taker of output.takers) {
             listing.add({ entity: taker.entity, items: [{ item: seed.item, hands: per_taker }], total: per_taker, hand: taker.hand });
         }
         // through a container: the feeders put into it what the takers take out, at their own hands
         if (output.feeders.length > 0) {
-            const items_per_feeder = seed.swings.multiply(seed.hand).divide(output.feeders.length);
+            const items_per_feeder = swings.multiply(seed.hand).divide(output.feeders.length);
             for (const feeder of output.feeders) {
                 const hands = items_per_feeder.divide(feeder.hand);
                 listing.add({ entity: feeder.entity, items: [{ item: seed.item, hands }], total: hands, hand: feeder.hand });
             }
         }
-        ask(direct, output.machine, seed.swings.multiply(seed.hand));
+        ask(direct, output.machine, swings.multiply(seed.hand));
     }
 
     // export belts: what consumers outside the build take off them, from the fillers other than the target's own

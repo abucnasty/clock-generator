@@ -1211,6 +1211,7 @@ impl Build {
                 .iter()
                 .map(|(_, m)| PlanMachine {
                     key: m.id.clone(),
+                    recipe: m.recipe_name.clone(),
                     productivity: m.productivity,
                     crafting_speed: m.crafting_speed,
                     energy_required: m.recipe.energy_required,

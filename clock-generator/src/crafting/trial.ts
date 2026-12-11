@@ -28,7 +28,7 @@ import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TO
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from "./start-dependence";
-import { plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
+import { plannedWithFractionalSwings, usesEqualOutputShares } from "./sequence/cycle/output-cycle";
 import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";
 import { canonicalVerificationJson } from "./verification-signature";
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder } from "./decider-order";
@@ -524,7 +524,7 @@ function longRunOfFreeRunningBuild(
     logger: Logger,
     check_ticks: number = FREE_RUNNING_CHECK_TICKS,
     /** How the run starts; the cold start of the staged scaffold with the default orders by default */
-    start: Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift" | "fractional_swings" | "exact_window_cycle"> = {},
+    start: FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift"> = {},
     /** What the caller reads of the stock: the stock it gets is recorded in no more detail */
     stock_detail: StockDetail = "full",
     /** A reader put into each run's context before its first tick (the maker log's); it changes nothing in the run */
@@ -1632,7 +1632,7 @@ function takerOrderSeamInputs(
         inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, repeat === null ? span
             : { ...span, simulate_window_cycles: repeat.scale, observation_ticks: repeat.window_cycle_ticks, counter_runs_through: true, machine_stock: true, stock_detail: "hands" }), true]);
         if (long_run_ticks <= 0) continue;
-        const start: Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift" | "fractional_swings" | "exact_window_cycle">
+        const start: FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">
             = { ...swings, competing_takers_order: order };
         const simulate_window_cycles = longRunWindowCyclesOf(window_cycle_ticks, long_run_ticks, start.exact_window_cycle);
         if (simulate_window_cycles <= 1) continue;
@@ -1827,7 +1827,7 @@ export function loopWindowsMargin(
 ): string | null {
     // the alternatives that make the same clock more than once judge its windows once
     const memo = currentRunMemo();
-    const key = memo === undefined ? null : canonicalKey([config, swings.fractional_swings === true, swings.exact_window_cycle ?? window_cycle_ticks, pickup_phase_cycles, inserter_ids,
+    const key = memo === undefined ? null : canonicalKey([config, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
         Array.from(windows, ([id, ranges]) => [id, ranges.map(range => [range.start_inclusive, range.end_inclusive])])]);
     return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report)
         : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report));
@@ -2265,6 +2265,7 @@ export function fractionalSwingsChangeChecksOf(planned_on: Config, result: Bluep
 export function clockVerificationSignature(config: Config, result: BlueprintGenerationResult): string {
     const verification = verificationConfigOf(config, result);
     return canonicalVerificationJson({ config: verification.config, fractional_swings: verification.fractional_swings, window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+        ...(usesEqualOutputShares(result.output_cycle_plan) && { equal_output_shares: true }),
         belt_kind: result.belt?.kind ?? null,
         expected_output: result.stability_check.expected_output_items,
         base_cycle_ticks: result.output_cycle_plan.total_duration.ticks,
@@ -2298,5 +2299,6 @@ export function disturbanceTrialKey(planned_on: Config, result: BlueprintGenerat
     // the excess trial is of the margins: two clocks of the same windows are tried alike only with the same one
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
     return canonicalVerificationJson({ trial: "one_copy", config, fractional_swings, window_cycle_ticks, windows: result.clock_windows, expected_output: result.stability_check.expected_output_items,
+        ...(usesEqualOutputShares(result.output_cycle_plan) && { equal_output_shares: true }),
         ...(excess !== null && { excess }) });
 }

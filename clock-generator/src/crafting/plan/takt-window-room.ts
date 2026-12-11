@@ -1,14 +1,17 @@
 import type { Config } from "../../config";
+import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import type { StockRecording } from "../machine-stock";
-import { emitMakerLog, noteTaktStep, type TaktStepAttempt } from "../maker-log";
+import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../maker-log";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
+import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
+import { disturbanceTrialVerdictOf } from "../trial";
 import {
     type BlueprintGenerationResult, type BuildRun, type GenerateClockOptions, type SimulationStabilityCheck, type UnclockedRun,
-    checkedClock, clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, windowsFromHistory,
+    checkedClock, clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, unclockedRun, windowsFromHistory,
 } from "./unclocked-run";
 import { SimulatorExecutionError } from "./core-check";
 import { cycleExportShortfalls, exportsOf, exportsUnmeasuredOf } from "./takt-cycle-exports";
@@ -309,7 +312,8 @@ export interface TaktStepOutcome {
 
 /** The step's outcomes, as its log event gives them */
 export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "other_arms" | "other_windows" | "other_output" | "no_steady_cycle"
-    | "exports_with_always_enabled" | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built" | "final_history_refused";
+    | "exports_with_always_enabled" | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built" | "final_history_refused"
+    | "equal_plan_refused" | "recovery_failed";
 
 /**
  * The step: the plan recorded over its first window cycles, its steady cycle found, that cycle's windows with the room a clock
@@ -317,16 +321,44 @@ export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "o
  * fallback's result is left as it was made.
  */
 export function taktWindowRoomClock(plan: UnclockedRun, options: GenerateClockOptions, attempt: TaktStepAttempt): TaktStepOutcome {
+    return reportOutcome(plan, attempt, madeOrRefused(plan, options));
+}
+
+/** Retry the same Takt maker once the weighted clock has failed its checks. */
+export function equalShareTaktClock(weighted: UnclockedRun, options: GenerateClockOptions, attempt: TaktStepAttempt): BlueprintGenerationResult | null {
+    const cycle = weighted.run.output_cycle_plan;
+    if (!usesMachineOutputShares(cycle) || plannedWithFractionalSwings(cycle) || !taktWindowRoomApplies(weighted)) return null;
+    let equal: UnclockedRun;
+    try {
+        equal = unclockedRun(weighted.config, { ...options, equal_output_shares: true });
+    } catch (error) {
+        if (reasonOfError(error).code !== "output_share_limit" && !(error instanceof LaneCapacityError || error instanceof SharedLaneSupplyError)) throw error;
+        reportOutcome(weighted, attempt, { kept: null, code: "equal_plan_refused", reason: (error as Error).message, steady_cycle: null }, true);
+        return null;
+    }
+    const outcome = madeOrRefused(equal, options);
+    if (outcome.kept !== null) {
+        const recovery = disturbanceTrialVerdictOf(equal.config, outcome.kept, equal.logger, options.on_progress_detail);
+        if (recovery.disturbance_trial?.survives !== true) {
+            return reportOutcome(equal, attempt, { ...outcome, kept: null, code: "recovery_failed",
+                reason: recovery.disturbance_trial_not_tried ?? "the clock did not recover" }, true).kept;
+        }
+    }
+    return reportOutcome(equal, attempt, outcome, true).kept;
+}
+
+function reportOutcome(plan: UnclockedRun, attempt: TaktStepAttempt, outcome: TaktStepOutcome, equal = false): TaktStepOutcome {
     const count = plan.config.overrides?.terminal_swing_count ?? null;
-    const outcome = madeOrRefused(plan, options);
     const kept = outcome.kept !== null;
     const transform = "hand_rest" as const;
+    const allocation = equal ? { output_shares: "equal" as const } : {};
     emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
-        outcome: outcome.code, ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
+        ...allocation, outcome: outcome.code, ...(equal && { reason: outcome.reason }),
+        ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
     plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, count ${count ?? "none"}, `
-        + `steady window cycle ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${kept ? "kept" : "not kept"}: ${outcome.reason}`);
+        + `steady window cycle ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${equal ? "equal shares, " : ""}${kept ? "kept" : "not kept"}: ${outcome.reason}`);
     if (outcome.kept !== null && outcome.steady_cycle !== null) {
-        noteTaktStep(outcome.kept.clock_windows, { attempt, count, steady_cycle: outcome.steady_cycle, transform });
+        noteTaktStep(outcome.kept.clock_windows, { attempt, count, steady_cycle: outcome.steady_cycle, transform, ...allocation });
     }
     return outcome;
 }

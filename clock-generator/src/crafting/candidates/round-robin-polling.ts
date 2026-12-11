@@ -18,7 +18,7 @@ import { rankingWindowCount } from "../rank";
 import { turnOffsets } from "./taker-turns";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { offerPart, partsWanted, wayEvent } from "./coordinated-sources-parts";
-import { reasonOf, type MakerReason } from "../maker-log";
+import { CodedError, reasonOf, type MakerReason } from "../maker-log";
 import { withTickPurpose } from "../tick-ledger";
 
 /** Ticks added to the shortest window that starts the last hand: one for the tick a combinator takes, one of margin */
@@ -862,7 +862,13 @@ function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOpti
     let made = plan;
     const cycles = roundRobinPollingCycles(plan.run.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
     if (cycles !== null && plan.config.overrides?.lcm === undefined && cycles !== plan.run.recipe_lcm) {
-        made = unclockedRun({ ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } }, options);
+        try {
+            made = unclockedRun({ ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } }, options);
+        } catch (error) {
+            // This repeat belongs to the grouped windows. Other makers can still use the original plan.
+            if (!(error instanceof CodedError) || error.reason.code !== "output_share_limit") throw error;
+            refuse(error.message);
+        }
     }
     const { duration } = made.run;
     if (duration.exact_ticks && duration.exact_ticks.denominator !== 1) refuse(`not offered on a fractional window cycle (${duration.ticks} ticks)`);

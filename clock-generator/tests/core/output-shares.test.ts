@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Config } from "../../src/config";
+import { roundRobinPollingCycles, roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
+import { generateClockForConfig } from "../../src/crafting/generate-clock";
+import { computeMachineTargetRates } from "../../src/crafting/machine-target-rates";
+import { corePrepare } from "../../src/crafting/plan/core-check";
+import { plannedOutputCycleOf, runBuild, transferPlanOf, unclockedRun } from "../../src/crafting/plan/unclocked-run";
+import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
+import { OutputCyclePlan, plannedTerminalSwingCount } from "../../src/crafting/sequence/cycle/output-cycle";
+import { Entity, type Inserter } from "../../src/entities";
+import { gearSetpoint } from "../configs/fractional-setpoint";
+
+const quiet = { log() {}, warn() {}, error() {}, debug() {} };
+
+function fourGearMachines(): Config {
+    const config = gearSetpoint({ numerator: 240, denominator: 11 }, 4);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: undefined,
+        machines: [3.2, 2.5, 2.5, 3.2].map((crafting_speed, index) => ({
+            ...config.machines[0], id: index + 1, crafting_speed,
+        })),
+        inserters: [1, 2, 3, 4].flatMap(id => [
+            { ...input, id: id * 2 - 1, sink: { type: "machine", id } },
+            { ...output, id: id * 2, source: { type: "machine", id } },
+        ]),
+    };
+}
+
+function roundedInputHands(): Config {
+    const config = gearSetpoint({ numerator: 10, denominator: 1 }, 4, 3);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: { terminal_swing_count: 2 },
+        machines: [config.machines[0], { ...config.machines[0], id: 2, crafting_speed: 2.5 }],
+        inserters: [1, 2].flatMap(id => [
+            { ...input, id: id * 2 - 1, sink: { type: "machine", id }, stack_size: 3 },
+            { ...output, id: id * 2, source: { type: "machine", id } },
+        ]),
+    };
+}
+
+function gearMachines(speeds: readonly number[], rate: number, count: number): Config {
+    const config = gearSetpoint({ numerator: rate, denominator: 1 }, 4);
+    const [input, output] = config.inserters;
+    return {
+        ...config,
+        overrides: { terminal_swing_count: count },
+        machines: speeds.map((crafting_speed, index) => ({ ...config.machines[0], id: index + 1, crafting_speed })),
+        inserters: speeds.flatMap((_, index) => {
+            const id = index + 1;
+            return [{ ...input, id: 2 * id - 1, sink: { type: "machine", id } },
+                { ...output, id: 2 * id, source: { type: "machine", id } }];
+        }),
+    };
+}
+
+function typeScriptPlan(config: Config, equal_output_shares?: true) {
+    const registry = createEntityRegistryFromConfig(config);
+    const prepared = corePrepare(config, false);
+    const { output_cycle_plan, all_output_inserters } = plannedOutputCycleOf(config, registry, new Map(prepared.crafts), quiet, false, equal_output_shares);
+    const { recipe_lcm } = transferPlanOf(config, output_cycle_plan, registry);
+    return sharesOf(output_cycle_plan, recipe_lcm, all_output_inserters);
+}
+
+function nativePlan(config: Config, equal_output_shares?: true) {
+    const options = { logger: quiet, equal_output_shares };
+    const run = runBuild(config, options);
+    const takers = run.entity_registry.getAll().filter(Entity.isInserter)
+        .filter(arm => run.output_inserter_ids.has(arm.entity_id.id));
+    return sharesOf(run.output_cycle_plan, run.recipe_lcm, takers);
+}
+
+function sharesOf(plan: OutputCyclePlan, lcm: number, takers: readonly Inserter[]) {
+    return {
+        period: OutputCyclePlan.ticksOfCycles(plan, lcm),
+        requested: plannedTerminalSwingCount(plan),
+        hands: [...takers].sort((a, b) => a.entity_id.number - b.entity_id.number).map(arm =>
+            plan.entity_transfer_map.getOrThrow(arm.entity_id).total_transfer_count.multiply(lcm).toDecimal()),
+    };
+}
+
+function ledgerOf(plan: OutputCyclePlan, lcm: number) {
+    return {
+        period: OutputCyclePlan.ticksOfCycles(plan, lcm),
+        requested: plannedTerminalSwingCount(plan),
+        transfers: Object.fromEntries([...plan.entity_transfer_map.values()].map(transfer => [
+            transfer.entity.entity_id.id,
+            Object.fromEntries(transfer.item_transfers.map(({ item_name, transfer_count }) => [item_name, transfer_count.multiply(lcm).toDecimal()])),
+        ])),
+    };
+}
+
+function expectLedgers(config: Config, period: number, requested: number, arm_hands: readonly number[]) {
+    const expected = { period, requested, transfers: Object.fromEntries(arm_hands.map((hands, index) =>
+        [`inserter:${index + 1}`, { [index % 2 === 0 && index < 2 * config.machines.length ? "iron-plate" : "iron-gear-wheel"]: hands }])) };
+    const registry = createEntityRegistryFromConfig(config);
+    const { output_cycle_plan } = plannedOutputCycleOf(config, registry, new Map(corePrepare(config, false).crafts), quiet);
+    const { recipe_lcm } = transferPlanOf(config, output_cycle_plan, registry);
+    const run = runBuild(config, { logger: quiet });
+    expect(ledgerOf(output_cycle_plan, recipe_lcm)).toEqual(expected);
+    expect(ledgerOf(run.output_cycle_plan, run.recipe_lcm)).toEqual(expected);
+}
+
+describe("same-recipe output shares", () => {
+    it("normalizes rates even when 44 ticks only have room for two of four hands", () => {
+        const rates = computeMachineTargetRates(fourGearMachines());
+        expect(rates.map(machine => machine.output_rate_per_second)).toEqual([
+            expect.closeTo(6.1244019139, 8), expect.closeTo(4.7846889952, 8),
+            expect.closeTo(4.7846889952, 8), expect.closeTo(6.1244019139, 8),
+        ]);
+    });
+
+    it("retries a short cycle at a longer period in both planners", () => {
+        const config = fourGearMachines();
+        const ts = typeScriptPlan(config);
+        const native = runBuild(config, { logger: quiet });
+        const takers = native.entity_registry.getAll().filter(Entity.isInserter)
+            .filter(arm => native.output_inserter_ids.has(arm.entity_id.id));
+        const core = sharesOf(native.output_cycle_plan, native.recipe_lcm, takers);
+        expect(core).toEqual(ts);
+        expect(ts.period).toBeGreaterThan(44);
+        expect(ts.hands.reduce((sum, hands) => sum + hands, 0)).toBe(ts.period / 11);
+        for (const [index, hands] of ts.hands.entries()) {
+            expect(Number.isInteger(hands)).toBe(true);
+            expect(hands).toBeLessThanOrEqual(Math.floor([6.4, 5, 5, 6.4][index] * ts.period / 240));
+        }
+    });
+
+    it.each([
+        ["TypeScript", typeScriptPlan],
+        ["native", (config: Config) => runBuild(config, { logger: quiet })],
+    ])("%s names the machines, demand and caps when the 44-tick period is forced", (_, plan) => {
+        const config = { ...fourGearMachines(), overrides: { terminal_swing_count: 1, lcm: 1 } };
+        const reason = /Output shares.*4 hands.*44 ticks.*machine:1.*1 hand.*machine:2.*0 hands.*machine:3.*0 hands.*machine:4.*1 hand/;
+        expect(() => plan(config)).toThrow(reason);
+    });
+
+    it("gives the residual hand to the machine with spare capacity", () => {
+        const config = gearMachines([0.475, 1.775], 4, 4);
+        // Free capacities of 1.9 and 7.1 hands in 480 ticks give a larger remainder to the first machine.
+        // Its whole cap is 1, so the second machine takes the residual and reaches its cap of 7.
+        expectLedgers(config, 480, 4, [4, 1, 28, 7]);
+    });
+
+    it("breaks a tied residual by machine ID when machines and transfers are reordered", () => {
+        const config = gearMachines([4, 4, 1.5], 6, 2);
+        const reordered = { ...config, machines: [...config.machines].reverse(), inserters: [...config.inserters].reverse() };
+        // The two fast machines tie for the last hand. Their caps are 8 each, and the slow machine's cap is 3.
+        for (const input of [config, reordered]) expectLedgers(input, 240, 2, [12, 3, 8, 2, 4, 1]);
+    });
+
+    it("plans whole hands for both takers using their shared two-hand quantum", () => {
+        const config = gearMachines([4, 2.5], 8, 4);
+        const two_takers = { ...config, inserters: [...config.inserters, { ...config.inserters[1], id: 5 }] };
+        // In 240 ticks the machine caps are 8 and 5. The shared quantum gives 4 hands to each machine
+        // instead of the 5 and 3 that would split one hand between the first machine's two takers.
+        expectLedgers(two_takers, 240, 4, [16, 2, 16, 4, 2]);
+    });
+});
+
+describe("Round-Robin Polling with output shares", () => {
+    it("refuses its shorter repeat in the applicability check", () => {
+        const plan = unclockedRun(roundedInputHands(), { logger: quiet });
+        const { entity_registry, swing_counts, recipe_lcm, output_cycle_plan } = plan.run;
+        expect(recipe_lcm).toBe(3);
+        expect(roundRobinPollingCycles(entity_registry, swing_counts, undefined, output_cycle_plan.production_rate.exact_setpoint)).toBe(1);
+        expect(roundRobinPollingRefusedBeforeAnyCheck(plan)).toBe(true);
+    });
+
+    it("returns the existing fallback after refusing its shorter repeat during generation", () => {
+        const log = vi.fn();
+        const result = generateClockForConfig(roundedInputHands(), { logger: { ...quiet, log }, verify_as_built: true, shared_windows: true });
+        expect(log).toHaveBeenCalledWith(expect.stringMatching(/Round-Robin Polling does not apply: Output shares cannot fit 4 hands in 96 ticks/));
+        expect(result.stability_check.holds).toBe(false);
+    });
+
+    it("reports the named refusal when the same repeat is forced by the config", () => {
+        const config = roundedInputHands();
+        expect(() => generateClockForConfig({ ...config, overrides: { ...config.overrides, lcm: 1 } }, { logger: quiet }))
+            .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "4", window_cycle_ticks: 96 } }));
+    });
+});
+
+describe("equal output shares at the final repeating period", () => {
+    it.each([typeScriptPlan, nativePlan])("%# keeps an explicit swing count and period when equal hands fit", plan => {
+        const config = { ...fourGearMachines(), setpoint: { item: "iron-gear-wheel", items_per_second: 20, copies: 1 },
+            overrides: { terminal_swing_count: 1, lcm: 11 } };
+        expect(plan(config)).toEqual({ period: 528, requested: 1, hands: [12, 10, 10, 12] });
+        expect(plan(config, true)).toEqual({ period: 528, requested: 1, hands: [11, 11, 11, 11] });
+    });
+
+    it.each([typeScriptPlan, nativePlan])("%# declines equal hands above the slow machines' caps even when the group has spare capacity", plan => {
+        const config = { ...fourGearMachines(), overrides: { terminal_swing_count: 1, lcm: 12 } };
+        expect(plan(config)).toEqual({ period: 528, requested: 1, hands: [13, 11, 11, 13] });
+        expect(() => plan(config, true)).toThrow(/Equal shares need 12 hands per machine/);
+    });
+
+    it.each([typeScriptPlan, nativePlan])("%# declines a period with fractional upstream hands though all terminal caps fit", plan => {
+        const config = roundedInputHands();
+        expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
+        const forced = { ...config, overrides: { ...config.overrides, lcm: 1, ignored_lcm_ingredients: ["iron-plate"] } };
+        expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
+    });
+});

@@ -276,6 +276,37 @@ describe("a Takt clock the window room step checks and does not keep", () => {
     }, 600_000);
 });
 
+describe("the checked equal-share Takt fallback", () => {
+    async function atSpeed(speed: number) {
+        const sample = atCount(await loadConfigFromFile(MOCK), COUNT);
+        return { ...sample, machines: sample.machines.map(machine =>
+            machine.id === 2 ? { ...machine, crafting_speed: speed } : machine) };
+    }
+
+    function generateWithStep(config: Config) {
+        const lines: string[] = [];
+        const result = generateClockForConfig(config, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } }));
+        return { result, lines };
+    }
+
+    it("keeps a passing weighted clock without asking for an equal plan", async () => {
+        const { result, lines } = generateWithStep(await atSpeed(29));
+        expect(result.stability_check.as_built).toMatchObject({ holds: true, start_phases_checked: 12 });
+        expect(lines).toContain("Takt window room: primary, count 1, steady window cycle 1, transform hand_rest, kept: holds as built");
+        expect(lines.some(line => line.includes("equal shares"))).toBe(false);
+    }, 120_000);
+
+    it("leaves the weighted clock in place when an eligible equal clock fails the keep checks", async () => {
+        const config = await atSpeed(23);
+        const { result, lines } = generateWithStep(config);
+        const weighted = generateClockForConfig(config, primary({ logger: quiet }));
+        expect(lines).toContain("Takt window room: primary, count 1, steady window cycle 1, transform hand_rest, equal shares, not kept: inserter:10 over ceiling");
+        expect(result.stability_check.as_built?.holds).toBe(false);
+        expect(result.clock_windows).toEqual(weighted.clock_windows);
+        expect(result.serializable_transfer_plan).toEqual(weighted.serializable_transfer_plan);
+    }, 120_000);
+});
+
 describe("the planning verdict of a window cycle, measured at the first window cycle", () => {
     const fields = (check: ReturnType<typeof unclockedRun>["run"]["stability_check"]) => ({ holds: check.holds, actual_output_items: check.actual_output_items,
         export_shortfalls: check.export_shortfalls ?? [], full_output_chests: check.full_output_chests ?? [], repeat_window_cycles: check.repeat_window_cycles });

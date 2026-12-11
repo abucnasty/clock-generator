@@ -39,9 +39,10 @@ pub fn world_key(config: &Value) -> String {
 /// (`prepared_with`), so an "entry" run never takes a "take" run's build
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
-        "{}|fractional_swings={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
+        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}",
         world_key,
         opts.fractional_swings,
+        opts.equal_output_shares,
         opts.competing_takers_order,
         opts.moving_pickup_phases,
         opts.pickup_leads().ok()

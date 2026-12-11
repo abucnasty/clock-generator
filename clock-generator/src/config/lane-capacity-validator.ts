@@ -85,10 +85,8 @@ export function lanesCapacityOf(belt: Config['belts'][number], lanes: readonly n
  * belt that lists one lane is held to the lane its side gives (drop-side.ts) in `side_lanes` where the side is known and
  * the configuration states no output belt. The plan is made once for both.
  */
-function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set()): LaneFlow[] {
+function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set(), cycle = ratePlanOf(config)): LaneFlow[] {
     const read_sides = config.output_belt === undefined;
-    const registry = createEntityRegistryFromConfig(config);
-    const cycle = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), registry, config, fraction(1));
     const seconds = cycle.total_duration_ticks.divide(60);
     const flows: LaneFlow[] = [];
     for (const transfer of cycle.entity_transfer_map.values()) {
@@ -118,12 +116,16 @@ function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set()):
     return flows;
 }
 
+function ratePlanOf(config: Config): OutputCyclePlan {
+    return OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config);
+}
+
 /**
  * Every set of lanes of a belt that some flow of one unit is held to, with all the flows that can only use lanes of
  * it, takes and drops apart; ordered by belt, kind and lanes, a single lane before both.
  */
-export function laneLoads(config: Config): LaneLoad[] {
-    return loadsOf(laneFlowsOf(config), config);
+export function laneLoads(config: Config, cycle?: OutputCyclePlan): LaneLoad[] {
+    return loadsOf(laneFlowsOf(config, undefined, cycle), config);
 }
 
 /** The inserters whose every drop is eligible for the output lines (output-lines-plan.ts): their drops are planned on the lines */
@@ -134,8 +136,8 @@ const onLinesOf = (config: Config): ReadonlySet<number> => plannedOutputLinesOf(
  * `laneLoadsWithSides` with the drops the output lines plan left to `outputLinesLoads`, which holds them to the lanes at
  * the lines' ends. The checked lanes keep `laneLoads`: the sum of the drops onto a belt, as for a hand section.
  */
-function capacityLoadsOf(config: Config): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
-    const flows = laneFlowsOf(config, onLinesOf(config));
+function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
+    const flows = laneFlowsOf(config, onLinesOf(config), cycle);
     return { loads: loadsOf(flows, config), side_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: flow.side_lanes })), config) };
 }
 
@@ -153,10 +155,10 @@ const MOST_ENDS_WEIGHED = 12;
  * fits (each drop's rate is one copy's, from the transfer plan). A set that holds no drop of the lines is legacy
  * planning's own. Ordered by belt, then lanes. None where no drop is planned on the lines.
  */
-export function outputLinesLoads(config: Config, planned: PlannedOutputLines | null = plannedOutputLinesOf(config)): LaneLoad[] {
+export function outputLinesLoads(config: Config, planned: PlannedOutputLines | null = plannedOutputLinesOf(config), cycle?: OutputCyclePlan): LaneLoad[] {
     if (planned === null) return [];
     const rates = new Map<number, Fraction>();
-    for (const flow of laneFlowsOf(config)) {
+    for (const flow of laneFlowsOf(config, undefined, cycle)) {
         if (flow.kind === 'drop') rates.set(flow.inserter_id, (rates.get(flow.inserter_id) ?? fraction(0)).add(flow.items_per_second));
     }
     const reached = endsOfDrops(planned);
@@ -182,7 +184,7 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
     const endsOfLane = new Map<string, string[]>();
     for (const [end, lane] of terminal) endsOfLane.set(`${lane.belt}/${lane.lane}`, [...(endsOfLane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
     const copies = config.setpoint.copies;
-    const legacy = laneFlowsOf(config, planned.inserters).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
+    const legacy = laneFlowsOf(config, planned.inserters, cycle).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
         const held = planned.drops.filter(drop => drop.inserter === flow.inserter_id).length;
         return {
             inserter: flow.inserter_id, lines: false, rate: flow.items_per_second.multiply(fraction(Math.max(0, copies - held))),
@@ -296,10 +298,10 @@ const asIssue = (load: LaneLoad, copies: number): LaneCapacityIssue => ({
 });
 
 /** The lanes one unit's inserters ask for more than they carry, which refuse the config */
-export function laneCapacityIssues(config: Config): LaneCapacityIssue[] {
+export function laneCapacityIssues(config: Config, cycle?: OutputCyclePlan): LaneCapacityIssue[] {
     // the loads of the output lines are every copy's already: an issue of them is told as of one copy
-    return [...overCapacity(capacityLoadsOf(config).loads, fraction(1)).map(load => asIssue(load, config.setpoint.copies)),
-        ...overCapacity(outputLinesLoads(config), fraction(1)).map(load => asIssue(load, 1))];
+    return [...overCapacity(capacityLoadsOf(config, cycle).loads, fraction(1)).map(load => asIssue(load, config.setpoint.copies)),
+        ...overCapacity(outputLinesLoads(config, undefined, cycle), fraction(1)).map(load => asIssue(load, 1))];
 }
 
 /**
@@ -514,12 +516,12 @@ export function sharedLaneSupplyOf(config: Config, load: LaneLoad): Fraction {
  * and once for each copy on a lane that is per copy. A set of lanes whose excess a smaller set already shows is left
  * out.
  */
-export function sharedLaneSupplyIssues(config: Config): SharedLaneSupplyIssue[] {
+export function sharedLaneSupplyIssues(config: Config, cycle?: OutputCyclePlan): SharedLaneSupplyIssue[] {
     const copies = fraction(config.setpoint.copies);
     const facts = laneFactsOfConfig(config);
     const found: SharedLaneSupplyIssue[] = [];
     const shown: LaneLoad[] = [];
-    for (const load of laneLoads(config).filter(load => load.kind === 'take')) {
+    for (const load of laneLoads(config, cycle).filter(load => load.kind === 'take')) {
         const supply = sharedLaneSupplyOf(config, load);
         const inside = (other: LaneLoad) => other.belt_id === load.belt_id && other.lanes.every(lane => load.lanes.includes(lane));
         if (!above(load.items_per_second.multiply(copies), supply) || shown.some(inside)) continue;
@@ -537,16 +539,16 @@ export function sharedLaneSupplyIssues(config: Config): SharedLaneSupplyIssue[] 
  * carries (LaneCapacityError); the copies taking from lanes they share more than the lanes get (SharedLaneSupplyError).
  * Call it once the planner has accepted the target, so that its own refusals come first.
  */
-export function assertLaneCapacity(config: Config): void {
+export function assertLaneCapacity(config: Config, cycle?: OutputCyclePlan): void {
     const rates = laneRateIssues(config);
     if (rates.length > 0) {
         throw new LaneRateError(rates);
     }
-    const issues = laneCapacityIssues(config);
+    const issues = laneCapacityIssues(config, cycle);
     if (issues.length > 0) {
         throw new LaneCapacityError(issues);
     }
-    const shared = sharedLaneSupplyIssues(config);
+    const shared = sharedLaneSupplyIssues(config, cycle);
     if (shared.length > 0) {
         throw new SharedLaneSupplyError(shared);
     }

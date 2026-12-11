@@ -34,6 +34,7 @@ export const MAKER_REASON_CODES = {
     has_drills: [],
     no_search_pick: ["search"],
     fractional_swings_over_limit: ["sub_cycle", "swings_required", "swings_max", "total_swings", "cycle_multiplier"],
+    output_share_limit: ["hands_required", "window_cycle_ticks"],
     window_cycle_not_whole: ["window_cycle_ticks"],
     no_source_has_choice: [],
     recommended_not_a_part: [],
@@ -154,6 +155,7 @@ export interface TaktStepNote {
     count: number | null;
     steady_cycle: number;
     transform: "hand_rest";
+    output_shares?: "equal";
 }
 
 /** What a generation asks of its log besides the events */

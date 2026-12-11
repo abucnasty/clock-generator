@@ -72,7 +72,7 @@ export function liftedClockOf(whole: Config, lift: RegionLift, region: string, c
     options: GenerateClockOptions): LiftedClock | null {
     const period = clock.result.simulation_duration.ticks;
     if (!Number.isInteger(period)) return null;
-    const swings = fractionalSwingsOf(clock.result.output_cycle_plan).fractional_swings === true ? { fractional_swings: true as const } : {};
+    const swings = fractionalSwingsOf(clock.result.output_cycle_plan);
     const plan = wholePlanOn(whole, { terminal_swing_count: clock.result.used_terminal_swing_count, lcm: clock.result.used_lcm }, period, swings);
     if (plan === null) return null;
     const open = new Map<string, AlwaysOnReason>(Object.entries(clock.result.always_on_reasons ?? {}));

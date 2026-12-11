@@ -247,10 +247,11 @@ whole build. There is one event for each proposal, in the order of the belts and
 {"job":"config-ACCUMULATOR_320","event":"not_made","id":"shifted-swings","reason":{"code":"no_search_pick","search":"phase_shifted_batch"}}
 ```
 
-### `takt_step`: one each time a whole-tick Takt Batches call runs the window room step
+### `takt_step`: one per Takt Batches window room attempt
 
 The step runs where the planned clock and its fallbacks do not hold as built. It makes the clock again from the planning run's
 first steady window cycle, with room after each output window for the rest of a hand that its machine fills only after the window.
+If the weighted clock fails the step's checks, machines of one recipe with different rates can try a feasible equal split.
 This event says what the step did. It does not say that its clock was listed: a later remake or fallback can replace it (`takt_listed`).
 
 | Field | Meaning |
@@ -260,7 +261,12 @@ This event says what the step did. It does not say that its clock was listed: a 
 | `steady_cycle` | the window cycle the windows are read off; `null` where the step stopped before it found one |
 | `transform` | the room added: `hand_rest` |
 | `kept` | whether the step's clock replaced the fallback's |
+| `output_shares` | `equal` for an attempt with equal shares, absent on the ordinary attempt |
+| `reason` | result of the equal-share attempt in words |
 | `outcome` | what came of it, as a code: `kept`, `not_applicable` (no output inserter whose hand fills after its window, or not a whole-tick window cycle), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `exports_with_always_enabled` (the build exports and has an inserter always enabled, so no window cycle's export amounts can be measured), `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built`, `final_history_refused` (the core refused a final history of one of the step's runs) |
+
+The equal-share attempt can also return `equal_plan_refused` if the balance cannot fit, or `recovery_failed` if the clock
+could not demonstrate recovery.
 
 ```json
 {"job":"config-ACCUMULATOR_320","event":"takt_step","attempt":{"call":"higher_swings","swings":2},"count":2,"steady_cycle":null,"transform":"hand_rest","kept":false,"outcome":"not_applicable"}
@@ -274,7 +280,7 @@ What the window room step kept of the listed clock, found by the listed clock's 
 | Field | Meaning |
 | --- | --- |
 | `id` | the listed clock's id (`takt_batches_observed`, `takt_batches_observed_swings_N`, `takt_batches_swings_N`) |
-| `note` | `attempt`, `count`, `steady_cycle` and `transform`, as in `takt_step`; or `null` |
+| `note` | `attempt`, `count`, `steady_cycle`, `transform` and optional `output_shares`, as in `takt_step`, or `null` |
 | `cause` | `null` with a note; `not_noted` without one |
 
 ```json
@@ -349,6 +355,7 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `has_drills` | none | `not_made`: Time-Division Windows are not made for a build with drills |
 | `no_search_pick` | `search` | `not_made`: the search for a moved output swing (`moved_output_swing`) or a shifted cycle (`phase_shifted_batch`) found none that passes the clock-only check |
 | `fractional_swings_over_limit` | `sub_cycle` (null where the swings divide evenly), `swings_required`, `swings_max`, `total_swings`, `cycle_multiplier` | `not_made`: the insertion limits do not allow the fractional swings |
+| `output_share_limit` | `hands_required` (exact text), `window_cycle_ticks` | `not_made`: the named machines or their output paths cannot fit the required whole hands in a balanced repeat |
 | `window_cycle_not_whole`, `recommended_not_a_part`, `plans_on_other_window_cycle`, `no_source_has_choice`, `keeps_recommended_clock` | `window_cycle_ticks`; none; `planned_ticks`, `recommended_ticks`; none; none | `not_made`: Coordinated Sources had nothing to compose |
 | `no_metered_takers` | `target_machines` (the machines that make the target) | `not_made`: Round-Robin Polling with metered takers needs a machine that hands an ingredient to two or more of the machines that make the target |
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |

@@ -45,6 +45,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- generation: machines making the same recipe share the target according to their output rates
+- generation: Takt Batches can hold with equal output shares when the speed-based clock fails
+- generation: clocks for machines running at different speeds can back off to a shorter cycle
 - ui: a pasted blueprint with no suggested setpoint offers its splits once a setpoint is checked
 - ui: pasted drills waiting for an ore answer are counted as waiting, not as having no ore
 - ui: a pasted blueprint offers only sections with a machine it can clock

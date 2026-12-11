@@ -8,7 +8,8 @@ import { assertFeasible } from "../feasibility/assert-feasible";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
-import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
+import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
 import { Logger } from "../../common/logger";
 import { Inserter, type ReadableEntityRegistry } from "../../entities";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../plan/unclocked-run";
@@ -23,7 +24,7 @@ export interface ConfigValidation {
     /** Crafting cycles in one window cycle: the computed LCM, or the config's override */
     used_lcm: number;
     /**
-     * Hands each output inserter takes per crafting cycle, before any backoff a generation may apply; for a target that
+     * Hands each output inserter takes per crafting cycle, before any duration or stability backoff; for a target that
      * counts an item destroyed, the hands brought into the machine that destroys it
      */
     output_swings_per_cycle: number;
@@ -57,8 +58,22 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     }
     const { entity_registry, crafts } = preparedBuildOf(config);
 
-    const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () =>
-        plannedOutputCycleOf(config, entity_registry, crafts, logger, options.fractional_swings === true), { claim: true });
+    const fractional = options.fractional_swings === true;
+    const can_lower_output_shares = !fractional && config.overrides?.terminal_swing_count === undefined && config.overrides?.lcm === undefined;
+    const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () => {
+        let candidate = config;
+        let first_refusal: OutputShareAllocationError | undefined;
+        for (;;) {
+            try {
+                return plannedOutputCycleOf(candidate, entity_registry, crafts, logger, fractional);
+            } catch (error) {
+                if (!can_lower_output_shares || !(error instanceof OutputShareAllocationError)) throw error;
+                first_refusal ??= error;
+                if (error.terminal_swing_count <= 1) throw first_refusal;
+                candidate = { ...config, overrides: { ...config.overrides, terminal_swing_count: error.terminal_swing_count - 1 } };
+            }
+        }
+    }, { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
     const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
@@ -72,7 +87,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     const output_ids = new Set(all_output_inserters
         .filter(it => machine_of(it) === first_output_machine_id)
         .map(it => it.entity_id.id));
-    const output_swings_per_cycle = output_cycle_plan.entity_transfer_map.entries_array()
+    const output_swings_per_cycle = usesMachineOutputShares(output_cycle_plan) ? plannedTerminalSwingCount(output_cycle_plan)! : output_cycle_plan.entity_transfer_map.entries_array()
         .filter(([entity_id]) => output_ids.has(entity_id.id))
         .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
     return {

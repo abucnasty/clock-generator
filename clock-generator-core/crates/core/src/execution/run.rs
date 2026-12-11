@@ -28,7 +28,7 @@ use super::repeat::{
 type Res<T> = Result<T, String>;
 
 /// `SIMULATION_BUDGET_TICKS` (plan/clock-window-cycle-limit.ts 10)
-pub(super) const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
+pub(crate) const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
 
 /// `DEFAULT_WARMUP_WINDOW_CYCLES` (unclocked-run.ts 1296)
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
@@ -530,11 +530,21 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
     }
     // Exact rate pairs carry a reduced fraction of safe whole numbers. Compare it to the budget before narrowing.
     let exact_period = period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some());
-    let over_budget = match exact_period {
+    let over_budget = |ticks, exact: Option<crate::fraction::Fraction>| match exact {
         Some(p) => p.numerator() as i128 >= p.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128,
-        None => w >= SIMULATION_BUDGET_TICKS,
+        None => ticks >= SIMULATION_BUDGET_TICKS,
     };
-    if over_budget {
+    let refused_window = if over_budget(w, exact_period) {
+        Some(w)
+    } else if plan.has_output_shares && (stated.is_some() || o.exact_window_cycle.is_some()) {
+        // The weighted planner may pass an oversized ordinary repeat to this check. A supplied
+        // run duration cannot make those transfers a valid allocation.
+        let planned = plan.ticks_of_cycles(plan.recipe_lcm)?;
+        over_budget(planned.to_decimal(), plan.exact.map(|_| planned)).then(|| planned.to_decimal())
+    } else {
+        None
+    };
+    if let Some(w) = refused_window {
         // `runWindowCyclesOf` throws the caller's `ClockWindowCycleLimitError` (unclocked-run.ts 852-865): for a made target
         // the refusal names what its rejection holds, so that the error can be made from it (core-result.ts `mirroredErrorOf`);
         // a destroyed target's terminal count (`plannedOutputSwingCount` of its output inserters) is not named

@@ -340,6 +340,7 @@ pub struct PlanMarks {
     pub planned_terminal_swing_count: Option<f64>,
     /// `plannedWithFractionalSwings`: a made target's plan asked with fractional swings
     pub planned_with_fractional_swings: bool,
+    pub has_output_shares: bool,
     /// Each entity in the plan's order: its id, `total_transfer_count` and `needed_transfer_count` as numerator and denominator
     pub transfer_counts: Vec<(String, (f64, f64), Option<(f64, f64)>)>,
 }
@@ -352,6 +353,7 @@ impl PlanMarks {
             fractional_start: plan.fractional_start.as_ref().map(pair),
             planned_terminal_swing_count: made.then(|| plan.swings.to_decimal()),
             planned_with_fractional_swings: made && fractional_swings,
+            has_output_shares: plan.has_output_shares,
             transfer_counts: plan.transfers.iter().map(|t| (t.entity.clone(), pair(&t.total), t.needed.as_ref().map(pair))).collect(),
         }
     }
