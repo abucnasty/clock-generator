@@ -12,7 +12,7 @@ export interface PlacementResult {
      * container that accepts it; null where the target takes none (it stays in the placer)
      */
     readonly lands_in: "ingredients" | "storage" | "input-slots" | null;
-    /** Into a machine: the stop it fills the ingredient to, the larger of the item's stack and the limit, + 64; null elsewhere */
+    /** Into a machine: the larger of the item's stack and the limit, plus the placement margin. Null elsewhere. */
     readonly into_machine_stop: number | null;
 }
 
@@ -39,15 +39,15 @@ export function vectorOf(vector: Game.Vector): [number, number] {
     return Array.isArray(vector) ? [vector[0], vector[1]] : [vector.x, vector.y];
 }
 
-/** Where a placed result lands in the target, and the stop into a machine (directMachineStop, as a placer and a drill fill one) */
-function resultOf(item: string, target: PlacementTarget | null): PlacementResult {
+/** Where a placed result lands in the target, and the stock it can fill a machine to. */
+function resultOf(item: string, target: PlacementTarget | null, stop_margin?: number): PlacementResult {
     if (target === null) {
         return { item, lands_in: null, into_machine_stop: null };
     }
     if (target.kind === "machine") {
         const ingredient = target.input_limits.limits.find(limit => limit.kind === "ingredient" && limit.item === item);
         return ingredient === undefined ? { item, lands_in: null, into_machine_stop: null }
-            : { item, lands_in: "ingredients", into_machine_stop: directMachineStop(FactorioDataService.findItemOrThrow(item).stack_size, ingredient.limit) };
+            : { item, lands_in: "ingredients", into_machine_stop: directMachineStop(FactorioDataService.findItemOrThrow(item).stack_size, ingredient.limit, stop_margin) };
     }
     const chest = target.chest;
     if (Chest.isRocketSilo(chest) && chest.toInput(item)) {
@@ -70,12 +70,12 @@ export function machinePlacement(vector: Game.Vector, target_id: string | null, 
 }
 
 /** A drill dropping what it mines into its target */
-export function drillPlacement(vector: Game.Vector, target_id: string, target: PlacementTarget | null, item: string): PlacementTrait {
+export function drillPlacement(vector: Game.Vector, target_id: string, target: PlacementTarget | null, item: string, stop_margin?: number): PlacementTrait {
     return {
         mechanism: "mining-drop",
         vector_to_place_result: vectorOf(vector),
         target: target_id,
-        per_result: [resultOf(item, target)],
+        per_result: [resultOf(item, target, stop_margin)],
         into_container: "room",
         phase: "before-mining",
         stops_while_stack_waits: false,

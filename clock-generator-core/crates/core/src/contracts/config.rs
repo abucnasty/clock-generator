@@ -1,7 +1,7 @@
 //! The configuration as supplied by the caller.
 use crate::contracts::output_lines::OutputLines;
 use crate::serialization::OrderedJsonValue;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de};
 use serde_json::Value;
 
 type Res<T> = Result<T, String>;
@@ -199,6 +199,18 @@ pub struct DrillTargetConfig {
     #[serde(rename = "type")]
     pub kind: String,
     pub id: u64,
+    /// Items added to the larger of the stack and the machine's input limit.
+    #[serde(default, deserialize_with = "drill_stop_margin")]
+    pub stop_margin: Option<f64>,
+}
+
+fn drill_stop_margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
+    let margin = f64::deserialize(deserializer)?;
+    if margin.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&margin) {
+        Ok(Some(margin))
+    } else {
+        Err(de::Error::custom("a drill's stop_margin must be a nonnegative whole number of items"))
+    }
 }
 
 #[derive(Deserialize)]
@@ -224,6 +236,11 @@ pub(crate) fn config_input(text: &str) -> Res<OrderedJsonValue> {
 pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
     check_conditions(&input.clone().value())?;
     let config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
+    for drill in config.drills.iter().flat_map(|drills| &drills.configs) {
+        if drill.target.stop_margin.is_some() && drill.target.kind != "machine" {
+            return Err(format!("drill:{}: stop_margin requires a machine target", drill.id));
+        }
+    }
     if let Some(lines) = &config.output_lines {
         if config.output_belt.is_some() {
             return Err("The config states output_belt and output_lines. A config states one of them: output_lines is what the import reads from \

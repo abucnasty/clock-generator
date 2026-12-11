@@ -145,7 +145,8 @@ function drillTraitsOf(config: MiningDrillConfig, machines: ReadonlyMap<number, 
         entity: EntityId.forDrill(config.id).id,
         production: drillProduction(config, spec, resource, crafting_rate),
         yield: drillYield(item, crafting_rate, config.productivity),
-        placement: drillPlacement(spec.vector_to_place_result, targetId(config.target), placementTargetOf(config.target, machines, chests), item),
+        placement: drillPlacement(spec.vector_to_place_result, targetId(config.target), placementTargetOf(config.target, machines, chests), item,
+            config.target.type === "machine" ? config.target.stop_margin : undefined),
         energy: drillEnergy(spec),
     };
 }

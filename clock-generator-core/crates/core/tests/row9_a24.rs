@@ -106,13 +106,28 @@ fn fixture(cell: &Value, data: &FactorioGameData) -> (World, Labels, Value) {
     } else {
         json!([])
     };
+    let mut target = json!({"type": if chest { "chest" } else { "machine" }, "id": 1});
+    if !chest {
+        let bulk_bonus = if cell["packet"] == "F" {
+            number(&header["bonuses"]["bulk_inserter_capacity_bonus"])
+        } else {
+            // W's fresh forces logged mining research only. Assume zero bulk bonus.
+            assert_eq!(cell["packet"], "W");
+            0.0
+        };
+        let stack_bonus = number(&data["inserter"]["stack-inserter"]["stack_size_bonus"]);
+        let margin = count(4.0 * (1.0 + stack_bonus + bulk_bonus));
+        if margin != 64 {
+            target["stop_margin"] = json!(margin);
+        }
+    }
     let config = json!({
         "setpoint": {"item": if chest { ore } else { recipe }, "items_per_second": 1, "copies": 1},
         "machines": machines, "chests": chests, "inserters": [], "belts": [],
         "drills": {"configs": [{
             "id": 1, "type": drill_type, "mined_item_name": ore, "speed_bonus": speed_bonus,
             "productivity": productivity * 100.0,
-            "target": {"type": if chest { "chest" } else { "machine" }, "id": 1}
+            "target": target
         }]}
     });
     let build = build_of(&parse_config(&config.to_string()).unwrap(), data).unwrap();
@@ -160,7 +175,6 @@ fn fixture(cell: &Value, data: &FactorioGameData) -> (World, Labels, Value) {
             .find(|input| input.item == drill.item)
             .unwrap();
         close(stone.limit, if recipe == "rail" { 3.0 } else { 150.0 });
-        close(cap(&world), stone.limit.max(stack) + 64.0);
         base_limit = Some(stone.limit);
         craft_takes = machine
             .craft_takes
@@ -431,6 +445,30 @@ fn write_json(path: &Path, data: &Value) {
     writer.write_all(b"\n").unwrap();
 }
 
+fn placement_difference(game: &Value, rust: &Value) -> Option<&'static str> {
+    for field in ["dropped", "mined", "removed"] {
+        if game[field] != rust[field] {
+            return Some(field);
+        }
+    }
+    if game["hold"] != rust["after"]["hold"] {
+        return Some("hold");
+    }
+    for field in ["progress", "bonus"] {
+        if (number(&game[field]) - number(&rust["after"][field])).abs() > 1e-6 {
+            return Some(field);
+        }
+    }
+    // A24-2 owns craft timing. The two craft-start rows can disagree on stock.
+    if game["craft"] == json!(0)
+        && rust["craft"] == json!(0)
+        && game["stone"] != rust["after"]["stone"]
+    {
+        return Some("stone");
+    }
+    None
+}
+
 #[test]
 #[ignore = "requires the sealed external row 7 packets; see the row 9 replay command"]
 fn row9_a24() {
@@ -448,7 +486,10 @@ fn row9_a24() {
         .unwrap();
     assert!(decode.success(), "packet validation or decode failed");
     let data = serde_json::from_str::<FactorioGameData>(DATA).unwrap();
+    let diagnose = env::var_os("ROW9_A24_DIAGNOSTIC").is_some();
     let ids = ["C1", "M1", "M2", "M3", "M4", "M5", "PR", "PL", "BR", "NR"];
+    let mut differences = Vec::new();
+    let mut next_row_workload = 0;
     for id in ids {
         let cell: Value =
             serde_json::from_reader(File::open(output.join(format!("{id}-game.json"))).unwrap())
@@ -456,6 +497,49 @@ fn row9_a24() {
         let (world, labels, mapping) = fixture(&cell, &data);
         write_json(&output.join(format!("{id}-layout.json")), &mapping);
         let baseline = replay(world.clone(), &labels, &cell, false);
+        let rows = cell["rows"].as_array().unwrap();
+        let stop = number(&cell["stop"]);
+        if cap(&world) != stop {
+            differences.push(format!("{id} cap {} != {stop}", cap(&world)));
+        }
+        if let Some((row, field)) = (FIRST_STATE + 1..rows.len()).find_map(|row| {
+            placement_difference(&rows[row], &baseline[row]).map(|field| (row, field))
+        }) {
+            differences.push(format!("{id} row {row}: {field} differs"));
+        }
+        let (first_plateau, plateau) = (FIRST_STATE + 1..128)
+            .map(|row| (row, number(&baseline[row]["after"]["stone"]) as i64))
+            .max_by_key(|&(row, stone)| (stone, std::cmp::Reverse(row)))
+            .unwrap();
+        println!(
+            "{id}: stock {plateau} first reached at row {first_plateau}; row 5 drop {}, hold {}",
+            baseline[5]["dropped"], baseline[5]["after"]["hold"]
+        );
+        if cell["packet"] == "W" {
+            next_row_workload += (FIRST_STATE + 1..rows.len())
+                .filter(|&r| {
+                    rows[r]["enabled"] == false
+                        && (baseline[r]["bar_move"] == true
+                            || number(&baseline[r]["dropped"]) > 0.0)
+                })
+                .count();
+        }
+        if id == "M4" {
+            let first_window =
+                cell["layout"]["schedule"]["window_first"].as_u64().unwrap() as usize + 4;
+            assert_eq!(cell["spec"]["window"], 1);
+            let zero_drop_at_plateau = (FIRST_STATE + 1..rows.len())
+                .filter(|&r| {
+                    r >= first_window
+                        && baseline[r]["enabled"] == true
+                        && baseline[r]["dropped"] == 0
+                        && baseline[r]["before"]["stone"] == 170
+                })
+                .count();
+            if (first_plateau, plateau, zero_drop_at_plateau) != (13, 170, 29) {
+                differences.push(format!("M4 plateau (row, stock, zero-drop windows): {first_plateau}, {plateau}, {zero_drop_at_plateau} != 13, 170, 29"));
+            }
+        }
         if id == "C1" {
             let shifted = replay(world.clone(), &labels, &cell, true);
             let first = SHIFT_EDGE + 1;
@@ -467,7 +551,10 @@ fn row9_a24() {
                 );
             }
             assert_eq!(cell["rows"][first]["dropped"], 1);
-            assert_ne!(baseline[first]["dropped"], shifted[first]["dropped"]);
+            assert_eq!(baseline[first]["dropped"], 1);
+            assert_eq!(shifted[first]["dropped"], 0);
+            assert_eq!(baseline[127]["after"]["stone"], 150);
+            assert_eq!(baseline[127]["after"]["hold"], 49);
             write_json(
                 &output.join("C1-gate-shift.json"),
                 &json!({
@@ -482,18 +569,25 @@ fn row9_a24() {
             &output.join(format!("{id}-baseline.json")),
             &Value::Array(baseline),
         );
-        let mut diagnostic_world = world;
-        if let Target::Machine { inputs, .. } = &mut diagnostic_world.drills[0].target {
-            inputs[0].as_mut().unwrap().1 = number(&cell["stop"]);
-            let diagnostic = replay(diagnostic_world, &labels, &cell, false);
-            write_json(
-                &output.join(format!("{id}-diagnostic.json")),
-                &Value::Array(diagnostic),
-            );
+        if diagnose {
+            let mut diagnostic_world = world;
+            if let Target::Machine { inputs, .. } = &mut diagnostic_world.drills[0].target {
+                inputs[0].as_mut().unwrap().1 = stop;
+                let diagnostic = replay(diagnostic_world, &labels, &cell, false);
+                write_json(
+                    &output.join(format!("{id}-diagnostic.json")),
+                    &Value::Array(diagnostic),
+                );
+            }
         }
         println!(
             "{id} fixture and conservation passed, baseline rows {}",
             cell["rows"].as_array().unwrap().len()
         );
     }
+    println!("W row t+1 workload: {next_row_workload} (game: 707)");
+    if next_row_workload != 707 {
+        differences.push(format!("W row t+1 workload {next_row_workload} != 707"));
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

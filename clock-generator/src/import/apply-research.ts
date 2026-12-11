@@ -1,16 +1,17 @@
 /**
- * Research on a build: the one place that writes the five fields that research gives a value to, and the check that finds a
+ * Research on a build: the one place that writes the fields that research gives a value to, and the check that finds a
  * value that was edited by hand since.
  *
  * A build keeps the values that the generator reads: a machine's, a drill's and a rocket silo's `productivity`, an inserter's
- * `stack_size` and the `stack_size` of each belt lane. `applyResearch` writes them from the final numbers of a research
- * profile and from the base, which holds what each entity has apart from research. The numbers it used and the base are the
- * build's `research` block, so a build that was imported once can take another profile without its blueprint. Nothing here
- * rounds, and nothing writes a row that the base does not name.
+ * `stack_size`, the `stack_size` of each belt lane and a drill's machine target `stop_margin`. `applyResearch` writes them
+ * from the final numbers of a research profile and from the base, which holds what each entity has apart from research.
+ * The numbers it used and the base are the build's `research` block, so an imported build can take another profile
+ * without its blueprint. Nothing here rounds, and nothing writes a row that the base does not name.
  */
 import type { Config } from "../config/schema";
 import type { ResearchBase, ResearchBlock, ResearchBonuses } from "../config/research-block";
 import type { FactorioData } from "../data/factorio-data-types";
+import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "../entities/drill/mining-drill-ext";
 
 /** The parts of a config that research changes */
 export type ResearchBuild = Pick<Config, "machines" | "drills" | "inserters" | "belts" | "chests">;
@@ -24,8 +25,7 @@ export type { ResearchBase, ResearchBlock, ResearchBonuses };
 const BELT_STACK_MAX = 4;
 /** The most that a recipe gives, as a multiple of 1, where its data names none */
 const DEFAULT_MAXIMUM_PRODUCTIVITY = 3;
-/** The inserter prototype of an inserter that names none */
-const DEFAULT_INSERTER = "stack-inserter";
+const STACK_INSERTER = "stack-inserter";
 /** Productivity values that differ by less than this are the same value */
 const PRODUCTIVITY_TOLERANCE = 1e-6;
 
@@ -42,7 +42,7 @@ export type OutsideReason =
 
 /** A value that is not what the research gives */
 export interface ResearchEdit {
-    kind: "machine" | "drill" | "silo" | "inserter" | "lane";
+    kind: "machine" | "drill" | "drill-stop-margin" | "silo" | "inserter" | "lane";
     id: number;
     /** For a lane, its place in the belt's `lanes`: 1 or 2 */
     lane?: 1 | 2;
@@ -68,7 +68,7 @@ interface Write {
     lane?: 1 | 2;
     /** What the build holds now, where the field is there */
     actual: number | undefined;
-    /** What it holds when the field is absent: the rule of the schema */
+    /** What omission means when detecting an edit */
     absent: number;
     expected: number;
     put: (next: Draft) => void;
@@ -128,15 +128,32 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
     });
 
     const drillBase = byId(base.drills);
-    ((build.drills?.configs ?? []) as unknown as Row[]).forEach((drill, index) => {
-        const id = drill.id as number;
+    const stackInserter = data.inserter[STACK_INSERTER];
+    // The recorded force setups fit four stack inserter hands.
+    const stopMargin = stackInserter === undefined ? undefined
+        : 4 * (1 + (stackInserter.stack_size_bonus ?? 0) + bonuses.bulk_inserter_capacity_bonus);
+    (build.drills?.configs ?? []).forEach((drill, index) => {
+        const id = drill.id;
         const row = drillBase.get(id);
         if (row === undefined) return void outside.push({ kind: "drill", id, reason: "its id is not in the base" });
         // a drill's research and modules add up without a cap
         const expected = Math.max(0, row.productivity + bonuses.mining_drill_productivity_bonus);
         writes.push({
-            kind: "drill", id, actual: drill.productivity as number, absent: 0, expected,
+            kind: "drill", id, actual: drill.productivity, absent: 0, expected,
             put: next => { next.drills!.configs[index] = { ...next.drills!.configs[index], productivity: expected }; },
+        });
+        if (drill.target.type !== "machine" || stopMargin === undefined) return;
+        const { stop_margin, ...target } = drill.target;
+        writes.push({
+            kind: "drill-stop-margin", id, actual: stop_margin, expected: stopMargin,
+            // Legacy saves omit this even when their recorded profile would give a different value.
+            absent: stopMargin,
+            put: next => {
+                next.drills!.configs[index] = {
+                    ...next.drills!.configs[index],
+                    target: { ...target, ...(stopMargin !== DEFAULT_DIRECT_MACHINE_STOP_MARGIN && { stop_margin: stopMargin }) },
+                };
+            },
         });
     });
 
@@ -160,7 +177,7 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         if (id === undefined) return void outside.push({ kind: "inserter", reason: "it is an inserter with no id" });
         const row = inserterBase.get(id);
         if (row === undefined) return void outside.push({ kind: "inserter", id, reason: "its id is not in the base" });
-        const prototype = (inserter.prototype as string | undefined) ?? DEFAULT_INSERTER;
+        const prototype = (inserter.prototype as string | undefined) ?? STACK_INSERTER;
         const hand = handOf(data, prototype, bonuses.bulk_inserter_capacity_bonus, bonuses.inserter_stack_size_bonus);
         if (hand === null) return void outside.push({ kind: "inserter", id, reason: "its prototype is not in the data" });
         const expected = row.stack_size ?? hand;
@@ -192,11 +209,12 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
 }
 
 /**
- * Puts the research on the build: writes the five fields of each row that the base names, from the choice's numbers, and
+ * Puts the research on the build: writes the fields of each row that the base names, from the choice's numbers, and
  * gives the block that says so. It writes a machine's and a silo's productivity as the game pays it (the base and the
  * recipe's research, held between 0 and the recipe's cap, 3 where its data names none), a drill's as the sum without a cap,
- * an inserter's hand as the base states it or as its prototype and the research give it, and every lane of a belt as 1 and
- * the belt bonus, at most 4. A recipe that the choice does not name has 0. A row is left as it is where the rules of
+ * a drill's machine stop margin as four stack inserter hands, an inserter's hand as the base states it or as its
+ * prototype and the research give it, and every belt lane's stack size as 1 plus the belt bonus, at most 4.
+ * A recipe that the choice does not name has 0. A row is left as it is where the rules of
  * `researchDifferences` list it as outside. The build and the base are not changed.
  */
 export function applyResearch<T extends ResearchBuild>(build: T, base: ResearchBase, choice: ResearchChoice, data: FactorioData): { build: T; block: ResearchBlock } {
@@ -214,8 +232,7 @@ export function applyResearch<T extends ResearchBuild>(build: T, base: ResearchB
 /**
  * Finds the values that were edited by hand since the research was put on: each value of the build that differs from what
  * `applyResearch` gives it from the build's own block, and each row that research leaves as it is. A config with no block
- * has none recorded. A value that is absent counts as the rule of the schema gives it: an inserter's hand is what all the
- * research gives, a silo's productivity is 0.
+ * has none recorded. An omitted drill stop margin never counts as an edit, including in builds saved before it was recorded.
  */
 export function researchDifferences(config: ResearchBuild & { research?: ResearchBlock }, data: FactorioData): ResearchDifferences {
     const block = config.research;

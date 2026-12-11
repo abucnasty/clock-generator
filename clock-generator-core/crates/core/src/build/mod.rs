@@ -794,6 +794,7 @@ struct Drill {
     bonus_step: f64,
     /// ("machine" or "chest", the config's number)
     target: (String, u64),
+    stop_margin: f64,
     control: Option<EnableControl>,
     /// `production_rate.amount_per_tick.toDecimal()` (`ProductionRate.fromCraftingRate`)
     out_per_tick: f64,
@@ -850,6 +851,7 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
         step,
         bonus_step,
         target: (d.target.kind.clone(), d.target.id),
+        stop_margin: d.target.stop_margin.unwrap_or(64.0),
         control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
         out_per_tick,
         burner_per_tick,

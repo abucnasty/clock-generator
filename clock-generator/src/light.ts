@@ -24,6 +24,7 @@ export {
 } from "./common/enable-control-types";
 
 export { EntityType } from "./entities/entity-type";
+export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from "./entities/drill/mining-drill-ext";
 
 export { machineCanMake, machineForRecipe, machineForRule } from "./entities/machine/machine-rule";
 

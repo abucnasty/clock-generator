@@ -22,7 +22,7 @@ The two tolerances were measured by setting the bars by script: they hold at bon
 
 Each tick an enabled drill first drops what it holds. An item it mines is held and dropped in the next tick. Drills run before the inserters in a tick (`clock-generator/src/simulation/tick-phases.ts`).
 
-- **Into a machine** up to the drill's limit (the automated insertion limit + 64, `src/rules-of-the-game.ts` rule 3; see "The stop into a machine" below).
+- **Into a machine** up to the drill's [stop into a machine](#the-stop-into-a-machine).
 - **Into a chest** as far as it has room (since 0.20.0, a drill's `target` of type `chest`; `src/rules-of-the-game.ts` rule 16). There is no cap on a tick's drop: a drill holding 25,000 ore fills a legendary steel chest's 6,000 in one tick. The drill drops what it mines as far as the chest has room, by the chest's own rules: the free slots of a car, a tank or a wagon in slot order, the rocket inventory of a silo by weight, a buffer chest of its item. What does not fit stays in the drill, which mines no more until it has dropped it: a full chest stops the drill. A drill into a full chest that gets room puts in what it held in that tick and what it mines then in the next (5, then 11, in the containers family's filtered car).
 
 ## Waiting while it holds anything
@@ -54,15 +54,11 @@ From an empty hold, a drill fills a chest's room in ceil(room / rate) + 1 enable
 
 ## The stop into a machine
 
-Rule 3 of the rules of the game, as [rules-of-the-game.md](rules-of-the-game.md#constraint-exceptions) words it:
+A drill fills a machine to the larger of the item's stack size and the automated insertion limit, plus the drill target's `stop_margin`. If the config omits the margin, the simulator uses 64 items, even when the config has a research block.
 
-> Mining drills are an exception to the insertion limit rule as defined in the function: `clock-generator/src/entities/drill/mining-drill-ext.ts`
->
-> The actual limit of how much the drill can insert into a machine per tick is the automated insertion limit + 64, however, in practice it is observed that the mining drill will stop at a minimum of 114 items the assumption is due to the stack size of stone being 50 + 64 = 114.
+Pasting a blueprint or applying a research profile sets the margin to four times the stack inserter's hand for that profile. No research gives a margin of 20 items. With stone, that gives a stop of 70 for rail and 170 for landfill. A margin of 64 gives stops of 114 and 214.
 
-The simulator stops a drill into a machine at the larger of the stack and the automated insertion limit, + 64 (`miningDrillMaxInsertion`). The game's machine never goes above it: 114 for stone in an assembling machine on rail, 214 on landfill, and it reaches it in the rail builds and in `landfill-l45` and its drill-last and moved variants.
-
-A recycler places its results into a machine by this same rule, using the same placement code as a drill. The target takes the results its recipe uses; other results stay in the recycler for inserters to remove. A full stack of any result waiting there stops the recycler. Its `result_target` names the target machine or container.
+A recycler adds 64 items to the larger of the stack size and the automated insertion limit. The target takes the results its recipe uses. Other results stay in the recycler for inserters to remove. A full stack of any result waiting there stops the recycler. Its `result_target` names the target machine or container.
 
 ## Mining productivity
 

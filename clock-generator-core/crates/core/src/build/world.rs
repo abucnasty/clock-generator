@@ -790,7 +790,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     }
     // MiningDrillArchetype.create (placeDrillInto): WORKING, holding its item at 0, both bars at 0, on always (fromConfig)
     // or its override (the cold controlled build); into a machine through its port: the item's input and stop
-    // (directMachineStop: the larger of its stack and the input's limit, + 64), none where the machine takes no such item
+    // (the larger of its stack and the input's limit, plus the drill's margin), none where the machine takes no such item
     let mut drill_states = Vec::new();
     for d in &build.drills {
         let target = if d.target.0 == "chest" {
@@ -799,7 +799,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let mi = machine_index(d.target.1);
             let tm = &machines[mi].1;
             let input = match tm.recipe.ingredients.iter().position(|(n, _)| *n == d.item) {
-                Some(k) => Some((InvKind::Inventory, data.stack_size(&d.item)?.max(tm.limits[k]) + 64.0)),
+                Some(k) => Some((InvKind::Inventory, data.stack_size(&d.item)?.max(tm.limits[k]) + d.stop_margin)),
                 None => None,
             };
             Target::Machine { machine: mi, inputs: vec![input] }
