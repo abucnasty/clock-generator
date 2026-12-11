@@ -6,7 +6,7 @@ import { formDataToConfig } from './configMapping';
 import * as edits from './edits';
 import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
-    createDefaultConfig, type ConfigFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
+    createDefaultConfig, type ConfigFormData, type DrillFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
 } from './formData';
 
 type End = InserterFormData['source'];
@@ -15,6 +15,14 @@ type Edit = (config: ConfigFormData) => ConfigFormData;
 type Rows = (config: ConfigFormData) => { id: number; _uuid: string }[];
 
 const ids = (items: { id: number }[]) => items.map((item) => item.id);
+
+it('keeps a drill attached to its configured belt as belts move or are removed', () => {
+    const target = { type: 'belt', id: 2, drop: { kind: 'side-straight', lane: 2, tile: 2, front_end_position: 6 } } as const;
+    const before = edits.updateDrill(form(), 0, { target });
+    expect(edits.reorderBelts(before, 1, 0).drills!.configs[0].target).toEqual({ ...target, id: 1 });
+    expect(edits.removeBelt(before, 0).drills!.configs[0].target).toEqual({ ...target, id: 1 });
+    expect(edits.removeBelt(before, 1).drills!.configs[0].target).toEqual({ ...target, id: 0 });
+});
 
 /** An inserter of the stack size an added one has */
 const linked = (id: number, source: End, sink: InserterFormData['sink']) => inserter(id, { source, sink, stack_size: 16 });
@@ -244,10 +252,10 @@ describe('renumbering', () => {
     }
 
     /** Every reference, by the uuid of the entity holding it and its role, with the uuid of the entity it names (null if none) */
-    function references(config: ConfigFormData): Map<string, { end: End; target: string | null }> {
+    function references(config: ConfigFormData): Map<string, { end: End | DrillFormData['target']; target: string | null }> {
         const pool = { machine: config.machines, belt: config.belts, chest: config.chests };
-        const target = (end: End) => pool[end.type].find((e) => e.id === end.id)?._uuid ?? null;
-        const refs = new Map<string, { end: End; target: string | null }>();
+        const target = (end: Pick<End, 'type' | 'id'>) => pool[end.type].find((e) => e.id === end.id)?._uuid ?? null;
+        const refs = new Map<string, { end: End | DrillFormData['target']; target: string | null }>();
         for (const ins of config.inserters) {
             refs.set(`${ins._uuid} source`, { end: ins.source, target: target(ins.source) });
             refs.set(`${ins._uuid} sink`, { end: ins.sink, target: target(ins.sink) });

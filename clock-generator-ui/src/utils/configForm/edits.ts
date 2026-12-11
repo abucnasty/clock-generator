@@ -87,10 +87,10 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
     return {
         ...prev,
         inserters: prev.inserters.map((ins) => ({ ...ins, source: follow(ins.source), sink: follow(ins.sink) })),
-        ...(prev.drills && (type === 'machine' || type === 'chest') && {
+        ...(prev.drills && {
             drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
                 ...d,
-                // Keep the drill's margin while its target is unset.
+                // Keep the drill's margin or drop position while its target is unset.
                 target: { ...d.target, id: followedId(d.target) },
             })) },
         }),
@@ -415,7 +415,7 @@ export function addDrill(prev: ConfigFormData): ConfigFormData {
 }
 
 function movedDrillTarget(from: DrillFormData['target'], to: DrillFormData['target'], research: ConfigFormData['research']): DrillFormData['target'] {
-    if (to.type === 'chest' || to.stop_margin !== undefined) return to;
+    if (to.type !== 'machine' || to.stop_margin !== undefined) return to;
     const margin = from.type === 'machine' ? from.stop_margin
         : research && drillStopMarginForResearch(INSERTER_HANDS['stack-inserter'].bonus, research.bonuses.bulk_inserter_capacity_bonus);
     return margin === undefined ? to : { ...to, stop_margin: margin };
