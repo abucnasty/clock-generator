@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import pako from "pako";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
@@ -50,4 +51,68 @@ it("generates identical chemical-science cut clocks at capacity and one tenth ca
     expect(results.map(r => r.refusal)).toEqual([null, null]);
     expect(results[0].clock).not.toBeNull();
     expect(results[1].clock).toEqual(results[0].clock);
+});
+
+const entity = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
+    ({ entity_number, name, position: { x, y }, ...fields });
+const source = (n: number, x: number, y: number, item: string) => entity(n, "infinity-chest", x, y, {
+    infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: "at-least" }] },
+});
+const arm = (n: number, x: number, y: number, direction: number, item?: string) => entity(n, "fast-inserter", x, y, {
+    direction, ...(item !== undefined && { use_filters: true, filters: [{ index: 1, name: item }] }),
+});
+const sink = (n: number, x: number, y: number) =>
+    entity(n, "infinity-chest", x, y, { infinity_settings: { remove_unfiltered_items: true } });
+const unit = (n: number, x: number, item: string, input: string) => [
+    entity(n, "assembling-machine-2", x, 1.5, { recipe: item }), source(n + 1, x, -1.5, input), arm(n + 2, x, -0.5, 0),
+    arm(n + 3, x, 3.5, 0),
+];
+const gears = unit(1, 1.5, "iron-gear-wheel", "iron-plate");
+const cable = unit(11, 7.5, "copper-cable", "copper-plate");
+const independent = [...gears, sink(5, 1.5, 4.5), ...cable, sink(15, 7.5, 4.5)];
+const shared = [
+    ...gears, ...cable.map(e => ({
+        ...e, position: { x: e.position.x, y: 9 - e.position.y },
+        ...("direction" in e && { direction: 8 }),
+    })),
+    ...Array.from({ length: 10 }, (_, i) => entity(21 + i, "fast-transport-belt", i + 0.5, 4.5, { direction: 4 })),
+];
+const coproduct = [
+    entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
+    source(2, 0.5, -1.5, "jelly"), arm(3, 0.5, -0.5, 0),
+    source(4, 2.5, -1.5, "nutrients"), arm(5, 2.5, -0.5, 0),
+    arm(6, 0.5, 3.5, 0, "spoilage"), sink(7, 0.5, 4.5),
+    arm(8, 2.5, 3.5, 0, "iron-bacteria"), sink(9, 2.5, 4.5),
+];
+function voidRoute(n: number, x: number, recipe: string, fruit: string, item: string) {
+    const seed = `${fruit}-seed`;
+    return [
+        entity(n, "biochamber", x, 3.5, { recipe }), source(n + 1, x, 0.5, fruit), arm(n + 2, x, 1.5, 0),
+        source(n + 3, x, 6.5, "nutrients"), arm(n + 4, x, 5.5, 8), arm(n + 5, x + 2, 2.5, 12, item),
+        arm(n + 8, x + 2, 4.5, 12, item), entity(n + 6, "recycler", x + 3.5, 2, { direction: 8 }),
+        entity(n + 7, "recycler", x + 3.5, 6),
+        arm(n + 9, x - 2, 3.5, 4, seed), sink(n + 10, x - 3, 3.5),
+    ];
+}
+const voiding = [...voidRoute(1, 1.5, "jellynut-processing", "jellynut", "jelly"), ...voidRoute(21, 13.5, "yumako-processing", "yumako", "yumako-mash")];
+
+it.each([
+    { name: "independent", entities: independent, item: "iron-gear-wheel", rate: 0.5 },
+    { name: "independent", entities: independent, item: "copper-cable", rate: 0.5 },
+    { name: "shared belt", entities: shared, item: "iron-gear-wheel", rate: 0.5 },
+    { name: "shared belt", entities: shared, item: "copper-cable", rate: 0.5 },
+    { name: "co-product", entities: coproduct, item: "spoilage", rate: 0.5 },
+    { name: "co-product", entities: coproduct, item: "iron-bacteria", rate: 0.1 },
+    { name: "void route", entities: voiding, item: "jelly", rate: 0.5, refused: true },
+    { name: "void route", entities: voiding, item: "yumako-mash", rate: 0.5, refused: true },
+])("checks generation of the $item cut of the $name paste", async ({ entities, item, rate, refused }) => {
+    const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: { item: "blueprint", entities } }))).toString("base64");
+    const cut = importBlueprint(text, { research: RESEARCH, answers: {}, product: item }, DATA);
+    if (cut.kind !== "build") throw new Error(cut.problem);
+    expect(cut.selection?.product).toBe(item);
+    expect(cut.questions).toEqual([]);
+    const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item, copies: 1, items_per_second: rate })));
+    const generate = () => generateClockAlternatives(config, { logger: quiet });
+    if (refused) expect(generate).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
+    else expect(summaryOf(generate())).not.toBeNull();
 });

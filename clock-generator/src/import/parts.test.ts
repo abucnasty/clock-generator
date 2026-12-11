@@ -13,7 +13,8 @@ const BEACON = textOf("src/import/fixtures/parts/chemical-blade-beacon.scaffold"
 const PUBLIC = textOf("resources/config-samples/science/automation/automation-120-foundries-feed-belt-to-assembler.scaffold");
 const RESEARCH = JSON.parse(textOf("src/import/fixtures/parts/all-research.json")) as ImportInputs["research"];
 const INPUTS: ImportInputs = { research: RESEARCH, answers: {} };
-function run(text = MADE, change: Partial<ImportInputs> = {}): ImportBuild {
+type PasteChanges = Partial<ImportInputs> & { product?: string };
+function run(text = MADE, change: PasteChanges = {}): ImportBuild {
     const build = importBlueprint(text, { ...INPUTS, ...change }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
     return build;
@@ -37,6 +38,139 @@ const beltLane = (b: ImportBuild, first = 24, lane: 1 | 2 = 2): { ingredient: st
 };
 const keysets = [[63, 68, 73, 78], [100, 105, 110]];
 const encode = (raw: unknown) => "0" + Buffer.from(pako.deflate(JSON.stringify(raw))).toString("base64");
+
+const entitiesBlueprint = (entities: object[]) => encode({ blueprint: { item: "blueprint", entities } });
+const entity = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
+    ({ entity_number, name, position: { x, y }, ...fields });
+const source = (n: number, x: number, y: number, item: string) => entity(n, "infinity-chest", x, y, {
+    infinity_settings: { filters: [{ index: 1, name: item, count: 50, mode: "at-least" }] },
+});
+const arm = (n: number, x: number, y: number, direction = 0, item?: string) => entity(n, "fast-inserter", x, y, {
+    direction, ...(item !== undefined && { use_filters: true, filters: [{ index: 1, name: item }] }),
+});
+const assembler = (n: number, x: number, y: number, recipe: string) => entity(n, "assembling-machine-2", x, y, { recipe });
+const independent = [
+    assembler(1, 1.5, 1.5, "iron-gear-wheel"), source(11, 1.5, -1.5, "iron-plate"), arm(12, 1.5, -0.5),
+    arm(13, 1.5, 3.5), entity(14, "steel-chest", 1.5, 4.5),
+    assembler(2, 9.5, 1.5, "copper-cable"), source(21, 9.5, -1.5, "copper-plate"), arm(22, 9.5, -0.5),
+    arm(23, 9.5, 3.5), entity(24, "steel-chest", 9.5, 4.5),
+];
+const sameBelt = [
+    ...independent.slice(0, 4),
+    assembler(2, 4.5, 7.5, "copper-cable"), source(21, 4.5, 10.5, "copper-plate"), arm(22, 4.5, 9.5, 8),
+    arm(23, 4.5, 5.5, 8),
+    ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((x, i) => entity(30 + i, "fast-transport-belt", x, 4.5, { direction: 4 })),
+];
+const coproduct = [
+    entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
+    source(11, 0.5, -1.5, "jelly"), arm(12, 0.5, -0.5),
+    source(17, 2.5, -1.5, "nutrients"), arm(18, 2.5, -0.5),
+    arm(13, 0.5, 3.5, 0, "spoilage"), entity(14, "steel-chest", 0.5, 4.5),
+    arm(15, 2.5, 3.5, 0, "iron-bacteria"), entity(16, "steel-chest", 2.5, 4.5),
+];
+function voidRoute(n: number, x: number, recipe: string, fruit: string, item: string) {
+    return [
+        entity(n, "biochamber", x, 3.5, { recipe }), source(n + 1, x, 0.5, fruit), arm(n + 2, x, 1.5),
+        source(n + 3, x, 6.5, "nutrients"), arm(n + 4, x, 5.5, 8), arm(n + 5, x + 2, 2.5, 12, item),
+        arm(n + 8, x + 2, 4.5, 12, item), entity(n + 6, "recycler", x + 3.5, 2, { direction: 8 }),
+        entity(n + 7, "recycler", x + 3.5, 6),
+    ];
+}
+
+describe("terminal product sections", () => {
+    it("asks for one product from independent routes and takes all of its producers", () => {
+        const whole = run(entitiesBlueprint(independent));
+        expect(whole.questions).toEqual([]);
+        expect(whole.machines.map(m => m.recipe)).toEqual(["iron-gear-wheel", "copper-cable"]);
+        expect(numbers(whole, "inserters")).toEqual([12, 13, 22, 23]);
+        expect(whole.suggested_target).toBeNull();
+        expect(whole).toMatchObject({ products: [{ item: "copper-cable", units: [2] }, { item: "iron-gear-wheel", units: [1] }] });
+        const extra = [...independent, assembler(3, 17.5, 1.5, "iron-gear-wheel")];
+        expect(run(entitiesBlueprint(extra))).toMatchObject({ products: expect.arrayContaining([{ item: "iron-gear-wheel", units: [1, 3] }]) });
+        expect(run(entitiesBlueprint(independent), { product: "unknown", selection: [1] }).selection).toBeNull();
+        expect(run(entitiesBlueprint(independent), { product: "iron-gear-wheel", selection: [2] }).selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
+    });
+
+    it("offers two products even when the drops share a physical belt", () => {
+        const text = entitiesBlueprint(sameBelt);
+        const whole = run(text);
+        expect(whole.questions).toEqual([]);
+        expect(whole.parts).toEqual([]);
+        expect(whole).toMatchObject({ products: [{ item: "copper-cable", units: [2] }, { item: "iron-gear-wheel", units: [1] }] });
+        for (const [item, machine, inserters] of [["iron-gear-wheel", 1, [12, 13]], ["copper-cable", 2, [22, 23]]] as const) {
+            const cut = run(text, { product: item, setpoint: { item: "stone" } });
+            expect(numbers(cut, "machines")).toEqual([machine]);
+            expect(numbers(cut, "inserters")).toEqual(inserters);
+            expect(cut.selection).toMatchObject({ product: item, units: [machine], lanes: [{ line: 30, item, target: true }] });
+            expect(cut.suggested_target?.target.item).toBe(item);
+            if (cut.output_lines !== null) expect(cut.output_lines_item).toBe(item);
+        }
+    });
+
+    it("does not offer the product that returns to another machine on its belt", () => {
+        const text = entitiesBlueprint([
+            ...sameBelt.filter(e => ![2, 21, 22, 23].includes(e.entity_number)),
+            assembler(2, 4.5, 7.5, "transport-belt"), arm(23, 4.5, 5.5),
+            source(21, 4.5, 10.5, "iron-plate"), arm(22, 4.5, 9.5, 8),
+            arm(24, 6.5, 7.5, 12), entity(25, "steel-chest", 7.5, 7.5),
+        ]);
+        const whole = run(text);
+        expect(whole.suggested_target?.target.item).toBe("transport-belt");
+        expect(whole).toMatchObject({ products: [{ item: "transport-belt", units: [2] }] });
+    });
+
+    it("offers a co-product with a proved route and uses its own rate on the same unit", () => {
+        const text = entitiesBlueprint(coproduct);
+        const whole = run(text);
+        expect(whole.questions).toEqual([]);
+        expect(numbers(whole, "machines")).toEqual([1]);
+        expect(whole).toMatchObject({ products: [{ item: "iron-bacteria", units: [1] }, { item: "spoilage", units: [1] }] });
+        const bacteria = run(text, { product: "iron-bacteria" });
+        const spoilage = run(text, { product: "spoilage" });
+        expect(bacteria.selection).toMatchObject({ product: "iron-bacteria", units: [1] });
+        expect(spoilage.selection).toMatchObject({ product: "spoilage", units: [1] });
+        expect(bacteria.suggested_target?.target).toMatchObject({ item: "iron-bacteria", copies: 1 });
+        expect(spoilage.suggested_target?.target).toMatchObject({ item: "spoilage", copies: 1 });
+        expect(bacteria.suggested_target!.target.items_per_second / spoilage.suggested_target!.target.items_per_second).toBeCloseTo(0.025);
+        expect(run(entitiesBlueprint(coproduct.slice(0, -2)))).toMatchObject({ products: [{ item: "spoilage", units: [1] }] });
+    });
+
+    it("retains both recycler links and the incoming feed of each terminal void loop", () => {
+        const jelly = voidRoute(1, 1.5, "jellynut-processing", "jellynut", "jelly");
+        const mash = voidRoute(21, 13.5, "yumako-processing", "yumako", "yumako-mash");
+        const text = entitiesBlueprint([...jelly, ...mash]);
+        const edges = (build: ImportBuild) => {
+            const byId = new Map(build.entities.filter(e => e.row?.list === "machines").map(e => [e.row!.id, e.entity_number]));
+            return build.machines.flatMap(m => m.result_target?.type === "machine" ? [[byId.get(m.id), byId.get(m.result_target.id)]] : []);
+        };
+        const whole = run(text);
+        expect(edges(whole)).toEqual([[7, 8], [8, 7], [27, 28], [28, 27]]);
+        expect(whole).toMatchObject({ products: [{ item: "jelly", units: [1] }, { item: "yumako-mash", units: [21] }] });
+        for (const [product, n] of [["jelly", 1], ["yumako-mash", 21]] as const) {
+            const cut = run(text, { product });
+            expect(numbers(cut, "machines")).toEqual([n, n + 6, n + 7]);
+            expect(numbers(cut, "inserters")).toEqual([n + 2, n + 4, n + 5, n + 8]);
+            expect(edges(cut)).toEqual([[n + 6, n + 7], [n + 7, n + 6]]);
+            expect(cut.suggested_target?.target.item).toBe(product);
+        }
+        const productiveTarget = entity(8, "biochamber", 5.5, 5.5, { recipe: "iron-bacteria" });
+        const control = run(entitiesBlueprint([...jelly.slice(0, -1), productiveTarget, ...mash]));
+        expect(edges(control)).toContainEqual([7, 8]);
+        expect(control).toMatchObject({ products: expect.arrayContaining([expect.objectContaining({ item: "yumako-mash" })]) });
+        expect(control).not.toMatchObject({ products: expect.arrayContaining([expect.objectContaining({ item: "jelly" })]) });
+    });
+
+    it("does not suggest the returns of a closed void loop with no producer", () => {
+        const route = voidRoute(1, 1.5, "jellynut-processing", "jellynut", "jelly");
+        const whole = run(entitiesBlueprint([
+            ...route.filter(e => [6, 7, 8, 9].includes(e.entity_number)),
+            source(11, 2.5, 2.5, "jelly"), source(12, 2.5, 4.5, "jelly"),
+        ]));
+        expect(numbers(whole, "machines")).toEqual([7, 8]);
+        expect(whole).toMatchObject({ products: [] });
+        expect(whole.suggested_target).toBeNull();
+    });
+});
 
 describe("sections with no clocked machine", () => {
     const gear = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel" };

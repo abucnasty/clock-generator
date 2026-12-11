@@ -3,7 +3,7 @@ import { BLUEPRINT_FAILED_PROMPT, IMPORT_CAUSE_WORDS } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | 'questions' | 'asking' | 'geometry' | 'crossings' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'nothing';
     text: string;
     progress: boolean;
 }
@@ -20,6 +20,7 @@ export interface PasteState {
         asking: boolean;
         missingCircuitRecipes?: readonly number[];
         requesterBlockers?: ImportBuild['requester_blockers'];
+        choosingProduct?: boolean;
     } | null;
     itemLabel?: (item: string) => string;
     /** The crossings of this preview are acknowledged */
@@ -40,6 +41,7 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
         causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
+    if (blueprint?.choosingProduct) causes.push({ code: 'product', text: IMPORT_CAUSE_WORDS.product, progress: false });
     if (blueprint?.asking) causes.push({ code: 'asking', text: IMPORT_CAUSE_WORDS.asking, progress: true });
     if (preview.geometryProblem) causes.push({ code: 'geometry', text: preview.geometryProblem, progress: false });
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });

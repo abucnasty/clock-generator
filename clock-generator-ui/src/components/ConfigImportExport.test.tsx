@@ -24,6 +24,7 @@ import { PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { PASTE_PROMPTS } from '../utils/wayIn';
 import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
 import { GameNamesContext } from '../hooks/useGameNames';
+import { workerAnswerOf } from '../test/madeBuild';
 
 const validate = vi.hoisted(() => vi.fn());
 // each render of a machine row's field (its input named "Speed, …" or "Productivity, …"); the other fields are not counted
@@ -346,6 +347,173 @@ describe('a pasted blueprint', () => {
             expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1].filters).toEqual(['iron-plate']);
         });
     });
+
+    describe('terminal product choice', () => {
+        const instruction = 'This blueprint has more than one product. Choose one as the setpoint.';
+        const entity = (entity_number: number, name: string, x: number, y: number, fields: object = {}) =>
+            ({ entity_number, name, position: { x, y }, ...fields });
+        const source = (n: number, x: number, y: number, item: string) => entity(n, 'infinity-chest', x, y, {
+            infinity_settings: { filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] },
+        });
+        const arm = (n: number, x: number, y: number, direction = 0, item?: string) => entity(n, 'fast-inserter', x, y, {
+            direction, ...(item !== undefined && { use_filters: true, filters: [{ index: 1, name: item }] }),
+        });
+        const encode = (entities: object[]) => encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never);
+        const independent = (open: boolean) => encode([
+            entity(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            ...(open ? Array.from({ length: 9 }, (_, index) => entity(31 + index, 'fast-transport-belt', 1.5 + index, -1.5, { direction: 4 }))
+                : [source(11, 1.5, -1.5, 'iron-plate'), source(21, 9.5, -1.5, 'copper-plate')]),
+            arm(12, 1.5, -0.5), arm(13, 1.5, 3.5), entity(14, 'steel-chest', 1.5, 4.5),
+            entity(2, 'assembling-machine-2', 9.5, 1.5, { recipe: 'copper-cable' }),
+            arm(22, 9.5, -0.5), arm(23, 9.5, 3.5), entity(24, 'steel-chest', 9.5, 4.5),
+        ]);
+        const coproduct = () => {
+            const output = (first: number, turn: boolean, item: string) => {
+                const at = (n: number, name: string, x: number, y: number, fields: object = {}) =>
+                    entity(n, name, turn ? 3 - x : x, turn ? 9 - y : y, fields);
+                const facing = (angle: number) => ({ direction: (angle + (turn ? 8 : 0)) % 16 });
+                return [
+                    ...Array.from({ length: 5 }, (_, i) => at(first + i, 'turbo-transport-belt', i + 0.5, 0.5, facing(4))),
+                    at(first + 5, 'turbo-loader', 6, 0.5, { ...facing(4), type: 'input' }),
+                    at(first + 6, 'infinity-chest', 7.5, 0.5, { infinity_settings: { remove_unfiltered_items: true } }),
+                    at(first + 7, 'turbo-transport-belt', 2.5, 1.5, facing(0)),
+                    at(first + 8, 'fast-inserter', 1.5, 2.5, { ...facing(8), use_filters: true, filters: [{ index: 1, name: item }] }),
+                    at(first + 9, 'turbo-transport-belt', 1.5, 1.5, facing(4)),
+                ];
+            };
+            return encode([
+                entity(1, 'biochamber', 1.5, 4.5, { recipe: 'iron-bacteria' }),
+                source(11, -1.5, 3.5, 'jelly'), arm(12, -0.5, 3.5, 12),
+                source(17, -1.5, 5.5, 'nutrients'), arm(18, -0.5, 5.5, 12),
+                ...output(20, false, 'spoilage'), ...output(30, true, 'iron-bacteria'),
+            ]);
+        };
+        const realAnswer = (query: Extract<EngineQuery, { kind: 'pasted-blueprint' }>) =>
+            workerAnswerOf(query.text, query.inputs, query.inputs.research);
+        const status = (dialog: HTMLElement, item: string) =>
+            vi.waitFor(() => expect(dialog.querySelector('[data-part-status]')?.textContent).toMatch(new RegExp(`Selected product: ${item}\\.`, 'i')));
+        const choice = (dialog: HTMLElement, name: RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
+        const assertBlocked = () => {
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+        };
+        beforeEach(() => {
+            validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint' ? realAnswer(query) : incoming);
+            props.currentForm.setpoint = { item: 'stone', items_per_second: 2, copies: 1 };
+            props.target = props.currentForm.setpoint;
+        });
+
+        it.each([false, true])('requires one product even with a destination setpoint (open lane: %s)', async open => {
+            const { user } = Render();
+            await pasteText(independent(open));
+            const dialog = await dialogOpen();
+            const alert = within(dialog).queryByRole('alert', { name: 'This paste cannot be imported yet:' });
+            expect(alert?.textContent ?? '').toContain(instruction);
+            expect(choice(dialog, /iron.gear.wheel/i).checked).toBe(false);
+            expect(choice(dialog, /copper.cable/i).checked).toBe(false);
+            expect(dialog.querySelectorAll('[data-layout-part]')).toHaveLength(2);
+            expect(within(dialog).queryByRole('combobox', { name: 'Setpoint item' })).toBeNull();
+            assertBlocked();
+            const machines = within(dialog).getByRole('checkbox', { name: /^Machines \(/ });
+            await user.click(machines);
+            assertBlocked();
+            const crossings = within(dialog).getByRole('checkbox', { name: /^I understand these parts/ });
+            await user.click(crossings);
+            assertBlocked();
+            expect(asked('repeated-unit-conversion')).toHaveLength(0);
+            if (open) expect(alert?.textContent).toMatch(/Answer the \d+ questions? below/);
+        });
+
+        it('rejects stale product previews while switching and after clearing, then applies the current section', async () => {
+            const { user } = Render();
+            await pasteText(independent(false));
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('radio', { name: /iron.gear.wheel/i })).not.toBeNull();
+            await user.click(choice(dialog, /iron.gear.wheel/i));
+            await status(dialog, 'iron.gear.wheel');
+            const setpoint = within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
+            if (setpoint.checked && !setpoint.disabled) await user.click(setpoint);
+            let release!: () => void;
+            const held = new Promise<void>(resolve => { release = resolve; });
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint' && 'product' in query.inputs && query.inputs.product === 'copper-cable') await held;
+                return worker(query);
+            });
+            const layout = within(dialog).getByRole('group', { name: 'The layout of the build' });
+            fireEvent.click(within(layout).getByRole('button', { name: /^Machine 2\b/i }));
+            expect(lastBlueprintQuery().inputs).toMatchObject({ product: 'copper-cable' });
+            assertBlocked();
+            await user.click(within(dialog).getByRole('button', { name: 'Clear selection' }));
+            await act(async () => { release(); await held; });
+            assertBlocked();
+            expect(choice(dialog, /copper.cable/i).checked).toBe(false);
+            await user.click(choice(dialog, /copper.cable/i));
+            await status(dialog, 'copper.cable');
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            await user.click(apply());
+            expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
+            const form = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+            expect(form.setpoint).toEqual({ item: 'copper-cable', items_per_second: 3, copies: 1 });
+            expect(form.machines.map(machine => machine.recipe)).toEqual(['copper-cable']);
+            expect(form.inserters).toHaveLength(2);
+        });
+
+        it('applies either product and its own walk from a single physical unit', async () => {
+            seedProfiles('all-finite-research');
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return incoming;
+                const answer = realAnswer(query);
+                const exports = answer.questions.filter(question => question.kind === 'lane-export');
+                return exports.length === 0 ? answer
+                    : realAnswer({ ...query, inputs: { ...query.inputs, answers: {
+                        ...query.inputs.answers, ...Object.fromEntries(exports.map(question => [question.key, '0.1'])),
+                    } } });
+            });
+            const applyChoice = async (name: string, item: string, drop: number) => {
+                const { user } = Render();
+                await pasteText(coproduct());
+                const dialog = await dialogOpen();
+                expect(within(dialog).queryByRole('radio', { name: new RegExp(name, 'i') })).not.toBeNull();
+                await user.click(choice(dialog, new RegExp(name, 'i')));
+                await status(dialog, name);
+                const request = lastBlueprintQuery();
+                expect(realAnswer(request).selection).toMatchObject({ product: item, units: [1] });
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                const form = vi.mocked(props.onApplyPaste).mock.calls.at(-1)![0];
+                expect(form.setpoint.item).toBe(item);
+                expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-bacteria']);
+                expect(form.output_lines).toMatchObject({ drops: [{ entity: drop }] });
+            };
+            await applyChoice('spoilage', 'spoilage', 28);
+            cleanup();
+            await applyChoice('iron.bacteria', 'iron-bacteria', 38);
+            expect(props.onApplyPaste).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps Import gated when a lane answer invalidates the selected product', async () => {
+            validate.mockImplementation(async (query: EngineQuery) => query.kind !== 'pasted-blueprint' ? incoming : realAnswer(
+                Object.values(query.inputs.answers).includes('0.1') ? { ...query, text: independent(false) } : query,
+            ));
+            const { user } = Render();
+            await pasteText(coproduct());
+            const dialog = await dialogOpen();
+            await user.click(choice(dialog, /spoilage/i));
+            await status(dialog, 'spoilage');
+            const row = dialog.querySelector<HTMLElement>('[data-question^="lane-export:"]');
+            expect(row).not.toBeNull();
+            const input = within(row!).getByRole('textbox');
+            await user.clear(input);
+            await user.type(input, '0.1');
+            await user.tab();
+            await vi.waitFor(() => expect(within(dialog).queryByRole('radio', { name: /spoilage/i })).toBeNull());
+            assertBlocked();
+            expect(choice(dialog, /iron.gear.wheel/i).checked).toBe(false);
+        });
+    });
+
     /**
      * A blueprint of copies of one unit of two machines, written as the game's JSON. A copy, top to bottom: an infinity chest
      * of copper plates, an assembler of copper cable, an assembler of electronic circuits that takes the cable and iron plates
@@ -2343,8 +2511,8 @@ describe('a pasted blueprint', () => {
                         { entity_number: 3, name: 'assembling-machine-2', position: { x: 0.5, y: 2.5 }, recipe: B },
                         { entity_number: 4, name: 'fast-inserter', position: { x: 0.5, y: 4.5 }, direction: 0 },
                         { entity_number: 5, name: 'steel-chest', position: { x: 0.5, y: 5.5 } },
-                        { entity_number: 6, name: 'assembling-machine-2', position: { x: 30.5, y: 2.5 }, recipe: A },
-                        { entity_number: 7, name: 'infinity-chest', position: { x: 30.5, y: -0.5 }, ...plates('iron-plate') },
+                        { entity_number: 6, name: 'electric-furnace', position: { x: 30.5, y: 2.5 }, recipe: 'copper-plate' },
+                        { entity_number: 7, name: 'infinity-chest', position: { x: 30.5, y: -0.5 }, ...plates('copper-ore') },
                         { entity_number: 8, name: 'fast-inserter', position: { x: 30.5, y: 0.5 }, direction: 0 },
                         { entity_number: 9, name: 'fast-inserter', position: { x: 30.5, y: 4.5 }, direction: 0 },
                         { entity_number: 10, name: 'steel-chest', position: { x: 30.5, y: 5.5 } },

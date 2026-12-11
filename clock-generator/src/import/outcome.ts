@@ -29,6 +29,8 @@ export interface ImportInputs {
      * gives the whole paste.
      */
     selection?: readonly number[];
+    /** The terminal product chosen in the dialog. Its units come from the whole import. */
+    product?: string;
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
@@ -246,6 +248,14 @@ export interface ImportPart {
     units: number[];
 }
 
+/** A terminal item and the whole units needed for its production and route. */
+export interface ImportProduct {
+    item: string;
+    units: number[];
+    /** A reason the current re-import could not keep the choice. */
+    unavailable?: "route" | "rate";
+}
+
 /** A lane of the cut where items enter (`takes`) or leave (`drops`) the selection */
 export interface ImportCutLane {
     /** The first piece of the belt line */
@@ -272,6 +282,8 @@ export interface ImportCutLane {
 
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
+    /** The selected terminal item, even where it takes all the units of the paste. */
+    product?: string;
     /** Unit keys, sorted */
     units: number[];
     /** Keys of the parts those units belong to; more than one where the selection crossed parts */
@@ -340,6 +352,7 @@ export interface ImportBuild {
     /** The units in selectable parts of the whole paste; both empty where fewer than two parts have a machine row */
     units: ImportUnit[];
     parts: ImportPart[];
+    products?: ImportProduct[];
     /** Null for the whole paste */
     selection: ImportSelection | null;
     /** Null for the whole paste; with a selection, every other field is the cut's and this holds the whole paste's lists */
