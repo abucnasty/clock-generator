@@ -14,3 +14,5 @@ The belt inserter takes from the left lane of the belt (`near_lane` 1) beside a 
 ## Long-handed build
 
 Two legendary stack inserters feed the input belt from filtered infinity chests. An input-mode turbo loader drains the output belt into an infinity chest that removes all items. The feeders and drain are outside the clocked build.
+
+![Long-handed inserter scaffold for electronic circuits](screenshots/electronic-circuit-long-handed.jpg)
