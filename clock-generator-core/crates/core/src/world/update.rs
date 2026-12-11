@@ -1,5 +1,6 @@
-//! Visit order for one production tick. [`World::run_tick`] increments the tick, visits the drills,
-//! then walks the live inserter update list. On an ordinary hand update, the phase rule runs first.
+//! Visit order for one production tick. [`World::run_tick`] increments the tick, reads the controls
+//! of drills feeding machines, visits chest and belt drills, then walks the live inserter update list.
+//! On an ordinary hand update, the phase rule runs first.
 //! The timetable captures its control read when enabled. A reported transition goes to the selected
 //! pickup-lead, transfer and state trackers, in that order, before the hand steps and completes its
 //! scheduler update. Completion reads lane motion or drop room only when the sleep decision needs it.
@@ -7,8 +8,8 @@
 //! After the list, inserters in world order report display state and process wakes when game states
 //! are recorded. Otherwise only due wakes run. Next come the enabled copies, timetable and drop
 //! recorders, followed by machines in array order. Sleeping machines and those taking a lean step
-//! still run their observers. The tick finishes controls. [`step`] applies scheduled disturbances
-//! after the world tick succeeds.
+//! still run their observers. Drills feeding machines then drop and mine using their sampled controls.
+//! The tick finishes controls. [`step`] applies scheduled disturbances after the world tick succeeds.
 //!
 //! The part request's `probe_tick` in `clock-generator-core/crates/core/src/session/part.rs` visits
 //! machines if enabled, configured inserters in world order, then drills if enabled. It samples an active timeline last.
@@ -39,6 +40,8 @@ pub struct WakeTable {
     /// again, its next visit reads the same inventories and may take the lean step of a craft going on
     /// (`Machine::lean_step`); emptied with `machines`
     pub crafting: Vec<Option<MachineSeal>>,
+    /// Control answers for drills feeding machines, sampled before inserters and used after machines.
+    machine_drill_controls: Vec<(usize, bool)>,
 }
 
 /// What a machine's visit reads that others write: the write counts of its three inventories, and of its result
@@ -327,8 +330,15 @@ impl World {
     /// trackers, where the run asks for transitions).
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
-        {
-            for d in 0..self.drills.len() {
+        self.wakes.machine_drill_controls.clear();
+        for (d, drill) in self.drills.iter_mut().enumerate() {
+            if matches!(drill.target, Target::Machine { .. }) {
+                let enabled = drill.read_control(&self.machines, &self.containers, &self.belts, self.tick);
+                self.wakes.machine_drill_controls.push((d, enabled));
+            }
+        }
+        for d in 0..self.drills.len() {
+            if !matches!(self.drills[d].target, Target::Machine { .. }) {
                 self.run_drill(d)?;
             }
         }
@@ -582,6 +592,10 @@ impl World {
             self.wakes.machines[m] = still.then_some(seal);
             self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
         }
+        for i in 0..self.wakes.machine_drill_controls.len() {
+            let (d, enabled) = self.wakes.machine_drill_controls[i];
+            self.run_drill_with_control(d, enabled)?;
+        }
         self.finish_controls();
         Ok(())
     }
@@ -648,7 +662,12 @@ impl World {
 
     /// runDrills for one drill at the tick that stands: control rule, then mining, then its tick observers
     pub(crate) fn run_drill(&mut self, d: usize) -> Result<(), String> {
-        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick)?;
+        let enabled = self.drills[d].read_control(&self.machines, &self.containers, &self.belts, self.tick);
+        self.run_drill_with_control(d, enabled)
+    }
+
+    fn run_drill_with_control(&mut self, d: usize, enabled: bool) -> Result<(), String> {
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick, enabled)?;
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
         }
