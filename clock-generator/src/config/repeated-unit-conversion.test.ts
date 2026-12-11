@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
-import { planRepeatedUnitConversion } from './repeated-unit-conversion';
+import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
 import { validateConfig } from '../crafting/plan/validate-config';
 import { FeasibilityError } from './errors';
 
@@ -25,6 +25,26 @@ function eightUnits(): Config {
 }
 
 describe('complete repeated-unit conversion', () => {
+    it('proves translated pairs without a target and refuses a different ordered connection', () => {
+        const source: RepeatedUnitSource = {
+            machines: [1.5, 9.5].flatMap((x, index) => [
+                { id: 2 * index + 1, position: { x, y: 1.5 }, recipe: 'copper-cable', crafting_speed: 0.75, productivity: 0 },
+                { id: 2 * index + 2, position: { x, y: 5.5 }, recipe: 'electronic-circuit', crafting_speed: 0.75, productivity: 0 },
+            ]),
+            inserters: [1.5, 9.5].map((x, index) => ({
+                id: index + 1, position: { x, y: 3.5 }, source: { type: 'machine', id: 2 * index + 1 }, sink: { type: 'machine', id: 2 * index + 2 },
+            })),
+            belts: [],
+        };
+        expect(repeatedUnitStructure(source)).toEqual({ splits: [2], units: [
+            { machines: [1, 2], inserters: [1], chests: [], drills: [] },
+            { machines: [3, 4], inserters: [2], chests: [], drills: [] },
+        ] });
+        const [first, second] = source.inserters;
+        expect(repeatedUnitStructure({ ...source, inserters: [first, { ...second, source: second.sink, sink: second.source }] })).toBeNull();
+        expect(repeatedUnitStructure({ machines: [], inserters: [], belts: [] })).toBeNull();
+    });
+
     it('numbers a named unit by proof order, even with sparse machine ids', () => {
         const source = eightUnits();
         source.belts[0].lanes.push({ ...source.belts[0].lanes[0] });

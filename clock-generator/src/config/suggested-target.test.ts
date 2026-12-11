@@ -6,6 +6,8 @@ import { computeMachineFacts } from "../entities/traits/machine-facts-of";
 import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
 import { BeltConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration } from "./schema";
 import { inferSuggestedTarget, parseSuggestedTarget, suggestedTargetOf } from "./suggested-target";
+import { FactorioDataService } from "../data/factorio-data-service";
+import type { FactorioData } from "../data/factorio-data-types";
 
 type MachineInput = Omit<MachineConfiguration, "id"> & { id?: number };
 
@@ -90,6 +92,22 @@ describe("parseSuggestedTarget, for the field the Sidecar writes (`recipe`) and 
 });
 
 describe("inferSuggestedTarget", () => {
+    it("finds no terminal product when two productive recipes consume each other's products", () => {
+        const data = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
+        const cable = assembler("copper-cable");
+        const circuit = assembler("electronic-circuit");
+        FactorioDataService.initialize({ ...data, recipe: { ...data.recipe,
+            "copper-cable": { ...data.recipe["copper-cable"], ingredients: [{ type: "item", name: "electronic-circuit", amount: 1 }] },
+        } });
+        try {
+            expect(factsRate(cable)).toBeGreaterThan(0);
+            expect(factsRate(circuit)).toBeGreaterThan(0);
+            expect(inferSuggestedTarget(machines(cable, circuit, cable, circuit))).toEqual(O.none);
+        } finally {
+            FactorioDataService.initialize(data);
+        }
+    });
+
     it("suggests the product of a single machine at its output rate", () => {
         const gear = assembler("iron-gear-wheel");
         expect(inferSuggestedTarget(machines(gear))).toEqual(

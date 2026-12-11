@@ -80,13 +80,13 @@ export {
 
 export { validateCopies, findRepeatedUnits } from './config/copies-validator';
 export type { RepeatedUnits } from './config/copies-validator';
-export { planRepeatedUnitConversion } from './config/repeated-unit-conversion';
+export { planRepeatedUnitConversion, repeatedUnitStructure } from './config/repeated-unit-conversion';
 export { withoutOutsideSupply } from './config/outside-supply';
 export { AssertionError } from './common/assert';
 export type {
     ConversionEntityKind, RetainedConversionEntity, RetainedConversionEntities,
     RepeatedUnitConversionReasonCode, RepeatedUnitConversionReason,
-    RepeatedUnitConversionPlan, RepeatedUnitConversionResult,
+    RepeatedUnitConversionPlan, RepeatedUnitConversionResult, RepeatedUnitSource, RepeatedUnitStructure,
 } from './config/repeated-unit-conversion';
 
 export {
