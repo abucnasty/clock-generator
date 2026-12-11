@@ -398,8 +398,8 @@ pickup drops into it. Disposal-only chests never supply ingredients.
 
 From a belt, an infinity chest with removal off and no filters is a chest of 48 slots of the one item the belt pickup
 brings, as a buffer chest of that item is. A belt pickup into an infinity chest that removes unfiltered items, or that has
-any filter, is refused with a repair. If none of its belt pickups can move an item into the chest, Check names the idle
-inserters to remove.
+any filter, is refused with a repair. If none of its belt pickups can move an item into the chest, Check names the
+inserters that pick up nothing and says to remove them.
 
 #### Using Chests with Inserters
 
