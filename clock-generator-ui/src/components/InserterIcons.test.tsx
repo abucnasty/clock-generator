@@ -29,7 +29,7 @@ describe('the Diagram', () => {
         { name: 'a fast inserter of Rare quality', data: { prototype: 'fast-inserter', quality: 'rare' }, shown: assetOf('fast-inserter', 'rare') },
         { name: 'Automatic', data: {}, shown: assetOf('stack-inserter', 'legendary') },
     ])('draws its node as $name', ({ data, shown }) => {
-        const { container } = show(<ReactFlowProvider><InserterFlowNode {...{ data: { inserterId: 2, stackSize: 4, ...data } } as never} /></ReactFlowProvider>);
+        const { container } = show(<ReactFlowProvider><InserterFlowNode {...{ data: { inserterId: 2, stackSize: 4, ...data } } as unknown as Parameters<typeof InserterFlowNode>[0]} /></ReactFlowProvider>);
         expect(pictures(container).slice(0, 2)).toEqual(shown);
     });
 });

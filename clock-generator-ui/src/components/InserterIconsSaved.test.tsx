@@ -17,7 +17,7 @@ describe('a run\'s saved inserters', () => {
     it('draw the replay node of an inserter from its graph node', () => {
         const data = { inserterId: 2, stackSize: 4, prototype: 'fast-inserter', quality: 'rare', identity: 'inserter:2',
             snapshot: { inventory: [] }, effects: [] };
-        const { container } = show(<ReactFlowProvider><ReplayNode {...{ data } as never} /></ReactFlowProvider>);
+        const { container } = show(<ReactFlowProvider><ReplayNode {...{ data } as unknown as Parameters<typeof ReplayNode>[0]} /></ReactFlowProvider>);
         expect(pictures(container).slice(0, 2)).toEqual(assetOf('fast-inserter', 'rare'));
     });
 

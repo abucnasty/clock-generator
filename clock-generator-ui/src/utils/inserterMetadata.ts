@@ -14,7 +14,7 @@ const CAPACITY: Record<string, number> = {
 export const INSERTER_KINDS = ['inserter', 'long-handed-inserter', 'fast-inserter', 'bulk-inserter', 'stack-inserter'] as const;
 
 /** A row whose place in the world was captured: its position, or a drop position on a belt */
-export function hasCapturedGeometry(inserter: Pick<InserterFormData, 'position' | 'source' | 'sink'>): boolean {
+function hasCapturedGeometry(inserter: Pick<InserterFormData, 'position' | 'source' | 'sink'>): boolean {
     return inserter.position !== undefined || inserter.sink.drop !== undefined || ('drop' in inserter.source && inserter.source.drop !== undefined);
 }
 
