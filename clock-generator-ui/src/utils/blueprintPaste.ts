@@ -287,7 +287,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'ids-problem:bad-input': 'the site could not give it a number.',
     'ids-problem:bad-entry': 'the site could not give it a number.',
     'ids-problem:no-machine-data': 'the site has no data for this machine.',
-    'pickup:bend': 'This belt bend pickup is not supported.',
+    'pickup:bend': 'this belt bend pickup is not supported.',
     'pickup:splitter': 'it picks up from a splitter, which the clock generator does not take.',
     'pickup:unsupported': 'its pickup is of a kind the clock generator does not take.',
     'pickup:inline': 'it picks up in line with the belt, which the clock generator does not take.',
