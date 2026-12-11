@@ -490,6 +490,34 @@ describe('an infinity chest that a belt pickup fills', () => {
         + 'can drop into an infinity chest only when the chest keeps the items, so this build cannot be clocked. '
         + 'Turn off "Remove unfiltered items" on Chest 1.';
 
+    it('names the idle belt pickup live and in Check, and Check passes after removing it', async () => {
+        const working = build(false);
+        const [feed, take, output] = working.inserters;
+        const [buffer, sink] = working.chests!;
+        const gear = {
+            ...working,
+            inserters: [
+                { ...feed, sink: { type: 'chest' as const, id: 2 } },
+                { ...take, source: { type: 'chest' as const, id: 2 } },
+                { ...output, sink: { type: 'chest' as const, id: 1 } },
+            ],
+            chests: [{ ...sink, id: 1 }, { ...buffer, id: 2 }],
+        };
+        const config = {
+            ...gear,
+            belts: [...gear.belts, { ...gear.belts[0], id: 2 }],
+            inserters: [...gear.inserters, { ...feed, id: 6, source: { ...feed.source, id: 2 },
+                sink: { type: 'chest' as const, id: 1 }, filters: ['copper-plate'] }],
+        };
+        const message = 'Inserter 6 picks up nothing: its filters leave out every item on Belt 2. '
+            + 'Chest 1 removes unfiltered items, so this build cannot be clocked. Remove Inserter 6.';
+        expect.soft(await coverageOf(config)).toMatchObject({ refusal: message, refusal_inserters: [6] });
+        expect.soft(await send({ type: 'validate', requestId: 43, config })).toMatchObject({
+            type: 'validation-failed', message, diagnostics: [{ kind: 'inserters', ids: [6], message }],
+        });
+        expect(await send({ type: 'validate', requestId: 44, config: { ...config, inserters: gear.inserters } })).toMatchObject({ type: 'validated' });
+    });
+
     it('is refused live while it removes unfiltered items, and is a chest of the belt\'s item once removal is off', async () => {
         expect(await coverageOf(build(true))).toMatchObject({ refusal: removes, refusal_inserters: [1] });
         const kept = await coverageOf(build(false));

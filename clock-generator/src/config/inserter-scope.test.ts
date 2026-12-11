@@ -500,6 +500,49 @@ describe("a belt pickup into a chest", () => {
     const textB = "Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest with filters. A belt pickup can drop into "
         + "an infinity chest only when the chest has no filters, so this build cannot be clocked. Clear the filters of Chest 1.";
 
+    const idlePickup = (id: number, belt: number, chest: number, why: string, setting = "removes unfiltered items") =>
+        `Inserter ${id} picks up nothing: ${why}. Chest ${chest} ${setting}, so this build cannot be clocked. Remove Inserter ${id}.`;
+    const filtersLeaveOut = (belt: number) => `its filters leave out every item on Belt ${belt}`;
+    const noBeltItem = (belt: number) => `Belt ${belt} has no item set`;
+
+    describe("an idle belt pickup into an infinity chest that cannot buffer its items", () => {
+        const filtered = { ...empty, item_filter: [{ item_name: "iron-plate", request_count: 100 }] };
+        const whitelist = ["copper-plate"];
+        it.each([
+            { name: "a removing chest and a fully blank belt", chest: removes, extra: { lanes: [emptyLane, emptyLane] }, why: noBeltItem(1), setting: "removes unfiltered items" },
+            { name: "a removing chest and a belt with one blank lane", chest: removes, extra: { lanes: [lane, emptyLane], filters: whitelist }, why: filtersLeaveOut(1), setting: "removes unfiltered items" },
+            { name: "a filtered chest and a fully blank belt", chest: filtered, extra: { lanes: [emptyLane, emptyLane] }, why: noBeltItem(1), setting: "has filters set" },
+        ])("names the idle pickup for $name", ({ chest, extra, why, setting }) => {
+            expect(beltPickupSinkRefusal(raw(chest, extra))).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, why, setting) });
+        });
+
+        it("gives each idle pickup's removal in config order", () => {
+            const config = raw(removes, { filters: whitelist, inserters: [armInto(7, 2, 1), armInto(5, 2, 1)], belts: [idleBelt] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 7, 5],
+                message: [idlePickup(1, 1, 1, filtersLeaveOut(1)), idlePickup(7, 2, 1, noBeltItem(2)), idlePickup(5, 2, 1, noBeltItem(2))].join(" ") });
+        });
+
+        it("appends the idle pickup after a refusal at another chest, with ids in config order", () => {
+            const config = raw(removes, { filters: whitelist, inserters: [armInto(5, 1, 4)], chests: [{ id: 4, ...removes }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 5],
+                message: `${textA(5, 4)} ${idlePickup(1, 1, 1, filtersLeaveOut(1))}` });
+        });
+
+        it("keeps the put fix on a belt whose idle blacklisting pickup is being removed", () => {
+            const idle = { ...armInto(6, 2, 4), filter_mode: "blacklist", filters: ["copper-plate"] };
+            const config = raw(steel48, { inserters: [armInto(5, 2, 1), idle], belts: [copperBelt], chests: [{ id: 4, ...removes }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [5, 6], message:
+                "Inserter 5 takes from Belt 2 and drops into Chest 1, which holds iron plate. "
+                + `${movesOne} Put iron plate on Belt 2 or move Inserter 5 to a belt that carries it, and set the filters of Inserter 5 `
+                + `to iron plate only; or remove Inserter 5. ${idlePickup(6, 2, 4, filtersLeaveOut(2))}` });
+        });
+
+        it("leaves a pickup whose belt is missing to the config check", () => {
+            const config = raw(removes);
+            expect(beltPickupSinkRefusal({ ...config, belts: [] })).toBeNull();
+        });
+    });
+
     describe("into an infinity chest that keeps what it is given", () => {
         it.each([
             { name: "removal absent", chest: empty },
@@ -571,9 +614,9 @@ describe("a belt pickup into a chest", () => {
             expect(() => validateConfig(config)).toThrow(textB);
         });
 
-        it("leaves one that removes alone when the arm moves nothing of the belt", () => {
+        it("asks to remove the idle arm into a chest that removes unfiltered items", () => {
             const config = throughChest(removes, { filters: ["copper-plate"] });
-            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, filtersLeaveOut(1)) });
         });
 
         it("refuses one that two items reach from the belt, naming both and the filters to set", () => {
@@ -792,9 +835,9 @@ describe("a belt pickup into a chest", () => {
                     + `and Belt 2 carries no item. ${movesOne} ${fix}`, [1]);
             });
 
-            it("leaves a chest with a filter row alone, as before, when the arm's filters give it no item", () => {
+            it("asks to remove the idle arm into a chest with a filter row", () => {
                 const config = beltFed({ type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }, { filters: ["copper-plate"] });
-                expect(beltPickupSinkRefusal(config)).toBeNull();
+                expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, filtersLeaveOut(1), "has filters set") });
             });
         });
 

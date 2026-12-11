@@ -1,8 +1,8 @@
 /**
  * A machine whose recipe a circuit sets (control_behavior.set_recipe). With no wire, no signal reaches it, so the import
  * uses the recipe the blueprint holds, as the note `circuit:recipe` says. With a circuit wire, the recipe is the circuit's
- * and the import leaves the machine out: noted `circuit:wired-recipe`, with no row, in no unit, and no lane question
- * from it alone. A lane that it and a known drop share is asked: the known drop does not settle it.
+ * and the import leaves the machine out: noted `circuit:wired-recipe`, with no row and in no unit. The import asks what
+ * its drop puts on a lane that the build takes from, including a lane it shares with a known drop.
  *
  * The mock blueprint `fixtures/circuit-recipe/two-foundries.json`, read as JSON and encoded here: foundry 1 (casting iron
  * gear wheel) and foundry 2 (casting steel) set their recipe by circuit and have no wire. Their arms 3 and 4 drop on
@@ -81,8 +81,8 @@ describe("a machine whose recipe a circuit wire sets", () => {
     it("asks no question about the lane only it drops on", () => {
         expect(run(wired(BOTH, without([30, 31]))).questions).toEqual([]);
     });
-    it("asks no question about the lane only it drops on, though the taker takes several items", () => {
-        expect(laneQuestions(run(wired(BOTH)))).not.toContain("lane-item:10:2");
+    it("asks what the lane holds where a wired machine feeds it and an inserter takes from it", () => {
+        expect(laneQuestions(run(wired(BOTH)))).toContain("lane-item:10:2");
     });
 
     describe("beside one with no wire (foundry 1 wired, 2 not)", () => {

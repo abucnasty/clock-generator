@@ -31,14 +31,20 @@ function Swatch({ part }: { part: number }) {
 }
 
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
-function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: string | undefined; onAnswer: (key: string, value: string) => void }) {
+function CutLane({ lane, itemAsked, answer, onAnswer }: {
+    lane: ImportCutLane;
+    itemAsked: boolean;
+    answer: string | undefined;
+    onAnswer: (key: string, value: string) => void;
+}) {
     const { itemLabel } = useGameNames();
     const typed = Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
     // a pass through the field writes nothing; an edit, even to the lane's own capacity, is a value the user stated
     const edited = useRef(false);
-    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'its item is asked below'}</Typography> : <>
+    const blankLabel = lane.empty ? 'empty' : itemAsked ? 'its item is asked below' : 'item unknown';
+    const item = lane.item === '' ? <Typography variant="body2" color="text.secondary">{blankLabel}</Typography> : <>
         <FactorioIcon name={lane.item} size={20} /><Typography variant="body2" sx={{ minWidth: 120 }}>{itemLabel(lane.item)}</Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
@@ -58,11 +64,16 @@ function CutLane({ lane, answer, onAnswer }: { lane: ImportCutLane; answer: stri
     </Box>;
 }
 
-function CutLanes({ lanes, answers, onAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer'> & { lanes: readonly ImportCutLane[] }) {
+function CutLanes({ lanes, questions, answers, onAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer'> & {
+    lanes: readonly ImportCutLane[];
+    questions: PastedBlueprint['questions'];
+}) {
     if (lanes.length === 0) return null;
     return <Box role="group" aria-label="Where the selection is cut" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
         <Typography variant="subtitle2">Where the selection is cut: the belts it touches</Typography>
         {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
+            itemAsked={lane.awaits_drill_ore === true
+                || questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane)}
             answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} />)}
     </Box>;
 }
@@ -87,7 +98,7 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect }
             {selected !== null && <Typography variant="body2" role="status" data-part-status="">Selected product: {itemLabel(selected)}.</Typography>}
             <Button size="small" onClick={() => onSelect(null)}>Clear selection</Button>
         </Box>}
-        {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} answers={answers} onAnswer={onAnswer} />}
+        {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }
 
@@ -144,6 +155,6 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
                     label={`Unit ${ordinal + 1} (${unit.machines.map(number => entityLabel('machine', wholeId(number))).join(', ')})`} />
             </Box>)}
         </Box>)}
-        {selection !== null && <CutLanes lanes={selection.lanes} answers={answers} onAnswer={onAnswer} />}
+        {selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
     </Box>;
 }

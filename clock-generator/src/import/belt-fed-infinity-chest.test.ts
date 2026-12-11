@@ -265,9 +265,9 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
             expect(recipeOf(build)).toBe("iron-plate");
         });
 
-        it("does not ask lane 1 where no wired drop reaches it from another line (control)", () => {
+        it("asks lane 1 where only the wired drop on its own line reaches it", () => {
             const build = paste([...plain(), { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } }, ...local], { "lane-item:1:2": "iron-ore" }, { wires: [[43, 1, 50, 1]] });
-            expect(keys(build)).not.toContain("lane-item:1:1");
+            expect(keys(build)).toContain("lane-item:1:1");
         });
     });
 });
