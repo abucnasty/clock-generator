@@ -22,6 +22,7 @@ const belt = (entity_number: number, x: number, y: number) => ({ entity_number, 
 const arm = (entity_number: number, x: number, y: number, direction: number, extra: object = {}) => ({ entity_number, name: "stack-inserter", position: { x, y }, direction, ...extra });
 const stock = (name: string) => ({ filters: [{ index: 1, name, count: 1, mode: "at-least" }], remove_unfiltered_items: false });
 const infinity = (entity_number: number, x: number, y: number, infinity_settings: object) => ({ entity_number, name: "infinity-chest", position: { x, y }, infinity_settings });
+const chest = (entity_number: number, x: number, y: number) => ({ entity_number, name: "steel-chest", position: { x, y } });
 const only = (name: string) => ({ use_filters: true, filters: [{ index: 1, name }] });
 
 const LINE = [belt(1, 0.5, 0.5), belt(2, 0.5, 1.5)];
@@ -40,7 +41,7 @@ const WIRED = [
     { entity_number: 23, name: "assembling-machine-3", position: { x: -2.5, y: -1.5 }, control_behavior: { set_recipe: true } },
 ];
 /** Inserter 41 drops iron ore from infinity chest 42 onto belt 40, which runs onto belt 1 */
-const UPSTREAM_IRON = [belt(40, 0.5, -0.5), arm(41, -0.5, -0.5, 12), infinity(42, -1.5, -0.5, stock("iron-ore"))];
+const UPSTREAM_IRON = [belt(40, 0.5, -0.5), arm(41, -0.5, -0.5, 12), infinity(42, -1.5, -0.5, stock("iron-ore")), chest(44, 0.5, -1.5)];
 /**
  * Inserter 68 takes iron plate (its whitelist) off belt 2 into steel chest 70; inserter 71 takes from the chest into gear
  * machine 67. Machine 69 stands apart, so that machine 67's unit can be selected alone.
@@ -182,7 +183,7 @@ describe("ruling 3: a circuit-set inserter uses its imported filter to supply a 
     });
 
     it("reads the chest's iron ore from the only drop and flags inserter 45's filters for checking", () => {
-        const build = paste([...BASE(), ...circuit()], {}, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...BASE(), ...circuit(), chest(44, 0.5, -0.5)], {}, { wires: [[45, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
         expect(build.belts[0]?.lanes[0]?.ingredient).toBe("iron-ore");
         expect(build.notes).toContainEqual({ code: "circuit:filters", entity_number: 45, please_check: true });
@@ -247,6 +248,7 @@ describe("ruling 5: a lane reached through a splitter waits for the drills upstr
         { entity_number: 32, name: "steel-chest", position: { x: -1.5, y: -5.5 } },
         arm(33, -0.5, -5.5, 12),
         belt(25, 0.5, -5.5), belt(24, 0.5, -4.5), belt(26, 0.5, -3.5), belt(27, 0.5, -2.5),
+        chest(34, 0.5, -6.5),
     ];
     const OTHER_LANE = [
         { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: -3.5 } },

@@ -46,6 +46,7 @@ const BLUEPRINT = {
             { entity_number: 22, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
             { entity_number: 23, name: "stack-inserter", position: { x: 2.5, y: 1.5 }, direction: 0 },
             { entity_number: 24, name: "steel-chest", position: { x: 2.5, y: 2.5 } },
+            { entity_number: 25, name: "steel-chest", position: { x: -0.5, y: 0.5 } },
         ],
     },
 };
@@ -72,7 +73,7 @@ describe("a chest that no inserter touches", () => {
         expect(build.chests.map((c) => c.position)).not.toContainEqual({ x: 5.5, y: 0.5 });
         expect(build.chests.map((c) => c.position)).not.toContainEqual({ x: 5.5, y: 4.5 });
         for (const n of [5, 15]) expect(build.entities.find((e) => e.entity_number === n)!.row).toBeUndefined();
-        expect(build.notes.filter((n) => n.code === "chest:untouched").map((n) => [n.entity_number, n.please_check])).toEqual([[5, false], [15, false]]);
+        expect(build.notes.filter((n) => n.code === "chest:untouched").map((n) => [n.entity_number, n.please_check])).toEqual([[5, false], [15, false], [25, false]]);
         expect(build.read).toEqual([{ name: "inserter", count: 2 }, { name: "belt", count: 2 }, { name: "chest", count: 2 }]);
         expect(sketch(build)).toEqual([
             "chest 3: infinity-chest at 0.5,-1.5",
