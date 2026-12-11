@@ -1,8 +1,21 @@
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { disturbanceTrialOf } from "./trial";
+
+it("finds a recovery repeat with the drill feeding a steady belt", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT);
+    const report = disturbanceTrialOf({ ...config, overrides: { terminal_swing_count: 24 } }, {
+        "inserter:1": [{ start: 482, end: 490 }, { start: 1250, end: 1258 }, { start: 2018, end: 2026 }, { start: 2786, end: 2794 }],
+        "inserter:2": [{ start: 1, end: 576 }],
+    }, 2880, 24, quiet);
+    expect(report.survives).toBe(true);
+    expect(report.undisturbed.trials[0].proven).toBe(true);
+    expect(report.undisturbed.trials[0].output_per_bin.length).toBeLessThan(40);
+});
 
 it("clocks both inserters at half a stone brick per second from the drill-fed belt", async () => {
     const config = await loadConfigFromFile(resolve("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json"));

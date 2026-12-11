@@ -1,7 +1,7 @@
 //! In-memory projections used to detect fill and warm-up repeats.
 #![forbid(unsafe_code)]
 
-use crate::world::{ContainerKind, ControlKind, Drop, Inventory, Item, Pickup, World, InserterPhase};
+use crate::world::{ContainerKind, ControlKind, Drill, Drop, Inventory, Item, Pickup, Target, World, InserterPhase};
 
 /// JavaScript numeric text coalesces both signed zeros and every NaN payload.
 pub fn word(x: f64) -> u64 {
@@ -107,6 +107,7 @@ struct DrillKey {
     held: InventoryKey,
     status: u8,
     progress: u64,
+    next_mine: Option<u8>,
     bonus: u64,
     buffer: Option<u64>,
 }
@@ -136,6 +137,34 @@ pub struct StateKey {
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
     project(world, fill, !fill, key)
+}
+
+/// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
+/// Keep the number of working ticks to the next stone exact even near a mining threshold.
+pub(crate) fn loss_key_into(world: &mut World, key: &mut StateKey) -> Result<(), String> {
+    key_into(world, false, key)?;
+    for (drill, row) in world.drills.iter().zip(&mut key.drills) {
+        if let Some(delay) = belt_drill_mining_delay(drill) {
+            row.progress = progress_word(drill.progress / drill.mining_time);
+            row.next_mine = Some(delay);
+        }
+    }
+    Ok(())
+}
+
+fn belt_drill_mining_delay(drill: &Drill) -> Option<u8> {
+    if !matches!(drill.target, Target::Belt { .. }) || drill.energy.is_some() || drill.bonus_step != 0.0 {
+        return None;
+    }
+    let mut progress = drill.progress;
+    // Use the same additions and threshold as Drill::tick. Slow drills keep their exact key.
+    for ticks in 1..=u8::MAX {
+        progress += drill.step;
+        if progress >= drill.mining_time {
+            return Some(ticks);
+        }
+    }
+    None
 }
 
 fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) -> Result<(), String> {
@@ -225,6 +254,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
         held: inventory_key(&d.held, true),
         status: d.status,
         progress: word(d.progress),
+        next_mine: None,
         bonus: word(d.bonus),
         buffer: d.energy.as_ref().map(|e| word(e.buffer)),
     }));
@@ -453,6 +483,34 @@ pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String
     let mut parts = belt_keys(world)?;
     key.entity_words(|words| parts.push(words.to_vec()));
     Ok(parts)
+}
+
+#[cfg(test)]
+mod drill_tests {
+    use super::*;
+    use crate::world::Control;
+
+    #[test]
+    fn the_mining_delay_distinguishes_progress_on_opposite_sides_of_a_threshold() {
+        let mut drill = Drill {
+            item: 0,
+            status: 0,
+            held: Inventory { records: vec![], constant: false, writes: 0 },
+            progress: 0.75 - 1e-12,
+            bonus: 0.0,
+            mining_time: 1.0,
+            step: 0.25,
+            bonus_step: 0.0,
+            results_placed: 0.0,
+            target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+            control: Control::always(),
+            energy: None,
+        };
+        assert_eq!(progress_word(drill.progress), progress_word(0.75));
+        assert_eq!(belt_drill_mining_delay(&drill), Some(2));
+        drill.progress = 0.75;
+        assert_eq!(belt_drill_mining_delay(&drill), Some(1));
+    }
 }
 
 #[cfg(test)]

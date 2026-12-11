@@ -817,7 +817,7 @@ pub fn loss_trials(
         if let Some(stride) = args.proof_stride {
             let len = r.output_per_bin.len();
             if len as u64 % stride == 0 {
-                keys::key_into(world, false, &mut r.key)?;
+                keys::loss_key_into(world, &mut r.key)?;
                 r.repeats_from = r.by_state.get(&r.key).copied();
                 tell(if r.repeats_from.is_some() { "key_repeat" } else { "key" }, world);
                 r.by_state.insert(r.key.clone(), len);
@@ -927,7 +927,7 @@ pub fn loss_trials(
             exports: vec![vec![]; args.watched_exports.len()],
         };
         if args.proof_stride.is_some() {
-            keys::key_into(world, false, &mut r.key)?;
+            keys::loss_key_into(world, &mut r.key)?;
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);
         }
