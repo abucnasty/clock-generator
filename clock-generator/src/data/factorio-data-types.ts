@@ -14,6 +14,9 @@ export interface Ingredient {
   shared_probability?: { min: number, max: number }
   /** The amount of the item that the game leaves out of its production statistics: the catalyst or the chunk a recipe returns */
   ignored_by_stats?: number
+  fluidbox_index?: number
+  optional_fluidbox_indexes?: number[]
+  fluidbox_multiplier?: number
 }
 
 export type RecipeName = string;
@@ -207,6 +210,36 @@ export interface EntityFootprint extends TileSize {
   collision_box: CollisionBox
 }
 
+export interface FluidPortPrototype {
+  position?: [number, number]
+  positions?: [number, number][]
+  direction?: number
+  alt_direction?: number
+  flow_direction?: "input" | "output" | "input-output"
+  connection_type?: string
+  connection_category?: string | string[]
+  max_underground_distance?: number
+  underground_layers?: string[]
+}
+
+export interface FluidBoxPrototype {
+  volume?: number
+  production_type?: "input" | "output" | "input-output" | "none"
+  filter?: string
+  max_pipeline_extent?: number
+  pipe_connections: FluidPortPrototype[]
+}
+
+export interface FluidPrototypes {
+  version: string
+  build: number
+  default_pipeline_extent: number
+  entities: Record<string, FluidBoxPrototype[]>
+  tiles: string[]
+  /** Pinned tile names by collision layer used by underground fluid ports. */
+  tile_obstructions: Record<string, string[]>
+}
+
 export interface FactorioData {
   "recipe": Record<RecipeName, Recipe>
   "item": Record<ItemName, Item>
@@ -228,6 +261,7 @@ export interface FactorioData {
   "loader": Record<string, LoaderPrototype>
   "chest": Record<string, ChestPrototype>
   "entity_footprint": Record<string, EntityFootprint>
+  "fluid_prototypes"?: FluidPrototypes
   /** Every item's weight as the running game holds it (in 1/65536 parts; resources/dump-item-weights.js) */
   "item_weight": Record<ItemName, number>
   /**

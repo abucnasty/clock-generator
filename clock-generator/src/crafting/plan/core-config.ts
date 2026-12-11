@@ -13,8 +13,9 @@ const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
  * other infinity chest of a config that was not parsed reaches it with its filter rows, none where the member is left out.
  */
 export function configForSimulator(config: Config): Config {
-    if ("research" in config) {
-        const { research: _research, ...build } = config;
+    // The simulator contract predates fluid topology. The imported config keeps it for rate-model integration.
+    if ("research" in config || "fluid_topology" in config) {
+        const { research: _research, fluid_topology: _fluidTopology, ...build } = config;
         config = build;
     }
     config = withFilterRows(withBeltBuffers(config));

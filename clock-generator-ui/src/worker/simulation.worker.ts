@@ -438,6 +438,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         output_lines: outcome.output_lines,
         output_lines_item: outcome.output_lines_item,
         ...(outcome.fluid_products !== undefined && { fluid_products: outcome.fluid_products }),
+        ...(outcome.fluid_topology !== undefined && { fluid_topology: outcome.fluid_topology }),
         questions: outcome.questions,
         notes: outcome.notes,
         ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),

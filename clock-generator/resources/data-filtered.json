@@ -44033,6 +44033,81 @@
       ],
       "tile_width": 3,
       "tile_height": 3
+    },
+    "pipe": {
+      "type": "pipe",
+      "collision_box": [
+        [
+          -0.29,
+          -0.29
+        ],
+        [
+          0.29,
+          0.29
+        ]
+      ],
+      "tile_width": 1,
+      "tile_height": 1
+    },
+    "pipe-to-ground": {
+      "type": "pipe-to-ground",
+      "collision_box": [
+        [
+          -0.29,
+          -0.29
+        ],
+        [
+          0.29,
+          0.2
+        ]
+      ],
+      "tile_width": 1,
+      "tile_height": 1
+    },
+    "storage-tank": {
+      "type": "storage-tank",
+      "collision_box": [
+        [
+          -1.3,
+          -1.3
+        ],
+        [
+          1.3,
+          1.3
+        ]
+      ],
+      "tile_width": 3,
+      "tile_height": 3
+    },
+    "pump": {
+      "type": "pump",
+      "collision_box": [
+        [
+          -0.29,
+          -0.9
+        ],
+        [
+          0.29,
+          0.9
+        ]
+      ],
+      "tile_width": 1,
+      "tile_height": 2
+    },
+    "infinity-pipe": {
+      "type": "infinity-pipe",
+      "collision_box": [
+        [
+          -0.29,
+          -0.29
+        ],
+        [
+          0.29,
+          0.29
+        ]
+      ],
+      "tile_width": 1,
+      "tile_height": 1
     }
   },
   "item": {
@@ -45777,6 +45852,661 @@
         "food"
       ],
       "spoil_result": "spoilage"
+    }
+  },
+  "fluid_prototypes": {
+    "version": "2.1.24",
+    "build": 87808,
+    "default_pipeline_extent": 320,
+    "entities": {
+      "assembling-machine-2": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [0, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [0, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "assembling-machine-3": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [0, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [0, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "oil-refinery": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-1, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [1, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [-2, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [2, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "chemical-plant": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-1, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [1, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [-1, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [1, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "biochamber": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-1, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [1, -1],
+              "direction": 0,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [1, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-1, 1],
+              "direction": 8,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "foundry": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-1, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [1, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [-1, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [1, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "electromagnetic-plant": [
+        {
+          "production_type": "input",
+          "volume": 200,
+          "pipe_connections": [
+            {
+              "position": [-1.5, 0.5],
+              "direction": 12,
+              "flow_direction": "input-output"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 200,
+          "pipe_connections": [
+            {
+              "position": [1.5, -0.5],
+              "direction": 4,
+              "flow_direction": "input-output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0.5, 1.5],
+              "direction": 8,
+              "flow_direction": "input-output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [-0.5, -1.5],
+              "direction": 0,
+              "flow_direction": "input-output"
+            }
+          ]
+        }
+      ],
+      "cryogenic-plant": [
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [-2, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [0, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "input",
+          "volume": 1000,
+          "pipe_connections": [
+            {
+              "position": [2, 2],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [-2, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        },
+        {
+          "production_type": "output",
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [2, -2],
+              "direction": 0,
+              "flow_direction": "output"
+            }
+          ]
+        }
+      ],
+      "pipe": [
+        {
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0, 0],
+              "direction": 0
+            },
+            {
+              "position": [0, 0],
+              "direction": 4
+            },
+            {
+              "position": [0, 0],
+              "direction": 8
+            },
+            {
+              "position": [0, 0],
+              "direction": 12
+            }
+          ]
+        }
+      ],
+      "pipe-to-ground": [
+        {
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0, 0],
+              "direction": 0
+            },
+            {
+              "position": [0, 0],
+              "direction": 8,
+              "connection_type": "underground",
+              "max_underground_distance": 10,
+              "underground_layers": [
+                "lava_tile",
+                "empty_space"
+              ]
+            }
+          ]
+        }
+      ],
+      "storage-tank": [
+        {
+          "volume": 25000,
+          "pipe_connections": [
+            {
+              "position": [-1, -1],
+              "direction": 0
+            },
+            {
+              "position": [1, 1],
+              "direction": 4
+            },
+            {
+              "position": [1, 1],
+              "direction": 8
+            },
+            {
+              "position": [-1, -1],
+              "direction": 12
+            }
+          ]
+        }
+      ],
+      "pump": [
+        {
+          "volume": 400,
+          "pipe_connections": [
+            {
+              "position": [0, -0.5],
+              "direction": 0,
+              "flow_direction": "output"
+            },
+            {
+              "position": [0, 0.5],
+              "direction": 8,
+              "flow_direction": "input"
+            }
+          ]
+        }
+      ],
+      "infinity-pipe": [
+        {
+          "volume": 100,
+          "pipe_connections": [
+            {
+              "position": [0, 0],
+              "direction": 0,
+              "connection_category": [
+                "default",
+                "fusion-reactor",
+                "fusion-generator"
+              ]
+            },
+            {
+              "position": [0, 0],
+              "direction": 4,
+              "connection_category": [
+                "default",
+                "fusion-reactor",
+                "fusion-generator"
+              ]
+            },
+            {
+              "position": [0, 0],
+              "direction": 8,
+              "connection_category": [
+                "default",
+                "fusion-reactor",
+                "fusion-generator"
+              ]
+            },
+            {
+              "position": [0, 0],
+              "direction": 12,
+              "connection_category": [
+                "default",
+                "fusion-reactor",
+                "fusion-generator"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "tiles": [
+      "tile-unknown",
+      "water-wube",
+      "out-of-map",
+      "deepwater",
+      "deepwater-green",
+      "water",
+      "water-green",
+      "water-shallow",
+      "water-mud",
+      "grass-1",
+      "grass-2",
+      "grass-3",
+      "grass-4",
+      "dry-dirt",
+      "dirt-1",
+      "dirt-2",
+      "dirt-3",
+      "dirt-4",
+      "dirt-5",
+      "dirt-6",
+      "dirt-7",
+      "sand-1",
+      "sand-2",
+      "sand-3",
+      "red-desert-0",
+      "red-desert-1",
+      "red-desert-2",
+      "red-desert-3",
+      "nuclear-ground",
+      "stone-path",
+      "lab-dark-1",
+      "lab-dark-2",
+      "lab-white",
+      "tutorial-grid",
+      "concrete",
+      "hazard-concrete-left",
+      "hazard-concrete-right",
+      "refined-concrete",
+      "refined-hazard-concrete-left",
+      "refined-hazard-concrete-right",
+      "landfill",
+      "red-refined-concrete",
+      "green-refined-concrete",
+      "blue-refined-concrete",
+      "orange-refined-concrete",
+      "yellow-refined-concrete",
+      "pink-refined-concrete",
+      "purple-refined-concrete",
+      "black-refined-concrete",
+      "brown-refined-concrete",
+      "cyan-refined-concrete",
+      "acid-refined-concrete",
+      "empty-space",
+      "space-platform-foundation",
+      "foundation",
+      "volcanic-jagged-ground",
+      "lava",
+      "lava-hot",
+      "volcanic-cracks-hot",
+      "volcanic-cracks-warm",
+      "volcanic-cracks",
+      "volcanic-folds-flat",
+      "volcanic-ash-light",
+      "volcanic-ash-dark",
+      "volcanic-ash-flats",
+      "volcanic-pumice-stones",
+      "volcanic-smooth-stone",
+      "volcanic-smooth-stone-warm",
+      "volcanic-ash-cracks",
+      "volcanic-folds",
+      "volcanic-folds-warm",
+      "volcanic-soil-dark",
+      "volcanic-soil-light",
+      "volcanic-ash-soil",
+      "artificial-yumako-soil",
+      "overgrowth-yumako-soil",
+      "artificial-jellynut-soil",
+      "overgrowth-jellynut-soil",
+      "natural-yumako-soil",
+      "natural-jellynut-soil",
+      "lowland-olive-blubber",
+      "lowland-olive-blubber-2",
+      "lowland-olive-blubber-3",
+      "lowland-brown-blubber",
+      "lowland-pale-green",
+      "lowland-cream-cauliflower-2",
+      "lowland-cream-cauliflower",
+      "lowland-dead-skin",
+      "lowland-dead-skin-2",
+      "lowland-cream-red",
+      "lowland-red-vein-2",
+      "lowland-red-vein",
+      "lowland-red-vein-3",
+      "lowland-red-vein-4",
+      "lowland-red-vein-dead",
+      "lowland-red-infection",
+      "midland-cracked-lichen",
+      "midland-cracked-lichen-dull",
+      "midland-cracked-lichen-dark",
+      "midland-turquoise-bark-2",
+      "midland-turquoise-bark",
+      "midland-yellow-crust-3",
+      "midland-yellow-crust-2",
+      "midland-yellow-crust",
+      "midland-yellow-crust-4",
+      "highland-dark-rock",
+      "highland-dark-rock-2",
+      "highland-yellow-rock",
+      "pit-rock",
+      "wetland-yumako",
+      "wetland-jellynut",
+      "wetland-dead-skin",
+      "wetland-light-dead-skin",
+      "wetland-green-slime",
+      "wetland-light-green-slime",
+      "wetland-red-tentacle",
+      "wetland-pink-tentacle",
+      "wetland-blue-slime",
+      "gleba-deep-lake",
+      "fulgoran-dust",
+      "fulgoran-dunes",
+      "fulgoran-sand",
+      "fulgoran-rock",
+      "fulgoran-paving",
+      "fulgoran-walls",
+      "fulgoran-conduit",
+      "fulgoran-machinery",
+      "oil-ocean-shallow",
+      "oil-ocean-shallow-2",
+      "oil-ocean-deep",
+      "oil-ocean-deep-2",
+      "ammoniacal-ocean",
+      "ammoniacal-ocean-2",
+      "snow-flat",
+      "dust-flat",
+      "snow-crests",
+      "dust-crests",
+      "snow-lumpy",
+      "dust-lumpy",
+      "snow-patchy",
+      "dust-patchy",
+      "ice-rough",
+      "ice-smooth",
+      "ice-platform",
+      "brash-ice",
+      "frozen-stone-path",
+      "frozen-concrete",
+      "frozen-hazard-concrete-left",
+      "frozen-hazard-concrete-right",
+      "frozen-refined-concrete",
+      "frozen-refined-hazard-concrete-left",
+      "frozen-refined-hazard-concrete-right",
+      "frozen-foundation"
+    ],
+    "tile_obstructions": {
+      "lava_tile": [
+        "lava",
+        "lava-hot"
+      ],
+      "empty_space": [
+        "empty-space"
+      ]
     }
   },
   "item_weight": {
