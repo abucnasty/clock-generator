@@ -53,6 +53,7 @@ function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[
             reads.push("lane");
         }
     }
+    // Send front clips straight to Rust so the replay exercises its layout contract independently of ConfigSchema.
     const { build, answers } = clip.layout?.startsWith("front")
         ? askPartsOfConfig(copy, steps)
         : askCorePart(copy, steps);
