@@ -138,7 +138,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str
         Some(t) if t.member("type") == "chest" => chest_target = Some(t.member("id").as_u64().ok_or(format!("{id}: a result target {t}"))?),
         Some(t) => return Err(format!("{id}: a result target {t}")),
     }
-    let recipe = recipe_of(data, &m.recipe)?;
+    let recipe = recipe_of(data, &m.recipe, configured_recipe_quality(m))?;
     if !(m.crafting_speed > 0.0) {
         return Err(format!("{id}: crafting speed {}", m.crafting_speed));
     }
@@ -194,6 +194,10 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str
         self_ingredients,
         looping,
     })
+}
+
+fn configured_recipe_quality(machine: &MachineConfig) -> Option<&str> {
+    machine.use_recipe_quality.unwrap_or(false).then(|| machine.recipe_quality.as_deref().unwrap_or("normal"))
 }
 
 struct Chest {
@@ -692,8 +696,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     for f in &filters {
         let ok = match c.sink.kind.as_str() {
             "machine" => sink_items.contains(f),
-            "chest" => data.entry("item", f).is_some() && chest(c.sink.id)?.accepts(f),
-            _ => data.entry("item", f).is_some(),
+            "chest" => data.item(f).is_some() && chest(c.sink.id)?.accepts(f),
+            _ => data.item(f).is_some(),
         };
         if !ok {
             return Err(format!("{id}: filter {f} is not taken by its sink"));
@@ -993,7 +997,8 @@ fn fuel_reaches_machine(config: &Config, data: &FactorioGameData, machine: u64, 
             return false;
         }
         let source = arm.source.id;
-        let outputs = |id| config.machines.iter().find(|m| m.id == id).map(|m| recipe_items(data, &m.recipe)).unwrap_or_default();
+        let outputs = |id| config.machines.iter().find(|m| m.id == id)
+            .map(|m| recipe_items(data, &m.recipe, configured_recipe_quality(m))).unwrap_or_default();
         let mined = |d: &DrillConfig| mined_item(data, &d.mined_item_name);
         match arm.source.kind.as_str() {
             "belt" => return config.belts.iter().any(|b| b.id == source && b.lanes.iter().any(|lane| lane.ingredient == item)),
@@ -1219,7 +1224,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         if let Some(item) = put_in.iter().find(|i| silo.input_items.contains(i)) {
             return Err(format!("{}: {item} into a rocket silo's input slots (not ported)", c.id));
         }
-        if let Some(item) = put_in.iter().find(|i| !data["item_weight"][i.as_str()].is_number()) {
+        if let Some(item) = put_in.iter().find(|i| data.weight(i).is_none()) {
             return Err(format!("{}: {item} into a rocket silo, an item without a weight in the game data", c.id));
         }
     }
@@ -1411,6 +1416,165 @@ mod tests {
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
 
+    fn gear_config(plate: &str, gear: &str, mixed: bool) -> Value {
+        let mut stock = vec![json!({"item_name": plate, "request_count": 50})];
+        if mixed {
+            stock.insert(0, json!({"item_name": "iron-plate", "request_count": 50}));
+        }
+        json!({
+            "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
+            "machines": [{
+                "id": 1, "recipe": "iron-gear-wheel", "prototype": "assembling-machine-3",
+                "crafting_speed": 1, "productivity": 0, "recipe_quality": "uncommon"
+            }],
+            "belts": [],
+            "chests": [
+                {"type": "infinity-chest", "id": 1, "item_filter": stock},
+                {"type": "buffer-chest", "id": 2, "storage_size": 10, "item_filter": gear}
+            ],
+            "inserters": [
+                {"id": 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1},
+                 "prototype": "fast-inserter", "stack_size": 2, "filters": [plate],
+                 "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 120, "ranges": [{"start": 0, "end": 8}]}}},
+                {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2},
+                 "prototype": "fast-inserter", "stack_size": 1, "overrides": {"enable_control": {"mode": "ALWAYS"}}}
+            ]
+        })
+    }
+
+    fn gear_trial(value: Value) -> Res<(World, Labels, crate::plan::PlanBuild, crate::plan::Setpoint)> {
+        let config = config_of_value(value)?;
+        let data = game_data();
+        let build = build_for_run(&config, &data)?;
+        let (world, labels) = world_of(&build, &data, &RadiusTable::builtin(), true)?;
+        let (target, _) = crate::plan::targets_of(&config.setpoint, None)?;
+        Ok((world, labels, build.plan_build(), target))
+    }
+
+    fn check_gear_trial(value: Value, plate: &str, gear: &str, absent_gear: &str) {
+        let prepared = gear_trial(value);
+        assert!(prepared.is_ok(), "direct gear trial preparation: {:?}", prepared.err());
+        let (mut world, labels, plan, mut target) = prepared.unwrap();
+        let mut transfers = crate::world::Transfers::of(&world);
+        transfers.recording = true;
+        transfers.log = Some(vec![vec![]; transfers.entities()]);
+        world.transfers = Some(transfers);
+
+        // The short input window admits one hand of two plates. At speed 1, the recipe takes 30 steps and makes one gear.
+        // 100 steps lets both arms finish before the input window opens again.
+        for _ in 0..100 {
+            crate::world::update::step(&mut world).unwrap();
+        }
+        let history = world.transfers.as_ref().unwrap().log.as_ref().unwrap();
+        let moved = |arm: &str| {
+            let index = labels.inserters.iter().position(|(id, _)| id == arm).unwrap();
+            history[index].iter().map(|record| (world.items[record.item].as_str(), record.amount)).collect::<Vec<_>>()
+        };
+        assert_eq!(moved("inserter:1"), vec![(plate, 2.0)]);
+        assert_eq!(moved("inserter:2"), vec![(gear, 1.0)]);
+        let count = |target: &crate::plan::Setpoint| {
+            let (item, arms) = crate::plan::output_ends(&plan, target).unwrap();
+            arms.iter().flat_map(|arm| moved(&format!("inserter:{arm}")))
+                .filter(|(name, _)| *name == item).map(|(_, count)| count).sum::<f64>()
+        };
+        assert_eq!(count(&target), 1.0);
+        target.item = absent_gear.to_owned();
+        assert_eq!(count(&target), 0.0);
+    }
+
+    #[test]
+    fn direct_gear_trial_keeps_item_quality() {
+        let mut fixture = gear_config("iron-plate/uncommon", "iron-gear-wheel/uncommon", true);
+        fixture["machines"][0]["use_recipe_quality"] = json!(true);
+        check_gear_trial(fixture, "iron-plate/uncommon", "iron-gear-wheel/uncommon", "iron-gear-wheel");
+    }
+
+    #[test]
+    fn direct_gear_trial_keeps_legacy_recipe_labels() {
+        let fixture = gear_config("iron-plate", "iron-gear-wheel", false);
+        check_gear_trial(fixture, "iron-plate", "iron-gear-wheel", "iron-gear-wheel/uncommon");
+    }
+
+    #[test]
+    fn mixed_gear_config_keeps_item_quality_per_machine() {
+        let mut fixture = gear_config("iron-plate/uncommon", "iron-gear-wheel/uncommon", true);
+        fixture["machines"][0]["use_recipe_quality"] = json!(true);
+        let mut legacy = gear_config("iron-plate", "iron-gear-wheel", false);
+        legacy["machines"][0]["id"] = json!(2);
+        legacy["chests"][1]["id"] = json!(3);
+        legacy["inserters"][0]["id"] = json!(3);
+        legacy["inserters"][0]["sink"]["id"] = json!(2);
+        legacy["inserters"][1]["id"] = json!(4);
+        legacy["inserters"][1]["source"]["id"] = json!(2);
+        legacy["inserters"][1]["sink"]["id"] = json!(3);
+        fixture["machines"].as_array_mut().unwrap().push(legacy["machines"][0].take());
+        fixture["chests"].as_array_mut().unwrap().push(legacy["chests"][1].take());
+        fixture["inserters"].as_array_mut().unwrap().append(legacy["inserters"].as_array_mut().unwrap());
+
+        let (world, labels, _, _) = gear_trial(fixture).expect("mixed config prepares");
+        assert_eq!(labels.machines, ["machine:1", "machine:2"]);
+        let recipes: Vec<_> = world.machines.iter().map(|machine| {
+            let inputs: Vec<_> = machine.inputs.iter().map(|input| world.items[input.item].as_str()).collect();
+            (inputs, world.items[machine.output_item.unwrap()].as_str())
+        }).collect();
+        assert_eq!(recipes, [
+            (vec!["iron-plate/uncommon"], "iron-gear-wheel/uncommon"),
+            (vec!["iron-plate"], "iron-gear-wheel"),
+        ]);
+    }
+
+    fn mock_gear_data() -> Value {
+        json!({
+            "item": {
+                "iron-plate": {"stack_size": 100},
+                "iron-gear-wheel": {"stack_size": 100}
+            },
+            "recipe": {"iron-gear-wheel": {
+                "ingredients": [{"type": "item", "name": "iron-plate", "amount": 2}],
+                "results": [{"type": "item", "name": "iron-gear-wheel", "amount": 1}]
+            }}
+        })
+    }
+
+    fn assert_gear_recipe_refusal(data: Value, quality: &str, expected: &str) {
+        let data = serde_json::from_value(data).expect("mock game data");
+        assert_eq!(recipe_of(&data, "iron-gear-wheel", Some(quality)).err().as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn refuses_an_invalid_item_key() {
+        let config = json!({
+            "setpoint": {"item": "/uncommon", "items_per_second": 1, "copies": 1},
+            "machines": [], "inserters": [], "belts": []
+        });
+        assert_eq!(config_of_value(config).err().as_deref(), Some("invalid item key: /uncommon"));
+    }
+
+    #[test]
+    fn refuses_an_invalid_item_prototype_name() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["ingredients"][0]["name"] = json!("iron/plate");
+        assert_gear_recipe_refusal(data, "uncommon", "invalid item prototype name: iron/plate");
+    }
+
+    #[test]
+    fn refuses_an_unknown_recipe_quality() {
+        assert_gear_recipe_refusal(mock_gear_data(), "unknown", "recipe iron-gear-wheel: invalid quality unknown");
+    }
+
+    #[test]
+    fn refuses_non_normal_quality_when_recipe_quality_is_disabled() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["allow_quality"] = json!(false);
+        assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: quality is disabled");
+    }
+
+    #[test]
+    fn refuses_an_unsupported_recipe_part_quality_override() {
+        let mut data = mock_gear_data();
+        data["recipe"]["iron-gear-wheel"]["ingredients"][0]["quality_min"] = json!("uncommon");
+        assert_gear_recipe_refusal(data, "uncommon", "recipe iron-gear-wheel: unsupported quality override on iron-plate");
+    }
 
     const REFUSED: &str = "Machine 1 (iron-plate): missing input inserter for 'wood'";
 

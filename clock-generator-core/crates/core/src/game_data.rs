@@ -3,6 +3,8 @@ use crate::serialization::OrderedJsonValue;
 use serde::Deserialize;
 use serde_json::Value;
 
+pub(crate) mod item_key;
+
 type Res<T> = Result<T, String>;
 
 /// The session's Factorio reference tables, indexed by name, with fuel names in prototype order.
@@ -35,12 +37,19 @@ impl FactorioGameData {
     pub(crate) fn entry(&self, table: &str, name: &str) -> Option<&Value> {
         self.tables.get(table)?.get(name)
     }
+    pub(crate) fn item(&self, key: &str) -> Option<&Value> {
+        self.entry("item", item_key::split(key).ok()?.0)
+    }
     pub(crate) fn stack_size(&self, item: &str) -> Res<f64> {
-        self.entry("item", item).and_then(|i| i["stack_size"].as_f64()).ok_or(format!("item {item} not in the game data"))
+        self.item(item).and_then(|i| i["stack_size"].as_f64()).ok_or(format!("item {item} not in the game data"))
     }
     pub(crate) fn rank(&self, item: &str) -> Res<usize> {
+        let (name, _) = item_key::split(item)?;
         let order = self.tables["item_order"].as_array().ok_or("no item_order")?;
-        order.iter().position(|n| n == item).ok_or(format!("item {item} has no place in the item order"))
+        order.iter().position(|n| n == name).ok_or(format!("item {item} has no place in the item order"))
+    }
+    pub(crate) fn weight(&self, item: &str) -> Option<f64> {
+        self.entry("item_weight", item_key::split(item).ok()?.0)?.as_f64()
     }
 }
 
@@ -82,8 +91,8 @@ impl Recipe {
     }
 }
 
-pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> Res<Output> {
-    let name = res["name"].as_str().ok_or("a result without a name")?.to_string();
+pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value, quality: Option<&str>) -> Res<Output> {
+    let name = recipe_part_key(recipe, res, quality)?;
     let amount = res["amount"].as_f64().ok_or(format!("recipe {recipe}: a result without an amount"))?;
     let number = |key: &str| res.get(key).and_then(Value::as_f64);
     // chanceOf
@@ -98,14 +107,31 @@ pub(crate) fn output_of(data: &FactorioGameData, recipe: &str, res: &Value) -> R
     Ok(Output { stack, name, amount, chance, extra, expected, ignored })
 }
 
-pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
+fn recipe_part_key(name: &str, part: &Value, quality: Option<&str>) -> Res<String> {
+    let item = part["name"].as_str().ok_or("a recipe part without a name")?;
+    let Some(quality) = quality else { return Ok(item.to_owned()) };
+    if ["quality_min", "quality_max", "quality_change"].iter().any(|field| part.get(field).is_some()) {
+        return Err(format!("recipe {name}: unsupported quality override on {item}"));
+    }
+    item_key::qualify(item, quality)
+}
+
+pub(crate) fn recipe_of(data: &FactorioGameData, name: &str, quality: Option<&str>) -> Res<Recipe> {
     let r = data.entry("recipe", name).ok_or(format!("recipe {name} was not found"))?;
+    if let Some(quality) = quality {
+        if !item_key::is_quality(quality) {
+            return Err(format!("recipe {name}: invalid quality {quality}"));
+        }
+        if quality != "normal" && r["allow_quality"] == false {
+            return Err(format!("recipe {name}: quality is disabled"));
+        }
+    }
     let list = |key: &str| r.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
     let all_ingredients = list("ingredients");
     let items = |l: &[Value]| -> Vec<Value> { l.iter().filter(|x| x["type"] != "fluid").cloned().collect() };
     let mut ingredients = Vec::new();
     for i in items(&all_ingredients) {
-        let n = i["name"].as_str().ok_or("an ingredient without a name")?.to_string();
+        let n = recipe_part_key(name, &i, quality)?;
         data.stack_size(&n)?;
         if ingredients.iter().any(|(m, _)| *m == n) {
             return Err(format!("recipe {name}: an ingredient named twice"));
@@ -113,13 +139,13 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
         ingredients.push((n, i["amount"].as_f64().ok_or("an ingredient without an amount")?));
     }
     let all_results = list("results");
-    let mut results = items(&all_results).iter().map(|res| output_of(data, name, res)).collect::<Res<Vec<_>>>()?;
+    let mut results = items(&all_results).iter().map(|res| output_of(data, name, res, quality)).collect::<Res<Vec<_>>>()?;
     let lava_recipe = matches!(name, "molten-iron-from-lava" | "molten-copper-from-lava");
     let fixed_fluid = |res: &Value| -> Res<Option<Output>> {
         if res["type"] != "fluid" || res.get("amount_min").is_some() || res.get("amount_max").is_some() {
             return Ok(None);
         }
-        let fluid = output_of(data, name, res)?;
+        let fluid = output_of(data, name, res, None)?;
         Ok((fluid.amount.is_finite() && fluid.amount > 0.0 && fluid.chance == 1.0 && fluid.extra == 0.0).then_some(fluid))
     };
     let mut fluid_byproduct = None;
@@ -158,9 +184,9 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
 }
 
 /// A recipe's item results by name; none for a recipe the data does not hold
-pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str) -> Vec<String> {
+pub(crate) fn recipe_items(data: &FactorioGameData, recipe: &str, quality: Option<&str>) -> Vec<String> {
     let results = data.entry("recipe", recipe).and_then(|r| r.get("results")).and_then(Value::as_array);
-    results.into_iter().flatten().filter(|r| r["type"] != "fluid").filter_map(|r| r["name"].as_str().map(str::to_string)).collect()
+    results.into_iter().flatten().filter(|r| r["type"] != "fluid").filter_map(|r| recipe_part_key(recipe, r, quality).ok()).collect()
 }
 
 /// What a drill mines (its resource's `minable.result`); none for a resource the data does not hold

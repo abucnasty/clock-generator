@@ -1,7 +1,9 @@
 import Fraction, { fraction } from "../../../data-types/fraction";
 import assert from "../../../common/assert"
-import { Ingredient, ItemName, EnrichedIngredient, EnrichedRecipe, FactorioDataService } from "../../../data";
+import { Ingredient, ItemName, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
 import { MapExtended } from "../../../data-types";
+import type { MachineConfiguration } from "../../../config/schema";
+import { itemKey, recipeItemQuality } from "../../../data/item-key";
 
 export interface IngredientRatio {
     input: EnrichedIngredient;
@@ -113,7 +115,28 @@ function toOutput(result: EnrichedIngredient): EnrichedIngredient {
     return { ...result };
 }
 
-function fromRecipe(recipe: EnrichedRecipe, target?: string): RecipeMetadata {
+/** Apply the recipe's item identity to either loaded or injected recipe data. */
+export function recipeWithItemQuality<T extends Recipe>(recipe: T, quality: ReturnType<typeof recipeItemQuality>): T {
+    if (quality === undefined) return recipe;
+    if (recipe.allow_quality === false && quality !== "normal") {
+        throw new Error(`Recipe ${recipe.name}: quality is disabled`);
+    }
+    const qualify = <P extends Ingredient>(part: P): P => {
+        if (part.type === "fluid") return part;
+        if ("quality_min" in part || "quality_max" in part || "quality_change" in part) {
+            throw new Error(`Recipe ${recipe.name}: unsupported quality override on ${part.name}`);
+        }
+        return { ...part, name: itemKey(part.name, quality) };
+    };
+    return {
+        ...recipe,
+        ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients.map(qualify) : recipe.ingredients,
+        results: Array.isArray(recipe.results) ? recipe.results.map(qualify) : recipe.results,
+    };
+}
+
+function fromRecipe(source: EnrichedRecipe, target?: string, quality?: ReturnType<typeof recipeItemQuality>): RecipeMetadata {
+    const recipe = recipeWithItemQuality(source, quality);
     const {
         name,
         energy_required,
@@ -122,9 +145,9 @@ function fromRecipe(recipe: EnrichedRecipe, target?: string): RecipeMetadata {
     } = recipe;
 
 
-    const fluid = fixedFluidProduct(name, [...ingredients, ...recipe.fluid_ingredients], [...results, ...recipe.fluid_results]);
-    assert(results.length >= 1 || fluid !== undefined, recipe.fluid_results.length > 0
-        ? `Recipe ${name} makes only fluids (${recipe.fluid_results.map(it => it.name).join(", ")}): fluid products are not supported yet.`
+    const fluid = fixedFluidProduct(name, [...ingredients, ...source.fluid_ingredients], [...results, ...source.fluid_results]);
+    assert(results.length >= 1 || fluid !== undefined, source.fluid_results.length > 0
+        ? `Recipe ${name} makes only fluids (${source.fluid_results.map(it => it.name).join(", ")}): fluid products are not supported yet.`
         : `Recipe ${name} has no products.`);
 
     const main_product_index = results.reduce(
@@ -185,12 +208,17 @@ function fromRecipe(recipe: EnrichedRecipe, target?: string): RecipeMetadata {
     };
 }
 
-function fromRecipeName(recipeName: string, target?: string): RecipeMetadata {
+function fromRecipeName(recipeName: string, target?: string, quality?: ReturnType<typeof recipeItemQuality>): RecipeMetadata {
     const recipe = FactorioDataService.findRecipeOrThrow(recipeName);
-    return fromRecipe(recipe, target);
+    return fromRecipe(recipe, target, quality);
+}
+
+function fromConfig(config: MachineConfiguration, target?: string): RecipeMetadata {
+    return fromRecipeName(config.recipe, target, recipeItemQuality(config));
 }
 
 export const RecipeMetadata = {
     fromRecipe,
     fromRecipeName,
+    fromConfig,
 }
