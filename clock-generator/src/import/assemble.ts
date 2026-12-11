@@ -26,7 +26,7 @@ import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type Ins
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
-import { cutLaneRoles, partsOf, removedEntities, selectedUnits, suppliedCutLanes } from "./parts";
+import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
 import { admitWorldEntities, worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
@@ -302,9 +302,11 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
     const pasteNotes = inputNotes.list();
     const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
-    const { build: whole, allUnits } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
-    const model = { units: whole.units, parts: whole.parts };
-    const kept = selectedUnits(whole, inputs.selection);
+    const { build: whole, allUnits, products, outsideFeedKeys } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
+    const product = inputs.product === undefined ? undefined : products.find(candidate => candidate.item === inputs.product);
+    const section = whole.products?.find(candidate => candidate.item === product?.item);
+    if (inputs.product !== undefined && section === undefined) return whole;
+    const kept = section === undefined ? selectedUnits(whole, inputs.selection) : allUnits.filter(unit => section.units.includes(unit.key));
     if (kept.length === 0) return whole;
     const removed = removedEntities(allUnits, kept);
     const selectedInserters = new Set(kept.flatMap(u => u.inserters));
@@ -318,20 +320,40 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     }
     const cutEntities = entities.filter(e => !removed.has(e.entity_number));
     const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
-    const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
+    const { build: cut, products: cutProducts } = assemble(cutEntities, {
+        ...inputs, answers: { ...answers, ...inputs.answers },
+        ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product.item } }),
+    }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
         selectedInserters,
+        outsideFeedKeys,
         supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
         requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
         ...wholeEdgesOfPaste(world),
     });
+    if (product !== undefined && section !== undefined) {
+        const accepted = cutProducts.find(candidate => candidate.item === product.item);
+        const sameProducers = accepted?.producers.length === product.producers.length
+            && product.producers.every(producer => accepted.producers.some(candidate => candidate.number === producer.number));
+        if (!sameProducers || [...product.edges].some(edge => !accepted?.edges.has(edge))) {
+            section.unavailable = "route";
+            return whole;
+        }
+        if (cut.suggested_target?.target.item !== product.item || !(cut.suggested_target.target.items_per_second > 0)) {
+            section.unavailable = "rate";
+            return whole;
+        }
+    }
     if (cut.machines.length === 0) return whole;
     return {
         ...cut,
-        ...model,
+        units: whole.units, parts: whole.parts, products: whole.products,
         ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
-        selection: { units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes },
+        selection: {
+            ...(product !== undefined && { product: product.item }),
+            units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes,
+        },
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
@@ -379,6 +401,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     selectedInserters: ReadonlySet<number>;
     supplyItems: ReadonlyMap<string, string>;
     requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
+    outsideFeedKeys: ReadonlySet<string>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
@@ -388,7 +411,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
 function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>, cut?: Cut,
-): { build: ImportBuild; allUnits: ImportUnit[] } {
+): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> } {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
     const flowsData: FlowsData = flowsDataOf(data);
@@ -396,7 +419,8 @@ function assemble(
     const idsData: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const flowsInputs: FlowsInputs = { answers, ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers }),
+    const flowsInputs: FlowsInputs = { answers,
+        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -472,6 +496,7 @@ function assemble(
             ...(q.subject.lane !== undefined && { lane: q.subject.lane }),
         },
         candidates: [...q.candidates],
+        ...(q.reason && { reason: q.reason }),
     }));
 
     // (f) where the blueprint cannot show whether the copies share a line, and the user has more than one copy, it asks
@@ -793,13 +818,33 @@ function assemble(
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
     const listed = researched.build;
-    const outputs = { inserters: listed.inserters, belts: listed.belts };
-    const rest = { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] };
-    const suggested = suggestedTargetOf(undefined, listed.machines, outputs, rest, flows.internal_items, inputs.setpoint?.item);
+    const machineNumber = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
+    const products = terminalProductsOf(
+        listed.machines.map(machine => ({ machine, entity_number: machineNumber.get(machine.id)! })),
+        world, geometry, flows, entities, new Set(keptInserters.map(arm => arm.entity_number)), data, inserterFilters,
+    );
     const fluid_products = terminalFluidProducts(listed.machines.map(machine => machine.recipe));
+    const picked = inputs.setpoint?.item;
+    const pickedFluid = picked !== undefined && fluid_products.includes(picked);
+    const terminal = cut !== undefined && inputs.product !== undefined
+        ? products.find(product => product.item === inputs.product)
+        : !pickedFluid && products.length === 1 ? products[0] : undefined;
+    const outputs = {
+        inserters: listed.inserters, belts: listed.belts,
+        ...(terminal !== undefined && { target_producers: new Set(terminal.producers.map(producer => producer.id)) }),
+    };
+    const rest = { chests: listed.chests ?? [], drills: listed.drills?.configs ?? [] };
+    const terminalTarget = terminal === undefined ? undefined : {
+        item: terminal.item, copies: 1, items_per_second: terminal.producers.reduce((sum, producer) => sum + producer.rate, 0),
+    };
+    const suggest = (output_lines?: OutputLines) => {
+        if ((products.length === 0 && fluid_products.length === 0) || (cut === undefined && products.length > 1)) return O.none;
+        return suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines }, rest, flows.internal_items, picked, terminalTarget);
+    };
+    const suggested = suggest();
 
     // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
-    const target = cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
+    const target = cut === undefined && products.length > 1 ? "" : cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
     const fluidTarget = fluid_products.includes(target);
     const walkTarget = fluidTarget ? "" : target;
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
@@ -829,7 +874,7 @@ function assemble(
     for (const entity of lines.dropped) notes.remove("drop:side-loaded", entity);
     // the suggestion again with the lines it was walked for: the lanes at their ends hold it where a part of them may install
     const suggestion = lines.section !== null && "drops" in lines.section && O.toNullable(suggested)?.target.item === walkTarget
-        ? suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines: lines.section }, rest, flows.internal_items, inputs.setpoint?.item)
+        ? suggest(lines.section)
         : suggested;
     // the chests of the loaders that end the written lines are their ends: no longer untouched
     for (const loader of lines.loaders) {
@@ -960,12 +1005,14 @@ function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, allUnits: [] };
+    if (cut !== undefined) return { build, allUnits: [], products, outsideFeedKeys: flows.outside_feed_keys };
     const { units, parts } = partsOf(build, world, geometry, flows);
     const offered = new Set(parts.flatMap(part => part.units));
+    build.products = productSections(products, units);
+    if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, allUnits: units };
+    return { build, allUnits: units, products, outsideFeedKeys: flows.outside_feed_keys };
 }
 
 // ---------------------------------------------------------------- the output lines

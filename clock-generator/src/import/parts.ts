@@ -1,15 +1,219 @@
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData } from "../data/factorio-data-types";
+import type { MachineConfiguration } from "../config/schema";
+import { refusalOfSetpoint } from "../config/setpoint-check";
+import { readRecipeSetpointAsItem } from "../config/setpoint-item";
+import { pastedMachineFacts } from "../config/suggested-target";
+import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf, soleFuelOf } from "./burner-fuels";
 import { filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows";
-import type { BuildGeometry } from "./geometry";
-import type { ImportBuild, ImportPart, ImportUnit } from "./outcome";
-import type { BuildWorld } from "./world";
+import type { BuildGeometry, InserterEnds } from "./geometry";
+import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
+import type { BeltPiece, BuildWorld } from "./world";
 import { isBeltBuffer } from "../config/belt-buffer";
 
 const sorted = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 const members = (unit: ImportUnit) => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
+
+interface ProductMachine {
+    entity_number: number;
+    machine: MachineConfiguration;
+}
+type ModeledProducer = ProductMachine & { facts: NonNullable<ReturnType<typeof pastedMachineFacts>> };
+
+export interface TerminalProduct {
+    item: string;
+    producers: { number: number; id: number; rate: number }[];
+    routeMembers: Set<number>;
+    edges: Set<string>;
+}
+
+export function productSections(products: readonly TerminalProduct[], units: readonly ImportUnit[]): ImportProduct[] {
+    return products.map(({ item, producers, routeMembers }) => {
+        const needed = new Set([...producers.map(producer => producer.number), ...routeMembers]);
+        return { item, units: units.filter(unit => members(unit).some(number => needed.has(number))).map(unit => unit.key) };
+    });
+}
+
+/** An item returned at a loss by a machine whose results are placed directly. */
+function recyclerItem({ machine, facts }: ModeledProducer): string | undefined {
+    if (machine.result_target?.type !== "machine") return undefined;
+    if (facts.inputs.length !== 1 || facts.outputs?.length !== 1) return undefined;
+    const [input] = facts.inputs;
+    const [output] = facts.outputs;
+    if (input.item_name === output.item_name && output.amount_per_craft < input.amount_per_craft) return input.item_name;
+    return undefined;
+}
+
+/** A direct result route ends in a loop of same-item recyclers, with no exit into a productive machine. */
+function closedRecyclers(rows: readonly ModeledProducer[]): Map<number, { item: string; route: number[] }> {
+    const numberOf = new Map(rows.map(({ entity_number, machine }) => [machine.id, entity_number]));
+    const links = new Map(rows.flatMap(row => {
+        const { entity_number, machine } = row;
+        const item = recyclerItem(row);
+        const next = machine.result_target?.type === "machine" ? numberOf.get(machine.result_target.id) : undefined;
+        return item === undefined || next === undefined ? [] : [[entity_number, { item, next }] as const];
+    }));
+    const closed = new Map<number, { item: string; route: number[] }>();
+    for (const [start, { item }] of links) {
+        const seen = new Set<number>();
+        let next = start;
+        while (!seen.has(next) && links.get(next)?.item === item) {
+            seen.add(next);
+            next = links.get(next)!.next;
+        }
+        if (seen.has(next)) closed.set(start, { item, route: [...seen, next] });
+    }
+    return closed;
+}
+
+type RouteArm = { inserter: number; from: number; to: number };
+
+/** Proved outgoing routes from the producer, through inserters, belts and single-item buffers. */
+function productRoutes(
+    world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[],
+    arms: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
+) {
+    const reads = new Map(entities.map(entity => [entity.entity_number, entity]));
+    const outgoing = new Map<number, InserterEnds[]>();
+    for (const edge of geometry.ends) {
+        if (edge.source === null || edge.sink === null || edge.basis !== "game" || !arms.has(edge.inserter)) continue;
+        const source = edge.source.entity_number;
+        outgoing.set(source, [...(outgoing.get(source) ?? []), edge]);
+    }
+    const lets = (arm: number, item: string) => filterLetsThrough(filters.get(arm), item);
+    const one = (arm: number, item: string) => {
+        const filter = filters.get(arm);
+        return filter !== undefined && !filter.blacklist && !filter.missingItem && filter.items.length === 1 && filter.items[0] === item;
+    };
+    const chests = new Map(flows.chests.map(chest => [chest.entity_number, chest.items]));
+    const beltLine = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
+    const drops = new Map(geometry.drops.map(drop => [drop.inserter, drop]));
+    const hands = new Map(flows.drop_hands.map(hand => [hand.inserter, hand.items]));
+    const pickups = new Set(geometry.pickups.filter(pickup => pickup.near_lane.value !== null && pickup.near_lane.basis === "game"
+        && pickup.problem.value === null).map(pickup => pickup.inserter));
+    const beltDrop = (arm: number, item: string) => {
+        const drop = drops.get(arm);
+        if (drop === undefined || drop.line.basis !== "game" || hands.get(arm)?.length !== 1 || hands.get(arm)?.[0] !== item) return undefined;
+        const lane = flows.lanes.find(lane => lane.line === beltLine.get(drop.piece) && lane.lane === drop.line.value);
+        if (lane?.source === "drops" && !lane.waiting && !lane.unread_drop && lane.items.length === 1 && lane.items[0] === item) {
+            const piece = world.piece(drop.piece);
+            if (piece !== undefined) return { piece, lane: lane.lane };
+        }
+        return undefined;
+    };
+    return (machine: number, item: string, coproduct: boolean) => {
+        const targets: { number: number; feed: RouteArm[] }[] = [];
+        let terminal = false;
+        const seen = new Set<number>([machine]);
+        const followBelt = (start: { piece: BeltPiece; lane: 1 | 2 }, feed: RouteArm[]) => {
+            const stack = [start];
+            const visited = new Set<string>();
+            while (stack.length > 0) {
+                const { piece, lane } = stack.pop()!;
+                const number = piece.entity_number;
+                const key = `${number}:${lane}`;
+                if (visited.has(key) || (piece.kind === "splitter" && reads.get(number)?.filter !== undefined)) continue;
+                visited.add(key);
+                follow(number, feed, pickups);
+                const next = world.lineAfter(piece);
+                if (next.length === 0 && !(piece.kind === "underground" && piece.end === "input")) terminal = true;
+                for (const receiver of next) {
+                    const side = piece.side_loads.find(side => side.receiver === receiver.entity_number);
+                    if (side === undefined) stack.push({ piece: receiver, lane });
+                    else if (side.passing.includes(lane)) stack.push({ piece: receiver, lane: side.lane });
+                }
+            }
+        };
+        const follow = (from: number, feed: RouteArm[], allowed?: ReadonlySet<number>) => {
+            for (const edge of outgoing.get(from) ?? []) {
+                if ((allowed !== undefined && !allowed.has(edge.inserter)) || !lets(edge.inserter, item)
+                    || feed.some(arm => arm.inserter === edge.inserter)) continue;
+                const sink = edge.sink!;
+                const path = [...feed, { inserter: edge.inserter, from, to: sink.entity_number }];
+                if (sink.target === "machine") targets.push({ number: sink.entity_number, feed: path });
+                const drop = beltDrop(edge.inserter, item);
+                if (drop !== undefined) followBelt(drop, path);
+                if (sink.target !== "chest") continue;
+                const items = chests.get(sink.entity_number);
+                const next = outgoing.get(sink.entity_number) ?? [];
+                const oneItem = items?.length === 1 && items[0] === item;
+                const infinity = reads.get(sink.entity_number)?.infinity;
+                const voidsItem = infinity?.remove_unfiltered_items === true && !infinity.filters.some(filter => filter.item === item);
+                if ((oneItem || voidsItem) && !next.some(edge => lets(edge.inserter, item))
+                    && (from !== machine || !coproduct || one(edge.inserter, item))) terminal = true;
+                if (!oneItem) continue;
+                if (!seen.has(sink.entity_number)) {
+                    seen.add(sink.entity_number);
+                    follow(sink.entity_number, path);
+                }
+            }
+        };
+        follow(machine, []);
+        return { targets, terminal };
+    };
+}
+
+/** Eligible main items and proved co-products, before any setpoint rate is ranked. */
+export function terminalProductsOf(
+    rows: readonly ProductMachine[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows & { internal_items: ReadonlySet<string> },
+    entities: readonly BlueprintEntityRead[], arms: ReadonlySet<number>, data: FactorioData,
+    filters: ReturnType<typeof resolveInserterFilters>,
+): TerminalProduct[] {
+    const routes = productRoutes(world, geometry, flows, entities, arms, filters);
+    const producers = rows.flatMap(row => {
+        const facts = pastedMachineFacts(row.machine);
+        return facts === null ? [] : [{ ...row, facts }];
+    });
+    const closed = closedRecyclers(producers);
+    const products = new Map<string, TerminalProduct>();
+    for (const { entity_number: number, machine, facts } of producers) {
+        const recipe = data.recipe[machine.recipe];
+        if (recipe === undefined) continue;
+        const supported = setpointOutputOfRecipe(recipe);
+        // A fluid setpoint uses the paste's fluid selector and has no item route to cut.
+        if (supported.kind === "output" && supported.product_kind === "fluid") continue;
+        for (const output of facts.outputs ?? []) {
+            const { item_name: item, rate_per_second: rate } = output;
+            if (!Number.isFinite(rate) || rate <= 0 || closed.get(number)?.item === item) continue;
+            const coproduct = item !== facts.output_item;
+            if (coproduct && (supported.kind !== "output" || !supported.choices.includes(item))) continue;
+            const consumers = producers.filter(other => other.machine.recipe !== machine.recipe
+                && other.facts.inputs.some(input => input.item_name === item));
+            if (consumers.some(consumer => closed.get(consumer.entity_number)?.item !== item)) continue;
+            const { targets, terminal } = routes(number, item, coproduct);
+            const feeds = targets.flatMap(target => {
+                const recycler = closed.get(target.number);
+                return recycler?.item === item ? [{ route: recycler.route, feed: target.feed }] : [];
+            });
+            if (feeds.length === 0 && (consumers.length > 0 || flows.internal_items.has(item) || (coproduct && !terminal))) continue;
+            const product = products.get(item) ?? { item, producers: [], routeMembers: new Set(), edges: new Set() };
+            product.producers.push({ number, id: machine.id, rate });
+            for (const { route, feed } of feeds) {
+                for (const { inserter, from, to } of feed) {
+                    product.edges.add(`arm:${inserter}:${from}:${to}`);
+                    for (const number of [inserter, from, to]) product.routeMembers.add(number);
+                }
+                for (const [index, from] of route.slice(0, -1).entries()) {
+                    product.routeMembers.add(from);
+                    product.edges.add(`recycler:${from}:${route[index + 1]}`);
+                }
+            }
+            products.set(item, product);
+        }
+    }
+    const machines = rows.map(row => row.machine);
+    const recipes = machines.map(machine => machine.recipe);
+    // Generation counts the primary output of a machine. A routed co-product can add rate where the build also counts that item.
+    const counted = new Set(producers.map(({ facts }) => facts.output_item));
+    return [...products.values()].filter(({ item }) => {
+        const config = { setpoint: { item }, machines };
+        return readRecipeSetpointAsItem(config) === config
+            && refusalOfSetpoint(item, recipes) === null
+            && counted.has(item);
+    }).sort((a, b) => a.item < b.item ? -1 : a.item > b.item ? 1 : 0);
+}
 
 /** All physical units for cutting, and the parts that have at least one machine row. */
 export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows): { units: ImportUnit[]; parts: ImportPart[] } {

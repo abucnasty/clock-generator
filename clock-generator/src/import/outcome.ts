@@ -29,9 +29,13 @@ export interface ImportInputs {
      * gives the whole paste.
      */
     selection?: readonly number[];
+    /** The terminal product chosen in the dialog. Its units come from the whole import. */
+    product?: string;
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
+
+export type LaneItemQuestionReason = "outside-feed";
 
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`: entity numbers of the blueprint, never an id */
@@ -47,6 +51,8 @@ export interface ImportQuestion {
     subject: { label: string; entity_number: number; lane?: 1 | 2; item?: string };
     /** Sorted; for a sharing question the two ways; none for a rate question */
     candidates: string[];
+    /** Why a lane-item question with no candidates asks for a catalog item. */
+    reason?: LaneItemQuestionReason;
 }
 
 /** The answers of a sharing question */
@@ -246,6 +252,14 @@ export interface ImportPart {
     units: number[];
 }
 
+/** A terminal item and the whole units needed for its production and route. */
+export interface ImportProduct {
+    item: string;
+    units: number[];
+    /** A reason the current re-import could not keep the choice. */
+    unavailable?: "route" | "rate";
+}
+
 /** A lane of the cut where items enter (`takes`) or leave (`drops`) the selection */
 export interface ImportCutLane {
     /** The first piece of the belt line */
@@ -272,6 +286,8 @@ export interface ImportCutLane {
 
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
+    /** The selected terminal item, even where it takes all the units of the paste. */
+    product?: string;
     /** Unit keys, sorted */
     units: number[];
     /** Keys of the parts those units belong to; more than one where the selection crossed parts */
@@ -340,6 +356,7 @@ export interface ImportBuild {
     /** The units in selectable parts of the whole paste; both empty where fewer than two parts have a machine row */
     units: ImportUnit[];
     parts: ImportPart[];
+    products?: ImportProduct[];
     /** Null for the whole paste */
     selection: ImportSelection | null;
     /** Null for the whole paste; with a selection, every other field is the cut's and this holds the whole paste's lists */

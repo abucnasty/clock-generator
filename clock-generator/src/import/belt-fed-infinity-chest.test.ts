@@ -130,6 +130,8 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
     const sameLane = [
         { entity_number: 41, name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 },
         { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: ironStock },
+        // Close the inlet of belt 21 so only the shared lane can feed the chest.
+        { entity_number: 43, name: "steel-chest", position: { x: 0.5, y: -2.5 } },
     ];
     /** Inserter 41 drops iron ore from infinity chest 42 onto lane 2 of belt 2, the other lane */
     const otherLane = [
@@ -285,6 +287,7 @@ describe("a belt-fed infinity chest whose belt an inserter that can move nothing
         { entity_number: 40, name: "turbo-transport-belt", position: { x: 0.5, y: -0.5 }, direction: 8 },
         { entity_number: 41, name: "stack-inserter", position: { x: -0.5, y: -0.5 }, direction: 12 },
         { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: -0.5 }, infinity_settings: stock("iron-ore") },
+        { entity_number: 44, name: "steel-chest", position: { x: 0.5, y: -1.5 } },
     ];
     /** Inserter 45 drops onto belt 1, the same lane, from infinity chest 46 */
     const second = (filters: object, settings: object) => [

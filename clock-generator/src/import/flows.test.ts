@@ -594,14 +594,14 @@ describe("answers and filters", () => {
     });
 
     it("feeds the takers after an answered lane", () => {
-        // a belt of two pieces with an inserter that takes from it into a chest: nothing puts an item on it, and the takers
-        // give no item that is left for the other lane, so it stays empty and is not asked
+        // The chest behind the belt closes its mouth. The other chest gives the taker no item candidate.
         const belt = [ent(10, "turbo-transport-belt", 20.5, 5.5, { direction: 8 }), ent(11, "turbo-transport-belt", 20.5, 6.5, { direction: 8 })];
         const taker = ent(12, "stack-inserter", 21.5, 5.5, { direction: 12 });
         const chest = ent(13, "steel-chest", 22.5, 5.5);
-        const plain = flowsFor([...belt, taker, chest]);
-        expect(plain.questions.map((q) => [q.key, q.candidates])).toEqual([["lane-item:10:1", []], ["lane-item:10:2", []]]);
-        const answered = flowsFor([...belt, taker, chest], { answers: { "lane-item:10:1": "iron-plate" } });
+        const entities = [...belt, taker, chest, ent(14, "steel-chest", 20.5, 4.5)];
+        const plain = flowsFor(entities);
+        expect(plain.questions.map((q) => [q.key, q.candidates, q.reason])).toEqual([["lane-item:10:1", [], undefined], ["lane-item:10:2", [], undefined]]);
+        const answered = flowsFor(entities, { answers: { "lane-item:10:1": "iron-plate" } });
         expect(answered.questions).toEqual([]);
         expect(answered.lanes.map((l) => [l.line, l.lane, l.items, l.source])).toEqual([
             [10, 1, ["iron-plate"], "answered"],
@@ -1084,7 +1084,9 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
 
         it("where the only taker goes into a captive biter spawner, whose recipe takes no item", () => {
             const entities = [...without(build(), 41, 42, 43), ent(58, "captive-biter-spawner", 16.5, 6.5, { recipe: "biter-egg" }), ent(59, "stack-inserter", 19.5, 6.5, { direction: 4 })];
-            expect(lanesOf(flowsWith(entities))).toEqual(TODAY);
+            const flows = flowsWith(entities);
+            expect(lanesOf(flows)).toEqual([[1, [], "takers"], TODAY[1]]);
+            expect(flows.questions).toContainEqual(expect.objectContaining({ reason: "outside-feed", subject: { entity_number: 10, lane: 1 } }));
         });
 
         it("where the only taker goes into a biochamber making pentapod eggs, which takes nutrients as an ingredient", () => {
@@ -1534,5 +1536,79 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         expect(roles.filter((r) => r.line === 8 && r.role === "takes" && r.item === "iron-plate")).toEqual([
             { line: 8, lane: 1, role: "takes", item: "iron-plate" },
         ]);
+    });
+});
+
+describe("outside-fed lane graph", () => {
+    const belt = (n: number, x: number, y: number, direction = 8) =>
+        ent(n, "turbo-transport-belt", x, y, { direction });
+    const line = [belt(1, 0.5, 0.5), belt(2, 0.5, 1.5)];
+    const taker = [ent(20, "stack-inserter", 1.5, 1.5, { direction: 12 }), ent(21, "steel-chest", 2.5, 1.5)];
+    const outside = (entities: BlueprintEntityRead[]) => flowsFor(entities).questions
+        .filter(q => Reflect.get(q, "reason") === "outside-feed").map(q => q.key);
+    const both = ["lane-item:1:1", "lane-item:1:2"];
+
+    it("follows an open mouth through a paired underground belt", () => {
+        const tunnel = [
+            ent(10, "turbo-underground-belt", 0.5, -3.5, { type: "input", direction: 8 }),
+            ent(11, "turbo-underground-belt", 0.5, -0.5, { type: "output", direction: 8 }),
+        ];
+        expect(outside([...line, ...taker, ...tunnel])).toEqual(both);
+        expect(outside([...line, ...taker, tunnel[1]])).toEqual([]);
+        expect(outside([...line, ...taker, ...tunnel, ent(22, "steel-chest", 0.5, -4.5)])).toEqual([]);
+    });
+
+    it("excludes only the lane reached from an unread side load on another line", () => {
+        const feed = [
+            belt(10, -1.5, 1.5, 4), belt(11, -0.5, 1.5, 4),
+            ent(12, "stack-inserter", -1.5, 0.5, { direction: 0 }), ent(13, "steel-chest", -1.5, -0.5),
+        ];
+        expect(outside([...line, ...taker, ...feed]).filter(key => key.startsWith("lane-item:1:"))).toEqual(["lane-item:1:1"]);
+    });
+
+    it("leaves closed loops, occupied mouths, logistic connections and car routes with their existing questions", () => {
+        const loop = [belt(1, 0.5, 0.5), belt(2, 0.5, 1.5, 12), belt(3, -0.5, 1.5, 0), belt(4, -0.5, 0.5, 4)];
+        for (const entities of [
+            [...loop, ...taker],
+            [...line, ...taker, ent(30, "steel-chest", 0.5, -0.5)],
+            [...line, taker[0], ent(21, "requester-chest", 2.5, 1.5)],
+            [...line, ...taker, ent(22, "requester-chest", -0.5, 0.5)],
+            [...line, taker[0], ent(21, "car", 2.5, 1.5)],
+        ]) {
+            expect(outside(entities)).toEqual([]);
+            expect(flowsFor(entities).questions.map(q => [q.key, q.candidates])).toEqual(both.map(key => [key, []]));
+        }
+    });
+
+    it.each(["electric-mining-drill", "recycler"])("excludes a direct drop from %s with no known item", name => {
+        const entities = [...line, ...taker, ent(30, name, -2.5, 0.5)];
+        const world = worldOf(entities, WORLD_DATA);
+        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const vector_to_place_result = { x: 3.25, y: 0 };
+        const data: FlowsData = {
+            ...DATA,
+            mining_drills: { ...DATA.mining_drills, "electric-mining-drill": { ...DATA.mining_drills["electric-mining-drill"], vector_to_place_result } },
+            crafting_machines: { ...DATA.crafting_machines, recycler: { ...DATA.crafting_machines.recycler, vector_to_place_result } },
+        };
+        const flows = flowsOf(world, geometry, entities, { answers: {} }, data);
+        expect(flows.questions.filter(q => Reflect.get(q, "reason") === "outside-feed").map(q => q.key)).toEqual(["lane-item:1:2"]);
+    });
+
+    it("takes splitter outputs into account when looking upstream", () => {
+        const feed = [
+            ent(10, "turbo-splitter", 1, -0.5, { direction: 8 }),
+            belt(11, 1.5, -1.5),
+        ];
+        expect(outside([...line, ...taker, ...feed])).toEqual(both);
+        const source = [ent(12, "stack-inserter", 0.5, -1.5, { direction: 12 }), ent(13, "steel-chest", -0.5, -1.5)];
+        expect(outside([...line, ...taker, ...feed, ...source])).toEqual(["lane-item:1:2"]);
+    });
+
+    it("keeps a physical drop excluded when a circuit sets the machine recipe", () => {
+        const feed = [
+            ent(30, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            ent(31, "assembling-machine-3", -2.5, 0.5, { control_behavior: { set_recipe: true }, wired: true }),
+        ];
+        expect(outside([...line, ...taker, ...feed])).toEqual(["lane-item:1:2"]);
     });
 });

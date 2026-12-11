@@ -451,6 +451,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         speeds: outcome.speeds,
         units: outcome.units,
         parts: outcome.parts,
+        products: outcome.products,
         selection: outcome.selection,
         // the whole paste, where a selection cut it: its lists are checked as the cut's are
         whole: outcome.whole === null ? null : {
