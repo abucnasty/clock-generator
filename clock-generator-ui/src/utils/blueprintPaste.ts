@@ -121,14 +121,9 @@ const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
     'machine:no-clock': 'the site makes no clock for it',
 };
 
-/**
- * Each entity by its entity number. Where two entities of the paste share a number, the first: the one the import keeps, and
- * the one its notes and its boxes are about
- */
+/** The entries accepted by the import, indexed by blueprint number. */
 export function entitiesByNumber<T extends Pick<ImportEntity, 'entity_number'>>(entities: readonly T[]): Map<number, T> {
-    const byNumber = new Map<number, T>();
-    for (const entity of entities) if (!byNumber.has(entity.entity_number)) byNumber.set(entity.entity_number, entity);
-    return byNumber;
+    return new Map(entities.map(entity => [entity.entity_number, entity]));
 }
 
 /**
@@ -203,6 +198,11 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
 
+export const circuitEnableNote = (number: number) => `Dropped the circuit condition of inserter ${number}. The generated clock controls it.`;
+export const circuitFilterLabel = (number: number) => `Inserter ${number} filters`;
+export const circuitFilterCheck = (number: number) =>
+    `Inserter ${number} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+
 /** What a value rests on, for the notes of a value that has no read of the game or that the blueprint cannot show */
 const FIELD_WORDS: Record<string, string> = {
     'inserter-ends': 'what its arm takes from and drops into',
@@ -238,6 +238,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
     'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
+    'circuit:enable': 'the generated clock controls it.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',
     'drill:onto-belt': 'left out: it drops onto a belt, which the site does not take from a mining drill.',
@@ -339,6 +340,8 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
+    missingCircuitRecipe: (number: number) =>
+        `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
     asking: 'Reading the blueprint again…',
     crossings: 'Tick the box under the entity-number warning.',
@@ -363,6 +366,19 @@ export function noteText(note: Pick<ImportNote, 'code' | 'lane' | 'value' | 'rea
             : `${field}${lane}: the blueprint cannot show it, so the site took the usual value.`;
     }
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
+}
+
+export function duplicateNoteText(number: number, duplicate: NonNullable<ImportNote['duplicate']>, nameOf: (id: string) => string) {
+    const entries = [duplicate.kept, ...duplicate.dropped];
+    const label = (entry: typeof duplicate.kept) => {
+        const { x, y } = entry.position;
+        const tied = entries.some(other => other !== entry && other.name === entry.name && other.position.x === x && other.position.y === y);
+        return `${nameOf(entry.name)} at (${x}, ${y})${tied ? ` (entry ${entry.order})` : ''}`;
+    };
+    return {
+        summary: `Entity number ${number} is used more than once. The paste kept ${label(duplicate.kept)}.`,
+        dropped: duplicate.dropped.map(entry => `${label(entry)} was left out.`),
+    };
 }
 
 /**

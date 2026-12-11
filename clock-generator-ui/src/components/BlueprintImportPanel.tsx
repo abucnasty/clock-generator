@@ -1,18 +1,20 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
-import type { ImportEntity, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
+import type { ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
-    readText, SHARING_ANSWER_TEXT, speedText,
+    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, questionText,
+    readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel,
 } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
+import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
 import type { LaneEditor } from '../utils/layoutLanes';
 import type { UnitOutline } from '../utils/layoutRegions';
 import { pictureOf, questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
 import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
+import { FilterSlotSelector } from './FilterSlotSelector';
 import { ItemSelector } from './ItemSelector';
 import { PartPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
@@ -37,6 +39,8 @@ interface BlueprintImportPanelProps {
     onProfileChange: (id: string) => void;
     answers: Readonly<Record<string, string>>;
     onAnswer: (key: string, value: string) => void;
+    filterEdits?: ImportInputs['inserterFilters'];
+    onFilterEdit?: (entity: number, items: string[]) => void;
     itemNames: readonly string[];
     unitOutline?: UnitOutline | null;
     showLayout?: boolean;
@@ -44,7 +48,6 @@ interface BlueprintImportPanelProps {
     onSelectUnits?: (units: readonly number[]) => void;
 }
 
-const DUPLICATE_NUMBER_NOTE = 'world:duplicate-number';
 const entitiesOf = (pasted: PastedBlueprint) => entitiesByNumber(pasted.entities);
 
 /** What the layout has selected: a belt or a drill, by the number its question calls it by */
@@ -62,11 +65,17 @@ const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-ite
  * question. A lane question that is answered keeps its row, marked, while the panel is shown. The rows under it (the
  * setpoint, each category with its machine values, and the notes) are the dialog's own, in the order of the dialog.
  */
-export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, itemNames, unitOutline = null, showLayout = false, onSelectUnits }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileChange, answers, onAnswer, filterEdits, onFilterEdit, itemNames, unitOutline = null, showLayout = false, onSelectUnits }: BlueprintImportPanelProps) {
     const { itemLabel } = useGameNames();
     const entityOf = entitiesOf(pasted);
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
     const notRead = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
+    const inserterRowOf = new Map(pasted.layout.inserter_lines.map(row => [row.entity_number, row.id]));
+    const filterRows = [...entityOf.values()].flatMap(({ entity_number, circuit_filters }) => circuit_filters === undefined ? [] : [{
+        entity: entity_number, row: inserterRowOf.get(entity_number) ?? entity_number,
+        items: [...(filterEdits?.[entity_number] ?? circuit_filters)],
+    }]);
+    const filterItems = filterRows.length > 0 ? [...itemNames] : [];
 
     // every question asked while the panel is shown: the import drops an answered one, and its row and its candidates stay
     // the rows belong to the selection they were asked under and come back with it: the rows of each selection are kept apart
@@ -160,6 +169,15 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
                 answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={itemNames}
                 marked={marked(question)} answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
         </Box>}
+        {onFilterEdit && filterRows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
+            <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
+            <Typography variant="body2">
+                {circuitFilterCheck(row)} <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
+            </Typography>
+            <FilterSlotSelector filters={items} itemNames={filterItems}
+                onFilterChange={(slot, item) => onFilterEdit(entity, setFilterSlot(items, [], slot, item).filters ?? [])}
+                onRemoveFilter={slot => onFilterEdit(entity, removeFilterSlot(items, [], slot).filters ?? [])} />
+        </Box>)}
     </Box>;
 }
 
@@ -263,30 +281,34 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, speed, 
  */
 export function BlueprintNotes({ pasted, shownAsCauses }: { pasted: PastedBlueprint; shownAsCauses?: ReadonlySet<ImportNote> }) {
     const entityOf = entitiesOf(pasted);
-    const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note));
+    const notes = pasted.notes.filter(note => note.code !== GROUPED_NOTE && !shownAsCauses?.has(note)
+        && !(note.code === 'circuit:filters' && entityOf.get(note.entity_number)?.circuit_filters !== undefined));
     if (notes.length === 0) return null;
-    // a duplicate-number note is about an entity the import leaves out: the later entities of that number, in paste order
-    const leftOut = new Map<number, ImportEntity[]>();
-    for (const entity of pasted.entities) {
-        if (entityOf.get(entity.entity_number) !== entity) leftOut.set(entity.entity_number, [...leftOut.get(entity.entity_number) ?? [], entity]);
-    }
-    const entityOfNote = (note: ImportNote) => note.code === DUPLICATE_NUMBER_NOTE
-        ? leftOut.get(note.entity_number)?.shift() ?? entityOf.get(note.entity_number)
-        : entityOf.get(note.entity_number);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
         <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} entity={entityOfNote(note)} />)}
+            {notes.map((note, index) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note}
+                entity={note.subject_name === undefined ? entityOf.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />)}
         </Box>
     </Alert>;
 }
 
 function NoteLine({ note, entity }: { note: ImportNote; entity: ImportEntity | undefined }) {
     const { itemLabel } = useGameNames();
+    const { duplicate } = note;
+    if (duplicate !== undefined) {
+        const { summary, dropped } = duplicateNoteText(note.entity_number, duplicate, itemLabel);
+        return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
+            <Typography variant="body2" component="span">{summary}</Typography>
+            <Box component="ul" sx={{ pl: 2.5 }}>
+                {dropped.map((line, index) => <Typography key={duplicate.dropped[index].order} variant="body2" component="li">{line}</Typography>)}
+            </Box>
+        </Box>;
+    }
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}><FactorioIcon name={entity.name} size={18} /></Box>}
-            {entityName(entity, itemLabel)}: {noteText(note)}
+            {note.code === 'circuit:enable' ? circuitEnableNote(entity?.row?.id ?? note.entity_number) : `${entityName(entity, itemLabel)}: ${noteText(note)}`}
         </Typography>
         {note.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
     </Box>;

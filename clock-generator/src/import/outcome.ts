@@ -4,6 +4,7 @@ import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
+import type { WorldEntityIdentity } from "./world";
 
 /**
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
@@ -18,11 +19,14 @@ export interface ImportInputs {
     research: ImportResearch;
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string>>;
+    /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
+    inserterFilters?: Readonly<Record<number, readonly string[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
     setpoint?: { item?: string; copies?: number };
     /**
      * Blueprint entity numbers, each inside the unit to take (a machine, drill, chest or inserter of it). The cut takes each
-     * unit that holds one of them, whole. Absent, empty, only unknown numbers, or every unit: the whole paste.
+     * eligible unit that holds one of them, whole. A cut must have a machine row. Taking no units or every offered unit
+     * gives the whole paste.
      */
     selection?: readonly number[];
 }
@@ -65,7 +69,7 @@ export const NOTE_CODES = [
     // the flows: values with no game read (a lane's item that the fuel rule gives among them), what a circuit sets (a
     // recipe with no wire: the blueprint's; a recipe a wire sets: the machine is not read), the drills and recyclers left out
     "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin", "unread:lane-item",
-    "circuit:recipe", "circuit:wired-recipe", "circuit:filters",
+    "circuit:recipe", "circuit:wired-recipe", "circuit:filters", "circuit:enable",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
     // a furnace with no recipe whose output inserters do not show what it makes
@@ -102,7 +106,7 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 
 /** The codes of a value that rests on no read of the game, or that the blueprint cannot show: the dialog marks them "please check" */
 export function isPleaseCheck(code: NoteCode): boolean {
-    return ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
+    return code === "circuit:filters" || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
 }
 
 export interface ImportNote {
@@ -116,6 +120,10 @@ export interface ImportNote {
     value?: number;
     /** The words of an output-line fallback: one plain sentence on what of the lines is not modelled (its rule is the fallback's) */
     reason?: string;
+    /** The original name of an invalid entry, which can have the same number as a valid entity. */
+    subject_name?: string;
+    /** The kept entry and the discarded valid entries of a duplicate number. */
+    duplicate?: { kept: WorldEntityIdentity; dropped: WorldEntityIdentity[] };
     please_check: boolean;
 }
 
@@ -197,6 +205,8 @@ export interface ImportEntity {
     name: string;
     /** Absent for an entity that is in no list: a beacon, a pole, an inserter left out. Each piece of a belt line names the belt. */
     row?: { list: ImportList; id: number };
+    /** The effective list for an editable circuit-set inserter, including an empty list for automatic filtering. */
+    circuit_filters?: string[];
 }
 
 /**
@@ -284,6 +294,8 @@ export interface ImportWhole {
 
 export interface ImportBuild {
     kind: "build";
+    /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
+    missing_circuit_recipes?: number[];
     /** The five lists, in the configuration's own types, each sorted by id */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];
@@ -311,11 +323,11 @@ export interface ImportBuild {
     /** The entities the import does not read, by prototype name */
     ignored: { name: string; count: number }[];
     layout: ImportLayout;
-    /** Every entity of the blueprint, by entity number: what the notes and questions name it by */
+    /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */
     speeds: ImportSpeed[];
-    /** The units and parts of the whole paste, whatever the selection is; both empty where the paste has fewer than two parts */
+    /** The units in selectable parts of the whole paste; both empty where fewer than two parts have a machine row */
     units: ImportUnit[];
     parts: ImportPart[];
     /** Null for the whole paste */

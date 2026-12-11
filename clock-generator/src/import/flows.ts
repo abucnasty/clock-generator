@@ -42,6 +42,8 @@ export type FlowsData = {
 export type FlowsInputs = {
     answers: Readonly<Record<string, string>>;
     setpoint?: { item?: string };
+    /** Known items on lanes fed from outside the section. */
+    supplyItems?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -145,7 +147,7 @@ export type BuildFlows = {
     recyclers: RecyclerFlow[];
     /**
      * The entities whose recipe or filters a circuit sets. A machine whose recipe a wired circuit sets has no recipe, and
-     * its arms are not read; with no wire, it has the blueprint's recipe. An inserter whose filters a circuit sets has none.
+     * its arms are not read; with no wire, it has the blueprint's recipe. Circuit-set filters use the saved or edited list.
      */
     circuit_set: CircuitSet[];
     /** By entity number, code, lane */
@@ -243,7 +245,42 @@ type DrillRule = {
  * loader feeds and one item is left for, once the other lane of its line is answered, and the empty lane beside a dropped
  * lane that the fuel rule fills
  */
-type Solved = { flows: BuildFlows; asked: ReadonlySet<string>; fills: ReadonlyMap<string, string> };
+type Solved = {
+    flows: BuildFlows;
+    asked: ReadonlySet<string>;
+    fills: ReadonlyMap<string, string>;
+    internalItems: () => ReadonlySet<string>;
+};
+
+interface InserterFilter {
+    items: string[];
+    blacklist: boolean;
+    missingItem: boolean;
+}
+
+export function resolveInserterFilters(
+    entities: readonly BlueprintEntityRead[],
+    edits?: Readonly<Record<number, readonly string[]>>,
+): ReadonlyMap<number, InserterFilter> {
+    const resolved = new Map<number, InserterFilter>();
+    for (const e of entities) {
+        if (resolved.has(e.entity_number)) continue;
+        const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
+        const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
+        const items = edited === undefined ? saved.flatMap(f => f.item ? [f.item] : []) : [...edited];
+        resolved.set(e.entity_number, {
+            items,
+            blacklist: items.length > 0 && e.filter_mode === "blacklist",
+            missingItem: !edited?.some(Boolean) && saved.some(f => !f.item),
+        });
+    }
+    return resolved;
+}
+
+/** An empty list uses automatic filtering. A nonempty list allows or excludes its items. */
+export function filterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
+    return !filter?.items.length || filter.items.includes(item) !== filter.blacklist;
+}
 
 export function flowsOf(
     world: BuildWorld,
@@ -251,7 +288,8 @@ export function flowsOf(
     entities: readonly BlueprintEntityRead[],
     inputs: FlowsInputs,
     data: FlowsData,
-): BuildFlows {
+    filters = resolveInserterFilters(entities),
+): BuildFlows & { internal_items: ReadonlySet<string> } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
@@ -276,21 +314,12 @@ export function flowsOf(
     }
     // a machine whose recipe a wired circuit sets: what it makes is the circuit's, which the blueprint cannot show
     const circuitRecipe = new Set(circuitSet.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
-    const circuitFilters = new Set(circuitSet.filter((c) => c.sets === "filters").map((c) => c.entity_number));
-
-    /** An inserter's whitelist; none without `use_filters`, with a blacklist, with no row or where a circuit sets the filters */
+    /** An inserter's explicit whitelist, if it has one */
     const whitelist = (n: number): Set<string> | null => {
-        const e = reads.get(n);
-        if (!e || !e.use_filters || e.filter_mode === "blacklist" || circuitFilters.has(n)) return null;
-        const set = new Set(e.filters.flatMap((f) => (f.item !== undefined ? [f.item] : [])));
-        return set.size > 0 ? set : null;
+        const filter = filters.get(n);
+        return filter?.items.length && !filter.blacklist ? new Set(filter.items) : null;
     };
-    /** Whether an inserter's filters let the item through: no filter, a whitelist that names it, or a blacklist that does not */
-    const lets = (ins: { n: number }, item: string): boolean => {
-        const e = reads.get(ins.n);
-        if (!e?.use_filters || !e.filters.some((f) => f.item !== undefined)) return true;
-        return e.filters.some((f) => f.item === item) !== (e.filter_mode === "blacklist");
-    };
+    const lets = (ins: { n: number }, item: string): boolean => filterLetsThrough(filters.get(ins.n), item);
     const infinityFilters = (n: number): Set<string> => new Set((reads.get(n)?.infinity?.filters ?? []).map((f) => f.item));
     /** The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's */
     const slotFilters = (n: number): Set<string> => {
@@ -478,11 +507,11 @@ export function flowsOf(
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
 
     /** Visits a lane of a piece and every lane that lane runs onto, each once, side loads landing as the world gives them */
-    const walkLane = (piece: BeltPiece, l: number, seen: Set<string>, visit: (key: string) => void): void => {
+    const walkLane = (piece: BeltPiece, l: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false): void => {
         const key = laneKey(piece.entity_number, l);
         if (seen.has(key)) return;
         seen.add(key);
-        visit(key);
+        if (visit(key, piece) === false) return;
         for (const next of world.lineAfter(piece)) {
             if (piece.kind === "underground" && piece.end === "input") {
                 walkLane(next, l, seen, visit);
@@ -624,10 +653,9 @@ export function flowsOf(
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
                     if (f.size > 0) return f;
-                    // a belt-fed one gives its item only to an inserter whose filters let it through; one whose filters a
-                    // circuit sets takes what the blueprint cannot show
+                    // a belt-fed one gives its item only to an inserter whose filters let it through
                     const item = latched.get(src.entity_number);
-                    return item === undefined || circuitFilters.has(ins.n) ? null : new Set(lets(ins, item) ? [item] : []);
+                    return item === undefined ? null : new Set(lets(ins, item) ? [item] : []);
                 }
                 return chest.get(src.entity_number) ?? null;
             }
@@ -635,19 +663,19 @@ export function flowsOf(
         };
         /**
          * What an inserter that takes from no belt brings: what its source is known to hold, past its filters. Null where
-         * that is not known: its filters a circuit sets, its source's items are not known, or its source is a plain chest,
+         * that is not known: its source's items are not known, or its source is a plain chest,
          * a car or a wagon (what such a chest holds is read from its takers' whitelists, which a whitelist alone would then
          * make known)
          */
         const feedOf = (ins: Inserter): Set<string> | null => {
             const src = ins.source;
-            if (src === null || circuitFilters.has(ins.n) || (src.target === "chest" && protoOf(src.entity_number) !== "infinity-container")) return null;
+            if (src === null || (src.target === "chest" && protoOf(src.entity_number) !== "infinity-container")) return null;
             const holds = sourceItems(ins);
             return holds === null ? null : new Set([...holds].filter((x) => lets(ins, x)));
         };
         /**
-         * Whether an inserter moves nothing: its source is no belt and no wired circuit-recipe machine, and its filters, which
-         * no circuit sets, let none of the source's known items through
+         * Whether an inserter moves nothing: its source is no belt and no wired circuit-recipe machine, and its filters
+         * let none of the source's known items through
          */
         const movesNothing = (ins: Inserter): boolean => ins.source !== null && world.piece(ins.source.entity_number) === undefined
             && !wiredArms.has(ins.n) && feedOf(ins)?.size === 0;
@@ -662,7 +690,6 @@ export function flowsOf(
         const beltChestItem = (n: number): { kind: "item"; item: string } | { kind: "none" } | { kind: "unknown" } => {
             const items = new Set<string>();
             for (const ins of beltArmsInto(n)) {
-                if (circuitFilters.has(ins.n)) return { kind: "unknown" };
                 const from = beltItems(ins.source!.entity_number);
                 if (from === null) return { kind: "unknown" };
                 for (const x of from) if (lets(ins, x)) items.add(x);
@@ -694,11 +721,47 @@ export function flowsOf(
                 if (part === null) continue;
                 candidates = candidates === null ? new Set(part) : intersect(candidates, part);
             }
-            // a blacklisted item never enters the hand; filters that a circuit sets are not the blueprint's
-            return candidates === null || circuitFilters.has(ins.n) ? candidates : new Set([...candidates].filter((x) => lets(ins, x)));
+            return candidates === null ? null : new Set([...candidates].filter((x) => lets(ins, x)));
         };
-        /** What an inserter drops onto a belt: its hand, but nothing known where a circuit sets its filters (an unknown feed) */
-        const dropHand = (ins: Inserter): Set<string> | null => (circuitFilters.has(ins.n) ? null : handItems(ins));
+
+        /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
+        const internalItems = (): ReadonlySet<string> => {
+            const byNumber = new Map(inserters.map(ins => [ins.n, ins]));
+            // A known pickup can take from either lane of its piece. The near lane gives the pickup order.
+            const acceptsAt = new Map<number, Set<string>>();
+            for (const pickup of geometry.pickups) {
+                const { value: lane, basis } = pickup.near_lane;
+                if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
+                const ins = byNumber.get(pickup.inserter);
+                if (ins?.sink?.target !== "machine") continue;
+                const machine = ins.sink.entity_number;
+                const need = ingredients(machine);
+                const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
+                const accepted = acceptsAt.get(pickup.piece) ?? new Set<string>();
+                for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
+                if (accepted.size > 0) acceptsAt.set(pickup.piece, accepted);
+            }
+            const internal = new Set<string>();
+            if (acceptsAt.size === 0) return internal;
+            for (const drop of geometry.drops) {
+                const { value: lane, basis } = drop.line;
+                if (lane === null || basis !== "game") continue;
+                const ins = byNumber.get(drop.inserter);
+                const piece = world.piece(drop.piece);
+                if (ins?.source?.target !== "machine" || piece === undefined || piece.kind === "splitter") continue;
+                const hand = handItems(ins);
+                if (hand?.size !== 1) continue;
+                const [item] = hand;
+                if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
+                walkLane(piece, lane, new Set(), (_, reached) => {
+                    // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
+                    if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
+                    if (acceptsAt.get(reached.entity_number)?.has(item)) internal.add(item);
+                    if (internal.has(item)) return false;
+                });
+            }
+            return internal;
+        };
 
         /**
          * The output rule of a furnace with no recipe: the recipes of its categories with one item ingredient that make an
@@ -751,7 +814,7 @@ export function flowsOf(
                 if (!ins.sink || ins.sink.target !== "belt") continue;
                 const piece = world.piece(ins.sink.entity_number);
                 if (!piece) continue;
-                const hand = dropHand(ins);
+                const hand = handItems(ins);
                 if (!hand || hand.size !== 1) continue;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
                 if (!landing) continue;
@@ -891,7 +954,7 @@ export function flowsOf(
             return fed || [1, 2].every((l) => applied.has(`lane-item:${line.first}:${l}`) || filled.has(`lane-item:${line.first}:${l}`));
         };
         const noFeed = (ins: Inserter): boolean => {
-            if (ins.source === null || wiredArms.has(ins.n) || circuitFilters.has(ins.n)) return false;
+            if (ins.source === null || wiredArms.has(ins.n)) return false;
             if (world.piece(ins.source.entity_number) === undefined) return movesNothing(ins);
             return feedOf(ins)?.size === 0 && beltKnown(ins.source.entity_number);
         };
@@ -902,7 +965,7 @@ export function flowsOf(
             for (const ins of inserters) {
                 if (counted.has(ins.n) || !ins.sink || ins.sink.target !== "belt") continue;
                 const piece = world.piece(ins.sink.entity_number);
-                const hand = dropHand(ins);
+                const hand = handItems(ins);
                 if (!piece || (hand && hand.size === 1)) continue;
                 if (hand?.size === 0 && noFeed(ins)) continue;
                 counted.add(ins.n);
@@ -910,16 +973,6 @@ export function flowsOf(
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
                 for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, unreadFed, () => {});
             }
-        }
-        // the lanes a drop by an inserter whose filters a circuit sets runs onto: such a lane is not read as the known drops
-        // on it, and is asked, as a lane that a wired drop reaches from another line is
-        const circuitReach = new Set<string>();
-        for (const ins of inserters) {
-            if (!circuitFilters.has(ins.n) || ins.sink?.target !== "belt") continue;
-            const piece = world.piece(ins.sink.entity_number);
-            if (!piece) continue;
-            const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-            for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, circuitReach, () => {});
         }
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output") continue;
@@ -932,7 +985,7 @@ export function flowsOf(
          * lane, for the empty lane `l` beside it; null where the rule does not hold. An
          * inserter's hand on the line is its whitelist, else its machine's ingredients, met with what the other lane holds at
          * the inserter's own pickup piece (an inserter above the drop meets nothing there). A fuel taker is an inserter into a machine whose recipe takes an item and whose burner
-         * burns exactly one item that is no ingredient (`soleFuelOf`), with no circuit setting its filters. The rule holds
+         * burns exactly one item that is no ingredient (`soleFuelOf`). The rule holds
          * when every fuel taker's hand on the line is empty, at least one inserter's is, every inserter with an empty hand
          * is a fuel taker of the same fuel that its filters let through, each of their machines gets every item ingredient
          * by an inserter from elsewhere, and no feed the flows cannot read reaches lane `l`.
@@ -941,7 +994,7 @@ export function flowsOf(
             const pieces = new Set(line.pieces);
             const fromLine = (ins: Inserter) => ins.source?.target === "belt" && pieces.has(ins.source.entity_number);
             const fuelOf = (ins: Inserter): string | null => {
-                if (circuitFilters.has(ins.n) || ins.sink?.target !== "machine") return null;
+                if (ins.sink?.target !== "machine") return null;
                 const need = ingredients(ins.sink.entity_number);
                 const name = world.entity(ins.sink.entity_number)?.name;
                 return need === null || name === undefined ? null : soleFuelOf(listOf(own(data.crafting_machines, name)?.burner_fuels), need);
@@ -987,7 +1040,7 @@ export function flowsOf(
                 if (c) for (const x of c) takers.add(x);
             }
             // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
-            const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0 || circuitReach.has(laneKey(p, l))));
+            const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
             const besideDrop: LaneFlow[] = [];
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
@@ -1006,8 +1059,7 @@ export function flowsOf(
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
                 const wiredLane = line.pieces.some((p) => wiredDrops.has(laneKey(p, l)));
-                // a lane that a wired drop reaches from another line, or that an inserter whose filters a circuit sets drops on
-                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)) || circuitReach.has(laneKey(p, l)));
+                const wiredFrom = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l)));
                 const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
                 // asked as a wired lane: one that wiredFrom names, or one that a wired drop on its own line reaches beside a
                 // known drop, whose item is not known until the answer either
@@ -1153,12 +1205,12 @@ export function flowsOf(
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
         };
-        return { flows, asked: new Set(questions.map((q) => q.key)), fills };
+        return { flows, asked: new Set(questions.map((q) => q.key)), fills, internalItems };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
-    const applied = new Map<string, string>();
+    const applied = new Map(inputs.supplyItems);
     let filled: ReadonlyMap<string, string> = new Map();
     const seen = new Set<string>();
     for (;;) {
@@ -1168,7 +1220,7 @@ export function flowsOf(
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
-        if ((added.length === 0 && settled) || seen.has(state)) return solved.flows;
+        if ((added.length === 0 && settled) || seen.has(state)) return { ...solved.flows, internal_items: solved.internalItems() };
         seen.add(state);
         for (const key of added) applied.set(key, answers[key]);
         filled = solved.fills;

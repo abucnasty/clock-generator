@@ -18,6 +18,22 @@ const radios = (container: HTMLElement) => within(container).getAllByRole<HTMLIn
 const checkedNames = (container: HTMLElement) => radios(container).filter(radio => radio.checked).map(radio => radio.closest('label')?.textContent);
 
 describe('the part picker', () => {
+    it('offers radio and checkbox controls only for sections that have a machine row', async () => {
+        const pasted = workerAnswerOfEntities([
+            { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: 2, name: 'assembling-machine-2', position: { x: 8.5, y: 1.5 }, recipe: 'copper-cable' },
+            { entity_number: 3, name: 'assembling-machine-2', position: { x: 15.5, y: 1.5 } },
+        ]);
+        const { container, user, onSelect } = draw(pasted);
+        const controls = within(container);
+        expect(radios(container)).toHaveLength(3);
+        expect(controls.getAllByRole('checkbox')).toHaveLength(2);
+        await user.click(controls.getByRole('radio', { name: /^Section 2: 1 machine/ }));
+        expect(onSelect).toHaveBeenLastCalledWith([2]);
+        await user.click(controls.getByRole('checkbox', { name: 'Unit 1 (Machine 1)' }));
+        expect(onSelect).toHaveBeenLastCalledWith([1]);
+    });
+
     it('is not offered where the paste has fewer than two parts', () => {
         const { container } = draw({ ...madeBuild(), parts: [], units: [] });
         expect(container.querySelector('[data-part-picker]')).toBeNull();

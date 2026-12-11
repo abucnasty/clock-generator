@@ -38,6 +38,77 @@ const beltLane = (b: ImportBuild, first = 24, lane: 1 | 2 = 2): { ingredient: st
 const keysets = [[63, 68, 73, 78], [100, 105, 110]];
 const encode = (raw: unknown) => "0" + Buffer.from(pako.deflate(JSON.stringify(raw))).toString("base64");
 
+describe("sections with no clocked machine", () => {
+    const gear = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel" };
+    const cable = { entity_number: 2, name: "assembling-machine-2", position: { x: 8.5, y: 1.5 }, recipe: "copper-cable" };
+    const noRecipe = { entity_number: 3, name: "assembling-machine-2", position: { x: 15.5, y: 1.5 } };
+    const blueprint = (entities: object[]) => encode({ blueprint: { item: "blueprint", entities } });
+    const text = blueprint([gear, cable, noRecipe]);
+
+    it("offers the two clocked sections and draws the other machine only in the whole layout", () => {
+        const whole = run(text);
+        expect(whole.parts).toEqual([{ key: 1, units: [1] }, { key: 2, units: [2] }]);
+        expect(whole.layout.not_clocked).toMatchObject([{ entity_number: 3, code: "machine:no-recipe" }]);
+        for (const machine of [gear, cable]) {
+            const cut = run(text, { selection: [machine.entity_number] });
+            expect(cut.selection?.units).toEqual([machine.entity_number]);
+            expect(numbers(cut, "machines")).toEqual([machine.entity_number]);
+            expect(cut.machines).toMatchObject([{ recipe: machine.recipe, position: machine.position }]);
+            expect(cut.entities.some(e => e.entity_number === 3)).toBe(false);
+            expect(cut.whole).toMatchObject({ layout: whole.layout, machines: whole.machines, entities: whole.entities });
+        }
+    });
+
+    it("returns the whole paste for a direct or stale request for a section without rows", () => {
+        const request = run(text, { selection: [3] });
+        expect(request.selection).toBeNull();
+        expect(request).toEqual(run(text));
+        expect(run(text, { selection: [1, 3] })).toEqual(run(text, { selection: [1] }));
+    });
+
+    it("offers only the whole paste when only one section has a row", () => {
+        const single = blueprint([gear, noRecipe]);
+        const whole = run(single);
+        expect(whole.parts).toEqual([]);
+        expect(run(single, { selection: [1] })).toEqual(whole);
+    });
+
+    it("makes a drill and furnace section selectable when an ore answer gives it a machine row", () => {
+        const pending = blueprint([gear, cable,
+            { ...noRecipe, name: "electric-furnace" },
+            { entity_number: 4, name: "electric-mining-drill", position: { x: 15.5, y: 4.5 } },
+        ]);
+        const before = run(pending);
+        expect(before.parts.map(part => part.key)).toEqual([1, 2]);
+        expect(before.questions.map(question => question.key)).toContain("drill-ore:4");
+        expect(run(pending, { selection: [4] })).toEqual(before);
+        const answers = { "drill-ore:4": "iron-ore" };
+        const after = run(pending, { answers });
+        expect(after.parts.map(part => part.key)).toEqual([1, 2, 3]);
+        expect(after.units.find(unit => unit.key === 3)).toMatchObject({ machines: [3], drills: [4] });
+        const cut = run(pending, { answers, selection: [4] });
+        expect(cut.selection?.units).toEqual([3]);
+        expect(numbers(cut, "machines")).toEqual([3]);
+    });
+
+    it("keeps a rowless unit with its shared-belt section but cannot cut it alone", () => {
+        const shared = blueprint([gear, { ...cable, position: { x: 12.5, y: 1.5 } },
+            { ...noRecipe, position: { x: 5.5, y: 1.5 } },
+            { entity_number: 4, name: "inserter", position: { x: 1.5, y: 3.5 } },
+            { entity_number: 5, name: "inserter", position: { x: 5.5, y: 3.5 } },
+            ...[1.5, 2.5, 3.5, 4.5, 5.5].map((x, index) =>
+                ({ entity_number: 10 + index, name: "transport-belt", position: { x, y: 4.5 }, direction: 4 })),
+        ]);
+        const whole = run(shared);
+        expect(whole.parts).toEqual([{ key: 1, units: [1, 3] }, { key: 2, units: [2] }]);
+        expect(run(shared, { selection: [3] }).selection).toBeNull();
+        const cut = run(shared, { selection: [1, 3] });
+        expect(cut.selection?.units).toEqual([1, 3]);
+        expect(numbers(cut, "machines")).toEqual([1]);
+        expect(cut.layout.not_clocked).toMatchObject([{ entity_number: 3, code: "machine:no-recipe" }]);
+    });
+});
+
 describe("parts and canonical unit selections", () => {
     it("pins the made build's original machine keys before answers and after answers", () => {
         for (const b of [run(), settle()]) {

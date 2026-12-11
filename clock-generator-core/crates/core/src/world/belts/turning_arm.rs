@@ -7,14 +7,10 @@
 
 const TAU: f64 = std::f64::consts::TAU;
 
-/// A hand within this distance (tiles) of its pickup position goes for a stack on the belt; farther away it goes for
-/// the pickup position. Fitted to the game recordings, not read from the game: every value from 0.6506 to 0.665 gives
-/// the same replays, and the values just outside that interval lose recordings.
-const NEAR: f64 = 0.66;
-/// A stack is taken from the pickup position only when its radius is within this many extensions of the hand's.
-/// Fitted, and on little evidence: one recording decides it (a legendary long-handed inserter that takes from the far
-/// lane of a backed-up belt), and every value between 1.734 and 1.987 gives the same replays.
-const ARRIVAL_EXTENSIONS: f64 = 1.85;
+/// Half-width of the pickup area, in 1/256-tile units.
+const PICKUP_HALF_WIDTH: f64 = 153.0;
+/// The electric buffer holds this multiple of the energy for one full move.
+const MOTION_BUFFER_FACTOR: f64 = 16.0 / 15.0;
 /// The updates a hand that is not full waits after its last grab before it leaves (not the stack inserter, which waits
 /// for a full hand)
 pub const PART_HAND_WAIT: i64 = 21;
@@ -63,12 +59,29 @@ impl TurningArm {
     /// One step towards (angle, radius). True, with the arm put there, when after the step neither coordinate is more
     /// than one more step away; towards a stack the angle must be less than a step away.
     pub fn step(&mut self, angle: f64, radius: f64, to_stack: bool) -> bool {
-        let step = libm::fmax(-self.turn, libm::fmin(self.turn, angle - self.angle));
-        if step != 0.0 {
-            self.turned = if step > 0.0 { 1.0 } else { -1.0 };
+        let mut budget = self.motion_budget();
+        self.step_with_budget(angle, radius, to_stack, &mut budget)
+    }
+
+    /// The motion budget in units of energy per tile, assuming the buffer starts each update full.
+    /// These arms have equal energy costs per tile and per turn. A pickup can spend this budget on both the
+    /// waypoint and the stack.
+    pub fn motion_budget(&self) -> f64 {
+        (self.extension + self.turn) * MOTION_BUFFER_FACTOR
+    }
+
+    pub fn step_with_budget(&mut self, angle: f64, radius: f64, to_stack: bool, budget: &mut f64) -> bool {
+        let turn = libm::fmax(-self.turn, libm::fmin(self.turn, angle - self.angle));
+        let extension = libm::fmax(-self.extension, libm::fmin(self.extension, radius - self.radius));
+        let cost = turn.abs() + extension.abs();
+        let scale = if cost > *budget { *budget / cost } else { 1.0 };
+        *budget = (*budget - cost).max(0.0);
+        let turn = turn * scale;
+        if turn != 0.0 {
+            self.turned = if turn > 0.0 { 1.0 } else { -1.0 };
         }
-        self.angle += step;
-        self.radius += libm::fmax(-self.extension, libm::fmin(self.extension, radius - self.radius));
+        self.angle += turn;
+        self.radius += extension * scale;
         let slack = if to_stack { -1e-9 } else { 1e-9 };
         let there = (angle - self.angle).abs() <= self.turn + slack && (radius - self.radius).abs() <= self.extension + 1e-9;
         if there {
@@ -81,16 +94,11 @@ impl TurningArm {
         there
     }
 
-    /// Whether the hand is near its pickup position
-    pub fn near(&self) -> bool {
-        let x = self.radius * libm::sin(TAU * self.angle);
-        let y = self.radius * libm::cos(TAU * self.angle);
-        libm::hypot(x, y - self.reach) <= NEAR
-    }
-
-    /// Whether a stack at (angle, radius) is taken by a hand that has just come to its pickup position
-    pub fn takes_on_arrival(&self, radius: f64) -> bool {
-        (radius - self.radius).abs() <= ARRIVAL_EXTENSIONS * self.extension
+    /// Whether the hand is in the box around its pickup position, measured in whole belt position units.
+    pub fn in_pickup_area(&self) -> bool {
+        let x = (256.0 * self.radius * libm::sin(TAU * self.angle)).trunc();
+        let y = (256.0 * self.radius * libm::cos(TAU * self.angle)).trunc();
+        x.abs() <= PICKUP_HALF_WIDTH && (y - (256.0 * self.reach).trunc()).abs() <= PICKUP_HALF_WIDTH
     }
 
     /// The swing to the drop from where the hand is: the arm is put on the drop and the updates the swing takes after
@@ -112,7 +120,7 @@ impl TurningArm {
         let mut steps = 0;
         loop {
             let mut next = self.clone();
-            if next.near() || next.step(0.0, self.reach, false) {
+            if next.in_pickup_area() || next.step(0.0, self.reach, false) {
                 break;
             }
             *self = next;
@@ -198,13 +206,14 @@ mod tests {
     }
 
     #[test]
-    fn the_way_back_stops_before_the_update_in_which_the_hand_is_near_its_pickup_position() {
+    fn the_way_back_stops_before_the_update_in_which_the_hand_can_pick_up() {
         let mut a = arm(0.04, 0.1);
         (a.angle, a.radius) = (-0.5, 1.2);
-        // 10 updates bring it to a tenth of a turn (0.618 tile from the pickup position): the 11th is at the belt
+        // 10 updates bring it to a tenth of a turn, inside the pickup area.
         assert_eq!(a.swing_back(13), 10);
-        assert!((a.angle + 0.1).abs() < 1e-12 && a.radius == 1.0 && a.near());
+        assert!((a.angle + 0.1).abs() < 1e-12 && a.radius == 1.0);
         assert_eq!(a.at, Some(22));
+        assert!(a.in_pickup_area());
     }
 
     #[test]

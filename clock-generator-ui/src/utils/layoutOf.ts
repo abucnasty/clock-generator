@@ -35,7 +35,7 @@ export interface NotClockedRow {
     position: Point;
     /** 0 north, 4 east, 8 south, 12 west */
     direction: number;
-    /** "not clocked: it has no recipe.": the box's accessible name and hover text */
+    /** The reason in the box's accessible name and hover text */
     words: string;
 }
 

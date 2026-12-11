@@ -634,10 +634,10 @@ describe("answers and filters", () => {
         expect(wired.flows.circuit_set).toEqual([{ entity_number: 2, sets: "recipe", wired: true }]);
     });
 
-    it("counts an inserter whose circuit sets its filters as having none, and lists it (unmeasured: no sample holds one)", () => {
+    it("uses the stored filters of an inserter whose circuit sets them and lists it", () => {
         const taker = ent(3, "stack-inserter", 2.5, 4.5, { direction: 12, use_filters: true, filters: [filter("iron-ore")], control_behavior: { circuit_set_filters: true } });
         const filters = oreOf([drill(), ent(2, "steel-chest", 1.5, 4.5), taker, ent(4, "steel-chest", 4.5, 4.5)]);
-        expect(filters.ore).toBeNull();
+        expect(filters.ore).toBe("iron-ore");
         expect(filters.flows.circuit_set).toEqual([{ entity_number: 3, sets: "filters", wired: false }]);
     });
 });
@@ -1041,8 +1041,8 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             expect(lanesOf(flowsWith(changed(build(), 41, { ...only("nutrients"), filter_mode: "blacklist" })))).toEqual(TODAY);
         });
 
-        it("where a circuit sets a taker's filters", () => {
-            expect(lanesOf(flowsWith(changed(build(), 41, { control_behavior: { circuit_set_filters: true } })))).toEqual(TODAY);
+        it("where a circuit-set taker's saved filter blocks fuel", () => {
+            expect(lanesOf(flowsWith(changed(build(), 41, { ...only("jelly"), control_behavior: { circuit_set_filters: true } })))).toEqual(TODAY);
         });
 
         it("where another inserter that takes nothing from the line goes into an assembler (condition 2)", () => {
@@ -1359,10 +1359,10 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         });
     });
 
-    it("gives no recipe through a taker whose filters a circuit sets", () => {
+    it("infers a recipe through a taker's stored circuit-set filter", () => {
         const flows = flowsFor(build({ taker: { ...only("iron-ore"), control_behavior: { circuit_set_filters: true } } }), { answers: ORE });
         expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-ore"]);
-        expect(furnace(flows)?.recipe).toBeNull();
+        expect(furnace(flows)?.recipe).toBe("iron-plate");
     });
 
     it("gives nothing where another inserter whitelists the belt's item out of a chest whose items are not known", () => {
@@ -1524,14 +1524,15 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         expect(roles.filter((r) => r.line === 8 && r.role === "takes" && r.item === "iron-plate")).toEqual([]);
     });
 
-    it("keeps the near lane for a selected arm whose filters a circuit sets", () => {
-        // as above, with arm 7's filters set by a circuit in place of its blacklist
+    it("takes the chest's item on the far lane with an empty circuit-set filter", () => {
         const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, control_behavior: { circuit_set_filters: true } }),
             ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
         const answers = { "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate", "lane-item:8:1": "iron-plate" };
         const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
         expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual(["iron-plate"]);
         expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual(["iron-plate"]);
-        expect(roles.filter((r) => r.line === 8 && r.role === "takes" && r.item === "iron-plate")).toEqual([]);
+        expect(roles.filter((r) => r.line === 8 && r.role === "takes" && r.item === "iron-plate")).toEqual([
+            { line: 8, lane: 1, role: "takes", item: "iron-plate" },
+        ]);
     });
 });

@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { FactorioBlueprint } from "../blueprints/blueprint";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
@@ -23,10 +24,14 @@ const NOT_CLOCKED = [
 
 const paste = (entities: object[], wires: number[][] = [], inputs: Partial<ImportInputs> = {}, data: FactorioData = DATA): ImportBuild => {
     const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562949954076673, entities, wires } as unknown as FactorioBlueprint });
+    return readPaste(text, inputs, data);
+};
+
+function readPaste(text: string, inputs: Partial<ImportInputs> = {}, data: FactorioData = DATA): ImportBuild {
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...inputs }, data);
     if (build.kind !== "build") throw new Error(build.problem);
     return build;
-};
+}
 
 /**
  * Machine 1 has a recipe and is clocked. Machine 2 has no recipe. 3 is a captive biter spawner, which the numbering rule
@@ -83,7 +88,8 @@ describe("machines that get no row", () => {
     });
 
     it("keeps all of them in the whole paste's layout where a selection takes only the clocked machine", () => {
-        const cut = paste(MIXED, MIXED_WIRES, { selection: [1] });
+        const other = { entity_number: 6, name: "assembling-machine-2", position: { x: 22.5, y: 1.5 }, recipe: "copper-cable" };
+        const cut = paste([...MIXED, other], MIXED_WIRES, { selection: [1] });
         expect(cut.whole).toMatchObject({ layout: { not_clocked: THREE_ROWS } });
         expect(cut.selection?.units).toEqual([1]);
     });
@@ -119,6 +125,45 @@ describe("a recycler that the import leaves out", () => {
 describe("an entity number that two entities of the paste share", () => {
     // the world keeps the first entity of a number and notes the second; the chest stands elsewhere and faces east
     const chest = { entity_number: 1, name: "wooden-chest", position: { x: 20.5, y: 20.5 }, direction: 4 };
+    const assembler = { ...MIXED[0], quality: "uncommon", recipe_quality: "rare" };
+    const laterAssembler = {
+        entity_number: 1, name: "assembling-machine-3", position: { x: 24.5, y: 20.5 },
+        recipe: "copper-cable", items: [{ id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }],
+    };
+
+    it.each([chest, laterAssembler])("gets its row from the kept assembler when a $name is dropped", dropped => {
+        const build = paste([assembler, dropped]);
+        expect(build.machines).toMatchObject([{
+            prototype: "assembling-machine-2", recipe: "iron-gear-wheel", position: { x: 1.5, y: 1.5 },
+            quality: "uncommon", recipe_quality: "rare",
+        }]);
+        expect(build.machines).toEqual(paste([assembler]).machines);
+        expect(build.speeds).toEqual(paste([assembler]).speeds);
+        expect(build.entities).toEqual([{ entity_number: 1, name: "assembling-machine-2", row: { list: "machines", id: 1 } }]);
+        expect(build.read).toEqual([{ name: "machine", count: 1 }]);
+    });
+
+    it.each([chest, { ...chest, name: "unknown-prototype" }])("lets a kept $name claim the number before an assembler", kept => {
+        const build = paste([kept, assembler]);
+        expect(build.machines).toEqual([]);
+        expect(build.entities).toEqual(paste([kept]).entities);
+    });
+
+    it("leaves the kept machine without a recipe or a row even when the dropped machine has one", () => {
+        const noRecipe = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 } };
+        const build = paste([noRecipe, laterAssembler]);
+        expect(build.machines).toEqual([]);
+        expect(build.entities).toEqual([{ entity_number: 1, name: "assembling-machine-2" }]);
+        expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "machine:no-recipe" })]);
+    });
+
+    it("uses the kept entry's circuit setting at a keyed wire endpoint", () => {
+        const combinator = { entity_number: 2, name: "constant-combinator", position: { x: 1.5, y: 4.5 } };
+        const dropped = { ...laterAssembler, control_behavior: { set_recipe: true } };
+        const build = paste([assembler, dropped, combinator], [[1, 1, 2, 1]]);
+        expect(build.machines).toEqual(paste([assembler, combinator], [[1, 1, 2, 1]]).machines);
+        expect(notClockedNotes(build, 1)).toEqual([]);
+    });
 
     it("draws the machine the world keeps, at its own place and direction", () => {
         const build = paste([{ entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 } }, chest]);
@@ -133,5 +178,47 @@ describe("an entity number that two entities of the paste share", () => {
         expect(build).toMatchObject({ layout: { not_clocked: [
             { entity_number: 1, name: "captive-biter-spawner", position: { x: 2.5, y: 2.5 }, direction: 0, code: "machine:no-clock" },
         ] } });
+    });
+});
+
+describe("duplicate identities through a cut", () => {
+    const kept = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel" };
+    const other = { ...kept, entity_number: 2, position: { x: 11.5, y: 1.5 }, recipe: "copper-cable" };
+    const dropped = [
+        { ...kept, name: "wooden-chest", position: { x: 20.5, y: 20.5 } },
+        { ...kept, name: "iron-chest", position: { x: 22.5, y: 20.5 } },
+    ];
+    const first = { ...kept, name: "steel-chest", position: { x: "non-finite", y: 0.5 } };
+    const raw = JSON.stringify({ blueprint: { entities: [first, kept, ...dropped, other] } }).replace('"non-finite"', "1e400");
+    const text = "0" + deflateSync(raw).toString("base64");
+    const expectedEntity = { entity_number: 1, name: kept.name, row: { list: "machines", id: 1 } };
+
+    it("keeps only the first valid entry in the whole paste and in the section that contains it", () => {
+        const whole = readPaste(text);
+        const cut = readPaste(text, { selection: [1] });
+        const otherCut = readPaste(text, { selection: [2] });
+        expect(whole.parts.map(part => part.key)).toEqual([1, 2]);
+        expect(cut.selection?.units).toEqual([1]);
+        expect(otherCut.selection?.units).toEqual([2]);
+        for (const selected of [cut, otherCut]) {
+            expect(selected.whole?.machines.map(machine => machine.recipe)).toEqual(["iron-gear-wheel", "copper-cable"]);
+        }
+        for (const build of [whole, cut]) {
+            expect(build.entities.filter(entity => entity.entity_number === 1)).toEqual([expectedEntity]);
+        }
+        expect(otherCut.entities.filter(entity => entity.entity_number === 1)).toEqual([]);
+        expect(otherCut.machines.map(machine => machine.recipe)).toEqual(["copper-cable"]);
+    });
+
+    it("groups the kept entry and two drops in paste order, separately from the invalid entry", () => {
+        const identity = (entry: { name: string; position: { x: number; y: number } }, order: number) =>
+            ({ name: entry.name, position: entry.position, order });
+        for (const build of [readPaste(text), readPaste(text, { selection: [1] })]) {
+            expect(build.notes.filter(note => note.code === "world:duplicate-number")).toEqual([expect.objectContaining({
+                entity_number: 1, duplicate: { kept: identity(kept, 2), dropped: [identity(dropped[0], 3), identity(dropped[1], 4)] },
+            })]);
+            expect(build.notes.filter(note => note.code === "world:bad-entity")).toEqual([expect.objectContaining({ entity_number: 1, subject_name: "steel-chest" })]);
+        }
+        expect(readPaste(text, { selection: [2] }).notes.filter(note => note.entity_number === 1)).toEqual([]);
     });
 });

@@ -2,7 +2,7 @@ import { BLUEPRINT_FAILED_PROMPT, IMPORT_CAUSE_WORDS } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'questions' | 'asking' | 'geometry' | 'crossings' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'questions' | 'asking' | 'geometry' | 'crossings' | 'nothing';
     text: string;
     progress: boolean;
 }
@@ -13,7 +13,7 @@ export interface PasteState {
     /** The setpoint row is ticked and has a setpoint to write */
     writesSetpoint: boolean;
     /** A pasted blueprint's state; null for any other paste */
-    blueprint: { questions: number; failed: boolean; asking: boolean } | null;
+    blueprint: { questions: number; failed: boolean; asking: boolean; missingCircuitRecipes?: readonly number[] } | null;
     /** The crossings of this preview are acknowledged */
     acknowledged: boolean;
 }
@@ -25,6 +25,9 @@ export interface PasteState {
 export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
+    for (const number of blueprint?.missingCircuitRecipes ?? []) {
+        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(number), progress: false });
+    }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (blueprint?.asking) causes.push({ code: 'asking', text: IMPORT_CAUSE_WORDS.asking, progress: true });
     if (preview.geometryProblem) causes.push({ code: 'geometry', text: preview.geometryProblem, progress: false });

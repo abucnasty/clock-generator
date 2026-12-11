@@ -65,7 +65,9 @@ export interface GraphEdge {
     readonly lands_in: InserterLandsIn | PlacementLandsIn | null;
     /** The hand the simulator moves of the item; null for a placement */
     readonly hand: number | null;
-    /** The fewest ticks a swing of the item takes; null for a placement and where no sound bound is known */
+    /** The hand giving the timed belt-output ceiling, including a faster part hand. */
+    readonly floor_hand?: number;
+    /** The fewest ticks a swing of the bound's hand takes; null where no sound bound is known */
     readonly floor_cycle: number | null;
     /** The most of the item it moves a second, hand x 60 / floor cycle, exact; null where there is no bound of its own */
     readonly ceiling: FactsRatio | null;

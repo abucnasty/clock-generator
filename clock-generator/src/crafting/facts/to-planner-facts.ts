@@ -27,6 +27,7 @@ import { ProductionTrait } from "../../entities/traits/production";
 import { ratioOf } from "../../entities/traits/ratio";
 import { stacksOf } from "../../entities/traits/timing";
 import { TRAIT_BASIS } from "../../entities/traits/trait-basis";
+import { beltOutputOf, fastestSingleItemHand } from "./belt-output";
 
 /** The standings, best first: a floor stands only from "measured" up (P3 2.2 item 4) */
 const STANDINGS: readonly FactsStanding[] = ["measured", "game-rule", "game-data", "config", "derived", "assumed", "label"];
@@ -104,11 +105,10 @@ function landsIn(sink: InserterConfig["sink"], item: string, traits: ConfigTrait
  * The edges of an inserter, one per item it carries, in the order it takes them. The lane it takes an item from is the
  * lane of its source belt that carries the item, its nearest lane where both do; the lane it drops on is the config's
  * drop spot (`sink.drop.lane`) where it names one, else the lane its hand of the item is rounded to (timing.by_item's
- * sink lane). The floors and the ceiling are the trait's, except where the drop spot is not that lane: there the drop
- * floor is counted on the drop spot's lane, ceil(hand / the lane's stack), one stack a place, and the cycle and the
- * ceiling with it.
+ * sink lane). For a proven single-item cadence, the floor and ceiling use the fastest legal hand. The other floors
+ * use the traits, with an explicit drop spot's own stack size where it differs from the hand lane.
  */
-function inserterEdges(config: InserterConfig, t: InserterTraits, traits: ConfigTraits): InserterEdge[] {
+function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, traits: ConfigTraits, outputOf: ReturnType<typeof beltOutputOf>): InserterEdge[] {
     const { source, sink } = config;
     return t.hand.by_item.map(({ item, hand }, index) => {
         const timing = t.timing.by_item[index];
@@ -122,11 +122,14 @@ function inserterEdges(config: InserterConfig, t: InserterTraits, traits: Config
         // a drop spot on another lane than the one the trait times the drop on
         const moved = sink.type === EntityType.BELT && to !== timing.sink_lane;
         const pickup = standing(timing.floor.pickup, FLOOR_STANDING.pickup);
-        const drop = standing(moved ? stacksOf(hand, (traits[to] as LaneTraits).lane.stack) : timing.floor.drop, FLOOR_STANDING.drop);
+        const output = outputOf(config, id, item, t.hand.max_belt_stack_size);
+        const fastest = output?.cadence && pickup !== null && hand > 0
+            ? fastestSingleItemHand(output.speed, hand, pickup, t.timing.rotation_ticks) : null;
+        const drop = standing(fastest?.drop ?? (moved ? stacksOf(hand, (traits[to] as LaneTraits).lane.stack) : timing.floor.drop), FLOOR_STANDING.drop);
         const floor: EdgeFloorFacts = {
             pickup,
             drop,
-            cycle: standing(pickup === null || drop === null ? null : moved ? pickup + 2 * t.timing.rotation_ticks + drop : timing.floor.cycle,
+            cycle: standing(pickup === null || drop === null ? null : fastest?.cycle ?? (moved ? pickup + 2 * t.timing.rotation_ticks + drop : timing.floor.cycle),
                 FLOOR_STANDING.cycle),
         };
         const { prototype, quality, nominal, research, items, full_hand, wait_for_full_hand, grab_less_to_match_belt_stack, max_belt_stack_size } = t.hand;
@@ -145,8 +148,11 @@ function inserterEdges(config: InserterConfig, t: InserterTraits, traits: Config
             planned: { ...t.timing.planned, per_second: t.throughput.by_item[index].planned_per_second },
             floor,
             floor_standing: { ...FLOOR_STANDING },
+            ...(fastest !== null && { timed_belt_hand: fastest.hand }),
+            ...(output !== null && output.lanes.length > 0 && { output_lanes: output.lanes }),
             ceiling: floor.cycle === null ? null
-                : moved ? ratioOf(fraction(hand * 60).divide(floor.cycle)) : t.throughput.by_item[index].items_per_second_ceiling,
+                : moved || fastest !== null ? ratioOf(fraction((fastest?.hand ?? hand) * 60).divide(floor.cycle))
+                    : t.throughput.by_item[index].items_per_second_ceiling,
             belt_pickup_calibrated: t.timing.belt_pickup_calibrated,
             enable_latency_ticks: t.timing.enable_latency_ticks,
         };
@@ -173,8 +179,8 @@ function placementEdges(entity: string, placement: PlacementTrait | null): Place
 
 /**
  * The planner facts of a config: its traits (buildTraits) as nodes and edges. A projection of the traits and of the
- * config's layout (which entity an inserter takes from and drops into, where it drops on a belt); it reads no entity or
- * component state, and nothing in a generation calls it yet.
+ * config's layout (which entity an inserter takes from and drops into, where it drops on a belt). It reads no simulation
+ * state.
  */
 export function toPlannerFacts(config: Config): PlannerFacts {
     const traits = buildTraits(config);
@@ -185,15 +191,20 @@ export function toPlannerFacts(config: Config): PlannerFacts {
         ...(config.drills?.configs ?? []).map(drill => drillNode(traits[EntityId.forDrill(drill.id).id] as DrillTraits)),
     ];
 
-    const inserter_edges = config.inserters.map((inserter, index) =>
-        inserterEdges(inserter, traits[EntityId.forInserter(inserter.id ?? index + 1).id] as InserterTraits, traits));
+    const has_single_item_drops = config.inserters.some((inserter, index) => inserter.sink.type === EntityType.BELT
+        && (traits[EntityId.forInserter(inserter.id ?? index + 1).id] as InserterTraits).hand.max_belt_stack_size === 1);
+    const outputOf = has_single_item_drops ? beltOutputOf(config) : () => null;
+    const inserter_edges = config.inserters.map((inserter, index) => {
+        const id = inserter.id ?? index + 1;
+        return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf);
+    });
     const edges: PlannerEdge[] = [
         ...inserter_edges.flat(),
         ...nodes.flatMap(node => node.kind === "machine" || node.kind === "drill" ? placementEdges(node.entity, node.placement) : []),
     ];
     const capacity_groups: CapacityGroup[] = inserter_edges.filter(group => group.length > 0).map(group => ({
         group: group[0].group,
-        edges: group.map(edge => ({ edge: edge.key, item: edge.item, hand: edge.hand.by_item, floor_cycle: edge.floor.cycle })),
+        edges: group.map(edge => ({ edge: edge.key, item: edge.item, hand: edge.timed_belt_hand ?? edge.hand.by_item, floor_cycle: edge.floor.cycle })),
     }));
 
     const target = config.setpoint;

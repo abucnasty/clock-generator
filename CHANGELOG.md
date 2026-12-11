@@ -13,6 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - simulation: every inserter and quality can take items from a belt, where compared with the game
+- simulation: long-handed inserters support more pickups from moving turbo belts
 - ui: a config can hold the output belt lines of a pasted blueprint
 - ui: pasting a blueprint reads the output belt lines its inserters drop onto
 - ui: pasting a blueprint notes inserters set to take spoiled or fresh items first
@@ -32,6 +33,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a cut section shows a lane's supply field only for a known item its pickup takes
 - ui: a pasted blueprint reads furnace recipes past inserters whose filters block everything
 - ui: pasting a blueprint asks for a belt lane that an inserter with circuit-set filters drops on
+- ui: pasting a blueprint lets you edit inserter filters set by the circuit network
+- ui: a pasted machine whose recipe comes from the circuit network is refused, naming the fix
 - ui: pasting a blueprint asks a drill's ore before a lane it feeds through a splitter
 - ui: pasting a blueprint asks for a belt lane a circuit-set machine shares with another drop
 - ui: a cut section shows a settled empty lane as empty
@@ -41,6 +44,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: machines making the same recipe share the target according to their output rates
 - generation: Takt Batches can hold with equal output shares when the speed-based clock fails
 - generation: clocks for machines running at different speeds can back off to a shorter cycle
+- ui: a pasted blueprint offers only sections with a machine it can clock
+- ui: a pasted entity number used twice keeps the first entity and names those left out
+- ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
@@ -48,6 +54,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog first names, in red, what stops the import or the clock
 - ui: a pasted blueprint's sections say how many parts the import leaves out, and why
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
+- ui: pasted blueprints keep inserters that can pick up beside parked cars
+- generation: refuse a target its output inserters or single-item output lanes cannot carry
 
 ### Fixed
 - generation: inserters other than the stack inserter drop single items at the belt's ticks
