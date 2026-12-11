@@ -666,6 +666,7 @@ describe('a pasted blueprint', () => {
                     ...(withBelts ? [
                         { entity_number: id + 3, name: 'fast-inserter', position: { x, y: 7.5 }, direction: 0 },
                         { entity_number: id + 4, name: 'transport-belt', position: { x, y: 8.5 }, direction: 4 },
+                        { entity_number: 100 + index, name: 'steel-chest', position: { x: x - 1, y: 8.5 } },
                     ] : []),
                 ];
             });
@@ -1570,6 +1571,57 @@ describe('a pasted blueprint', () => {
         expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'iron-plate', copies: 3 });
     });
 
+    it.each([true, false])('offers catalog items for an empty lane question, with outside feed %s', async outside => {
+        props.itemNames = FactorioDataService.getAllItemNames();
+        const at = (entity_number: number, name: string, x: number, y: number, more: object = {}) =>
+            ({ entity_number, name, position: { x, y }, ...more });
+        const entities = [
+            at(1, 'turbo-transport-belt', 0.5, 0.5, { direction: 8 }),
+            at(2, 'turbo-transport-belt', 0.5, 1.5, { direction: 8 }),
+            at(10, 'stack-inserter', 1.5, 1.5, { direction: 12 }),
+            at(11, 'steel-chest', 2.5, 1.5),
+            at(20, 'assembling-machine-3', 10.5, 0.5, { recipe: 'iron-gear-wheel' }),
+            ...(outside ? [] : [at(30, 'steel-chest', 0.5, -0.5)]),
+        ];
+        const { user } = Render();
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+        const dialog = await dialogOpen();
+        const row = (lane: number) => dialog.querySelector<HTMLElement>(`[data-question="lane-item:1:${lane}"]`)!;
+        const picker = (lane: number) => within(row(lane)).getByRole('combobox', { name: `Belt 1, lane ${lane} holds` });
+        const note = (lane: number) => `Items can enter Belt 1, lane ${lane}, from outside the blueprint. Pick the item it carries.`;
+        expect(row(1)).not.toBeNull();
+        expect(row(2)).not.toBeNull();
+        expect(apply().disabled).toBe(true);
+        const choose = async (lane: number, id: string, name: RegExp) => {
+            await user.type(picker(lane), id);
+            await user.click(await screen.findByRole('option', { name }));
+        };
+        if (!outside) {
+            expect(within(row(1)).queryByText(note(1))).toBeNull();
+            expect(within(row(1)).queryByText('Another item', { selector: 'label' })).not.toBeNull();
+            await choose(1, 'raw-fish', /fish/i);
+            await vi.waitFor(() => expect(row(1).hasAttribute('data-answered')).toBe(true));
+            expect(row(2)).toBeNull();
+            return;
+        }
+        expect(within(row(1)).queryByText(note(1))).not.toBeNull();
+        expect(within(row(1)).queryByText('Pick an item', { selector: 'label' })).not.toBeNull();
+        expect(within(row(1)).queryByRole('button', { name: /raw fish/i })).toBeNull();
+        await choose(1, 'raw-fish', /fish/i);
+        await vi.waitFor(() => expect(row(1).hasAttribute('data-answered')).toBe(true));
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': 'raw-fish' });
+        expect(within(row(2)).queryByText(note(2))).not.toBeNull();
+        expect(apply().disabled).toBe(true);
+        await choose(2, 'copper-plate', /copper.plate/i);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': 'raw-fish', 'lane-item:1:2': 'copper-plate' });
+        expect(row(2).hasAttribute('data-answered')).toBe(true);
+        expect(picker(1)).toHaveProperty('disabled', false);
+        await user.click(apply());
+        const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(next.belts.map(belt => belt.lanes.map(lane => lane.ingredient))).toEqual([['raw-fish', 'copper-plate']]);
+    });
+
     it('fills the lane that holds the other ingredient when one lane is answered, asks no second question, and saves both lanes', async () => {
         // a belt of two ingredients that nothing puts on it: a taker into a machine of logistic science packs and a taker into a chest
         const belt = (entity_number: number, y: number) => ({ entity_number, name: 'transport-belt', position: { x: 0.5, y }, direction: 8 });
@@ -2212,6 +2264,7 @@ describe('a pasted blueprint', () => {
                 { entity_number: 33, name: 'steel-chest', position: { x: 3.5, y: 0.5 } },
                 { entity_number: 31, name: 'fast-inserter', position: { x: 0.5, y: 1.5 }, direction: 8 },
                 { entity_number: 32, name: 'infinity-chest', position: { x: 0.5, y: 2.5 }, ...plates('iron-plate') },
+                { entity_number: 34, name: 'steel-chest', position: { x: -0.5, y: 0.5 } },
             ]);
         };
         /** Pastes the text and waits for an Import Selected that is on: no question, no ask out */

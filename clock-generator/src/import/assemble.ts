@@ -302,7 +302,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
     const pasteNotes = inputNotes.list();
     const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
-    const { build: whole, allUnits, products } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
+    const { build: whole, allUnits, products, outsideFeedKeys } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
     const product = inputs.product === undefined ? undefined : products.find(candidate => candidate.item === inputs.product);
     const section = whole.products?.find(candidate => candidate.item === product?.item);
     if (inputs.product !== undefined && section === undefined) return whole;
@@ -325,6 +325,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product.item } }),
     }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
         selectedInserters,
+        outsideFeedKeys,
         supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
         requesterBlockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
@@ -400,6 +401,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     selectedInserters: ReadonlySet<number>;
     supplyItems: ReadonlyMap<string, string>;
     requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
+    outsideFeedKeys: ReadonlySet<string>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
@@ -409,7 +411,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
 function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>, cut?: Cut,
-): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[] } {
+): { build: ImportBuild; allUnits: ImportUnit[]; products: TerminalProduct[]; outsideFeedKeys: ReadonlySet<string> } {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
     const flowsData: FlowsData = flowsDataOf(data);
@@ -417,7 +419,8 @@ function assemble(
     const idsData: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const flowsInputs: FlowsInputs = { answers, ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers }),
+    const flowsInputs: FlowsInputs = { answers,
+        ...(cut && { supplyItems: cut.supplyItems, requesterBlockers: cut.requesterBlockers, outsideFeedKeys: cut.outsideFeedKeys }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
     const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
@@ -493,6 +496,7 @@ function assemble(
             ...(q.subject.lane !== undefined && { lane: q.subject.lane }),
         },
         candidates: [...q.candidates],
+        ...(q.reason && { reason: q.reason }),
     }));
 
     // (f) where the blueprint cannot show whether the copies share a line, and the user has more than one copy, it asks
@@ -1001,14 +1005,14 @@ function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, allUnits: [], products };
+    if (cut !== undefined) return { build, allUnits: [], products, outsideFeedKeys: flows.outside_feed_keys };
     const { units, parts } = partsOf(build, world, geometry, flows);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, allUnits: units, products };
+    return { build, allUnits: units, products, outsideFeedKeys: flows.outside_feed_keys };
 }
 
 // ---------------------------------------------------------------- the output lines

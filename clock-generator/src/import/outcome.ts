@@ -35,6 +35,8 @@ export interface ImportInputs {
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
 
+export type LaneItemQuestionReason = "outside-feed";
+
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`: entity numbers of the blueprint, never an id */
     key: string;
@@ -49,6 +51,8 @@ export interface ImportQuestion {
     subject: { label: string; entity_number: number; lane?: 1 | 2; item?: string };
     /** Sorted; for a sharing question the two ways; none for a rate question */
     candidates: string[];
+    /** Why a lane-item question with no candidates asks for a catalog item. */
+    reason?: LaneItemQuestionReason;
 }
 
 /** The answers of a sharing question */

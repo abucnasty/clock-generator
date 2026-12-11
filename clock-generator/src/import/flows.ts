@@ -13,6 +13,7 @@ import type { RequesterBlocker } from "./outcome";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
+import type { LaneItemQuestionReason } from "./outcome";
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from "./world";
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -35,7 +36,7 @@ export type FlowsData = {
      * with a burner the items it burns (`burner-fuels.ts`)
      */
     crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly string[] }>>;
-    /** The item names (a list for the dialog: the rule itself reads names only from recipes and resources) */
+    /** The item catalog, also used to check outside-fed lane answers */
     items: readonly string[];
 };
 
@@ -47,6 +48,8 @@ export type FlowsInputs = {
     supplyItems?: ReadonlyMap<string, string>;
     /** Refusals established from the whole paste, before cutting its incoming routes. */
     requesterBlockers?: ReadonlyMap<number, RequesterBlocker>;
+    /** Outside-fed lane choices carried into a section from its whole paste. */
+    outsideFeedKeys?: ReadonlySet<string>;
 };
 
 /**
@@ -133,6 +136,7 @@ export type FlowQuestion = {
     subject: { entity_number: number; lane?: 1 | 2 };
     /** Sorted; empty where the blueprint has none to offer */
     candidates: string[];
+    reason?: LaneItemQuestionReason;
 };
 
 export type BuildFlows = {
@@ -252,7 +256,6 @@ type DrillRule = {
  */
 type Solved = {
     flows: BuildFlows;
-    asked: ReadonlySet<string>;
     fills: ReadonlyMap<string, string>;
     internalItems: () => ReadonlySet<string>;
 };
@@ -333,6 +336,179 @@ function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>):
     return items;
 }
 
+const PHYSICAL_LANES = [1, 2] as const;
+type PhysicalLane = (typeof PHYSICAL_LANES)[number];
+type PieceAndLane = readonly [BeltPiece, PhysicalLane];
+
+function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [BeltPiece, number][] {
+    return world.lineAfter(piece).flatMap((next): [BeltPiece, number][] => {
+        const side = piece.kind === "underground" && piece.end === "input" ? undefined
+            : piece.side_loads.find(load => load.receiver === next.entity_number);
+        if (side === undefined) return [[next, lane]];
+        return (lane === 1 || lane === 2) && side.passing.includes(lane) ? [[next, side.lane]] : [];
+    });
+}
+
+/** Visits each downstream lane once, in the order of the belt graph. */
+function walkBeltLane(
+    world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
+    visit: (key: string, piece: BeltPiece) => void | false,
+): void {
+    const pending: [BeltPiece, number][] = [[start, lane]];
+    while (pending.length > 0) {
+        const [piece, l] = pending.pop()!;
+        const key = laneKey(piece.entity_number, l);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (visit(key, piece) === false) continue;
+        pending.push(...nextLanes(world, piece, l).reverse());
+    }
+}
+
+const CARDINAL = [0, 4, 8, 12];
+function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
+    const offset = turnedVector({ x: 0, y: -distance }, direction);
+    return { x: tile.x + offset.x, y: tile.y + offset.y };
+}
+
+/** A loader can push into this port under the same direction rules used for belts in world.ts. */
+function loaderDropLanes(piece: BeltPiece, direction: number): readonly PhysicalLane[] {
+    const inline = piece.direction === direction;
+    const opposite = (piece.direction + 8) % 16 === direction;
+    if (piece.kind === "splitter") return inline ? PHYSICAL_LANES : [];
+    if (piece.kind === "loader" || opposite) return [];
+    if (inline) return piece.kind === "underground" && piece.end === "output" ? [] : PHYSICAL_LANES;
+    // A belt's only input from the side would make a curve, which carries both lanes.
+    if (piece.kind === "belt" && piece.inputs.length === 0) return PHYSICAL_LANES;
+    return [direction === (piece.direction + 4) % 16 ? 1 : 2];
+}
+
+/** Finds open upstream paths without treating any possible in-paste feed as a source of a known item. */
+function outsideFeedPaths(
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    lines: BuildGeometry["lines"], resultDrop: (entity: PlacedEntity) => Point | null,
+): ReadonlySet<string> {
+    if (lines.length === 0) return new Set();
+    const cars = geometry.vehicles.filter(vehicle => world.entity(vehicle.entity_number)?.prototype === "car");
+    const holdsCar = (tile: Tile) => cars.some(car => car.box !== null && reaches(car.box, tile, 0));
+    const protectedEntity = (n: number) => {
+        const type = world.entity(n)?.prototype;
+        return type === "logistic-container" || type === "car";
+    };
+    const protectedTile = (tile: Tile) => {
+        const holder = world.entityAt(tile);
+        return (holder !== undefined && protectedEntity(holder.entity_number)) || holdsCar(tile);
+    };
+    const protectedPieces = new Set<number>();
+    const inPaste = new Set<string>();
+    const seed = (piece: BeltPiece, lane: PhysicalLane | null) => {
+        for (const l of lane === null ? PHYSICAL_LANES : [lane]) walkBeltLane(world, piece, l, inPaste, () => {});
+    };
+
+    const dropByArm = new Map(geometry.drops.map(drop => [drop.inserter, drop]));
+    for (const end of geometry.ends) {
+        if (end.source_candidates.some(protectedEntity)) for (const n of end.sink_candidates) protectedPieces.add(n);
+        if (end.sink_candidates.some(protectedEntity)) for (const n of end.source_candidates) protectedPieces.add(n);
+        for (const n of end.sink_candidates) {
+            const piece = world.piece(n);
+            if (piece === undefined) continue;
+            const drop = dropByArm.get(end.inserter);
+            const lane = drop?.piece === n ? drop.line.value
+                : world.laneOfDrop(end.drop, piece, world.entity(end.inserter)?.mirror ?? false)?.line ?? null;
+            seed(piece, lane === 1 || lane === 2 ? lane : null);
+        }
+    }
+
+    for (const entity of world.entities) {
+        const drop = resultDrop(entity);
+        if (drop !== null) {
+            const holder = world.entityAt(tileOf(drop));
+            const piece = holder && world.piece(holder.entity_number);
+            if (piece) {
+                // A direct result has no inserter whose mirroring can resolve a drop on the centre line.
+                const lane = world.laneOfDrop(drop, piece, false)?.line;
+                seed(piece, lane !== undefined && lane === world.laneOfDrop(drop, piece, true)?.line ? lane : null);
+            }
+        }
+        if (!entity.placed || !CARDINAL.includes(entity.direction)) continue;
+        const loader = world.piece(entity.entity_number);
+        // A one-tile loader has a footprint and direction, but the belt graph has no piece for it.
+        const ends = loader?.loader ?? (entity.prototype === "loader-1x1" ? { front: entity.tiles[0], back: entity.tiles[0] } : null);
+        if (ends === null) continue;
+        const direction = entity.direction;
+        const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
+        if (output) {
+            const holder = world.entityAt(stepFrom(ends.front, direction));
+            const receiver = holder && world.piece(holder.entity_number);
+            if (!receiver) continue;
+            const incoming = loaderDropLanes(receiver, direction);
+            if (incoming.length === 0) continue;
+            for (const l of incoming) seed(receiver, l);
+            if (protectedTile(stepFrom(ends.back, direction, -1))) protectedPieces.add(receiver.entity_number);
+        } else if (protectedTile(stepFrom(ends.front, direction))) {
+            const holder = world.entityAt(stepFrom(ends.back, direction, -1));
+            const sender = holder && world.piece(holder.entity_number);
+            if (sender?.direction === direction && (sender.kind === "belt" || sender.kind === "splitter"
+                || (sender.kind === "underground" && sender.end === "output"))) protectedPieces.add(sender.entity_number);
+        }
+    }
+
+    const incoming = new Map<string, PieceAndLane[]>();
+    const mouths = new Set<number>();
+    for (const piece of world.pieces) {
+        const n = piece.entity_number;
+        const tiles = world.entity(n)!.tiles;
+        if (tiles.some(tile => CARDINAL.some(direction => protectedTile(stepFrom(tile, direction))))) protectedPieces.add(n);
+        if ((piece.kind === "belt" && piece.shape === "straight")
+            || (piece.kind === "underground" && piece.end === "input" && piece.partner !== null)) {
+            const behind = stepFrom(tiles[0], piece.direction, -1);
+            if (world.entityAt(behind) === undefined && !holdsCar(behind)) mouths.add(n);
+        }
+        for (const l of PHYSICAL_LANES) {
+            for (const [next, nextLane] of nextLanes(world, piece, l)) {
+                const key = laneKey(next.entity_number, nextLane);
+                const list = incoming.get(key) ?? [];
+                list.push([piece, l]);
+                incoming.set(key, list);
+            }
+        }
+    }
+
+    const outside = new Set<string>();
+    const isExposed = (starts: readonly number[], members: ReadonlySet<number>, lane: PhysicalLane): boolean => {
+        const pending: PieceAndLane[] = starts.map(n => [world.piece(n)!, lane]);
+        const seen = new Set<string>();
+        let open = false;
+        while (pending.length > 0) {
+            const [piece, l] = pending.pop()!;
+            const n = piece.entity_number;
+            const key = laneKey(n, l);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (inPaste.has(key) || protectedPieces.has(n)) return false;
+            const predecessors = incoming.get(key);
+            if (predecessors === undefined) open ||= mouths.has(n);
+            else pending.push(...predecessors);
+        }
+        if (!open) return false;
+        // A feed after the last pickup still reaches the lane being answered. Stay on the question's line.
+        const downstream = new Set<string>();
+        let fed = false;
+        for (const n of starts) walkBeltLane(world, world.piece(n)!, lane, downstream, (key, piece) => {
+            if (!members.has(piece.entity_number)) return false;
+            fed ||= inPaste.has(key);
+            if (fed) return false;
+        });
+        return !fed;
+    };
+    for (const line of lines) {
+        const starts = line.pickups.length ? line.pickups.map(pickup => pickup.piece) : line.pieces;
+        const members = new Set(line.pieces);
+        for (const l of PHYSICAL_LANES) if (isExposed(starts, members, l)) outside.add(`lane-item:${line.first}:${l}`);
+    }
+    return outside;
+}
+
 export function flowsOf(
     world: BuildWorld,
     geometry: BuildGeometry,
@@ -340,7 +516,7 @@ export function flowsOf(
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
-): BuildFlows & { internal_items: ReadonlySet<string>; requester_blockers: RequesterBlocker[] } {
+): BuildFlows & { internal_items: ReadonlySet<string>; requester_blockers: RequesterBlocker[]; outside_feed_keys: ReadonlySet<string> } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
@@ -583,25 +759,14 @@ export function flowsOf(
     }
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
 
-    /** Visits a lane of a piece and every lane that lane runs onto, each once, side loads landing as the world gives them */
-    const walkLane = (piece: BeltPiece, l: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false): void => {
-        const key = laneKey(piece.entity_number, l);
-        if (seen.has(key)) return;
-        seen.add(key);
-        if (visit(key, piece) === false) return;
-        for (const next of world.lineAfter(piece)) {
-            if (piece.kind === "underground" && piece.end === "input") {
-                walkLane(next, l, seen, visit);
-                continue;
-            }
-            const side = piece.side_loads.find((s) => s.receiver === next.entity_number);
-            if (side) {
-                if (side.passing.includes(l as 1 | 2)) walkLane(next, side.lane, seen, visit);
-            } else {
-                walkLane(next, l, seen, visit);
-            }
-        }
-    };
+    const walkLane = (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) =>
+        walkBeltLane(world, piece, lane, seen, visit);
+
+    const outsidePaths = inputs.outsideFeedKeys ?? outsideFeedPaths(world, geometry, reads, readLines, (entity) => {
+        const vector = entity.prototype === "mining-drill" ? own(data.mining_drills, entity.name)?.vector_to_place_result
+            : entity.prototype === "furnace" ? own(data.crafting_machines, entity.name)?.vector_to_place_result : undefined;
+        return dropOf(entity, vector);
+    });
 
     // the lanes an arm at a wired circuit-recipe machine drops on: no question asks about them, except one that a known drop
     // shares (askWired below)
@@ -914,7 +1079,7 @@ export function flowsOf(
                 if (protoOf(piece.loader.chest) !== "infinity-container") continue;
                 const f = infinityFilters(piece.loader.chest);
                 if (f.size === 0) continue;
-                for (const next of world.lineAfter(piece)) for (const l of [1, 2]) push(next, l, f, "infinity-loader", new Set());
+                for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", new Set());
             }
             // buffer chests and furnaces, from their inserters
             for (const ins of inserters) {
@@ -1016,7 +1181,7 @@ export function flowsOf(
             const piece = world.piece(ins.sink.entity_number);
             if (!piece) continue;
             const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-            for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, drillReach, () => {});
+            for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, drillReach, () => {});
         }
         const waitsForDrill = (line: BuildGeometry["lines"][number]): boolean => {
             const own = new Set(line.pieces);
@@ -1059,13 +1224,13 @@ export function flowsOf(
                 counted.add(ins.n);
                 grew = true;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-                for (const l of landing ? [landing.line] : [1, 2]) walkLane(piece, l, unreadFed, () => {});
+                for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, unreadFed, () => {});
             }
         }
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output") continue;
             const read = piece.loader?.chest != null && protoOf(piece.loader.chest) === "infinity-container" && infinityFilters(piece.loader.chest).size > 0;
-            if (!read) for (const next of world.lineAfter(piece)) for (const l of [1, 2]) walkLane(next, l, unreadFed, () => {});
+            if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unreadFed, () => {});
         }
 
         /**
@@ -1155,6 +1320,7 @@ export function flowsOf(
                 let items: Set<string>;
                 let source: LaneSource;
                 let wait = false;
+                let outsideFeed = false;
                 if (answer !== undefined) {
                     items = new Set([answer]);
                     source = "answered";
@@ -1178,6 +1344,10 @@ export function flowsOf(
                     } else if (found.size > 0) {
                         items = found;
                         source = "drops";
+                    } else if (takers.size === 0 && outsidePaths.has(key) && (!fed || waiting || fuelRule(line, l) === null)) {
+                        items = takers;
+                        source = "takers";
+                        outsideFeed = true;
                     } else if (fed) {
                         items = new Set();
                         source = "other-lane";
@@ -1202,7 +1372,8 @@ export function flowsOf(
                 lanes.push(row);
                 if (answer === undefined && source === "other-lane" && fed) besideDrop.push(row);
                 if (source !== "answered" && source !== "other-lane" && !wait && (items.size !== 1 || askWired) && (!wiredLane || askWired)) {
-                    questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items) });
+                    questions.push({ type: "lane-item", key, subject: { entity_number: line.first, lane: l }, candidates: sortedOf(items),
+                        ...(outsideFeed && { reason: "outside-feed" as const }) });
                 }
             }
             // the empty lane beside a dropped lane holds the fuel its takers bring, where the fuel rule holds: filled, not
@@ -1306,24 +1477,38 @@ export function flowsOf(
             no_product: noProduct.sort((a, b) => a - b),
             drop_hands,
         };
-        return { flows, asked: new Set(questions.map((q) => q.key)), fills, internalItems };
+        return { flows, fills, internalItems };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
     const applied = new Map(inputs.supplyItems);
+    const catalog = new Set(data.items);
+    const answeredOutside = new Set<string>();
     let filled: ReadonlyMap<string, string> = new Map();
     const seen = new Set<string>();
     for (;;) {
         const solved = solve(applied, filled);
-        const added = Object.keys(answers)
-            .filter((key) => !applied.has(key) && solved.asked.has(key) && typeof answers[key] === "string")
+        const outside = new Set(solved.flows.questions.filter(q => q.reason === "outside-feed").map(q => q.key));
+        const added = solved.flows.questions.map(q => q.key)
+            .filter(key => !applied.has(key) && typeof own(answers, key) === "string"
+                && (!outside.has(key) || (answers[key].trim() !== "" && catalog.has(answers[key]))))
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
-        if ((added.length === 0 && settled) || seen.has(state)) return { ...solved.flows, internal_items: solved.internalItems(), requester_blockers: requesterBlockers };
+        if ((added.length === 0 && settled) || seen.has(state)) {
+            return {
+                ...solved.flows,
+                internal_items: solved.internalItems(),
+                requester_blockers: requesterBlockers,
+                outside_feed_keys: new Set([...answeredOutside, ...outside]),
+            };
+        }
         seen.add(state);
-        for (const key of added) applied.set(key, answers[key]);
+        for (const key of added) {
+            applied.set(key, answers[key]);
+            if (outside.has(key)) answeredOutside.add(key);
+        }
         filled = solved.fills;
     }
 }

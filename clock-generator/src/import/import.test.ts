@@ -33,6 +33,26 @@ const FIXTURES = path.join(__dirname, "fixtures", "assemble");
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const DATA = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 
+/** A blueprint string for a JSON text, as the game writes them: a zero, then base64 of the deflated text */
+const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
+const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.parse(new TextDecoder().decode(pako.inflate(Buffer.from(text.slice(1), "base64"))));
+
+/** Occupy the tile behind each specified mouth for comparisons with reads that leave those output lanes empty. */
+function withClosedMouths(text: string, tiles: readonly (readonly [number, number])[]): string {
+    if (tiles.length === 0) return text;
+    const file = unpack(text);
+    const highest = Math.max(...file.blueprint.entities.map(e => Number(e.entity_number)));
+    file.blueprint.entities.push(...tiles.map(([x, y], i) => ({
+        entity_number: highest + i + 1, name: "steel-chest", position: { x: x + 0.5, y: y + 0.5 },
+    })));
+    return pack(file);
+}
+
+const READ_MOUTHS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+    "logistic-240": [[-386, -874], [-386, -870]],
+    "productivity-module-80": [[-669, -827]],
+};
+
 type Bonuses = ImportInputs["research"]["bonuses"];
 type NotHeld = { kind: "inserter" | "belt"; entity_number?: number; read_belt?: number; line?: number; lane?: number; field: string; class: string; source: string };
 type Tier1Build = {
@@ -76,7 +96,7 @@ function buildOf(outcome: ImportOutcome, what: string): ImportBuild {
 
 /** The answers the build's configuration (or its export) gives, asked again until no question is open */
 function settle(build: Tier1Build): Run {
-    const text = read(path.join(ENGINE, build.blueprint)).trim();
+    const text = withClosedMouths(read(path.join(ENGINE, build.blueprint)).trim(), READ_MOUTHS[build.name] ?? []);
     const source = JSON.parse(read(build.read_kind === "config" ? path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json")) : path.join(FIXTURES, build.read))) as ReadFile;
     const settled = settleAnswers({ name: build.name, text, data: DATA, source, translation: build.frame.translation, research: build.research, setpoint: build.setpoint });
     return { build, text, ...settled };
@@ -486,9 +506,6 @@ describe("a belt for each separate belt line", () => {
 
 // ---------------------------------------------------------------- texts that are no build
 
-/** A blueprint string for a JSON text, as the game writes them: a zero, then base64 of the deflated text */
-const pack = (json: unknown): string => "0" + Buffer.from(pako.deflate(new TextEncoder().encode(JSON.stringify(json)))).toString("base64");
-const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.parse(new TextDecoder().decode(pako.inflate(Buffer.from(text.slice(1), "base64"))));
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
@@ -987,7 +1004,13 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             profile: "save force", template: null,
             bonuses: { mining_drill_productivity_bonus: 79990.00000001134, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: { "processing-unit": { productivity_bonus: 250 } } },
         };
-        const asked = (answers: Record<string, string>) => buildOf(importBlueprint(text(), { research, answers, setpoint: { item: "processing-unit", copies: 1 } }, DATA), "circuit export");
+        const asked = (answers: Record<string, string>, blueprint = withClosedMouths(text(), [[-426, -682], [-426, -672]])) =>
+            buildOf(importBlueprint(blueprint, { research, answers, setpoint: { item: "processing-unit", copies: 1 } }, DATA), "circuit export");
+
+        it("asks for the open lane of each downstream belt", () => {
+            expect(asked({}, text()).questions.filter(q => q.reason === "outside-feed").map(q => q.key))
+                .toEqual(["lane-item:82:1", "lane-item:84:2"]);
+        });
         const BOTH = { "lane-export:30:1": "40", "lane-export:30:2": "40" };
 
         it("asks the rate of each lane of the circuit belt, and leaves out its four throttles and their chests", () => {
@@ -1302,7 +1325,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             arm(101, 4, -1, 0, "nutrients"),
             chest(102, 1, -3, "bioflux"), arm(103, 2, -3, 12),
         ];
-        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6)];
+        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6), at(32, "steel-chest", 2, -6)];
         const taker = arm(201, 7, -1, 8, "nutrients");
         const build = imported([...producer, ...straight, rocket[0], taker, ...rocket.slice(2), ...exportLane]);
         expect(inserter(build, 101)).toMatchObject({
@@ -1410,6 +1433,8 @@ describe("an inserter that drops onto a belt that side-loads onto a belt running
         const exit: Raw[] = [
             { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
             { entity_number: 2, name: "turbo-underground-belt", position: { x: 4.5, y: 0.5 }, direction: 4, type: "output" },
+            { entity_number: 3, name: "steel-chest", position: { x: 0.5, y: 0.5 } },
+            { entity_number: 8, name: "steel-chest", position: { x: 4.5, y: -2.5 } },
         ];
         expect(notes(exit)).toEqual({ side: [], fallback: [6], rules: ["drop-no-rule"], unread: [] });
     });
@@ -1948,5 +1973,93 @@ describe("requester feeds", () => {
 
     it("does not guess a pickup-only requester's items from its taker", () => {
         expect(inserter(run([source, ...foundry]), 2)).toBeUndefined();
+    });
+});
+
+describe("outside-fed lane questions", () => {
+    const at = (entity_number: number, name: string, x: number, y: number, more: Raw = {}): Raw =>
+        ({ entity_number, name, position: { x, y }, ...more });
+    const line = [
+        ...[0.5, 1.5, 2.5].map((y, i) => at(i + 1, "turbo-transport-belt", 0.5, y, { direction: 8 })),
+        at(10, "stack-inserter", 1.5, 1.5, { direction: 12 }),
+        at(11, "steel-chest", 2.5, 1.5),
+        at(20, "assembling-machine-3", 10.5, 0.5, { recipe: "iron-gear-wheel" }),
+    ];
+    const importLine = (extra: Raw[] = [], inputs: Partial<ImportInputs> = {}) =>
+        buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...line, ...extra] } }),
+            { ...NO_RESEARCH, ...inputs }, DATA), "exposed input");
+    const key = (lane: number) => `lane-item:1:${lane}`;
+    const choices = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-item");
+    const outside = (lane: number) => ({
+        kind: "lane-item", key: key(lane), subject: { entity_number: 1, label: "Belt 1", lane },
+        candidates: [], reason: "outside-feed",
+    });
+    const physicalItems = (build: ImportBuild) => {
+        const layout = build.layout.lines.find(l => l.first === 1)!;
+        const belt = build.belts.find(b => b.id === layout.belt);
+        return belt?.lanes.map((lane, index) => [layout.lane_lines?.[index], lane.ingredient]);
+    };
+
+    it("asks both candidate-free lanes why they need a choice", () => {
+        expect(choices(importLine())).toMatchObject([outside(1), outside(2)]);
+    });
+
+    it.each([[1, 2, "raw-fish", "copper-plate"], [2, 1, "raw-fish", "copper-plate"], [1, 2, "raw-fish", "raw-fish"]] as const)(
+        "keeps lane %i's answer independent of lane %i (%s and %s)", (first, second, a, b) => {
+            const answers = { [key(first)]: a };
+            expect(choices(importLine([], { answers })).map(q => q.key)).toEqual([key(second)]);
+            expect(choices(importLine([], { answers }))).toMatchObject([outside(second)]);
+            const settled = importLine([], { answers: { ...answers, [key(second)]: b } });
+            expect(choices(settled)).toEqual([]);
+            expect(physicalItems(settled)).toEqual([[1, first === 1 ? a : b], [2, first === 2 ? a : b]]);
+        });
+
+    it.each(["", " ", "absent-from-the-item-catalog"])("keeps a lane open for invalid answer %j", (item) => {
+        const answers = { [key(1)]: item, "lane-item:99:1": "iron-plate" };
+        expect(choices(importLine([], { answers })).map(q => q.key)).toEqual([key(1), key(2)]);
+    });
+
+    it("asks the open lane beside a known drop and keeps both physical items", () => {
+        const feed = [
+            at(30, "stack-inserter", -0.5, 0.5, { direction: 12 }),
+            at(31, "infinity-chest", -1.5, 0.5, {
+                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] },
+            }),
+        ];
+        expect(choices(importLine(feed))).toMatchObject([outside(2)]);
+        const settled = importLine(feed, { answers: { [key(2)]: "raw-fish" } });
+        expect(choices(settled)).toEqual([]);
+        expect(physicalItems(settled)).toEqual([[1, "iron-plate"], [2, "raw-fish"]]);
+    });
+
+    it.each(["steel-chest", "infinity-chest"])("excludes a side-loading output after the last pickup from a %s", (chest) => {
+        // Loader runs west onto belt 3, south of the last pickup at belt 2.
+        const extra = [at(30, "turbo-loader", 2, 2.5, { direction: 12, type: "output" }), at(31, chest, 3.5, 2.5)];
+        const entities = [...line, ...extra];
+        const blueprint = decodeBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }));
+        if (blueprint.kind !== "blueprint") throw new Error("expected a blueprint");
+        const world = worldOf(blueprint.entities, worldDataOf(DATA));
+        expect(world.piece(1)?.inputs).toEqual([]);
+        expect(world.lineAfter(world.piece(30)!)).toEqual([]);
+        expect(choices(importLine(extra)).filter(q => Reflect.get(q, "reason") === "outside-feed")).toMatchObject([outside(2)]);
+        expect(choices(importLine())).toMatchObject([outside(1), outside(2)]);
+    });
+
+    it("keeps ordinary lane questions when a section removes the entity behind the mouth", () => {
+        const extra = [at(30, "assembling-machine-3", 0.5, -1.5, { recipe: "copper-cable" })];
+        const whole = importLine(extra);
+        expect(choices(whole).map(q => [q.key, q.candidates, Reflect.get(q, "reason")])).toEqual([
+            [key(1), [], undefined], [key(2), [], undefined],
+        ]);
+        const cut = importLine(extra, { selection: [20] });
+        expect(cut.selection?.units).toEqual([20]);
+        expect(cut.machines.map(m => m.recipe)).toEqual(["iron-gear-wheel"]);
+        expect(choices(cut)).toEqual(choices(whole));
+        expect(choices(importLine(extra, { selection: [20], answers: { [key(1)]: "raw-fish" } }))).toEqual([]);
+    });
+
+    it("keeps an upstream mouth with a downstream input loader", () => {
+        const extra = [at(30, "turbo-loader", 0.5, 4, { direction: 8, type: "input" }), at(31, "steel-chest", 0.5, 5.5)];
+        expect(choices(importLine(extra))).toMatchObject([outside(1), outside(2)]);
     });
 });
