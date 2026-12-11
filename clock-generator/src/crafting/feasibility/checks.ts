@@ -20,8 +20,9 @@
  */
 import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../config/errors";
 import Fraction, { fraction } from "../../data-types/fraction";
-import type { LaneNode } from "../../data-types/planner-facts";
+import type { LaneNode, OutputLane } from "../../data-types/planner-facts";
 import type { GraphEdge } from "../../data-types/planner-graph";
+import { laneItemsPerSecond } from "../../entities/belt/belt-speed";
 import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
 import { leaks, numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
 import { textWords } from "../entity-name";
@@ -64,6 +65,7 @@ function laneOf(vertex: string): FeasibilityLane {
 }
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
+const floorHandOf = (edge: GraphEdge): number | null => edge.floor_hand ?? edge.hand;
 
 /** The inserters of edges with known ceilings, as a text names them */
 function carriersOf(edges: readonly GraphEdge[]): FeasibilityCarriers {
@@ -71,13 +73,35 @@ function carriersOf(edges: readonly GraphEdge[]): FeasibilityCarriers {
     return {
         inserters: unique(edges.map(edge => numberOf(edge.entity))),
         per_second: (sumOf(edges.map(edge => edge.ceiling === null ? null : exact(edge.ceiling))) ?? ZERO).toDecimal(),
-        hand: alike(edges.map(edge => edge.hand)),
+        hand: alike(edges.map(floorHandOf)),
         ticks: alike(edges.map(edge => edge.floor_cycle)),
     };
 }
 
 /** The most items a second edges carry: the sum of their ceilings; null where one has none (a placement, a null floor) */
 const ceilingOf = (edges: readonly GraphEdge[]): Fraction | null => sumOf(edges.map(edge => edge.ceiling === null ? null : exact(edge.ceiling)));
+
+/** A lane cut only charges edges that cannot use a route outside it. Credit every other edge its full ceiling. */
+function terminalCut(edges: readonly GraphEdge[], routes: ReadonlyMap<string, readonly OutputLane[]>, capacity: Fraction | null) {
+    const candidates = edges.map(edge => routes.get(edge.key) ?? []);
+    const sets = [...candidates, candidates.flat()];
+    let lanes: OutputLane[] = [];
+    let elsewhere = ZERO;
+    for (const set of sets) {
+        const cut = new Map(set.map(lane => [lane.key, lane]));
+        if (cut.size === 0 || !set.some(lane => lane.stack === 1)) continue;
+        const bypass = ceilingOf(edges.filter((_, i) =>
+            candidates[i].length === 0 || candidates[i].some(lane => !cut.has(lane.key))));
+        if (bypass === null) continue;
+        const bound = [...cut.values()].reduce((sum, lane) => sum.add(laneItemsPerSecond(lane.speed, lane.stack)), bypass);
+        if (capacity === null || above(capacity, bound)) {
+            capacity = bound;
+            lanes = [...cut.values()];
+            elsewhere = bypass;
+        }
+    }
+    return { capacity, lanes, elsewhere };
+}
 
 const laneCeiling = (view: BuildView, vertex: string): Fraction => exact((view.node.get(nodeKeyOf(vertex)) as LaneNode).lane.items_per_second_ceiling);
 
@@ -189,6 +213,16 @@ export function cutsOf(demand: DemandResult): Cut[] {
     // what each belt carries at most: the ceilings of its two sides, at the largest stack anything puts on it (a side's
     // stack is the config's; an inserter that drops onto the belt stacks up to its own most, `max_belt_stack_size`)
     const facts_edge = new Map(view.facts.edges.map(edge => [edge.key, edge]));
+    const terminal = new Map<string, OutputLane>();
+    for (const edge of view.facts.edges) {
+        if (edge.via !== "inserter") continue;
+        for (const lane of edge.output_lanes ?? []) {
+            const known = terminal.get(lane.key);
+            if (known === undefined || known.stack < lane.stack) terminal.set(lane.key, lane);
+        }
+    }
+    const routes = new Map(view.facts.edges.flatMap(edge => edge.via !== "inserter" || edge.output_lanes === undefined ? []
+        : [[edge.key, edge.output_lanes.map(lane => terminal.get(lane.key)!)] as const]));
     const dropStack = new Map<string, number>();
     for (const edge of view.carrying) {
         const sink = view.node.get(nodeKeyOf(edge.to));
@@ -259,9 +293,8 @@ export function cutsOf(demand: DemandResult): Cut[] {
         }
     }
 
-    // C3 and C6: what leaves through terminal edges; onto a belt, at most what the belt carries. The facts do not say on
-    // which side of a belt a drop lands where the config names no drop spot (`to` is then the side its hand is rounded
-    // to, a guess), so a drop is held to its belt's two sides, not to one
+    // C3 and C6: what leaves through terminal edges. Use a tighter lane cut where the physical routes are known.
+    // The graph's ordinary sink includes the side chosen to size the hand, so the fallback allows both sides.
     const throughEnds = (edges: readonly GraphEdge[]) => {
         const capped: { belt: number; per_second: number }[] = [];
         const parts = unique(edges.map(endOf)).map(end => {
@@ -271,10 +304,16 @@ export function cutsOf(demand: DemandResult): Cut[] {
             if (sum === null || above(sum, ceiling)) capped.push({ belt: numberOf(end), per_second: ceiling.toDecimal() });
             return lowest(sum, ceiling);
         });
-        return { capacity: sumOf(parts), capped };
+        const original = sumOf(parts);
+        const cut = terminalCut(edges, routes, original);
+        const timed = edges.length > 0 && capped.length === 0 && edges.every(edge => {
+            const fact = facts_edge.get(edge.key);
+            return fact?.via === "inserter" && fact.timed_belt_hand !== undefined;
+        });
+        return { ...cut, capped, timed: timed && cut.capacity === original };
     };
     for (const of of demands.filter(it => it.kind === "target")) {
-        const { capacity, capped } = throughEnds(of.edges);
+        const { capacity, capped, timed, lanes, elsewhere } = throughEnds(of.edges);
         cuts.push({
             rule: "C3", name: `C3 ${of.item}`, group: null, need: of.amount, capacity,
             issues: () => [{
@@ -283,6 +322,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                 terms: {
                     rule: "C3", item: label(of.item), carriers: carriersOf(of.edges), capped, per_second: capacity!.toDecimal(),
                     target_per_second: of.amount.toDecimal(), copies: target.copies,
+                    ...(timed && { timed }), ...(lanes.length > 0 && { output_lanes: lanes, output_elsewhere: elsewhere.toDecimal() }),
                 },
             }],
         });
@@ -301,13 +341,13 @@ export function cutsOf(demand: DemandResult): Cut[] {
     for (const group of view.facts.capacity_groups) {
         const edges = view.carrying.filter(edge => edge.group === group.group);
         if (edges.length < 2) continue;
-        // a swing of an item takes at least its floor cycle and moves at most a hand; a floor nobody knows takes nothing
-        const shares = edges.map(edge => ({
-            edge,
-            rate: at_least.get(edge.key) ?? ZERO,
-            share: edge.floor_cycle === null || edge.hand === null ? ZERO
-                : (at_least.get(edge.key) ?? ZERO).multiply(edge.floor_cycle).divide(60 * edge.hand),
-        }));
+        // Each edge's cycle and hand give its least proven time per item. A floor nobody knows takes nothing.
+        const shares = edges.map(edge => {
+            const hand = floorHandOf(edge);
+            const rate = at_least.get(edge.key) ?? ZERO;
+            const share = edge.floor_cycle === null || hand === null ? ZERO : rate.multiply(edge.floor_cycle).divide(60 * hand);
+            return { edge, hand, rate, share };
+        });
         const need = shares.reduce((sum, it) => sum.add(it.share), ZERO);
         if (!(need.getNumerator > 0)) continue;
         cuts.push({
@@ -318,7 +358,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                     rule: "C4", inserter: numberOf(group.group), share: need.toDecimal(), carries: unique(edges.map(edge => label(edge.item))),
                     // an item with no share (none it must carry, or a floor nobody knows) is named only among what it carries
                     items: shares.filter(it => it.share.getNumerator > 0).map(it => ({
-                        item: label(it.edge.item), at_least_per_second: it.rate.toDecimal(), hand: it.edge.hand!, ticks: it.edge.floor_cycle!,
+                        item: label(it.edge.item), at_least_per_second: it.rate.toDecimal(), hand: it.hand!, ticks: it.edge.floor_cycle!,
                         share: it.share.toDecimal(),
                     })),
                 },
@@ -380,7 +420,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
 
     // C6: an export belt
     for (const of of demands.filter(it => it.kind === "export")) {
-        const { capacity, capped } = throughEnds(of.edges);
+        const { capacity, capped, timed, lanes, elsewhere } = throughEnds(of.edges);
         cuts.push({
             rule: "C6", name: `C6 ${of.belt}#${of.item}`, group: null, need: of.amount, capacity,
             issues: () => [{
@@ -389,6 +429,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                 terms: {
                     rule: "C6", belt: numberOf(of.belt!), item: label(of.item), carriers: carriersOf(of.edges), capped,
                     per_second: capacity!.toDecimal(), consumed_per_second: of.amount.toDecimal(),
+                    ...(timed && { timed }), ...(lanes.length > 0 && { output_lanes: lanes, output_elsewhere: elsewhere.toDecimal() }),
                 },
             }],
         });

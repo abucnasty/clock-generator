@@ -90,7 +90,7 @@ export function plannedOutputLinesOf(config: Config, eligibility: readonly DropE
  * its sender to its receiver, and through a splitter from an input to both outputs on the same lane (a splitter of any
  * priority can send a stack to either output, join-model.ts). Each end once.
  */
-export function endsOfDrops(planned: PlannedOutputLines): Map<string, string[]> {
+export function endsOfDrops(planned: Pick<PlannedOutputLines, "line" | "drops">): Map<string, string[]> {
     const { layout } = planned.line;
     const next = new Map<string, string[]>();
     const add = (from: string, to: string) => next.set(from, [...(next.get(from) ?? []), to]);

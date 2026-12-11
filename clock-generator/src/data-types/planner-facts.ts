@@ -274,6 +274,15 @@ export interface EdgeFloorStanding {
     readonly cycle: FactsStanding;
 }
 
+/** A possible terminal lane of a drop, with the largest stack this edge can supply there. */
+export interface OutputLane {
+    readonly key: string;
+    readonly speed: number;
+    readonly belt: number;
+    readonly lane: 1 | 2;
+    readonly stack: number;
+}
+
 /** An inserter and one item it carries, "inserter:5/iron-plate"; the edges of one inserter share its capacity group */
 export interface InserterEdge {
     readonly key: string;
@@ -296,7 +305,10 @@ export interface InserterEdge {
     readonly planned: EdgePlannedFacts;
     readonly floor: EdgeFloorFacts;
     readonly floor_standing: EdgeFloorStanding;
-    /** The most of the item it moves a second: hand x 60 / floor cycle, exact; null where the floor cycle is */
+    /** The hand minimizing time per item, where single-item belt placement gives a proven floor. */
+    readonly timed_belt_hand?: number;
+    readonly output_lanes?: readonly OutputLane[];
+    /** The most of the item it moves a second: the best hand x 60 / its floor cycle, exact. */
     readonly ceiling: FactsRatio | null;
     readonly belt_pickup_calibrated: boolean;
     readonly enable_latency_ticks: number;
