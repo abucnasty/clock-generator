@@ -1,0 +1,186 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import pako from "pako";
+import { expect, it } from "vitest";
+import { coreMissing, openCoreForTests } from "../../tests/core/core-backend";
+import { askCorePart } from "../../tests/core/core-part";
+import { pasteRefusals } from "../config/paste-refusals";
+import { ConfigSchema } from "../config/schema";
+import { sharedLaneLayoutOf } from "../crafting/shared-lane-model";
+import type { FactorioData } from "../data/factorio-data-types";
+import { importBlueprint, type ImportInputs } from "./index";
+
+const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
+const research = JSON.parse(readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
+
+function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transport-belt",
+    { turn = "left", side = "open", mirror = false, secondFeed = false, quality = "legendary" }:
+        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; secondFeed?: boolean; quality?: string } = {}) {
+    const at = (entity_number: number, name: string, x: number, y: number, direction = 0, fields = {}) => {
+        if (turn === "right") {
+            x = -x;
+            direction = (16 - direction) % 16;
+        }
+        for (let quarter = 0; quarter < quarters; quarter++) [x, y] = [-y, x];
+        return { entity_number, name, position: { x: x + 0.5, y: y + 0.5 }, direction: (direction + 4 * quarters) % 16, ...fields };
+    };
+    const supply = (lane: 1 | 2) => {
+        // Reflecting the feeder swaps its physical line on the belt.
+        const firstLine = turn === "right" ? 2 : 1;
+        const side = lane === firstLine ? -1 : 1;
+        return [
+            at(10 + lane, "infinity-chest", 2, 2 * side, 0, {
+                infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] },
+            }),
+            at(20 + lane, "stack-inserter", 2, side, side === -1 ? 0 : 8, { quality: "legendary" }),
+        ];
+    };
+    const pickup = side === "open" ? { x: -1, y: 0, dx: -1, dy: 0, direction: 4 }
+        : side === "north" ? { x: 0, y: -1, dx: 0, dy: -1, direction: 8 }
+        : { x: 0, y: 1, dx: 0, dy: 1, direction: 0 };
+    const entities = [
+        at(1, belt, 0, 0, 8),
+        at(2, belt, 1, 0, 12),
+        at(3, belt, 2, 0, 12),
+        ...(side !== "terminal" ? [at(4, belt, 0, 1, 8), at(5, belt, 0, 2, 8)] : []),
+        ...(secondFeed ? [at(30, belt, 0, -1, 8)] : []),
+        at(6, "stack-inserter", pickup.x, pickup.y, pickup.direction, { quality, mirror }),
+        at(7, "steel-chest", pickup.x + pickup.dx, pickup.y + pickup.dy),
+        at(8, "steel-chest", 3, 0),
+        ...lanes.flatMap(supply),
+    ];
+    const blueprint = { item: "blueprint", version: 562949954076673, entities };
+    const encoded = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint }))).toString("base64");
+    const build = importBlueprint(encoded, { research, answers: {} }, data);
+    if (build.kind !== "build") throw new Error(`Expected imported rows, got ${build.problem}`);
+    const row = build.entities.find(entity => entity.entity_number === 6)?.row;
+    const arm = build.inserters.find(inserter => inserter.id === row?.id);
+    return { build, arm };
+}
+
+it.each([0, 1, 2, 3])("captures the recorded left open-side bend at rotation %i", quarters => {
+    const { build, arm } = paste(quarters, [1, 2]);
+    expect(arm?.source).toMatchObject({
+        pickup_layout: "bend-left-open-side",
+        pickup_length: 1,
+        pickup_lane_lines: [1, 2],
+        near_lane: 1,
+        pickup_capture: { status: "supported", model: "belt", model_version: 4, entity_type: "transport-belt" },
+    });
+    expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+});
+
+it("assigns the sole configured lane to the recorded physical line 2", () => {
+    const { build, arm } = paste(0, [2]);
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [2], near_lane: 1 });
+    expect(build.belts.find(belt => belt.id === arm?.source.id)?.lanes.map(lane => lane.ingredient)).toEqual(["iron-plate"]);
+});
+
+it("plans config lane 1 with the physical outer arc and checks its supply minimum", () => {
+    const { build, arm } = paste(0, [2]);
+    const belt = build.belts.find(belt => belt.id === arm?.source.id);
+    if (!belt || !arm) throw new Error("Expected the pasted belt and arm");
+    const minimum = 295 / 512;
+    const configWithSupply = (supply_tiles: number) => ConfigSchema.safeParse({
+        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        machines: [],
+        belts: [{ ...belt, lanes: [{ ...belt.lanes[0], supply_tiles }] }],
+        inserters: [arm],
+        chests: build.chests,
+    });
+    const result = configWithSupply(minimum);
+    expect(result).toMatchObject({ success: true });
+    if (!result.success) return;
+    const { rows } = sharedLaneLayoutOf(result.data, [{ belt_id: belt.id, lane: 1, flow: { x: 0, y: 1 }, shared: false }]);
+    expect(rows).toMatchObject([{ lane: 1, takers: [{
+        inserter_id: `inserter:${arm.id}`, edge_tiles: 295 / 256, length_tiles: 295 / 256,
+    }] }]);
+    expect(configWithSupply(minimum - 1 / 256)).toMatchObject({ success: false });
+});
+
+it("retains the named bend capture for an unrecorded belt tier", () => {
+    const { build, arm } = paste(0, [2], "express-transport-belt");
+    expect(arm?.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
+    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+});
+
+it.each([
+    { turn: "left", side: "north", mirror: false, layout: "bend-left-upstream" },
+    { turn: "left", side: "terminal", mirror: true, layout: "bend-left-terminal" },
+    { turn: "right", side: "open", mirror: false, layout: "bend-right-open-side" },
+    { turn: "right", side: "terminal", mirror: true, layout: "bend-right-terminal" },
+    { turn: "right", side: "north", mirror: true, layout: "bend-right-upstream" },
+] as const)("captures $turn $side with mirror $mirror", ({ turn, side, mirror, layout }) => {
+    const { arm } = paste(0, [1, 2], undefined, { turn, side, mirror });
+    expect(arm?.source).toMatchObject({ pickup_layout: layout, pickup_lane_lines: [1, 2],
+        pickup_capture: { status: "supported", model_version: 4 } });
+});
+
+it("keeps the right upstream capture readable as model 3", () => {
+    const { arm } = paste(0, [1, 2], undefined, { turn: "right", side: "north" });
+    expect(arm?.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_capture: { status: "supported", model_version: 3 } });
+    expect(arm?.source).not.toHaveProperty("pickup_lane_lines");
+});
+
+it("refuses the unmirrored right upstream bend with only physical line 2", () => {
+    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north" });
+    if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
+    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes).toHaveLength(1);
+    expect(arm.source.pickup_capture).toEqual({
+        status: "unsupported", reason: "bend", entity_type: "transport-belt", entity_name: "turbo-transport-belt",
+    });
+    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+    expect(pasteRefusals(build)).toContainEqual({
+        kind: "capture",
+        inserter_ids: [arm.id],
+        text: expect.stringContaining("Pickup captured as unsupported (transport-belt: bend)"),
+    });
+});
+
+it("captures the mirrored right upstream bend with only physical line 2", () => {
+    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north", mirror: true });
+    expect(arm?.source).toMatchObject({
+        pickup_layout: "bend-right-upstream", pickup_lane_lines: [2], near_lane: 1,
+        pickup_capture: { status: "supported", model_version: 4 },
+    });
+    expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+});
+
+it("names the bend capture refusal for another inserter quality", () => {
+    const { build, arm } = paste(0, [1, 2], undefined, { quality: "normal" });
+    expect(arm?.source).toMatchObject({ pickup_capture: { status: "unsupported", reason: "bend" } });
+    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+});
+
+it("refuses the pickup as side-loaded after a second feed straightens the bend", () => {
+    const { arm } = paste(0, [1, 2], undefined, { secondFeed: true });
+    expect(arm?.source).toMatchObject({ pickup_layout: "side-straight", pickup_capture: { status: "unsupported", reason: "side-loaded" } });
+});
+
+it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack from the exact pasted rows", () => {
+    const { build, arm } = paste(0, [2]);
+    const belt = build.belts.find(belt => belt.id === arm?.source.id);
+    const chest = build.chests.find(chest => chest.id === arm?.sink.id);
+    if (!belt || !arm || !chest) throw new Error("Expected the pasted belt, arm and chest");
+    const config = ConfigSchema.parse({
+        setpoint: { item: "iron-plate", items_per_second: 4, copies: 1 },
+        machines: [], belts: [belt], inserters: [arm], chests: [chest],
+    });
+    const inserter = `inserter:${arm.id}`;
+    const core = openCoreForTests();
+    try {
+        core.watch();
+        // Full-03, left-west-u/moving-lane2, Factorio 2.1.24. The stack enters the bend at 263/256 tile.
+        const { build, answers } = askCorePart(config, [
+            { seed_fed: { inserter, lane: 0, stacks: [[263, 4]], dead_end: false } },
+            { probe_tick: { tick: 1, inserters: false } },
+            { line: { inserter, lane: 0 } },
+            { pickup: { inserter, tick: 1 } },
+            { line: { inserter, lane: 0 } },
+        ]);
+        expect(build.inserters.find(arm => arm.id === inserter)?.belt_pickup?.lengths).toEqual([295]);
+        expect(answers.slice(2)).toEqual([[[231, 4]], { item: "iron-plate", quantity: 4 }, []]);
+    } finally {
+        core.close();
+    }
+});

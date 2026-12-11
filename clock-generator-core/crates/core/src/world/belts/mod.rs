@@ -141,7 +141,7 @@ pub enum Stock {
     /// (position, count) stacks in ascending position, counted down to 0 at the lane's end. Each tick a stack moves
     /// `speed` towards the end, never closer than a stack's spacing to the one ahead; a dead end stops the first at 0,
     /// an open end lets a stack that passes 0 leave. The hand reaches the stacks before `length`
-    Fed { stacks: Vec<(f64, f64)>, speed: f64, length: f64, dead_end: bool, tick: i64, last_take_tick: f64 },
+    Fed { stacks: Vec<(f64, f64)>, speed: f64, length: f64, dead_end: bool, tick: i64, seeded_at: i64, last_take_tick: f64 },
 }
 
 impl Stock {
@@ -694,7 +694,7 @@ mod tests {
     }
 
     fn fed(stacks: &[(f64, f64)], dead_end: bool) -> Stock {
-        Stock::Fed { stacks: stacks.to_vec(), speed: 32.0, length: 256.0, dead_end, tick: 0, last_take_tick: f64::NEG_INFINITY }
+        Stock::Fed { stacks: stacks.to_vec(), speed: 32.0, length: 256.0, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }
     }
 
     /// Every stack in reach of a stock at a tick, from the lane's end upstream

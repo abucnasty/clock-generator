@@ -193,7 +193,8 @@ export function formDataToConfig(config: ConfigFormData): Config {
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(({ _forced_always: _f, ...ins }) => {
             void _f;
-            return toConfig({ ...ins, source: withDefaultPickupType(ins.source) });
+            const lanes = ins.source.type === 'belt' ? config.belts.find(belt => belt.id === ins.source.id)?.lanes.length : undefined;
+            return toConfig({ ...ins, source: withDefaultPickupType(ins.source, lanes) });
         }),
         belts: config.belts.map(toConfig),
         chests: config.chests.map(({ _chest_settings: memory, ...chest }) => {

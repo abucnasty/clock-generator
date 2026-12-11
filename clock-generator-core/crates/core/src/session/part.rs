@@ -535,7 +535,7 @@ impl Parts {
                     Stock::Reach { .. } => return Err("part: a reach of a shared lane".into()),
                 };
                 let at = world.tick;
-                *stock = Stock::Fed { stacks: Vec::new(), speed, length, dead_end: flag(args, "dead_end")?, tick: at, last_take_tick: f64::NEG_INFINITY };
+                *stock = Stock::Fed { stacks: Vec::new(), speed, length, dead_end: flag(args, "dead_end")?, tick: at, seeded_at: at, last_take_tick: f64::NEG_INFINITY };
                 let mut given = arg(args, "stacks")?.array().ok_or("part: stacks is not a list")?.iter()
                     .map(|s| {
                         let pair: Vec<f64> = s.array().map(|a| a.iter().filter_map(|x| x.scalar().as_f64()).collect()).unwrap_or_default();
@@ -860,8 +860,10 @@ impl Parts {
             if args.member("machines").as_bool() != Some(false) {
                 for m in 0..world.machines.len() { world.run_machine(m)?; }
             }
-            for i in 0..world.world_inserter_order.len() {
-                update_part_inserter(world, world.world_inserter_order[i])?;
+            if args.member("inserters").as_bool() != Some(false) {
+                for i in 0..world.world_inserter_order.len() {
+                    update_part_inserter(world, world.world_inserter_order[i])?;
+                }
             }
             if args.member("drills").as_bool() == Some(true) {
                 for d in 0..world.drills.len() { world.run_drill(d)?; }

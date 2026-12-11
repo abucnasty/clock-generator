@@ -22,8 +22,8 @@ function coverageKey(config: Config): string {
                 : [chest.contents ?? [], 'slot_filters' in chest ? chest.slot_filters ?? [] : [], chest.type === 'rocket-silo' ? chest.recipe_quality ?? 'normal' : null]]),
         inserters: config.inserters.map(({ id, source, sink, filters, filter_mode, prototype, quality, stack_size }) =>
             [id, source.type, source.id, sink.type, sink.id, sink.type === 'belt' ? sink.drop?.lane : null, filters, filter_mode, prototype, quality, stack_size,
-                source.type === 'belt' ? [source.pickup_layout, source.near_lane,
-                    source.pickup_capture?.status === 'unsupported' ? source.pickup_capture.reason : null] : null]),
+                source.type === 'belt' ? [source.pickup_layout, source.pickup_length, source.near_lane, source.pickup_lane_lines,
+                    source.front_end_supply, source.pickup_capture] : null]),
         drills: config.drills?.configs.map(({ target, mined_item_name }) => [target.type, target.id, mined_item_name]),
     });
 }

@@ -519,26 +519,62 @@ struct BeltSource {
     layout: String,
     near_lane: Option<u8>,
     length: f64,
+    physical_lines: Option<Vec<u8>>,
 }
 
-const LAYOUTS: [&str; 8] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "bend-right-upstream", "front-straight-end"];
+const LAYOUTS: [&str; 13] = ["side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit",
+    "bend-right-upstream", "front-straight-end", "bend-right-open-side", "bend-right-terminal",
+    "bend-left-upstream", "bend-left-open-side", "bend-left-terminal"];
 
 /// pickupLengthForLayout
 fn length_for_layout(layout: &str) -> f64 {
-    if matches!(layout, "side-straight" | "bend-right-upstream" | "front-straight-end") {
-        1.0
-    } else {
-        0.5
+    if layout.starts_with("bend-") || matches!(layout, "side-straight" | "front-straight-end") { 1.0 } else { 0.5 }
+}
+
+impl BeltSource {
+    fn lane_length(&self, lane: usize) -> f64 {
+        if self.layout.starts_with("bend-") {
+            let line = self.physical_lines.as_ref().map_or(lane + 1, |lines| usize::from(lines[lane]));
+            (if self.layout.starts_with("bend-right-") == (line == 1) { 295.0 } else { 106.0 }) / 256.0
+        } else {
+            self.length
+        }
     }
 }
 
-/// pickupLaneLength, in tiles
-fn lane_length(layout: &str, lane: usize, exposed: f64) -> f64 {
-    if layout == "bend-right-upstream" {
-        (if lane == 0 { 295.0 } else { 106.0 }) / 256.0
-    } else {
-        exposed
+fn physical_pickup_lines(source: &End, layout: &str, lane_count: usize) -> Res<Option<Vec<u8>>> {
+    let mapped = layout.starts_with("bend-") && (layout != "bend-right-upstream" || source.pickup_lane_lines.is_some());
+    if let Some(capture) = &source.pickup_capture {
+        if capture["status"] == "supported" {
+            let version = capture["model_version"].as_u64();
+            if (version == Some(4)) != mapped || (mapped && (capture["model"] != "belt" || capture["entity_type"] != "transport-belt")) {
+                return Err("Bend pickup capture needs matching physical lines and a bend layout.".into());
+            }
+            if version == Some(3) && (layout != "bend-right-upstream" || capture["entity_type"] != "transport-belt") {
+                return Err("Bend pickup capture needs a right bend with an upstream pickup.".into());
+            }
+            if !mapped && layout == "bend-right-upstream" && version != Some(3) {
+                return Err("Bend pickup geometry needs a new capture: paste the blueprint of the build again.".into());
+            }
+        } else if mapped || capture["reason"] == "bend" {
+            let reason = capture["reason"].as_str().unwrap_or("bend");
+            return Err(format!("Pickup captured as unsupported (transport-belt: {reason})."));
+        }
     }
+    if !mapped {
+        if source.pickup_lane_lines.is_some() {
+            return Err("Physical lines can only be set for a bend pickup.".into());
+        }
+        return Ok(None);
+    }
+    let lines = source.pickup_lane_lines.as_ref().filter(|lines| {
+        matches!(lines.as_slice(), [1] | [2] | [1, 2] | [2, 1]) && lines.len() == lane_count
+    }).ok_or("Choose a distinct physical line for each configured bend lane.")?;
+    let first = if lines.as_slice() == [2, 1] { 2 } else { 1 };
+    if source.near_lane != Some(first) {
+        return Err("The bend pickup's preferred lane must match its physical line.".into());
+    }
+    Ok(Some(lines.clone()))
 }
 
 struct Inserter {
@@ -582,7 +618,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }
     let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some()
-        || e.pickup_capture.is_some() || e.front_end_supply.is_some();
+        || e.pickup_capture.is_some() || e.front_end_supply.is_some() || e.pickup_lane_lines.is_some();
     if c.source.kind != "belt" && belt_members(&c.source) || c.sink.kind != "belt" && (belt_members(&c.sink) || c.sink.drop.is_some()) {
         return Err(format!("{id}: belt members on an end that is no belt"));
     }
@@ -697,7 +733,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                 return Err(format!("{id}: Unknown pickup layout."));
             }
         }
-        if layout.as_deref() == Some("bend-right-upstream") && c.source.near_lane != Some(1) {
+        if layout.as_deref() == Some("bend-right-upstream") && c.source.pickup_lane_lines.is_none() && c.source.near_lane != Some(1) {
             return Err(format!("{id}: Right-bend upstream pickups use lane 1 first."));
         }
         let layout = layout.unwrap_or_else(|| "side-straight".into());
@@ -708,7 +744,12 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         if layout == "bend-right-upstream" && b.speed != 60.0 {
             return Err(format!("{id}: Right-bend upstream pickup timing is calibrated for turbo belts only."));
         }
-        belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length });
+        let physical_lines = physical_pickup_lines(&c.source, &layout, b.lanes.len()).map_err(|problem| format!("{id}: {problem}"))?;
+        if physical_lines.is_some() {
+            belt_pickup_keys::mapped_bend_refusal(prototype, quality, stack_size, b, &items, layout.ends_with("-terminal"))
+                .map_err(|problem| format!("{id}: {problem}"))?;
+        }
+        belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length, physical_lines });
     }
     // inserterHands, effectiveHandSize: onto a belt, a hand of at least what the inserter puts down a drop is floored to
     // whole drops: the lane's stack for a stack inserter, one item (so the whole capacity) for every other inserter
@@ -752,7 +793,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         hands.push(hand);
     }
     // beltPickupCalibrated: the arm model only for the legendary stack inserter; BeltHandPickup's extension
-    let arm_extension = if c.source.kind == "belt" && prototype == "stack-inserter" && quality == "legendary" {
+    let mapped_bend = belt_source.as_ref().is_some_and(|source| source.physical_lines.is_some());
+    let arm_extension = if !mapped_bend && c.source.kind == "belt" && prototype == "stack-inserter" && quality == "legendary" {
         Some(proto["extension_speed"].as_f64().ok_or("no extension speed")? * (1.0 + 0.3 * level) * 256.0)
     } else {
         None
@@ -760,7 +802,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     // every other kind at a side pickup: an arm that turns and extends at its prototype's speeds, from its rest place
     // (0.3 tile short of the pickup position, 0.15 for a bulk kind) to its pickup and drop positions
     let side_pickup = belt_source.as_ref().is_some_and(|b| matches!(b.layout.as_str(), "side-straight" | "side-entrance" | "side-exit"));
-    let turning = if arm_extension.is_none() && side_pickup {
+    let turning = if mapped_bend || (arm_extension.is_none() && side_pickup) {
         let factor = 1.0 + 0.3 * level;
         let length = |name: &str| -> Result<f64, String> {
             let at = proto[name].as_array().ok_or(format!("{id}: no {name}"))?;
@@ -1185,6 +1227,9 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     // the belt pickup lookup (belt_pickup_keys.rs), on the lane ends the config states
     for a in listed.iter().filter(|a| admit_belt_pickups && a.belt_source.is_some()) {
         let (src, b) = (a.belt_source.as_ref().expect("a belt pickup"), &belts.iter().find(|(k, _)| *k == a.source.1).ok_or(format!("{}: no belt {}", a.id, a.source.1))?.1);
+        if src.physical_lines.is_some() {
+            continue;
+        }
         let pickup = belt_pickup_keys::BeltPickup {
             kind: &a.kind.0,
             quality: &a.kind.1,

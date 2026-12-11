@@ -127,14 +127,15 @@ after the engine reads the file: a field with a default is required, but a confi
 | `inserters[].source{type=belt}.id` | integer > 0 | yes | The id of the belt. |
 | `inserters[].source{type=belt}.near_lane` | `1` or `2` | no | The lane, 1 or 2, from which the inserter takes items first. |
 | `inserters[].source{type=belt}.pickup_length` | `0.5` or `1`, default `1` | yes | The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end. |
-| `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
+| `inserters[].source{type=belt}.pickup_layout` | one of `side-straight`, `side-entrance`, `side-exit`, `front-entrance`, `front-exit`, `over-hood-exit`, `bend-right-upstream`, `front-straight-end`, `bend-right-open-side`, `bend-right-terminal`, `bend-left-upstream`, `bend-left-open-side`, `bend-left-terminal` | no | The layout of the belt at the pickup, which a manual underground pickup must have. |
+| `inserters[].source{type=belt}.pickup_lane_lines` | array of `1` or `2` | no | The physical lines of the bend, in the configured lanes’ order. |
 | `inserters[].source{type=belt}.front_end_supply` | one of `kept_fed`, `moving`, `drained` | no | Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained). |
 | `inserters[].source{type=belt}.pickup_supply` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_merge` | any, see schema.ts | no | Not supported: the generator refuses a side-loaded pickup. |
 | `inserters[].source{type=belt}.pickup_capture` | one of 2 objects | no | What the blueprint import recorded about the belt at the pickup; a manual configuration does not have it. |
 | `inserters[].source{type=belt}.pickup_capture{1}.status` | `supported` | yes | The generator supports this pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.model` | `belt` | yes | The model of the pickup: belt. |
-| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` | yes | The version of the pickup model. |
+| `inserters[].source{type=belt}.pickup_capture{1}.model_version` | `1` or `2` or `3` or `4` | yes | The version of the pickup model. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_type` | one of `transport-belt`, `underground-belt` | yes | The type of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{1}.entity_name` | string | no | The prototype name of the belt at the pickup. |
 | `inserters[].source{type=belt}.pickup_capture{2}.status` | one of `unsupported`, `unclassified` | yes | The generator does not support this pickup, or the capture did not classify it. |

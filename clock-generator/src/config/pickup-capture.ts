@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../common/belt-pickup-layout";
+import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
 
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
@@ -7,7 +7,7 @@ export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
     z.object({
         status: z.literal("supported").describe("The generator supports this pickup."),
         model: z.literal("belt").describe("The model of the pickup: belt."),
-        model_version: z.union([z.literal(1), z.literal(2), z.literal(3)]).describe("The version of the pickup model."),
+        model_version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).describe("The version of the pickup model."),
         entity_type: z.enum(["transport-belt", "underground-belt"]).describe("The type of the belt at the pickup."),
         entity_name: z.string().optional().describe("The prototype name of the belt at the pickup."),
     }),
@@ -28,6 +28,7 @@ export type PickupSource = {
     pickup_length?: number;
     pickup_layout?: BeltPickupLayout;
     near_lane?: number;
+    pickup_lane_lines?: readonly PickupLaneLine[];
     front_end_supply?: z.infer<typeof FrontEndSupplySchema>;
     /** Only a side-loaded pickup has these: they are refused (see pickupScopeProblem) */
     pickup_supply?: unknown;
@@ -79,13 +80,17 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
     }
     // a two-stream capture of a development Sidecar: the merge it modelled is out of scope, not awaiting an update
     if ((capture.model as string) === "turbo-two-stream") return sideLoadedPickupRefusal("pickup_capture.model");
-    if (![1, 2, 3].includes(capture.model_version) || capture.model !== "belt") {
+    if (![1, 2, 3, 4].includes(capture.model_version) || capture.model !== "belt") {
         return "This pickup capture model is not supported by this engine. Update the generator before importing it.";
     }
     if (capture.model_version === 1 && capture.entity_type === "underground-belt") {
         return "Pickup layout was not captured. Paste the blueprint of the build again before generation.";
     }
-    if (source.pickup_layout === "bend-right-upstream" && capture.model_version !== 3) {
+    const mapped_bend = usesMappedBend(source.pickup_layout, source.pickup_lane_lines);
+    if (mapped_bend !== (capture.model_version === 4) || (mapped_bend && capture.entity_type !== "transport-belt")) {
+        return "Bend pickup capture needs matching physical lines and a bend layout.";
+    }
+    if (source.pickup_layout === "bend-right-upstream" && !mapped_bend && capture.model_version !== 3) {
         return "Bend pickup geometry needs a new capture: paste the blueprint of the build again.";
     }
     if (capture.model_version === 3 && (source.pickup_layout !== "bend-right-upstream" || capture.entity_type !== "transport-belt")) {

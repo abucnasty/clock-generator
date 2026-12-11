@@ -1,6 +1,6 @@
 //! Assemble the initial world, ordered labels, controls and scheduler from the resolved build.
 use super::controls::{always, control_of};
-use super::{lane_length, Belt, Build, Inserter, NamedFilter, Res};
+use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::fraction::Fraction;
 use crate::config::{FactorioGameData, RadiusTable};
@@ -354,7 +354,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let bi = belt_index(a.source.1);
             let b = &belts[bi].1;
             for (li, lane) in b.lanes.iter().enumerate() {
-                let length = lane_length(&src.layout, li, src.length) * 256.0;
+                let length = src.lane_length(li) * 256.0;
                 let speed = speed_units(b);
                 let dead_end = lane.dead_end.ok_or(format!("{}: a pickup lane of belt:{} whose end the config does not state (lane roles)", a.id, a.source.1))?;
                 let (stock, cap) = if dead_end {
@@ -727,9 +727,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
                 }
-                let pickup_radius = if let Some(extension) = a.arm_extension {
+                let pickup_radius = if let Some(lines) = &src.physical_lines {
+                    crate::belts::PickupRadius::mapped_bend(&src.layout, lines.clone())
+                } else if let Some(extension) = a.arm_extension {
                     arm = Some(Arm { extension, radius: None, last_move_tick: f64::NEG_INFINITY });
-                    let lengths = (0..b.lanes.len()).map(|lane| lane_length(&src.layout, lane, src.length) * 256.0);
+                    let lengths = (0..b.lanes.len()).map(|lane| src.lane_length(lane) * 256.0);
                     radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
                 } else {
                     crate::belts::PickupRadius::from_rows(Vec::new())

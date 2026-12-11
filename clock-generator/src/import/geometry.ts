@@ -182,27 +182,29 @@ export function lineLengthOf(world: BuildWorld, entityNumber: number, line: 1 | 
 
 // ---------------------------------------------------------------- the pickup rules
 
-/** The belt the right bend's pickup was calibrated on: only it is supported */
-const CALIBRATED_BEND_BELTS: readonly string[] = ["turbo-transport-belt"];
-
 type Arm = { position: Point; direction: number; mirror: boolean };
 
 const offsetOf = (arm: Arm, piece: PlacedEntity) => ({ dx: arm.position.x - piece.position.x, dy: arm.position.y - piece.position.y });
 
-function bendLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): "bend-right-upstream" | null {
-    if (piece.kind !== "belt" || piece.shape !== "right" || !CALIBRATED_BEND_BELTS.includes(piece.name) || arm.mirror) return null;
+function bendLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltPickupLayout | null {
+    if (piece.kind !== "belt" || (piece.shape !== "right" && piece.shape !== "left") || piece.name !== "turbo-transport-belt") return null;
     const run = RUN[piece.direction];
+    const facing = RUN[arm.direction];
     const placed = world.entity(piece.entity_number);
-    if (!run || !placed || arm.direction !== piece.direction) return null;
+    if (!run || !facing || !placed) return null;
     const { dx, dy } = offsetOf(arm, placed);
-    if (Math.abs(dx + run.x) > 0.01 || Math.abs(dy + run.y) > 0.01) return null;
-    if (lineLengthOf(world, piece.entity_number, 1) !== OUTER_ARC || lineLengthOf(world, piece.entity_number, 2) !== INNER_ARC) return null;
-    return "bend-right-upstream";
+    if (Math.abs(dx + facing.x) > 0.01 || Math.abs(dy + facing.y) > 0.01) return null;
+    const along = facing.x * run.x + facing.y * run.y;
+    if (along === 1 && piece.shape === "right" && !arm.mirror) return "bend-right-upstream";
+    if (world.inputsOf(piece).length !== 1 || arm.direction === incomingOf(piece)) return null;
+    const exits = world.lineAfter(piece);
+    if (along === -1) return exits.length === 0 ? `bend-${piece.shape}-terminal` : null;
+    if (exits.length !== 1 || exits[0].kind !== "belt" || exits[0].shape !== "straight" || exits[0].direction !== piece.direction) return null;
+    return along === 1 ? `bend-${piece.shape}-upstream` : `bend-${piece.shape}-open-side`;
 }
 
 /** The lane the inserter takes from first: the nearer lane beside the piece, or the one mirroring picks in line at an underground end */
 function nearLane(world: BuildWorld, arm: Arm, piece: BeltPiece): 1 | 2 | null {
-    if (bendLayout(world, arm, piece)) return 1;
     if (!(piece.kind === "underground" || (piece.kind === "belt" && piece.shape === "straight"))) return null;
     const run = RUN[piece.direction];
     const placed = world.entity(piece.entity_number);
@@ -222,17 +224,14 @@ function nearLane(world: BuildWorld, arm: Arm, piece: BeltPiece): 1 | 2 | null {
     return null;
 }
 
-function pickupLength(world: BuildWorld, arm: Arm, piece: BeltPiece): 0.5 | 1 | null {
-    if (bendLayout(world, arm, piece)) return 1;
-    if (!nearLane(world, arm, piece)) return null;
+function pickupLength(world: BuildWorld, piece: BeltPiece, near: 1 | 2 | null): 0.5 | 1 | null {
+    if (near === null) return null;
     const length = lineLengthOf(world, piece.entity_number, 1);
     return length === 0.5 || length === 1 ? length : null;
 }
 
-function pickupLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltPickupLayout | null {
-    const bend = bendLayout(world, arm, piece);
-    if (bend) return bend;
-    if (!nearLane(world, arm, piece)) return null;
+function pickupLayout(world: BuildWorld, arm: Arm, piece: BeltPiece, near: 1 | 2 | null): BeltPickupLayout | null {
+    if (near === null) return null;
     if (piece.kind === "belt") return "side-straight";
     const run = RUN[piece.direction];
     const { dx, dy } = offsetOf(arm, world.entity(piece.entity_number)!);
@@ -243,24 +242,19 @@ function pickupLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltPickup
     return endpoint === "entrance" ? "front-entrance" : "front-exit";
 }
 
-function pickupProblem(world: BuildWorld, arm: Arm, piece: BeltPiece | undefined): PickupProblem | null {
-    if (piece && piece.kind === "belt" && piece.shape !== "straight" && !bendLayout(world, arm, piece)) return "bend";
+function pickupProblem(piece: BeltPiece | undefined, near: 1 | 2 | null, length: 0.5 | 1 | null): PickupProblem | null {
+    if (piece && piece.kind === "belt" && piece.shape !== "straight" && near === null) return "bend";
     if (piece && piece.kind === "splitter") return "splitter";
     if (!piece || (piece.kind !== "belt" && piece.kind !== "underground")) return "unsupported";
-    if (!nearLane(world, arm, piece)) return "inline";
-    if (!pickupLength(world, arm, piece)) return "unsupported";
+    if (near === null) return "inline";
+    if (length === null) return "unsupported";
     return null;
-}
-
-/** The way a right bend takes its items in: its own input is no side load */
-function incomingOfOwnInput(piece: BeltPiece): number {
-    return piece.kind === "belt" && piece.shape === "right" ? (piece.direction + 12) % 16 : piece.direction;
 }
 
 /** "side-loaded" where a piece other than the pickup piece's own input feeds it */
 function supplyProblem(world: BuildWorld, piece: BeltPiece): "side-loaded" | null {
     if (piece.kind !== "belt" && piece.kind !== "underground") return null;
-    const incoming = incomingOfOwnInput(piece);
+    const incoming = incomingOf(piece);
     return world.inputsOf(piece).some((input) => input.direction !== incoming) ? "side-loaded" : null;
 }
 
@@ -716,13 +710,14 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         if (!end.source || end.source.target !== "belt") continue;
         const arm = armOf.get(end.inserter)!;
         const piece = world.piece(end.source.entity_number);
-        const problemValue = pickupProblem(world, arm, piece);
-        const near = piece ? nearLane(world, arm, piece) : null;
-        const length = piece ? pickupLength(world, arm, piece) : null;
-        const layout = piece ? pickupLayout(world, arm, piece) : null;
+        const bend = piece ? bendLayout(world, arm, piece) : null;
+        const near = bend ? 1 : piece ? nearLane(world, arm, piece) : null;
+        const length = bend ? 1 : piece ? pickupLength(world, piece, near) : null;
+        const layout = bend ?? (piece ? pickupLayout(world, arm, piece, near) : null);
+        const problemValue = pickupProblem(piece, near, length);
         const supply = problemValue === null && piece ? supplyProblem(world, piece) : null;
         const caseName = layout ?? problemValue ?? "none";
-        const basis: Basis = READ_PICKUP_CASES.includes(caseName) ? "game" : "unread";
+        const basis: Basis = (READ_PICKUP_CASES.includes(caseName) || layout?.startsWith("bend-")) ? "game" : "unread";
         pickups.push({
             inserter: end.inserter,
             piece: end.source.entity_number,

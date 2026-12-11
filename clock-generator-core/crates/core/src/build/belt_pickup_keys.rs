@@ -7,6 +7,7 @@
 //! and on a backed-up lane. Recorded beside an underground belt's entrance and exit, and beside a straight belt with the
 //! item on one lane (near or far): normal and legendary quality, the research hand, a turbo belt, belt stacks of 4.
 
+use super::Belt;
 /// The recorded hands of each kind; the last is the research hand
 const RECORDED_HANDS: [(&str, &[f64]); 5] = [
     ("inserter", &[1.0, 4.0]),
@@ -56,6 +57,29 @@ fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed
     };
     let text = format!("{quality} {kind} hand {hand}, {belt} stack {stack}, {}, {layout}, {lanes}", if backed { "backed" } else { "moving" });
     recorded && !NOT_ADMITTED.contains(&text.as_str())
+}
+
+/// The recorded arm and stock for bends with explicit physical lines.
+pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &Belt, items: &[String], terminal: bool) -> Result<(), &'static str> {
+    if belt.speed != 60.0 {
+        return Err("This bend pickup requires a turbo belt.");
+    }
+    if kind != "stack-inserter" || quality != "legendary" || hand != 16.0 {
+        return Err("This bend pickup requires a legendary stack inserter with a hand of 16.");
+    }
+    let carried: Vec<_> = belt.lanes.iter().filter(|lane| !lane.item.is_empty() && items.contains(&lane.item)).collect();
+    if carried.iter().any(|lane| lane.stack != 4.0) {
+        return Err("This bend pickup requires belt stacks of four.");
+    }
+    if terminal && carried.iter().any(|lane| lane.stated_end != Some(true)) {
+        return Err("A terminal bend needs a dead end on each pickup lane.");
+    }
+    if let [first, second] = carried.as_slice() {
+        if first.item != second.item || first.stated_end != second.stated_end || first.stated_unknown != second.stated_unknown {
+            return Err("Both bend lanes must carry the same item with matching lane ends.");
+        }
+    }
+    Ok(())
 }
 
 /// Why the core does not run a belt pickup, None for one it runs. The legendary stack inserter is never refused: it

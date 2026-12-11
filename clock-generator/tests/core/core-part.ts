@@ -72,7 +72,7 @@ export type PartStep =
     // whole ticks of the build
     | { timeline_start: {window_cycle_ticks: number} }
     | { timeline_read: {requested_ticks: number; ticks_before_recording: number} }
-    | { probe_tick: { tick: number; machines?: boolean; drills?: boolean } }
+    | { probe_tick: { tick: number; machines?: boolean; drills?: boolean; inserters?: boolean } }
     | { tick: Record<string, never> }
     | { inserter_state: { inserter: string } }
     | { container_room: { container: string; item: string } }
