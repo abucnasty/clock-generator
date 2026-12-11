@@ -200,6 +200,7 @@ describe("the lift of a group's clock onto every group", () => {
         ["takes the negative half-cycle shift when all pairs agree", [56, 56, 56, 56, 56, 56], -56],
         ["takes the shift supported by five pairs over a closer shift supported by one", [50, 56, 56, 56, 56, 56], -56],
         ["takes the smaller shift when two rotations have equal support", [20, 20, 20, -30, -30, -30], 20],
+        ["takes the negative shift when two rotations of equal size have equal support", [20, 20, 20, -20, -20, -20], -20],
     ] as const)("%s", (_description, shifts, expected) => {
         const lift = regionLiftOf(grenade, orbitOf(grenade), 0);
         const at = (start: number) => [{ start, end: start + 3 }];
@@ -209,6 +210,17 @@ describe("the lift of a group's clock onto every group", () => {
             ...theirs.map((key, i) => [key, at((10 + 4 * i + shifts[i] + 112) % 112)]),
         ]);
         expect(Object.fromEntries(offsetsOf(lift, windows, 112))).toEqual({ 1: expected });
+    });
+
+    it("keeps zero for a group with no windowed pairs, and null when no rotation matches any pair", () => {
+        const lift = regionLiftOf(grenade, orbitOf(grenade), 0);
+        expect(Object.fromEntries(offsetsOf(lift, {}, 112))).toEqual({ 1: 0 });
+        const mine = lift.takersIn(0), theirs = lift.takersIn(1);
+        const windows: SerializableClockWindows = Object.fromEntries([
+            ...mine.map((key, i) => [key, [{ start: 10 + 4 * i, end: 13 + 4 * i }]]),
+            ...theirs.map((key, i) => [key, [{ start: 66 + 4 * i, end: 70 + 4 * i }]]),
+        ]);
+        expect(Object.fromEntries(offsetsOf(lift, windows, 112))).toEqual({ 1: null });
     });
 
     it("reads the grenade offset when one of its six mapped pairs enables fewer ticks in the target group", () => {
