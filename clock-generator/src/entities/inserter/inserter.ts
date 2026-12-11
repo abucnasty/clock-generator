@@ -346,8 +346,8 @@ export function inserterEndItems(
 }
 
 /**
- * The items an inserter carries: those its sink takes of what its source gives, or its filters where it has any, in
- * the order it takes them off a belt when it names the lane nearest to it (nearestLaneFirst)
+ * The items an inserter carries: those its sink takes of what its source gives, or the items named by its whitelist.
+ * A belt pickup can carry only what its belt gives. When the pickup names its near lane, that lane's item comes first.
  */
 export function carriedItems(
     config: InserterConfig,
@@ -360,7 +360,9 @@ export function carriedItems(
         ? filteredBeltItems(source_items, config)
         : belt_source && config.filter_mode === "blacklist"
             ? filteredBeltItems([...sink_items].filter(item => source_items.has(item)), config)
-        : filters?.length ? filters : [...sink_items].filter(item => source_items.has(item));
+        : filters?.length
+            ? (belt_source ? filters.filter(item => source_items.has(item)) : filters)
+            : [...sink_items].filter(item => source_items.has(item));
     const carried = new Set(items);
     return source.type === EntityType.BELT && source.near_lane !== undefined
         ? nearestLaneFirst(carried, view.beltLanes(source.id), source.near_lane) : carried;

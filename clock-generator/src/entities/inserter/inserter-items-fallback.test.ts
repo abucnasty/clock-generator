@@ -183,3 +183,16 @@ describe("the items an inserter carries when its config names no filters", () =>
         });
     });
 });
+
+it.each([
+    ["copper-plate", ["iron-plate"], []],
+    ["copper-cable", ["iron-plate", "copper-cable"], ["copper-cable"]],
+])("carries only whitelisted items on a belt of %s", (ingredient, filters, carried) => {
+    const config = ConfigSchema.parse({
+        setpoint: { item: "electronic-circuit", items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: "electronic-circuit", productivity: 0, crafting_speed: 1 }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient, stack_size: 4 }] }],
+        inserters: [{ id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters }],
+    });
+    expect(carriedBy(config, 1)).toEqual(carried);
+});
