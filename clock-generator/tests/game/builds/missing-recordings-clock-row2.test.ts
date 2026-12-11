@@ -1,5 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessSession } from "../../../src/harness/factorio-harness";
+import { parseRecording } from "../../../src/verification/recording";
 import { captureRow2, judgeArmTrace, judgeRow2, row2ProtocolTiming, type Row2Tick } from "./missing-recordings-clock-row2";
 
 const period = 120;
@@ -88,7 +94,7 @@ function capture(): Parameters<typeof judgeRow2>[0] {
 const identity = { clock: "synthetic", generationVerdict: "stable", target: 0.5, period, counted: period,
     windows: {"inserter:1": windows.stone, "inserter:2": windows.brick}, planned: {stone: 2, brick: 1} };
 
-it("sets the player force to zero mining productivity before the staged build", async () => {
+it("sets the player force before the staged build and defers the minute of recording", async () => {
     const command = vi.fn().mockResolvedValue("0");
     const stop = new Error("stop before the offline test would build");
     const record = vi.fn().mockRejectedValue(stop);
@@ -99,12 +105,83 @@ it("sets the player force to zero mining productivity before the staged build", 
         await expect(captureRow2(".", {
             factorio: "", save: "", blueprint: "", out: "", ticks: 0, warmup_ticks: 0, seed: [],
             unclocked: false, timeout_seconds: 1, log() {},
-        }, [1, 2], identity)).rejects.toThrow(stop);
+        }, [1, 2], {...identity, period: 2880})).rejects.toThrow(stop);
         expect(command).toHaveBeenCalledWith(expect.stringContaining("mining_drill_productivity_bonus = 0"));
         expect(command).toHaveBeenCalledBefore(record);
+        expect(record).toHaveBeenCalledWith(expect.objectContaining({ticks: 3600, settle_ticks: 39441}));
         expect(close).toHaveBeenCalledOnce();
     } finally {
         start.mockRestore();
+    }
+});
+
+it("reads the probe report and late recording and counts the run through the last sample", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "row2-host-"));
+    const work_dir = path.join(dir, "game");
+    const output = path.join(work_dir, "script-output");
+    const saves = path.join(work_dir, "saves");
+    const out = path.join(dir, "recording.json");
+    const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+    const report = capture();
+    const saturationTick = 98000;
+    report.opening.tick = 100000;
+    report.played_save.tick = report.opening.tick + report.ended;
+    const close = vi.fn();
+    const session = Object.assign(Object.create(HarnessSession.prototype), {
+        command: vi.fn().mockResolvedValue("0"),
+        record: async () => {
+            const from = path.join(output, `clock-generator-recorder/recording-${report.played_save.tick + 1}.json`);
+            fs.copyFileSync(from, out);
+            return {
+                recording: parseRecording(read("recording.json")),
+                build: {saturation: {started_tick: saturationTick}},
+                start: {
+                    staged: {backpressure: {tick: report.opening.tick, ended: "steady",
+                        machines: [{input: 0, output: 0, products_finished: 0}],
+                        inserters: [1, 2].map(config_id => ({config_id, windowed: true, held: 0}))}},
+                    clock: {wired: {
+                        stone: {inserter: 1, unit_number: report.opening.stone_arm},
+                        brick: {inserter: 2, unit_number: report.opening.output_arm},
+                    }},
+                },
+            };
+        },
+        close,
+    });
+    const start = vi.spyOn(HarnessSession, "start").mockResolvedValue(session);
+    try {
+        fs.mkdirSync(path.join(output, "clock-generator-recorder"), {recursive: true});
+        fs.mkdirSync(saves);
+        fs.writeFileSync(path.join(output, "row2-clock.json"), JSON.stringify(report));
+        const recorderFile = path.join(output, `clock-generator-recorder/recording-${report.played_save.tick + 1}.json`);
+        fs.writeFileSync(recorderFile, JSON.stringify({
+            format: "clock-generator-recording", version: 1, factorio_version: "2.1.24",
+            start_game_tick: report.played_save.tick + 1, sample_count: 3600, stop_reason: "recorded 3600 ticks",
+            config: {inserters: {}, belts: {}}, inserters: {}, drills: {},
+            machines: [{id: 1, unit_number: report.opening.furnace, name: "electric-furnace", recipe: "stone-brick",
+                samples: {status: [[0, "working"]], crafting_progress: Array(3600).fill(0),
+                    bonus_progress: Array(3600).fill(0), products_finished: Array(3600).fill(0), inputs: {}, outputs: {}}}],
+        }));
+        const save = path.join(saves, "row2-end.zip");
+        // The host validates the archive and preserves its bytes. Its contents stand in for the game save.
+        execFileSync("zip", ["-qj", save, path.join(output, "row2-clock.json")]);
+
+        await captureRow2(dir, {
+            factorio: "", save: "", blueprint: "", out, work_dir, ticks: 0, warmup_ticks: 0, seed: [],
+            unclocked: false, timeout_seconds: 1, log() {},
+        }, [1, 2], identity);
+
+        expect(read("verdict.json")).toMatchObject({
+            holds: true, total_ticks: 900 + (100000 - 98000) + 22320 + 1 + 3600,
+            played: {...report.played_save, sha256: createHash("sha256").update(fs.readFileSync(save)).digest("hex")},
+        });
+        expect(read("opening.json").observed).toEqual(report.opening);
+        expect(read("controls-entry.json").native).toEqual(read("summary.json"));
+        expect(fs.readFileSync(path.join(dir, "row2-end.zip"))).toEqual(fs.readFileSync(save));
+        expect(close).toHaveBeenCalledOnce();
+    } finally {
+        start.mockRestore();
+        fs.rmSync(dir, {recursive: true, force: true});
     }
 });
 
