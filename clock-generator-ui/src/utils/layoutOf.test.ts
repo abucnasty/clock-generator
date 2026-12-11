@@ -33,7 +33,7 @@ interface Counts {
     untestable: number;
 }
 
-// what each build gives, counted on the first run: the ends of the placed inserters are inside or on a belt, twice as many as placed (105 inserters in all)
+// The ends of the placed inserters are inside or on a belt, twice as many as placed.
 const BUILDS: { name: string; lists: () => Promise<LayoutLists> | LayoutLists; counts: Counts }[] = [
     { name: 'grenade-240-fills-belt-exactly', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY)), counts: { placed: 8, notPlaced: 0, inside: 12, belt: 4, untestable: 0 } },
     { name: 'processing-unit-80-circuit-export', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)), counts: { placed: 22, notPlaced: 2, inside: 40, belt: 4, untestable: 0 } },
@@ -42,6 +42,7 @@ const BUILDS: { name: string; lists: () => Promise<LayoutLists> | LayoutLists; c
     { name: 'logistic-240', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240)), counts: { placed: 2, notPlaced: 0, inside: 2, belt: 2, untestable: 0 } },
     { name: 'utility-320-metered-takers', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)), counts: { placed: 21, notPlaced: 0, inside: 29, belt: 13, untestable: 0 } },
     { name: 'stone-brick-120-drill-direct-insert', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT)), counts: { placed: 1, notPlaced: 0, inside: 1, belt: 1, untestable: 0 } },
+    { name: 'stone-brick-half-drill-belt', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT)), counts: { placed: 2, notPlaced: 0, inside: 3, belt: 1, untestable: 0 } },
     { name: 'iron-plate-80-car-chest (Sidecar export)', lists: () => listsOfExport(ironCar), counts: { placed: 4, notPlaced: 0, inside: 6, belt: 2, untestable: 0 } },
     { name: 'lithium-plate-80-silo-chest (Sidecar export)', lists: () => listsOfExport(lithiumSilo), counts: { placed: 16, notPlaced: 0, inside: 26, belt: 6, untestable: 0 } },
     { name: 'steel-plate-26-wagon-chest (Sidecar export)', lists: () => listsOfExport(steelWagon), counts: { placed: 5, notPlaced: 0, inside: 9, belt: 1, untestable: 0 } },
@@ -63,9 +64,9 @@ describe('the layout of a build with positions', () => {
         expect(found).toEqual(counts);
     });
 
-    it('holds 105 inserters with a position across the ten builds', async () => {
+    it('holds 107 inserters with a position across the eleven builds', async () => {
         const placed = await Promise.all(BUILDS.map(async build => layoutOf(await build.lists(), tileSizeOf).inserters.length));
-        expect(placed.reduce((sum, count) => sum + count, 0)).toBe(105);
+        expect(placed.reduce((sum, count) => sum + count, 0)).toBe(107);
     });
 });
 

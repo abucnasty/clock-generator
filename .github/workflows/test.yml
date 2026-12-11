@@ -512,17 +512,13 @@ jobs:
     needs: [changes, core]
     if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
-    # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
     timeout-minutes: 25
     strategy:
       # every shard finishes, so that a pull request shows all its failures at once
       fail-fast: false
       matrix:
-        # the smallest count whose estimated slowest shard is the slowest job. The estimate is that of the dealing, four jobs at a
-        # time (`python3 scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count>`, the last line); with the durations
-        # of 2026-11-17 two shards give 528.7 s, the slowest job. `update-record-durations.js` prints a larger count because it
-        # adds the seconds of a shard one after another
-        shard: [1, 2]
+        # Set by `node scripts/ci/update-record-durations.js --shards` using the sum of job times in each shard.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: clock-generator

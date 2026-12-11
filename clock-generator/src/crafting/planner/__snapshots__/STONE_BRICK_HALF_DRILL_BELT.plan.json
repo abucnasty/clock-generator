@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "sample": "STONE_BRICK_HALF_DRILL_BELT",
+  "target": {
+    "item": "stone-brick",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 1,
+      "denominator": 2
+    }
+  },
+  "unbounded_sources": [],
+  "groups": [
+    {
+      "key": "group:1",
+      "members": [
+        "drill:1",
+        "belt:1/lane:2#stone",
+        "machine:1"
+      ],
+      "edges": [
+        "inserter:1/stone",
+        "inserter:2/stone-brick",
+        "placement:drill:1/stone"
+      ],
+      "window_cycles": [
+        {"swings":101,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":12120,"denominator":1},"cycles":8,"window_cycle_ticks":96960,"kept":true},
+        {"swings":100,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":12000,"denominator":1},"cycles":2,"window_cycle_ticks":24000,"kept":true},
+        {"swings":99,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11880,"denominator":1},"cycles":8,"window_cycle_ticks":95040,"kept":true},
+        {"swings":98,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11760,"denominator":1},"cycles":4,"window_cycle_ticks":47040,"kept":true},
+        {"swings":97,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11640,"denominator":1},"cycles":8,"window_cycle_ticks":93120,"kept":true},
+        {"swings":96,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11520,"denominator":1},"cycles":1,"window_cycle_ticks":11520,"kept":true},
+        {"swings":95,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11400,"denominator":1},"cycles":8,"window_cycle_ticks":91200,"kept":true},
+        {"swings":94,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11280,"denominator":1},"cycles":4,"window_cycle_ticks":45120,"kept":true},
+        {"swings":93,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11160,"denominator":1},"cycles":8,"window_cycle_ticks":89280,"kept":true},
+        {"swings":92,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":11040,"denominator":1},"cycles":2,"window_cycle_ticks":22080,"kept":true},
+        {"swings":91,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10920,"denominator":1},"cycles":8,"window_cycle_ticks":87360,"kept":true},
+        {"swings":90,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10800,"denominator":1},"cycles":4,"window_cycle_ticks":43200,"kept":true},
+        {"swings":89,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10680,"denominator":1},"cycles":8,"window_cycle_ticks":85440,"kept":true},
+        {"swings":88,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10560,"denominator":1},"cycles":1,"window_cycle_ticks":10560,"kept":true},
+        {"swings":87,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10440,"denominator":1},"cycles":8,"window_cycle_ticks":83520,"kept":true},
+        {"swings":86,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10320,"denominator":1},"cycles":4,"window_cycle_ticks":41280,"kept":true},
+        {"swings":85,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10200,"denominator":1},"cycles":8,"window_cycle_ticks":81600,"kept":true},
+        {"swings":84,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":10080,"denominator":1},"cycles":2,"window_cycle_ticks":20160,"kept":true},
+        {"swings":83,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9960,"denominator":1},"cycles":8,"window_cycle_ticks":79680,"kept":true},
+        {"swings":82,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9840,"denominator":1},"cycles":4,"window_cycle_ticks":39360,"kept":true},
+        {"swings":81,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9720,"denominator":1},"cycles":8,"window_cycle_ticks":77760,"kept":true},
+        {"swings":80,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9600,"denominator":1},"cycles":1,"window_cycle_ticks":9600,"kept":true},
+        {"swings":79,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9480,"denominator":1},"cycles":8,"window_cycle_ticks":75840,"kept":true},
+        {"swings":78,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9360,"denominator":1},"cycles":4,"window_cycle_ticks":37440,"kept":true},
+        {"swings":77,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9240,"denominator":1},"cycles":8,"window_cycle_ticks":73920,"kept":true},
+        {"swings":76,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9120,"denominator":1},"cycles":2,"window_cycle_ticks":18240,"kept":true},
+        {"swings":75,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":9000,"denominator":1},"cycles":8,"window_cycle_ticks":72000,"kept":true},
+        {"swings":74,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8880,"denominator":1},"cycles":4,"window_cycle_ticks":35520,"kept":true},
+        {"swings":73,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8760,"denominator":1},"cycles":8,"window_cycle_ticks":70080,"kept":true},
+        {"swings":72,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8640,"denominator":1},"cycles":1,"window_cycle_ticks":8640,"kept":true},
+        {"swings":71,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8520,"denominator":1},"cycles":8,"window_cycle_ticks":68160,"kept":true},
+        {"swings":70,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8400,"denominator":1},"cycles":4,"window_cycle_ticks":33600,"kept":true},
+        {"swings":69,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8280,"denominator":1},"cycles":8,"window_cycle_ticks":66240,"kept":true},
+        {"swings":68,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8160,"denominator":1},"cycles":2,"window_cycle_ticks":16320,"kept":true},
+        {"swings":67,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":8040,"denominator":1},"cycles":8,"window_cycle_ticks":64320,"kept":true},
+        {"swings":66,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7920,"denominator":1},"cycles":4,"window_cycle_ticks":31680,"kept":true},
+        {"swings":65,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7800,"denominator":1},"cycles":8,"window_cycle_ticks":62400,"kept":true},
+        {"swings":64,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7680,"denominator":1},"cycles":1,"window_cycle_ticks":7680,"kept":true},
+        {"swings":63,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7560,"denominator":1},"cycles":8,"window_cycle_ticks":60480,"kept":true},
+        {"swings":62,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7440,"denominator":1},"cycles":4,"window_cycle_ticks":29760,"kept":true},
+        {"swings":61,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7320,"denominator":1},"cycles":8,"window_cycle_ticks":58560,"kept":true},
+        {"swings":60,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7200,"denominator":1},"cycles":2,"window_cycle_ticks":14400,"kept":true},
+        {"swings":59,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":7080,"denominator":1},"cycles":8,"window_cycle_ticks":56640,"kept":true},
+        {"swings":58,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6960,"denominator":1},"cycles":4,"window_cycle_ticks":27840,"kept":true},
+        {"swings":57,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6840,"denominator":1},"cycles":8,"window_cycle_ticks":54720,"kept":true},
+        {"swings":56,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6720,"denominator":1},"cycles":1,"window_cycle_ticks":6720,"kept":true},
+        {"swings":55,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6600,"denominator":1},"cycles":8,"window_cycle_ticks":52800,"kept":true},
+        {"swings":54,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6480,"denominator":1},"cycles":4,"window_cycle_ticks":25920,"kept":true},
+        {"swings":53,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6360,"denominator":1},"cycles":8,"window_cycle_ticks":50880,"kept":true},
+        {"swings":52,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6240,"denominator":1},"cycles":2,"window_cycle_ticks":12480,"kept":true},
+        {"swings":51,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6120,"denominator":1},"cycles":8,"window_cycle_ticks":48960,"kept":true},
+        {"swings":50,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":6000,"denominator":1},"cycles":4,"window_cycle_ticks":24000,"kept":true},
+        {"swings":49,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5880,"denominator":1},"cycles":8,"window_cycle_ticks":47040,"kept":true},
+        {"swings":48,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5760,"denominator":1},"cycles":1,"window_cycle_ticks":5760,"kept":true},
+        {"swings":47,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5640,"denominator":1},"cycles":8,"window_cycle_ticks":45120,"kept":true},
+        {"swings":46,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5520,"denominator":1},"cycles":4,"window_cycle_ticks":22080,"kept":true},
+        {"swings":45,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5400,"denominator":1},"cycles":8,"window_cycle_ticks":43200,"kept":true},
+        {"swings":44,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5280,"denominator":1},"cycles":2,"window_cycle_ticks":10560,"kept":true},
+        {"swings":43,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5160,"denominator":1},"cycles":8,"window_cycle_ticks":41280,"kept":true},
+        {"swings":42,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":5040,"denominator":1},"cycles":4,"window_cycle_ticks":20160,"kept":true},
+        {"swings":41,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4920,"denominator":1},"cycles":8,"window_cycle_ticks":39360,"kept":true},
+        {"swings":40,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4800,"denominator":1},"cycles":1,"window_cycle_ticks":4800,"kept":true},
+        {"swings":39,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4680,"denominator":1},"cycles":8,"window_cycle_ticks":37440,"kept":true},
+        {"swings":38,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4560,"denominator":1},"cycles":4,"window_cycle_ticks":18240,"kept":true},
+        {"swings":37,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4440,"denominator":1},"cycles":8,"window_cycle_ticks":35520,"kept":true},
+        {"swings":36,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4320,"denominator":1},"cycles":2,"window_cycle_ticks":8640,"kept":true},
+        {"swings":35,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4200,"denominator":1},"cycles":8,"window_cycle_ticks":33600,"kept":true},
+        {"swings":34,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":4080,"denominator":1},"cycles":4,"window_cycle_ticks":16320,"kept":true},
+        {"swings":33,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3960,"denominator":1},"cycles":8,"window_cycle_ticks":31680,"kept":true},
+        {"swings":32,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3840,"denominator":1},"cycles":1,"window_cycle_ticks":3840,"kept":true},
+        {"swings":31,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3720,"denominator":1},"cycles":8,"window_cycle_ticks":29760,"kept":true},
+        {"swings":30,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3600,"denominator":1},"cycles":4,"window_cycle_ticks":14400,"kept":true},
+        {"swings":29,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3480,"denominator":1},"cycles":8,"window_cycle_ticks":27840,"kept":true},
+        {"swings":28,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3360,"denominator":1},"cycles":2,"window_cycle_ticks":6720,"kept":true},
+        {"swings":27,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3240,"denominator":1},"cycles":8,"window_cycle_ticks":25920,"kept":true},
+        {"swings":26,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3120,"denominator":1},"cycles":4,"window_cycle_ticks":12480,"kept":true},
+        {"swings":25,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":3000,"denominator":1},"cycles":8,"window_cycle_ticks":24000,"kept":true},
+        {"swings":24,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2880,"denominator":1},"cycles":1,"window_cycle_ticks":2880,"kept":true},
+        {"swings":23,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2760,"denominator":1},"cycles":8,"window_cycle_ticks":22080,"kept":true},
+        {"swings":22,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2640,"denominator":1},"cycles":4,"window_cycle_ticks":10560,"kept":true},
+        {"swings":21,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2520,"denominator":1},"cycles":8,"window_cycle_ticks":20160,"kept":true},
+        {"swings":20,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2400,"denominator":1},"cycles":2,"window_cycle_ticks":4800,"kept":true},
+        {"swings":19,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2280,"denominator":1},"cycles":8,"window_cycle_ticks":18240,"kept":true},
+        {"swings":18,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2160,"denominator":1},"cycles":4,"window_cycle_ticks":8640,"kept":true},
+        {"swings":17,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":2040,"denominator":1},"cycles":8,"window_cycle_ticks":16320,"kept":true},
+        {"swings":16,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1920,"denominator":1},"cycles":1,"window_cycle_ticks":1920,"kept":true},
+        {"swings":15,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1800,"denominator":1},"cycles":8,"window_cycle_ticks":14400,"kept":true},
+        {"swings":14,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1680,"denominator":1},"cycles":4,"window_cycle_ticks":6720,"kept":true},
+        {"swings":13,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1560,"denominator":1},"cycles":8,"window_cycle_ticks":12480,"kept":true},
+        {"swings":12,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1440,"denominator":1},"cycles":2,"window_cycle_ticks":2880,"kept":true},
+        {"swings":11,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1320,"denominator":1},"cycles":8,"window_cycle_ticks":10560,"kept":true},
+        {"swings":10,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1200,"denominator":1},"cycles":4,"window_cycle_ticks":4800,"kept":true},
+        {"swings":9,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":1080,"denominator":1},"cycles":8,"window_cycle_ticks":8640,"kept":true},
+        {"swings":8,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":960,"denominator":1},"cycles":1,"window_cycle_ticks":960,"kept":true},
+        {"swings":7,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":840,"denominator":1},"cycles":8,"window_cycle_ticks":6720,"kept":true},
+        {"swings":6,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":720,"denominator":1},"cycles":4,"window_cycle_ticks":2880,"kept":true},
+        {"swings":5,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":600,"denominator":1},"cycles":8,"window_cycle_ticks":4800,"kept":true},
+        {"swings":4,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":480,"denominator":1},"cycles":2,"window_cycle_ticks":960,"kept":true},
+        {"swings":3,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":360,"denominator":1},"cycles":8,"window_cycle_ticks":2880,"kept":true},
+        {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":240,"denominator":1},"cycles":4,"window_cycle_ticks":960,"kept":true},
+        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":120,"denominator":1},"cycles":8,"window_cycle_ticks":960,"kept":true},
+        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: each sub-cycle requires 101 swings, but maximum allowed is 100 due to insertion limits. Total swings: 808, cycle multiplier: 8. At 96 output swings each output cycle, the most the insertion limits allow, every inserter swings a whole number of times each output cycle: the clock of 96 output swings."}}}
+      ],
+      "utilization": [
+        {
+          "producer": "machine:stone-brick",
+          "members": [
+            "machine:1"
+          ],
+          "crafts_needed": {
+            "numerator": 1,
+            "denominator": 2
+          },
+          "crafts_capacity": {
+            "numerator": 5,
+            "denominator": 8
+          },
+          "utilization": {
+            "numerator": 4,
+            "denominator": 5
+          }
+        }
+      ]
+    }
+  ],
+  "composition": {
+    "swings": 101,
+    "fractional": false,
+    "listed_from": {
+      "swings": 101,
+      "planned": 101,
+      "higher_up_to_ticks": 2400
+    },
+    "main_window_cycle": {
+      "ticks": 96960,
+      "exact": {
+        "numerator": 96960,
+        "denominator": 1
+      }
+    },
+    "lcm_terms": {
+      "cycle_ticks": {
+        "numerator": 12120,
+        "denominator": 1
+      },
+      "group_cycles": [
+        {
+          "group": "group:1",
+          "cycles": 8
+        }
+      ],
+      "ignored_items": [],
+      "computed_lcm": 8,
+      "override_lcm": null,
+      "effective_lcm": 8
+    },
+    "over_limit_action": {
+      "action": "none"
+    }
+  },
+  "exhaust": null
+}

@@ -193,6 +193,7 @@ describe("the roles of the lanes of the samples", () => {
     LOGISTIC_SCIENCE_240: "output output input input",
     INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: "input input input input output input input",
     STONE_BRICK_120_DRILL_DIRECT_INSERT: "output empty",
+    STONE_BRICK_HALF_DRILL_BELT: "empty buffer",
     UTILITY_SCIENCE_120: "input input input input output",
     MILITARY_SCIENCE_240: "output output input input input input input input input input",
     LDS_240: "output input",
@@ -244,6 +245,6 @@ describe("the roles of the lanes of the samples", () => {
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);
         }
-        expect(Object.fromEntries(counts)).toEqual({ input: 100, buffer: 2, output: 48, empty: 14 });
+        expect(Object.fromEntries(counts)).toEqual({ input: 100, buffer: 3, output: 48, empty: 15 });
     });
 });

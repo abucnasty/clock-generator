@@ -2368,5 +2368,39 @@
    "minor": 1,
    "patch": 24
   }
+ },
+ "resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold": {
+  "entities": 11,
+  "prototypes": {
+   "big-mining-drill": {
+    "entities": 1
+   },
+   "electric-furnace": {
+    "entities": 1
+   },
+   "fast-inserter": {
+    "entities": 1,
+    "override_stack_size": 1
+   },
+   "infinity-chest": {
+    "entities": 1,
+    "infinity": 1
+   },
+   "stack-inserter": {
+    "entities": 1,
+    "override_stack_size": 1,
+    "quality": 1
+   },
+   "turbo-transport-belt": {
+    "direction": 6,
+    "entities": 6
+   }
+  },
+  "version": {
+   "build": 1,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
  }
 }

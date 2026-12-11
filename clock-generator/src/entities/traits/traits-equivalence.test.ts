@@ -154,7 +154,7 @@ function checkLandsInChest(placed: PlacementResult, chest: Chest, what: string):
     same(placed.into_machine_stop, null, `${what} stop`);
 }
 
-function checkDrills(registry: ReadableEntityRegistry, traits: ConfigTraits): void {
+function checkDrills(config: Config, registry: ReadableEntityRegistry, traits: ConfigTraits): void {
     for (const drill of registry.getAll().filter(Entity.isDrill)) {
         const id = drill.entity_id.id;
         const t = traits[id] as DrillTraits;
@@ -163,7 +163,13 @@ function checkDrills(registry: ReadableEntityRegistry, traits: ConfigTraits): vo
         same(t.production.crafts_per_tick, drill.crafting_rate.crafts_per_tick, `${id} crafts per tick`);
         same(t.yield.results.map(result => [result.item, result.per_second]),
             [[drill.item.name, ratioOf(drill.production_rate.amount_per_second)]], `${id} rate`);
-        same(t.placement.target, drill.sink_id.id, `${id} target`);
+        const configured = config.drills?.configs.find(row => row.id === drill.entity_id.number)?.target;
+        if (configured?.type === "belt") {
+            same(t.placement.target, laneKey(drill.sink_id.number, configured.drop.lane), `${id} target lane`);
+            same(t.placement.per_result[0].lands_in, "lane", `${id} lands in`);
+        } else {
+            same(t.placement.target, drill.sink_id.id, `${id} target`);
+        }
         const target = registry.getEntityById(drill.sink_id);
         if (target !== null && Entity.isMachine(target) && target.inputs.has(drill.item.name)) {
             same(t.placement.per_result[0].into_machine_stop, miningDrillMaxInsertion(drill, target), `${id} stop`);
@@ -258,7 +264,7 @@ describe("the traits of every sample", () => {
             expect(JSON.parse(JSON.stringify(traits)), file).toStrictEqual(traits);
             checked.samples += 1;
             checkMachines(registry, traits);
-            checkDrills(registry, traits);
+            checkDrills(config, registry, traits);
             checkInserters(config, registry, traits);
             checkLanes(config, registry, traits);
             checkChests(registry, traits);

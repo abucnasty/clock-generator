@@ -282,9 +282,11 @@ describe("the facts of every lane, as the light entry gives them", () => {
             const listed: readonly Config["belts"][number]["lanes"][number][] = belt.lanes;
             return listed.map((stated, index) => {
                 const lane = index + 1 as 1 | 2;
+                const drill_supplied = config.drills?.configs.some(({ target }) =>
+                    target.type === "belt" && target.id === belt.id && target.drop.lane === lane);
                 return {
                     belt_id: belt.id, lane, ...facts.of(belt.id, lane),
-                    capacity: traits[index].items_per_second_ceiling, supply_rate_by_default: stated.supply_rate === undefined,
+                    capacity: traits[index].items_per_second_ceiling, supply_rate_by_default: stated.supply_rate === undefined && !drill_supplied,
                 };
             });
         });
