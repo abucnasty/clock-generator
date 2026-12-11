@@ -11,7 +11,7 @@ import { itemsPutInto, PutIntoView } from "../chest/items-put-into";
 import { drillCraftingRate } from "../drill/mining-drill";
 import { EntityId } from "../entity-id";
 import { EntityType } from "../entity-type";
-import { carriedItems, InserterEndView, inserterEndItems, inserterHands, inserterKindOf } from "../inserter/inserter";
+import { carriedItems, InserterEndView, inserterHands, inserterKindOf } from "../inserter/inserter";
 import { configuredHandSize } from "../inserter/metadata/inserter-spec";
 import { machineCraftingRate, machineInputOf, mainProductOf } from "../machine/machine";
 import { RecipeMetadata } from "../machine/recipe";
@@ -94,9 +94,9 @@ export type ConfigTraits = Readonly<Record<string, NodeTraits>>;
  * A machine's traits, with what its placement, its chests and its inserters read of it. The machine's facts read them too
  * (machine-facts-of.ts), built from the fields of the configuration the machine keeps.
  */
-export function machineTraitsOf(config: MachineConfiguration): MachineTraits {
+export function machineTraitsOf(config: MachineConfiguration, target?: string): MachineTraits {
     const prototype = config.prototype === undefined ? null : FactorioDataService.findCraftingMachine(config.prototype);
-    const recipe = RecipeMetadata.fromRecipeName(config.recipe);
+    const recipe = RecipeMetadata.fromRecipeName(config.recipe, target);
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(config.crafting_speed, recipe.energy_required);
     const inputs = recipe.raw.ingredients.map(ingredient => machineInputOf(ingredient, config.crafting_speed, recipe.energy_required, overload_multiplier));
     const crafting_rate = machineCraftingRate(recipe, config.crafting_speed);
@@ -145,7 +145,8 @@ function drillTraitsOf(config: MiningDrillConfig, machines: ReadonlyMap<number, 
         entity: EntityId.forDrill(config.id).id,
         production: drillProduction(config, spec, resource, crafting_rate),
         yield: drillYield(item, crafting_rate, config.productivity),
-        placement: drillPlacement(spec.vector_to_place_result, targetId(config.target), placementTargetOf(config.target, machines, chests), item),
+        placement: drillPlacement(spec.vector_to_place_result, targetId(config.target), placementTargetOf(config.target, machines, chests), item,
+            config.target.type === "machine" ? config.target.stop_margin : undefined),
         energy: drillEnergy(spec),
     };
 }
@@ -160,10 +161,7 @@ function inserterTraitsOf(
     const { prototype, quality } = inserterKindOf(config);
     const nominal = configuredHandSize(config);
     const { source, sink } = config;
-    const { source_items, sink_items } = inserterEndItems(source, sink, view);
-    const items = carriedItems(source_items, sink_items, config.filters,
-        source.type === EntityType.BELT && source.near_lane !== undefined
-            ? { lanes: view.beltLanes(source.id), near_lane: source.near_lane } : undefined);
+    const items = carriedItems(config, view);
     const sink_lanes = sink.type === EntityType.BELT ? view.beltLanes(sink.id) : undefined;
     const hands = inserterHands(nominal, items, sink_lanes && { lanes: sink_lanes, prototype });
     const hand = inserterHand(prototype, quality, nominal, hands.hand_sizes);
@@ -205,7 +203,8 @@ function endsOf(config: Config) {
 
     const machines = new Map<number, MachineTraits>();
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts)
-    withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine)));
+    const made = config.setpoint.counts === "destroyed" ? undefined : config.setpoint.item;
+    withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine, made)));
 
     const outputsOf = (id: number) => machines.get(id)?.yield.results.filter(result => result.product_kind !== "fluid").map(result => result.item) ?? [];
     const put_into: PutIntoView = {
@@ -226,16 +225,17 @@ function endsOf(config: Config) {
         machineInputs: id => machines.get(id)?.input_limits.limits.map(limit => limit.item) ?? [],
         chestGives: id => chests.get(id)?.getItemFilters() ?? [],
         chestAccepts: (id, item) => chests.get(id)?.acceptsItem(item) ?? false,
+        chestIsSilo: id => {
+            const chest = chests.get(id);
+            return chest !== undefined && Chest.isRocketSilo(chest);
+        },
     };
     return { belt_lanes, machines, outputsOf, chests, items_put_into, view };
 }
 
 /** The items each inserter of the config carries (carriedItems), by its place in the config's list, from the game data */
 export function carriedItemsOf(config: Config, view: InserterEndView = endsOf(config).view): CarriedItemsOf {
-    const carried = config.inserters.map(inserter => {
-        const { source_items, sink_items } = inserterEndItems(inserter.source, inserter.sink, view);
-        return carriedItems(source_items, sink_items, inserter.filters);
-    });
+    const carried = config.inserters.map(inserter => carriedItems(inserter, view));
     return index => carried[index] ?? new Set();
 }
 

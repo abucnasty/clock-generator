@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { ConfigSchema, InserterConfigSchema } from "./schema";
 import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
+import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
+import { EntityId } from "../entities/entity-id";
+import { itemsPutInto } from "../entities/chest/items-put-into";
 import { beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
 import { beltPickupKeyText, beltPickupRecordedKeys, type BeltPickupKey } from "../entities/inserter/metadata/inserter-spec";
 import { BeltPickupSinkError } from "./errors";
@@ -601,7 +604,6 @@ describe("a belt pickup into a chest", () => {
         { name: "a car", chest: { type: "car" }, into: "Car 1" },
         { name: "a tank", chest: { type: "tank" }, into: "Tank 1" },
         { name: "a cargo wagon", chest: { type: "cargo-wagon" }, into: "Cargo wagon 1" },
-        { name: "a rocket silo", chest: { type: "rocket-silo" }, into: "Rocket silo 1" },
     ])("is refused into $name, before any simulation", ({ chest, into }) => {
         const config = throughChest(chest);
         expect(beltPickupSinkRefusal(config)?.message).toBe(chestText(into));
@@ -1358,5 +1360,72 @@ describe("a belt pickup into a chest", () => {
                 + "into Chest 4. A belt pickup can drop into a machine or into a plain chest, and nowhere else, so this "
                 + "build cannot be clocked. Make each of them drop into a machine or into a plain chest.");
         });
+    });
+});
+
+describe("a belt pickup into rocket cargo", () => {
+    const silo = (quality: "normal" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
+        setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
+        machines: [],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(item => lane(item, 4, "dead_end")) }],
+        chests: [{ id: 3, type: "rocket-silo", recipe_quality: quality }],
+        inserters: [{ id: 7, source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout },
+            sink: { type: "chest", id: 3 }, filters, prototype: "stack-inserter", quality: "legendary", stack_size: 16 }],
+    });
+
+    it.each([
+        { quality: "normal" as const, items: ["iron-plate"] },
+        { quality: "rare" as const, items: ["rocket-fuel"] },
+        { quality: "normal" as const, items: ["iron-plate", "rocket-fuel"], filters: ["iron-plate"] },
+        { quality: "normal" as const, items: ["rocket-fuel"], filters: ["iron-plate"] },
+    ])("accepts cargo or an idle arm with $items and $quality recipe", ({ quality, items, filters }) => {
+        expect(insertersScopeProblem(silo(quality, items, filters))).toBeNull();
+    });
+
+    it.each(["rocket-fuel", "low-density-structure", "processing-unit"])("names the arm carrying matched %s", item => {
+        const config = silo("normal", ["iron-plate", item]);
+        expect(beltPickupSinkRefusal(config)).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-recipe" })],
+            message: expect.stringContaining("This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked."),
+        });
+        expect(insertersScopeProblem(silo("rare", [item]))).toBeNull();
+    });
+
+    it.each([
+        { second: "iron-plate", filters: ["iron-plate"] },
+        { second: "rocket-fuel", filters: ["iron-plate", "rocket-fuel"] },
+        { second: "rocket-fuel", filters: ["iron-plate"] },
+    ])("refuses cargo on both lanes with $second on the second lane and whitelist $filters", ({ second, filters }) => {
+        expect(beltPickupSinkRefusal(silo("rare", ["iron-plate", second], filters))).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
+            message: expect.stringContaining("This belt pickup into rocket cargo is not supported."),
+        });
+    });
+
+    it("keeps an unrecorded cargo approach separate from a recipe feed", () => {
+        expect(beltPickupSinkRefusal(silo("normal", ["iron-plate"], undefined, "bend-right-upstream"))).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
+        });
+    });
+
+    const plateOnly = () => silo("normal", ["iron-plate"], ["rocket-fuel", "iron-plate"]);
+    it("infers only the reachable items that enter cargo", () => {
+        expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => ["iron-plate"] })).toEqual(["iron-plate"]);
+    });
+
+    it("plans only the plate edge and its hand", () => {
+        const facts = toPlannerFacts(plateOnly());
+        expect(facts.edges).toMatchObject([{ entity: "inserter:7", item: "iron-plate", to: "chest:3",
+            lands_in: "storage", hand: { by_item: 16 } }]);
+        expect(facts.capacity_groups).toMatchObject([{ edges: [{ item: "iron-plate", hand: 16 }] }]);
+    });
+
+    it("builds silo and inserter entities with only the carried plate", () => {
+        let registry;
+        expect(() => { registry = createEntityRegistryFromConfig(plateOnly()); }).not.toThrow();
+        expect(registry!.getEntityById(EntityId.forInserter(7))).toMatchObject({
+            filtered_items: new Set(["iron-plate"]), hand_sizes: new Map([["iron-plate", 16]]),
+        });
+        expect(registry!.getEntityById(EntityId.forChest(3))).toMatchObject({ items_put_in: ["iron-plate"] });
     });
 });

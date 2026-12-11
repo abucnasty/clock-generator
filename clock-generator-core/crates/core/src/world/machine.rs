@@ -63,6 +63,14 @@ pub struct ByProduct {
     pub carry_slot: usize,
 }
 
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
+pub struct FluidByproduct {
+    pub normal: f64,
+    pub bonus: f64,
+    pub produced: f64,
+}
+
 /// An item the machine takes from a hand (ingress.ts SlotKind with its ingredient view): only as an ingredient, as fuel
 /// while the fuel slot is below its limit and as an ingredient after, or only as fuel
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -137,6 +145,7 @@ pub struct Machine {
     /// Every result, the main product first: its item and its stack
     pub results: Vec<(Item, f64)>,
     pub by_products: Vec<ByProduct>,
+    pub fluid_byproduct: Option<FluidByproduct>,
     // Ingress
     pub inputs: Vec<InputView>,
     pub output_views: Vec<(Item, f64)>,
@@ -162,6 +171,11 @@ pub struct Machine {
 }
 
 impl Machine {
+    pub fn fluid_produced(&self) -> Option<f64> {
+        self.fluid_byproduct.map(|fluid| fluid.produced)
+            .or_else(|| self.output_item.is_none().then_some(self.total_crafted))
+    }
+
     pub(super) fn acts_when_block_lifts(&self) -> bool {
         self.output_blocked_after_last_tick && self.finished_craft_in_last_tick
     }
@@ -425,6 +439,9 @@ impl Machine {
 
     pub fn release(&mut self, sched: &mut Scheduling) {
         while self.bonus_progress >= 1.0 - PROGRESS_EPSILON && !self.bar_waits() {
+            if let Some(fluid) = &mut self.fluid_byproduct {
+                fluid.produced += fluid.bonus;
+            }
             self.pending_output += match self.output_by_chance {
                 None => self.amount_per_bonus,
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
@@ -438,6 +455,9 @@ impl Machine {
 
     fn finish_craft(&mut self, sched: &mut Scheduling) {
         self.release(sched);
+        if let Some(fluid) = &mut self.fluid_byproduct {
+            fluid.produced += fluid.normal;
+        }
         self.pending_output += match self.output_by_chance {
             None => self.output_amount,
             Some(expected) => self.whole_of_main_product(expected),

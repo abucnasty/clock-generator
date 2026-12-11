@@ -54,6 +54,41 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
 /** What the editor asks of the build live, before any Check (the 'inserter-coverage' query of useInserterValidation) */
 const coverageOf = (config: Config) => ask({ kind: 'inserter-coverage', config });
 
+describe('belt-fed rocket cargo', () => {
+    const silo = (recipe_quality: 'normal' | 'rare', item = 'rocket-fuel') => ConfigSchema.parse({
+        setpoint: { item: 'iron-gear-wheel', items_per_second: 1, copies: 1 },
+        machines: [],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4, lane_end: { kind: 'dead_end' } }] }],
+        inserters: [{ id: 7, source: { type: 'belt', id: 1, pickup_length: 1, near_lane: 1, pickup_layout: 'side-straight' },
+            sink: { type: 'chest', id: 3 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 }],
+        chests: [{ id: 3, type: 'rocket-silo', recipe_quality }],
+    });
+    const recipeMessage = "This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked.";
+
+    it('names only the matching recipe feed in paste refusals', async () => {
+        const normal = silo('normal');
+        const both = { ...normal,
+            belts: [...normal.belts, { ...normal.belts[0], id: 2, lanes: silo('normal', 'iron-plate').belts[0].lanes }],
+            inserters: [...normal.inserters, { ...normal.inserters[0], id: 8, source: { ...normal.inserters[0].source, id: 2 } }],
+        };
+        expect(await ask({ kind: 'paste-refusals', config: both })).toEqual([
+            { kind: 'scope', inserter_ids: [7], text: expect.stringContaining(recipeMessage) },
+        ]);
+    });
+
+    it('accepts plate in live coverage', async () => {
+        expect(await coverageOf(silo('normal', 'iron-plate'))).toMatchObject({ refusal: null, refusal_inserters: [] });
+    });
+
+    it('adds and clears the live refusal after editing only the silo recipe quality', async () => {
+        const config = silo('rare');
+        const matched = { ...config, chests: silo('normal').chests };
+        expect(await coverageOf(config)).toMatchObject({ refusal: null, refusal_inserters: [] });
+        expect(await coverageOf(matched)).toMatchObject({ refusal: expect.stringContaining(recipeMessage), refusal_inserters: [7] });
+        expect(await coverageOf(config)).toMatchObject({ refusal: null, refusal_inserters: [] });
+    });
+});
+
 async function rowFuelFacts(config: Config) {
     const fuels = await ask({ kind: 'machine-row-fuels', config });
     const machine = config.machines[0];

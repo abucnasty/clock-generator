@@ -629,6 +629,31 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
     for (const planned of with_fuel.listing.values()) {
         listing.add(fuelRoundedUp(planned, without_fuel.listing.by_entity.get(planned.entity)));
     }
+    if (seed.counts === "fluid") {
+        for (const output of seed.outputs) {
+            const machine = view.node.get(output.machine) as MachineNode;
+            for (const item of machine.yield.results.filter(result => result.product_kind !== "fluid")) {
+                let remaining = perCraftOf(machine, item.item);
+                const outlets: string[] = [];
+                for (const [entity, edges] of view.edges_of) {
+                    if (!edges.some(edge => edge.via === "inserter" && nodeKeyOf(edge.from) === machine.key && edge.item === item.item)) continue;
+                    const planned = listing.by_entity.get(entity);
+                    if (planned === undefined) outlets.push(entity);
+                    else {
+                        const transfer = planned.items.find(transfer => transfer.item === item.item);
+                        if (transfer !== undefined) remaining = remaining.subtract(transfer.hands.multiply(handOf(view, entity, item.item)));
+                    }
+                }
+                if (!(remaining.getNumerator > 0) || outlets.length === 0) continue;
+                const amount = remaining.divide(outlets.length);
+                for (const outlet of outlets) {
+                    const hand = handOf(view, outlet, item.item);
+                    const hands = amount.divide(hand);
+                    listing.add({ entity: outlet, items: [{ item: item.item, hands }], total: hands, hand });
+                }
+            }
+        }
+    }
     return { transfers: listing.values(), made: with_fuel.made };
 }
 

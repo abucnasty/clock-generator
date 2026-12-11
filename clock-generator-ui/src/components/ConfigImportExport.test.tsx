@@ -9,7 +9,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
@@ -26,6 +26,7 @@ import { PASTE_PROMPTS } from '../utils/wayIn';
 import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
 import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
 import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
+import lava from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
 
@@ -971,6 +972,42 @@ describe('a pasted blueprint', () => {
         expect(formDataToConfig({ ...form, machines: [melter, { ...caster, [field]: value }] }).fluid_topology).toBeUndefined();
     });
 
+    it('switches a lava paste from stone to molten iron and keeps the chosen lower rate', async () => {
+        const send = await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const item = within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' });
+        expect(item.value).toBe('Stone');
+        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3.75');
+        await user.click(item);
+        const fluid = screen.queryByRole('option', { name: /^Molten iron/ });
+        expect(fluid).not.toBeNull();
+        await user.click(fluid!);
+        const fluidRate = () => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+        await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
+        expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
+        await typeInto(user, fluidRate(), '75');
+        await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'molten-iron', copies: 2 }));
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(item.value).toBe('Molten iron');
+        expect(fluidRate().value).toBe('75');
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        const reopened = parseConfigFromJson(JSON.stringify(config));
+        expect(reopened.setpoint).toMatchObject({ item: 'molten-iron', items_per_second: 75, copies: 2 });
+        expect(await send({ type: 'validate', requestId: 100, config: reopened })).toMatchObject({ type: 'validated' });
+        const result = await send({ type: 'plan', runId: 101, config: reopened, streamLogs: false });
+        expect(result.type).toBe('primary-completed');
+        if (result.type !== 'primary-completed') return;
+        const clock = result.primary?.alternatives[0];
+        expect(clock?.assessment).toMatchObject({ holds: true, product_kind: 'fluid', items_per_second: 75 });
+        expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
+    });
+
     it('keeps an explicit molten iron pick when it asks about the paste again', async () => {
         await answerWithRealWorker();
         seedProfiles('ore-melting', [{ id: 'ore-melting', name: molten.research.profile, template: null, bonuses: molten.research.bonuses }]);
@@ -1321,6 +1358,29 @@ describe('a pasted blueprint', () => {
         await screen.findByRole('dialog', { name: /^(Paste from Factorio|Confirm Import from Factorio)$/ });
         expect.soft(screen.queryByText('Labs are not supported yet. This build cannot be clocked.')).not.toBeNull();
         expect(screen.queryByRole('dialog', { name: 'Confirm Import from Factorio' })).toBeNull();
+    });
+
+    it.each([
+        ['rare', 'This belt feeds a rocket silo with an item above normal quality. Only normal-quality belt items are supported for this transfer.'],
+        ['normal', "This inserter's filter quality does not match the item on its belt."],
+    ])('blocks a silo paste with a %s belt item and names the reason', async (quality, message) => {
+        const at = (entity_number: number, name: string, x: number, y: number, fields = {}) => ({ entity_number, name, position: { x, y }, ...fields });
+        const entities = [
+            at(1, 'infinity-chest', 0.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'rocket-fuel', quality, count: 100, mode: 'at-least' }] } }),
+            at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
+            at(3, 'turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+            at(4, 'turbo-transport-belt', 1.5, 0.5, { direction: 4 }),
+            at(5, 'turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+            at(6, 'stack-inserter', 1.5, 1.5, { quality: 'legendary', direction: 0, use_filters: true,
+                filter_mode: 'whitelist', filters: [{ index: 1, name: 'rocket-fuel', quality: 'rare', comparator: '=' }] }),
+            at(7, 'rocket-silo', 1.5, 6.5, { recipe: 'rocket-part', recipe_quality: 'rare' }),
+        ];
+        Render();
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', entities, version: 562949954076673 } } as never));
+        await screen.findByRole('dialog', { name: /^(Paste from Factorio|Confirm Import from Factorio)$/ });
+        expect(screen.queryByRole('button', { name: 'Import Selected' })).toBeNull();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+        expect((await pastePrompt()).textContent).toContain(message);
     });
 
     it('gives its own prompt, not the Sidecar\'s, where the worker throws', async () => {

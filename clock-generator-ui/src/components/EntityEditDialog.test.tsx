@@ -71,6 +71,27 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+it('clears unsaved changes when a drill returns to its original machine', async () => {
+    const { user } = Render({
+        entityType: 'drill',
+        onUpdateDrill: vi.fn(),
+        machines: [props.machines[0], { ...props.machines[0], id: 2, _uuid: 'other-machine' }],
+        drills: [{
+            id: 1, _uuid: 'drill', type: 'electric-mining-drill', mined_item_name: 'stone', speed_bonus: 0, productivity: 0,
+            target: { type: 'machine', id: 1, stop_margin: 20 },
+        }],
+    });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    const picker = screen.getByRole('combobox', { name: 'Drop target, Drill 1' });
+    expect(save.disabled).toBe(true);
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /^Machine 2/ }));
+    expect(save.disabled).toBe(false);
+    await user.click(picker);
+    await user.click(screen.getByRole('option', { name: /^Machine 1/ }));
+    expect(save.disabled).toBe(true);
+});
+
 describe('EntityEditDialog route actions', () => {
     it.each(actions)('runs a clean %s action after the exit commit completes', async (name, callback, args) => {
         const { user, close } = Render();

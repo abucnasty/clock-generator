@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import stoneScaffold from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
 import { applyResearch, BeltConfigSchema, ChestConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences, type Config, type FactorioData } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { show } from '../test/fixtures';
@@ -50,7 +51,11 @@ const savedAllResearch = {
 
 /** The iron build pasted as a blueprint with No research, as the paste writes it into a new build */
 function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] = { profile: 'No research', template: 'no-research', bonuses: none }): ConfigFormData {
-    const outcome = importBlueprint(ironScaffold.trim(), { research, answers: { 'drill-ore:1': 'iron-ore' } }, data);
+    return pastedBuild(ironScaffold, research, { 'drill-ore:1': 'iron-ore' });
+}
+
+function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Record<string, string>): ConfigFormData {
+    const outcome = importBlueprint(scaffold.trim(), { research, answers }, data);
     if (outcome.kind !== 'build') throw new Error('no build');
     // with the defaults of the schema, as the worker gives them
     const incoming = { ...outcome, guidance: Option.none, suggested_target: Option.none,
@@ -59,6 +64,12 @@ function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] 
         chests: outcome.chests.map(row => ChestConfigSchema.parse(row)) };
     const all = { target: false, machines: true, drills: true, inserters: true, belts: true, chests: true };
     return applyPaste(createDefaultConfig(), incoming, all, undefined, { research: outcome.research, copy_offset: outcome.copy_offset });
+}
+
+function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = savedAllResearch): ConfigFormData {
+    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': 'stone' });
+    expect(form.drills?.configs[0].target.type).toBe('machine');
+    return { ...form, setpoint: { item: 'stone-brick', items_per_second: 2, copies: 1 } };
 }
 
 /** A storage that keeps what is written to it, for a profile store in a test */
@@ -75,6 +86,79 @@ const settled = () => act(async () => { await new Promise(resolve => setTimeout(
 describe('the research line of an open build', () => {
     let onApply: ReturnType<typeof vi.fn<(next: ConfigFormData, message: string) => void>>;
     beforeEach(() => { onApply = vi.fn<(next: ConfigFormData, message: string) => void>(); });
+
+    it('pastes a drill-to-machine margin from the selected research profile', () => {
+        const pasted = pastedStone({ profile: 'No research', template: 'no-research', bonuses: none });
+        expect(formDataToConfig(pasted).drills?.configs[0].target).toMatchObject({ stop_margin: 20 });
+    });
+
+    it('R1 carries the picked drill stop margin to the generation worker and clears it at All research', async () => {
+        const { coreAssets } = await import('../test/coreWasm');
+        const { planCoreRequests } = await import('../test/coreGeneration');
+        const form = pastedStone();
+        const { storage } = memory();
+        const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
+        const pick = async (name: RegExp) => {
+            await view.user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+            await view.user.click(await screen.findByRole('option', { name }));
+            await settled();
+        };
+        const simulatorTargets = async (picked: ConfigFormData) => {
+            try {
+                const requests = await planCoreRequests(formDataToConfig(picked), coreAssets);
+                return requests.flatMap(text => {
+                    const { config } = JSON.parse(text) as { config?: string };
+                    if (config === undefined) return [];
+                    const { drills } = JSON.parse(config) as Config;
+                    return drills?.configs.map(drill => drill.target) ?? [];
+                });
+            } finally {
+                vi.unstubAllGlobals();
+            }
+        };
+        expect(form.drills?.configs[0].target).not.toHaveProperty('stop_margin');
+        await pick(/^No research/);
+        expect(onApply).toHaveBeenCalledOnce();
+        const noResearch = onApply.mock.calls[0][0];
+        const noResearchTargets = await simulatorTargets(noResearch);
+        expect(noResearchTargets[0]).toMatchObject({ type: 'machine', stop_margin: 20 });
+        expect(noResearchTargets.every(target => target.type === 'machine' && target.stop_margin === 20)).toBe(true);
+        view.rerender(<BuildResearchLine form={noResearch} onApply={onApply} storage={storage} />);
+        await pick(/^All research/);
+        expect(onApply).toHaveBeenCalledTimes(2);
+        const allResearch = onApply.mock.calls[1][0];
+        const targets = await simulatorTargets(allResearch);
+        expect(targets).toContainEqual({ type: 'machine', id: form.drills!.configs[0].target.id });
+        expect(targets.every(target => !('stop_margin' in target))).toBe(true);
+    });
+
+    it.each([
+        [RESEARCH_LINE.keepMine, { stop_margin: 37 }],
+        [RESEARCH_LINE.useProfile, {}],
+    ] as const)('R2 keeps legacy omission on load and offers %s for an explicit drill margin', async (button, expected) => {
+        const form = pastedStone({ profile: 'No research', template: 'no-research', bonuses: none });
+        const drill = form.drills!.configs[0];
+        drill.target = { type: 'machine', id: drill.target.id };
+        const legacy = readSavedConfig(serializeConfig(form))!;
+        const { storage } = memory();
+        const view = show(<BuildResearchLine form={legacy} onApply={onApply} storage={storage} />);
+        await settled();
+        expect(formDataToConfig(legacy).drills?.configs[0].target).toEqual(drill.target);
+        expect(line().querySelector('[data-research-edited]')).toBeNull();
+        expect(onApply).not.toHaveBeenCalled();
+
+        const editedDrill = { ...drill, target: { ...drill.target, stop_margin: 37 } };
+        const edited = { ...legacy, drills: { ...legacy.drills, configs: [editedDrill] } };
+        view.rerender(<BuildResearchLine form={edited} onApply={onApply} storage={storage} />);
+        await view.user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await view.user.click(await screen.findByRole('option', { name: /^All research/ }));
+        const dialog = await screen.findByRole('dialog', { name: RESEARCH_LINE.questionTitle });
+        expect(dialog.textContent).toContain(`drill ${drill.id} stop margin 64 items (yours 37 items)`);
+        expect(onApply).not.toHaveBeenCalled();
+        await view.user.click(within(dialog).getByRole('button', { name: button }));
+        expect(onApply).toHaveBeenCalledOnce();
+        expect(formDataToConfig(onApply.mock.calls[0][0]).drills?.configs[0].target).toEqual({ ...drill.target, ...expected });
+    });
 
     it('says the research numbers are not recorded for a build with no block, with no chooser', () => {
         show(<BuildResearchLine form={createDefaultConfig()} onApply={onApply} storage={memory().storage} />);

@@ -66,6 +66,8 @@ pub(crate) struct Recipe {
     pub(crate) ingredients: Vec<(String, f64)>,
     /// The main product first, then the by-products in the recipe's order
     pub(crate) outputs: Vec<Output>,
+    /// The unblocked fluid co-product of an eligible lava recipe.
+    pub(crate) fluid_byproduct: Option<Output>,
     /// No ingredient of any kind
     pub(crate) discards_overflow: bool,
 }
@@ -112,11 +114,25 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
     }
     let all_results = list("results");
     let mut results = items(&all_results).iter().map(|res| output_of(data, name, res)).collect::<Res<Vec<_>>>()?;
+    let lava_recipe = matches!(name, "molten-iron-from-lava" | "molten-copper-from-lava");
+    let fixed_fluid = |res: &Value| -> Res<Option<Output>> {
+        if res["type"] != "fluid" || res.get("amount_min").is_some() || res.get("amount_max").is_some() {
+            return Ok(None);
+        }
+        let fluid = output_of(data, name, res)?;
+        Ok((fluid.amount.is_finite() && fluid.amount > 0.0 && fluid.chance == 1.0 && fluid.extra == 0.0).then_some(fluid))
+    };
+    let mut fluid_byproduct = None;
+    if lava_recipe && all_results.len() == 2 && results.len() == 1
+        && all_ingredients.iter().all(|i| i["type"] != "fluid" || i["name"] == "lava")
+    {
+        if let Some(fluid) = all_results.iter().find(|res| res["type"] == "fluid") {
+            fluid_byproduct = fixed_fluid(fluid)?;
+        }
+    }
     if results.is_empty() {
-        if let Some(res) = all_results.first().filter(|res| all_results.len() == 1 && res["type"] == "fluid"
-            && all_ingredients.len() == ingredients.len() && res.get("amount_min").is_none() && res.get("amount_max").is_none()) {
-            let fluid = output_of(data, name, res)?;
-            if fluid.amount > 0.0 && fluid.chance == 1.0 && fluid.extra == 0.0 {
+        if let Some(res) = all_results.first().filter(|_| all_results.len() == 1 && all_ingredients.len() == ingredients.len()) {
+            if let Some(fluid) = fixed_fluid(res)? {
                 results.push(fluid);
             }
         }
@@ -135,6 +151,7 @@ pub(crate) fn recipe_of(data: &FactorioGameData, name: &str) -> Res<Recipe> {
     Ok(Recipe {
         energy_required: r.get("energy_required").and_then(Value::as_f64).unwrap_or(0.5),
         outputs,
+        fluid_byproduct,
         discards_overflow: all_ingredients.is_empty(),
         ingredients,
     })

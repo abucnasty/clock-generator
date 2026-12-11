@@ -313,6 +313,15 @@ export function EntityEditDialog({
         setSaveProblem(null);
         setDraft(d => d ? { ...d, ...updates } : d);
     };
+    const updateDrillDraft = (index: number, updates: Partial<DrillFormData>) => {
+        const savedTarget = (entity as DrillFormData | null)?.target;
+        const target = updates.target;
+        if (target && savedTarget?.type === target.type && savedTarget.id === target.id) {
+            updateDraft(index, { ...updates, target: savedTarget });
+        } else {
+            updateDraft(index, updates);
+        }
+    };
     const saveDraft = () => {
         if (!draft || !entity) return;
         if (entityType === 'belt') {
@@ -481,7 +490,7 @@ export function EntityEditDialog({
                                 ? outputTransfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entityId) ?? null : null}
                             outputTransferLoading={outputTransfersLoading}
                             onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}
-                            onUpdate={updateDraft}
+                            onUpdate={updateDrillDraft}
                         /></Box>
                     )}
                     {saveProblem && <Alert role="alert" severity="warning" sx={{ mx: 2 }} data-geometry-save-problem>{saveProblem}</Alert>}

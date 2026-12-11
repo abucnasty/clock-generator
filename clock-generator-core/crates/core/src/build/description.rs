@@ -257,6 +257,7 @@ pub fn world_from_json(json: &Json) -> World {
                 places_results: y.at("places_results").bool(),
                 discards_overflow: y.at("discards_overflow").bool(),
                 results: y.at("results").array().iter().map(|r| (r.at("item").usize(), r.at("max_stack_size").f64())).collect(),
+                fluid_byproduct: None,
                 by_products: y
                     .at("by_products")
                     .array()

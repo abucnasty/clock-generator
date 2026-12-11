@@ -8,10 +8,11 @@ import type { Ingredient, Recipe } from "./factorio-data-types";
  * - `choices`: the outputs the recipe offers to choose from, in the game data's order; empty for a recipe with several item
  *   results of which none can be chosen (the asteroid reprocessings, the kovarex process), where `item` is what a machine
  *   on the recipe counts as it does today.
+ * - `fluid_choice`: the molten product when the recipe defaults to its item product.
  * A recipe with a fixed fluid from solid inputs offers that fluid in the made setpoint.
  */
 export type SetpointOutput =
-    | { kind: "output"; item: string; choices: string[]; product_kind?: "fluid" }
+    | { kind: "output"; item: string; choices: string[]; product_kind?: "fluid"; fluid_choice?: string }
     | { kind: "none" };
 
 /**
@@ -30,15 +31,16 @@ export function setpointOutputOfRecipe(recipe: Recipe): SetpointOutput {
     // a recipe without results is an empty Lua table in the dump, which is {} in JSON
     const products = Array.isArray(recipe.results) ? recipe.results : [];
     const inputs = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
-    const fluid = fixedFluidProduct(inputs, products);
-    if (fluid !== undefined) {
-        return { kind: "output", item: fluid.name, choices: [fluid.name], product_kind: "fluid" };
-    }
+    const fluid = fixedFluidProduct(recipe.name, inputs, products);
     const results = products.filter(result => result.type !== "fluid");
     if (results.length === 0) {
-        return { kind: "none" };
+        return fluid === undefined ? { kind: "none" }
+            : { kind: "output", item: fluid.name, choices: [fluid.name], product_kind: "fluid" };
     }
     if (results.length === 1) {
+        if (fluid !== undefined) {
+            return { kind: "output", item: results[0].name, choices: products.map(result => result.name), fluid_choice: fluid.name };
+        }
         return { kind: "output", item: results[0].name, choices: [results[0].name] };
     }
     const ingredients = new Set(inputs.map(ingredient => ingredient.name));

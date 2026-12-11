@@ -15,6 +15,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: clocks front pickups from turbo belt ends under backpressure by legendary stack inserters
 - simulation: configure drops where inserters hold their remaining items when a belt fills
 - ui: examples of bulk, fast and long-handed inserters taking from and dropping onto belts
+- generation: clock legendary stack inserters loading rocket silo cargo from turbo belts
 - ui: choose an inserter's type and quality in its List row and edit dialog
 - ui: pasted requester chests supply their requested items to inserters
 - ui: pasting a blueprint lets you pick the item for a belt lane fed from outside
@@ -27,6 +28,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: set a fluid production rate to clock the inserters feeding its machines
 - ui: a pasted blueprint with more than one product asks which one to clock
 - ui: saved build files keep the fluid connections and storage read from the selected blueprint
+- generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
 - ui: every inserter icon shows that inserter's own type and quality
@@ -51,6 +53,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- simulation: mining drills stop filling machines at limits set by the build's research
 - generation: machines making the same recipe share the target according to their output rates
 - generation: Takt Batches can hold with equal output shares when the speed-based clock fails
 - generation: clocks for machines running at different speeds can back off to a shorter cycle

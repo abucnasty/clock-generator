@@ -17,6 +17,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts); a later copy's entry keeps it.
     // An infinity chest that keeps what a belt pickup gives it is a chest of that item, in every copy (modelled-chest.ts)
     const config = withBeltBuffers(withBurnedFuels(given));
+    const made = config.setpoint.counts === "destroyed" ? undefined : config.setpoint.item;
     const entity_registry = new EntityRegistry();
 
     const facts = laneFactsOfConfig(config);
@@ -27,7 +28,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     })
 
     config.machines.forEach(machineConfig => {
-        entity_registry.add(Machine.fromConfig(machineConfig))
+        entity_registry.add(Machine.fromConfig(machineConfig, made))
     });
 
     const chests = config.chests
@@ -59,7 +60,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     copies?.later.forEach((holds, index) => {
         const entries = copyEntriesOf(config, index + 1, holds);
         entries.belts.forEach(belt => entity_registry.add(Belt.fromConfig(belt)));
-        entries.machines.forEach(machine => entity_registry.add(Machine.fromConfig(machine)));
+        entries.machines.forEach(machine => entity_registry.add(Machine.fromConfig(machine, made)));
         entries.chests.forEach(chest => entity_registry.add(Chest.fromConfig(chest,
             itemsPutInto(config, twinOf(EntityId.forChest(chest.id)).number, registryPutIntoView(entity_registry)))));
         entries.inserters.forEach(({ id, entry }) => entity_registry.add(copy_factory.fromConfig(id, entry)));

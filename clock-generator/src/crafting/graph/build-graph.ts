@@ -55,7 +55,15 @@ function terminalOf(
 ): TerminalKind | null {
     if (edge.lands_in === null) return null;
     const sink = nodes.get(edge.to)!;
+    const source = nodes.get(edge.from)!;
     if (sink.kind === "container" && sink.storage.never_refuses) return "storage";
+    // A lava foundry's stone can leave the build at its receiving chest. The simulator still checks the real chest's room.
+    if (sink.kind === "container" && edge.via === "inserter" && !taken.has(to) && edge.lands_in !== "input-slots"
+        && target.counts === "made" && source.kind === "machine"
+        && source.yield.results.some(result => result.product_kind === "fluid" && result.item === target.item)
+        && source.yield.results.some(result => result.product_kind !== "fluid" && result.item === edge.item)) {
+        return "storage";
+    }
     if (sink.kind === "lane") {
         // export demand is per belt and item: a drop on either side of a belt that exports the item fills it
         const exporting = [...nodes.values()].some(node => node.kind === "lane" && node.entity === sink.entity
@@ -64,7 +72,6 @@ function terminalOf(
         if (!taken.has(to)) return "output-lane";
     }
     // a destroyed target: brought into a machine that uses it, from a container or a belt the build puts nothing into
-    const source = nodes.get(edge.from)!;
     if (target.counts === "destroyed" && edge.via === "inserter" && edge.item === target.item && sink.kind === "machine"
         && sink.production.inputs.some(input => input.item === edge.item)
         && (source.kind === "container" || source.kind === "lane") && !filled.has(source.entity)) {

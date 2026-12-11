@@ -7,7 +7,7 @@
 use crate::config::{self, Labels};
 use crate::fraction::Fraction;
 use crate::plan::{per_craft, Plan, PlanBuild, PlanDrill, PlanInserter, PlanMachine, Transfer};
-use crate::world::{ChestInput, Control, ControlKind, InvKind, Node, Target, World};
+use crate::world::{ChestInput, ContainerKind, Control, ControlKind, InvKind, Node, Target, World};
 
 type Res<T> = Result<T, String>;
 
@@ -531,8 +531,9 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
     }
     let Some(t) = f.plan.transfers.iter().find(|t| t.entity == a.key) else { return Ok(None) };
     let into_target = f.plan.output_machines.contains(&a.sink);
+    let from_fluid_producer = f.plan.fluid_per_cycle.is_some() && f.plan.output_machines.contains(&a.source);
     let from_results = f.plan.output_machines.iter().any(|key| f.b.machines.iter().any(|m| m.key == *key && m.target.as_ref() == Some(&a.source)));
-    if !into_target && !from_results {
+    if !into_target && !from_fluid_producer && !from_results {
         return Ok(None);
     }
     let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
@@ -733,6 +734,15 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         return Ok(tree.all_or_any(true, children));
     }
     let sink_chest = f.labels.containers.iter().position(|(c, _)| *c == a.sink);
+    if a.source.starts_with("belt:") && !a.items.is_empty()
+        && sink_chest.is_some_and(|c| matches!(f.world.containers[c].kind, ContainerKind::Weight(_)))
+    {
+        // World construction gates this route to the recorded cargo pickup. The hand accepted
+        // cargo eight ticks after enable and first picked up again at twelve.
+        // Keep this pulse in sync with cargoWindows in unclocked-run.ts.
+        let period = f.plan.ticks_of_cycles(f.plan.recipe_lcm)?;
+        return Ok(tree.push(f.clock_on(period, &[(0.0, 7.0_f64.min(period.to_decimal() - 1.0))])?));
+    }
     if let (Some((smi, sm)), Some(c)) = (f.machine(&a.source), sink_chest) {
         // fromMachineToChest: a latch set where the chest has room for a hand of the machine's main product and the
         // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`)

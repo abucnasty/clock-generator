@@ -665,7 +665,15 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
     }
     // carriedItems: a Set, first place kept; the near lane's item first where the config names the near lane
     let mut items: Vec<String> = Vec::new();
-    let chosen: Vec<String> = if filters.is_empty() { sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect() } else { filters };
+    let silo_belt_pickup = c.source.kind == "belt" && c.sink.kind == "chest"
+        && chest(c.sink.id)?.slots.as_ref().is_some_and(|s| s.silo.is_some());
+    let chosen: Vec<String> = if silo_belt_pickup {
+        silo_belt_items(source_items.iter().map(String::as_str), &filters).map(str::to_owned).collect()
+    } else if filters.is_empty() {
+        sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect()
+    } else {
+        filters
+    };
     chosen.iter().for_each(|i| add(&mut items, i));
     let mut belt_source = None;
     if c.source.kind == "belt" {
@@ -800,6 +808,7 @@ struct Drill {
     bonus_step: f64,
     /// ("machine" or "chest", the config's number)
     target: (String, u64),
+    stop_margin: f64,
     control: Option<EnableControl>,
     /// `production_rate.amount_per_tick.toDecimal()` (`ProductionRate.fromCraftingRate`)
     out_per_tick: f64,
@@ -856,6 +865,7 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
         step,
         bonus_step,
         target: (d.target.kind.clone(), d.target.id),
+        stop_margin: d.target.stop_margin.unwrap_or(64.0),
         control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
         out_per_tick,
         burner_per_tick,
@@ -868,12 +878,18 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
 /// target it is, its outputs; then each drill into it, what it mines (`mined_of`)
 fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<String>, mined_of: &dyn Fn(&DrillConfig) -> Option<String>) -> Vec<String> {
     let mut items: Vec<String> = Vec::new();
+    let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
     let mut add = |item: &str| {
         if !items.iter().any(|i| i == item) {
             items.push(item.to_string());
         }
     };
     for a in config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest) {
+        if silo && a.source.kind == "belt" {
+            let lanes = config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).map(|l| l.ingredient.as_str());
+            silo_belt_items(lanes, a.filters.as_deref().unwrap_or_default()).for_each(&mut add);
+            continue;
+        }
         if let Some(filters) = a.filters.as_ref().filter(|f| !f.is_empty()) {
             filters.iter().for_each(|i| add(i));
             continue;
@@ -920,6 +936,10 @@ fn items_put_into(config: &Config, chest: u64, outputs_of: &dyn Fn(u64) -> Vec<S
         }
     }
     items
+}
+
+fn silo_belt_items<'a>(items: impl Iterator<Item = &'a str> + 'a, filters: &'a [String]) -> impl Iterator<Item = &'a str> {
+    items.filter(|item| !item.is_empty() && (filters.is_empty() || filters.iter().any(|filter| filter == item)))
 }
 
 /// Trace one fuel back from the machine's input hands. Finite chests need stock or an
@@ -985,6 +1005,7 @@ pub struct Build {
     inserters: Vec<Inserter>,
     /// In the config's order (the registry's, the World's)
     drills: Vec<Drill>,
+    made_target: Option<String>,
 }
 
 pub fn build_of(config: &Config, data: &FactorioGameData) -> Res<Build> {
@@ -1083,6 +1104,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             .filter(|l| l.consumption.is_none())
             .for_each(|l| l.dead_end = Some(true));
     }
+    let made_target = config.setpoint["item"].as_str().filter(|_| config.setpoint["counts"] != "destroyed");
     let machines = config.machines.iter().map(|m| {
         let (supply, id) = match original {
             Some(source) => (source, m.id % crate::copies::COPY_NUMBER_STRIDE),
@@ -1090,11 +1112,13 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         };
         let machine = machine_of(data, m, |item| fuel_reaches_machine(supply, data, id, item))?;
         let main = machine.recipe.main();
-        if main.stack.is_none() && (config.setpoint["counts"] == "destroyed" || config.setpoint["item"] != main.name
-            || m.result_target.is_some()
+        let fluid = if main.stack.is_none() { Some(main) } else {
+            machine.recipe.fluid_byproduct.as_ref().filter(|o| config.setpoint["item"] == o.name)
+        };
+        if fluid.is_some_and(|fluid| made_target != Some(fluid.name.as_str()) || m.result_target.is_some()
             || config.machines.iter().any(|other| data.entry("recipe", &other.recipe)
                 .and_then(|r| r["ingredients"].as_array()).is_some_and(|ingredients|
-                    ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == main.name))))
+                    ingredients.iter().any(|i| i["type"] == "fluid" && i["name"] == fluid.name))))
         {
             return Err(format!("recipe {}: no item product", m.recipe));
         }
@@ -1216,7 +1240,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
     order.sort_by_key(|&k| depths[k]);
     let mut slots: Vec<Option<Inserter>> = listed.into_iter().map(Some).collect();
     let inserters = order.iter().map(|&k| slots[k].take().expect("each inserter once")).collect();
-    Ok(Build { belts, machines, chests, inserters, drills })
+    Ok(Build { belts, machines, chests, inserters, drills, made_target: made_target.map(str::to_owned) })
 }
 
 impl Build {
@@ -1271,8 +1295,10 @@ impl Build {
                     limits: m.limits.clone(),
                     outputs: m
                         .recipe
-                        .outputs
+                        .fluid_byproduct
                         .iter()
+                        .filter(|o| self.made_target.as_deref() == Some(o.name.as_str()))
+                        .chain(&m.recipe.outputs)
                         .map(|o| PlanOutput { item: o.name.clone(), amount: o.amount, chance: o.chance, extra: o.extra, expected: o.expected, ignored: o.ignored, stack: o.stack })
                         .collect(),
                     places_results: m.places_results,

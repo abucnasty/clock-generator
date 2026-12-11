@@ -391,6 +391,7 @@ impl PlanBuild {
 
     /// outputInsertersOf
     fn output_inserters_of(&self, m: &PlanMachine) -> Vec<&PlanInserter> {
+        if m.outputs[0].stack.is_none() { return vec![]; }
         let taking: Vec<&PlanInserter> = self.inserters.iter().filter(|a| a.source == m.key).collect();
         let out: Vec<&PlanInserter> =
             taking.iter().copied().filter(|a| !self.is_machine(&a.sink)).filter(|a| a.items.is_empty() || a.carries(m.main())).collect();
@@ -1279,7 +1280,30 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         None => fluid_per_cycle.div(&parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?)?,
     };
-    let transfers = finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?.transfers;
+    let mut transfers = Listing(finish_made_balance(&View::of(b), Listing::default(), direct, total_duration_ticks.to_decimal())?.transfers);
+    for machine in targets {
+        for item in &machine.outputs[1..] {
+            let mut remaining = per_craft(item, machine.productivity)?;
+            let mut outlets = Vec::new();
+            for taker in b.inserters.iter().filter(|a| a.source == machine.key && a.carries(&item.item)) {
+                if let Some(t) = transfers.get(&taker.key) {
+                    if let Some((_, hands)) = t.items.iter().find(|(name, _)| *name == item.item) {
+                        remaining = remaining.sub(&hands.mul(&parse(taker.hand_for(&item.item))?)?)?;
+                    }
+                } else {
+                    outlets.push(taker);
+                }
+            }
+            if remaining.numerator() <= 0.0 || outlets.is_empty() { continue; }
+            let per_outlet = remaining.div(&parse(outlets.len() as f64)?)?;
+            for outlet in outlets {
+                let stack = outlet.hand_for(&item.item);
+                let hands = per_outlet.div(&parse(stack)?)?;
+                transfers.add(Transfer { entity: outlet.key.clone(), items: vec![(item.item.clone(), hands)], total: hands, needed: None, stack })?;
+            }
+        }
+    }
+    let transfers = transfers.0;
     let hand_cycles = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
     let precision = s.exact.unwrap_or((s.items_per_second, 1.0));
     let computed_lcm = exact_cycle_lcm(hand_cycles, payout_cycles, precision)?;
@@ -1869,7 +1893,7 @@ fn every_input_lane_is_dead_end(b: &PlanBuild, backed_up_belts: Option<bool>) ->
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes
 pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     let Some(source) = b.machine(&a.source) else { return false };
-    if a.items.is_empty() {
+    if a.items.is_empty() || source.outputs[0].stack.is_none() {
         return false;
     }
     a.items.iter().all(|i| source.outputs[1..].iter().any(|o| o.item == *i) && !b.machines.iter().any(|m| m.takes(i)))

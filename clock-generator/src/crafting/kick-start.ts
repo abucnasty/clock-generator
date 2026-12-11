@@ -5,7 +5,7 @@ import { directMachineStop } from "../entities/drill/mining-drill-ext";
  * Items of its own product a machine whose recipe makes its own ingredient (pentapod eggs) is asked to take when a staged
  * scaffold starts: a loop cannot start itself, so the scaffold's loop machines are seeded by hand, once (the harness asks
  * for 200). `overrides.kick_start_items` sets it. The game puts in only what the input takes from outside an inserter, the
- * larger of the item's stack and its automated insertion limit, + 64, as a mining drill fills it (`kickStartTaken`).
+ * larger of the item's stack and its automated insertion limit, + 64 (`kickStartTaken`).
  */
 export const DEFAULT_KICK_START_ITEMS = 200;
 

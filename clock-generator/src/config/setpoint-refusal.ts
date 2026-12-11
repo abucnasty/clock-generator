@@ -1,5 +1,11 @@
 import type { SetpointOutput } from "../data/setpoint-output";
 
+/** Which product of this recipe a made setpoint can count as fluid. */
+export function fluidSetpointProductOf(output: SetpointOutput | null): string | undefined {
+    if (output?.kind !== "output") return undefined;
+    return output.product_kind === "fluid" ? output.item : output.fluid_choice;
+}
+
 /**
  * Why the engine refuses what a setpoint names. The code and its data travel with the issue (`params.reason`); the page words
  * them, the engine's message is the technical string of {@link reasonString}.
@@ -31,7 +37,7 @@ export function refusalOfPickIn(item: string, recipes: readonly string[], output
         if (output?.kind !== "output") {
             continue;
         }
-        if (output.item === item) {
+        if (output.item === item || output.fluid_choice === item) {
             return null;
         }
         if (choice === null && output.choices.includes(item)) {

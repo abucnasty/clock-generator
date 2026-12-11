@@ -91,7 +91,7 @@ impl Stock {
             .machines
             .iter()
             .enumerate()
-            .filter(|(_, m)| !hands || m.places_results || m.output_item.is_none())
+            .filter(|(_, m)| !hands || m.places_results || m.fluid_produced().is_some())
             .map(|(k, m)| MachineSeries {
                 machine: k,
                 inputs: if full { m.inputs.iter().map(|input| (input.item, input.self_kept, Vec::new())).collect() } else { Vec::new() },
@@ -102,7 +102,7 @@ impl Stock {
                 status: Vec::new(),
                 products_finished: Vec::new(),
                 crafts_started: Vec::new(),
-                fluid_produced: m.output_item.is_none().then(Vec::new),
+                fluid_produced: m.fluid_produced().map(|_| Vec::new()),
                 results_placed: m.places_results.then(Vec::new),
                 fuel: (!hands && m.burner.is_some()).then(|| (Vec::new(), Vec::new())),
                 crafting_progress: Vec::new(),
@@ -157,7 +157,7 @@ impl Stock {
             }
             s.products_finished.push(m.products_finished as f64);
             s.crafts_started.push(m.crafts_started as f64);
-            if let Some(produced) = &mut s.fluid_produced { produced.push(m.total_crafted); }
+            if let Some(produced) = &mut s.fluid_produced { produced.push(m.fluid_produced().expect("a fluid producer")); }
             if let Some(placed) = &mut s.results_placed {
                 placed.push(m.results_placed);
             }

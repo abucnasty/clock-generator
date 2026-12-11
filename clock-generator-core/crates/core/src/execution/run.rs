@@ -512,7 +512,7 @@ pub fn clock_run(input: &RunInput, mut read: Option<Reader>) -> Res<ClockResult>
             labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build")))
             .collect::<Res<_>>()?
     } else { vec![] };
-    let produced = |world: &World| fluid_outputs.iter().map(|&k| world.machines[k].total_crafted).sum::<f64>();
+    let produced = |world: &World| fluid_outputs.iter().map(|&k| world.machines[k].fluid_produced().expect("a fluid target producer")).sum::<f64>();
 
     // runWindowCyclesOf: the window cycle stated, else the ratio's decimal (the option's, or under a rate pair the composed
     // period, whose ratio the run's duration carries), else the plan's cycles

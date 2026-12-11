@@ -700,7 +700,7 @@ pub fn loss_trials(
     let members: Vec<Vec<Vec<usize>>> =
         groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(id_of(k)))).collect()).collect()).collect();
     let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + if args.fluid_output {
-        world.machines[k].total_crafted
+        world.machines[k].fluid_produced().expect("a fluid target producer")
     } else { world.inserters[k].items_dropped });
     let group_dropped = |world: &World| -> Vec<f64> { groups.iter().map(|g| dropped_of(world, &g.1)).collect() };
     let dropped = |world: &World| group_dropped(world).iter().fold(0.0, |sum, d| sum + d);
