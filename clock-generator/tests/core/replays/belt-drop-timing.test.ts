@@ -274,6 +274,7 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
         firstDifference(recordedCaseHands(recording(runName).scenarios[spec.name]!.hands), replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks));
     const others = drop_run.scenarios.filter(spec => spec.inserter !== "stack-inserter");
     const controls = drop_run.scenarios.filter(spec => spec.inserter === "stack-inserter");
+    const fullFront = (spec: DropCase) => spec.approach === "front" && spec.queue === 4;
 
     test("128 cases of the four other kinds and 32 of the stack inserter, 16 for each kind and quality", () => {
         expect([others.length, controls.length]).toEqual([128, 32]);
@@ -283,11 +284,25 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
         for (const states of pairs.values()) expect(states.sort()).toEqual(STATES);
     });
 
-    test.each(others.map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
+    test.each(drop_run.scenarios.filter(fullFront).map(spec => [spec.name, spec] as const))("a full front queue retains the hand in %s", (_, spec) => {
+        const game = recordedCaseHands(recording(runName).scenarios[spec.name]!.hands);
+        expect(game).toHaveLength(1);
+        const first = game[0]!;
+        expect(first.pickup).toBeGreaterThan(40);
+        expect(first.held).toBeGreaterThan(0);
+        expect(first.drops).toEqual([]);
+
+        const core = replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks);
+        expect(firstDifference(game, core)).toBeNull();
+        expect(core.hands).toEqual([first]);
+        expect(core.pending).toBe(first.held);
+    });
+
+    test.each(others.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
         expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
     });
 
-    test.each(controls.map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
+    test.each(controls.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
         expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
     });
 
