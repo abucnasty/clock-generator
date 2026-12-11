@@ -76,8 +76,13 @@ pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
 }
 
 /// `itemNameInSentence`: the data's English name of the item (`names.item`), else the id with dashes as spaces and its
-/// first letter upper case; then its first letter lower case
+/// first letter upper case; then its first letter lower case. A qualified key ("iron-plate/uncommon") names its quality
+/// first, as `itemNameInSentence` does ("uncommon iron plate")
 pub fn item_label(data: &Value, id: &str) -> String {
+    let (id, quality) = crate::game_data::item_key::split(id).unwrap_or((id, "normal"));
+    if quality != "normal" {
+        return format!("{quality} {}", item_label(data, id));
+    }
     let name = match data["names"]["item"].get(id).and_then(Value::as_str) {
         Some(n) => n.to_string(),
         None => {
@@ -147,4 +152,19 @@ pub fn shortfall_of_bins(w: &Watched, delivered: &[f64], bin_ticks: f64, proven:
     let bin_short = delivered.iter().any(|items| expected_per_bin - items > e.hand);
     let total_short = expected_per_bin * delivered.len() as f64 - total > if proven { TOLERANCE } else { e.hand };
     (bin_short || total_short).then(|| shortfall_labelled(w.label.clone(), e, total * 60.0 / (bin_ticks * delivered.len() as f64)))
+}
+
+#[cfg(test)]
+mod item_label_tests {
+    use super::item_label;
+    use serde_json::json;
+
+    #[test]
+    fn names_a_qualified_item_with_its_quality_first() {
+        let data = json!({"names": {"item": {"iron-plate": "Iron plate"}}});
+        assert_eq!(item_label(&data, "iron-plate"), "iron plate");
+        assert_eq!(item_label(&data, "iron-plate/uncommon"), "uncommon iron plate");
+        assert_eq!(item_label(&data, "iron-plate/normal"), "iron plate");
+        assert_eq!(item_label(&data, "steel-plate/rare"), "rare steel plate");
+    }
 }

@@ -206,6 +206,17 @@ it.each(['normal', 'uncommon'] as const)('counts only the %s gear branch and wri
     }
 });
 
+it('names the qualified item in a Check refusal while keeping the coverage issue key', async () => {
+    const config = mixedQualityGears('uncommon');
+    const missingOutput = { ...config, inserters: config.inserters.filter(inserter => inserter.id !== 4) };
+    const response = await send({ type: 'validate', requestId: 62, config: missingOutput });
+    expect(response).toMatchObject({
+        type: 'validation-failed',
+        diagnostics: [{ kind: 'coverage', issue: { kind: 'missing_output_inserter', item_name: 'iron-gear-wheel/uncommon' } }],
+    });
+    expect((response as ValidationFailedResponse).message).toContain("missing output inserter for 'Uncommon iron gear wheel'");
+});
+
 it('reopens a mixed-quality build with its qualified row and legacy recipe label', async () => {
     const config = mixedQualityGears('uncommon');
     const form = configToFormData(config);
@@ -866,6 +877,24 @@ describe('live advice on a gear assembler, which does not block', () => {
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size, lane_end: { kind: 'infinite' } }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     } as Config);
+    it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
+        const config = ConfigSchema.parse({
+            ...gears({ stack_size: 2, item: 'iron-gear-wheel/uncommon' }),
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true, crafting_speed: 1, productivity: 0 }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate/uncommon', stack_size: 2, lane_end: { kind: 'infinite' } }] }],
+        });
+        expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: 'iron-plate/uncommon' }] });
+        expect(await send({ type: 'validate', requestId: 64, config })).toMatchObject({ type: 'validated' });
+        const { primary } = await primaryOf(config, true);
+        const clock = primary!.alternatives[0];
+        const note = clock.insights.find(insight => insight.id === 'belt-pickup-not-tested');
+        expect(note?.what).toMatch(/uncommon iron plate/i);
+        const warnings = posted.flatMap(response => response.type === 'log' ? response.messages : []).filter(message => message.level === 'warn');
+        expect(warnings.map(message => message.message).join('\n')).toMatch(/uncommon iron plate/i);
+        expect(JSON.stringify({ note, warnings })).not.toContain('iron-plate/uncommon');
+        expect(clock).toMatchObject({ verdict: 'unstable', assessment: { items_per_second: 0.5 } });
+    });
+
     /** The engine's warning for gears({ stack_size: 2 }) in the generation log */
     const pickupNotTested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. Belt pickup timing is calibrated '
         + 'with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been compared with the '

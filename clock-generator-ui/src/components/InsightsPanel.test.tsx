@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ClockInsight } from 'clock-generator/browser';
 import type { ShiftOptionsView } from '../worker/types';
-import { show } from '../test/fixtures';
+import { names, show } from '../test/fixtures';
 import { DetailsPanel } from './DetailsPanel';
 import { InsightCard, InsightsPanel } from './InsightsPanel';
 
@@ -159,7 +159,7 @@ describe('the notes on this clock, one line each', () => {
         const { user } = show(<InsightsPanel insights={[note]} />);
         await user.click(within(screen.getByRole('group', { name: note.title })).getByRole('button', { name: 'Details' }));
         const window = screen.getByRole('dialog', { name: note.title });
-        const table = within(window).getByRole('table');
+        const table = within(window).getByRole('table', { name: `${note.title} table` });
         expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(note.table.columns);
         expect(within(table).getAllByRole('row')).toHaveLength(3);
         const terms = within(window).getAllByRole('term');
@@ -169,8 +169,8 @@ describe('the notes on this clock, one line each', () => {
         expect(within(window).getByText(note.what)).toBeDefined();
         expect(within(window).getByText(note.why)).toBeDefined();
         expect(within(window).getByText(note.explanation)).toBeDefined();
-        // the title is the window's name, and not said again in it
-        expect(window.querySelector('.MuiDialogContent-root')!.textContent).not.toContain(note.title);
+        // The window has one title. The table carries its own accessible caption.
+        expect(within(window).getAllByText(note.title, { exact: true })).toHaveLength(1);
     });
 
     it('gives a note without a table its words alone, and leaves out a part the engine leaves empty', async () => {
@@ -246,4 +246,19 @@ describe('where the swings a clock moved can go', () => {
         expect(screen.queryByRole('group')).toBeNull();
         expect(container.textContent).toContain('Nothing stands out on this clock.');
     });
+});
+
+it('names the qualified item in a details table and its accessible title', async () => {
+    const key = 'iron-plate/uncommon';
+    const table = { columns: ['Item'], rows: [[key]] };
+    const insight: ClockInsight = {
+        id: 'lanes-exactly-full', scope: 'clock', title: `Lane carries ${key}`,
+        what: '', why: '', explanation: '', table,
+    };
+    const { user } = show(<InsightsPanel insights={[insight]} />, { names: names({ 'iron-plate': 'Iron plate' }) });
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    const details = screen.getByRole('table', { name: 'Lane carries Uncommon iron plate table' });
+    expect(within(details).getByRole('cell', { name: 'Uncommon iron plate' })).toBeDefined();
+    expect(insight.title).toBe('Lane carries iron-plate/uncommon');
+    expect(table.rows).toEqual([[key]]);
 });
