@@ -664,7 +664,8 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         if (side === "pickup" && found.length === 2 && holder?.prototype === "assembling-machine") {
             const car = found.find((candidate) => candidate.entity.prototype === "car");
             const machineBox = collisionBox(holder.position, rowOf(holder.name)?.collision_box, holder.direction / 16);
-            // In the recorded pickup, the machine holds the point and the car only overlaps the tile.
+            // 2026-12-row75-recording-001 measured a biochamber with a parked car.
+            // The machine's box contains the pickup point, and the car's box only overlaps the tile.
             if (car?.box && machineBox && containsPoint(machineBox, point) && !containsPoint(car.box, point)) {
                 one = { entity: holder, box: null };
             }

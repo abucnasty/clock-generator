@@ -452,6 +452,8 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
     });
 
     it("leaves pickup unresolved at the forced offsets where both boxes contain the point", () => {
+        // These offsets prevented normal placement (2026-12-row75-recording-004).
+        // The biochamber won pickup after forced placement (2026-12-row75-recording-005).
         const end = endOf([
             { name: "car", x: -0.125, y: 2.25, orientation: 0 },
             { name: "biochamber", x: 0.5, y: 2.5 },
