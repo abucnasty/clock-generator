@@ -16,6 +16,7 @@ const FILL_WINDOW = 1200;
 const FILL_CAP = FILL_WINDOW * 2;
 const TOTAL_CAP = 54_000;
 const MINUTE = 3600;
+const SAVE_RESERVE = 1000;
 
 export function row2ProtocolTiming(period: number) {
     const samePhaseLookback = period * Math.max(1, Math.floor(MINUTE / period));
@@ -185,13 +186,14 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
     expect(scheduled).toEqual([1, 2]);
     const timing = row2ProtocolTiming(identity.period);
     const {cap} = timing;
-    const ticks = cap + 1;
-    expect(TRIAL + SATURATION_CAP + FILL_CAP + ticks + 1000).toBeLessThanOrEqual(TOTAL_CAP);
+    // The empty furnace has no recipe when the lock opens. Let the probe finish before extracting recorder tracks.
+    const settle_ticks = cap + 1;
+    expect(TRIAL + SATURATION_CAP + FILL_CAP + settle_ticks + MINUTE + SAVE_RESERVE).toBeLessThanOrEqual(TOTAL_CAP);
     const captureOptions = {
-        ...options, ticks,
+        ...options, ticks: MINUTE, settle_ticks,
         staged_start: {trial_build_ticks: TRIAL, saturation_cap_ticks: SATURATION_CAP,
             backpressure: {window_ticks: FILL_WINDOW, cap_ticks: FILL_CAP}},
-        lua: composeProbeSource(path.join(__dirname, "missing-recordings-clock-row2.lua"), {...timing, ticks}),
+        lua: composeProbeSource(path.join(__dirname, "missing-recordings-clock-row2.lua"), timing),
     };
     const session = await HarnessSession.start(captureOptions);
     const write = (file: string, contents: unknown) => fs.writeFileSync(path.join(directory, file), JSON.stringify(contents, null, 2) + "\n");
@@ -212,7 +214,7 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
         const opening = staged.backpressure;
         write("opening.json", {harness: opening, saturation, observed: report.opening, wiring});
         const judged = judgeRow2(report, identity);
-        const total = TRIAL + opening.tick - saturation.started_tick + recording.sample_count;
+        const total = TRIAL + (recording.start_game_tick - saturation.started_tick) + recording.sample_count;
         const save = path.join(options.work_dir!, "saves", "row2-end.zip");
         const zip = fs.readFileSync(save);
         execFileSync("unzip", ["-tq", save], {stdio: "ignore"});
@@ -224,7 +226,7 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
         write("controls-entry.json", {case: ROW2, clock: identity.clock, period: identity.period, native: judged.summary,
             game_version: report.game_version});
         expect(report.game_version).toBe("2.1.24");
-        expect(total + 1000).toBeLessThanOrEqual(TOTAL_CAP);
+        expect(total + SAVE_RESERVE).toBeLessThanOrEqual(TOTAL_CAP);
         expect(report.ended).toBeLessThan(cap);
         expect(opening).toMatchObject({tick: report.opening.tick, ended: "steady"});
         expect(opening.machines).toEqual([expect.objectContaining({input: 0, output: 0, products_finished: 0})]);
@@ -235,6 +237,9 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
         ]));
         expect(report.opening.standing).toBe(true);
         expect(played).toMatchObject({name: "row2-end.zip", tick: opening.tick + report.ended, run_tick: report.ended});
+        expect(recording.start_game_tick, "the recorder started after the run's save request").toBeGreaterThanOrEqual(played.tick);
+        expect(recording.start_game_tick, "the recorder started by the next tick").toBeLessThanOrEqual(played.tick + 1);
+        expect(recording.sample_count).toBe(MINUTE);
         expect(judged.holds, "the selected clock held through both native disturbances").toBe(true);
     } finally {
         await session.close(false);

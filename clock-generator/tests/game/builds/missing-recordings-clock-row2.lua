@@ -157,12 +157,11 @@ steady.run{
     cap = options.cap, steady_bound = options.steadyBound, recover_bound = options.recoverBound, drop_bound = options.dropBound,
     tail = 3600,
     disturbances = {stone_cut, output_block}, report = report, output = "row2-clock.json",
-    each_tick = observe,
+    each_tick = observe, settle = settle,
     done = function()
         report.ended = game.tick - opened
         report.played_save = {name = "row2-end.zip", tick = game.tick, run_tick = report.ended}
         game.speed = 1
         game.server_save("row2-end")
-        settle.record_samples(math.min(options.ticks, report.ended + 1))
     end,
 }
