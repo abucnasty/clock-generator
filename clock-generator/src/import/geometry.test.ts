@@ -153,11 +153,23 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
         expect(per(expected)).toEqual({ "pickups-static": 1320, "pickups-behaviour": 172, "side-loaded-tile": 304, "underground-length": 400 });
     });
 
-    it("gives the expected value on every compared row: ends, near lane, length, layout, problem, side load, line lengths and the world's shape and pairs", () => {
+    it("gives the expected values, with the later recording replacing the terminal bend capture refusals", () => {
+        const expectedValue = (row: Row): string => {
+            if (!["left-bend-front", "right-bend-front"].includes(row.layout)) return row.expected;
+            // The earlier Sidecar fixture checked its capture policy. The 2.1.24 terminal trials
+            // established pickups on both turns, with both mirror settings.
+            switch (row.field) {
+                case "near_lane": return "1";
+                case "pickup_length": return "1";
+                case "pickup_layout": return row.layout === "left-bend-front" ? "bend-left-terminal" : "bend-right-terminal";
+                case "pickup_problem": return "nil";
+                default: return row.expected;
+            }
+        };
         const differ = compared
-            .map((row) => ({ row, port: portValue(row) }))
-            .filter(({ row, port }) => (row.field.startsWith("line_length") || row.field === "pickup_length" ? nil(Number(row.expected)) !== port && row.expected !== port : row.expected !== port))
-            .map(({ row, port }) => `${row.cell} ${row.layout} inserter ${row.inserter} ${row.field}: expected ${row.expected}, port ${port}`);
+            .map((row) => ({ row, port: portValue(row), expected: expectedValue(row) }))
+            .filter(({ row, port, expected }) => (row.field.startsWith("line_length") || row.field === "pickup_length" ? nil(Number(expected)) !== port && expected !== port : expected !== port))
+            .map(({ row, port, expected }) => `${row.cell} ${row.layout} inserter ${row.inserter} ${row.field}: expected ${expected}, port ${port}`);
         expect(differ).toEqual([]);
     });
 
@@ -282,6 +294,38 @@ class Sketch {
         return buildOf(blueprintOf(this.specs));
     }
 }
+
+describe("the placement and splitter controls for a bend pickup", () => {
+    it("refuses an inserter on the inlet tile occupied by its feeder", () => {
+        const sketch = new Sketch();
+        const [bend] = sketch.line(0, 0, S, 3);
+        const [feeder] = sketch.line(1, 0, W, 1);
+        const arm = sketch.picker(bend, 1, 0);
+        const { world, geometry } = sketch.build();
+        expect(world.problems).toContainEqual(expect.objectContaining({ code: "overlap", entity_number: arm, other: feeder }));
+        expect(geometry.pickups.find(pickup => pickup.inserter === arm)?.pickup_layout.value ?? null).toBeNull();
+    });
+
+    it("refuses a direct splitter pickup", () => {
+        const sketch = new Sketch();
+        const splitter = sketch.put("turbo-splitter", 0, 0.5, N);
+        const arm = sketch.put("stack-inserter", -1.5, 0.5, E);
+        const { geometry } = sketch.build();
+        expect(geometry.pickups.find(pickup => pickup.inserter === arm)).toMatchObject({ piece: splitter, problem: { value: "splitter" } });
+    });
+
+    it("reads the bend when the splitter feeds its inlet through a belt", () => {
+        const sketch = new Sketch();
+        const [bend] = sketch.line(0, 0, S, 3);
+        sketch.line(1, 0, W, 1);
+        sketch.put("turbo-splitter", 2.5, 1, W);
+        const arm = sketch.picker(bend, -1, 0);
+        const { geometry } = sketch.build();
+        expect(geometry.pickups.find(pickup => pickup.inserter === arm)).toMatchObject({
+            piece: bend, pickup_layout: { value: "bend-left-open-side" }, supply_problem: { value: null },
+        });
+    });
+});
 
 /** A build turned by quarter turns clockwise about the origin */
 function turnedSpecs(specs: readonly Spec[], quarters: number): Spec[] {

@@ -18,6 +18,7 @@ import { configToFormData, formDataToConfig } from '../utils/configForm/configMa
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { removeInserter, updateInserter } from '../utils/configForm/edits';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
+import { withPhysicalBendLine, withPickupType } from '../utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
 import { timelineRequestFor } from '../utils/timelineRequest';
@@ -1147,6 +1148,54 @@ describe('a pasted blueprint', () => {
     const unpack = (text: string) => decodeBlueprintFileBrowser(text.trim()) as unknown as { blueprint: { entities: Record<string, unknown>[] } };
     const listsOf = (pasted: { machines: unknown; drills: unknown; inserters: unknown; belts: unknown; chests: unknown }) =>
         ({ machines: pasted.machines, drills: pasted.drills, inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests });
+
+    it('clears only the recorded bend arm from the paste refusals', async () => {
+        const bend = (offset: number, belt: string) => {
+            const tile = (id: number, name: string, x: number, y: number, direction = 0, fields = {}) => ({
+                entity_number: id + offset, name, position: { x: x + offset + 0.5, y: y + 0.5 }, direction, ...fields,
+            });
+            return [
+                tile(1, belt, 0, 0, 8), tile(2, belt, 1, 0, 12), tile(3, belt, 2, 0, 12),
+                tile(4, belt, 0, 1, 8), tile(5, belt, 0, 2, 8),
+                tile(6, 'stack-inserter', -1, 0, 4, { quality: 'legendary' }),
+                tile(7, 'steel-chest', -2, 0),
+                tile(8, 'infinity-chest', 2, 2, 0, {
+                    infinity_settings: { filters: [{ index: 1, name: 'iron-plate', mode: 'at-least', count: 100 }] },
+                }),
+                tile(9, 'stack-inserter', 2, 1, 8, { quality: 'legendary' }),
+                tile(10, 'steel-chest', 3, 0),
+            ];
+        };
+        const text = pack({ blueprint: { item: 'blueprint', version: 562949954076673,
+            entities: [...bend(0, 'turbo-transport-belt'), ...bend(20, 'express-transport-belt')],
+        } });
+        const pasted = await ask({ kind: 'pasted-blueprint', text,
+            inputs: { research: JSON.parse(allResearchJson), answers: {} } });
+        if (pasted.kind !== 'build') throw new Error('Expected the imported builds');
+        const supported = pasted.entities.find(entity => entity.entity_number === 6)?.row;
+        const refused = pasted.entities.find(entity => entity.entity_number === 26)?.row;
+        expect(supported?.id).toEqual(expect.any(Number));
+        expect(refused?.id).toEqual(expect.any(Number));
+        const config = ConfigSchema.parse({
+            setpoint: { item: 'iron-plate', items_per_second: 4, copies: 1 },
+            ...listsOf(pasted), drills: undefined,
+        });
+        expect(await ask({ kind: 'paste-refusals', config })).toEqual([
+            { kind: 'capture', inserter_ids: [refused?.id], text: expect.stringContaining('Pickup captured as unsupported (transport-belt: bend)') },
+        ]);
+        expect(pasted.notes.filter(note => note.code === 'pickup:bend').map(note => note.entity_number)).toEqual([26]);
+
+        const reopened = readSavedConfig(serializeConfig(configToFormData(config)));
+        const source = reopened?.inserters.find(arm => arm.id === supported?.id)?.source;
+        expect(source).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [2], near_lane: 1 });
+        if (!source) throw new Error('The saved bend source is missing');
+        expect(withPhysicalBendLine(source, 1)).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [1], near_lane: 1 });
+        expect(withPhysicalBendLine(source, 1).pickup_capture).toBeUndefined();
+        expect(withPickupType(source, 'side-straight').pickup_lane_lines).toBeUndefined();
+        const stale = reopened?.inserters.find(arm => arm.id === refused?.id)?.source;
+        if (!stale) throw new Error('The saved refused source is missing');
+        expect(withPickupType(stale, 'side-straight')).toBe(stale);
+    });
 
     it('first asks the drill\'s ore with short lists that each schema takes, then gives the import\'s own lists once it is answered', async () => {
         const first = await pastedOf(iron);

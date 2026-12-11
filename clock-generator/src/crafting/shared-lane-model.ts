@@ -1,6 +1,6 @@
 import { type WindowCycle } from "../common/subtick-window-cycle";
 import assert from "../common/assert";
-import { pickupLaneLength } from "../common/belt-pickup-layout";
+import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
 import { Config } from "../config";
 import { outsideSupplyOf, withoutOutsideSupply } from "../config/outside-supply";
 import { TargetType } from "../config/schema";
@@ -222,7 +222,7 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
             inserter_id: EntityId.forInserter(inserter.id ?? index + 1).id,
             at: positioned ? along(inserter.position!) : order,
             length: inserter.source.type === "belt"
-                ? pickupLaneLength(inserter.source.pickup_layout ?? "side-straight", lane, inserter.source.pickup_length ?? 1) : 1,
+                ? configuredPickupLaneLength(inserter.source, lane) : 1,
         })).sort((a, b) => a.at - b.at);
         const positions = [...config.machines, ...config.inserters, ...(config.chests ?? []), ...(config.drills?.configs ?? [])]
             .flatMap(entity => "position" in entity && entity.position !== undefined ? [along(entity.position)] : []);

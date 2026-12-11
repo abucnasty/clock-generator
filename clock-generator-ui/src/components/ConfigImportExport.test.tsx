@@ -2613,7 +2613,7 @@ describe('a pasted blueprint', () => {
                 await pasteReady(bendMock());
                 const dialog = await dialogOpen();
                 await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
-                expect(within(clockAlert()!).queryByText('Inserter 3: it picks up on a belt bend, which the clock generator does not take.')).not.toBeNull();
+                expect(within(clockAlert()!).queryByText('Inserter 3: This belt bend pickup is not supported.')).not.toBeNull();
                 const notes = within(dialog).queryByRole('region', { name: 'Notes' });
                 expect(notes?.querySelector('[data-note="pickup:bend"]') ?? null).toBeNull();
             });
