@@ -91,7 +91,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { createAppTheme } from './theme/theme';
 import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
 import { nextStepOf } from './utils/nextStep';
-import { itemName, nameIdsInText, recipeName, type GameNames } from './utils/gameNames';
+import { itemName, nameIdsInText, nameQualifiedItemsInText, recipeName, type GameNames } from './utils/gameNames';
 import { GameNamesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
 import { CraftingMachinesContext } from './hooks/useCraftingMachines';
 import type { CraftingMachineData } from './worker/types';
@@ -582,7 +582,11 @@ function App() {
         failure: validation.status === 'invalid' && checkStatus === 'invalid' && !validation.crashed
             ? { message: validation.message, diagnostics: validation.diagnostics }
             : error && errorRecovery?.sourceConfigKey === configKey ? { message: error } : undefined,
-    }), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, checkedCoverage, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
+    }).map(issue => ({
+        ...issue,
+        text: nameQualifiedItemsInText(gameNames, issue.text),
+        lead: issue.lead === undefined ? undefined : nameQualifiedItemsInText(gameNames, issue.lead),
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, checkedCoverage, chestIssues, machinesMax, fluidSetpoint, gameNames, validation, checkStatus, error, errorRecovery, configKey, outputGenerationIssues, repeatedCopiesText]);
     const problems = useMemo(() => validationIssues.filter(issue => issue.blocksGeneration), [validationIssues]);
     const invalid_rate = problems.some(problem => problem.fieldTarget?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands

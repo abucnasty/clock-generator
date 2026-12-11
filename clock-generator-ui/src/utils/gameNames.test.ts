@@ -48,7 +48,7 @@ describe('itemName, recipeName and iconName', () => {
         ['a recipe that only the item table has, by the item', recipeName, 'stone-wall', 'Wall'],
         ['an icon by the item first', iconName, WATER_BARREL, 'Water barrel'],
         ['an item of a quality', itemName, 'long-handed-inserter/uncommon', 'Uncommon long-handed inserter'],
-        ['an unknown item of a quality, by its id', itemName, 'no-such-item/uncommon', 'no-such-item/uncommon'],
+        ['an unknown item of a quality, by its readable name', itemName, 'no-such-item/uncommon', 'Uncommon no such item'],
     ])('name %s', (_, nameOf, id, name) => {
         expect(nameOf(NAMES, id)).toBe(name);
     });
@@ -192,5 +192,35 @@ describe('hiddenRecipeIds', () => {
     it('lists the recipes the data marks hidden, in order', () => {
         expect(hiddenRecipeIds({ a: { hidden: true }, b: {}, c: { hidden: true }, d: { hidden: false } })).toEqual(['a', 'c']);
         expect(hiddenRecipeIds(undefined)).toEqual([]);
+    });
+});
+
+describe('qualified item names', () => {
+    it.each([
+        ['item', 'iron-plate', itemName, 'Iron plate'],
+        ['item', 'iron-plate/normal', itemName, 'Iron plate'],
+        ['item', 'iron-plate/uncommon', itemName, 'Uncommon iron plate'],
+        ['item', 'stone-wall/uncommon', itemName, 'Uncommon wall'],
+        ['recipe fallback', 'iron-plate/uncommon', recipeName, 'Uncommon iron plate'],
+        ['icon', 'iron-plate/uncommon', iconName, 'Uncommon iron plate'],
+    ])('names %s %s', (_, key, format, shown) => {
+        expect(format(NAMES, key)).toBe(shown);
+    });
+
+    it.each([
+        ['iron-plate/uncommon', 'Uncommon iron plate'],
+        ['Needs (stone-wall/uncommon) and teslagun/rare.', 'Needs (Uncommon wall) and Rare tesla gun.'],
+        ['Moves missing-item/uncommon.', 'Moves Uncommon missing item.'],
+        ['(water-barrel) takes iron-plate.', '(Fill Water barrel) takes Iron plate.'],
+        ['Rate 16/7 at https://example.test/iron-plate/uncommon.', 'Rate 16/7 at https://example.test/iron-plate/uncommon.'],
+        ['See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.', 'See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.'],
+        ['Keep iron-plate/uncommon/wall as typed.', 'Keep iron-plate/uncommon/wall as typed.'],
+    ])('formats %s in prose', (text, label) => {
+        expect(nameIdsInText(NAMES, text)).toBe(label);
+    });
+
+    it('uses just the qualified name on hover', () => {
+        expect(nameWithId('Uncommon iron plate', 'iron-plate/uncommon')).toBe('Uncommon iron plate');
+        expect(nameWithId('Iron plate', 'iron-plate')).toBe('Iron plate (iron-plate)');
     });
 });

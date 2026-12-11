@@ -31,6 +31,13 @@ export class FactorioDataService {
     /** Each item's place in `item_order`, made from the data on first use */
     private static item_ranks: Map<ItemName, number> | null = null;
 
+    private static wordsFromData = (): TextWords | undefined => FactorioDataService.isAvailable()
+        ? {
+            item: id => inSentence(FactorioDataService.prototypeDisplayName(id)),
+            recipe: id => FactorioDataService.recipeNameInSentence(id),
+        }
+        : undefined;
+
     /** Changes on every explicit initialization, including when the same object has been edited. */
     public static get dataRevision(): number { return this.revision; }
 
@@ -74,7 +81,7 @@ export class FactorioDataService {
 
     /** The quiet Node path can inspect its already-loaded bundled data without reading a custom source. */
     public static hasPlainBundledData(): boolean {
-        return this.loaded_from_default && hasGameWordsSource(wordsFromData) && isPlainBundledData(this.factorio_data);
+        return this.loaded_from_default && hasGameWordsSource(this.wordsFromData) && isPlainBundledData(this.factorio_data);
     }
 
     /**
@@ -321,13 +328,20 @@ export class FactorioDataService {
         return Object.prototype.hasOwnProperty.call(machines, name) ? machines[name] : null;
     }
 
+    private static prototypeDisplayName(id: string): string {
+        const names = this.getData().names?.item ?? {};
+        return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : displayNameOfId(id);
+    }
+
     /**
      * The game's English name of an item, fluid or entity id ("Iron plate", "Cargo wagon"); for an id the data does not
      * name, the id with its first letter upper case and its dashes as spaces
      */
     public static itemDisplayName(id: string): string {
-        const names = this.getData().names?.item ?? {};
-        return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : displayNameOfId(id);
+        const item = parseItemKey(id);
+        const name = this.prototypeDisplayName(item?.name ?? id);
+        if (item === null || item.quality === "normal") return name;
+        return `${displayNameOfId(item.quality)} ${inSentence(name)}`;
     }
 
     /**
@@ -335,8 +349,7 @@ export class FactorioDataService {
      * "military science pack" for "military-science-pack", "power armor MK2" for "power-armor-mk2"
      */
     public static itemNameInSentence(id: string): string {
-        const name = this.itemDisplayName(id);
-        return name.charAt(0).toLowerCase() + name.slice(1);
+        return inSentence(this.itemDisplayName(id));
     }
 
     /** The game's English name of a recipe id, else of the item of that id, else as `itemDisplayName` makes it */
@@ -350,8 +363,7 @@ export class FactorioDataService {
      * "automation-science-pack", "rocket fuel from jelly" for "rocket-fuel-from-jelly"
      */
     public static recipeNameInSentence(id: string): string {
-        const name = this.recipeDisplayName(id);
-        return name.charAt(0).toLowerCase() + name.slice(1);
+        return inSentence(this.recipeDisplayName(id));
     }
 
     /** Every crafting machine prototype of the data, in its order */
@@ -395,13 +407,22 @@ export class FactorioDataService {
         return resource;
     }
 
+    /** Use item quality names in the site worker's report prose. */
+    public static useQualityNamesInReports(): void {
+        setGameWords(() => ({
+            item: id => this.itemNameInSentence(id),
+            recipe: id => this.recipeNameInSentence(id),
+        }));
+    }
+
+    static {
+        setGameWords(this.wordsFromData);
+    }
 }
 
-// every text names items, recipes and machines by the game's names where the data can be read (entity-name.ts, textWords)
-const wordsFromData = (): TextWords | undefined => FactorioDataService.isAvailable()
-    ? { item: id => FactorioDataService.itemNameInSentence(id), recipe: id => FactorioDataService.recipeNameInSentence(id) }
-    : undefined;
-setGameWords(wordsFromData);
+function inSentence(name: string): string {
+    return name.charAt(0).toLowerCase() + name.slice(1);
+}
 
 /** "iron-plate" as "Iron plate": the name of an id the data does not name */
 function displayNameOfId(id: string): string {

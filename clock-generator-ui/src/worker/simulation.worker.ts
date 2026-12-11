@@ -10,13 +10,13 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
+import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
 import { parseFormConfig } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
-import { NO_NAMES, hiddenRecipeIds, type GameNames } from '../utils/gameNames';
+import { NO_NAMES, hiddenRecipeIds, nameQualifiedItemsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
@@ -51,6 +51,21 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
+const screenText = (text: string) => nameQualifiedItemsInText(gameNames, text);
+const screenNote = (text: string | null) => text === null ? null : screenText(text);
+
+function insightView(insight: ClockInsight): ClockInsight {
+    return {
+        ...insight,
+        title: screenText(insight.title),
+        what: screenText(insight.what),
+        why: screenText(insight.why),
+        explanation: screenText(insight.explanation),
+    };
+}
+
+const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: screenText(clock.label), reason: screenText(clock.reason) });
+
 async function handleInitialize(factorioData: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
@@ -62,6 +77,7 @@ async function handleInitialize(factorioData: string, assets: CoreAssets | undef
 
         const parsed = JSON.parse(factorioData);
         clockGenerator.FactorioDataService.initialize(parsed);
+        clockGenerator.FactorioDataService.useQualityNamesInReports();
         gameData = parsed as FactorioData;
         liveCoverage = clockGenerator.createInserterCoverageValidator();
         missingSections = missingDataSections(parsed);
@@ -148,8 +164,8 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     const lanes = clockGenerator.buildLanesOf(config);
     const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => ({
         id: alternative.id,
-        label: alternative.label,
-        description: alternative.description,
+        label: screenText(alternative.label),
+        description: screenText(alternative.description),
         inserterWindowCount: alternative.inserter_window_count,
         deciders: alternative.deciders,
         rankingWindowCount: alternative.ranking_window_count,
@@ -162,10 +178,13 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
             laneTakers: laneTakersOf(config),
             machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                 inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
-            kickStarts: result.machine_facts.flatMap(machine => machine.facts.inputs
-                .filter(input => clockGenerator.FactorioDataService.findRecipeOrThrow(machine.facts.recipe).results.some(output => output.name === input.item_name))
-                .map(input => ({ machineId: machine.entity_id, item: input.item_name,
-                    items: config.overrides?.kick_start_items ?? clockGenerator.DEFAULT_KICK_START_ITEMS }))),
+            kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
+                const outputs = new Set(facts.outputs?.map(output => output.item_name)
+                    ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
+                return facts.inputs.filter(input => outputs.has(input.item_name))
+                    .map(input => ({ machineId: entity_id, item: input.item_name,
+                        items: config.overrides?.kick_start_items ?? clockGenerator.DEFAULT_KICK_START_ITEMS }));
+            }),
             outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
                 .map(beltId => {
                     const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === beltId);
@@ -181,7 +200,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
         ranking: alternative.ranking,
         deadlockRisk: clockGenerator.deadlockRiskNote(alternative.deadlock_risks, names),
         ...(alternative.checked_lanes !== undefined && { checkedLanes: alternative.checked_lanes }),
-        ...(alternative.shared_lane_loss_note !== undefined && { sharedLaneLossNote: alternative.shared_lane_loss_note }),
+        ...(alternative.shared_lane_loss_note !== undefined && { sharedLaneLossNote: screenText(alternative.shared_lane_loss_note) }),
         beltLabel: clockGenerator.clockBeltLabel(alternative.belt),
         belt: alternative.belt,
         asBuilt: result.stability_check.as_built ?? null,
@@ -196,7 +215,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
         fuelView: fuelViewOf(result, config),
         clockWindows: result.clock_windows,
         alwaysOnReasons: result.always_on_reasons ?? {},
-        insights: alternative.insights,
+        insights: alternative.insights.map(insightView),
         shiftOptions: shiftOptionsOf(result),
         simulationDurationTicks: result.simulation_duration.ticks,
         ...(alternative.rounded && { roundedWindowCycleTicks: alternative.rounded.window_cycle_ticks, roundedRunsFast: alternative.rounded.runs_fast }),
@@ -231,7 +250,7 @@ function runStreaming(
         };
         const logger: Logger = streamLogs
             ? new clockGenerator.StreamingLogger((message) => {
-                pending_logs.push(message);
+                pending_logs.push({ ...message, message: screenText(message.message) });
                 if (Date.now() - last_flush >= LOG_FLUSH_INTERVAL_MS) {
                     flushLogs();
                 }
@@ -276,16 +295,16 @@ function handleValidate(requestId: number, given: Config): void {
                 ? error.issues.map(issue => ({ kind: 'coverage' as const, issue }))
                 // inserters that take from a belt and drop where a belt pickup cannot: the text once, and the inserters it names
                 : error instanceof clockGenerator.BeltPickupSinkError
-                    ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message: error.message }]
+                    ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message }]
                 : error instanceof clockGenerator.ConfigValidationError
-                    ? error.zodError.issues.map(issue => ({ kind: 'field' as const, path: issue.path as (string | number)[], message: issue.message, ...reasonOf(issue) }))
+                    ? error.zodError.issues.map(issue => ({ kind: 'field' as const, path: issue.path as (string | number)[], message: screenText(issue.message), ...reasonOf(issue) }))
                     // a build no clock can hold: its opening once, and each problem the engine found on its own
                     : error instanceof clockGenerator.FeasibilityError
-                        ? [{ kind: 'refusal' as const, opening: error.opening, problems: error.problems }]
+                        ? [{ kind: 'refusal' as const, opening: screenText(error.opening), problems: error.problems.map(screenText) }]
                         : error instanceof clockGenerator.FluidModelError
                             ? [{ kind: 'field' as const, path: ['fluid_topology'], message }]
                             : error instanceof Error && error.message.startsWith('The current configuration cannot meet the setpoint.')
-                                ? [{ kind: 'refusal' as const, problems: [error.message] }]
+                                ? [{ kind: 'refusal' as const, problems: [message] }]
                                 : undefined,
         });
     }
@@ -371,7 +390,7 @@ function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[
         units: units.map(unit => ({ machine_ids: [...unit.machine_ids] })),
         conversion: checked.kind === 'available'
             ? { kind: 'available', multiplicity: checked.plan.multiplicity, copies: checked.plan.copies }
-            : { kind: 'unavailable', stage: checked.stage, code: checked.reason.code, message: checked.reason.message },
+            : { kind: 'unavailable', stage: checked.stage, code: checked.reason.code, message: screenText(checked.reason.message) },
     };
 }
 
@@ -380,7 +399,7 @@ function failureOf(error: unknown, fallback: string): { message: string; stack?:
     if (error instanceof clockGenerator.FluidModelError) {
         return { message: fluidModelMessage[error.code] };
     }
-    return { message: error instanceof Error ? error.message : fallback, stack: error instanceof Error ? error.stack : undefined };
+    return { message: error instanceof Error ? screenText(error.message) : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
 
 const fluidModelMessage: Record<FluidModelError['code'], string> = {
@@ -578,8 +597,13 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const dropRoom = clockGenerator.dropRoomNote(query.config);
             const machinePrototypes = clockGenerator.machinePrototypeIssues(query.config);
             const refusal_inserters = clockGenerator.beltPickupSinkRefusal(query.config)?.inserter_ids ?? [];
-            return { issues: refusal === null ? liveCoverage(query.config) : [], refusal, refusal_inserters, pickupsNotTested, laneSharedByCopies,
-                laneSharedByCopiesInserters, sideLoadedDrops, lanesExactlyFull, lanesExactlyFullInserters, copyGapNeeded, dropRoom, machinePrototypes };
+            return {
+                issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested,
+                laneSharedByCopies: screenNote(laneSharedByCopies), laneSharedByCopiesInserters, sideLoadedDrops,
+                lanesExactlyFull: screenNote(lanesExactlyFull), lanesExactlyFullInserters,
+                copyGapNeeded: screenNote(copyGapNeeded), dropRoom: screenNote(dropRoom),
+                machinePrototypes: machinePrototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
+            };
         }
         case 'paste-refusals':
             return clockGenerator.pasteRefusals(query.config);
@@ -620,7 +644,7 @@ function handleQuery(requestId: number, query: EngineQuery): void {
         postResponse({
             type: 'query-failed',
             requestId,
-            message: error instanceof Error ? error.message : 'The engine could not answer',
+            message: error instanceof Error ? screenText(error.message) : 'The engine could not answer',
         });
     }
 }
@@ -698,7 +722,7 @@ function handlePlan(runId: number, asked: Config, streamLogs: boolean): void {
             type: 'planned', runId, context, tasks: [...tasks, ...[clockGenerator.regionLayerTaskOf(context) ?? []].flat()], primarySignature,
             assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
         }));
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade };
+        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView) };
     }));
 }
 
@@ -730,7 +754,7 @@ function handleTask(
                 : clockGenerator.runClockAlternativeTask(config, context, taskId, { ...options, on_not_made: onNotMade,
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade, ...(reportCuts && { cuts }) };
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }) };
     }));
 }
 

@@ -1,6 +1,7 @@
 import { ItemPickerField } from './ItemPickerField';
 import { Autocomplete, Box, TextField, Tooltip, type AutocompleteHighlightChangeReason } from '@mui/material';
 import { useContext, useMemo, useRef, useState } from 'react';
+import { parseItemKey } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { GameName } from './GameName';
 import { SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
@@ -22,6 +23,8 @@ interface ItemSelectorProps {
     /** Keep options readable when the selected control contracts to an icon. */
     dropdownMinWidth?: number;
     freeSolo?: boolean;
+    /** Accept typed slash keys only for items offered by this picker. */
+    qualifiedChoicesOnly?: boolean;
     required?: boolean;
     /** The input's element id */
     inputId?: string;
@@ -48,6 +51,7 @@ export function ItemSelector({
     minWidth = 200,
     dropdownMinWidth,
     freeSolo = false,
+    qualifiedChoicesOnly = false,
     required,
     inputId,
     inputAriaLabel,
@@ -97,6 +101,16 @@ export function ItemSelector({
     // For iconOnly mode, use a more compact width
     const effectiveMinWidth = iconOnly && value ? 80 : minWidth;
 
+    const commitQualified = (input: string) => {
+        const key = input.trim();
+        const item = parseItemKey(key);
+        const choice = item?.quality === 'normal' ? item.name : key;
+        const offered = item !== null && everyOption.includes(choice);
+        typed.current = null;
+        setInputText(offered && !iconOnly ? nameOf(choice) : shownName);
+        if (offered && choice !== value) onChange(choice);
+    };
+
     if (kind === 'recipe') return <ItemPickerField kind="recipe" label={label} inputAriaLabel={inputAriaLabel ?? label}
         value={value} options={options} onChange={onChange} inputId={inputId} required={required} errorText={errorText}
         size={size} iconOnly={iconOnly} allowCustom={freeSolo} searchOnlyIds={searchOnlyIds} sx={{ minWidth: effectiveMinWidth, ...sx }} />;
@@ -130,9 +144,17 @@ export function ItemSelector({
                 highlightedBy.current = reason;
             }}
             onKeyDown={(event: React.KeyboardEvent & { defaultMuiPrevented?: boolean }) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                if (qualifiedChoicesOnly && typed.current?.includes('/') && highlightedBy.current === null) {
+                    event.defaultMuiPrevented = true;
+                    event.preventDefault();
+                    commitQualified(typed.current);
+                    setOpen(false);
+                    return;
+                }
                 // Enter after typing takes the best match (row 1). The list highlights the chosen value instead when that
                 // matches too ("Wall" is chosen and "wall" is typed), and Enter on it would keep it.
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing || !open || highlightedBy.current !== null || !typed.current?.trim()) return;
+                if (!open || highlightedBy.current !== null || !typed.current?.trim()) return;
                 const best = matchesOf(typed.current)[0];
                 if (best === undefined || best === value) return;
                 event.defaultMuiPrevented = true;
@@ -142,7 +164,10 @@ export function ItemSelector({
                 onChange(best);
             }}
             // a typed name or id (freeSolo's Enter) is stored as its id; anything else as typed
-            onChange={(_, newValue) => onChange(typeof newValue === 'string' ? resolveTyped(newValue, everyOption, nameOf) : newValue)}
+            onChange={(_, newValue) => {
+                if (qualifiedChoicesOnly && newValue?.includes('/')) commitQualified(newValue);
+                else onChange(typeof newValue === 'string' ? resolveTyped(newValue, everyOption, nameOf) : newValue);
+            }}
             // When iconOnly, don't show the text in the input field
             getOptionLabel={(option) => iconOnly ? '' : nameOf(option)}
             // by the name and the id, in any word order, best first

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
-import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, show } from '../test/fixtures';
+import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '../test/fixtures';
+import { FactorioIcon } from './FactorioIcon';
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
@@ -83,4 +85,72 @@ it('keeps buffer storage clear fallback and filter edits independent', async () 
     await user.clear(screen.getByRole('spinbutton'));
     expect(onChange).toHaveBeenCalledWith({ storage_size: 1 });
     expect(chest.item_filter).toBe('iron-plate');
+});
+
+const key = 'iron-plate/uncommon';
+const gameNames = names({ 'iron-plate': 'Iron plate' });
+const ingredient = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Ingredient' });
+
+function editBelt(initial = 'iron-plate') {
+    const changed = vi.fn();
+    function Editor() {
+        const [value, setValue] = useState({ ...belt, lanes: [{ ...belt.lanes[0], ingredient: initial }] } as typeof belt);
+        return <BeltLaneFields belt={value} itemNames={['iron-plate']} readOnly={false} dialog
+            onChange={update => { changed(update); setValue({ ...value, ...update }); }} />;
+    }
+    return { ...show(<Editor />, { names: gameNames }), changed };
+}
+
+function enterIngredient(text: string) {
+    const input = ingredient();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+}
+
+it('offers the qualified belt ingredient by name and stores its key', async () => {
+    const { user, changed } = editBelt();
+    await user.click(ingredient());
+    await user.click(screen.getByRole('option', { name: 'Uncommon iron plate' }));
+    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }] });
+    expect(ingredient().value).toBe('Uncommon iron plate');
+});
+
+it('names a typed qualified ingredient immediately', () => {
+    const { changed } = editBelt();
+    enterIngredient(key);
+    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }] });
+    expect(ingredient().value).toBe('Uncommon iron plate');
+    expect(ingredient().parentElement?.title).toBe('Uncommon iron plate');
+});
+
+it('restores the name when the typed qualified key is already selected', () => {
+    editBelt(key);
+    expect(ingredient().value).toBe('Uncommon iron plate');
+    enterIngredient(key);
+    expect(ingredient().value).toBe('Uncommon iron plate');
+});
+
+it('uses the base icon with the qualified name when a qualified belt is reopened', () => {
+    const { container } = editBelt(key);
+    expect(ingredient().value).toBe('Uncommon iron plate');
+    show(<><FactorioIcon name="iron-plate" /><FactorioIcon name={key} titled /></>, { names: gameNames });
+    const normalIcon = screen.getByRole('img', { name: 'Iron plate' });
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(normalIcon.getAttribute('src'));
+    const icon = screen.getByRole('img', { name: 'Uncommon iron plate' });
+    expect(icon.getAttribute('src')).toBe(normalIcon.getAttribute('src'));
+    expect(icon.title).toBe('Uncommon iron plate');
+});
+
+it.each(['iron-plate//uncommon', 'unknown-plate/uncommon', 'iron-plate/unheard-of'])('rejects the invalid ingredient %s', token => {
+    const { changed } = editBelt();
+    enterIngredient(token);
+    expect(changed).not.toHaveBeenCalled();
+    expect(ingredient().value).toBe('Iron plate');
+});
+
+it('keeps custom unqualified belt ingredients', () => {
+    const { changed } = editBelt();
+    enterIngredient('custom-plate');
+    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: 'custom-plate' }] });
 });
