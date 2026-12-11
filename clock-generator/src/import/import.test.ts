@@ -1387,6 +1387,21 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         expect({ filter: armOf(changed, 20)?.filters, chest: received(changed) }).toEqual({ filter: ["copper-plate"], chest: "copper-plate" });
     });
 
+    it("clears the missing filter item note once an edit supplies an item", () => {
+        const blueprint = text([
+            at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
+            at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...circuitFilters([]), filters: [{ index: 1 }] }),
+            at(30, "assembling-machine-2", 0.5, 2.5, { recipe: "iron-gear-wheel" }),
+        ]);
+        const missing = { code: "filter-no-item:filters", entity_number: 20, please_check: true };
+        expect(run(blueprint).notes).toContainEqual(missing);
+        expect(run(blueprint, edited([])).notes).toContainEqual(missing);
+        const corrected = run(blueprint, edited(["iron-plate"]));
+        expect(armOf(corrected, 20)?.filters).toEqual(["iron-plate"]);
+        expect(corrected.notes).not.toContainEqual(missing);
+        expect(corrected.notes).toContainEqual({ code: "circuit:filters", entity_number: 20, please_check: true });
+    });
+
     it("distinguishes an absent override and a cleared blacklist", () => {
         const blueprint = text([
             at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),

@@ -168,6 +168,10 @@ describe('a pasted blueprint', () => {
                 }),
                 at(41, 'constant-combinator', 44.5, 2.5),
             );
+            if (settings.recipe === 'missing') entities.push(
+                at(42, 'fast-inserter', 40.5, 0.5, arm(true)),
+                at(43, 'infinity-chest', 40.5, -0.5, stock('iron-plate')),
+            );
             return encodeBlueprintFileBrowser({ blueprint: {
                 item: 'blueprint', version: 562949954076673, entities, ...(settings.recipe && { wires: [[40, 1, 41, 1]] }),
             } } as never);
@@ -208,6 +212,25 @@ describe('a pasted blueprint', () => {
             expect(slot(dialog, /Add filter 1/)).toBeDefined();
             expect(cause()).toBeNull();
             expect(apply().disabled).toBe(false);
+        });
+
+        it('labels the circuit filter of an inserter with no layout row by its paste entity number', async () => {
+            Render();
+            await pasteText(blueprint({ recipe: 'missing' }));
+            const dialog = await dialogOpen();
+            const filters = filtersOf(dialog, 42);
+            expect(within(filters).getByText('Inserter 42 filters')).toBeDefined();
+            expect(within(filters).getByText(checkText(42))).toBeDefined();
+        });
+
+        it('shows the machine number from the missing recipe refusal on its layout box', async () => {
+            Render();
+            await pasteText(blueprint({ recipe: 'missing' }));
+            const dialog = await dialogOpen();
+            expect(cause()?.textContent).toContain(missingRecipe);
+            const box = within(dialog).getByRole('img', { name: /not clocked: a circuit wire sets its recipe/ });
+            expect(within(box).getByText('Machine 40', { selector: 'text, tspan' })).toBeDefined();
+            expect(within(dialog).getByRole('img', { name: /^Machine 40.*not clocked/ })).toBe(box);
         });
 
         it('blocks the whole paste for a missing wired recipe even when a healthy section is selected', async () => {

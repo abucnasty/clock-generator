@@ -271,7 +271,7 @@ export function resolveInserterFilters(
         resolved.set(e.entity_number, {
             items,
             blacklist: items.length > 0 && e.filter_mode === "blacklist",
-            missingItem: saved.some(f => !f.item),
+            missingItem: !edited?.some(Boolean) && saved.some(f => !f.item),
         });
     }
     return resolved;

@@ -71,9 +71,8 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const notReadNames = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entityOf.get(note.entity_number)?.name).filter(name => name !== undefined));
     const notRead = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
     const inserterRowOf = new Map(pasted.layout.inserter_lines.map(row => [row.entity_number, row.id]));
-    let nextFilterRow = (pasted.layout.inserter_lines.at(-1)?.id ?? 0) + 1;
     const filterRows = [...entityOf.values()].flatMap(({ entity_number, circuit_filters }) => circuit_filters === undefined ? [] : [{
-        entity: entity_number, row: inserterRowOf.get(entity_number) ?? nextFilterRow++,
+        entity: entity_number, row: inserterRowOf.get(entity_number) ?? entity_number,
         items: [...(filterEdits?.[entity_number] ?? circuit_filters)],
     }]);
     const filterItems = filterRows.length > 0 ? [...itemNames] : [];

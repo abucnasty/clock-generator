@@ -149,15 +149,17 @@ function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | und
 }
 
 /**
- * A machine of the paste that is not clocked: a grey hatched box at its place and size, labelled "not clocked", with the
- * reason as its name and hover text. It is no entity of the lists, so it cannot be picked.
+ * A machine of the paste that is not clocked: a grey hatched box with its paste entity number and status.
+ * Its accessible name and hover text also give the reason. It is no entity of the lists, so it cannot be picked.
  */
 function NotClockedBox({ box }: { box: LayoutNotClocked }) {
     const hatch = useId();
-    const span = Math.min(box.width, box.height);
+    const machine = entityLabel('machine', box.entity_number);
+    const label = `${machine}, ${box.words}`;
+    const fontSize = Math.min(box.width, box.height) >= 3 ? 10 : 7;
     return (
-        <g role="img" aria-label={box.words} data-not-clocked={box.entity_number}>
-            <title>{box.words}</title>
+        <g role="img" aria-label={label} data-not-clocked={box.entity_number}>
+            <title>{label}</title>
             <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={`url(#${hatch})`} stroke={RIM} strokeWidth={1.5} strokeDasharray="4 3" />
             <defs>
                 <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -165,8 +167,9 @@ function NotClockedBox({ box }: { box: LayoutNotClocked }) {
                     <path d="M0 0V8" stroke={NOT_CLOCKED_HATCH} strokeWidth={3} />
                 </pattern>
             </defs>
-            <text x={px(box.x)} y={px(box.y)} textAnchor="middle" dominantBaseline="middle" fontSize={span >= 3 ? 10 : 7} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
-                not clocked
+            <text x={px(box.x)} y={px(box.y) - fontSize / 2} textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
+                <tspan>{machine}</tspan>
+                <tspan x={px(box.x)} dy={fontSize + 2}>not clocked</tspan>
             </text>
         </g>
     );
