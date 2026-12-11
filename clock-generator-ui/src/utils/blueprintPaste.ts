@@ -198,6 +198,11 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
 
+export const circuitEnableNote = (number: number) => `Dropped the circuit condition of inserter ${number}. The generated clock controls it.`;
+export const circuitFilterLabel = (number: number) => `Inserter ${number} filters`;
+export const circuitFilterCheck = (number: number) =>
+    `Inserter ${number} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+
 /** What a value rests on, for the notes of a value that has no read of the game or that the blueprint cannot show */
 const FIELD_WORDS: Record<string, string> = {
     'inserter-ends': 'what its arm takes from and drops into',
@@ -233,6 +238,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
     'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
+    'circuit:enable': 'the generated clock controls it.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',
     'drill:onto-belt': 'left out: it drops onto a belt, which the site does not take from a mining drill.',
@@ -334,6 +340,8 @@ export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
+    missingCircuitRecipe: (number: number) =>
+        `Machine ${number} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
     asking: 'Reading the blueprint again…',
     crossings: 'Tick the box under the entity-number warning.',

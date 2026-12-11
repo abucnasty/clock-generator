@@ -74,6 +74,7 @@ const freshImportSelections = (): ImportSelections => ({ target: false, machines
 interface BlueprintSession {
     text: string;
     answers: Readonly<Record<string, string>>;
+    inserterFilters: NonNullable<ImportInputs['inserterFilters']>;
     profileId: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
@@ -293,7 +294,8 @@ export function ConfigImportExport({
         && (pendingImport.blueprint.pasted.questions.length > 0 || Object.keys(pendingImport.blueprint.answers).length > 0);
     // a pasted blueprint imports nothing while a question is open, after its last ask failed, or while its last ask is out
     const blueprintState = pendingImport?.blueprint
-        ? { questions: pendingImport.blueprint.pasted.questions.length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut } : null;
+        ? { questions: pendingImport.blueprint.pasted.questions.length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut,
+            missingCircuitRecipes: pendingImport.blueprint.pasted.missing_circuit_recipes } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
     const pasteCauses = pendingImport && preview ? pasteBlockers({ preview, writesSetpoint: importSelections.target && pendingImport.fill != null,
         blueprint: blueprintState, acknowledged: acknowledgedCurrent }) : [];
@@ -506,11 +508,12 @@ export function ConfigImportExport({
     const [profileStore] = useState(() => openProfileStore(pageStorage));
     const blueprintAskRef = useRef(0);
     /** Asks the import for the session, with `item`: the item of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'profileId' | 'setpoint' | 'selection'>, item: string) => {
+    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserterFilters' | 'profileId' | 'setpoint' | 'selection'>, item: string) => {
         const entry = profileStore.find(session.profileId) ?? profileStore.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
             research, answers: session.answers, setpoint: { ...(item !== '' && { item }), copies: session.setpoint.copies },
+            ...(Object.keys(session.inserterFilters).length > 0 && { inserterFilters: session.inserterFilters }),
             ...(session.selection.length > 0 && { selection: session.selection }),
         } });
     }, [profileStore]);
@@ -578,7 +581,7 @@ export function ConfigImportExport({
         // the row is ticked where the user's build has no setpoint; it always starts from the paste's own suggestion, and is
         // empty, as over a build with no setpoint, where the paste suggests none; the copies start from the user's build
         const ticked = currentTarget.item === '';
-        const asked = { text, answers: {}, profileId, overrides: {}, selection: [], suggested: true, itemEdited: false, setpoint: emptyRow(currentTarget.copies) };
+        const asked = { text, answers: {}, inserterFilters: {}, profileId, overrides: {}, selection: [], suggested: true, itemEdited: false, setpoint: emptyRow(currentTarget.copies) };
         const ask = ++blueprintAskRef.current;
         let settled: Awaited<ReturnType<typeof settle>>;
         try {
@@ -648,14 +651,14 @@ export function ConfigImportExport({
     }, [pendingOf, settle, heldItem]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
-    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection'>>) => {
+    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'inserterFilters' | 'profileId' | 'setpoint' | 'itemEdited' | 'overrides' | 'selection'>>) => {
         const current = pendingImport?.blueprint;
         if (!current) return;
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
         const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: false }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
         const ticked = change.setpoint !== undefined || importSelections.target;
-        const asks = change.answers !== undefined || change.profileId !== undefined || change.selection !== undefined
+        const asks = change.answers !== undefined || change.inserterFilters !== undefined || change.profileId !== undefined || change.selection !== undefined
             || (change.setpoint !== undefined && change.setpoint.copies !== current.setpoint.copies)
             || heldItem(next, ticked) !== heldItem(current, importSelections.target);
         setPendingImport(pendingOf(next));
@@ -1056,7 +1059,7 @@ export function ConfigImportExport({
                 {importErrors.length > 0 && <Alert severity="error" sx={{ mb: 2 }} aria-labelledby={`${IMPORT_CAUSES_ID}-heading`}>
                     <Typography id={`${IMPORT_CAUSES_ID}-heading`} variant="subtitle2">{IMPORT_CAUSES_HEADING}</Typography>
                     <Box component="ul" id={IMPORT_CAUSES_ID} sx={{ pl: 2.5, my: 0 }}>
-                        {importErrors.map(cause => <li key={cause.code}>{cause.text}</li>)}
+                        {importErrors.map(cause => <li key={cause.text}>{cause.text}</li>)}
                     </Box>
                 </Alert>}
                 {clockCauses.length > 0 && <Alert severity="error" sx={{ mb: 2 }} aria-labelledby={`${CLOCK_CAUSES_ID}-heading`}>
@@ -1118,6 +1121,8 @@ export function ConfigImportExport({
                         onProfileChange={id => { profileStore.select(id); changeBlueprint({ profileId: id }); }}
                         answers={pendingImport.blueprint.answers}
                         onAnswer={(key, value) => changeBlueprint({ answers: { ...pendingImport.blueprint!.answers, [key]: value } })}
+                        filterEdits={pendingImport.blueprint.inserterFilters}
+                        onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
                         itemNames={itemNames} showLayout={planAs !== null} unitOutline={unitOutline}
                         onSelectUnits={units => changeBlueprint({ selection: units })} />
                 )}

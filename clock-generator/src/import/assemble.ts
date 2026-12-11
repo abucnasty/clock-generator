@@ -19,7 +19,7 @@ import { applyResearch } from "./apply-research";
 import type { BlueprintEntityRead, FilterRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint } from "./decode";
-import { flowsOf, knownLaneItem, laneSettledEmpty, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind } from "./outcome";
@@ -300,11 +300,13 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const entry of invalid) inputNotes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) inputNotes.add("world:duplicate-number", number, { duplicate });
     const pasteNotes = inputNotes.list();
-    const { build: whole, allUnits } = assemble(entities, inputs, data, world, pasteNotes);
+    const inserterFilters = resolveInserterFilters(entities, inputs.inserterFilters);
+    const { build: whole, allUnits } = assemble(entities, inputs, data, world, pasteNotes, inserterFilters);
     const model = { units: whole.units, parts: whole.parts };
     const kept = selectedUnits(whole, inputs.selection);
     if (kept.length === 0) return whole;
     const removed = removedEntities(allUnits, kept);
+    const selectedInserters = new Set(kept.flatMap(u => u.inserters));
     const answers: Record<string, string> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
@@ -315,8 +317,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     }
     const cutEntities = entities.filter(e => !removed.has(e.entity_number));
     const cutNotes = pasteNotes.filter(note => !removed.has(note.entity_number));
-    const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, {
-        selectedInserters: new Set(kept.flatMap(u => u.inserters)),
+    const { build: cut } = assemble(cutEntities, { ...inputs, answers: { ...answers, ...inputs.answers } }, data, worldOf(cutEntities, worldData), cutNotes, inserterFilters, {
+        selectedInserters,
+        supplyItems: circuitCutSupply(whole, selectedInserters, removed, answers, inputs.answers),
         beltPlaces: new Map(whole.layout.lines.map(l => [l.first, l.place])),
         drillPlaces: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
         ...wholeEdgesOfPaste(world),
@@ -325,12 +328,33 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     return {
         ...cut,
         ...model,
+        ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
         selection: { units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes },
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
         },
     };
+}
+
+/** Keep the known item of a lane fed from outside a cut, even if the edited pickup cannot take it. */
+function circuitCutSupply(
+    whole: ImportBuild, selected: ReadonlySet<number>, removed: ReadonlySet<number>,
+    known: Readonly<Record<string, string>>, answers: ImportInputs["answers"],
+): ReadonlyMap<string, string> {
+    const circuit = new Set(whole.entities.filter(e => e.circuit_filters !== undefined && selected.has(e.entity_number)).map(e => e.entity_number));
+    const pickupLines = new Set(whole.layout.inserter_lines.filter(i => circuit.has(i.entity_number)).map(i => i.source_line));
+    const lineOfPiece = new Map(whole.layout.lines.filter(l => pickupLines.has(l.first)).flatMap(l => l.pieces.map(p => [p.entity_number, l.first] as const)));
+    const external = new Set<string>();
+    const internal = new Set<string>();
+    for (const drop of whole.layout.drop_lanes) {
+        const line = lineOfPiece.get(drop.piece);
+        if (line === undefined) continue;
+        if (!removed.has(drop.inserter)) {
+            for (const lane of drop.line === null ? [1, 2] : [drop.line]) internal.add(`lane-item:${line}:${lane}`);
+        } else if (drop.line !== null) external.add(`lane-item:${line}:${drop.line}`);
+    }
+    return new Map([...external].filter(key => known[key] !== undefined && !internal.has(key)).map(key => [key, answers[key] ?? known[key]]));
 }
 
 /**
@@ -351,6 +375,7 @@ const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     selectedInserters: ReadonlySet<number>;
+    supplyItems: ReadonlyMap<string, string>;
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     wholeEdges: ReadonlySet<string>;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
@@ -359,7 +384,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
 
 function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
-    pasteNotes: readonly ImportNote[], cut?: Cut,
+    pasteNotes: readonly ImportNote[], inserterFilters: ReturnType<typeof resolveInserterFilters>, cut?: Cut,
 ): { build: ImportBuild; allUnits: ImportUnit[] } {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometryData: GeometryData = geometryDataOf(data);
@@ -368,14 +393,15 @@ function assemble(
     const idsData: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const flowsInputs: FlowsInputs = { answers, ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
+    const flowsInputs: FlowsInputs = { answers, ...(cut && { supplyItems: cut.supplyItems }),
+        ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
     const geometry: BuildGeometry = geometryOf(world, entities, geometryData);
-    const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData);
+    const flows = flowsOf(world, geometry, entities, flowsInputs, flowsData, inserterFilters);
     const speeds: SpeedResult = speedsOf(entities, world, speedData);
     const ids: BuildIds = idsOf(world, entities, geometry, flows, idsData);
-    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters);
-    // the cut's takes lanes with a supply field: a known item that a selected pickup's own filters let through
-    const suppliedLanes = cut === undefined ? new Set<string>() : suppliedCutLanes(geometry, flows, entities, data, cut.selectedInserters);
+    const cutLanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
+    const suppliedLanes = cut === undefined ? new Set<string>()
+        : suppliedCutLanes(geometry, flows, entities, data, cut.selectedInserters, inserterFilters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
     const throttles = throttlesOf(world, geometry, entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
@@ -622,7 +648,13 @@ function assemble(
         }
         const ends = endsOf.get(i.entity_number);
         if (ends) notes.based(ends.basis, "inserter-ends", i.entity_number);
-        const filters = e.use_filters ? itemsOfFilters(e.filters, () => notes.add("filter-no-item:filters", e.entity_number)).map((row) => row.item as string) : [];
+        const filter = inserterFilters.get(i.entity_number);
+        if (filter?.missingItem) notes.add("filter-no-item:filters", i.entity_number);
+        const control = e.control_behavior;
+        const condition = control?.circuit_condition;
+        if (control?.circuit_enabled === true && typeof condition === "object" && condition !== null && !Array.isArray(condition)) {
+            notes.add("circuit:enable", i.entity_number);
+        }
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
         if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
@@ -632,8 +664,8 @@ function assemble(
             sink,
             prototype: e.name,
             quality: e.quality,
-            ...(filters.length > 0 && { filters }),
-            ...(filters.length > 0 && e.filter_mode === "blacklist" && { filter_mode: "blacklist" }),
+            ...(filter?.items.length && { filters: filter.items }),
+            ...(filter?.blacklist && { filter_mode: "blacklist" }),
             position: position(e),
             direction: e.direction,
         } as unknown as InserterConfig;
@@ -717,6 +749,9 @@ function assemble(
 
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
     const notClocked = notClockedOf(world, entities, flows, ids);
+    const missingCircuitRecipes = cut === undefined
+        ? notClocked.filter(m => m.code === "circuit:wired-recipe" && !entityOf.get(m.entity_number)?.recipe).map(m => m.entity_number)
+        : [];
     for (const { entity_number, code } of notClocked) {
         for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);
         notes.add(code, entity_number);
@@ -838,7 +873,9 @@ function assemble(
     for (const b of ids.belts) for (const n of b.lines) for (const piece of lineOf.get(n)?.pieces ?? []) if (!rowOf.has(piece)) rowOf.set(piece, { list: "belts", id: b.id });
     const importEntities: ImportEntity[] = [...entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
         const row = rowOf.get(e.entity_number);
-        return { entity_number: e.entity_number, name: e.name, ...(row !== undefined && { row }) };
+        const editable = endsOf.has(e.entity_number) && e.control_behavior?.circuit_set_filters === true;
+        return { entity_number: e.entity_number, name: e.name, ...(row !== undefined && { row }),
+            ...(editable && { circuit_filters: inserterFilters.get(e.entity_number)!.items }) };
     });
 
     // ------------------------------------------------ what each productivity is made of, for the dialog to show
@@ -865,6 +902,7 @@ function assemble(
 
     const build: ImportBuild = {
         kind: "build",
+        ...(missingCircuitRecipes.length > 0 && { missing_circuit_recipes: missingCircuitRecipes }),
         machines: listed.machines,
         drills: listed.drills?.configs ?? [],
         inserters: listed.inserters,

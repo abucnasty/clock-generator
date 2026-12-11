@@ -130,6 +130,197 @@ describe('a pasted blueprint', () => {
     }
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
+    describe('circuit settings in a paste', () => {
+        const checkText = (row: number) => `Inserter ${row} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+        const filtersOf = (dialog: HTMLElement, row = 2) => within(dialog).getByRole('group', { name: `Inserter ${row} filters` });
+        const slotsOf = (dialog: HTMLElement, row = 2) => within(filtersOf(dialog, row));
+        const slot = (dialog: HTMLElement, name: RegExp, row = 2) => slotsOf(dialog, row).getByRole('button', { name });
+        const clearSlot = (dialog: HTMLElement, name: RegExp) => fireEvent.contextMenu(slot(dialog, name));
+        const cause = () => screen.queryByRole('alert', { name: 'This paste cannot be imported yet:' });
+        const reading = 'Reading the blueprint again…';
+        const settled = () => vi.waitFor(() => expect(screen.queryAllByText(reading)).toHaveLength(0));
+        const missingRecipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
+
+        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved' } = {}) {
+            const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) => ({ entity_number, name, position: { x, y }, ...fields });
+            const stock = (name: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
+            const arm = (isCircuit: boolean) => ({
+                direction: 0,
+                use_filters: true,
+                filters: isCircuit && settings.filters === 'empty' ? [{ index: 1 }] : [{ index: 1, name: 'iron-plate' }, { index: 2, name: 'stone' }],
+                ...(isCircuit && { control_behavior: { circuit_set_filters: true } }),
+            });
+            const entities = [
+                at(1, 'infinity-chest', 0.5, -0.5, stock('copper-plate')),
+                at(2, 'fast-inserter', 0.5, 0.5, {
+                    ...arm(false), filters: [{ index: 1, name: 'copper-plate' }],
+                    control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'copper-plate' }, comparator: '>', constant: 0 } },
+                }),
+                at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: 'copper-cable' }),
+                at(11, 'infinity-chest', 20.5, -0.5, stock('iron-plate')),
+                at(12, 'fast-inserter', 20.5, 0.5, arm(true)),
+                at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel' }),
+            ];
+            if (settings.recipe) entities.push(
+                at(40, 'assembling-machine-2', 40.5, 2.5, {
+                    ...(settings.recipe !== 'missing' && { recipe: 'iron-stick' }),
+                    control_behavior: { set_recipe: settings.recipe !== 'fixed' },
+                }),
+                at(41, 'constant-combinator', 44.5, 2.5),
+            );
+            return encodeBlueprintFileBrowser({ blueprint: {
+                item: 'blueprint', version: 562949954076673, entities, ...(settings.recipe && { wires: [[40, 1, 41, 1]] }),
+            } } as never);
+        }
+
+        async function pickItem(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, from: RegExp, to: RegExp) {
+            await user.click(slot(dialog, from));
+            const picker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
+            await user.type(picker.getByRole('textbox', { name: 'Search items' }), to.source);
+            await user.click(picker.getByRole('button', { name: to }));
+            await user.click(picker.getByRole('button', { name: 'Apply' }));
+        }
+
+        it('shows saved circuit filters as editable with a please-check and applies the edited list', async () => {
+            const { user } = Render();
+            await pasteText(blueprint());
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
+            expect(within(dialog).queryByRole('group', { name: 'Inserter 1 filters' })).toBeNull();
+            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText('please check')).toBeDefined();
+            expect(slot(dialog, /Filter 1: iron-plate/)).toBeDefined();
+            expect(slot(dialog, /Filter 2: Stone/i)).toBeDefined();
+            expect(within(dialog).getByText('Dropped the circuit condition of inserter 1. The generated clock controls it.')).toBeDefined();
+            expect(cause()).toBeNull();
+            await pickItem(user, dialog, /Filter 1: iron-plate/, /copper-ore/);
+            clearSlot(dialog, /Filter 2: Stone/i);
+            await settled();
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['copper-plate'], ['copper-ore']]);
+        });
+
+        it('starts a circuit filter without usable saved items in automatic mode', async () => {
+            Render();
+            await pasteText(blueprint({ filters: 'empty' }));
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
+            expect(slot(dialog, /Add filter 1/)).toBeDefined();
+            expect(cause()).toBeNull();
+            expect(apply().disabled).toBe(false);
+        });
+
+        it('blocks the whole paste for a missing wired recipe even when a healthy section is selected', async () => {
+            await answerWithRealWorker();
+            const { user } = Render();
+            await pasteText(blueprint({ recipe: 'missing' }));
+            const dialog = await dialogOpen();
+            expect(cause()?.textContent ?? '').toContain(missingRecipe);
+            expect(dialog.querySelector('[data-note="circuit:wired-recipe"]')).not.toBeNull();
+            expect(cause()!.compareDocumentPosition(filtersOf(dialog)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            expect(props.onUndoable).not.toHaveBeenCalled();
+            expect(within(dialog).getByRole('radio', { name: /^Section 1: 1 machine/ })).toBeDefined();
+            await user.click(within(dialog).getByRole('radio', { name: /^Section 2: 1 machine/ }));
+            await within(dialog).findByText('Section 2 picked: 1 machine');
+            expect(lastBlueprintQuery().inputs.selection).toEqual([13]);
+            const reply = workerResponse.type === 'answer' && workerResponse.answer;
+            expect(reply).toMatchObject({ selection: { units: [13] }, layout: { not_clocked: [expect.objectContaining({ entity_number: 40, code: 'circuit:wired-recipe' })] } });
+            expect(cause()?.textContent).toContain(missingRecipe);
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            expect(props.onUndoable).not.toHaveBeenCalled();
+            await pasteText(blueprint({ recipe: 'fixed' }));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(cause()).toBeNull();
+        });
+
+        it('keeps the latest filter edit through deferred replies, research and a renumbered selection, then resets on repaste', async () => {
+            const { user } = Render();
+            await pasteText(blueprint());
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
+            const releases: (() => void)[] = [];
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint') await new Promise<void>(resolve => { releases.push(resolve); });
+                return worker(query);
+            });
+            clearSlot(dialog, /Filter 2: Stone/i);
+            await pickItem(user, dialog, /Filter 1: iron-plate/, /copper-ore/);
+            await pickItem(user, dialog, /Filter 1: copper-ore/, /iron-ore/);
+            expect(releases).toHaveLength(3);
+            await act(async () => { releases[0](); });
+            expect(slot(dialog, /Filter 1: iron-ore/)).toBeDefined();
+            expect(within(dialog).getByText(reading).getAttribute('role')).toBe('status');
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await act(async () => { releases[2](); });
+            await settled();
+            await act(async () => { releases[1](); });
+            expect(slot(dialog, /Filter 1: iron-ore/)).toBeDefined();
+
+            validate.mockImplementation(worker);
+            await user.click(within(dialog).getByRole('combobox', { name: 'Research profile' }));
+            await user.click(await screen.findByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) }));
+            await settled();
+            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: ['iron-ore'] } });
+            await user.click(within(dialog).getByRole('radio', { name: /^Section 2: 1 machine/ }));
+            await within(dialog).findByText('Section 2 picked: 1 machine');
+            await settled();
+            expect(slot(dialog, /Filter 1: iron-ore/, 1)).toBeDefined();
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['iron-ore']]);
+
+            await pasteText(blueprint());
+            const refreshed = within(await screen.findByRole('group', { name: 'Inserter 2 filters' }));
+            expect(refreshed.getByRole('button', { name: /Filter 1: iron-plate/ })).toBeDefined();
+            expect(refreshed.getByRole('button', { name: /Filter 2: Stone/i })).toBeDefined();
+            expect(lastBlueprintQuery().inputs).not.toMatchObject({ inserterFilters: { 12: ['iron-ore'] } });
+        });
+
+        it('keeps Import gated while a filter edit is reread for a newly held setpoint item', async () => {
+            props.currentForm.setpoint = { item: 'iron-plate', items_per_second: 1, copies: 1 };
+            props.target = props.currentForm.setpoint;
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return worker(query);
+                const answer = blueprintAnswer(query);
+                return answer.kind === 'build' ? { ...answer, suggested_target: Option.none } : answer;
+            });
+            const { user } = Render();
+            await pasteText(blueprint());
+            const dialog = await dialogOpen();
+            expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
+            const releases: (() => void)[] = [];
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind === 'pasted-blueprint') await new Promise<void>(resolve => { releases.push(resolve); });
+                return worker(query);
+            });
+            clearSlot(dialog, /Filter 2: Stone/i);
+            expect(lastBlueprintQuery().inputs.setpoint?.item).toBe('iron-plate');
+            expect(releases).toHaveLength(1);
+            const setpoint = within(within(dialog).getByRole('group', { name: 'Setpoint' }));
+            expect(setpoint.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
+            await typeInto(user, setpoint.getByRole('textbox', { name: 'Items per second' }), '2');
+            expect(releases).toHaveLength(1);
+            await act(async () => { releases[0](); });
+            expect(releases).toHaveLength(2);
+            expect(lastBlueprintQuery().inputs.setpoint?.item).not.toBe('iron-plate');
+            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: ['iron-plate'] } });
+            expect(apply().disabled).toBe(true);
+            tryApply();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await act(async () => { releases[1](); });
+            await settled();
+            await user.click(apply());
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters[1].filters).toEqual(['iron-plate']);
+        });
+    });
     /**
      * A blueprint of copies of one unit of two machines, written as the game's JSON. A copy, top to bottom: an infinity chest
      * of copper plates, an assembler of copper cable, an assembler of electronic circuits that takes the cable and iron plates
