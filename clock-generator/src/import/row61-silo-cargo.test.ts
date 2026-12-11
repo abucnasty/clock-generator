@@ -22,7 +22,8 @@ function paste({ feed, filter, item = "rocket-fuel", recipe_quality = "rare", ot
     { feed?: string; filter?: string; item?: string; recipe_quality?: string; otherNormal?: boolean }): ImportOutcome {
     const belt = (id: number, x: number, y: number) => at(id, "turbo-transport-belt", x, y, { direction: 4 });
     const entities = [
-        ...(feed ? feeder(1, 0.5, 0.5, item, feed) : []),
+        // The chest behind the belt closes its mouth so the feeder supplies the only loaded lane.
+        ...(feed ? [...feeder(1, 0.5, 0.5, item, feed), at(8, "steel-chest", -0.5, 0.5)] : []),
         belt(3, 0.5, 0.5), belt(4, 1.5, 0.5), belt(5, 2.5, 0.5),
         at(6, "stack-inserter", 1.5, 1.5, { quality: "legendary", direction: 0,
             ...(filter && { use_filters: true, filter_mode: "whitelist", filters: [{ index: 1, name: item, quality: filter, comparator: "=" }] }),
@@ -31,11 +32,7 @@ function paste({ feed, filter, item = "rocket-fuel", recipe_quality = "rare", ot
         ...(otherNormal ? [...feeder(20, 20.5, 0.5, item, "normal"), belt(22, 20.5, 0.5)] : []),
     ];
     const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: { item: "blueprint", version: 562949954076673, entities } }))).toString("base64");
-    const first = importBlueprint(text, { research, answers: {} }, data);
-    if (first.kind === "problem") return first;
-    const answers = Object.fromEntries(first.questions.filter(question => question.reason === "outside-feed")
-        .map(question => [question.key, item]));
-    return Object.keys(answers).length === 0 ? first : importBlueprint(text, { research, answers }, data);
+    return importBlueprint(text, { research, answers: {} }, data);
 }
 
 const problem = { kind: "problem", problem: "silo-belt-item-quality", entity_number: 6 };
@@ -75,6 +72,7 @@ it.each([
     const line = build.layout.lines.find(layout => layout.belt === belt?.id);
     const laneIndex = line?.lane_lines?.findIndex(lane => lane === drop?.line) ?? -1;
     expect(belt?.lanes[laneIndex]?.ingredient).toBe(options.item);
+    expect(belt?.lanes.map(lane => lane.ingredient).filter(Boolean)).toEqual([options.item]);
     const config = ConfigSchema.parse(pasteConfigOf(build, { item: "iron-gear-wheel", copies: 1, items_per_second: 1 }));
     expect(config.chests).toContainEqual(expect.objectContaining({ id: idOf(7), type: "rocket-silo", recipe_quality: options.recipe_quality }));
     expect(insertersScopeProblem(config)).toBeNull();

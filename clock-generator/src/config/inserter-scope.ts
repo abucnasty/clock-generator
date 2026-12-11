@@ -464,6 +464,7 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
         && configuredHandSize(inserter) === 16
         && (inserter.source.pickup_layout ?? "side-straight") === "side-straight"
         && belt?.type === "turbo-transport-belt"
+        && belt.lanes.filter(lane => lane.ingredient !== "" && !silo.toInput(lane.ingredient)).length === 1
         && belt.lanes.every(lane => !items.includes(lane.ingredient) || (lane.stack_size === 4 && lane.lane_end?.kind === "dead_end"))
         && items.every(item => pickupHandOf(16, item) === 16);
     return recorded ? null : "silo-cargo-unproven";

@@ -43,6 +43,16 @@ it("refuses matching fuel on a reachable lane before stepping", () => {
     });
 });
 
+it.each([
+    { second: plate, filters: [plate] },
+    { second: fuel, filters: [plate, fuel] },
+    { second: fuel, filters: [plate] },
+])("refuses cargo on both lanes with $second on the second lane and whitelist $filters", ({ second, filters }) => {
+    expect(native(configOf(plate, "rare", filters, second))).toMatchObject({
+        ok: false, refused: "inserter:7: This belt pickup into rocket cargo is not supported.",
+    });
+});
+
 it("keeps the chest-fed rare-recipe silo loading normal rocket fuel", () => {
     const scenario = containerMechanicCases().find(candidate => candidate.name === "silo-sink-rare")!;
     const config = ConfigSchema.parse(scenario.config);
@@ -100,4 +110,30 @@ it("keeps the undelivered part of an earned hand once the cargo reaches its weig
     const { rows } = replay(plate, "normal", 32, 992);
     expect(rows[4]).toMatchObject({ held: 16, picked: 16, dropped: 0, cargo: 992 });
     expect(rows.slice(8)).toEqual(rows.slice(8).map(row => ({ ...row, held: 8, picked: 16, dropped: 8, cargo: 1000 })));
+});
+
+it("shares silo weight between chest-fed plates and fuel from a single belt lane", () => {
+    const config = configOf(fuel, "rare");
+    const plateFeeder = "inserter:8";
+    const build = ConfigSchema.parse({
+        ...config,
+        chests: [...(config.chests ?? []), { id: 4, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] }],
+        inserters: [...config.inserters, {
+            id: 8, source: { type: "chest", id: 4 }, sink: { type: "chest", id: 3 },
+            prototype: "stack-inserter", quality: "legendary", stack_size: 16,
+            overrides: { enable_control: { mode: "ALWAYS" } },
+        }],
+    });
+    const steps: PartStep[] = [
+        { control: { inserter: plateFeeder, enabled: false, looks_ahead: false, game_clock: false } },
+        { container_add: { container, item: plate, quantity: 950 } },
+        ...Array.from({ length: 32 }, (): PartStep => ({ tick: {} })),
+        { container: { container, item: plate } },
+        { container: { container, item: fuel } },
+        { hand: { inserter } },
+    ];
+    // 950 plates leave 50,000 weight, enough for five rocket fuel.
+    expect(askCorePart(build, steps, options).answers.slice(-3)).toEqual([
+        950, 5, expect.objectContaining({ item: fuel, quantity: 11, picked: 16, dropped: 5 }),
+    ]);
 });

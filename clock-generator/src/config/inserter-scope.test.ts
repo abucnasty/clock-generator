@@ -1388,7 +1388,18 @@ describe("a belt pickup into rocket cargo", () => {
             inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-recipe" })],
             message: expect.stringContaining("This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked."),
         });
-        expect(insertersScopeProblem(silo("rare", ["iron-plate", item]))).toBeNull();
+        expect(insertersScopeProblem(silo("rare", [item]))).toBeNull();
+    });
+
+    it.each([
+        { second: "iron-plate", filters: ["iron-plate"] },
+        { second: "rocket-fuel", filters: ["iron-plate", "rocket-fuel"] },
+        { second: "rocket-fuel", filters: ["iron-plate"] },
+    ])("refuses cargo on both lanes with $second on the second lane and whitelist $filters", ({ second, filters }) => {
+        expect(beltPickupSinkRefusal(silo("rare", ["iron-plate", second], filters))).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
+            message: expect.stringContaining("This belt pickup into rocket cargo is not supported."),
+        });
     });
 
     it("keeps an unrecorded cargo approach separate from a recipe feed", () => {

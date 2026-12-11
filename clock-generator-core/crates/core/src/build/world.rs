@@ -684,19 +684,20 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let b = &belts[bi].1;
                 let sink_is_chest = a.sink.0 == "chest" && {
                     let chest = &chests[chest_index(a.sink.1)].1;
-                    let silo = chest.slots.as_ref().is_some_and(|slots| slots.silo.is_some());
-                    if silo && !a.items.is_empty() {
+                    let silo = chest.slots.as_ref().and_then(|slots| slots.silo.as_ref());
+                    if let Some(silo) = silo.filter(|_| !a.items.is_empty()) {
                         let recorded = a.kind.0 == "stack-inserter" && a.kind.1 == "legendary"
                             && src.layout == "side-straight" && b.speed == 60.0 && a.stack_size == 16.0
                             && a.hands.iter().all(|&hand| hand == 16.0)
+                            && b.lanes.iter().filter(|lane| !lane.item.is_empty() && !silo.input_items.contains(&lane.item)).count() == 1
                             && b.lanes.iter().filter(|lane| a.items.contains(&lane.item))
                                 .all(|lane| lane.stack == 4.0 && lane.stated_end == Some(true));
                         if !recorded {
-                            return Err(format!("{}: a belt pickup into rocket cargo outside the supported combinations", a.id));
+                            return Err(format!("{}: This belt pickup into rocket cargo is not supported.", a.id));
                         }
                     }
                     // A belt carrying nothing this slot container accepts has no item to pick up.
-                    silo || chest.buffer.is_some() || (chest.slots.is_some() && a.items.is_empty())
+                    silo.is_some() || chest.buffer.is_some() || (chest.slots.is_some() && a.items.is_empty())
                 };
                 if a.sink.0 != "machine" && !sink_is_chest {
                     return Err(format!("{}: a belt pickup into neither a machine nor a buffer chest", a.id));
