@@ -27,7 +27,7 @@ import { furnaceBuild } from '../test/furnaceBuild';
 import { generate } from '../test/coreGeneration';
 import { straightTurboPickup } from '../test/straightTurboPickup';
 import { Option } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
 
 /** Every response the worker posted in this test, in order */
 let posted: WorkerResponse[];
@@ -724,12 +724,19 @@ describe('a belt pickup into a chest moves one item', () => {
 
         async function stableClock(config: Config) {
             const { results: [messages] } = await generate(config, coreAssets);
+            // The helper strips runId from worker responses, then appends the page's selection.
+            const responses = messages.slice(0, -1) as (
+                | Omit<PlannedResponse, 'runId'>
+                | Omit<PrimaryCompletedResponse, 'runId'>
+                | Omit<TaskCompletedResponse, 'runId'>
+            )[];
+            const selection = messages.at(-1) as { selected: string | null } | undefined;
             const alternativesOf = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
                 run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternativesOf)];
-            const alternatives = messages.flatMap(message => message.type === 'primary-completed'
-                ? alternativesOf(message.primary as ClockAlternativeRunView | null)
-                : message.type === 'task-completed' ? alternativesOf(message.run as ClockAlternativeRunView | null) : []);
-            const clock = alternatives.find(alternative => alternative.id === messages.at(-1)?.selected);
+            const alternatives = responses.flatMap(response => response.type === 'primary-completed'
+                ? alternativesOf(response.primary)
+                : response.type === 'task-completed' ? alternativesOf(response.run) : []);
+            const clock = alternatives.find(alternative => alternative.id === selection?.selected);
             expect(clock?.verdict).toBe('stable');
             return clock!;
         }
