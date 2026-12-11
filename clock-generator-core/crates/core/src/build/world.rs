@@ -736,7 +736,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 match a.drop_spot {
                     Some(spot) => {
                         let lane = belt_states[bi].lanes[spot.lane as usize - 1];
-                        Drop::Belt { belt: bi, lanes: vec![lane], traffics: vec![shared_of[lane]], spot_ticks: ticks_per_tile * spot.position, at_spot: true }
+                        Drop::Belt { belt: bi, lanes: vec![lane], traffics: vec![shared_of[lane]], spot_ticks: ticks_per_tile * spot.position, at_spot: true, max_stack: a.max_belt_stack }
                     }
                     None => Drop::Belt {
                         belt: bi,
@@ -744,6 +744,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                         traffics: drop_traffic[k].iter().map(|(_, t)| *t).collect(),
                         spot_ticks: ticks_per_tile * 0.5,
                         at_spot: false,
+                        max_stack: a.max_belt_stack,
                     },
                 }
             }
@@ -839,7 +840,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             stock_caps,
             shared_caps: vec![],
             output_belt: None,
-            arm_waits: None,
+            arm_waits: None, drop_log: None,
         },
         disturb: vec![],
         leads: None,

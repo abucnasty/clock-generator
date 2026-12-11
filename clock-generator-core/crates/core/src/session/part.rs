@@ -75,12 +75,16 @@
 //! Recorders, kept only where a step asks for them by name (a request that asks none keeps none):
 //! - `watch_arm {}`: the pickup arms' waits for their travel kept from here on (`Belts::arm_waits`); null.
 //!   `arm_waits {inserter}`: the ticks the inserter's arm waited, in order; a list
+//! - `watch_drops {}`: the stacks the inserters put down on belts kept from here on (`Belts::drop_log`); null.
+//!   `drops {inserter}`: the inserter's stacks, each [tick, lane from 1, landing in 1/256 tile along the lane's own
+//!   traffic or null on an output belt run, count], in order; a list
 //! - `observe {}`: the update list observed from here on (`Scheduling::events`, the TypeScript's `observing`); null.
 //!   `events {}`: the events told since the last `events`, each `[kind, inserter, cause]` (world/scheduling.rs `EVENT_NAMES`,
 //!   `CAUSE_NAMES`); a list
 //!
 //! The answer: `{"ok": true, "kind": "part", "build": {"machines": [{id, inputs: [{item, limit}], fuel_limit}],
-//! "inserters": [{id, swing_ticks, hands: [{item, hand}], belt_pickup: {lengths, radius} or null}], "world_order": [the
+//! "inserters": [{id, swing_ticks, hands: [{item, hand}], belt_pickup: {lengths, radius} or null, plan_drop_ticks: the
+//! ticks the plan's build gives its drop, or null}], "world_order": [the
 //! inserters' ids in the World's order]}, "answers": [one a step]}`; a step that cannot be applied refuses the request.
 //! The options: none (`{}`), or `{"competing_takers_order": ...}`, the build made with the takers of one machine in that
 //! order as a run makes it (`config::world_of_in`). With `configured_controls: true` the world starts on its configured clocks.
@@ -363,7 +367,7 @@ impl Parts {
             "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" => self.machine_step(kind, args),
             "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
             "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
-            "watch_arm" | "arm_waits" | "observe" | "events" => self.watch_step(kind, args),
+            "watch_arm" | "arm_waits" | "watch_drops" | "drops" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
         }
     }
@@ -937,6 +941,15 @@ impl Parts {
                 let waits = world.belts.arm_waits.as_ref().ok_or("part: arm_waits asked with no watch_arm before it")?;
                 Ok(json!(waits.iter().filter(|w| w.0 == k).map(|w| w.1).collect::<Vec<_>>()))
             }
+            "watch_drops" => {
+                world.belts.drop_log.get_or_insert_with(Vec::new);
+                Ok(Value::Null)
+            }
+            "drops" => {
+                let k = Self::inserter(labels, text(args, "inserter")?)?;
+                let log = world.belts.drop_log.as_ref().ok_or("part: drops asked with no watch_drops before it")?;
+                Ok(json!(log.iter().filter(|d| d.inserter == k).map(|d| json!([d.tick, d.lane, d.landing, d.count])).collect::<Vec<_>>()))
+            }
             "observe" => {
                 world.sched.events.get_or_insert_with(Vec::new);
                 Ok(Value::Null)
@@ -1013,6 +1026,8 @@ fn part_options(options_text: &str) -> Result<(config::TakerOrder, bool, bool), 
 pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[OrderedJsonValue], data: &config::FactorioGameData, radius: &RadiusTable) -> Result<String, String> {
     let (order, controlled, any_belt_pickup) = part_options(options_text)?;
     let mut listed = Vec::new();
+    // the planner's drop ticks of each inserter, as the plan's build gives them
+    let mut drop_ticks: Vec<(String, f64)> = Vec::new();
     let built = match config {
         None if controlled => return Err("part: configured controls without a config".into()),
         None if order != config::TakerOrder::DESCENDING => return Err("part: a taker order without a config".into()),
@@ -1020,12 +1035,19 @@ pub fn answer(config: Option<&config::Config>, options_text: &str, steps: &[Orde
         Some(cfg) => {
             let build = if any_belt_pickup { crate::build::build_of_any_belt_pickup(cfg, data)? } else { config::build_of(cfg, data)? };
             if steps.iter().any(|step| step.get("timeline_start").is_some()) { listed = build.inserters_listed(); }
+            drop_ticks = build.plan_build().inserters.iter().filter_map(|a| a.drop_ticks.clone().ok().map(|ticks| (a.key.clone(), ticks))).collect();
             Some(config::world_of_in(&build, data, radius, controlled, order, &[])?)
         }
     };
     let mut parts = Parts { built, listed, timeline: None, traffics: Vec::new(), stocks: Vec::new(), motions: Vec::new(), scheduler: None };
     let answers = steps.iter().map(|step| parts.step(step)).collect::<Result<Vec<_>, _>>()?;
-    let build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
+    let mut build = parts.built.as_ref().map_or_else(|| Value::Object(Map::new()), |(w, l)| build_facts(w, l));
+    if let Some(inserters) = build.get_mut("inserters").and_then(Value::as_array_mut) {
+        for inserter in inserters {
+            let ticks = drop_ticks.iter().find(|(key, _)| inserter["id"] == key.as_str()).map(|(_, ticks)| *ticks);
+            inserter["plan_drop_ticks"] = json!(ticks);
+        }
+    }
     Ok(crate::contracts::response::KindAnswer::Part { build, answers }.text())
 }
 

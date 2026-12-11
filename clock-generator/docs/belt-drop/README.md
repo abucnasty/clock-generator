@@ -40,7 +40,7 @@ hood, open half) are used here.
 - **The simulator's lane rule** (`LaneTraffic`) reproduces the game's first hand on a straight line with an empty lane (at every belt stack
   size, from every side and direction), on a lane with half of it taken and on a full lane, and nearly so with three quarters taken. It
   differs in some phases of a stream that fills a quarter of the lane (6 of 24 first hands at each belt stack size), on a line that ends at
-  the inserter, on every underground end (the simulator has no such drop), and for every kind but the stack inserter at a belt stack of
-  more than one.
+  the inserter and at the entrance and exit of every underground belt (the simulator has no such drop). Every kind but the stack
+  inserter puts down one item a drop in the simulator too, at every belt stack size.
 
 Publishing remains on hold.

@@ -555,6 +555,9 @@ struct Inserter {
     /// Its hand by item (`hand_sizes`); the configured hand for any other
     hands: Vec<f64>,
     stack_size: f64,
+    /// The most it puts down in one drop onto a belt (the prototype's `max_belt_stack_size`: 4 for a stack inserter, 1
+    /// for every other inserter); a drop is the smaller of this and the lane's stack
+    max_belt_stack: f64,
     swing_ticks: f64,
     waits_for_full_hand: bool,
     /// The arm's reach a tick in 1/256 tile, for a kind of the belt pickup calibration (legendary stack inserter)
@@ -698,7 +701,9 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         }
         belt_source = Some(BeltSource { layout, near_lane: c.source.near_lane, length });
     }
-    // inserterHands, effectiveHandSize: onto a belt, a hand of at least a lane stack is floored to whole lane stacks
+    // inserterHands, effectiveHandSize: onto a belt, a hand of at least what the inserter puts down a drop is floored to
+    // whole drops: the lane's stack for a stack inserter, one item (so the whole capacity) for every other inserter
+    let max_belt_stack = proto["max_belt_stack_size"].as_f64().unwrap_or(1.0);
     let sink_lanes: Option<&[BeltLaneOf]> = if c.sink.kind == "belt" { Some(&belt(c.sink.id)?.lanes) } else { None };
     if let (Some(lanes), Some(spot)) = (sink_lanes, c.sink.drop) {
         if spot.lane as usize > lanes.len() || spot.lane == 0 {
@@ -722,10 +727,11 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                     }
                     max
                 });
-                if capacity < lane.stack {
+                let put = libm::fminimum(lane.stack, max_belt_stack);
+                if capacity < put {
                     capacity
                 } else {
-                    (capacity / lane.stack).floor() * lane.stack
+                    (capacity / put).floor() * put
                 }
             }
         };
@@ -767,6 +773,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         items,
         hands,
         stack_size,
+        max_belt_stack,
         swing_ticks,
         waits_for_full_hand: proto["wait_for_full_hand"] == true,
         arm_extension,
@@ -1179,7 +1186,7 @@ impl Build {
             Some(k) => a.hands[k],
             None => a.hands.iter().fold(a.stack_size, |m, &h| libm::fminimum(m, h)),
         };
-        crate::plan::belt_drop_ticks(belt.speed, lane.stack, hand)
+        crate::plan::belt_drop_ticks(belt.speed, libm::fminimum(lane.stack, a.max_belt_stack), hand)
     }
 
     /// The facts the plan reads (planning/plan.rs), in the config's orders: the entity registry's and the planner graph's

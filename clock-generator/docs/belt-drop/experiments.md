@@ -40,9 +40,10 @@ earlier calibration's own baseline file (`speed-expectations.json.zst`, turbo): 
 "The simulator" is its lane rule for a belt drop (`LaneTraffic`, used by `BeltHandDrop`; the rule is in
 [the simulator page](../simulator.md#a-stack-inserter-dropping-onto-a-moving-lane)) and, for an empty lane, `Belt.amountToDropAtTick`. The
 comparison is made offline (`recordings.test.ts`, `simulator-replay.ts`): for the first hand of each scenario on a straight line the
-simulator is given the hand it would give that inserter (the configured hand cut to whole belt stacks), the tick the hand first tries to drop
+simulator is given the hand it would give that inserter (a stack inserter's configured hand cut to whole belt stacks), the tick the hand first tries to drop
 (the game's pickup and its wait on an empty lane) and the scenario's own stream of copper as the stock on the lane, and its stacks'
-ticks, sizes and places are set against the game's. No simulator code was changed.
+ticks, sizes and places are set against the game's. The rows for the other kinds give the simulator as it is now: a replay through its
+tick (`tests/core/replays/belt-drop-kinds.test.ts`, `belt-drop-timing.test.ts`).
 
 | Case | Game | Simulator today | Verdict |
 | --- | --- | --- | --- |
@@ -54,7 +55,7 @@ ticks, sizes and places are set against the game's. No simulator code was change
 | An underground end the line flows through, 7 approaches | In the probe: `0,1,3,5,7,…` (the third stack a tick later) for 6; `entrance-from-downstream` `0,1,2,4,…`; the stacks read on a 0.5-tile open half. On the scaffolds of three sample builds (2.1.24), ten inserters that drop onto an underground end dropped at `0,1,2,4`; which layouts give which is open ([#678](https://github.com/abucnasty/clock-generator/issues/678)) | no underground drop: a belt drop with `0,1,2,4,…` at the middle of a tile | **differs** in where every stack lands; from the third stack on it differs from the probe's cells and equals the scaffolds' drops |
 | A drop into the hood of an exit, where the line ends | two stacks, then none | the whole hand | **differs** |
 | Other kinds than the stack inserter, belt stack 1 | one item a drop, `0,1,2,4,…` | one stack of 1 item a drop: the same | **equal** |
-| Other kinds than the stack inserter, belt stack 3 or 4 | one item a drop (`0,1,2,4` for a hand of 4; 12 drops over 21 ticks for the bulk inserter's 12); the hand is not cut to whole belt stacks (4 at belt stack 3) | whole belt stacks: one drop of 4 for a hand of 4 (belt stack 4), a hand of 3 for the basic inserter at belt stack 3, three drops of 4 for the bulk inserter | **differs**: the hand's drop phase is 4 ticks (basic, long-handed, fast) to 16–18 ticks (bulk) shorter in the simulator, which puts the hand's items in one slot of the lane where the game uses four |
+| Other kinds than the stack inserter, belt stack 2, 3 or 4 | one item a drop (`0,1,2,4` for a hand of 4; 12 drops over 21 ticks for the bulk inserter's 12); the hand is not cut to whole belt stacks (4 at belt stack 3) | one item a drop, the hand not cut: the same, on the four belts at every quality for a side drop onto an empty lane | **equal** |
 | The swing from chest to belt (delay to the first drop), all five kinds, both qualities | `rotation + 1`: 35, 14, 24, 9, 12, 4, 12, 4, 12, 4 | `rotationTicks(prototype, quality) + 1` | **equal** |
 | Lane choice by approach | the lane farther from the inserter for a side drop; the right lane (2) for a drop along the line, either way; the same for every kind | a hand with no named drop spot takes the lane of its item or the larger stack; the config's `drop` names the lane | not compared (the config names the lane, as the [lane probe](../../tests/game/mechanics/belt-drop-lane/README.md) says) |
 
@@ -73,8 +74,8 @@ stream stack counts as ahead of the landing (on the offline replay, scratch only
 
 For the release that takes #388's simulator half; none of it is done here.
 
-1. A drop's size by kind: one item a drop for every inserter except the stack inserter (and no cutting of its hand to whole belt stacks), the
-   stack inserter's belt stack as now.
+1. Done: a drop's size by kind. Every inserter except the stack inserter puts down one item a drop and keeps its whole hand; the stack
+   inserter puts down the belt stack.
 2. A line that ends: a belt (or an underground exit) the config marks as ending at the inserter holds the last tile's room (four stacks a
    lane, two on an exit's open half), and the hand waits for it; the rule's free-drain assumption holds only without it.
 3. Underground ends as drop targets, with their tick pattern (`0,1,3,5,…` in the probe, `0,1,2,4,…` across an entrance's hood and on the scaffolds' underground ends, which

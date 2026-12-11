@@ -558,6 +558,21 @@ pub struct Belts {
     /// The pickup arms' waits for their travel (the trace's `arm_travel` waits of BeltHandPickup.takeFromBelt), (inserter,
     /// tick) in the order made: kept only where a part request asks for them (part.rs `watch_arm`), never in a run
     pub arm_waits: Option<Vec<(usize, i64)>>,
+    /// The stacks the inserters put down on belts, in the order made: kept only where a part request asks for them
+    /// (part.rs `watch_drops`), never in a run
+    pub drop_log: Option<Vec<DropPut>>,
+}
+
+/// One stack an inserter put down on a belt
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DropPut {
+    pub inserter: usize,
+    pub tick: i64,
+    /// The lane of the belt, from 1 in the config's order
+    pub lane: usize,
+    /// Where the stack landed on a lane's own traffic, in 1/256 tile along it; none on an output belt run
+    pub landing: Option<f64>,
+    pub count: f64,
 }
 
 impl Belts {

@@ -4,6 +4,8 @@ import { type Drop, type Hand, summarise } from "../../game/mechanics/belt-drop-
 import { ALL_RUNS, type DropCase, type DropRun } from "../../game/mechanics/belt-drop-timing/cases";
 import { loadRecording, type TrimmedRecording } from "../../game/mechanics/belt-drop-timing/recording";
 import { askCorePart, handOf, type PartStep } from "../core-part";
+import { firstDifference, recordedCaseHands, replayedCase } from "./belt-drop-kinds";
+import { GEOMETRY_EXCEPTIONS } from "./belt-drop-geometry-exceptions";
 import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
@@ -26,6 +28,12 @@ const offsetsOf = (hand: Hand): number[] => hand.drops.map(drop => drop.tick - h
 const delayOf = (hand: Hand): number => hand.drops[0].tick - hand.pickup;
 const LEGENDARY = "legendary-stack";
 const name = (approach: string, state: string, kind = LEGENDARY, direction = "east") => `${approach}-${direction}-${kind}-${state}`;
+
+/** The approach and lane state of a case, and the same with the phase of a stream left out (the phase a hand meets depends on the kind's swing) */
+const stateOf = (spec: DropCase): string => `${spec.approach} ${spec.name.match(/-(empty|d\d+-p\d|full|queue\d)$/)![1]}`;
+const placeOf = (spec: DropCase): string => stateOf(spec).replace(/-p\d$/, "");
+const STATES = ["back", "left", "right"].flatMap(approach => ["d50-p0", "d50-p2", "empty", "full"].map(state => `${approach} ${state}`))
+    .concat(["empty", "queue2", "queue3", "queue4"].map(state => `front ${state}`)).sort();
 
 const INSERTER = "inserter:1";
 const UNITS = 256;
@@ -212,7 +220,6 @@ describe("the core's lane rule against the game (the core's lane traffic, with t
     // [cases on a straight line, those the core reproduces: the ticks and the landings of the first hand]
     const COUNTS: Record<string, [number, number]> = {
         "stack-1": [82, 68], "stack-2": [82, 68], "stack-3": [82, 68], "stack-4": [82, 72],
-        "kinds-1": [160, 124], "kinds-3": [160, 23], "kinds-4": [160, 25],
     };
     test.each(Object.keys(COUNTS))("%s", runName => {
         const results = compareRun(run(runName), recording(runName));
@@ -252,15 +259,46 @@ describe("the core's lane rule against the game (the core's lane traffic, with t
         expect(front.game.counts.length).toBe(4);
         expect(front.sim!.counts.length).toBe(16);
     });
+});
 
-    test("a kind that is not the stack inserter, on belt stacks of 3 and 4: the core drops whole belt stacks, the game one item at a time", () => {
-        for (const [runName, simDrops] of [["kinds-4", [4]], ["kinds-3", [3]]] as const) {
-            const result = compareRun(run(runName), recording(runName)).find(it => it.name === name("left", "empty", "inserter-legendary"))!;
-            expect(result.game.counts).toEqual([1, 1, 1, 1]);
-            expect(result.sim!.counts).toEqual(simDrops);
-        }
-        const bulk = compareRun(run("kinds-4"), recording("kinds-4")).find(it => it.name === name("left", "empty", "bulk-inserter-legendary"))!;
-        expect(bulk.game.counts.length).toBe(12);
-        expect(bulk.sim!.counts).toEqual([4, 4, 4]);
+/**
+ * The geometry cases of the kinds runs (turbo, normal and legendary: 16 cases for each of the 10 kind and quality pairs a
+ * run) through the core's tick: the config of the case, the line seeded with the probe's stream and queue, the chest
+ * filled at the run's tick. Every pickup, held count and drop to the end of the run is compared. A case either matches or
+ * is listed in belt-drop-geometry-exceptions.ts with the first thing that differs.
+ */
+describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s through the core's tick", runName => {
+    const drop_run = run(runName);
+    const belt_stack = (drop_run.force?.belt_stack_size_bonus ?? 3) + 1;
+    const difference = (spec: DropCase): string | null =>
+        firstDifference(recordedCaseHands(recording(runName).scenarios[spec.name]!.hands), replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks));
+    const others = drop_run.scenarios.filter(spec => spec.inserter !== "stack-inserter");
+    const controls = drop_run.scenarios.filter(spec => spec.inserter === "stack-inserter");
+
+    test("128 cases of the four other kinds and 32 of the stack inserter, 16 for each kind and quality", () => {
+        expect([others.length, controls.length]).toEqual([128, 32]);
+        const pairs = new Map<string, string[]>();
+        for (const spec of drop_run.scenarios) pairs.set(`${spec.inserter} ${spec.quality}`, [...pairs.get(`${spec.inserter} ${spec.quality}`) ?? [], stateOf(spec)]);
+        expect(pairs.size).toBe(10);
+        for (const states of pairs.values()) expect(states.sort()).toEqual(STATES);
     });
+
+    test.each(others.map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
+        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
+    });
+
+    test.each(controls.map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
+        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
+    });
+
+    test("a listed case of another kind is on an approach and a lane state on which the legendary stack inserter's is listed", () => {
+        const listed = (spec: DropCase) => `${runName} ${spec.name}` in GEOMETRY_EXCEPTIONS;
+        const of_controls = new Set(controls.filter(spec => spec.quality === "legendary").filter(listed).map(placeOf));
+        expect(others.filter(listed).filter(spec => !of_controls.has(placeOf(spec))).map(spec => spec.name)).toEqual([]);
+    });
+});
+
+test("every listed geometry exception names a case of the kinds runs", () => {
+    const names = new Set(["kinds-1", "kinds-3", "kinds-4"].flatMap(runName => run(runName).scenarios.map(spec => `${runName} ${spec.name}`)));
+    expect(Object.keys(GEOMETRY_EXCEPTIONS).filter(key => !names.has(key))).toEqual([]);
 });
