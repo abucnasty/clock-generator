@@ -21,7 +21,7 @@ pub use inserter::{
     WAITING_FOR_SINK,
 };
 pub use machine::{
-    Burner, ByProduct, CraftNeed, InputView, InvKind, Machine, MachineStatus, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
+    Burner, ByProduct, CraftNeed, FluidByproduct, InputView, InvKind, Machine, MachineStatus, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
     NO_FUEL, WORKING,
 };
 
@@ -142,6 +142,54 @@ pub(crate) mod tests {
         m.inventory.add(calcite, 1.0);
         for _ in 0..481 { m.crafting_tick(&mut sched); }
         assert_eq!(m.total_crafted, 1500.0);
+    }
+
+    #[test]
+    fn lava_fluid_payouts_stop_when_the_stone_outlet_closes_and_resume_when_it_opens() {
+        use serde_json::json;
+        let config = json!({
+            "setpoint": {"item":"molten-iron","items_per_second":37.5,"copies":1},
+            "machines": [{"id":1,"recipe":"molten-iron-from-lava","prototype":"foundry","crafting_speed":4,"productivity":50}],
+            "chests": [
+                {"id":1,"type":"infinity-chest","item_filter":[{"item_name":"calcite","request_count":10}]},
+                {"id":2,"type":"infinity-chest","item_filter":[],"remove_unfiltered_items":true}
+            ],
+            "inserters": [
+                {"id":1,"prototype":"bulk-inserter","quality":"normal","stack_size":1,"source":{"type":"chest","id":1},"sink":{"type":"machine","id":1}},
+                {"id":2,"prototype":"bulk-inserter","quality":"normal","stack_size":5,"source":{"type":"machine","id":1},"sink":{"type":"chest","id":2}}
+            ],
+            "belts":[]
+        });
+        let mut world = fixture_world(config);
+        let stone = world.items.iter().position(|name| name == "stone").unwrap();
+        let mut stock = crate::stock::Stock::of(&world, None).unwrap();
+        assert!(stock.machines[0].fluid_produced.is_some(), "the lava foundry must track its molten iron");
+        let calcite = world.items.iter().position(|name| name == "calcite").unwrap();
+        let taker = world.inserters.iter().position(|inserter| inserter.items.contains(&stone)).unwrap();
+        world.inserters[taker].control = game_clock(30_000, vec![12_000], vec![29_999], 0);
+        let advance = |world: &mut World, stock: &mut crate::stock::Stock, ticks| {
+            for _ in 0..ticks {
+                world.run_tick().unwrap();
+                stock.record(world);
+            }
+        };
+        let fluid = |stock: &crate::stock::Stock| *stock.machines[0].fluid_produced.as_ref().unwrap().last().unwrap();
+        advance(&mut world, &mut stock, 8_000);
+        let machine = &world.machines[0];
+        assert!(machine.output_blocked());
+        assert!(machine.inventory.get(stone) > 0.0);
+        assert!(world.containers[0].inventory.get(calcite) > 0.0);
+        assert_eq!(stock.machines[0].outputs.len(), 1);
+        assert_eq!(world.inserters[taker].items_dropped, 0.0);
+        assert!(fluid(&stock) >= 750.0);
+        let stopped = (machine.crafts_started, fluid(&stock), machine.inventory.get(stone));
+        advance(&mut world, &mut stock, 1_200);
+        let machine = &world.machines[0];
+        assert_eq!((machine.crafts_started, fluid(&stock), machine.inventory.get(stone)), stopped);
+        advance(&mut world, &mut stock, 3_500);
+        assert!(world.inserters[taker].items_dropped > 0.0);
+        assert!(world.machines[0].crafts_started > stopped.0);
+        assert!(fluid(&stock) > stopped.1);
     }
 
     pub(crate) fn belt_machine(recipe: &str, stack_size: u8) -> World {
@@ -291,7 +339,7 @@ pub(crate) mod tests {
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             pending_output: 0.0, products_finished: 0, bonus_progress: 0.0, carry: vec![-1.0], output_item: Some(2), output_amount: 1.0,
             output_stack_size: 100.0, amount_per_bonus: 1.0, bonus_per_craft: 3.0, ingredients_blocked_at: 12.0,
-            output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![],
+            output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None,
             target: None, counts_own_output: false,
             inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false }, InputView { item: 0, limit: 24.0, self_kept: false }],
             output_views: vec![(2, 12.0)], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],

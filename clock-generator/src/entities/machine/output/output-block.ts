@@ -32,13 +32,13 @@ function forFurnace(recipe: RecipeMetadata): OutputBlock {
 /** A machine set to its recipe: overload multiplier times a craft's amount, the stack for a recipe with no item ingredients */
 function forMachine(recipe: RecipeMetadata, overloadMultiplier: OverloadMultiplier): OutputBlock {
     const stack_size = recipe.outputs[0].item.stack_size
-    const overload_quantity = overloadMultiplier.overload_multiplier * recipe.output.amount
+    const overload_quantity = overloadMultiplier.overload_multiplier * recipe.outputs[0].amount
     if (recipe.inputsPerCraft.size === 0) {
         // no output block condition since no item inputs
         return itemStackSize(recipe);
     }
     return {
-        item_name: recipe.output.name,
+        item_name: recipe.outputs[0].name,
         held_limit: Math.min(stack_size, overload_quantity),
         max_stack_size: stack_size,
         ingredients_blocked_at: overload_quantity,
@@ -48,7 +48,7 @@ function forMachine(recipe: RecipeMetadata, overloadMultiplier: OverloadMultipli
 function itemStackSize(recipe: RecipeMetadata): OutputBlock {
     const stack_size = recipe.outputs[0].item.stack_size
     return {
-        item_name: recipe.output.name,
+        item_name: recipe.outputs[0].name,
         held_limit: stack_size,
         max_stack_size: stack_size,
         ingredients_blocked_at: stack_size,

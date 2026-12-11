@@ -8,6 +8,8 @@ import { TARGET_RECIPE_NAME } from '../utils/a11yLabels';
 import { copyOffsetOf, copyOffsetShown, type CopyOffset } from '../utils/copyOffset';
 import { ELEMENT_IDS } from '../utils/firstProblem';
 import { COUNTS_TEXT } from '../utils/targetCounts';
+import { FactorioDataService, setpointOutputOf, type FactorioData } from 'clock-generator/browser';
+import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 
 type Props = Parameters<typeof SetpointForm>[0];
 const props: Props = { recipe: 'grenade', itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, recipeNames: ['grenade'],
@@ -16,6 +18,27 @@ const form = (overrides: Partial<Props> = {}) => show(<SetpointForm {...props} {
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 describe('what the rate counts', () => {
+    it('chooses molten iron or stone for a lava recipe and shows the selected product’s units', async () => {
+        const data = JSON.parse(factorioData) as FactorioData;
+        FactorioDataService.initialize(data);
+        function Editor() {
+            const [item, setItem] = useState('stone');
+            return <SetpointForm {...props} recipe={item} copies={1} itemsPerSecond={37.5}
+                recipeNames={['molten-iron-from-lava']} machineRecipes={['molten-iron-from-lava']}
+                recipeOutputOf={setpointOutputOf} onRecipeChange={setItem} />;
+        }
+        const { user } = show(<Editor />, { names: data.names! });
+        const output = screen.queryByRole('combobox', { name: 'Output' });
+        expect(output?.textContent).toBe('Stone');
+        await user.click(output!);
+        await user.click(screen.getByRole('option', { name: 'Molten iron' }));
+        expect(screen.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
+        expect(screen.getByText('The clock assumes fluid can always leave the machine.')).toBeDefined();
+        await user.click(output!);
+        await user.click(screen.getByRole('option', { name: 'Stone' }));
+        expect(screen.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
+    });
+
     it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
         show(<SetpointForm {...props} recipe="molten-iron" itemsPerSecond={75} copies={1}
             recipeNames={['iron-ore-melting']} machineRecipes={['iron-ore-melting']}

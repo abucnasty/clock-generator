@@ -32,7 +32,7 @@ export type GraphEdgeVia = "inserter" | "placement" | "loader";
 /**
  * Why an edge is terminal, by trait (P3 1.4):
  * - "storage": into a container that never refuses (`storage.never_refuses`): its share of the target, or of a by-product
- *   the recipe sets;
+ *   the recipe sets, or into an outlet chest of a machine making the selected fluid where the co-product stays;
  * - "output-lane": onto a lane port no edge takes from: its share, at most the lane's ceiling;
  * - "export-lane": onto either side of a belt that consumers outside the build empty of the item
  *   (`lane.export_per_second` of a lane of the belt that carries it): that demand, per belt and item;

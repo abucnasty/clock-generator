@@ -56,8 +56,9 @@ function resultOf(result: Ingredient, main: boolean, per_craft: Fraction, per_se
 
 /** What a machine's craft yields, each result as the machine makes it (machine.ts: the main product, then the by-products) */
 export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: number): YieldTrait {
+    const byproducts = recipe.output.type === "fluid" ? recipe.outputs : recipe.outputs.slice(1);
     return {
-        results: [recipe.output, ...recipe.outputs.slice(1)].map((result, index) => {
+        results: [recipe.output, ...byproducts].map((result, index) => {
             const made = index === 0
                 ? mainProductOf(recipe, crafting_rate, productivity)
                 : byProductOf(result, crafting_rate.crafts_per_tick, productivity);

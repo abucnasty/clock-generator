@@ -9,6 +9,7 @@ import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-pl
 import type { OutputLines } from "./output-lines";
 import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
+import { fluidSetpointProductOf } from "./setpoint-refusal";
 import { outputItemOf as mainProductOf, renameRecipeToItem } from "./setpoint-item";
 import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
 
@@ -76,7 +77,7 @@ interface RecipeGroup {
     readonly fluid: boolean;
 }
 
-export function pastedMachineFacts(machine: MachineConfiguration): ReturnType<typeof computeMachineFacts> | null {
+export function pastedMachineFacts(machine: MachineConfiguration, target?: string): ReturnType<typeof computeMachineFacts> | null {
     try {
         return computeMachineFacts({
             recipe: machine.recipe,
@@ -85,23 +86,23 @@ export function pastedMachineFacts(machine: MachineConfiguration): ReturnType<ty
             prototype: machine.prototype,
             energy_consumption_bonus: machine.energy_consumption_bonus,
             fuel: machine.fuel,
-        });
+        }, target);
     } catch {
         return null;
     }
 }
 
 /** The recipe of these machines with its main product and their total rate, or null when there is nothing to count */
-function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[]): RecipeGroup | null {
+function recipeGroupOf(recipe: string, machines: readonly MachineConfiguration[], target?: string): RecipeGroup | null {
     let metadata: RecipeMetadata;
     try {
-        metadata = RecipeMetadata.fromRecipeName(recipe);
+        metadata = RecipeMetadata.fromRecipeName(recipe, target);
     } catch {
         // an unknown recipe, or one with no countable product
         return null;
     }
     const rates = machines.flatMap(machine => {
-        const rate = pastedMachineFacts(machine)?.output_rate_per_second;
+        const rate = pastedMachineFacts(machine, target)?.output_rate_per_second;
         return rate !== undefined && Number.isFinite(rate) && rate > 0 ? [rate] : [];
     });
     if (rates.length === 0) {
@@ -137,11 +138,12 @@ export function inferSuggestedTarget(
     for (const machine of machines) {
         by_recipe.set(machine.recipe, [...(by_recipe.get(machine.recipe) ?? []), machine]);
     }
+    const fluids = terminalFluidProducts(machines.map(machine => machine.recipe));
+    const target = picked !== undefined && fluids.includes(picked) ? picked : undefined;
     const groups = [...by_recipe.entries()]
-        .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe))
+        .map(([recipe, of_recipe]) => recipeGroupOf(recipe, of_recipe, target))
         .filter((group): group is RecipeGroup => group !== null);
 
-    const fluids = terminalFluidProducts(machines.map(machine => machine.recipe));
     const terminal = eligibleRecipeGroups(groups, internalItems, fluids);
     const selected = terminal.filter(group => group.fluid && group.product === picked);
     const items = terminal.filter(group => !group.fluid);
@@ -327,10 +329,8 @@ export function suggestedTargetOf(
             terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
-                ...(machines.some(machine => {
-                    const output = setpointOutputOf(machine.recipe);
-                    return output?.kind === "output" && output.product_kind === "fluid" && output.item === target.item;
-                }) && { product_kind: "fluid" }),
+                ...(machines.some(machine => fluidSetpointProductOf(setpointOutputOf(machine.recipe)) === target.item)
+                    && { product_kind: "fluid" }),
             })),
         )),
         O.map(suggestion => {

@@ -9,7 +9,7 @@ import { createDefaultConfig } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import accumulatorScaffold from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
@@ -26,6 +26,7 @@ import { PASTE_PROMPTS } from '../utils/wayIn';
 import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
 import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
 import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
+import lava from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { workerAnswerOf } from '../test/madeBuild';
 
@@ -969,6 +970,42 @@ describe('a pasted blueprint', () => {
         expect(formDataToConfig(form).fluid_topology).toBeDefined();
         const [melter, caster] = form.machines;
         expect(formDataToConfig({ ...form, machines: [melter, { ...caster, [field]: value }] }).fluid_topology).toBeUndefined();
+    });
+
+    it('switches a lava paste from stone to molten iron and keeps the chosen lower rate', async () => {
+        const send = await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const item = within(dialog).getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' });
+        expect(item.value).toBe('Stone');
+        expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per second' }).value).toBe('3.75');
+        await user.click(item);
+        const fluid = screen.queryByRole('option', { name: /^Molten iron/ });
+        expect(fluid).not.toBeNull();
+        await user.click(fluid!);
+        const fluidRate = () => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+        await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
+        expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
+        await typeInto(user, fluidRate(), '75');
+        await typeInto(user, within(dialog).getByRole('textbox', { name: 'Copies' }), '2');
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toEqual({ item: 'molten-iron', copies: 2 }));
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(item.value).toBe('Molten iron');
+        expect(fluidRate().value).toBe('75');
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        const reopened = parseConfigFromJson(JSON.stringify(config));
+        expect(reopened.setpoint).toMatchObject({ item: 'molten-iron', items_per_second: 75, copies: 2 });
+        expect(await send({ type: 'validate', requestId: 100, config: reopened })).toMatchObject({ type: 'validated' });
+        const result = await send({ type: 'plan', runId: 101, config: reopened, streamLogs: false });
+        expect(result.type).toBe('primary-completed');
+        if (result.type !== 'primary-completed') return;
+        const clock = result.primary?.alternatives[0];
+        expect(clock?.assessment).toMatchObject({ holds: true, product_kind: 'fluid', items_per_second: 75 });
+        expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
     });
 
     it('keeps an explicit molten iron pick when it asks about the paste again', async () => {

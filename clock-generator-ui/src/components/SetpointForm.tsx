@@ -2,7 +2,7 @@ import { SetpointRateField } from './SetpointRateField';
 import type { SetpointRate } from 'clock-generator/light';
 import { Box, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
-import { refusalOfPickIn, type SetpointOutput, type SetpointReason } from 'clock-generator/light';
+import { fluidSetpointProductOf, refusalOfPickIn, type SetpointOutput, type SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset, type Side } from '../utils/copyOffset';
@@ -74,10 +74,13 @@ export function SetpointForm({
     const [pick, setPick] = useState<{ recipe: string; choice: string | null; item: string; reason: SetpointReason | null } | null>(null);
     const made = counts === 'made';
     const live = made && pick !== null && pick.item === recipe ? pick : null;
-    const ofMachines = made && live === null ? machineRecipes.find(name => { const output = recipeOutputOf(name); return output?.kind === 'output' && output.item === recipe; }) : undefined;
+    const ofMachines = made && live === null ? machineRecipes.find(name => {
+        const output = recipeOutputOf(name);
+        return output?.kind === 'output' && (output.item === recipe || output.fluid_choice === recipe);
+    }) : undefined;
     const shownRecipe = live?.recipe ?? ofMachines ?? recipe;
     const output = live !== null || ofMachines !== undefined ? recipeOutputOf(shownRecipe) : null;
-    const fluid = output?.kind === 'output' && output.product_kind === 'fluid' && output.item === recipe;
+    const fluid = fluidSetpointProductOf(output) === recipe;
     const choices = output?.kind === 'output' && output.choices.length > 1 ? output.choices : null;
     const chooseRecipe = (name: string | null) => {
         const picked = name ?? '';

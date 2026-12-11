@@ -73,6 +73,7 @@ export class EntityTransferCountMap extends MapExtended<EntityId, EntityTransfer
  * another machine is planned by what that machine uses. When every inserter hands it to a machine, they all count.
  */
 export function outputInsertersOf(machine: Machine, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
+    if (machine.output.outputBlock === null) return [];
     const machine_ids = new Set(entity_registry.getAll().filter(Entity.isMachine).map(it => it.entity_id.id));
     const taking_from_it = entity_registry.getAll()
         .filter(Entity.isInserter)

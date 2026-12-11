@@ -531,8 +531,9 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
     }
     let Some(t) = f.plan.transfers.iter().find(|t| t.entity == a.key) else { return Ok(None) };
     let into_target = f.plan.output_machines.contains(&a.sink);
+    let from_fluid_producer = f.plan.fluid_per_cycle.is_some() && f.plan.output_machines.contains(&a.source);
     let from_results = f.plan.output_machines.iter().any(|key| f.b.machines.iter().any(|m| m.key == *key && m.target.as_ref() == Some(&a.source)));
-    if !into_target && !from_results {
+    if !into_target && !from_fluid_producer && !from_results {
         return Ok(None);
     }
     let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();

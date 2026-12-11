@@ -12,9 +12,9 @@ export interface IngredientRatio {
 export interface RecipeMetadata {
     readonly name: string;
     readonly energy_required: number;
-    /** The main product: the result with the largest expected amount per craft */
+    /** The selected fluid or the recipe's usual main product */
     readonly output: EnrichedIngredient | FluidProduct;
-    /** Every item result, with the main product first */
+    /** Every item result, with the main item first */
     readonly outputs: readonly EnrichedIngredient[];
     readonly inputToOutputRatios: MapExtended<ItemName, IngredientRatio>;
     readonly outputToInputRatios: MapExtended<ItemName, IngredientRatio>;
@@ -24,10 +24,14 @@ export interface RecipeMetadata {
 
 export type FluidProduct = Ingredient & { type: "fluid"; item?: never };
 
-/** A single fixed fluid result from solid inputs can leave the machine without an item inventory. */
-export function fixedFluidProduct(ingredients: readonly Ingredient[], results: readonly Ingredient[]): FluidProduct | undefined {
-    const result = results[0];
-    if (results.length !== 1 || result.type !== "fluid" || ingredients.some(input => input.type === "fluid")) return undefined;
+/** A fixed fluid result that can leave the machine immediately. Lava is supplied to the two lava foundry recipes. */
+export function fixedFluidProduct(name: string, ingredients: readonly Ingredient[], results: readonly Ingredient[]): FluidProduct | undefined {
+    const lavaRecipe = name === "molten-iron-from-lava" || name === "molten-copper-from-lava";
+    const fluids = results.filter(result => result.type === "fluid");
+    if (fluids.length !== 1 || (lavaRecipe
+        ? results.length !== 2 || ingredients.some(input => input.type === "fluid" && input.name !== "lava")
+        : results.length !== 1 || ingredients.some(input => input.type === "fluid"))) return undefined;
+    const result = fluids[0];
     const { amount, chance, extra } = yieldOf(result);
     return Number.isFinite(amount) && amount > 0 && chance === 1 && extra === 0
         && !("amount_min" in result) && !("amount_max" in result) ? { ...result, type: "fluid" } : undefined;
@@ -109,7 +113,7 @@ function toOutput(result: EnrichedIngredient): EnrichedIngredient {
     return { ...result };
 }
 
-function fromRecipe(recipe: EnrichedRecipe): RecipeMetadata {
+function fromRecipe(recipe: EnrichedRecipe, target?: string): RecipeMetadata {
     const {
         name,
         energy_required,
@@ -118,7 +122,7 @@ function fromRecipe(recipe: EnrichedRecipe): RecipeMetadata {
     } = recipe;
 
 
-    const fluid = fixedFluidProduct([...ingredients, ...recipe.fluid_ingredients], [...results, ...recipe.fluid_results]);
+    const fluid = fixedFluidProduct(name, [...ingredients, ...recipe.fluid_ingredients], [...results, ...recipe.fluid_results]);
     assert(results.length >= 1 || fluid !== undefined, recipe.fluid_results.length > 0
         ? `Recipe ${name} makes only fluids (${recipe.fluid_results.map(it => it.name).join(", ")}): fluid products are not supported yet.`
         : `Recipe ${name} has no products.`);
@@ -130,7 +134,7 @@ function fromRecipe(recipe: EnrichedRecipe): RecipeMetadata {
     const output = results[main_product_index];
     const outputs = output === undefined ? [] : [output, ...results.filter((_, index) => index !== main_product_index)].map(toOutput);
 
-    const output_item = fluid ?? outputs[0];
+    const output_item = fluid !== undefined && (outputs.length === 0 || fluid.name === target) ? fluid : outputs[0];
     // a recycling recipe's main product comes in an amount of 0 and a chance of one: its ratios go by what a craft gives on average
     const output_per_craft = fraction(expectedAmount(output_item));
 
@@ -181,9 +185,9 @@ function fromRecipe(recipe: EnrichedRecipe): RecipeMetadata {
     };
 }
 
-function fromRecipeName(recipeName: string): RecipeMetadata {
+function fromRecipeName(recipeName: string, target?: string): RecipeMetadata {
     const recipe = FactorioDataService.findRecipeOrThrow(recipeName);
-    return fromRecipe(recipe);
+    return fromRecipe(recipe, target);
 }
 
 export const RecipeMetadata = {

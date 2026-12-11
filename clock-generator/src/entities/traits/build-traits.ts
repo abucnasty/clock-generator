@@ -94,9 +94,9 @@ export type ConfigTraits = Readonly<Record<string, NodeTraits>>;
  * A machine's traits, with what its placement, its chests and its inserters read of it. The machine's facts read them too
  * (machine-facts-of.ts), built from the fields of the configuration the machine keeps.
  */
-export function machineTraitsOf(config: MachineConfiguration): MachineTraits {
+export function machineTraitsOf(config: MachineConfiguration, target?: string): MachineTraits {
     const prototype = config.prototype === undefined ? null : FactorioDataService.findCraftingMachine(config.prototype);
-    const recipe = RecipeMetadata.fromRecipeName(config.recipe);
+    const recipe = RecipeMetadata.fromRecipeName(config.recipe, target);
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(config.crafting_speed, recipe.energy_required);
     const inputs = recipe.raw.ingredients.map(ingredient => machineInputOf(ingredient, config.crafting_speed, recipe.energy_required, overload_multiplier));
     const crafting_rate = machineCraftingRate(recipe, config.crafting_speed);
@@ -203,7 +203,8 @@ function endsOf(config: Config) {
 
     const machines = new Map<number, MachineTraits>();
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts)
-    withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine)));
+    const made = config.setpoint.counts === "destroyed" ? undefined : config.setpoint.item;
+    withBurnedFuels(config).machines.forEach(machine => machines.set(machine.id, machineTraitsOf(machine, made)));
 
     const outputsOf = (id: number) => machines.get(id)?.yield.results.filter(result => result.product_kind !== "fluid").map(result => result.item) ?? [];
     const put_into: PutIntoView = {
