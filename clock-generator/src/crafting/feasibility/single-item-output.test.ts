@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ConfigPaths } from "../../config/config-paths";
+import { describeFeasibilityIssue } from "../../config/errors";
+import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
+import { generateQuietClockAlternatives } from "../generate-blueprint";
 import { assertFeasible } from "./assert-feasible";
 import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "./feasibility-test-helpers";
 
@@ -30,7 +34,22 @@ describe("single-item output feasibility", () => {
 
     it("applies the feasibility margin to the timed arm ceiling", () => {
         expect(() => assertFeasible(withTarget(gears, 20.00000001))).not.toThrow();
-        expect(() => assertFeasible(withTarget(gears, 20.00000004))).toThrow(/Inserter 2.*can place 20/s);
+        expect(() => assertFeasible(withTarget(gears, 20.00000004))).toThrow(
+            /Inserter 2 cannot carry the setpoint\. The build needs 20\.\d+ a second of iron gear wheel and that inserter can place 20 a second\./,
+        );
+    });
+
+    it("selects a holding fast-inserter clock for Automation 120 below the 20/s per-copy output ceiling", async () => {
+        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config: Config = {
+            ...sample,
+            inserters: sample.inserters.map(entry => entry.source.type === "belt" ? entry : { ...entry, ...fast }),
+        };
+        const { alternatives, selected_index } = generateQuietClockAlternatives(config);
+        expect(alternatives[selected_index].assessment.holds).toBe(true);
+        const output = feasibilityOfConfig(config).cut("C3 automation-science-pack");
+        expect(output.need.toString()).toBe("40/3");
+        expect(output.capacity?.toString()).toBe("20");
     });
 
     const onOneLane = (fixed: boolean, stackFed = false): Config => ({
@@ -46,7 +65,7 @@ describe("single-item output feasibility", () => {
         const config = onOneLane(true);
         expect(() => assertFeasible(withTarget(config, 30))).not.toThrow();
         expect(() => assertFeasible(withTarget(config, 30.000000015))).not.toThrow();
-        expect(() => assertFeasible(withTarget(config, 30.00000006))).toThrow(/Lane 1 of belt 1.*needs 30\.00000006.*can carry 30/s);
+        expect(() => assertFeasible(withTarget(config, 30.00000006))).toThrow(/Lane 1 of belt 1.*needs 30\.00000006.*can carry 30 a second/);
     });
 
     it("allows stacked supply to the shared lane", () => {
@@ -74,5 +93,28 @@ describe("single-item output feasibility", () => {
         const { cut, issues } = feasibilityOfConfig(config);
         expect(cut("C4 inserter:3").need.toString()).toBe("9/10");
         expect(issues).toEqual([]);
+    });
+});
+
+describe("single-item output refusal text", () => {
+    const carriers = { inserters: [3, 4], per_second: 40, hand: 4, ticks: 12 };
+
+    it.each(["battery", "rocket fuel"])("uses the item name as given for an export of %s", item => {
+        const text = describeFeasibilityIssue({
+            rule: "C6", nodes: [], edges: [], need: 45, capacity: 40,
+            terms: { rule: "C6", belt: 1, item, carriers, capped: [], per_second: 40, consumed_per_second: 45, timed: true },
+        });
+        expect(text).toBe(`Inserters 3 and 4 cannot carry the export rate. The build needs 45 a second of ${item} and those inserters can place 40 a second.`);
+    });
+
+    it("includes what other routes can carry in the output ceiling", () => {
+        const text = describeFeasibilityIssue({
+            rule: "C3", nodes: [], edges: [], need: 40, capacity: 35,
+            terms: {
+                rule: "C3", item: "battery", carriers, capped: [], per_second: 35, target_per_second: 40, copies: 1,
+                output_lanes: [{ belt: 1, lane: 1, stack: 1 }], output_elsewhere: 5,
+            },
+        });
+        expect(text).toBe("Lane 1 of belt 1 cannot carry the setpoint. The build needs 40 a second of battery and the output can carry 35 a second, of which 5 a second comes from other routes.");
     });
 });

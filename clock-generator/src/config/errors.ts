@@ -916,9 +916,9 @@ function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C
     const rounded_target = formatRate(target, terms.per_second);
     const rounded_capacity = formatRate(terms.per_second, target);
     const same = rounded_target === rounded_capacity;
-    const capacity = `${same ? terms.per_second : rounded_capacity}/s`;
-    const rate = `${same ? target : rounded_target} ${terms.item.endsWith('s') || target === 1 ? terms.item : `${terms.item}s`}/s`;
-    const need = terms.rule === 'C3' && terms.copies !== 1 ? 'Each copy needs' : 'It needs';
+    const capacity = `${same ? terms.per_second : rounded_capacity} a second`;
+    const rate = `${same ? target : rounded_target} a second of ${terms.item}`;
+    const need = terms.rule === 'C3' && terms.copies !== 1 ? 'Each copy needs' : 'The build needs';
     const purpose = terms.rule === 'C3' ? 'the setpoint' : 'the export rate';
     const lanes = terms.output_lanes;
     if (lanes !== undefined) {
@@ -928,7 +928,7 @@ function singleItemOutputText(terms: Extract<FeasibilityTerms, { rule: 'C3' | 'C
         const subject = both ? 'its two lanes' : lanes.length === 1 ? 'that lane' : 'those lanes';
         const singles = lanes.every(lane => lane.stack === 1) ? ' with one item per drop' : '';
         if (terms.output_elsewhere) {
-            return `${where} limits the output. ${need} ${rate} and the output can carry ${capacity} including ${formatRate(terms.output_elsewhere)}/s from other routes.`;
+            return `${where} cannot carry ${purpose}. ${need} ${rate} and the output can carry ${capacity}, of which ${formatRate(terms.output_elsewhere)} a second comes from other routes.`;
         }
         return `${where} cannot carry ${purpose}. ${need} ${rate} and ${subject} can carry ${capacity}${singles}.`;
     }
