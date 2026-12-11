@@ -315,6 +315,12 @@ describe("beacon-mix", () => {
         expect(marks(row, "speed_bonus")).toContain("speed_bonus:beacon-mix");
     });
 
+    it("marks a beacon with an efficiency module and a module other than speed: only speed and efficiency make a pair", () => {
+        const row = rowOf(standing([beaconAt(2, 6.5, 1.5, { requests: modulesIn(1, [["efficiency-module-3"], ["quality-module-3"]]) })]), 1);
+        expect(row.beacons).toEqual([2]);
+        expect(marks(row, "crafting_speed")).toContain("crafting_speed:beacon-mix");
+    });
+
     it("marks a beacon with modules of two names, and of two qualities", () => {
         const names = standing([beaconAt(2, 6.5, 1.5, { requests: modulesIn(1, [["speed-module-3"], ["speed-module-2"]]) })]);
         expect(marks(rowOf(names, 1), "crafting_speed")).toEqual(["crafting_speed:beacon-mix"]);
