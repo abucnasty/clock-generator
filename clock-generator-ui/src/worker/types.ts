@@ -558,11 +558,11 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'requester_blockers' | 'fluid_products'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'requester_blockers' | 'fluid_products' | 'paste_causes'>
     & { whole: PastedWhole | null };
 
 /** The whole paste's lists and layout, each list checked against its schema, kept where a selection is cut: the picture draws these */
-export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item'> & Pick<ImportBuild, 'layout' | 'entities'>;
+export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item'> & Pick<ImportBuild, 'layout' | 'entities' | 'paste_causes'>;
 
 /**
  * What the main thread, which loads none of the engine, asks of it. One worker answers these, so they are not held

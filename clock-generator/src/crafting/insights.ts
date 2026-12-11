@@ -11,7 +11,7 @@ import { DEFAULT_KICK_START_ITEMS, kickStartTaken } from "./kick-start";
 import type { StartDependence } from "./start-dependence";
 import type { WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { notTriedSentence, type SpareTime } from "./why-not-stable";
-import { FactorioDataService } from "../data";
+import { recipeForItemTransfers } from "../config/output-transfer";
 import { BELT_PICKUP_CALIBRATION, OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from "../config/pickup-calibration";
 import type { Config } from "../config/schema";
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from "../config/side-loaded-drop";
@@ -209,15 +209,18 @@ function insertionLimitsInsight(result: BlueprintGenerationResult, entities: Com
 /** Machines whose recipe makes one of its own ingredients, which the simulation starts already holding that ingredient */
 function loopingRecipeInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[], kick_start_items: number,
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows = result.machine_facts.flatMap(machine => machine.facts.inputs
-        .filter(input => FactorioDataService.findRecipeOrThrow(machine.facts.recipe).results.some(output => output.name === input.item_name))
-        .map(input => ({
-            machine: nameOf({ entity_id: machine.entity_id, label: entities.find(it => it.entity_id === machine.entity_id)?.label ?? machine.entity_id }),
-            recipe: machine.facts.recipe,
+    const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
+        // Older facts without an outputs vector came from normal item recipes.
+        const outputs = new Set(facts.outputs?.map(output => output.item_name)
+            ?? recipeForItemTransfers(facts).results.map(output => output.name));
+        return facts.inputs.filter(input => outputs.has(input.item_name)).map(input => ({
+            machine: nameOf({ entity_id, label: entities.find(it => it.entity_id === entity_id)?.label ?? entity_id }),
+            recipe: facts.recipe,
             item: input.item_name,
             per_craft: input.amount_per_craft,
             started_with: kickStartTaken(input.item_name, input.automated_insertion_limit, kick_start_items),
-        })));
+        }));
+    });
     if (rows.length === 0) {
         return null;
     }

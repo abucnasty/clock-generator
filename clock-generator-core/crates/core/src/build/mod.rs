@@ -230,7 +230,7 @@ struct SlotChest {
 }
 
 /// A rocket silo's (RocketSiloChest.fromConfig): its rocket's lift weight and the items its input slots take (its fixed
-/// recipe's ingredients where the recipe is of quality level 0, else none)
+/// recipe's ingredients at its recipe quality)
 struct SiloParts {
     lift_weight: f64,
     input_items: Vec<String>,
@@ -254,13 +254,8 @@ fn silo_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
     let lift_weight = prototype["lift_weight"].as_f64().ok_or(format!("{id}: no lift_weight"))?;
     let recipe = prototype["fixed_recipe"].as_str().ok_or(format!("{id}: no fixed_recipe"))?;
     let quality = c.recipe_quality.as_deref().unwrap_or("normal");
-    let level = data.entry("quality", quality).ok_or(format!("{quality} is not a quality of the game data"))?["level"].as_f64();
-    let ingredients = data.entry("recipe", recipe).ok_or(format!("{recipe} is not a recipe of the game data"))?["ingredients"].clone();
-    let input_items = if level == Some(0.0) {
-        ingredients.as_array().into_iter().flatten().filter_map(|i| i["name"].as_str().map(str::to_string)).collect()
-    } else {
-        vec![]
-    };
+    data.entry("quality", quality).ok_or(format!("{quality} is not a quality of the game data"))?;
+    let input_items = recipe_of(data, recipe, Some(quality))?.ingredients.into_iter().map(|(item, _)| item).collect();
     Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
 }
 
@@ -1461,6 +1456,86 @@ mod tests {
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator/resources/data-filtered.json");
 
+    fn quality_pickup_config(items: &[&str], filters: &[&str], sink: Value, arm: (&str, &str, u32), layout: &str, end: &str) -> Config {
+        config_of_value(json!({
+            "setpoint": {"item": "iron-gear-wheel", "items_per_second": 1, "copies": 1},
+            "machines": [],
+            "belts": [{"id": 1, "type": "turbo-transport-belt", "lanes": items.iter().map(|item|
+                json!({"ingredient": item, "stack_size": 4, "lane_end": {"kind": end}})).collect::<Vec<_>>()}],
+            "chests": [sink],
+            "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": layout},
+                "sink": {"type": "chest", "id": 3}, "prototype": arm.0, "quality": arm.1, "stack_size": arm.2, "filters": filters}],
+        })).expect("belt pickup config parses")
+    }
+
+    #[test]
+    fn recorded_pickup_keeps_distinct_quality_keys_until_admission() {
+        let data = game_data();
+        let config = |filters: &[&str], arm| quality_pickup_config(&["iron-plate", "iron-plate/uncommon"], filters,
+            json!({"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}),
+            arm, "side-straight", "infinite");
+        let prepared_items = |config: &Config| -> Res<Vec<String>> {
+            let belt = belt_of(&config.belts[0], false)?;
+            let chest = chest_of(&data, &config.chests.as_ref().unwrap()[0])?;
+            Ok(inserter_of(&data, 0, &config.inserters[0], &[], &[(3, chest)], &[(1, belt)])?.items)
+        };
+        let recorded = ("long-handed-inserter", "normal", 4);
+        let mixed = config(&[], recorded);
+        assert_eq!(prepared_items(&mixed), Ok(vec!["iron-plate".to_owned(), "iron-plate/uncommon".to_owned()]));
+        let refused = build_of(&mixed, &data).err().expect("two carried keys are outside the recorded pickup");
+        assert!(refused.contains("not in the game recordings"), "{refused}");
+
+        let exact = config(&["iron-plate/uncommon"], recorded);
+        assert_eq!(prepared_items(&exact), Ok(vec!["iron-plate/uncommon".to_owned()]));
+        assert_eq!(build_of(&exact, &data).err(), None);
+
+        let legacy = config(&["iron-plate/uncommon"], ("stack-inserter", "legendary", 16));
+        assert_eq!(build_of(&legacy, &data).err(), None);
+    }
+
+    fn quality_cargo_config(item: &str, filters: &[&str], layout: &str) -> Config {
+        quality_pickup_config(&[item], filters, json!({"id": 3, "type": "rocket-silo", "recipe_quality": "normal"}),
+            ("stack-inserter", "legendary", 16), layout, "dead_end")
+    }
+
+    fn cargo_world(config: &Config) -> Res<World> {
+        let data = game_data();
+        let build = build_of(config, &data)?;
+        Ok(world_of(&build, &data, &RadiusTable::builtin(), false)?.0)
+    }
+
+    #[test]
+    fn admits_uncommon_rocket_cargo_with_recorded_pickup_geometry() {
+        let config = quality_cargo_config("iron-plate/uncommon", &["iron-plate/uncommon"], "side-straight");
+        let build = build_of(&config, &game_data()).expect("the qualified cargo key reaches world construction");
+        assert_eq!(build.inserters[0].items, ["iron-plate/uncommon"]);
+        let mut world = cargo_world(&config).expect("recorded uncommon cargo prepares");
+        for _ in 0..100 {
+            crate::world::update::step(&mut world).unwrap();
+        }
+        let item = world.items.iter().position(|name| name == "iron-plate/uncommon").unwrap();
+        assert!(world.containers[0].inventory.get(item) > 0.0);
+    }
+
+    #[test]
+    fn rocket_cargo_routes_by_exact_key_and_keeps_existing_refusals() {
+        let data = game_data();
+        let normal = quality_cargo_config("iron-plate", &["iron-plate"], "side-straight");
+        assert_eq!(build_of(&normal, &data).expect("recorded cargo prepares").inserters[0].items, ["iron-plate"]);
+        assert_eq!(cargo_world(&normal).err(), None);
+
+        let idle = quality_cargo_config("iron-plate/uncommon", &["iron-plate"], "side-straight");
+        assert!(build_of(&idle, &data).expect("exact normal filter prepares").inserters[0].items.is_empty());
+        assert_eq!(cargo_world(&idle).err(), None);
+
+        let recipe = quality_cargo_config("rocket-fuel", &[], "side-straight");
+        assert_eq!(cargo_world(&recipe).err().as_deref(), Some("chest:3: rocket-fuel into a rocket silo's input slots (not ported)"));
+
+        let unrecorded = quality_pickup_config(&["iron-plate"], &[], json!({"id": 3, "type": "rocket-silo"}),
+            ("stack-inserter", "legendary", 16), "side-straight", "infinite");
+        assert_eq!(cargo_world(&unrecorded).err().as_deref(), Some("inserter:7: This belt pickup into rocket cargo is not supported."));
+    }
+
     fn gear_config(plate: &str, gear: &str, mixed: bool) -> Value {
         let mut stock = vec![json!({"item_name": plate, "request_count": 50})];
         if mixed {
@@ -1485,6 +1560,65 @@ mod tests {
                  "prototype": "fast-inserter", "stack_size": 1, "overrides": {"enable_control": {"mode": "ALWAYS"}}}
             ]
         })
+    }
+
+    #[test]
+    fn machine_and_chest_load_uncommon_gear_as_cargo_at_normal_weight() {
+        let run = |plate: &str, gear: &str, qualified: bool, from_chest: bool| {
+            let mut fixture = gear_config(plate, gear, false);
+            fixture["chests"][1] = json!({"id": 2, "type": "rocket-silo"});
+            if from_chest {
+                fixture["machines"] = json!([]);
+                fixture["chests"][0]["item_filter"] = json!([{"item_name": gear, "request_count": 50}]);
+                fixture["inserters"].as_array_mut().unwrap().remove(0);
+                fixture["inserters"][0]["source"] = json!({"type": "chest", "id": 1});
+            } else {
+                fixture["machines"][0]["use_recipe_quality"] = json!(qualified);
+            }
+            let (mut world, _, _, _) = gear_trial(fixture).expect("gear cargo prepares");
+            let item = world.items.iter().position(|name| name == gear).unwrap();
+            for _ in 0..100 {
+                crate::world::update::step(&mut world).unwrap();
+            }
+            let silo = &world.containers[1];
+            let crate::world::ContainerKind::Weight(storage) = &silo.kind else { panic!("expected a rocket inventory") };
+            let count = silo.inventory.get(item);
+            assert!(count > 0.0);
+            (count, storage.used)
+        };
+        for from_chest in [false, true] {
+            assert_eq!(
+                run("iron-plate/uncommon", "iron-gear-wheel/uncommon", true, from_chest),
+                run("iron-plate", "iron-gear-wheel", false, from_chest),
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_machine_output_that_matches_the_silo_recipe_item_and_quality() {
+        for quality in ["normal", "uncommon"] {
+            let suffix = if quality == "normal" { "" } else { "/uncommon" };
+            let item = format!("low-density-structure{suffix}");
+            let ingredients = ["copper-plate", "steel-plate", "plastic-bar"];
+            let fixture = json!({
+                "setpoint": {"item": item, "items_per_second": 0.05, "copies": 1},
+                "belts": [],
+                "machines": [{"id": 1, "recipe": "low-density-structure", "crafting_speed": 1, "productivity": 0,
+                    "recipe_quality": quality, "use_recipe_quality": true}],
+                "chests": [
+                    {"id": 1, "type": "infinity-chest", "item_filter": ingredients.iter().map(|name|
+                        json!({"item_name": format!("{name}{suffix}"), "request_count": 100})).collect::<Vec<_>>()},
+                    {"id": 2, "type": "rocket-silo", "recipe_quality": quality}
+                ],
+                "inserters": ingredients.iter().enumerate().map(|(index, name)| json!({
+                    "id": index + 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1},
+                    "prototype": "fast-inserter", "stack_size": 1, "filters": [format!("{name}{suffix}")]
+                })).chain([json!({"id": 4, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2},
+                    "prototype": "fast-inserter", "stack_size": 1})]).collect::<Vec<_>>()
+            });
+            let expected = format!("chest:2: {item} into a rocket silo's input slots (not ported)");
+            assert_eq!(cargo_world(&config_of_value(fixture).unwrap()).err(), Some(expected));
+        }
     }
 
     fn gear_trial(value: Value) -> Res<(World, Labels, crate::plan::PlanBuild, crate::plan::Setpoint)> {

@@ -74,4 +74,13 @@ describe("the refusals of the inserters of a build that a paste would make", () 
     it("gives no cause for a build that is in scope", () => {
         expect(pasteRefusals(build([fromBelt(1, { pickup_capture: SUPPORTED }), intoChest(2)]))).toEqual([]);
     });
+
+    it("gives the idle belt pickup into a removing infinity chest as one cause", () => {
+        const ironBelt = (id: number) => ({ id, type: "turbo-transport-belt", lanes: [{ ingredient: "iron-plate", stack_size: 4 }] });
+        const config = build([fromBelt(1), intoChest(2), fromBelt(6, { id: 2 }, { sink: { type: "chest", id: 1 }, filters: ["copper-plate"] })],
+            [ironBelt(1), ironBelt(2)]);
+        expect(pasteRefusals(config)).toEqual([{ kind: "scope", inserter_ids: [6],
+            text: "Inserter 6 picks up nothing: its filters leave out every item on Belt 2. "
+                + "Chest 1 removes unfiltered items, so this build cannot be clocked. Remove Inserter 6." }]);
+    });
 });

@@ -50,7 +50,7 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
-import { pasteBlockers } from '../utils/pasteBlockers';
+import { pasteBlockers, selectedPasteCauses } from '../utils/pasteBlockers';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { pageStorage, researchChoiceOf } from '../utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
@@ -356,7 +356,10 @@ export function ConfigImportExport({
         && planned.plan.sourceConfigKey === JSON.stringify(canonicalRate(simplificationConfig))
         && planAs.splits.some(choice => choice.kind === 'available' && choice.plan === planned.plan) ? planned.plan : null;
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
-    const keptOf = selectedPlan && pendingImport ? new Map(selectedPlan.retained.machines.map(it => [it.resultId, it.sourceId ?? pendingImport.machines[it.sourceIndex].id])) : null;
+    const keptOf = selectedPlan && pendingImport ? new Map(selectedPlan.retained.machines.flatMap(it => {
+        const source = it.sourceId ?? pendingImport.machines[it.sourceIndex]?.id;
+        return source === undefined ? [] : [[it.resultId, source] as const];
+    })) : null;
     const candidate = selectedPlan && pendingImport?.blueprint ? withUnitOverrides(selectedPlan.candidate, keptOf!, machineNumbersOf(pendingImport.blueprint.pasted), planned!.overrides)
         : selectedPlan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
@@ -368,9 +371,13 @@ export function ConfigImportExport({
     const selectedSelections = candidate || currentProduct ? { ...importSelections, target: true } : importSelections;
     const selectedPolicy = candidate ? 'complete-candidate' : 'selected-parts';
     const selectedPreview = selectedIncoming ? pastePreview(currentForm, selectedIncoming, selectedSelections, selectedPolicy) : null;
+    const selectedBlueprintState = blueprintState && pastedBlueprint && pendingImport && selectedIncoming
+        ? { ...blueprintState, pasteCauses: selectedPasteCauses(pastedBlueprint.pasted,
+            selectedPlan === null ? null : { plan: selectedPlan, source: pendingImport, result: selectedIncoming }) }
+        : blueprintState;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
-        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: blueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
+        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
     const importedForm = (): ConfigFormData | null => {

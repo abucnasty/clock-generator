@@ -10,7 +10,8 @@ import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinat
 
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
-import { generateClockForConfig } from "./generate-blueprint";
+import { ConfigSchema } from "../config/schema";
+import { generateClockForConfig, generateQuietClockAlternatives } from "./generate-blueprint";
 import { CircuitReplay } from "./circuit-replay";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -742,5 +743,51 @@ describe("lockWires", () => {
         const lock = lockAt(0.5);
         const far = combinator(20.5);
         expect(() => lockWires(lock, [row[0], far], [row[0], far])).toThrow(/does not reach the combinator at \(20.5, 0\)/);
+    });
+});
+
+describe("clocks for an electronic circuit chain with recipe quality", () => {
+    function circuitChain(qualified: boolean) {
+        const key = (item: string) => qualified ? `${item}/uncommon` : item;
+        const stock = (id: number, item: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: key(item), request_count: 100 }] });
+        const arm = (id: number, source: object, sink: object) => ({ id, source, sink, prototype: "fast-inserter", quality: "normal", stack_size: 2 });
+        const config = ConfigSchema.parse({
+            setpoint: { item: key("electronic-circuit"), items_per_second: 1, copies: 1 },
+            belts: [],
+            machines: ["copper-cable", "electronic-circuit"].map((recipe, index) => ({
+                id: index + 1, recipe, crafting_speed: 2, productivity: 0,
+                ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }),
+            })),
+            chests: [stock(1, "copper-plate"), stock(2, "iron-plate"), { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
+            inserters: [
+                arm(1, { type: "chest", id: 1 }, { type: "machine", id: 1 }),
+                arm(2, { type: "machine", id: 1 }, { type: "machine", id: 2 }),
+                arm(3, { type: "chest", id: 2 }, { type: "machine", id: 2 }),
+                arm(4, { type: "machine", id: 2 }, { type: "chest", id: 3 }),
+            ],
+        });
+        return generateQuietClockAlternatives(config);
+    }
+
+    it("offers the same candidates, clocks and insights as the normal chain", () => {
+        const normal = circuitChain(false);
+        const uncommon = circuitChain(true);
+        const planning = (result: typeof normal) => result.alternatives.map(alternative => ({
+            id: alternative.id,
+            windows: JSON.stringify(alternative.result.clock_windows).replace(/\/uncommon/g, ""),
+            rate: alternative.assessment.items_per_second,
+            insights: alternative.insights.map(insight => insight.id),
+        }));
+        expect(planning(normal)[0].insights).toContain("insertion-limits");
+        expect(planning(uncommon)).toEqual(planning(normal));
+        expect(uncommon.not_made).toEqual(normal.not_made);
+    });
+
+    it("labels an uncommon clock with the quality before the item name", () => {
+        const normal = circuitChain(false).alternatives[0].result.blueprint;
+        const uncommon = circuitChain(true).alternatives[0].result.blueprint;
+        expect(normal.label).toBe("[item=electronic-circuit] Electronic circuit clock");
+        expect(uncommon.label).toBe("[item=electronic-circuit,quality=uncommon] Uncommon electronic circuit clock");
+        expect(JSON.stringify(uncommon)).not.toContain("/uncommon");
     });
 });

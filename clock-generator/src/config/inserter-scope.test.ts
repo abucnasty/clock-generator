@@ -4,7 +4,7 @@ import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives, generateClockForConfig } from "../crafting/generate-blueprint";
+import { generateClockAlternatives, generateClockForConfig, generateQuietClockAlternatives } from "../crafting/generate-blueprint";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
@@ -16,6 +16,8 @@ import { createInserterCoverageValidator, validateInserterCoverage } from "./ins
 import { ConfigPaths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { setGameWords, type TextWords } from "../crafting/entity-name";
+import { beltPickupItemsOf } from "./belt-buffer";
+import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calibration";
 
 const base = () => ({
     setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
@@ -57,6 +59,46 @@ const facts = (fields: Partial<BeltPickupFacts> = {}): BeltPickupFacts => ({
     lanes: [{ item: "iron-plate", stack: 4, end: "infinite" }, { item: "iron-plate", stack: 4, end: "infinite" }], items: ["iron-plate"], ...fields,
 });
 const refusedAs = (cell: BeltPickupCell | null) => cell?.outcome === "refused" ? [cell.reason, cell.problem] : [cell?.outcome];
+
+describe("belt pickups with item quality", () => {
+    const intoInfinity = (filters?: string[]) => fed({ prototype: "long-handed-inserter", quality: "normal", filters,
+        sink: { type: "chest", id: 1 } }, [lane("iron-plate"), lane("iron-plate/uncommon")]);
+
+    it("keeps two physical lane keys before refusing the two-key recorded pickup", () => {
+        const config = intoInfinity();
+        const [pickup] = config.inserters;
+        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate", "iron-plate/uncommon"]);
+        expect(refusedAs(cellOf(config, pickup))).toEqual(["mixed lanes",
+            expect.stringContaining("it takes iron-plate and iron-plate/uncommon off the two lanes")]);
+    });
+
+    it("admits the recorded far lane when the exact filter takes only uncommon plates", () => {
+        const config = intoInfinity(["iron-plate/uncommon"]);
+        const [pickup] = config.inserters;
+        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate/uncommon"]);
+        expect(cellOf(config, pickup)).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far", hand: 4 }] });
+    });
+
+    const toGears = (qualified: boolean, feeder: object, stack = 4) => ConfigSchema.parse({
+        ...fed(feeder, [lane("iron-plate"), lane(qualified ? "iron-plate/uncommon" : "iron-plate", stack)]),
+        machines: [{ ...base().machines[0], recipe_quality: "uncommon", ...(qualified && { use_recipe_quality: true }) }],
+        setpoint: { ...base().setpoint, item: qualified ? "iron-gear-wheel/uncommon" : "iron-gear-wheel" },
+    });
+
+    it("admits the qualified lane that an opted-in recipe takes without a filter", () => {
+        const config = toGears(true, { prototype: "long-handed-inserter", quality: "normal" });
+        expect(cellOf(config, config.inserters[0])).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far" }] });
+    });
+
+    it.each([false, true])("retains the legendary stack pickup advisory (qualified: %s)", qualified => {
+        const config = toGears(qualified, { prototype: "stack-inserter", quality: "legendary", stack_size: 16 }, 2);
+        expect(cellOf(config, config.inserters[0])).toEqual({ outcome: "legacy" });
+        const pickups = uncalibratedBeltPickups(config);
+        expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: qualified ? "iron-plate/uncommon" : "iron-plate",
+            lane_stack_sizes: [2], hand_size: null, item_stack_size: null }]);
+        expect(beltPickupNotTestedNote(pickups)).toContain("in 2-item belt stacks");
+    });
+});
 
 describe("a belt pickup by an inserter other than the legendary stack inserter", () => {
     it.each([
@@ -500,6 +542,49 @@ describe("a belt pickup into a chest", () => {
     const textB = "Inserter 1 takes from Belt 1 and drops into Chest 1, an infinity chest with filters. A belt pickup can drop into "
         + "an infinity chest only when the chest has no filters, so this build cannot be clocked. Clear the filters of Chest 1.";
 
+    const idlePickup = (id: number, belt: number, chest: number, why: string, setting = "removes unfiltered items") =>
+        `Inserter ${id} picks up nothing: ${why}. Chest ${chest} ${setting}, so this build cannot be clocked. Remove Inserter ${id}.`;
+    const filtersLeaveOut = (belt: number) => `its filters leave out every item on Belt ${belt}`;
+    const noBeltItem = (belt: number) => `Belt ${belt} has no item set`;
+
+    describe("an idle belt pickup into an infinity chest that cannot buffer its items", () => {
+        const filtered = { ...empty, item_filter: [{ item_name: "iron-plate", request_count: 100 }] };
+        const whitelist = ["copper-plate"];
+        it.each([
+            { name: "a removing chest and a fully blank belt", chest: removes, extra: { lanes: [emptyLane, emptyLane] }, why: noBeltItem(1), setting: "removes unfiltered items" },
+            { name: "a removing chest and a belt with one blank lane", chest: removes, extra: { lanes: [lane, emptyLane], filters: whitelist }, why: filtersLeaveOut(1), setting: "removes unfiltered items" },
+            { name: "a filtered chest and a fully blank belt", chest: filtered, extra: { lanes: [emptyLane, emptyLane] }, why: noBeltItem(1), setting: "has filters set" },
+        ])("names the idle pickup for $name", ({ chest, extra, why, setting }) => {
+            expect(beltPickupSinkRefusal(raw(chest, extra))).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, why, setting) });
+        });
+
+        it("gives each idle pickup's removal in config order", () => {
+            const config = raw(removes, { filters: whitelist, inserters: [armInto(7, 2, 1), armInto(5, 2, 1)], belts: [idleBelt] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 7, 5],
+                message: [idlePickup(1, 1, 1, filtersLeaveOut(1)), idlePickup(7, 2, 1, noBeltItem(2)), idlePickup(5, 2, 1, noBeltItem(2))].join(" ") });
+        });
+
+        it("appends the idle pickup after a refusal at another chest, with ids in config order", () => {
+            const config = raw(removes, { filters: whitelist, inserters: [armInto(5, 1, 4)], chests: [{ id: 4, ...removes }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1, 5],
+                message: `${textA(5, 4)} ${idlePickup(1, 1, 1, filtersLeaveOut(1))}` });
+        });
+
+        it("keeps the put fix on a belt whose idle blacklisting pickup is being removed", () => {
+            const idle = { ...armInto(6, 2, 4), filter_mode: "blacklist", filters: ["copper-plate"] };
+            const config = raw(steel48, { inserters: [armInto(5, 2, 1), idle], belts: [copperBelt], chests: [{ id: 4, ...removes }] });
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [5, 6], message:
+                "Inserter 5 takes from Belt 2 and drops into Chest 1, which holds iron plate. "
+                + `${movesOne} Put iron plate on Belt 2 or move Inserter 5 to a belt that carries it, and set the filters of Inserter 5 `
+                + `to iron plate only; or remove Inserter 5. ${idlePickup(6, 2, 4, filtersLeaveOut(2))}` });
+        });
+
+        it("leaves a pickup whose belt is missing to the config check", () => {
+            const config = raw(removes);
+            expect(beltPickupSinkRefusal({ ...config, belts: [] })).toBeNull();
+        });
+    });
+
     describe("into an infinity chest that keeps what it is given", () => {
         it.each([
             { name: "removal absent", chest: empty },
@@ -571,9 +656,9 @@ describe("a belt pickup into a chest", () => {
             expect(() => validateConfig(config)).toThrow(textB);
         });
 
-        it("leaves one that removes alone when the arm moves nothing of the belt", () => {
+        it("asks to remove the idle arm into a chest that removes unfiltered items", () => {
             const config = throughChest(removes, { filters: ["copper-plate"] });
-            expect(beltPickupSinkRefusal(config)).toBeNull();
+            expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, filtersLeaveOut(1)) });
         });
 
         it("refuses one that two items reach from the belt, naming both and the filters to set", () => {
@@ -792,9 +877,9 @@ describe("a belt pickup into a chest", () => {
                     + `and Belt 2 carries no item. ${movesOne} ${fix}`, [1]);
             });
 
-            it("leaves a chest with a filter row alone, as before, when the arm's filters give it no item", () => {
+            it("asks to remove the idle arm into a chest with a filter row", () => {
                 const config = beltFed({ type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 100 }] }, { filters: ["copper-plate"] });
-                expect(beltPickupSinkRefusal(config)).toBeNull();
+                expect(beltPickupSinkRefusal(config)).toMatchObject({ inserter_ids: [1], message: idlePickup(1, 1, 1, filtersLeaveOut(1), "has filters set") });
             });
         });
 
@@ -1403,7 +1488,7 @@ describe("a belt pickup into a chest", () => {
 });
 
 describe("a belt pickup into rocket cargo", () => {
-    const silo = (quality: "normal" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
+    const silo = (quality: "normal" | "uncommon" | "rare", items: string[], filters?: string[], pickup_layout = "side-straight") => ConfigSchema.parse({
         setpoint: { item: "iron-gear-wheel", items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: items.map(item => lane(item, 4, "dead_end")) }],
@@ -1447,6 +1532,34 @@ describe("a belt pickup into rocket cargo", () => {
         });
     });
 
+    it("admits recorded uncommon rocket cargo and keeps its item key", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"]);
+        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual(["iron-plate/uncommon"]);
+        expect(insertersScopeProblem(config)).toBeNull();
+        expect(toPlannerFacts(config).edges).toMatchObject([{ item: "iron-plate/uncommon", lands_in: "storage", hand: { by_item: 16 } }]);
+    });
+
+    it("refuses an uncommon belt item that matches the silo recipe", () => {
+        const config = silo("uncommon", ["low-density-structure/uncommon"]);
+        expect(beltPickupSinkRefusal(config)).toMatchObject({
+            inserter_ids: [7], inserters: [expect.objectContaining({ reason: "silo-recipe" })],
+            message: expect.stringContaining("This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked."),
+        });
+    });
+
+    it("refuses uncommon cargo on an unrecorded approach", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"], "bend-right-upstream");
+        expect(beltPickupSinkRefusal(config)).toMatchObject({
+            inserters: [expect.objectContaining({ reason: "silo-cargo-unproven" })],
+        });
+    });
+
+    it("leaves the cargo arm idle when its normal filter cannot take the uncommon plate", () => {
+        const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate"]);
+        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual([]);
+        expect(insertersScopeProblem(config)).toBeNull();
+    });
+
     const plateOnly = () => silo("normal", ["iron-plate"], ["rocket-fuel", "iron-plate"]);
     it("infers only the reachable items that enter cargo", () => {
         expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => ["iron-plate"] })).toEqual(["iron-plate"]);
@@ -1466,5 +1579,94 @@ describe("a belt pickup into rocket cargo", () => {
             filtered_items: new Set(["iron-plate"]), hand_sizes: new Map([["iron-plate", 16]]),
         });
         expect(registry!.getEntityById(EntityId.forChest(3))).toMatchObject({ items_put_in: ["iron-plate"] });
+    });
+});
+
+describe("inserters loading a rocket silo from a machine or chest", () => {
+    const gear = (qualified: boolean, from_chest: boolean) => {
+        const plate = qualified ? "iron-plate/uncommon" : "iron-plate";
+        const item = qualified ? "iron-gear-wheel/uncommon" : "iron-gear-wheel";
+        return ConfigSchema.parse({
+            setpoint: { item, items_per_second: 0.05, copies: 1 },
+            belts: [],
+            machines: [{ ...base().machines[0], ...(qualified && { recipe_quality: "uncommon", use_recipe_quality: true }) }],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: plate, request_count: 100 }] },
+                { id: 2, type: "rocket-silo" },
+                ...(from_chest ? [{ id: 3, type: "buffer-chest", item_filter: item, storage_size: 1 }] : []),
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 2, source: from_chest ? { type: "chest", id: 3 } : { type: "machine", id: 1 },
+                    sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                ...(from_chest ? [{ id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 },
+                    prototype: "fast-inserter", stack_size: 1 }] : []),
+            ],
+        });
+    };
+
+    it.each([false, true])("clocks uncommon gear cargo like normal gear (from chest: %s)", from_chest => {
+        // the selected clock alone: the alternatives of the chest-fed build take minutes on CI
+        const normal = generateClockForConfig(gear(false, from_chest), { logger: quiet });
+        const uncommon = generateClockForConfig(gear(true, from_chest), { logger: quiet });
+        expect(normal.stability_check.expected_output_items).toBeGreaterThan(0);
+        expect(uncommon.stability_check.expected_output_items).toBe(normal.stability_check.expected_output_items);
+        expect(toPlannerFacts(gear(true, from_chest)).edges).toContainEqual(expect.objectContaining({
+            entity: "inserter:2", item: "iron-gear-wheel/uncommon", lands_in: "storage",
+        }));
+    });
+
+    it.each(["normal", "uncommon"] as const)("refuses %s low density structure in the silo recipe's input slots", quality => {
+        const qualified = quality === "uncommon";
+        const item = qualified ? "low-density-structure/uncommon" : "low-density-structure";
+        const inputs = ["copper-plate", "steel-plate", "plastic-bar"].map(name => qualified ? `${name}/uncommon` : name);
+        const gears = gear(qualified, false);
+        const config = ConfigSchema.parse({
+            ...gears,
+            setpoint: { item, items_per_second: 0.05, copies: 1 },
+            machines: [{ ...gears.machines[0], recipe: "low-density-structure" }],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: inputs.map(item_name => ({ item_name, request_count: 100 })) },
+                { id: 2, type: "rocket-silo", recipe_quality: quality },
+            ],
+            inserters: [
+                ...inputs.map((name, index) => ({ id: index + 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 },
+                    prototype: "fast-inserter", stack_size: 1, filters: [name] })),
+                { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+            ],
+        });
+        expect(() => generateQuietClockAlternatives(config)).toThrow(`chest:2: ${item} into a rocket silo's input slots (not ported)`);
+    });
+});
+
+describe("the schema for a recycler placing results into a silo", () => {
+    const recycler = (silo_quality: "normal" | "uncommon") => ConfigSchema.safeParse({
+        setpoint: { item: "scrap/uncommon", items_per_second: 0.1, copies: 1, counts: "destroyed" },
+        belts: [],
+        machines: [{ id: 1, recipe: "scrap-recycling", prototype: "recycler", crafting_speed: 1, productivity: 0,
+            recipe_quality: "uncommon", use_recipe_quality: true, result_target: { type: "chest", id: 2 } }],
+        chests: [
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "scrap/uncommon", request_count: 100 }] },
+            { id: 2, type: "rocket-silo", recipe_quality: silo_quality },
+            { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
+            { source: { type: "chest", id: 2 }, sink: { type: "chest", id: 3 } },
+        ],
+    });
+
+    it("accepts uncommon results as cargo in a silo with the normal recipe", () => {
+        expect(recycler("normal").success).toBe(true);
+    });
+
+    it("refuses uncommon results trapped in the uncommon recipe's input slots", () => {
+        expect(recycler("uncommon")).toMatchObject({
+            success: false,
+            error: { issues: [expect.objectContaining({
+                path: ["chests", 1, "recipe_quality"],
+                message: expect.stringContaining("whose rocket part recipe takes them at uncommon quality"),
+            })] },
+        });
     });
 });

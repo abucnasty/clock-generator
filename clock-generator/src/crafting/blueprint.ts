@@ -18,6 +18,8 @@ import {
 import { GENERATOR } from "../generator";
 import { wholeBounds } from "../common/subtick-window-cycle";
 import { GROUP_GAP_TILES, placeByTurns, TurnGroup, turnTicks } from "./turn-groups";
+import { parseItemKey } from "../data/item-key";
+import { capitalized } from "./entity-name";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { combinatorKey, combinatorLetters, type CombinatorLetter } from "./combinator-letters";
 
@@ -406,7 +408,11 @@ export function createSignalPerInserterBlueprint(
     // the game draws the icon in a label too: "[item=iron-plate] Iron plate clock"
     const fluid = cycle.fluid_per_cycle !== undefined;
     const icon = fluid ? `[fluid=${final_output_item_name}]` : itemIcons([final_output_item_name]);
-    let blueprint_label = `${icon} ${FactorioDataService.itemDisplayName(final_output_item_name)} clock`
+    const item = fluid ? null : parseItemKey(final_output_item_name);
+    const title = item && item.quality !== "normal"
+        ? `${capitalized(item.quality)} ${FactorioDataService.itemNameInSentence(item.name)}`
+        : FactorioDataService.itemDisplayName(final_output_item_name);
+    let blueprint_label = `${icon} ${title} clock`
     let x = 0.5;
 
 

@@ -31,7 +31,7 @@ import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { throttlesOf } from "./throttles";
-import { admitWorldEntities, worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
+import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BuildWorld, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
 import { outputLinesProblems } from "../config/output-lines";
 import { deadEndEdges, walkOutputLines, wayOnEdges, type OutputWalk } from "./output-walk";
 
@@ -357,6 +357,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     if (cut.machines.length === 0) return whole;
     return {
         ...cut,
+        paste_causes: whole.paste_causes,
         units: whole.units, parts: whole.parts, products: whole.products,
         ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
         selection: {
@@ -365,6 +366,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         },
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
+            paste_causes: whole.paste_causes,
             output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
             ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
         },
@@ -406,6 +408,82 @@ function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[]
 
 /** The whole paste's transport edges that a cut's line ends follow (output-walk.ts) */
 const wholeEdgesOfPaste = (world: BuildWorld) => ({ wholeEdges: wayOnEdges(world), wholeDeadEnds: deadEndEdges(world) });
+
+/** Follow the existing whole-paste routes, including physical endpoints which never get config rows. */
+function qualityModuleCauses(owners: readonly number[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows,
+    data: FlowsData, fluid: ImportBuild["fluid_topology"], pasteNotes: readonly ImportNote[]): ImportBuild["paste_causes"] {
+    if (owners.length === 0) return [];
+    const next = new Map<number, Set<number>>();
+    const link = (from: number, to: number) => {
+        const ends = next.get(from) ?? new Set<number>();
+        ends.add(to);
+        next.set(from, ends);
+    };
+    for (const arm of geometry.ends) {
+        const sources = arm.source !== null && arm.basis === "game" ? [arm.source.entity_number] : arm.source_candidates;
+        const sinks = arm.sink !== null && arm.basis === "game" ? [arm.sink.entity_number] : arm.sink_candidates;
+        for (const source of sources) link(source, arm.inserter);
+        for (const sink of sinks) link(arm.inserter, sink);
+    }
+    for (const piece of world.pieces) {
+        for (const receiving of world.lineAfter(piece)) link(piece.entity_number, receiving.entity_number);
+        for (const side of piece.side_loads) link(piece.entity_number, side.receiver);
+        const chest = piece.loader?.chest;
+        if (chest == null) continue;
+        if (piece.end === "output") link(chest, piece.entity_number);
+        else link(piece.entity_number, chest);
+    }
+    const uncertain = new Set(geometry.problems.map(problem => problem.entity_number));
+    for (const problem of world.problems) uncertain.add(problem.entity_number);
+    for (const note of pasteNotes) uncertain.add(note.entity_number);
+    for (const entity of world.entities) {
+        // A one-tile loader has no piece in the belt graph.
+        if (entity.prototype === "loader-1x1") uncertain.add(entity.entity_number);
+    }
+    for (const drop of [...flows.drills, ...flows.left_out_drills, ...flows.recyclers]) {
+        if ("target" in drop && drop.target !== null) {
+            link(drop.entity_number, drop.target.entity_number);
+            continue;
+        }
+        const entity = world.entity(drop.entity_number)!;
+        const vector = own(data.mining_drills, entity.name)?.vector_to_place_result
+            ?? own(data.crafting_machines, entity.name)?.vector_to_place_result;
+        const v = prototypeVectorOf(vector);
+        if (v === null || ![0, 4, 8, 12].includes(entity.direction) || ("reason" in drop && drop.reason === "two-targets")) {
+            uncertain.add(drop.entity_number);
+            continue;
+        }
+        const offset = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
+        const target = world.entityAt(tileOf({ x: entity.position.x + offset.x, y: entity.position.y + offset.y }));
+        if (target !== undefined) link(drop.entity_number, target.entity_number);
+    }
+    const fluidConsumers = new Map<string, Set<number>>();
+    for (const machine of fluid?.machines ?? []) for (const box of machine.boxes) {
+        if (box.role !== "input") continue;
+        const consumers = fluidConsumers.get(box.system) ?? new Set<number>();
+        consumers.add(machine.entity_number);
+        fluidConsumers.set(box.system, consumers);
+    }
+    for (const machine of fluid?.machines ?? []) for (const box of machine.boxes) {
+        if (box.role !== "output") continue;
+        for (const consumer of fluidConsumers.get(box.system) ?? []) link(machine.entity_number, consumer);
+    }
+    for (const diagnostic of fluid?.diagnostics ?? []) {
+        if (diagnostic.reason !== "missing-geometry" && diagnostic.reason !== "ambiguous-port") continue;
+        if (diagnostic.entity_number !== undefined) uncertain.add(diagnostic.entity_number);
+    }
+    return owners.map(entity_number => {
+        const seen = new Set([entity_number]);
+        const unresolved = new Set(uncertain);
+        for (const number of seen) {
+            const prototype = world.entity(number)?.prototype;
+            if (prototype === "logistic-container" || prototype === "linked-container") unresolved.add(number);
+            for (const receiving of next.get(number) ?? []) seen.add(receiving);
+        }
+        seen.delete(entity_number);
+        return { code: "quality-module", entity_number, dependencies: [...seen].sort(byNumber), unresolved: [...unresolved].sort(byNumber) };
+    });
+}
 
 type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     removed: ReadonlySet<number>;
@@ -1014,6 +1092,8 @@ function assemble(
         [machine_id, { direction, mirror }]));
     const build: ImportBuild = {
         kind: "build",
+        paste_causes: cut === undefined && speeds.qualityModuleOwners !== undefined
+            ? qualityModuleCauses(speeds.qualityModuleOwners, world, geometry, flows, flowsData, fluidTopology, pasteNotes) : [],
         ...(missingCircuitRecipes.length > 0 && { missing_circuit_recipes: missingCircuitRecipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         machines: fluidMachineLayout.size > 0
@@ -1046,6 +1126,7 @@ function assemble(
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
                 ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
+                ...(l.item === "" && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
                 target: l.role === "drops" && l.item !== "" && l.item === walkTarget,
             })),
         },

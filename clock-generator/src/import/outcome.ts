@@ -278,6 +278,8 @@ export interface ImportCutLane {
     item: string;
     /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
     empty?: true;
+    /** Present when this blank lane is reached by ore from a drill with an open question. */
+    awaits_drill_ore?: true;
     role: "takes" | "drops";
     /** The items a second of that lane at its belt type and the research */
     capacity: number;
@@ -302,6 +304,16 @@ export interface ImportSelection {
     lanes: ImportCutLane[];
 }
 
+/** An installed quality module and the original blueprint numbers used to check a cut. */
+type QualityModuleCause = {
+    code: "quality-module";
+    entity_number: number;
+    dependencies: number[];
+    unresolved: number[];
+};
+
+type PasteCause = QualityModuleCause;
+
 /** The lists and layout of the whole paste, kept where a selection is cut */
 export interface ImportWhole {
     machines: MachineConfiguration[];
@@ -311,6 +323,7 @@ export interface ImportWhole {
     chests: ChestConfig[];
     layout: ImportLayout;
     entities: ImportEntity[];
+    paste_causes: PasteCause[];
     /** The whole paste's own output lines and the item they were walked for (see `ImportBuild`) */
     output_lines: OutputLines | null;
     output_lines_item: string | null;
@@ -324,6 +337,8 @@ export type RequesterBlocker = { entity_number: number } & (
 
 export interface ImportBuild {
     kind: "build";
+    /** Apply causes and their evidence from the whole paste, even in a cut view. */
+    paste_causes: PasteCause[];
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */

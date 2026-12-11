@@ -357,6 +357,13 @@ function nameOf(definition: DefinitionStrategyId): string {
     return catalogRowOf({ id, tuning_method: fixedTuningMethodOf(id) ?? "calculated" }).name;
 }
 
+const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
+const MOVED_OUTPUT_SWING_MAKER = { id: "uneven-output", label: nameOf("moved_output_swing"), strategy: "moved_output_swing" } as const;
+
+function observedWindowCycleExceedsLimit(window_cycle_ticks: number): boolean {
+    return window_cycle_ticks > MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS;
+}
+
 /** The alternative every run starts with, and the one the others are described against */
 const TAKT_BATCHES = nameOf("batched_swings");
 
@@ -604,6 +611,7 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         }];
     }
+    const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
     return [
         ...(context.fractional_is_primary === true ? [] : [{
             id: "fractional",
@@ -626,10 +634,8 @@ function alternativeDefinitionsFor(
             strategy: "time_division_windows" as const,
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         },
-        ...(context.window_cycle_ticks > MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS ? [] : [{
-            id: "derived",
-            label: nameOf("time_study_windows"),
-            strategy: "time_study_windows" as const,
+        ...(observed_windows_over_limit ? [] : [{
+            ...TIME_STUDY_WINDOWS_MAKER,
             description: "Built from what the inserters actually do rather than from the planned schedule. The build is simulated with only "
                 + "the output inserters clocked and every other inserter running freely; each inserter's enable windows are the ticks "
                 + "it was busy picking up, swinging and dropping, plus a few ticks of padding. Swings end up spread out, roughly "
@@ -639,11 +645,9 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, (swings_config, options) => timeStudyWindowsClock(swings_config, options, "always")),
             search: true,
         }]),
-        ...(context.window_cycle_ticks > MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS ? [] : [{
-            id: "uneven-output",
-            label: nameOf("moved_output_swing"),
-            strategy: "moved_output_swing" as const,
-            description: `${nameOf("time_study_windows")} with one output swing moved off its planned start, so the output swings are not evenly `
+        ...(observed_windows_over_limit ? [] : [{
+            ...MOVED_OUTPUT_SWING_MAKER,
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} with one output swing moved off its planned start, so the output swings are not evenly `
                 + "spaced. A machine only has to make up for what the output inserter takes over the whole window cycle, so it can "
                 + "craft more between one pair of swings than the next and carry the difference in its output slot. The swing is "
                 + "tried at positions a craft apart and every other inserter's enable windows are observed again for each; a position "
@@ -1453,7 +1457,11 @@ function planPrimaryAndTasks(
         ...(!refused && fractionalMakesThePrimary(config, definition, result) && { fractional_is_primary: true as const }),
         regions,
     };
-    const tasks: ClockAlternativeTask[] = isFluidSetpoint(config) ? [] : [...runnable(alternativeDefinitions(config, context, {}), options)
+    const fluid_setpoint = isFluidSetpoint(config);
+    if (!fluid_setpoint && config.setpoint.counts !== "destroyed" && observedWindowCycleExceedsLimit(context.window_cycle_ticks)) {
+        reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.on_not_made);
+    }
+    const tasks: ClockAlternativeTask[] = fluid_setpoint ? [] : [...runnable(alternativeDefinitions(config, context, {}), options)
         .map(definition => ({
             id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config),
             ...(definition.fallback === true ? { fallback: true } : {}),
@@ -1466,6 +1474,17 @@ function planPrimaryAndTasks(
     on_tasks?.(context, tasks, refused ? null : clockVerificationSignature(config, result));
     const primary_run = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.on_progress_detail, undefined, undefined, options.on_not_made));
     return { primary: primary_run === null ? null : withParts(primary_run, config, primary_ways), context, tasks };
+}
+
+function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, on_not_made?: (clock: NotMadeClock) => void): void {
+    const limit_ticks = MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS;
+    const reason = `The primary clock's ${window_cycle_ticks.toLocaleString("en-US")}-tick window cycle exceeds the `
+        + `${limit_ticks.toLocaleString("en-US")}-tick limit.`;
+    for (const { id, label } of [TIME_STUDY_WINDOWS_MAKER, MOVED_OUTPUT_SWING_MAKER]) {
+        logger.log(`Clock "${label}" could not be generated: ${reason}`);
+        on_not_made?.({ id, label, reason });
+        emitMakerLog(() => notMadeEvent(id, reasonOf("observed_window_cycle_limit", { window_cycle_ticks, limit_ticks })));
+    }
 }
 
 /**

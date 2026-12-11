@@ -13,6 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - generation: set a molten metal rate for connected melting and casting foundries
+- ui: block blueprint imports that keep or depend on machines with installed quality modules
 - generation: inserters with a blacklist filter can be clocked when they take from belts
 - generation: make clocks for supported legendary stack inserter pickups from turbo belt bends
 - generation: clocks inserters that take stone from a turbo belt fed by a big mining drill
@@ -60,6 +61,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- ui: Check explains how to fix inserters that pick up nothing for an infinity chest
+- ui: pasting asks what a belt lane carries when only a circuit-set machine feeds it
+- ui: the paste dialog marks belt lane items unknown when it cannot ask about them
 - simulation: mining drills stop filling machines at limits set by the build's research
 - generation: machines making the same recipe share the target according to their output rates
 - generation: Takt Batches can hold with equal output shares when the speed-based clock fails
@@ -70,6 +74,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a pasted entity number used twice keeps the first entity and names those left out
 - ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
+- generation: Time-Study Windows and Moved Output Swing explain when their cycle limit is exceeded
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 - ui: the No clock card omits repeated rate comparisons and keeps distinct warnings
@@ -80,8 +85,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's
 - ui: pasted blueprints keep inserters that can pick up beside parked cars
 - generation: refuse a target its output inserters or single-item output lanes cannot carry
-
-### Fixed
 - generation: inserters other than the stack inserter drop single items at the belt's ticks
 
 ## [0.33.0] - 2026-12-09

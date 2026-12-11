@@ -262,6 +262,8 @@ export interface BeltPickupSinkInserter {
      * item, or an item other than its own. Left out for any other sink.
      */
     reason?: 'removes' | 'filters' | 'items' | 'silo-recipe' | 'silo-cargo-unproven';
+    /** An idle pickup whose repair is to remove the inserter, leaving the infinity chest as set. */
+    idle?: { belt_empty: boolean; setting: 'removes' | 'filters' };
     /**
      * For `items`, what the chest holds: one item (`holds`), the two or more items its belt pickups give an infinity chest
      * (`several`), none set on a chest of one item (`unset`), or none at all for an empty infinity chest whose belt pickups'
@@ -475,6 +477,18 @@ export class BeltPickupSinkError extends Error {
 
     private static formatMessage(inserters: BeltPickupSinkInserter[], chests: readonly { id: number; type: ChestType }[]): string {
         const nameOf = (sink: BeltPickupSinkInserter['sink']) => chestName(chests.find(chest => chest.id === sink.id)?.type, sink.id);
+        const idle = inserters.flatMap(it => {
+            if (it.idle === undefined) return [];
+            const why = it.idle.belt_empty ? `Belt ${it.belt_id} has no item set` : `its filters leave out every item on Belt ${it.belt_id}`;
+            const setting = it.idle.setting === 'removes' ? 'removes unfiltered items' : 'has filters set';
+            return [`Inserter ${it.inserter_id} picks up nothing: ${why}. ${nameOf(it.sink)} ${setting}, so this build cannot be clocked. `
+                + `Remove Inserter ${it.inserter_id}.`];
+        });
+        if (idle.length > 0) {
+            const others = inserters.filter(it => it.idle === undefined);
+            if (others.length > 0) idle.unshift(BeltPickupSinkError.formatMessage(others, chests));
+            return idle.join(' ');
+        }
         const oneItem = oneItemTexts(nameOf);
         const route = (it: BeltPickupSinkInserter, alone = false) => {
             const { belt_id, sink, reason } = it;

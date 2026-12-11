@@ -492,6 +492,77 @@ const unpack = (text: string): { blueprint: { entities: Raw[] } & Raw } => JSON.
 const VERSION_2 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const NO_RESEARCH: ImportInputs = { research: { profile: "No research", template: "no-research", bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } }, answers: {} };
 
+describe("installed quality modules in a paste", () => {
+    const items = (inventory: number, name = "quality-module", quality = "normal") => [
+        { id: { name, quality }, items: { in_inventory: [{ inventory, stack: 0 }] } },
+    ];
+    const at = (entity_number: number, name: string, x: number, y: number, extra: Raw = {}) =>
+        ({ entity_number, name, position: { x, y }, ...extra });
+    const machine = (number: number, x: number, y: number, recipe: string, extra: Raw = {}) =>
+        at(number, "assembling-machine-2", x, y, { recipe, ...extra });
+    const arm = (number: number, x: number, y: number) => at(number, "fast-inserter", x, y, { direction: 0 });
+    const read = (entities: Raw[], inputs = NO_RESEARCH) => buildOf(importBlueprint(pack({
+        blueprint: { item: "blueprint", version: VERSION_2, entities },
+    }), inputs, DATA), "installed quality modules");
+    const owner = machine(73, 0.5, 0.5, "copper-cable", { items: items(4) });
+    const independent = [
+        at(91, "steel-chest", 20.5, -2.5), arm(92, 20.5, -1.5), machine(93, 20.5, 0.5, "iron-gear-wheel"),
+    ];
+
+    it("follows the owner through a belt and a buffer to its downstream consumer", () => {
+        const build = read([
+            owner, arm(74, 0.5, 2.5),
+            at(75, "turbo-transport-belt", 0.5, 3.5, { direction: 4 }),
+            at(76, "turbo-transport-belt", 1.5, 3.5, { direction: 4 }),
+            arm(77, 1.5, 4.5), at(78, "steel-chest", 1.5, 5.5),
+            arm(79, 1.5, 6.5), machine(80, 1.5, 8.5, "electronic-circuit"),
+        ]);
+        expect(build).toMatchObject({ paste_causes: [{
+            code: "quality-module", entity_number: 73, dependencies: [74, 75, 76, 77, 78, 79, 80],
+        }] });
+    });
+
+    it("retains whole-paste evidence when a unit cut removes the owner", () => {
+        const build = read([owner, ...independent], { ...NO_RESEARCH, selection: [93] });
+        expect(build.selection?.units).toEqual([93]);
+        expect(build.entities.map(e => e.entity_number)).toEqual([91, 92, 93]);
+        const paste_causes = [{ code: "quality-module", entity_number: 73, dependencies: [] }];
+        expect(build).toMatchObject({ paste_causes, whole: { paste_causes } });
+    });
+
+    it.each([
+        ["legendary quality module", items(4, "quality-module", "legendary"), true],
+        ["legendary speed module", items(4, "speed-module", "legendary"), false],
+        ["module out of inventory 4", items(1), false],
+    ] as const)("reads module category and inventory for a %s", (_name, requests, blocks) => {
+        const build = read([machine(73, 0.5, 0.5, "copper-cable", { items: requests })]);
+        expect(build).toMatchObject({ paste_causes: blocks ? [{ code: "quality-module", entity_number: 73 }] : [] });
+    });
+
+    it("does not treat a transported quality module as an installed module", () => {
+        const build = read([
+            at(1, "infinity-chest", 0.5, 0.5, { infinity_settings: { filters: [{ index: 1, name: "quality-module", count: 10, mode: "at-least" }] } }),
+            arm(2, 0.5, 1.5), at(3, "steel-chest", 0.5, 2.5), ...independent,
+        ]);
+        expect(build).toMatchObject({ paste_causes: [] });
+    });
+
+    it.each([
+        ["electric-mining-drill", 2],
+        ["rocket-silo", 1],
+    ] as const)("recognizes the module inventory of a %s", (name, inventory) => {
+        const build = read([at(73, name, 0.5, 0.5, { items: items(inventory) }), ...independent]);
+        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    });
+
+    it("recognizes a drawn module owner without a machine row", () => {
+        const build = read([at(73, "assembling-machine-2", 0.5, 0.5, { items: items(4) }), ...independent]);
+        expect(build.entities.find(e => e.entity_number === 73)?.row).toBeUndefined();
+        expect(build.layout.not_clocked).toContainEqual(expect.objectContaining({ entity_number: 73 }));
+        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    });
+});
+
 describe("a drill waiting for ore", () => {
     const read = (target: string, answers: Record<string, string> = {}) => buildOf(importBlueprint(pack({
         blueprint: { item: "blueprint", version: VERSION_2, entities: [

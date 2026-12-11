@@ -6,8 +6,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- generation: count each item quality separately when generating clocks
 - build: apply static blacklist filters to supported belt pickups
-
 - contracts: `machines[].use_recipe_quality` makes a recipe's items use its recipe quality
 - contracts: configs accept `fluid_topology` for modeled molten setpoints
 - contracts: stability responses include `fluid_balance` with fluid stock and craft counts per repeat

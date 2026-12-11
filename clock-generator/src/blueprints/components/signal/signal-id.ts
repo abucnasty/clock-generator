@@ -1,5 +1,6 @@
 import { QualityIdType, SignalIdType } from "./constant";
 import assert from "../../../common/assert";
+import { parseItemKey } from "../../../data/item-key";
 
 export interface SignalId {
     name: string,
@@ -53,11 +54,12 @@ const clock = new SignalIdBuilder()
     .setType(SignalIdType.VIRTUAL)
     .build()
 
-function item(name: string): SignalId {
-    return new SignalIdBuilder()
-        .setName(name)
-        .setType(SignalIdType.ITEM)
-        .build();
+function item(key: string): SignalId {
+    const parsed = parseItemKey(key);
+    assert(parsed, `Invalid item key: ${key}`);
+    const signal = new SignalIdBuilder().setName(parsed.name).setType(SignalIdType.ITEM);
+    if (parsed.quality !== "normal") signal.setQuality(parsed.quality);
+    return signal.build();
 }
 
 function toDescriptionString(signalId: SignalId): string {
