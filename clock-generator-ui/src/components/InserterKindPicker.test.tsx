@@ -86,6 +86,12 @@ describe.each(['workbench', 'stacked'] as const)('the %s editor', layout => {
         expect(disabled).toEqual([expect.stringMatching(/^Long-handed inserter/)]);
     });
 
+    it('offers only long reach on an imported long-handed row, Automatic included', async () => {
+        const { user } = showEditor({ prototype: 'long-handed-inserter', position: { x: 0.5, y: 0.5 }, direction: 4 });
+        const offered = (await optionsOf(user, type())).filter(it => it.getAttribute('aria-disabled') !== 'true').map(it => it.textContent);
+        expect(offered).toEqual(['Long-handed inserter']);
+    });
+
     it('offers every kind on a hand-made row', async () => {
         const { user } = showEditor({ prototype: 'fast-inserter' });
         expect((await optionsOf(user, type())).filter(it => it.getAttribute('aria-disabled') === 'true')).toEqual([]);

@@ -116,13 +116,14 @@ function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters
         text: theme.palette.text.primary, muted: theme.palette.text.secondary, edge: alpha(theme.palette.text.primary, 0.35),
         belt: alpha(theme.palette.text.primary, 0.08), chevron: alpha(theme.palette.text.primary, 0.55), warn: theme.palette.warning.main,
     };
-    // the group's own kinds, side by side and right-aligned at the arrow, each with its quality pip
-    const shownKinds = kinds.slice(0, 3);
-    const kindX = (index: number) => shortX - T - 26 - (shownKinds.length - 1 - index) * (T + 4);
+    // the group's own kinds, side by side and right-aligned at the arrow, each with its quality pip; the drawing widens
+    // to the left to keep room for the numbers before them
+    const kindX = (index: number) => shortX - T - 26 - (kinds.length - 1 - index) * (T + 4);
     const textX = kindX(0) - 6;
+    const left = Math.min(0, textX - 120);
     // on a narrow window it scrolls sideways rather than shrink its words below reading size
     return <ScrollX label={words.drawingRegion} minWidth={DRAWING_MIN_WIDTH} sx={{ m: 0 }}>
-        <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ maxWidth: 540, display: 'block' }} role="img" aria-label={words.drawing(inserters, tiles)}>
+        <svg viewBox={`${left} 0 ${width - left} ${height}`} width="100%" style={{ maxWidth: 540, display: 'block' }} role="img" aria-label={words.drawing(inserters, tiles)}>
             <defs>
                 <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0,0 L10,5 L0,10 z" fill={c.text} />
@@ -138,7 +139,7 @@ function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters
                 <path d={`M ${shortX + T + 8} ${top} h 6 V ${beltY} h -6`} fill="none" stroke={c.muted} />
                 <text x={shortX + T + 20} y={top + (beltY - top) / 2 + 4} fontSize={12} fill={c.muted}>{words.tiles(tiles)}</text>
                 {/* the inserters of the advisory, dropping onto the short belt's first tile */}
-                {shownKinds.map((kind, index) => <g key={`${kind.prototype}|${kind.quality}`} data-kind={kind.prototype} data-quality={kind.quality}>
+                {kinds.map((kind, index) => <g key={`${kind.prototype}|${kind.quality}`} data-kind={kind.prototype} data-quality={kind.quality}>
                     <image href={`/icons/${kind.prototype}.png`} x={kindX(index)} y={top} width={T} height={T} />
                     <image href={`/images/inserter-preview/badge-${kind.quality}.png`} x={kindX(index) - 1} y={top + T - Math.round(T * 0.42) + 1}
                         width={Math.round(T * 0.42)} height={Math.round(T * 0.42)} />
