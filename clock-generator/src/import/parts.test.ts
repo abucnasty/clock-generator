@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
+import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 
@@ -14,8 +15,8 @@ const PUBLIC = textOf("resources/config-samples/science/automation/automation-12
 const RESEARCH = JSON.parse(textOf("src/import/fixtures/parts/all-research.json")) as ImportInputs["research"];
 const INPUTS: ImportInputs = { research: RESEARCH, answers: {} };
 type PasteChanges = Partial<ImportInputs> & { product?: string };
-function run(text = MADE, change: PasteChanges = {}): ImportBuild {
-    const build = importBlueprint(text, { ...INPUTS, ...change }, DATA);
+function run(text = MADE, change: PasteChanges = {}, data = DATA): ImportBuild {
+    const build = importBlueprint(text, { ...INPUTS, ...change }, data);
     if (build.kind !== "build") throw new Error(build.problem);
     return build;
 }
@@ -61,7 +62,7 @@ const sameBelt = [
     arm(23, 4.5, 5.5, 8),
     ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((x, i) => entity(30 + i, "fast-transport-belt", x, 4.5, { direction: 4 })),
 ];
-const coproduct = [
+const bacteriaProducer = [
     entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
     source(11, 0.5, -1.5, "jelly"), arm(12, 0.5, -0.5),
     source(17, 2.5, -1.5, "nutrients"), arm(18, 2.5, -0.5),
@@ -120,19 +121,46 @@ describe("terminal product sections", () => {
     });
 
     it("offers a co-product with a proved route and uses its own rate on the same unit", () => {
-        const text = entitiesBlueprint(coproduct);
+        // The stick producer keeps that setpoint supported while the gear producer contributes its co-product.
+        const gear = DATA.recipe["iron-gear-wheel"];
+        const data: FactorioData = { ...DATA, recipe: { ...DATA.recipe, "iron-gear-wheel": {
+            ...gear, results: [...gear.results, { type: "item", name: "iron-stick", amount: 1, independent_probability: 0.25 }],
+        } } };
+        const entities = [
+            assembler(1, 1.5, 1.5, "iron-gear-wheel"), assembler(2, 7.5, 1.5, "iron-stick"),
+            source(11, 4.5, -0.5, "iron-plate"), arm(12, 4.5, 0.5), entity(13, "steel-chest", 4.5, 1.5),
+            arm(14, 3.5, 1.5, 4), arm(15, 5.5, 1.5, 12),
+            arm(21, 0.5, 3.5, 0, "iron-gear-wheel"), entity(22, "steel-chest", 0.5, 4.5),
+            arm(23, 7.5, 3.5, 0, "iron-stick"), entity(24, "steel-chest", 7.5, 4.5),
+        ];
+        const coProductRoute = [arm(25, 2.5, 3.5, 0, "iron-stick"), entity(26, "steel-chest", 2.5, 4.5)];
+        const text = entitiesBlueprint([...entities, ...coProductRoute]);
+        FactorioDataService.initialize(data);
+        try {
+            const whole = run(text, {}, data);
+            expect(whole.questions).toEqual([]);
+            expect(numbers(whole, "machines")).toEqual([1, 2]);
+            expect(whole.products).toEqual([{ item: "iron-gear-wheel", units: [1] }, { item: "iron-stick", units: [1] }]);
+            const sticks = run(text, { product: "iron-stick" }, data);
+            const gears = run(text, { product: "iron-gear-wheel" }, data);
+            const control = run(entitiesBlueprint(entities), { product: "iron-stick" }, data);
+            expect(sticks.selection).toMatchObject({ product: "iron-stick", units: [1] });
+            expect(gears.selection).toMatchObject({ product: "iron-gear-wheel", units: [1] });
+            expect(sticks.suggested_target?.target.item).toBe("iron-stick");
+            expect(gears.suggested_target?.target.item).toBe("iron-gear-wheel");
+            expect(sticks.suggested_target!.target.items_per_second - control.suggested_target!.target.items_per_second)
+                .toBeCloseTo(gears.suggested_target!.target.items_per_second / 4);
+        } finally {
+            FactorioDataService.initialize(DATA);
+        }
+    });
+
+    it("does not offer a routed item that the setpoint path normalizes to another item", () => {
+        const text = entitiesBlueprint(bacteriaProducer);
         const whole = run(text);
-        expect(whole.questions).toEqual([]);
-        expect(numbers(whole, "machines")).toEqual([1]);
-        expect(whole).toMatchObject({ products: [{ item: "iron-bacteria", units: [1] }, { item: "spoilage", units: [1] }] });
-        const bacteria = run(text, { product: "iron-bacteria" });
-        const spoilage = run(text, { product: "spoilage" });
-        expect(bacteria.selection).toMatchObject({ product: "iron-bacteria", units: [1] });
-        expect(spoilage.selection).toMatchObject({ product: "spoilage", units: [1] });
-        expect(bacteria.suggested_target?.target).toMatchObject({ item: "iron-bacteria", copies: 1 });
-        expect(spoilage.suggested_target?.target).toMatchObject({ item: "spoilage", copies: 1 });
-        expect(bacteria.suggested_target!.target.items_per_second / spoilage.suggested_target!.target.items_per_second).toBeCloseTo(0.025);
-        expect(run(entitiesBlueprint(coproduct.slice(0, -2)))).toMatchObject({ products: [{ item: "spoilage", units: [1] }] });
+        expect(numbers(whole, "inserters")).toContain(15);
+        expect(whole.products).toEqual([{ item: "spoilage", units: [1] }]);
+        expect(run(text, { product: "iron-bacteria" }).selection).toBeNull();
     });
 
     it("retains both recycler links and the incoming feed of each terminal void loop", () => {

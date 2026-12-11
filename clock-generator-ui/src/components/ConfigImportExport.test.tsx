@@ -144,7 +144,7 @@ describe('a pasted blueprint', () => {
         const settled = () => vi.waitFor(() => expect(screen.queryAllByText(reading)).toHaveLength(0));
         const missingRecipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
 
-        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved' } = {}) {
+        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; singleProduct?: boolean } = {}) {
             const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) => ({ entity_number, name, position: { x, y }, ...fields });
             const stock = (name: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
             const arm = (isCircuit: boolean) => ({
@@ -153,13 +153,15 @@ describe('a pasted blueprint', () => {
                 filters: isCircuit && settings.filters === 'empty' ? [{ index: 1 }] : [{ index: 1, name: 'iron-plate' }, { index: 2, name: 'stone' }],
                 ...(isCircuit && { control_behavior: { circuit_set_filters: true } }),
             });
+            const firstInput = settings.singleProduct ? 'iron-plate' : 'copper-plate';
+            const firstRecipe = settings.singleProduct ? 'iron-gear-wheel' : 'copper-cable';
             const entities = [
-                at(1, 'infinity-chest', 0.5, -0.5, stock('copper-plate')),
+                at(1, 'infinity-chest', 0.5, -0.5, stock(firstInput)),
                 at(2, 'fast-inserter', 0.5, 0.5, {
-                    ...arm(false), filters: [{ index: 1, name: 'copper-plate' }],
-                    control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'copper-plate' }, comparator: '>', constant: 0 } },
+                    ...arm(false), filters: [{ index: 1, name: firstInput }],
+                    control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: firstInput }, comparator: '>', constant: 0 } },
                 }),
-                at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: 'copper-cable' }),
+                at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: firstRecipe }),
                 at(11, 'infinity-chest', 20.5, -0.5, stock('iron-plate')),
                 at(12, 'fast-inserter', 20.5, 0.5, arm(true)),
                 at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel' }),
@@ -190,7 +192,7 @@ describe('a pasted blueprint', () => {
 
         it('shows saved circuit filters as editable with a please-check and applies the edited list', async () => {
             const { user } = Render();
-            await pasteText(blueprint());
+            await pasteText(blueprint({ singleProduct: true }));
             const dialog = await dialogOpen();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 1 filters' })).toBeNull();
@@ -204,12 +206,12 @@ describe('a pasted blueprint', () => {
             clearSlot(dialog, /Filter 2: Stone/i);
             await settled();
             await user.click(apply());
-            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['copper-plate'], ['copper-ore']]);
+            expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].inserters.map(i => i.filters)).toEqual([['iron-plate'], ['copper-ore']]);
         });
 
         it('starts a circuit filter without usable saved items in automatic mode', async () => {
             Render();
-            await pasteText(blueprint({ filters: 'empty' }));
+            await pasteText(blueprint({ filters: 'empty', singleProduct: true }));
             const dialog = await dialogOpen();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             expect(slot(dialog, /Add filter 1/)).toBeDefined();
@@ -248,18 +250,20 @@ describe('a pasted blueprint', () => {
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             expect(props.onUndoable).not.toHaveBeenCalled();
-            expect(within(dialog).getByRole('radio', { name: /^Section 1: 1 machine/ })).toBeDefined();
-            await user.click(within(dialog).getByRole('radio', { name: /^Section 2: 1 machine/ }));
-            await within(dialog).findByText('Section 2 picked: 1 machine');
-            expect(lastBlueprintQuery().inputs.selection).toEqual([13]);
+            expect(within(dialog).getByRole('radio', { name: /copper.cable/i })).toBeDefined();
+            await user.click(within(dialog).getByRole('radio', { name: /iron.gear.wheel/i }));
+            await within(dialog).findByText(/Selected product: iron.gear.wheel/i);
+            expect(lastBlueprintQuery().inputs.product).toBe('iron-gear-wheel');
             const reply = workerResponse.type === 'answer' && workerResponse.answer;
-            expect(reply).toMatchObject({ selection: { units: [13] }, layout: { not_clocked: [expect.objectContaining({ entity_number: 40, code: 'circuit:wired-recipe' })] } });
+            expect(reply).toMatchObject({ selection: { product: 'iron-gear-wheel', units: [13] }, layout: { not_clocked: [expect.objectContaining({ entity_number: 40, code: 'circuit:wired-recipe' })] } });
             expect(cause()?.textContent).toContain(missingRecipe);
             expect(apply().disabled).toBe(true);
             tryApply();
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             expect(props.onUndoable).not.toHaveBeenCalled();
             await pasteText(blueprint({ recipe: 'fixed' }));
+            const fixed = await dialogOpen();
+            await user.click(await within(fixed).findByRole('radio', { name: /iron.gear.wheel/i }));
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
             expect(cause()).toBeNull();
         });
@@ -295,8 +299,8 @@ describe('a pasted blueprint', () => {
             await user.click(await screen.findByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) }));
             await settled();
             expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: ['iron-ore'] } });
-            await user.click(within(dialog).getByRole('radio', { name: /^Section 2: 1 machine/ }));
-            await within(dialog).findByText('Section 2 picked: 1 machine');
+            await user.click(within(dialog).getByRole('radio', { name: /iron.gear.wheel/i }));
+            await within(dialog).findByText(/Selected product: iron.gear.wheel/i);
             await settled();
             expect(slot(dialog, /Filter 1: iron-ore/, 1)).toBeDefined();
             await user.click(apply());
@@ -319,7 +323,7 @@ describe('a pasted blueprint', () => {
                 return answer.kind === 'build' ? { ...answer, suggested_target: Option.none } : answer;
             });
             const { user } = Render();
-            await pasteText(blueprint());
+            await pasteText(blueprint({ singleProduct: true }));
             const dialog = await dialogOpen();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             const releases: (() => void)[] = [];
@@ -367,6 +371,10 @@ describe('a pasted blueprint', () => {
             entity(2, 'assembling-machine-2', 9.5, 1.5, { recipe: 'copper-cable' }),
             arm(22, 9.5, -0.5), arm(23, 9.5, 3.5), entity(24, 'steel-chest', 9.5, 4.5),
         ]);
+        const gear = data.recipe['iron-gear-wheel'];
+        const coproductData: FactorioData = { ...data, recipe: { ...data.recipe, 'iron-gear-wheel': {
+            ...gear, results: [...gear.results, { type: 'item', name: 'iron-stick', amount: 1, independent_probability: 0.25 }],
+        } } };
         const coproduct = () => {
             const output = (first: number, turn: boolean, item: string) => {
                 const at = (n: number, name: string, x: number, y: number, fields: object = {}) =>
@@ -382,14 +390,16 @@ describe('a pasted blueprint', () => {
                 ];
             };
             return encode([
-                entity(1, 'biochamber', 1.5, 4.5, { recipe: 'iron-bacteria' }),
-                source(11, -1.5, 3.5, 'jelly'), arm(12, -0.5, 3.5, 12),
-                source(17, -1.5, 5.5, 'nutrients'), arm(18, -0.5, 5.5, 12),
-                ...output(20, false, 'spoilage'), ...output(30, true, 'iron-bacteria'),
+                entity(1, 'assembling-machine-2', 1.5, 4.5, { recipe: 'iron-gear-wheel' }),
+                entity(2, 'assembling-machine-2', -4.5, 4.5, { recipe: 'iron-stick' }),
+                source(11, -1.5, 2.5, 'iron-plate'), arm(12, -1.5, 3.5), entity(13, 'steel-chest', -1.5, 4.5),
+                arm(14, -0.5, 4.5, 12), arm(15, -2.5, 4.5, 4),
+                arm(16, -4.5, 6.5, 0, 'iron-stick'), entity(17, 'steel-chest', -4.5, 7.5),
+                ...output(20, false, 'iron-gear-wheel'), ...output(30, true, 'iron-stick'),
             ]);
         };
-        const realAnswer = (query: Extract<EngineQuery, { kind: 'pasted-blueprint' }>) =>
-            workerAnswerOf(query.text, query.inputs, query.inputs.research);
+        const realAnswer = (query: Extract<EngineQuery, { kind: 'pasted-blueprint' }>, gameData = data) =>
+            workerAnswerOf(query.text, query.inputs, query.inputs.research, gameData);
         const status = (dialog: HTMLElement, item: string) =>
             vi.waitFor(() => expect(dialog.querySelector('[data-part-status]')?.textContent).toMatch(new RegExp(`Selected product: ${item}\\.`, 'i')));
         const choice = (dialog: HTMLElement, name: RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
@@ -462,14 +472,15 @@ describe('a pasted blueprint', () => {
 
         it('applies either product and its own walk from a single physical unit', async () => {
             seedProfiles('all-finite-research');
+            FactorioDataService.initialize(coproductData);
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return incoming;
-                const answer = realAnswer(query);
+                const answer = realAnswer(query, coproductData);
                 const exports = answer.questions.filter(question => question.kind === 'lane-export');
                 return exports.length === 0 ? answer
                     : realAnswer({ ...query, inputs: { ...query.inputs, answers: {
                         ...query.inputs.answers, ...Object.fromEntries(exports.map(question => [question.key, '0.1'])),
-                    } } });
+                    } } }, coproductData);
             });
             const applyChoice = async (name: string, item: string, drop: number) => {
                 const { user } = Render();
@@ -479,36 +490,37 @@ describe('a pasted blueprint', () => {
                 await user.click(choice(dialog, new RegExp(name, 'i')));
                 await status(dialog, name);
                 const request = lastBlueprintQuery();
-                expect(realAnswer(request).selection).toMatchObject({ product: item, units: [1] });
+                expect(realAnswer(request, coproductData).selection).toMatchObject({ product: item, units: [1] });
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 await user.click(apply());
                 const form = vi.mocked(props.onApplyPaste).mock.calls.at(-1)![0];
                 expect(form.setpoint.item).toBe(item);
-                expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-bacteria']);
+                expect(form.machines.map(machine => machine.recipe)).toEqual(['iron-gear-wheel', 'iron-stick']);
                 expect(form.output_lines).toMatchObject({ drops: [{ entity: drop }] });
             };
-            await applyChoice('spoilage', 'spoilage', 28);
+            await applyChoice('iron.gear.wheel', 'iron-gear-wheel', 28);
             cleanup();
-            await applyChoice('iron.bacteria', 'iron-bacteria', 38);
+            await applyChoice('iron.stick', 'iron-stick', 38);
             expect(props.onApplyPaste).toHaveBeenCalledTimes(2);
         });
 
         it('keeps Import gated when a lane answer invalidates the selected product', async () => {
+            FactorioDataService.initialize(coproductData);
             validate.mockImplementation(async (query: EngineQuery) => query.kind !== 'pasted-blueprint' ? incoming : realAnswer(
-                Object.values(query.inputs.answers).includes('0.1') ? { ...query, text: independent(false) } : query,
+                Object.values(query.inputs.answers).includes('0.1') ? { ...query, text: independent(false) } : query, coproductData,
             ));
             const { user } = Render();
             await pasteText(coproduct());
             const dialog = await dialogOpen();
-            await user.click(choice(dialog, /spoilage/i));
-            await status(dialog, 'spoilage');
+            await user.click(choice(dialog, /iron.stick/i));
+            await status(dialog, 'iron.stick');
             const row = dialog.querySelector<HTMLElement>('[data-question^="lane-export:"]');
             expect(row).not.toBeNull();
             const input = within(row!).getByRole('textbox');
             await user.clear(input);
             await user.type(input, '0.1');
             await user.tab();
-            await vi.waitFor(() => expect(within(dialog).queryByRole('radio', { name: /spoilage/i })).toBeNull());
+            await vi.waitFor(() => expect(within(dialog).queryByRole('radio', { name: /iron.stick/i })).toBeNull());
             assertBlocked();
             expect(choice(dialog, /iron.gear.wheel/i).checked).toBe(false);
         });

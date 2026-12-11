@@ -4,6 +4,7 @@ import pako from "pako";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
+import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 import { pasteConfigOf, summaryOf, type ClockSummary } from "./paste-clock/paste-clock-helpers";
@@ -78,12 +79,22 @@ const shared = [
     ...Array.from({ length: 10 }, (_, i) => entity(21 + i, "fast-transport-belt", i + 0.5, 4.5, { direction: 4 })),
 ];
 const coproduct = [
-    entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
-    source(2, 0.5, -1.5, "jelly"), arm(3, 0.5, -0.5, 0),
-    source(4, 2.5, -1.5, "nutrients"), arm(5, 2.5, -0.5, 0),
-    arm(6, 0.5, 3.5, 0, "spoilage"), sink(7, 0.5, 4.5),
-    arm(8, 2.5, 3.5, 0, "iron-bacteria"), sink(9, 2.5, 4.5),
+    entity(1, "assembling-machine-2", 1.5, 1.5, { recipe: "iron-gear-wheel" }),
+    entity(2, "assembling-machine-2", 7.5, 1.5, { recipe: "iron-stick" }),
+    source(11, 4.5, -0.5, "iron-plate"), arm(12, 4.5, 0.5, 0), entity(13, "steel-chest", 4.5, 1.5),
+    arm(14, 3.5, 1.5, 4), arm(15, 5.5, 1.5, 12),
+    arm(21, 0.5, 3.5, 0, "iron-gear-wheel"),
+    entity(22, "fast-transport-belt", 0.5, 4.5, { direction: 8 }),
+    entity(27, "fast-transport-belt", 0.5, 5.5, { direction: 8 }),
+    arm(23, 7.5, 3.5, 0, "iron-stick"),
+    entity(24, "fast-transport-belt", 7.5, 4.5, { direction: 8 }),
+    entity(28, "fast-transport-belt", 7.5, 5.5, { direction: 8 }),
+    arm(25, 2.5, 3.5, 0, "iron-stick"), sink(26, 2.5, 4.5),
 ];
+const gear = DATA.recipe["iron-gear-wheel"];
+const COPRODUCT_DATA: FactorioData = { ...DATA, recipe: { ...DATA.recipe, "iron-gear-wheel": {
+    ...gear, results: [...gear.results, { type: "item", name: "iron-stick", amount: 1, independent_probability: 0.25 }],
+} } };
 function voidRoute(n: number, x: number, recipe: string, fruit: string, item: string) {
     const seed = `${fruit}-seed`;
     return [
@@ -101,18 +112,29 @@ it.each([
     { name: "independent", entities: independent, item: "copper-cable", rate: 0.5 },
     { name: "shared belt", entities: shared, item: "iron-gear-wheel", rate: 0.5 },
     { name: "shared belt", entities: shared, item: "copper-cable", rate: 0.5 },
-    { name: "co-product", entities: coproduct, item: "spoilage", rate: 0.5 },
-    { name: "co-product", entities: coproduct, item: "iron-bacteria", rate: 0.1 },
+    { name: "co-product", entities: coproduct, item: "iron-gear-wheel", rate: 0.5, data: COPRODUCT_DATA },
+    { name: "co-product", entities: coproduct, item: "iron-stick", rate: 0.5, data: COPRODUCT_DATA },
     { name: "void route", entities: voiding, item: "jelly", rate: 0.5, refused: true },
     { name: "void route", entities: voiding, item: "yumako-mash", rate: 0.5, refused: true },
-])("checks generation of the $item cut of the $name paste", async ({ entities, item, rate, refused }) => {
+])("checks generation of the $item cut of the $name paste", async ({ entities, item, rate, refused, data }) => {
     const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: { item: "blueprint", entities } }))).toString("base64");
-    const cut = importBlueprint(text, { research: RESEARCH, answers: {}, product: item }, DATA);
-    if (cut.kind !== "build") throw new Error(cut.problem);
-    expect(cut.selection?.product).toBe(item);
-    expect(cut.questions).toEqual([]);
-    const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item, copies: 1, items_per_second: rate })));
-    const generate = () => generateClockAlternatives(config, { logger: quiet });
-    if (refused) expect(generate).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
-    else expect(summaryOf(generate())).not.toBeNull();
+    if (data !== undefined) FactorioDataService.initialize(data);
+    try {
+        const inputs = { research: RESEARCH, answers: {}, product: item };
+        let cut = importBlueprint(text, inputs, data ?? DATA);
+        if (data !== undefined && cut.kind === "build") {
+            const answers = Object.fromEntries(cut.questions.filter(q => q.kind === "lane-export").map(q => [q.key, "0.1"]));
+            cut = importBlueprint(text, { ...inputs, answers }, data);
+        }
+        if (cut.kind !== "build") throw new Error(cut.problem);
+        expect(cut.selection?.product).toBe(item);
+        expect(cut.questions).toEqual([]);
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item, copies: 1, items_per_second: rate })));
+        expect(config.setpoint.item).toBe(item);
+        const generate = () => generateClockAlternatives(config, { logger: quiet });
+        if (refused) expect(generate).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
+        else expect(summaryOf(generate())).not.toBeNull();
+    } finally {
+        if (data !== undefined) FactorioDataService.initialize(DATA);
+    }
 });

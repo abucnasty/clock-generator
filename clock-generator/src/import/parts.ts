@@ -1,6 +1,8 @@
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData } from "../data/factorio-data-types";
 import type { MachineConfiguration } from "../config/schema";
+import { refusalOfSetpoint } from "../config/setpoint-check";
+import { readRecipeSetpointAsItem } from "../config/setpoint-item";
 import { pastedMachineFacts } from "../config/suggested-target";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
@@ -199,7 +201,16 @@ export function terminalProductsOf(
             products.set(item, product);
         }
     }
-    return [...products.values()].sort((a, b) => a.item < b.item ? -1 : a.item > b.item ? 1 : 0);
+    const machines = rows.map(row => row.machine);
+    const recipes = machines.map(machine => machine.recipe);
+    // Generation counts the primary output of a machine. A routed co-product can add rate where the build also counts that item.
+    const counted = new Set(producers.map(({ facts }) => facts.output_item));
+    return [...products.values()].filter(({ item }) => {
+        const config = { setpoint: { item }, machines };
+        return readRecipeSetpointAsItem(config) === config
+            && refusalOfSetpoint(item, recipes) === null
+            && counted.has(item);
+    }).sort((a, b) => a.item < b.item ? -1 : a.item > b.item ? 1 : 0);
 }
 
 /** All physical units for cutting, and the parts that have at least one machine row. */

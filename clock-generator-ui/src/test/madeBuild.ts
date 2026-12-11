@@ -15,8 +15,8 @@ const data = JSON.parse(factorioData) as FactorioData;
 const ALL_RESEARCH = JSON.parse(allResearchJson) as ImportInputs['research'];
 
 /** The pasted blueprint the worker would give for a blueprint string and these inputs; the lists are the import's own */
-export function workerAnswerOf(text: string, inputs: Partial<Omit<ImportInputs, 'research'>> = {}, research: ImportInputs['research'] = ALL_RESEARCH): PastedBlueprint {
-    const outcome = importBlueprint(text, { research, answers: {}, ...inputs }, data);
+export function workerAnswerOf(text: string, inputs: Partial<Omit<ImportInputs, 'research'>> = {}, research: ImportInputs['research'] = ALL_RESEARCH, gameData = data): PastedBlueprint {
+    const outcome = importBlueprint(text, { research, answers: {}, ...inputs }, gameData);
     if (outcome.kind !== 'build') throw new Error(outcome.problem);
     return { ...outcome, guidance: Option.none, suggested_target: Option.fromNullable(outcome.suggested_target) } as unknown as PastedBlueprint;
 }
