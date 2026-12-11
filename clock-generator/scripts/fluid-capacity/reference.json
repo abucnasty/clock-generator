@@ -1,0 +1,83 @@
+{
+    "game_version": "2.1.24",
+    "game_build": 87808,
+    "settled_after": 120,
+    "chains": [
+        {
+            "name": "iron",
+            "fluid": "molten-iron",
+            "machines": [
+                {
+                    "entity_number": 10, "prototype": "foundry", "position": { "x": 0.5, "y": 0.5 }, "direction": 0, "mirror": false,
+                    "recipe": "iron-ore-melting", "quality": "normal", "recipe_quality": "normal", "crafting_speed": 4, "productivity": 50,
+                    "box": { "index": 1, "role": "output", "recipe_amount": 500, "recipe_multiplier": 3, "prototype_port_volumes": [100, 100], "volume": null, "ports": [
+                        { "position": { "x": -0.5, "y": -1.5 }, "direction": 0, "connected_to": 20 },
+                        { "position": { "x": 1.5, "y": -1.5 }, "direction": 0, "connected_to": null }
+                    ] }
+                },
+                {
+                    "entity_number": 30, "prototype": "foundry", "position": { "x": 0.5, "y": -5.5 }, "direction": 0, "mirror": false,
+                    "recipe": "casting-iron", "quality": "normal", "recipe_quality": "normal", "crafting_speed": 4, "productivity": 50,
+                    "box": { "index": 1, "role": "input", "recipe_amount": 20, "recipe_multiplier": 10, "prototype_port_volumes": [1000, 1000], "volume": null, "ports": [
+                        { "position": { "x": -0.5, "y": -3.5 }, "direction": 8, "connected_to": 20 },
+                        { "position": { "x": 1.5, "y": -3.5 }, "direction": 8, "connected_to": null }
+                    ] }
+                }
+            ],
+            "segment": {
+                "id": "segment:20:1", "system": "system:10:1", "volume": 100,
+                "storage": [
+                    { "entity_number": 20, "prototype": "pipe", "quality": "normal", "position": { "x": -0.5, "y": -2.5 },
+                      "direction": 0, "index": 1, "volume": 100 }
+                ],
+                "links": [[10, 20, "surface"], [20, 30, "surface"]]
+            }
+        },
+        {
+            "name": "copper",
+            "fluid": "molten-copper",
+            "machines": [
+                {
+                    "entity_number": 10, "prototype": "foundry", "position": { "x": 0.5, "y": 0.5 }, "direction": 0, "mirror": false,
+                    "recipe": "copper-ore-melting", "quality": "normal", "recipe_quality": "normal", "crafting_speed": 4, "productivity": 50,
+                    "box": { "index": 1, "role": "output", "recipe_amount": 500, "recipe_multiplier": 3, "prototype_port_volumes": [100, 100], "volume": null, "ports": [
+                        { "position": { "x": -0.5, "y": -1.5 }, "direction": 0, "connected_to": 20 },
+                        { "position": { "x": 1.5, "y": -1.5 }, "direction": 0, "connected_to": null }
+                    ] }
+                },
+                {
+                    "entity_number": 30, "prototype": "foundry", "position": { "x": 13.5, "y": 0.5 }, "direction": 4, "mirror": true,
+                    "recipe": "casting-copper", "quality": "normal", "recipe_quality": "normal", "crafting_speed": 4, "productivity": 50,
+                    "box": { "index": 1, "role": "input", "recipe_amount": 20, "recipe_multiplier": 10, "prototype_port_volumes": [1000, 1000], "volume": null, "ports": [
+                        { "position": { "x": 11.5, "y": 1.5 }, "direction": 12, "connected_to": null },
+                        { "position": { "x": 11.5, "y": -0.5 }, "direction": 12, "connected_to": 23 }
+                    ] }
+                }
+            ],
+            "segment": {
+                "id": "segment:20:1", "system": "system:10:1", "volume": 25300,
+                "storage": [
+                    { "entity_number": 20, "prototype": "pipe", "quality": "normal", "position": { "x": -0.5, "y": -2.5 },
+                      "direction": 0, "index": 1, "volume": 100 },
+                    { "entity_number": 21, "prototype": "pipe-to-ground", "quality": "normal", "position": { "x": 0.5, "y": -2.5 },
+                      "direction": 12, "index": 1, "volume": 100 },
+                    { "entity_number": 22, "prototype": "pipe-to-ground", "quality": "normal", "position": { "x": 7.5, "y": -2.5 },
+                      "direction": 4, "index": 1, "volume": 100 },
+                    { "entity_number": 23, "prototype": "storage-tank", "quality": "normal", "position": { "x": 9.5, "y": -1.5 },
+                      "direction": 0, "index": 1, "volume": 25000 }
+                ],
+                "links": [[10, 20, "surface"], [20, 21, "surface"], [21, 22, "underground"], [22, 23, "surface"], [23, 30, "surface"]]
+            }
+        }
+    ],
+    "control": {
+        "entity_number": 99, "prototype": "pipe", "quality": "normal", "position": { "x": 0.5, "y": 16.5 }, "index": 1, "volume": 100
+    },
+    "sources": {
+        "profiles": "Factorio 2.1.24 data/space-age/prototypes/entity/entities.lua (foundry) and data/space-age/prototypes/recipe.lua, with no research, modules or beacons",
+        "layout": "Hand-written iron and copper blueprints in src/import/fixtures/fluid-rate, checked against the locked foundry, pipe, underground pipe and tank port positions",
+        "storage": "Factorio 2.1.24 data/base/prototypes/entity/entities.lua (pipe, pipe-to-ground and storage-tank fluid_box.volume)",
+        "segment_totals": "Sum of the distinct prototype storage boxes named in each segment. Foundry recipe boxes are separate.",
+        "recipe_box_capacities": "Pending exact-profile LuaEntity.get_fluid_capacity reads at placement and after 120 ticks"
+    }
+}
