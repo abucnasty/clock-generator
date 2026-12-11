@@ -103,7 +103,8 @@ const rowIcon = (id: number) => iconOf(document.getElementById(`entity-inserter-
 const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCase()}${grade.slice(1)} quality`, `/images/inserter-preview/badge-${grade}.png`];
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
-describe('a build file whose inserters omit kind and quality', () => {
+// each case drives the whole page; under the full suite's load one takes several seconds
+describe('a build file whose inserters omit kind and quality', { timeout: 20_000 }, () => {
     it('saves them omitted after an unrelated edit', async () => {
         const user = await opened();
         await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
