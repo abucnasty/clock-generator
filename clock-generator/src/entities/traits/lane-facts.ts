@@ -59,7 +59,11 @@ export interface LaneFactsOfBuild {
 }
 
 /** The part of a config the facts are derived from */
-export type LaneFactsConfig = Pick<Config, "belts" | "overrides">;
+export type LaneFactsConfig = Pick<Config, "belts" | "overrides" | "drills">;
+
+function hasDrillSupply(config: LaneFactsConfig, belt: number, lane: number): boolean {
+    return config.drills?.configs.some(({ target }) => target.type === "belt" && target.id === belt && target.drop.lane === lane) ?? false;
+}
 
 /** Whether the lane holds its items until a hand takes them */
 export function isDeadEnd(facts: LaneFacts): boolean {
@@ -121,7 +125,8 @@ export function laneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild): L
         by_belt.set(belt.id, listed.map((stated, index) => {
             const capacity = laneCapacityOf(belt, index + 1);
             return {
-                supply_rate: stated.supply_rate === undefined ? capacity : ratioOf(fraction(stated.supply_rate)),
+                supply_rate: hasDrillSupply(config, belt.id, index + 1) ? ratioOf(fraction(0))
+                    : stated.supply_rate === undefined ? capacity : ratioOf(fraction(stated.supply_rate)),
                 lane_end: ends[index],
                 sharing: stated.sharing ?? "shared",
                 flow_direction: belt.flow_direction === undefined ? null : flowOf(belt.flow_direction),
@@ -160,7 +165,7 @@ export function beltLaneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild
                 lane,
                 ...facts.of(belt.id, lane),
                 capacity: laneCapacityOf(belt, lane),
-                supply_rate_by_default: stated.supply_rate === undefined,
+                supply_rate_by_default: stated.supply_rate === undefined && !hasDrillSupply(config, belt.id, lane),
             };
         });
     });

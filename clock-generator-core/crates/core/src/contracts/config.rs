@@ -204,13 +204,31 @@ pub struct DrillConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrillTargetConfig {
-    /// "machine" or "chest"
+    /// "machine", "chest" or "belt"
     #[serde(rename = "type")]
     pub kind: String,
     pub id: u64,
     /// Items added to the larger of the stack and the machine's input limit.
     #[serde(default, deserialize_with = "drill_stop_margin")]
     pub stop_margin: Option<f64>,
+    pub drop: Option<DrillBeltDrop>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct DrillBeltDrop {
+    pub kind: Option<DrillDropKind>,
+    pub lane: Option<u8>,
+    pub tile: Option<u64>,
+    pub front_end_position: Option<f64>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum DrillDropKind {
+    SideStraight,
+    #[serde(other)]
+    Unsupported,
 }
 
 fn drill_stop_margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f64>, D::Error> {
@@ -251,6 +269,7 @@ pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
             return Err(format!("drill:{}: stop_margin requires a machine target", drill.id));
         }
     }
+    super::drill_belt::check(&config)?;
     if let Some(lines) = &config.output_lines {
         if config.output_belt.is_some() {
             return Err("The config states output_belt and output_lines. A config states one of them: output_lines is what the import reads from \

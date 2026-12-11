@@ -79,7 +79,7 @@ export interface OutputBlockFacts {
 }
 
 /** Where a result a placer places lands in its target; null where the target takes none (it stays in the placer) */
-export type PlacementLandsIn = "ingredients" | "storage" | "input-slots";
+export type PlacementLandsIn = "ingredients" | "storage" | "input-slots" | "lane";
 
 export interface PlacementFacts {
     readonly mechanism: "result-placement" | "mining-drop";

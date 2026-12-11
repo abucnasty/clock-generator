@@ -105,7 +105,7 @@ impl SlotMeasure {
     }
 }
 
-/// A mining drill as the plan reads it: one placement edge of its item into its target ("machine:N", "chest:N")
+/// A mining drill as the plan reads it: one placement edge of its item into its target.
 pub struct PlanDrill {
     pub key: String,
     pub item: String,
@@ -714,6 +714,12 @@ impl View<'_> {
 
     /// beltFillersOf: item by item, an even share among the inserters that drop the item onto the belt
     fn belt_fillers_of(&self, belt: &str, downstream: &str, taken: &[(String, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+        for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
+            let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
+            let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
+            listing.add(Transfer { entity: edge.entity.clone(), items: vec![(item.clone(), hands)],
+                total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
+        }
         let fillers = self.fillers(belt);
         for filler in &fillers {
             let mut items: Vec<(String, Fraction)> = Vec::new();

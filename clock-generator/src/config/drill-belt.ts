@@ -1,0 +1,78 @@
+import type { Config } from "./schema";
+
+type Build = Pick<Config, "belts" | "drills" | "inserters" | "setpoint">;
+type Path = (string | number)[];
+
+/** The recorded big drill and a pickup on its straight terminal tile. Both positions are tile centres. */
+export function drillBeltProblems(config: Build): { path: Path; message: string }[] {
+    const problems: { path: Path; message: string }[] = [];
+    const report = (path: Path, message: string) => problems.push({ path, message });
+    const sources = new Set<number>();
+    config.drills?.configs.forEach((drill, index) => {
+        const target = drill.target;
+        if (target.type !== "belt") return;
+        const at = ["drills", "configs", index];
+        if (drill.type !== "big-mining-drill") report([...at, "type"], `${drill.type} cannot feed a belt. Use big-mining-drill.`);
+        if (drill.mined_item_name !== "stone") report([...at, "mined_item_name"], "A drill that feeds a belt must mine stone.");
+        if (drill.speed_bonus !== 0) report([...at, "speed_bonus"], "A drill that feeds a belt needs zero speed bonus.");
+        if (drill.productivity !== 0) report([...at, "productivity"], "A drill that feeds a belt needs zero productivity.");
+        if (!drill.position) report([...at, "position"], "A drill that feeds a belt needs its position.");
+        if (drill.direction !== 0) report([...at, "direction"], "A drill that feeds a belt must face north (0).");
+        const overrides = drill.overrides;
+        if (overrides && (overrides.extra_window_ticks !== undefined
+            || (overrides.enable_control !== undefined && overrides.enable_control.mode !== "ALWAYS"))) {
+            report([...at, "overrides"], "A drill that feeds a belt can only use ALWAYS control.");
+        }
+        if ((config.setpoint.copies ?? 1) !== 1) report(["setpoint", "copies"], "A drill that feeds a belt requires one copy.");
+        if (sources.has(target.id)) report([...at, "target"], "Only one drill can feed this belt.");
+        sources.add(target.id);
+
+        const bi = config.belts.findIndex(belt => belt.id === target.id);
+        if (bi === -1) {
+            report([...at, "target", "id"], "The drill's target belt must be in the configuration.");
+            return;
+        }
+        const belt = config.belts[bi];
+        const beltPath = ["belts", bi];
+        if (belt.type !== "turbo-transport-belt") report([...beltPath, "type"], "A drill must feed a turbo-transport-belt.");
+        if (belt.flow_direction !== 4) report([...beltPath, "flow_direction"], "The drill's belt must run east (4).");
+        belt.lanes.forEach((lane, li) => {
+            const lanePath = [...beltPath, "lanes", li];
+            if (lane.ingredient !== (li === 0 ? "" : "stone")) {
+                report([...lanePath, "ingredient"], li === 0 ? "The left lane must be empty." : "The right lane must carry stone.");
+            }
+            if (li === 1 && lane.stack_size !== 4) report([...lanePath, "stack_size"], "The stone lane needs a stack size of 4.");
+            if (lane.lane_end?.kind !== "dead_end") report([...lanePath, "lane_end"], "Both lanes need an explicit dead_end.");
+            if (li === 1 && lane.supply_rate !== undefined) report([...lanePath, "supply_rate"], "Omit supply_rate on the drill-fed lane.");
+            if (lane.underground_entrances?.length) report([...lanePath, "underground_entrances"], "The drill's belt has no underground entrances.");
+        });
+        const pickups = config.inserters.flatMap((arm, ai) => {
+            if (arm.sink.type === "belt" && arm.sink.id === target.id) {
+                report(["inserters", ai, "sink"], "Only the drill supplies this belt.");
+            }
+            return arm.source.type === "belt" && arm.source.id === target.id ? [{ arm, source: arm.source, ai }] : [];
+        });
+        if (pickups.length !== 1) report([...at, "target", "id"], "The drill's belt needs one pickup beside its terminal tile.");
+        for (const { arm, source, ai } of pickups) {
+            const armPath = ["inserters", ai];
+            const sourcePath = [...armPath, "source"];
+            if (source.pickup_layout !== "side-straight" || source.pickup_capture !== undefined) {
+                report([...sourcePath, "pickup_layout"], "The drill's belt requires a side-straight pickup.");
+            }
+            if (source.pickup_length !== 1) report([...sourcePath, "pickup_length"], "The pickup must reach 1 tile.");
+            if (source.near_lane !== 2) report([...sourcePath, "near_lane"], "The pickup must have lane 2 nearest.");
+            if (arm.direction !== 0) report([...armPath, "direction"], "The pickup must face north (0).");
+            if (!arm.position) report([...armPath, "position"], "The pickup needs its position beside the terminal tile.");
+            if (arm.position && drill.position) {
+                const distance = target.drop.front_end_position - target.drop.tile;
+                if (arm.position.x - drill.position.x !== distance || arm.position.y !== drill.position.y - 2
+                    || ![arm.position, drill.position].every(pos => Number.isInteger(pos.x - 0.5) && Number.isInteger(pos.y - 0.5))) {
+                    const message = "The drill's position must feed tile 2 and the pickup's position must be south of tile 6.";
+                    report([...at, "position"], message);
+                    report([...armPath, "position"], message);
+                }
+            }
+        }
+    });
+    return problems;
+}

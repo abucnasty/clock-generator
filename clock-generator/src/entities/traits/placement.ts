@@ -11,7 +11,7 @@ export interface PlacementResult {
      * "ingredients" of a machine that takes it, "input-slots" of a silo whose fixed recipe takes it, "storage" of another
      * container that accepts it; null where the target takes none (it stays in the placer)
      */
-    readonly lands_in: "ingredients" | "storage" | "input-slots" | null;
+    readonly lands_in: "ingredients" | "storage" | "input-slots" | "lane" | null;
     /** Into a machine: the larger of the item's stack and the limit, plus the placement margin. Null elsewhere. */
     readonly into_machine_stop: number | null;
 }
@@ -33,7 +33,7 @@ export interface PlacementTrait {
 }
 
 /** What a placement target takes, by its traits: a machine's input limits, or the chest it is */
-export type PlacementTarget = { kind: "machine"; input_limits: InputLimitsTrait } | { kind: "chest"; chest: Chest };
+export type PlacementTarget = { kind: "machine"; input_limits: InputLimitsTrait } | { kind: "chest"; chest: Chest } | { kind: "lane" };
 
 export function vectorOf(vector: Game.Vector): [number, number] {
     return Array.isArray(vector) ? [vector[0], vector[1]] : [vector.x, vector.y];
@@ -49,6 +49,7 @@ function resultOf(item: string, target: PlacementTarget | null, stop_margin?: nu
         return ingredient === undefined ? { item, lands_in: null, into_machine_stop: null }
             : { item, lands_in: "ingredients", into_machine_stop: directMachineStop(FactorioDataService.findItemOrThrow(item).stack_size, ingredient.limit, stop_margin) };
     }
+    if (target.kind === "lane") return { item, lands_in: "lane", into_machine_stop: null };
     const chest = target.chest;
     if (Chest.isRocketSilo(chest) && chest.toInput(item)) {
         return { item, lands_in: "input-slots", into_machine_stop: null };

@@ -152,8 +152,9 @@ function unitsOf(config: Config, with_speed = true): { nodes: UnitNode[]; edges:
         });
     }
     for (const drill of config.drills?.configs ?? []) {
-        // into a machine, or into a chest: a chest that holds what it holds is a node, an infinity chest is outside
-        const to = drill.target.type === 'chest' ? endOfInserter(config, drill.target, nodes) : { node: nodeKey('machine', drill.target.id) };
+        const to = drill.target.type === 'belt'
+            ? endOfInserter(config, { type: 'belt', id: drill.target.id, near_lane: drill.target.drop.lane }, nodes)
+            : endOfInserter(config, drill.target, nodes);
         edges.push({ from: { node: nodeKey('drill', drill.id) }, to, label: 'mines-into' });
     }
 

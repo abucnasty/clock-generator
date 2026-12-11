@@ -19,7 +19,7 @@ import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
 import { drillEnergy, EnergyTrait, machineEnergy } from "./energy";
 import { HandTrait, inserterHand } from "./hand";
 import { InputLimitsTrait, machineInputLimits } from "./input-limits";
-import { beltLanesOfFacts, LaneTrait } from "./lane";
+import { beltLanesOfFacts, laneKey, LaneTrait } from "./lane";
 import { LaneFactsOfBuild, laneFactsOf } from "./lane-facts";
 import { CarriedItemsOf, LaneRolesOfBuild, laneRolesOf } from "./lane-role";
 import { LoopTrait, machineLoop } from "./loop";
@@ -140,13 +140,17 @@ function drillTraitsOf(config: MiningDrillConfig, machines: ReadonlyMap<number, 
     const spec = FactorioDataService.getMiningDrillSpec(config.type);
     const crafting_rate = drillCraftingRate(spec, resource, config.speed_bonus);
     const item = resource.minable.result;
+    const target = config.target;
+    const placement = target.type === "belt"
+        ? drillPlacement(spec.vector_to_place_result, laneKey(target.id, target.drop.lane), { kind: "lane" }, item)
+        : drillPlacement(spec.vector_to_place_result, targetId(target), placementTargetOf(target, machines, chests), item,
+            target.type === "machine" ? target.stop_margin : undefined);
     return {
         kind: "drill",
         entity: EntityId.forDrill(config.id).id,
         production: drillProduction(config, spec, resource, crafting_rate),
         yield: drillYield(item, crafting_rate, config.productivity),
-        placement: drillPlacement(spec.vector_to_place_result, targetId(config.target), placementTargetOf(config.target, machines, chests), item,
-            config.target.type === "machine" ? config.target.stop_margin : undefined),
+        placement,
         energy: drillEnergy(spec),
     };
 }

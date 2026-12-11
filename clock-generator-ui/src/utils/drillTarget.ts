@@ -4,7 +4,7 @@ import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import { ENABLE_MODE_LABELS } from './enableRuleLabel';
 import { entityOptionsOf, type EntityOption } from './inserterOptions';
 
-/** A choice of the drill Target picker: a machine or a container, and why it cannot be picked now, if it cannot */
+/** A choice of the drill Target picker, and why it cannot be picked now, if it cannot */
 interface DrillTargetOption extends EntityOption {
     type: DrillFormData['target']['type'];
     disabledReason?: string;
@@ -50,7 +50,7 @@ export function drillTargetOptions(
     const mode = drill.overrides?.enable_control?.mode;
     const blocked = ruleAllowsContainer(drill) || mode === undefined ? undefined : CONTAINER_NEEDS(mode);
     return entityOptionsOf(build.machines, build.belts, build.chests, labels, { inserters: build.inserters, getRecipeInfo, drills: build.drills })
-        .flatMap(option => option.type === 'machine' || option.type === 'chest' ? [{ ...option, type: option.type }] : [])
+        .filter(option => option.type !== 'belt' || (drill.target.type === 'belt' && drill.target.id === option.id))
         .map(option => option.type === 'chest' && blocked && !(drill.target.type === 'chest' && drill.target.id === option.id)
             ? { ...option, disabledReason: blocked } : option);
 }

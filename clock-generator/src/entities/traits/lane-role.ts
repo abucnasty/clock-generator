@@ -22,9 +22,12 @@ export interface LaneRolesOfBuild {
  * empty lane) has the role of the other lane of its belt. A lane that no inserter takes from or drops onto has no role,
  * and so has a belt with no inserter on either lane.
  */
-export function laneRolesOf(config: Pick<Config, "belts" | "inserters">, carried: CarriedItemsOf): LaneRolesOfBuild {
+export function laneRolesOf(config: Pick<Config, "belts" | "inserters" | "drills">, carried: CarriedItemsOf): LaneRolesOfBuild {
     const taken = new Set<string>();
     const dropped = new Set<string>();
+    for (const drill of config.drills?.configs ?? []) {
+        if (drill.target.type === "belt") dropped.add(`${drill.target.id}|${drill.mined_item_name}`);
+    }
     config.inserters.forEach((inserter, index) => {
         for (const item of carried(index)) {
             if (inserter.source.type === "belt") taken.add(`${inserter.source.id}|${item}`);

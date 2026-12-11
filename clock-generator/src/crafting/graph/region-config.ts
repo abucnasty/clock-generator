@@ -105,7 +105,8 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     }
     const drills = (config.drills?.configs ?? []).filter(drill => kept_entities.has(`drill:${drill.id}`));
     for (const drill of drills) {
-        if (drill.target.type === "chest") chests.add(drill.target.id);
+        if (drill.target.type === "belt") belts.add(drill.target.id);
+        else if (drill.target.type === "chest") chests.add(drill.target.id);
         else if (!kept_entities.has(endKey(drill.target))) return refuse("end_outside_cut", `drill:${drill.id} at ${endKey(drill.target)}`);
     }
     // a belt that holds a lane the regions share: its export of an item (the build asks it of the belt, all its lanes of the item

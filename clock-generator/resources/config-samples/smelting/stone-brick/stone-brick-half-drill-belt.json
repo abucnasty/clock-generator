@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "setpoint": {
+    "item": "stone-brick",
+    "items_per_second": 0.5,
+    "copies": 1
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": "stone-brick",
+      "prototype": "electric-furnace",
+      "quality": "normal",
+      "crafting_speed": 2,
+      "productivity": 0,
+      "position": {
+        "x": 4.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "belts": [
+    {
+      "id": 1,
+      "type": "turbo-transport-belt",
+      "flow_direction": 4,
+      "lanes": [
+        {
+          "ingredient": "",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          }
+        },
+        {
+          "ingredient": "stone",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          }
+        }
+      ]
+    }
+  ],
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "pickup_layout": "side-straight",
+        "pickup_length": 1,
+        "near_lane": 2
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16,
+      "position": {
+        "x": 4.5,
+        "y": -1.5
+      },
+      "direction": 0
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "chest",
+        "id": 1
+      },
+      "prototype": "fast-inserter",
+      "quality": "normal",
+      "stack_size": 1,
+      "position": {
+        "x": 4.5,
+        "y": 2.5
+      },
+      "direction": 0
+    }
+  ],
+  "chests": [
+    {
+      "id": 1,
+      "type": "infinity-chest",
+      "item_filter": [],
+      "remove_unfiltered_items": true,
+      "position": {
+        "x": 4.5,
+        "y": 3.5
+      }
+    }
+  ],
+  "drills": {
+    "configs": [
+      {
+        "id": 1,
+        "type": "big-mining-drill",
+        "mined_item_name": "stone",
+        "speed_bonus": 0,
+        "productivity": 0,
+        "position": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "direction": 0,
+        "target": {
+          "type": "belt",
+          "id": 1,
+          "drop": {
+            "kind": "side-straight",
+            "lane": 2,
+            "tile": 2,
+            "front_end_position": 6
+          }
+        }
+      }
+    ]
+  }
+}

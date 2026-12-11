@@ -315,6 +315,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
 
     // the belts' lanes as the hands bind them (bindHandPorts, in the context's order: the drop first, then the pickup)
     let speed_units = |b: &Belt| b.speed / 15.0 * 8.0;
+    let mut shared_lanes = Vec::new();
+    let mut producer_lanes = vec![None; belts.len()];
+    for drill in &build.drills {
+        if let Some((lane, _, end)) = drill.belt_drop {
+            let bi = belt_index(drill.target.1);
+            let belt = &belts[bi].1;
+            let shared = shared_lanes.len();
+            producer_lanes[bi] = Some((lane, end, shared));
+            shared_lanes.push(crate::shared_lane::SharedLane::empty_from_producer(speed_units(belt), belt.lanes[lane].stack, end));
+        }
+    }
     let mut parts: Vec<Vec<LaneParts>> = belts
         .iter()
         .map(|(_, b)| {
@@ -357,7 +368,13 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 let length = src.lane_length(li) * 256.0;
                 let speed = speed_units(b);
                 let dead_end = lane.dead_end.ok_or(format!("{}: a pickup lane of belt:{} whose end the config does not state (lane roles)", a.id, a.source.1))?;
-                let (stock, cap) = if dead_end {
+                let (stock, cap) = if let Some((producer_lane, end, shared)) = producer_lanes[bi] {
+                    if li == producer_lane {
+                        (Stock::Reach { lane: shared, edge: end * 256.0, length, last_take_tick: f64::NEG_INFINITY }, 0)
+                    } else {
+                        (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }, 0)
+                    }
+                } else if dead_end {
                     let n = (length / 64.0).ceil() as usize + 1;
                     let stock = (0..n).map(|i| (i as f64 * 64.0, lane.stack)).collect();
                     (Stock::Backpressure { stock, speed, length, stack_size: lane.stack, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY }, n)
@@ -384,6 +401,9 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         let mut inventory = Inventory { records: vec![], constant: true, writes: 0 };
         let mut lane_indices = Vec::new();
         for (li, (lane, mut p)) in b.lanes.iter().zip(lane_parts).enumerate() {
+            if let Some((_, end, _)) = producer_lanes[bi] {
+                p.front_end_position = Some(end);
+            }
             // BeltInventoryState.fromBelt: the lane stack times 4 a lane, added up by item in the order first written
             let it = item(&lane.item);
             match inventory.records.iter_mut().find(|(i, _)| *i == it) {
@@ -832,7 +852,12 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     // (the larger of its stack and the input's limit, plus the drill's margin), none where the machine takes no such item
     let mut drill_states = Vec::new();
     for d in &build.drills {
-        let target = if d.target.0 == "chest" {
+        let target = if let Some((_, spot, _)) = d.belt_drop {
+            let belt = belt_index(d.target.1);
+            let (_, _, lane) = producer_lanes[belt].unwrap();
+            let stack = if d.drops_full_belt_stacks { shared_lanes[lane].stack_size } else { 1.0 };
+            Target::Belt { belt, lane, spot: spot * 256.0, stack }
+        } else if d.target.0 == "chest" {
             Target::Container { container: chest_index(d.target.1) }
         } else {
             let mi = machine_index(d.target.1);
@@ -874,10 +899,12 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             lanes,
             traffics,
             stocks,
-            shared_lanes: vec![],
+            shared_caps: shared_lanes.iter().map(|lane| crate::belts::SharedCaps {
+                stacks: (lane.end / 64.0) as usize + 1, ..Default::default()
+            }).collect(),
+            shared_lanes,
             traffic_cap: 32,
             stock_caps,
-            shared_caps: vec![],
             output_belt: None,
             arm_waits: None, drop_log: None,
         },

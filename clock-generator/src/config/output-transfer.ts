@@ -17,7 +17,7 @@ export interface OutputTransferResult {
 }
 export interface OutputTransferSummary {
     source: { type: 'machine' | 'drill'; id: number };
-    physical_target: { type: 'machine' | 'chest'; id: number } | null;
+    physical_target: OutputTransferTarget | null;
     mechanism: 'result-placement' | 'mining-drop' | 'inserters';
     status: 'known' | 'unavailable';
     results: OutputTransferResult[];

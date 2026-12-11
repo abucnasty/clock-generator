@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "sample": "STONE_BRICK_HALF_DRILL_BELT",
+  "target": {
+    "item": "stone-brick",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 1,
+      "denominator": 2
+    }
+  },
+  "nodes": [
+    {
+      "key": "belt:1/lane:1",
+      "kind": "lane",
+      "ports": []
+    },
+    {
+      "key": "belt:1/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:2#stone"
+      ]
+    },
+    {
+      "key": "machine:1",
+      "kind": "machine",
+      "ports": []
+    },
+    {
+      "key": "chest:1",
+      "kind": "container",
+      "ports": [
+        "chest:1#stone-brick"
+      ]
+    },
+    {
+      "key": "drill:1",
+      "kind": "drill",
+      "ports": []
+    },
+    {
+      "key": "sink",
+      "kind": "sink",
+      "ports": []
+    }
+  ],
+  "edges": [
+    {
+      "key": "inserter:1/stone",
+      "via": "inserter",
+      "entity": "inserter:1",
+      "group": "inserter:1",
+      "item": "stone",
+      "from": "belt:1/lane:2#stone",
+      "from_ports": [
+        "belt:1/lane:2#stone"
+      ],
+      "to": "machine:1",
+      "lands_in": "ingredients",
+      "hand": 16,
+      "floor_cycle": 11,
+      "ceiling": {
+        "numerator": 960,
+        "denominator": 11
+      },
+      "terminal": null
+    },
+    {
+      "key": "inserter:2/stone-brick",
+      "via": "inserter",
+      "entity": "inserter:2",
+      "group": "inserter:2",
+      "item": "stone-brick",
+      "from": "machine:1",
+      "from_ports": [
+        "machine:1"
+      ],
+      "to": "chest:1#stone-brick",
+      "lands_in": "storage",
+      "hand": 1,
+      "floor_cycle": 24,
+      "ceiling": {
+        "numerator": 5,
+        "denominator": 2
+      },
+      "terminal": "storage"
+    },
+    {
+      "key": "placement:drill:1/stone",
+      "via": "placement",
+      "entity": "drill:1",
+      "group": null,
+      "item": "stone",
+      "from": "drill:1",
+      "from_ports": [
+        "drill:1"
+      ],
+      "to": "belt:1/lane:2#stone",
+      "lands_in": "lane",
+      "hand": null,
+      "floor_cycle": null,
+      "ceiling": null,
+      "terminal": null
+    }
+  ],
+  "components": [],
+  "order": [
+    "chest:1#stone-brick",
+    "drill:1",
+    "belt:1/lane:2#stone",
+    "machine:1",
+    "sink"
+  ],
+  "shared": {
+    "out": [],
+    "in": [],
+    "lanes": []
+  },
+  "terminal": [
+    "inserter:2/stone-brick"
+  ]
+}

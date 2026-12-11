@@ -14,7 +14,7 @@ pub use control::{
     clock_ask, next_change_after, next_due, Base, ChestInput, ClockMemo, Control, ControlKind, FloatClock,
     Node, NodeMemo,
 };
-pub use drill::{Drill, SuppliedBurner, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WORKING};
+pub use drill::{Drill, SuppliedBurner, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, DRILL_WORKING};
 pub use inserter::{
     hand_reason, inserter_end_of_tick, phase_rule, phase_step, shown_state, sleep_reason, Drop, Env,
     Inserter, InserterPhase, Pickup, SleepReason, Transition, DISABLED, DROP, IDLE, PICKUP, SWING, TARGET_FULL,
@@ -49,6 +49,7 @@ use crate::scheduling::Scheduling;
 pub enum Target {
     Machine { machine: usize, inputs: Vec<Option<(InvKind, f64)>> },
     Container { container: usize },
+    Belt { belt: usize, lane: usize, spot: f64, stack: f64 },
 }
 
 /// The world of one run (world.ts World, with the context's lists)

@@ -34,6 +34,14 @@ const buildOf = (form: ConfigFormData) => ({ machines: form.machines, belts: for
 const optionsFor = (form: ConfigFormData, drill: DrillFormData) => drillTargetOptions(drill, buildOf(form), labels);
 
 describe('the drill Target picker', () => {
+    it('shows the configured belt of a belt-fed drill', () => {
+        const form = configToFormData(config);
+        const drill: DrillFormData = { ...form.drills!.configs[0], target: {
+            type: 'belt', id: 1, drop: { kind: 'side-straight', lane: 2, tile: 2, front_end_position: 6 },
+        } };
+        expect(optionsFor(form, drill)).toContainEqual(expect.objectContaining({ type: 'belt', id: 1 }));
+    });
+
     it("offers the build's machines and every container, with their icons, and no belt", () => {
         const form = configToFormData(config);
         const options = optionsFor(form, form.drills!.configs[0]);
@@ -73,7 +81,7 @@ describe('the drill Target picker', () => {
     it.each([2, 3, 4, 5, 1])('turns a drill added by hand into one that drops into chest %i, which the config schema takes', id => {
         const form = configToFormData({ ...config, drills: { configs: [{ ...config.drills!.configs[0], target: { type: 'machine', id: 1 } }] } });
         const picked = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === id)!;
-        const next = { ...form, drills: { configs: [{ ...form.drills!.configs[0], target: { type: picked.type, id: picked.id } }] } };
+        const next = { ...form, drills: { configs: [{ ...form.drills!.configs[0], target: { type: 'chest' as const, id: picked.id } }] } };
         expect(ConfigSchema.parse(formDataToConfig(next)).drills!.configs[0].target).toEqual({ type: 'chest', id });
     });
 });
