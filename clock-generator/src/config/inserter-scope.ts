@@ -7,6 +7,7 @@ import {
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters, OUT_OF_SCOPE } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
+import { parseItemKey } from "../data/item-key";
 import { chestAcceptsItem, filtersExclude, recipeForItemTransfers } from "./output-transfer";
 import { beltPickupItemsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem } from "./belt-buffer";
 import type { BeltConfig, ChestConfig } from "./schema";
