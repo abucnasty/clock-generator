@@ -101,7 +101,9 @@ export function judgeArmTrace(trace: readonly Row2Tick[], name: "stone" | "brick
     const disabledPickups = rows.filter((row, k) => row[name].pickup > 0 && !row[name].enabled && !trace[k + 2][name].enabled);
     const disabledStarts = rows.filter((row, k) => {
         const hand = row[name], before = trace[k + 2][name], earlier = trace[k + 1][name];
-        return !hand.enabled && !before.enabled && !earlier.enabled && !moves(earlier, before) && moves(before, hand);
+        // The return after a drop that emptied the hand finishes a swing committed in the window (the pickup is checked above)
+        const returns = before.drop > 0 && before.held === 0;
+        return !hand.enabled && !before.enabled && !earlier.enabled && !moves(earlier, before) && moves(before, hand) && !returns;
     });
     return {fromClock, fromWire, open, closed: rows.length - open,
         disabledPickups: disabledPickups.map(row => row.t), disabledStarts: disabledStarts.map(row => row.t),

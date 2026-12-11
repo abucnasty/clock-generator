@@ -33,6 +33,21 @@ function trace(ticks = 3 * period, stone = 16): Row2Tick[] {
 }
 
 describe("the drill-belt capture's clock checks", () => {
+    // capture-05 ticks 16,184-16,199: held through the block at the full chest, dropped at release, then the return
+    const heldThroughBlock = (dropped: boolean) => {
+        const rows = trace();
+        for (const row of rows.slice(330, 342)) row.brick = {...row.brick, held: 1, drop: 0};
+        rows[341].brick = {...rows[341].brick, held: dropped ? 0 : 1, drop: dropped ? 1 : 0};
+        if (!dropped) for (const row of rows.slice(330, 342)) row.brick = {...row.brick, held: 0};
+        for (const [k, row] of rows.slice(342, 347).entries()) row.brick = {...row.brick, held: 0, x: 1.2 + 0.2 * k};
+        return rows;
+    };
+    it("lets the brick arm return after the drop it held through the block (capture-05 ticks 16,184-16,199)", () => {
+        expect(judgeArmTrace(heldThroughBlock(true), "brick", windows.brick, period)).toMatchObject({disabledStarts: [], holds: true});
+    });
+    it("still rejects an empty resting arm that starts while disabled", () => {
+        expect(judgeArmTrace(heldThroughBlock(false), "brick", windows.brick, period)).toMatchObject({disabledStarts: [342], holds: false});
+    });
     it.each(["stone", "brick"] as const)("accepts the %s arm's delayed enables", name => {
         expect(judgeArmTrace(trace(), name, windows[name], period)).toMatchObject({
             fromClock: 1, fromWire: 0, holds: true,
