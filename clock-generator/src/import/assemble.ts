@@ -663,8 +663,11 @@ function assemble(
             let refusal: PickupRefusal | null = pickup?.supply_problem.value ?? pickup?.problem.value ?? null;
             if (length === null || layout === null || entity_type === undefined) refusal ??= "unsupported";
             const lines = layout?.startsWith("bend-") ? ids.belts.find(belt => belt.id === i.source.id)?.lane_lines ?? null : null;
-            const mapped_bend = layout?.startsWith("bend-") && (layout !== "bend-right-upstream" || e.mirror || lines?.[0] === 2);
-            if (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary")) {
+            const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
+            const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
+            // The unmirrored right upstream control has no record for a belt configured with only physical line 2.
+            if ((legacy_bend && lines?.[0] === 2)
+                || (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary"))) {
                 refusal ??= "bend";
                 layout = null;
             }

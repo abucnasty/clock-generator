@@ -4,6 +4,7 @@ import pako from "pako";
 import { expect, it } from "vitest";
 import { coreMissing, openCoreForTests } from "../../tests/core/core-backend";
 import { askCorePart } from "../../tests/core/core-part";
+import { pasteRefusals } from "../config/paste-refusals";
 import { ConfigSchema } from "../config/schema";
 import { sharedLaneLayoutOf } from "../crafting/shared-lane-model";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -24,7 +25,9 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
         return { entity_number, name, position: { x: x + 0.5, y: y + 0.5 }, direction: (direction + 4 * quarters) % 16, ...fields };
     };
     const supply = (lane: 1 | 2) => {
-        const side = lane === 1 ? -1 : 1;
+        // Reflecting the feeder swaps its physical line on the belt.
+        const firstLine = turn === "right" ? 2 : 1;
+        const side = lane === firstLine ? -1 : 1;
         return [
             at(10 + lane, "infinity-chest", 2, 2 * side, 0, {
                 infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] },
@@ -117,6 +120,30 @@ it("keeps the right upstream capture readable as model 3", () => {
     const { arm } = paste(0, [1, 2], undefined, { turn: "right", side: "north" });
     expect(arm?.source).toMatchObject({ pickup_layout: "bend-right-upstream", pickup_capture: { status: "supported", model_version: 3 } });
     expect(arm?.source).not.toHaveProperty("pickup_lane_lines");
+});
+
+it("refuses the unmirrored right upstream bend with only physical line 2", () => {
+    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north" });
+    if (arm?.source.type !== "belt") throw new Error("Expected a pasted belt pickup");
+    expect(build.belts.find(belt => belt.id === arm.source.id)?.lanes).toHaveLength(1);
+    expect(arm.source.pickup_capture).toEqual({
+        status: "unsupported", reason: "bend", entity_type: "transport-belt", entity_name: "turbo-transport-belt",
+    });
+    expect(build.notes).toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
+    expect(pasteRefusals(build)).toContainEqual({
+        kind: "capture",
+        inserter_ids: [arm.id],
+        text: expect.stringContaining("Pickup captured as unsupported (transport-belt: bend)"),
+    });
+});
+
+it("captures the mirrored right upstream bend with only physical line 2", () => {
+    const { build, arm } = paste(0, [2], undefined, { turn: "right", side: "north", mirror: true });
+    expect(arm?.source).toMatchObject({
+        pickup_layout: "bend-right-upstream", pickup_lane_lines: [2], near_lane: 1,
+        pickup_capture: { status: "supported", model_version: 4 },
+    });
+    expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "pickup:bend", entity_number: 6 }));
 });
 
 it("names the bend capture refusal for another inserter quality", () => {
