@@ -34,7 +34,7 @@ export function HistoricalTimelineRow({ variant, entity, items, count, details, 
                     {details}
                 </Box>} arrow placement="left">
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        {entity.entity_type === 'inserter' ? <InserterChipIcon value={inserter} size={18} />
+                        {entity.entity_type === 'inserter' ? <InserterChipIcon value={inserter} size={18} named={!accent} />
                             : <FactorioIcon name={ICONS[entity.entity_type]} size={18} {...(accent && { alt: '' })} />}
                         <Typography variant="body2" noWrap sx={{ fontSize: '0.75rem', color: 'text.primary' }}>
                             {nameIdsIn(entity.label)}
