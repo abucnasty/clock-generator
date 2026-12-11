@@ -812,11 +812,12 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // (a build of copies has no run of one copy to compare entity by entity)
             const simulated_run = selected && copies === 1
                 ? simulateRecording(config, selected.result.clock_windows, selected.result.simulation_duration.ticks, result.recording.sample_count * 1.5, window_cycle_ticks) : null;
+            const first_third = Math.floor(result.recording.sample_count / 3);
             const compared = simulated_run === null ? null : compareRecordings(
                 {
                     recording: result.recording,
                     match: matchRecordingToConfig(result.recording, config),
-                    from_sample: build.staged_start ? Math.floor(result.recording.sample_count / 3) : undefined,
+                    from_sample: build.staged_start ? first_third : undefined,
                 },
                 { recording: simulated_run, match: matchOfSimulatedRecording(simulated_run), from_sample: Math.floor(simulated_run.sample_count / 3) },
                 config,
@@ -879,7 +880,7 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // A staged start judged by the standing rule (`judged_after_first_third`) leaves out the start-up instead: only the window cycles
             // that start at or after the first third of the samples are judged, as the comparison with the simulator is
             const judgedOf = <T extends { start: number }>(cycles: T[]): T[] => build.staged_start?.judged_after_first_third
-                ? cycles.filter(it => it.start >= Math.floor(result.recording.sample_count / 3))
+                ? cycles.filter(it => it.start >= first_third)
                 : (cycles.length > 1 ? cycles.slice(1) : cycles);
             const checked = judgedOf(window_cycles);
             expect(checked.length, "the recording holds a window cycle after its first third").toBeGreaterThan(0);
@@ -947,7 +948,15 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // goal 2: the long run of the selected clock counts the wake-ups the game shows (a build of one copy, on a generated clock)
             if (!selected || !compared) throw new Error("a build of one copy is recorded on the selected clock");
             const simulated = selected.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-            const recorded = wakeUpsOfRecording(result.recording, matchRecordingToConfig(result.recording, config), 0, result.recording.sample_count, config).wake_ups_per_minute;
+            const match = matchRecordingToConfig(result.recording, config);
+            // The simulator's wake-up rates are judged after its first third.
+            const wake_start = build.staged_start?.judged_after_first_third ? first_third : 0;
+            const recorded = wakeUpsOfRecording(result.recording, match, wake_start, result.recording.sample_count, config).wake_ups_per_minute;
+            if (wake_start > 0) {
+                let startup_wakes = 0;
+                wakeUpsOfRecording(result.recording, match, 0, wake_start, config, () => { startup_wakes++; });
+                console.info(`${name}: ${startup_wakes} startup wake-ups before sample ${wake_start}. The judged span has ${recorded.toFixed(1)} wake-ups a minute.`);
+            }
             expect(simulated, `the long run of the selected clock (${selected.label}) counted its wake-ups`).toBeDefined();
             const asRecorded = (figure: number) => Math.abs(figure - recorded) <= WAKE_UPS_TOLERANCE * recorded;
             const by_start = asRecorded(simulated!) ? []
