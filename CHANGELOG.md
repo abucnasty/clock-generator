@@ -70,6 +70,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a pasted entity number used twice keeps the first entity and names those left out
 - ui: the setpoint suggested for a pasted blueprint excludes items that return to its machines
 - generation: a clock whose planning run moves no items is no longer offered, with its reason
+- generation: Time-Study Windows and Moved Output Swing explain when their cycle limit is exceeded
 - generation: after stable clocks over the setpoint, clocks with enable windows rank before clocks without
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 - ui: the No clock card omits repeated rate comparisons and keeps distinct warnings
