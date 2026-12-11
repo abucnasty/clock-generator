@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "sample": "IRON_GEAR_WHEEL_BULK",
+  "target": {
+    "item": "iron-gear-wheel",
+    "counts": "made",
+    "per_copy": {
+      "numerator": 2,
+      "denominator": 1
+    }
+  },
+  "nodes": [
+    {
+      "key": "belt:1/lane:1",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:1#iron-plate"
+      ]
+    },
+    {
+      "key": "belt:1/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:2#iron-plate"
+      ]
+    },
+    {
+      "key": "belt:2/lane:1",
+      "kind": "lane",
+      "ports": []
+    },
+    {
+      "key": "belt:2/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:2/lane:2#iron-gear-wheel"
+      ]
+    },
+    {
+      "key": "machine:1",
+      "kind": "machine",
+      "ports": []
+    },
+    {
+      "key": "sink",
+      "kind": "sink",
+      "ports": []
+    }
+  ],
+  "edges": [
+    {
+      "key": "inserter:1/iron-plate",
+      "via": "inserter",
+      "entity": "inserter:1",
+      "group": "inserter:1",
+      "item": "iron-plate",
+      "from": "belt:1/lane:1#iron-plate",
+      "from_ports": [
+        "belt:1/lane:1#iron-plate",
+        "belt:1/lane:2#iron-plate"
+      ],
+      "to": "machine:1",
+      "lands_in": "ingredients",
+      "hand": 12,
+      "floor_cycle": null,
+      "ceiling": null,
+      "terminal": null
+    },
+    {
+      "key": "inserter:2/iron-gear-wheel",
+      "via": "inserter",
+      "entity": "inserter:2",
+      "group": "inserter:2",
+      "item": "iron-gear-wheel",
+      "from": "machine:1",
+      "from_ports": [
+        "machine:1"
+      ],
+      "to": "belt:2/lane:2#iron-gear-wheel",
+      "lands_in": "lane",
+      "hand": 12,
+      "floor_cycle": 19,
+      "ceiling": {
+        "numerator": 720,
+        "denominator": 19
+      },
+      "terminal": "output-lane"
+    }
+  ],
+  "components": [],
+  "order": [
+    "belt:1/lane:1#iron-plate",
+    "belt:1/lane:2#iron-plate",
+    "machine:1",
+    "belt:2/lane:2#iron-gear-wheel",
+    "sink"
+  ],
+  "shared": {
+    "out": [],
+    "in": [],
+    "lanes": []
+  },
+  "terminal": [
+    "inserter:2/iron-gear-wheel"
+  ]
+}

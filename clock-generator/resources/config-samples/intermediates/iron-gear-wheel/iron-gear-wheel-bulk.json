@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "setpoint": {
+    "item": "iron-gear-wheel",
+    "items_per_second": 2,
+    "copies": 1
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": "iron-gear-wheel",
+      "prototype": "assembling-machine-3",
+      "crafting_speed": 1.25,
+      "productivity": 0
+    }
+  ],
+  "belts": [
+    {
+      "id": 1,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "iron-plate",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          }
+        },
+        {
+          "ingredient": "iron-plate",
+          "stack_size": 4,
+          "lane_end": {
+            "kind": "dead_end"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "turbo-transport-belt",
+      "lanes": [
+        {
+          "ingredient": "",
+          "stack_size": 1,
+          "lane_end": {
+            "kind": "infinite"
+          }
+        },
+        {
+          "ingredient": "iron-gear-wheel",
+          "stack_size": 1,
+          "lane_end": {
+            "kind": "infinite"
+          }
+        }
+      ]
+    }
+  ],
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "belt",
+        "id": 1,
+        "near_lane": 1,
+        "pickup_length": 1,
+        "pickup_layout": "side-straight"
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "bulk-inserter",
+      "quality": "legendary",
+      "stack_size": 12,
+      "filters": [
+        "iron-plate"
+      ]
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "belt",
+        "id": 2,
+        "drop": {
+          "lane": 2,
+          "position": 0
+        },
+        "belt_direction": 4
+      },
+      "prototype": "bulk-inserter",
+      "quality": "legendary",
+      "stack_size": 12,
+      "filters": [
+        "iron-gear-wheel"
+      ]
+    }
+  ]
+}

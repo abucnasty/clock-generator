@@ -163,6 +163,8 @@ interface ScaffoldBuild {
          * before it is not judged, so no dips are pinned), in place of every window cycle but the first
          */
         judged_after_first_third?: boolean;
+        /** Capture the arm positions and count the new stacks on the sample's output belt. */
+        observe_output_belt?: true;
         /** What the game and the simulator still differ in after the first third of each, as the comparison words it */
         open_issues: string[];
     };
@@ -190,6 +192,27 @@ const LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN = "the wake-ups of the inserter c
     + "with the game's order of service and the production the same (#586, an accepted 0.27.0 gap)";
 
 const BUILDS: Record<string, ScaffoldBuild> = {
+    "iron gears with bulk inserters": {
+        scaffold: path.join(SAMPLES, "intermediates", "iron-gear-wheel", "iron-gear-wheel-bulk.scaffold"),
+        config: ConfigPaths.IRON_GEAR_WHEEL_BULK,
+        seed: [],
+        warmup_ticks: 0,
+        staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
+    },
+    "copper cable with fast inserters": {
+        scaffold: path.join(SAMPLES, "intermediates", "copper-cable", "copper-cable-fast.scaffold"),
+        config: ConfigPaths.COPPER_CABLE_FAST,
+        seed: [],
+        warmup_ticks: 0,
+        staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
+    },
+    "electronic circuits with long-handed inserters": {
+        scaffold: path.join(SAMPLES, "intermediates", "electronic-circuit", "electronic-circuit-long-handed.scaffold"),
+        config: ConfigPaths.ELECTRONIC_CIRCUIT_LONG_HANDED,
+        seed: [],
+        warmup_ticks: 0,
+        staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
+    },
     // abucnasty's build of five copies (2026-11-10), 10 tiles apart in one row. Two input lines run east past the copies,
     // bioflux on the left lane and nutrients on the right: the upper one feeds the nutrient biochambers, the lower one the
     // science biochambers, weaving north and south between them, so the science biochamber's pickup has the nutrients on its
@@ -732,9 +755,12 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // the probe ends the settle at steady state (a staged start: cuts the recording a minute after it); it writes its
             // report into the game's script-output, which the build has a folder of its own for (all builds share the one game
             // watched)
-            const probe = composeProbeSource(path.join(__dirname, "scaffold-recordings-probe.lua"), {
+            const observe_output_belt = build.staged_start?.observe_output_belt === true;
+            const probe_file = observe_output_belt ? "scaffold-belt-output-probe.lua" : "scaffold-recordings-probe.lua";
+            const probe = composeProbeSource(path.join(__dirname, probe_file), {
                 window: WINDOW_TICKS, expected: expected_per_window, recipes, item: config.setpoint.item, cap: SETTLE_CAP_TICKS,
                 output: STEADY_REPORT, staged: !!build.staged_start, ticks: SETTLE_CAP_TICKS,
+                ...(observe_output_belt && { cycle: window_cycle_ticks, save: KEEP !== null }),
             });
             const work_dir = WATCH ? path.join(scratch, "watch-game") : `${base}-game`;
             let result: HarnessResult;
@@ -786,11 +812,12 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // (a build of copies has no run of one copy to compare entity by entity)
             const simulated_run = selected && copies === 1
                 ? simulateRecording(config, selected.result.clock_windows, selected.result.simulation_duration.ticks, result.recording.sample_count * 1.5, window_cycle_ticks) : null;
+            const first_third = Math.floor(result.recording.sample_count / 3);
             const compared = simulated_run === null ? null : compareRecordings(
                 {
                     recording: result.recording,
                     match: matchRecordingToConfig(result.recording, config),
-                    from_sample: build.staged_start ? Math.floor(result.recording.sample_count / 3) : undefined,
+                    from_sample: build.staged_start ? first_third : undefined,
                 },
                 { recording: simulated_run, match: matchOfSimulatedRecording(simulated_run), from_sample: Math.floor(simulated_run.sample_count / 3) },
                 config,
@@ -853,7 +880,7 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // A staged start judged by the standing rule (`judged_after_first_third`) leaves out the start-up instead: only the window cycles
             // that start at or after the first third of the samples are judged, as the comparison with the simulator is
             const judgedOf = <T extends { start: number }>(cycles: T[]): T[] => build.staged_start?.judged_after_first_third
-                ? cycles.filter(it => it.start >= Math.floor(result.recording.sample_count / 3))
+                ? cycles.filter(it => it.start >= first_third)
                 : (cycles.length > 1 ? cycles.slice(1) : cycles);
             const checked = judgedOf(window_cycles);
             expect(checked.length, "the recording holds a window cycle after its first third").toBeGreaterThan(0);
@@ -921,7 +948,15 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // goal 2: the long run of the selected clock counts the wake-ups the game shows (a build of one copy, on a generated clock)
             if (!selected || !compared) throw new Error("a build of one copy is recorded on the selected clock");
             const simulated = selected.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-            const recorded = wakeUpsOfRecording(result.recording, matchRecordingToConfig(result.recording, config), 0, result.recording.sample_count, config).wake_ups_per_minute;
+            const match = matchRecordingToConfig(result.recording, config);
+            // The simulator's wake-up rates are judged after its first third.
+            const wake_start = build.staged_start?.judged_after_first_third ? first_third : 0;
+            const recorded = wakeUpsOfRecording(result.recording, match, wake_start, result.recording.sample_count, config).wake_ups_per_minute;
+            if (wake_start > 0) {
+                let startup_wakes = 0;
+                wakeUpsOfRecording(result.recording, match, 0, wake_start, config, () => { startup_wakes++; });
+                console.info(`${name}: ${startup_wakes} startup wake-ups before sample ${wake_start}. The judged span has ${recorded.toFixed(1)} wake-ups a minute.`);
+            }
             expect(simulated, `the long run of the selected clock (${selected.label}) counted its wake-ups`).toBeDefined();
             const asRecorded = (figure: number) => Math.abs(figure - recorded) <= WAKE_UPS_TOLERANCE * recorded;
             const by_start = asRecorded(simulated!) ? []

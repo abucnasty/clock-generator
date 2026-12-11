@@ -295,6 +295,50 @@
    "patch": 21
   }
  },
+ "resources/config-samples/intermediates/copper-cable/copper-cable-fast.scaffold": {
+  "entities": 34,
+  "prototypes": {
+   "assembling-machine-3": {
+    "entities": 1,
+    "recipe": 1
+   },
+   "fast-inserter": {
+    "entities": 2,
+    "filter_rows": 2,
+    "filters": 2,
+    "quality": 2,
+    "use_filters": 2
+   },
+   "infinity-chest": {
+    "entities": 3,
+    "infinity": 3,
+    "infinity_rows": 2
+   },
+   "stack-inserter": {
+    "direction": 1,
+    "entities": 2,
+    "filter_rows": 2,
+    "filters": 2,
+    "quality": 2,
+    "use_filters": 2
+   },
+   "turbo-loader": {
+    "direction": 1,
+    "entities": 1,
+    "type": 1
+   },
+   "turbo-transport-belt": {
+    "direction": 25,
+    "entities": 25
+   }
+  },
+  "version": {
+   "build": 0,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
+ },
  "resources/config-samples/intermediates/electric-furnace/electric-furnace-20.scaffold": {
   "entities": 48,
   "prototypes": {
@@ -406,6 +450,50 @@
   },
   "version": {
    "build": 1,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
+ },
+ "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-long-handed.scaffold": {
+  "entities": 35,
+  "prototypes": {
+   "assembling-machine-3": {
+    "entities": 1,
+    "recipe": 1
+   },
+   "infinity-chest": {
+    "entities": 3,
+    "infinity": 3,
+    "infinity_rows": 2
+   },
+   "long-handed-inserter": {
+    "entities": 3,
+    "filter_rows": 3,
+    "filters": 3,
+    "quality": 3,
+    "use_filters": 3
+   },
+   "stack-inserter": {
+    "direction": 1,
+    "entities": 2,
+    "filter_rows": 2,
+    "filters": 2,
+    "quality": 2,
+    "use_filters": 2
+   },
+   "turbo-loader": {
+    "direction": 1,
+    "entities": 1,
+    "type": 1
+   },
+   "turbo-transport-belt": {
+    "direction": 25,
+    "entities": 25
+   }
+  },
+  "version": {
+   "build": 0,
    "major": 2,
    "minor": 1,
    "patch": 24
@@ -592,6 +680,50 @@
   },
   "version": {
    "build": 1,
+   "major": 2,
+   "minor": 1,
+   "patch": 24
+  }
+ },
+ "resources/config-samples/intermediates/iron-gear-wheel/iron-gear-wheel-bulk.scaffold": {
+  "entities": 34,
+  "prototypes": {
+   "assembling-machine-3": {
+    "entities": 1,
+    "recipe": 1
+   },
+   "bulk-inserter": {
+    "entities": 2,
+    "filter_rows": 2,
+    "filters": 2,
+    "quality": 2,
+    "use_filters": 2
+   },
+   "infinity-chest": {
+    "entities": 3,
+    "infinity": 3,
+    "infinity_rows": 2
+   },
+   "stack-inserter": {
+    "direction": 1,
+    "entities": 2,
+    "filter_rows": 2,
+    "filters": 2,
+    "quality": 2,
+    "use_filters": 2
+   },
+   "turbo-loader": {
+    "direction": 1,
+    "entities": 1,
+    "type": 1
+   },
+   "turbo-transport-belt": {
+    "direction": 25,
+    "entities": 25
+   }
+  },
+  "version": {
+   "build": 0,
    "major": 2,
    "minor": 1,
    "patch": 24
