@@ -68,11 +68,18 @@ after the engine reads the file: a field with a default is required, but a confi
 | `drills.configs[].mined_item_name` | string | yes | The name of the item that the drill mines. |
 | `drills.configs[].speed_bonus` | number | yes | The mining speed bonus of the drill, as the game gives it. |
 | `drills.configs[].productivity` | number ≥ 0 | yes | The mining productivity of the drill from research and modules, in percent. |
-| `drills.configs[].target` | one of 2 objects, by `type`: `machine`, `chest` | yes | The machine or chest into which the drill puts its items. |
+| `drills.configs[].target` | one of 3 objects, by `type`: `machine`, `chest`, `belt` | yes | The machine, chest or belt that receives the drill's items. |
 | `drills.configs[].target{type=machine}.id` | integer > 0 | yes | The id of the machine. |
 | `drills.configs[].target{type=machine}.stop_margin` | integer ≥ 0 | no | Items added to the larger of the item's stack size and the machine's automated insertion limit. Defaults to 64, including when a research block is present. |
 | `drills.configs[].target{type=chest}.id` | integer > 0 | yes | The id of the chest. |
 | `drills.configs[].target{type=chest}.stop_margin` | not allowed | no | Machine targets only. |
+| `drills.configs[].target{type=belt}.id` | integer > 0 | yes | The id of the turbo belt that receives the stone. |
+| `drills.configs[].target{type=belt}.drop` | object | yes | Where the drill puts stone onto the belt. |
+| `drills.configs[].target{type=belt}.drop.kind` | `side-straight` | yes | A drill beside a straight belt. |
+| `drills.configs[].target{type=belt}.drop.lane` | `2` | yes | The right lane in the direction of travel. |
+| `drills.configs[].target{type=belt}.drop.tile` | `2` | yes | The result tile, numbered from 1 along the belt. |
+| `drills.configs[].target{type=belt}.drop.front_end_position` | `6` | yes | The downstream edge of the last tile in lane coordinates. Tile k spans k minus 1 up to k. |
+| `drills.configs[].target{type=belt}.stop_margin` | not allowed | no | Machine targets only. |
 | `drills.configs[].overrides` | object | no | Settings that replace what the generator chooses for this drill. |
 | `drills.configs[].overrides.enable_control` | one of 4 objects, by `mode`: `AUTO`, `ALWAYS`, `CLOCKED`, `CONDITIONAL` | no | The Enable Control Strategy override of the drill. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |
@@ -194,7 +201,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=normal}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=normal}.lanes[0].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=normal}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
-| `belts[]{strategy=normal}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. The default is the lane's capacity. |
+| `belts[]{strategy=normal}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=normal}.lanes[0].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
 | `belts[]{strategy=normal}.lanes[0].sharing` | one of `shared`, `per_copy` | no | shared (default): all copies take from or drop onto this lane. per_copy: each copy has a lane of its own. |
 | `belts[]{strategy=normal}.lanes[0].supply_tiles` | number > 0 | no | The belt before copy 1's pickup, in tiles: from the middle of the first tile where the items come onto the lane to the middle of copy 1's pickup tile, along the flow. Without it, the items come onto the lane 1 tile before copy 1's pickup. |
@@ -202,7 +209,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=normal}.lanes[1]` | object | yes |  |
 | `belts[]{strategy=normal}.lanes[1].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=normal}.lanes[1].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
-| `belts[]{strategy=normal}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. The default is the lane's capacity. |
+| `belts[]{strategy=normal}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=normal}.lanes[1].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
 | `belts[]{strategy=normal}.lanes[1].sharing` | one of `shared`, `per_copy` | no | shared (default): all copies take from or drop onto this lane. per_copy: each copy has a lane of its own. |
 | `belts[]{strategy=normal}.lanes[1].supply_tiles` | number > 0 | no | The belt before copy 1's pickup, in tiles: from the middle of the first tile where the items come onto the lane to the middle of copy 1's pickup tile, along the flow. Without it, the items come onto the lane 1 tile before copy 1's pickup. |
@@ -214,7 +221,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=export}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=export}.lanes[0].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=export}.lanes[0].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
-| `belts[]{strategy=export}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. The default is the lane's capacity. |
+| `belts[]{strategy=export}.lanes[0].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=export}.lanes[0].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
 | `belts[]{strategy=export}.lanes[0].sharing` | one of `shared`, `per_copy` | no | shared (default): all copies take from or drop onto this lane. per_copy: each copy has a lane of its own. |
 | `belts[]{strategy=export}.lanes[0].supply_tiles` | number > 0 | no | The belt before copy 1's pickup, in tiles: from the middle of the first tile where the items come onto the lane to the middle of copy 1's pickup tile, along the flow. Without it, the items come onto the lane 1 tile before copy 1's pickup. |
@@ -223,7 +230,7 @@ after the engine reads the file: a field with a default is required, but a confi
 | `belts[]{strategy=export}.lanes[1]` | object | yes |  |
 | `belts[]{strategy=export}.lanes[1].ingredient` | string | yes | The name of the item on the lane. |
 | `belts[]{strategy=export}.lanes[1].stack_size` | integer > 0 | yes | The number of items in each stack on the lane. |
-| `belts[]{strategy=export}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. The default is the lane's capacity. |
+| `belts[]{strategy=export}.lanes[1].supply_rate` | number > 0 | no | The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill. |
 | `belts[]{strategy=export}.lanes[1].lane_end` | one of 3 objects, by `kind`: `dead_end`, `infinite`, `unknown` | no | The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end. |
 | `belts[]{strategy=export}.lanes[1].sharing` | one of `shared`, `per_copy` | no | shared (default): all copies take from or drop onto this lane. per_copy: each copy has a lane of its own. |
 | `belts[]{strategy=export}.lanes[1].supply_tiles` | number > 0 | no | The belt before copy 1's pickup, in tiles: from the middle of the first tile where the items come onto the lane to the middle of copy 1's pickup tile, along the flow. Without it, the items come onto the lane 1 tile before copy 1's pickup. |

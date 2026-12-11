@@ -313,6 +313,15 @@ pub(crate) fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool
             }
             Gate::BeltWithheld(k) => {
                 world.belts.belts[k].withheld[item] = on;
+                if on {
+                    for drill in world.drills.iter().filter(|drill| drill.item == item) {
+                        if let crate::world::Target::Belt { belt, lane, .. } = drill.target {
+                            if belt == k {
+                                world.belts.shared_lanes[lane].clear_produced_stock(tick);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             Gate::BeltRefused(k) => {

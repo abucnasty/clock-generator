@@ -29,6 +29,7 @@ export const ConfigPaths = {
     LOGISTIC_SCIENCE_240: path.join(CONFIG_SAMPLES_DIR, 'science', 'logistic', 'logistic-240.json'),
     INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'inserter-crafting', 'inserter-crafting-240-shared-signal-clock.json'),
     STONE_BRICK_120_DRILL_DIRECT_INSERT: path.join(CONFIG_SAMPLES_DIR, 'smelting', 'stone-brick', 'stone-brick-120-drill-direct-insert.json'),
+    STONE_BRICK_HALF_DRILL_BELT: path.join(CONFIG_SAMPLES_DIR, 'smelting', 'stone-brick', 'stone-brick-half-drill-belt.json'),
     UTILITY_SCIENCE_120: path.join(CONFIG_SAMPLES_DIR, 'science', 'utility', 'utility-120.json'),
     /** Five mirrored pairs, each two military science assemblers fed by two grenade assemblers around one foundry; 240 a second */
     MILITARY_SCIENCE_240: path.join(CONFIG_SAMPLES_DIR, 'science', 'military', 'military-240.json'),

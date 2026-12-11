@@ -5,6 +5,7 @@ import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { LaneFactsOfBuild } from '../entities/traits/lane-facts';
 import { fractionOf } from '../entities/traits/ratio';
 import { beltSpeedOf, laneItemsPerSecond, laneStackFor } from '../entities/belt/belt-speed';
+import { MiningDrill } from '../entities/drill/mining-drill';
 import type { Logger } from '../common/logger';
 import { OutputCyclePlan } from '../crafting/sequence/cycle/output-cycle';
 import { createEntityRegistryFromConfig } from '../crafting/sequence/config-registry';
@@ -507,6 +508,9 @@ export function sharedLaneSupplyOf(config: Config, load: LaneLoad): Fraction {
     const facts = laneFactsOfConfig(config);
     return load.lanes.reduce((sum, lane) => {
         const lane_facts = facts.of(load.belt_id, lane as 1 | 2);
+        const drill = config.drills?.configs.find(({ target }) => target.type === 'belt'
+            && target.id === load.belt_id && target.drop.lane === lane);
+        if (drill) return sum.add(MiningDrill.fromConfig(drill).production_rate.amount_per_second);
         return sum.add(fractionOf(lane_facts.supply_rate).multiply(lane_facts.sharing === 'per_copy' ? copies : fraction(1)));
     }, fraction(0));
 }

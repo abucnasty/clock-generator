@@ -15,6 +15,7 @@ import {withSearchFromEveryStart} from "../helpers/search-switch";
 import {clockHash, clockToRun, expectedNativeSummary, readRecordJob} from "./clock-controls";
 import {controlsFileOf, MISSING_RECORDING_CASES, scaffoldFile} from "./missing-recordings-clock-fixtures";
 import {captureRow3, ROW3} from "./missing-recordings-clock-row3";
+import {captureRow2, ROW2} from "./missing-recordings-clock-row2";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
 
 /**
@@ -75,6 +76,19 @@ describe.sequential("the selected clock of a record job from the staged start, w
                 scheduled,
                 windows: Object.keys(selected.result.clock_windows ?? {}),
             }) + "\n");
+            if (item.name === ROW2) {
+                expect(selected.result.subtick, "row 2 reads the whole-tick clock signal").toBeUndefined();
+                await captureRow2(directory, {
+                    factorio: factorio!, save: save!, config, blueprint,
+                    clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule},
+                    out: path.join(directory, "recording.json"), work_dir: path.join(directory, "game"),
+                    ticks: 0, warmup_ticks: 0, seed: [], unclocked: false, game_speed: 1000, watch: false, timeout_seconds: 3000,
+                    log() {},
+                }, scheduled, {clock: clockHash(exported), generationVerdict: selected.verdict, target, period,
+                    counted: exported.schedule.counted_ticks, windows: selected.result.clock_windows ?? {},
+                    planned: {stone: 2 * period * target / 60, brick: period * target / 60}});
+                return;
+            }
             if (item.name === ROW3) {
                 await captureRow3(directory, {
                     factorio: factorio!, save: save!, config, blueprint,

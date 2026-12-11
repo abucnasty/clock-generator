@@ -1,9 +1,11 @@
 use super::update::{placer_accepts, placer_insert};
+use super::belts::Belts;
 use super::{Container, Control, Inventory, Item, Machine, Target};
 
 /// DrillStatusCode (status-codes.ts 53-56)
 pub const DRILL_WORKING: u8 = 0;
 pub const DRILL_DISABLED_BY_CONTROL_BEHAVIOR: u8 = 1;
+pub const DRILL_WAITING_FOR_SPACE: u8 = 2;
 
 /// components/mining.ts: a bonus bar that makes an item and keeps less than this is emptied; one this close below a
 /// whole mining time makes the item
@@ -73,30 +75,51 @@ impl Drill {
     /// left mine (Mining.mine with the share of the tick its energy pays: an electric drill's whole tick, a burner drill's
     /// buffer over a tick's energy; then the energy spent, which tops a burner drill's buffer up: Mining.keepsWorking)
     /// Returns the change of status of the control rule, where there was one (from, to)
-    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], now: i64) -> Result<Option<(u8, u8)>, String> {
+    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], belts: &mut Belts, now: i64) -> Result<Option<(u8, u8)>, String> {
         // asked once a tick (controlRule): a planner's tree (`forDrill`) reads the machines; a clock, always and never the tick
-        let enabled = self.control.ask(machines, containers, now, 0.0);
+        let feed_cut = matches!(self.target, Target::Belt { belt, .. } if belts.belts[belt].withheld[self.item]);
+        let enabled = !feed_cut && self.control.ask(machines, containers, now, 0.0);
         let from = self.status;
         let item = self.item;
         let waiting = self.held.get(item);
-        let amount = if enabled && waiting > 0.0 {
+        let inventory_offer = if enabled && waiting > 0.0 && !matches!(self.target, Target::Belt { .. }) {
             placer_accepts(&self.target, 0, item, waiting, machines, containers)
-        } else { 0.0 };
-        if amount > 0.0 {
-            if let Target::Container { container } = self.target {
-                containers[container].check_insert(item, amount)?;
+        } else {
+            0.0
+        };
+        if let Target::Container { container } = self.target {
+            if inventory_offer > 0.0 {
+                containers[container].check_insert(item, inventory_offer)?;
             }
         }
-        self.status = if enabled { DRILL_WORKING } else if from == DRILL_WORKING { DRILL_DISABLED_BY_CONTROL_BEHAVIOR } else { from };
-        let changed = (from != self.status).then_some((from, self.status));
-        if !enabled { return Ok(changed); }
-        if amount > 0.0 {
-            self.held.remove(item, amount);
-            placer_insert(&self.target, 0, item, amount, machines, containers)?;
-            self.results_placed += amount;
-        }
-        if self.held.get(item) > 0.0 {
+        self.status = if enabled { DRILL_WORKING } else { DRILL_DISABLED_BY_CONTROL_BEHAVIOR };
+        let before_control = if from == DRILL_DISABLED_BY_CONTROL_BEHAVIOR { from } else { DRILL_WORKING };
+        let changed = (before_control != self.status).then_some((before_control, self.status));
+        if !enabled {
             return Ok(changed);
+        }
+        match self.target {
+            Target::Belt { lane, spot, stack, .. } => {
+                if waiting >= stack {
+                    if !belts.shared_lanes[lane].place_produced_stack(now, spot, stack) {
+                        self.status = DRILL_WAITING_FOR_SPACE;
+                        return Ok(changed);
+                    }
+                    self.held.remove(item, stack);
+                    self.results_placed += stack;
+                }
+            }
+            _ if waiting > 0.0 => {
+                if inventory_offer > 0.0 {
+                    self.held.remove(item, inventory_offer);
+                    placer_insert(&self.target, 0, item, inventory_offer, machines, containers)?;
+                    self.results_placed += inventory_offer;
+                }
+                if self.held.get(item) > 0.0 {
+                    return Ok(changed);
+                }
+            }
+            _ => {}
         }
         // poweredShare: ElectricEnergy's 1, SuppliedBurnerEnergy's min(1, buffer / a tick's energy)
         let share = match &self.energy {

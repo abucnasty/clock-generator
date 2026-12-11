@@ -16,7 +16,7 @@
 #[cfg(feature = "wakecount")]
 use super::ControlKind;
 use super::{
-    Container, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, Env, InserterPhase, Item, Machine, MachineStatus,
+    Container, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, Env, InserterPhase, Item, Machine, MachineStatus,
     SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
     shown_state, sleep_reason,
 };
@@ -60,6 +60,7 @@ pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64
         },
         // a slot storage by the room its slots have for the item
         Target::Container { container } => containers[*container].accepts_item(item, waiting),
+        Target::Belt { .. } => unreachable!("a belt offer uses the drill's lane"),
     }
 }
 
@@ -72,6 +73,7 @@ pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, 
             machines[*machine].inv_mut(kind).add(item, amount);
         }
         Target::Container { container } => containers[*container].insert(item, amount)?,
+        Target::Belt { .. } => unreachable!("a belt offer uses the drill's lane"),
     }
     Ok(())
 }
@@ -97,7 +99,7 @@ impl World {
         let target = match &a.target {
             Some(Target::Machine { machine, .. }) => [self.machines[*machine].inventory.writes, self.machines[*machine].self_inventory.writes],
             Some(Target::Container { container }) => [self.containers[*container].inventory.writes, 0],
-            None => [0, 0],
+            Some(Target::Belt { .. }) | None => [0, 0],
         };
         MachineSeal { own: [a.inventory.writes, a.self_inventory.writes, a.fuel_inventory.writes], target }
     }
@@ -605,7 +607,7 @@ impl World {
         match &machine.target {
             Some(Target::Machine { machine: t, .. }) => (machine.clone(), Some(self.machines[*t].clone()), None),
             Some(Target::Container { container }) => (machine.clone(), None, Some(self.containers[*container].clone())),
-            None => (machine, None, None),
+            Some(Target::Belt { .. }) | None => (machine, None, None),
         }
     }
 
@@ -621,7 +623,7 @@ impl World {
                 let target = match &self.machines[m].target {
                     Some(Target::Machine { machine, .. }) => Some((true, *machine)),
                     Some(Target::Container { container }) => Some((false, *container)),
-                    None => None,
+                    Some(Target::Belt { .. }) | None => None,
                 };
                 states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
             }
@@ -646,7 +648,7 @@ impl World {
 
     /// runDrills for one drill at the tick that stands: control rule, then mining, then its tick observers
     pub(crate) fn run_drill(&mut self, d: usize) -> Result<(), String> {
-        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, self.tick)?;
+        let changed = self.drills[d].tick(&mut self.machines, &mut self.containers, &mut self.belts, self.tick)?;
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
         }
@@ -672,7 +674,10 @@ impl World {
         let drill = &self.drills[d];
         // `Placement.blocked`: it holds an item its target takes less of than it holds
         let waiting = drill.held.get(drill.item);
-        let blocked = waiting > 0.0 && placer_accepts(&drill.target, 0, drill.item, waiting, &self.machines, &self.containers) < waiting;
+        let blocked = match drill.target {
+            Target::Belt { .. } => drill.status == DRILL_WAITING_FOR_SPACE,
+            _ => waiting > 0.0 && placer_accepts(&drill.target, 0, drill.item, waiting, &self.machines, &self.containers) < waiting,
+        };
         let shown = if blocked { crate::states::GAME_WAITING_FOR_SPACE } else { crate::states::GAME_WORKING };
         states.drill_tick(d, self.tick, drill.status == DRILL_DISABLED_BY_CONTROL_BEHAVIOR, shown);
     }

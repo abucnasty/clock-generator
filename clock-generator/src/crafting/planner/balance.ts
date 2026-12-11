@@ -421,6 +421,13 @@ function beltFillersOf(
     asked: Asked,
     include: (filler: string) => boolean = () => true,
 ): void {
+    for (const edge of view.into.get(belt) ?? []) {
+        if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
+        const take = taken.find(it => it.item === edge.item);
+        if (!take) continue;
+        const hands = take.hands.multiply(downstream_hand(edge.item)).divide(DRILL_ITEMS_PER_SWING);
+        listing.add({ entity: edge.entity, items: [{ item: edge.item, hands }], total: hands, hand: DRILL_ITEMS_PER_SWING });
+    }
     const fillers = entitiesOf((view.into.get(belt) ?? []).filter(edge => edge.via === "inserter")).filter(include);
     for (const filler of fillers) {
         const items: BalancedItem[] = [];

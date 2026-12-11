@@ -25,6 +25,7 @@ import { FluidTopologySchema } from "./fluid-topology";
 import { ResearchBlockSchema } from "./research-block";
 import { withoutOutletWords } from "./infinite-end";
 import { beltBufferItemsOf, isBeltChestOfNoItem } from "./belt-buffer";
+import { drillBeltProblems } from "./drill-belt";
 
 /**
  * The results of a recipe that a rocket silo used as a machine's result target keeps in its input slots: those its fixed
@@ -107,7 +108,9 @@ export const MachineConfigurationSchema = z.object({
     }), z.object({
         type: z.literal(TargetType.MACHINE).describe("The entity that receives the results is a machine."),
         id: z.number().int().positive().describe("The id of the machine that receives the results."),
-    })]).optional().describe("The machine or chest into which a machine that puts its own results, such as a recycler, puts them."),
+    })], { error: issue => (issue.input as { type?: unknown } | undefined)?.type === "belt"
+        ? "Machines that place their results, including recyclers, cannot target a belt." : undefined
+    }).optional().describe("The machine or chest into which a machine that puts its own results, such as a recycler, puts them."),
 });
 
 export type MachineConfiguration = z.infer<typeof MachineConfigurationSchema>;
@@ -373,7 +376,21 @@ const DrillTargetChestConfigSchema = z.object({
     stop_margin: z.never({ error: "stop_margin requires a machine target" }).optional().describe("Machine targets only.")
 });
 
-const DrillTargetConfigSchema = z.discriminatedUnion("type", [DrillTargetMachineConfigSchema, DrillTargetChestConfigSchema]);
+const DrillTargetBeltConfigSchema = z.object({
+    type: z.literal(TargetType.BELT).describe("The drill places full stacks of stone on a belt."),
+    id: z.number().int().positive().describe("The id of the turbo belt that receives the stone."),
+    drop: z.object({
+        kind: z.literal("side-straight").describe("A drill beside a straight belt."),
+        lane: z.literal(2).describe("The right lane in the direction of travel."),
+        tile: z.literal(2).describe("The result tile, numbered from 1 along the belt."),
+        front_end_position: z.literal(6).describe("The downstream edge of the last tile in lane coordinates. Tile k spans k minus 1 up to k."),
+    }).describe("Where the drill puts stone onto the belt."),
+    stop_margin: z.never({ error: "stop_margin requires a machine target" }).optional().describe("Machine targets only."),
+});
+
+const DrillTargetConfigSchema = z.discriminatedUnion("type", [
+    DrillTargetMachineConfigSchema, DrillTargetChestConfigSchema, DrillTargetBeltConfigSchema,
+]);
 
 /**
  * Overrides configuration for mining drills.
@@ -403,7 +420,7 @@ export const MiningDrillConfigSchema = z.object({
      * exports it; the game shows it with: `/c game.print(game.player.selected.productivity_bonus * 100)`
      */
     productivity: z.number().min(0).describe("The mining productivity of the drill from research and modules, in percent."),
-    target: DrillTargetConfigSchema.describe("The machine or chest into which the drill puts its items."),
+    target: DrillTargetConfigSchema.describe("The machine, chest or belt that receives the drill's items."),
     overrides: MiningDrillOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this drill."),
     /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
     position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the blueprint."),
@@ -619,7 +636,7 @@ const LaneSharingConfigSchema = z.enum(["shared", "per_copy"]);
 const BeltLaneConfigSchema = z.object({
     ingredient: z.string().describe("The name of the item on the lane."),
     stack_size: z.number().int().positive().describe("The number of items in each stack on the lane."),
-    supply_rate: z.number().positive().optional().describe("The items per second that come onto the lane where it starts. The default is the lane's capacity."),
+    supply_rate: z.number().positive().optional().describe("The items per second that come onto the lane where it starts. Outside supply defaults to the lane's capacity. A drill-fed lane omits this field and gets all its stone from the drill."),
     lane_end: LaneEndConfigSchema.optional().describe("The end of the lane. Without it, the role of the lane sets the end: an input or a buffer lane is a dead end, an output lane is an infinite end."),
     sharing: LaneSharingConfigSchema.optional().describe("shared (default): all copies take from or drop onto this lane. per_copy: each copy has a lane of its own."),
     /**
@@ -971,6 +988,9 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
     fluid_topology: FluidTopologySchema.optional(),
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
 }).superRefine((config, context) => {
+    for (const problem of drillBeltProblems(config)) {
+        context.addIssue({ code: "custom", ...problem });
+    }
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
     // or of a recipe that has no item result, is refused with the code and its data (the page words it)
     if (FactorioDataService.isAvailable()) {

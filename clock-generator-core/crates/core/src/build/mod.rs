@@ -806,8 +806,10 @@ struct Drill {
     mining_time: f64,
     step: f64,
     bonus_step: f64,
-    /// ("machine" or "chest", the config's number)
+    /// Target kind and its number in the configuration.
     target: (String, u64),
+    belt_drop: Option<(usize, f64, f64)>,
+    drops_full_belt_stacks: bool,
     stop_margin: f64,
     control: Option<EnableControl>,
     /// `production_rate.amount_per_tick.toDecimal()` (`ProductionRate.fromCraftingRate`)
@@ -855,7 +857,7 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
     // Mining: the bars move by the mining speed a tick; the bonus bar by that times the productivity (normalized)
     let step = amount_per_tick * mining_time;
     let bonus_step = step * (d.productivity / 100.0);
-    if !["machine", "chest"].contains(&d.target.kind.as_str()) {
+    if !["machine", "chest", "belt"].contains(&d.target.kind.as_str()) {
         return Err(format!("{id}: a target of type {}", d.target.kind));
     }
     Ok(Drill {
@@ -865,6 +867,12 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
         step,
         bonus_step,
         target: (d.target.kind.clone(), d.target.id),
+        belt_drop: d.target.drop.map(|drop| (
+            usize::from(drop.lane.unwrap()) - 1,
+            drop.tile.unwrap() as f64 - 0.5,
+            drop.front_end_position.unwrap(),
+        )),
+        drops_full_belt_stacks: spec["drops_full_belt_stacks"].as_bool().unwrap_or(false),
         stop_margin: d.target.stop_margin.unwrap_or(64.0),
         control: d.overrides.as_ref().and_then(|o| o.enable_control.clone()),
         out_per_tick,
@@ -1087,6 +1095,7 @@ fn assert_front_end_pickups(config: &Config) -> Res<()> {
 }
 
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
+    crate::contracts::drill_belt::check(config)?;
     assert_front_end_pickups(config)?;
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
@@ -1149,7 +1158,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             if let Some((item, _)) = c.buffer.as_ref().filter(|(item, _)| *item != d.item) {
                 return Err(format!("Drill {} mines {} into buffer chest {}, which holds {item}", d.id, d.item, c.id));
             }
-        } else {
+        } else if kind == "machine" {
             let m = &machines.iter().find(|(k, _)| *k == n).ok_or(format!("{}: a target machine:{n} not in the build", d.id))?.1;
             if !m.self_ingredients.is_empty() || m.burner.is_some() {
                 return Err(format!("{}: a drill into a machine with a self ingredient or a fuel slot (its placement port is not ported for them)", d.id));

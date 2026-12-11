@@ -117,7 +117,7 @@ impl Transfers {
             .iter()
             .map(|d| match &d.target {
                 Target::Machine { inputs, .. } => Some(inputs[0].map(|(_, stop)| stop)),
-                Target::Container { .. } => None,
+                Target::Container { .. } | Target::Belt { .. } => None,
             })
             .collect();
         Transfers { entered_pickup: vec![false; n], left_pickup_with: vec![None; n], recording: false, recorded: vec![0.0; n],

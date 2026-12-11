@@ -108,6 +108,36 @@ pub fn drop_landing(spot: f64, speed: f64, stacks: &[(f64, f64)]) -> Option<f64>
 }
 
 impl SharedLane {
+    /// A finite run with a producer that places its own stacks.
+    pub(crate) fn empty_from_producer(speed: f64, stack_size: f64, end_tiles: f64) -> Self {
+        let mut lane = Self::new(SharedLaneArgs {
+            speed, stack_size, length_tiles: end_tiles, supply: Ratio { numerator: 0.0, denominator: 1.0 },
+            infinite_end: None, feeders: vec![], cuts_tiles: None,
+        });
+        lane.entry_closed = true;
+        lane.stacks.clear();
+        lane.initial = 0.0;
+        lane
+    }
+
+    /// Offers one new stack after the lane moves for this update.
+    pub(crate) fn place_produced_stack(&mut self, tick: i64, spot: f64, count: f64) -> bool {
+        self.advance_to(tick);
+        let Some(landing) = drop_landing(spot, self.speed, &self.stacks) else { return false };
+        let at = self.stacks.partition_point(|stack| stack.0 > landing);
+        self.stacks.insert(at, (landing, count));
+        self.lower_settled(at);
+        self.supplied += count;
+        true
+    }
+
+    pub(crate) fn clear_produced_stock(&mut self, tick: i64) {
+        self.advance_to(tick);
+        self.drained += self.items();
+        self.stacks.clear();
+        self.settled = SettledHead(0);
+    }
+
     /// The constructor: a lane full from end to entry, or filled by its feeders (the Rust tests' route; a build reads
     /// the lane as the TypeScript made it)
     pub fn new(args: SharedLaneArgs) -> SharedLane {

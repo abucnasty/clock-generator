@@ -102,7 +102,8 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
         resource: resource,
         crafting_rate: crafting_rate,
         production_rate: production_rate,
-        sink_id: config.target.type === "chest" ? EntityId.forChest(config.target.id) : EntityId.forMachine(config.target.id),
+        sink_id: config.target.type === "belt" ? EntityId.forBelt(config.target.id)
+            : config.target.type === "chest" ? EntityId.forChest(config.target.id) : EntityId.forMachine(config.target.id),
         stop_margin: config.target.type === "machine" ? config.target.stop_margin : undefined
     })
 }

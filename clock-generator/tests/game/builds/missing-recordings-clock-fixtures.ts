@@ -97,6 +97,10 @@ const scaffoldOf = (key: keyof typeof ConfigPaths) => ConfigPaths[key].replace(/
 export const scaffoldFile = (item: MissingRecordingCase) => item.scaffold ? path.join(path.dirname(ConfigPaths[item.config]), item.scaffold) : scaffoldOf(item.config);
 
 export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
+    {
+        name: "stone-brick-half-drill-belt", job: "config-STONE_BRICK_HALF_DRILL_BELT", config: "STONE_BRICK_HALF_DRILL_BELT", copies: 1,
+        losses: [{kind: "cut", item: "stone"}, {kind: "block"}], start: "backpressure",
+    },
     // the multi-copy scaffold builds and the loop builds, each from ruling 60's start (the judged start), every copy the scaffold holds
     {
         // nine copies on one input belt (gear wheels on one lane, copper plates on the other, both dead ends); the one loader of the scaffold takes the packs
