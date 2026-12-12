@@ -1,6 +1,7 @@
 import { Box } from '@mui/material';
 import { Block } from '@mui/icons-material';
 import { useState } from 'react';
+import { parseItemKey } from 'clock-generator/light';
 import recipePictures from '../data/recipePictures.json';
 import { useGameNames } from '../hooks/useGameNames';
 import { nameWithId } from '../utils/gameNames';
@@ -31,7 +32,8 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
     // the path of the picture that failed to load
     const [failedPath, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention
-    const iconName = name.toLowerCase().replace(/_/g, '-');
+    const prototype = parseItemKey(name)?.name ?? name;
+    const iconName = prototype.toLowerCase().replace(/_/g, '-');
     const iconPath = `/icons/${recipe && OWN_PICTURE.has(iconName) ? `${iconName}-recipe` : iconName}.png`;
     // No item is a blocking marker. Render it inline so every picker can show it without a game sprite.
     if (iconName === 'no-item') {

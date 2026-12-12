@@ -719,8 +719,13 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         return Ok(tree.all_or_any(true, children));
     }
     if let (true, Some((mi, m))) = (a.source.starts_with("belt:"), sink) {
+        let transfer = f.transfer(a);
+        if a.items.is_empty() && transfer.is_err() {
+            // An idle pickup has no transfer to schedule. Leave it enabled like a pickup into a chest.
+            return Ok(tree.push(Node::Fixed(true)));
+        }
         // a belt into a machine: its window into a terminal machine, then the refill (the factory 222-266)
-        let t = f.transfer(a)?;
+        let t = transfer?;
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
         let mut children = Vec::new();

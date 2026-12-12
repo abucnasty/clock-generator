@@ -38,6 +38,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: show item qualities by name in pickers, checks and the belt editor
 - ui: recipe and item selectors show pictures for barrels and for melting iron and copper ore
 - ui: every inserter icon shows that inserter's own type and quality
 - ui: fewer speed checks when a beacon has one speed module and one efficiency module
@@ -63,6 +64,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Fixed
 - simulation: machines start crafting at the correct time when fed directly by mining drills
 - generation: drills feeding a machine directly get shorter windows in some clocks
+- simulation: inserters that can pick up nothing from their belt no longer make Check fail
 - ui: Check explains how to fix inserters that pick up nothing for an infinity chest
 - ui: pasting asks what a belt lane carries when only a circuit-set machine feeds it
 - ui: the paste dialog marks belt lane items unknown when it cannot ask about them
@@ -81,6 +83,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a clock without enable windows reads No clock, with its unclocked rate and no blueprint
 - ui: the No clock card omits repeated rate comparisons and keeps distinct warnings
 - generation: Takt Batches clocks can recover their rate where an output hand outgrows its machine
+- generation: clocks that regain exact output after a disturbance can pass recovery on their own cycles
 - ui: the paste dialog first names, in red, what stops the import or the clock
 - ui: a pasted blueprint's sections say how many parts the import leaves out, and why
 - ui: the paste dialog's setpoint row shows the paste's own suggestion, not the open build's

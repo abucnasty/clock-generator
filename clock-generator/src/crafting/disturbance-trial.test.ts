@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import {
-    clockCountsOneAt, countedOnTheClock, disturbanceTrialsOf, judgedCopies, judgedOnTheClock, judgedTogether, judgeRecovery, LATE_AFTER_WINDOW_CYCLES, LOSS_PLACES, LOSS_SHARES, lossId, lossLabel, lossLimitOf, lossTrialsPartOfTheWay,
+    clockCountsOneAt, countedOnTheClock, disturbanceTrialsOf, judgedCopies, judgedOnTheClock, judgedTogether, judgedWithExports, judgeRecovery, LATE_AFTER_WINDOW_CYCLES, LOSS_PLACES, LOSS_SHARES, lossId, lossLabel, lossLimitOf, lossTrialsPartOfTheWay,
     lossTrialsUntilStopped, LossOutcome, LossTrial, MAX_LOSS_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, MAX_RUN_ON_WINDOW_CYCLES, plannedTrialsOf, reportOf, RUN_ON_EXACT_WINDOW_CYCLES,
-    recoveryBinsOf, repeatOnTheClock, runsOn, trialCountOf, verdictOf, wholeWindowCyclesAfter, withEveryTrialCounted,
+    recoveryBinsOf, repeatOnTheClock, runsOn, sampledCounterBins, trialCountOf, verdictOf, wholeWindowCyclesAfter, withEveryTrialCounted,
 } from "./disturbance-trial";
 import { Duration } from "../data-types";
 import type { BranchBins } from "./terminal-rate";
@@ -59,6 +59,82 @@ describe("judging what a build made after a loss", () => {
     it("holds it to its last periods where no state repeated, and takes fewer periods than that for no recovery", () => {
         expect(judgeRecovery([600, 704, 704, 704], 704, null, 3)).toEqual({ recovers: true, recovered_after_bins: 1, proven: false, ends_in: [704, 704, 704] });
         expect(judgeRecovery([704, 704], 704, null, 3).recovers).toBe(false);
+    });
+});
+
+describe("judging sampled recovery on output counters", () => {
+    const restore_bins = [7, 11, 9, 11];
+    const copy = (marks: number[] | undefined, first_boundary_after_ticks = 2, bins = restore_bins, takes_surplus = false) => ({
+        bins,
+        branches: [{ bins, share_per_bin: 10, hand: takes_surplus ? 1 : 0, takes_surplus }],
+        sampled_on_the_clock: marks === undefined ? undefined : { first_boundary_after_ticks, marks, end: bins.reduce((sum, items) => sum + items, 0) },
+    });
+    const sample = { disturbed: true, bin_ticks: 10 };
+    const judge = (one: ReturnType<typeof copy>, hold = 3, repeats_from: number | null = null, disturbed = true) =>
+        judgedCopies([one], one.bins, 10, repeats_from, hold, { ...sample, disturbed }).judged;
+
+    it("counts only complete cycles and measures the wait from the first tick after restoration", () => {
+        expect(judge(copy([2, 12, 22, 32]))).toEqual({
+            recovers: true, recovered_after_bins: 0.2, proven: false,
+            ends_in: [11, 9, 11], ends_in_on_the_clock: [10, 10, 10],
+        });
+        expect(judge(copy([1, 9, 19, 29]), 2)).toMatchObject({ recovers: true, recovered_after_bins: 1.2 });
+        expect(judge(copy([2, 12, 22, 32]), 4)).toMatchObject({ recovers: false, ends_in_on_the_clock: [10, 10, 10] });
+    });
+
+    it("includes a bin ending at the boundary after the final observed tick", () => {
+        expect(sampledCounterBins({ marks: [0, 8, 18, 28], end: 38, first_boundary_after_ticks: 0 })).toEqual([8, 10, 10, 10]);
+        expect(sampledCounterBins({ marks: [2, 12, 22, 32], end: 38, first_boundary_after_ticks: 2 })).toEqual([10, 10, 10]);
+    });
+
+    it.each([
+        { marks: [2, 11, 20, 29], tail: [9, 9, 9] },
+        { marks: [2, 11, 22, 31, 42], tail: [11, 9, 11] },
+    ])("rejects a counter tail of $tail", ({ marks, tail }) => {
+        const bins = marks.length === 5 ? [7, 11, 9, 11, 10] : restore_bins;
+        expect(judge(copy(marks, 2, bins))).toMatchObject({ recovers: false, recovered_after_bins: null, ends_in_on_the_clock: tail });
+    });
+
+    it("keeps the decisions for missing zeros, undisturbed output, a passing restore count, repeats and surplus branches", () => {
+        const exact = copy([2, 12, 22, 32]);
+        for (const [one, repeats, disturbed] of [
+            [copy(undefined), null, true],
+            [exact, null, false],
+            [copy([1, 11, 21, 31], 2, [8, 10, 10, 10]), null, true],
+            [exact, 1, true],
+            [copy([2, 12, 22, 32], 2, [6, 12, 8, 12], true), null, true],
+            [copy([2, 12, 22, 32], 2, restore_bins, true), null, true],
+        ] as const) {
+            expect(judge(one, 3, repeats, disturbed)).toEqual(judgeRecovery(one.bins, 10, repeats, 3, one.branches));
+        }
+    });
+
+    it("still rejects a short export when the output counter recovers", () => {
+        const recovered = judge(copy([2, 12, 22, 32]));
+        const exported = { belt_id: "belt:2", belt_number: 2, item: "battery", items_per_second: 60, filler_ids: [], filler_numbers: [], hand: 1 };
+        expect(recovered.recovers).toBe(true);
+        expect(judgedWithExports(recovered, [{ exported }], [[10, 10, 0, 10]], 10, null, 3)).toMatchObject({
+            recovers: false, recovered_after_bins: null, ends_in_on_the_clock: [10, 10, 10],
+            export_shortfalls: [{ belt_id: 2 }],
+        });
+    });
+
+    it("judges copies at their own boundaries, retaining the slowest wait and each copy's evidence", () => {
+        const first = copy([2, 12, 22, 32]);
+        const second = copy([4, 14, 24, 34], 6);
+        expect(judgedCopies([first, second], [14, 22, 18, 22], 10, null, 3, sample)).toMatchObject({
+            each: [
+                { recovers: true, recovered_after_bins: 0.2, ends_in_on_the_clock: [10, 10, 10] },
+                { recovers: true, recovered_after_bins: 0.6, ends_in_on_the_clock: [10, 10, 10] },
+            ],
+            judged: { recovers: true, recovered_after_bins: 0.6, ends_in: [22, 18, 22] },
+        });
+        const short = copy([2, 11, 20, 29]);
+        const long = copy([2, 13, 24, 35], 2, [13, 9, 11, 9]);
+        const masked = judgedCopies([short, long], [20, 20, 20, 20], 10, null, 3, sample);
+        expect(masked.each.map(it => it.recovers)).toEqual([false, false]);
+        expect(masked.judged.recovers).toBe(false);
+        expect(judgedCopies([first, copy(undefined)], [14, 22, 18, 22], 10, null, 3, sample).judged.recovers).toBe(false);
     });
 });
 

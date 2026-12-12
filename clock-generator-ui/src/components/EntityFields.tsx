@@ -1,13 +1,14 @@
 import { Close, Delete } from '@mui/icons-material';
 import { Box, Button, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { BELT_FORM_DEFAULT_STACK_SIZE, BELT_STRATEGIES, LANE_CONSUMPTION_TOOLTIP, beltStrategyUpdate, isBufferChest, isContainerChest, isInfinityChest, laneFieldUpdate,
     type BeltFormData, type BeltLaneFormData, type BeltStrategyFormValue, type ChestFormData, type MachineFormData } from '../hooks/useConfigForm';
 import { SELECT_NAMES, deleteLaneName } from '../utils/a11yLabels';
 import { entityLabel } from '../utils/entityLabel';
+import { MACHINE_QUALITIES } from '../utils/machinePrototype';
 import { FactorioIcon } from './FactorioIcon';
 import { ChestFilterSlotSelector } from './ChestFilterSlotSelector';
 import { ContainerChestFields } from './ContainerChestFields';
@@ -89,6 +90,11 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
     copies?: number;
 }) {
     const { itemLabel } = useGameNames();
+    const ingredientChoices = useMemo(() => {
+        if (!dialog || readOnly) return itemNames;
+        return [...new Set(itemNames.flatMap(item => !item || item.includes('/')
+            ? [item] : [item, ...MACHINE_QUALITIES.slice(1).map(quality => `${item}/${quality}`)]))];
+    }, [dialog, itemNames, readOnly]);
     const updateLane = <K extends keyof BeltLaneFormData>(index: number, field: K, value: BeltLaneFormData[K] | undefined) => {
         const lanes = [...belt.lanes] as BeltFormData['lanes'];
         lanes[index] = laneFieldUpdate(lanes[index], field, value);
@@ -122,7 +128,7 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
                 <Box sx={dialog ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
                 <Typography variant="body2" sx={{ width: dialog ? 56 : 60, flexShrink: 0, pt: dialog ? 0 : 1 }}>Lane {index + 1}:</Typography>
                 {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>Ingredient: {itemLabel(lane.ingredient)}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
-                    {dialog && <ItemSelector value={lane.ingredient || null} options={itemNames} label="Ingredient" freeSolo
+                    {dialog && <ItemSelector value={lane.ingredient || null} options={ingredientChoices} label="Ingredient" freeSolo qualifiedChoicesOnly
                         onChange={value => updateLane(index, 'ingredient', value || '')} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
                     <NumberField label="Stack size" value={lane.stack_size} min={1} size="small"
                         onValueChange={value => updateLane(index, 'stack_size', parseInt(value?.toString() || '') || BELT_FORM_DEFAULT_STACK_SIZE)}

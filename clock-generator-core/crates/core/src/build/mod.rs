@@ -717,6 +717,8 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
             .map(str::to_owned).collect()
     } else if filters.is_empty() {
         sink_items.iter().filter(|i| source_items.contains(i)).cloned().collect()
+    } else if c.source.kind == "belt" {
+        filters.into_iter().filter(|item| source_items.contains(item)).collect()
     } else {
         filters
     };
@@ -1466,6 +1468,21 @@ mod tests {
             "inserters": [{"id": 7, "source": {"type": "belt", "id": 1, "near_lane": 1, "pickup_length": 1, "pickup_layout": layout},
                 "sink": {"type": "chest", "id": 3}, "prototype": arm.0, "quality": arm.1, "stack_size": arm.2, "filters": filters}],
         })).expect("belt pickup config parses")
+    }
+
+    #[test]
+    fn belt_pickup_carries_only_whitelisted_items_on_its_belt() {
+        let data = game_data();
+        for (item, filters, carried) in [
+            ("copper-plate", &["iron-plate"][..], &[][..]),
+            ("copper-cable", &["iron-plate", "copper-cable"][..], &["copper-cable"][..]),
+        ] {
+            let config = quality_pickup_config(&[item], filters,
+                json!({"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}),
+                ("stack-inserter", "legendary", 16), "side-straight", "dead_end");
+            let build = build_of(&config, &data).expect("belt pickup build");
+            assert_eq!(build.inserters[0].items, carried);
+        }
     }
 
     #[test]

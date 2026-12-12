@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { fluidSetpointProductOf, refusalOfPickIn, type SetpointOutput, type SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
+import { nameQualifiedItemsInText } from '../utils/gameNames';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset, type Side } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
 import { copiesProblem } from '../utils/copiesProblem';
@@ -32,6 +33,8 @@ interface SetpointFormProps {
     destroyedItemNames?: string[];
     /** What a setpoint counts for a recipe and what it offers to choose from (the engine's rule); null for a name that is no recipe the lookups know */
     recipeOutputOf?: (recipe: string) => SetpointOutput | null;
+    /** Additional countable outputs supplied by the configured machines, with their item qualities. */
+    eligibleOutputs?: readonly string[];
     /** The recipes of the build's machines, in order: a saved setpoint opens with the recipe of the first that makes its item */
     machineRecipes?: readonly string[];
     modeledFluid?: boolean;
@@ -58,6 +61,7 @@ export function SetpointForm({
     recipeNames,
     destroyedItemNames = [],
     recipeOutputOf = () => null,
+    eligibleOutputs = [],
     machineRecipes = [],
     modeledFluid = false,
     onRecipeChange,
@@ -70,7 +74,8 @@ export function SetpointForm({
     copyOffsetNote,
 }: SetpointFormProps) {
     const shown = copyOffsetShown(copyOffset);
-    const { itemLabel } = useGameNames();
+    const { itemLabel, names } = useGameNames();
+    const refusalText = (reason: SetpointReason) => nameQualifiedItemsInText(names, setpointRefusalWords(reason));
     // What the user picked, kept while the item it was picked at is still the setpoint's: a recipe that saved no item (refused)
     // and an output that was refused leave the item as it was
     const [pick, setPick] = useState<{ recipe: string; choice: string | null; item: string; reason: SetpointReason | null } | null>(null);
@@ -78,7 +83,8 @@ export function SetpointForm({
     const live = made && pick !== null && pick.item === recipe ? pick : null;
     const ofMachines = made && live === null ? machineRecipes.find(name => {
         const output = recipeOutputOf(name);
-        return output?.kind === 'output' && (output.item === recipe || output.fluid_choice === recipe);
+        return output?.kind === 'output' && (output.item === recipe || output.fluid_choice === recipe
+            || (eligibleOutputs.includes(recipe) && output.choices.includes(recipe)));
     }) : undefined;
     const shownRecipe = live?.recipe ?? ofMachines ?? recipe;
     const output = live !== null || ofMachines !== undefined ? recipeOutputOf(shownRecipe) : null;
@@ -93,7 +99,8 @@ export function SetpointForm({
         onRecipeChange(found.item);
     };
     const chooseOutput = (item: string) => {
-        const reason = refusalOfPickIn(item, [shownRecipe], recipeOutputOf);
+        const reason = eligibleOutputs.includes(item) && choices?.includes(item)
+            ? null : refusalOfPickIn(item, [shownRecipe], recipeOutputOf);
         setPick({ recipe: shownRecipe, choice: item, item: reason === null ? item : recipe, reason });
         if (reason === null) onRecipeChange(item);
     };
@@ -123,7 +130,7 @@ export function SetpointForm({
                     options={counts === 'destroyed' ? destroyedItemNames : recipeNames}
                     value={shownRecipe || null}
                     onChange={chooseRecipe}
-                    errorText={recipeReason ? setpointRefusalWords(recipeReason) : undefined}
+                    errorText={recipeReason ? refusalText(recipeReason) : undefined}
                     label="Recipe"
                     placeholder="Search recipes..."
                     required
@@ -159,7 +166,7 @@ export function SetpointForm({
                 />
                 {choices && (
                     <TextField select size="small" label="Output" value={live?.choice ?? recipe} onChange={event => chooseOutput(event.target.value)}
-                        error={outputReason !== null} helperText={outputReason ? setpointRefusalWords(outputReason) : undefined}
+                        error={outputReason !== null} helperText={outputReason ? refusalText(outputReason) : undefined}
                         sx={{ minWidth: 0, gridColumn: '1 / -1' }}>
                         {choices.map(item => <MenuItem key={item} value={item}>{itemLabel(item)}</MenuItem>)}
                     </TextField>

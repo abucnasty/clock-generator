@@ -177,6 +177,10 @@ pub struct CopyAfterLoss {
     pub recovers: bool,
     #[serde(serialize_with = "serialize_numbers")]
     pub ends_in: Vec<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_numbers")]
+    pub ends_in_on_the_clock: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_number")]
+    pub recovered_after_bins: Option<f64>,
 }
 
 /// `LossTrial` (one copy)
@@ -352,6 +356,24 @@ fn numeric_order(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
+fn matching_counter(control: &ControlKind, window_ticks: f64) -> Option<(i64, i64)> {
+    match control {
+        ControlKind::Clock { window_cycle_ticks, scale, offset, .. }
+            if ((*window_cycle_ticks as f64 / *scale as f64) - window_ticks).abs() < 1e-9 => Some((*window_cycle_ticks, *offset)),
+        _ => None,
+    }
+}
+
+/// Each output of this copy has to be on the trial's clock and count from the same zero.
+fn output_counter_zero<'a>(controls: impl Iterator<Item = &'a ControlKind>, window_ticks: f64, bin_ticks: i64) -> Option<i64> {
+    let mut starts = controls.map(|control| {
+        let (period, offset) = matching_counter(control, window_ticks)?;
+        (period == bin_ticks).then(|| (-offset).rem_euclid(bin_ticks))
+    });
+    let first = starts.next()??;
+    starts.all(|start| start == Some(first)).then_some(first)
+}
+
 /// `disturbanceTrialOf`'s arguments (unclocked-run.ts 1785-1825) and `neverBlockingBranchesOf` (terminal-rate.ts 53-82)
 #[allow(clippy::too_many_arguments)]
 pub fn args_of(
@@ -378,12 +400,7 @@ pub fn args_of(
     let of_the_cycle: Vec<(bool, i64)> = world
         .inserters
         .iter()
-        .filter_map(|ins| match &ins.control.kind {
-            ControlKind::Clock { window_cycle_ticks, scale, offset, .. } if ((*window_cycle_ticks as f64 / *scale as f64) - w).abs() < 1e-9 => {
-                Some((ins.control.is_game_clock, *offset))
-            }
-            _ => None,
-        })
+        .filter_map(|ins| matching_counter(&ins.control.kind, w).map(|(_, offset)| (ins.control.is_game_clock, offset)))
         .collect();
     let game = of_the_cycle.iter().any(|(g, _)| *g);
     let mut starts: Vec<i64> = of_the_cycle.iter().filter(|(g, _)| *g || !game).map(|(_, offset)| ((-offset) % bin_ticks + bin_ticks) % bin_ticks).collect();
@@ -577,6 +594,8 @@ struct Recovery {
     key: keys::StateKey,
     /// `export_per_bin`: each watched export's fillers' drops in every bin
     exports: Vec<Vec<f64>>,
+    /// The ticks within a restore bin at which each eligible copy starts a counter cycle.
+    counter_order: Vec<(i64, usize)>,
 }
 
 /// One copy's count (`CopyBins`): its output and each branch's in every bin, the branches' running totals at each bin's
@@ -587,6 +606,32 @@ struct CopyBins {
     branches: Vec<Vec<f64>>,
     starts: Vec<Vec<f64>>,
     marks: Vec<Vec<f64>>,
+    counter: Option<CounterSample>,
+}
+
+#[derive(Clone)]
+struct CounterSample {
+    first_boundary_after_ticks: i64,
+    marks: Vec<f64>,
+}
+
+impl CounterSample {
+    fn bins(&self, end: f64) -> Vec<f64> {
+        let mut bins: Vec<f64> = self.marks.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        // The tick after the final observed tick is a boundary when the first observed tick was a boundary too.
+        if self.first_boundary_after_ticks == 0 {
+            bins.extend(self.marks.last().map(|last| end - last));
+        }
+        bins
+    }
+
+    fn judge(&self, judged: &mut Judged, end: f64, rate: Rate, hold: usize, bin_ticks: f64) {
+        let bins = self.bins(end);
+        let counted = judge_recovery(&bins, None, hold, &[rate], std::slice::from_ref(&bins));
+        judged.recovers = counted.recovers;
+        judged.recovered_after_bins = counted.recovered_after_bins.map(|from| (self.first_boundary_after_ticks as f64 + from * bin_ticks) / bin_ticks);
+        judged.ends_in_on_the_clock = Some(counted.ends_in);
+    }
 }
 
 /// A trial's plan (`LossTrialPlan`): its cut's place, and until the build stopped (restored at the cut's place) or for
@@ -705,6 +750,13 @@ pub fn loss_trials(
     groups.sort_by_key(|g| g.0);
     let copies_not_judged: Vec<f64> = groups.iter().filter(|g| g.1.len() != args.output_ids.len()).map(|g| g.0 as f64 + 1.0).collect();
     groups.retain(|g| g.1.len() == args.output_ids.len());
+    let counter_zeros: Vec<Option<i64>> = groups.iter().map(|(_, outputs)| {
+        if takes_surplus || args.fluid_output || opts.loss == Loss::None {
+            return None;
+        }
+        let controls = outputs.iter().map(|&k| &world.inserters[k].control.kind);
+        output_counter_zero(controls, opts.window_cycle_ticks, bin)
+    }).collect();
     // each copy's members of each branch: its twins of the branch's inserters
     let members: Vec<Vec<Vec<usize>>> =
         groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(id_of(k)))).collect()).collect()).collect();
@@ -791,11 +843,16 @@ pub fn loss_trials(
         let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| dropped_of(world, &w.fillers)).collect();
         // a step from tick t runs tick t + 1: the clock counts 1 in the step `mark` of the bin
         let mark = on_the_clock.map_or(-1, |at| ((at - world.tick - 1) % bin + bin) % bin);
+        let mut counter_marks = r.counter_order.iter().peekable();
         for tick in 0..bin {
             if tick == mark {
                 for (g, c) in r.copies.iter_mut().enumerate() {
                     c.marks.push(branch_dropped(world, g));
                 }
+            }
+            while let Some(&(_, g)) = counter_marks.next_if(|(at, _)| *at == tick) {
+                let counter = r.copies[g].counter.as_mut().expect("a copy with an output counter");
+                counter.marks.push(dropped_of(world, &groups[g].1));
             }
             step(world, series)?;
         }
@@ -918,13 +975,25 @@ pub fn loss_trials(
         }
         let restore_at = ((world.tick - start_tick) % bin) as f64;
 
+        let first_observed_tick = world.tick + 1;
+        let mut counter_order = Vec::new();
+        let copy_bins = counter_zeros.iter().enumerate().map(|(g, zero)| {
+            let counter = zero.map(|zero| {
+                let first_boundary_after_ticks = (zero - first_observed_tick).rem_euclid(bin);
+                counter_order.push((first_boundary_after_ticks, g));
+                CounterSample { first_boundary_after_ticks, marks: vec![] }
+            });
+            CopyBins { branches: vec![vec![]; rates.len()], counter, ..CopyBins::default() }
+        }).collect();
+        counter_order.sort_unstable();
         let mut r = Recovery {
             output_per_bin: vec![],
-            copies: vec![CopyBins { branches: vec![vec![]; rates.len()], ..CopyBins::default() }; groups.len()],
+            copies: copy_bins,
             by_state: HashMap::new(),
             repeats_from: None,
             key: keys::StateKey::default(),
             exports: vec![vec![]; args.watched_exports.len()],
+            counter_order,
         };
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
@@ -959,6 +1028,18 @@ pub fn loss_trials(
             (each, judged) = judged_run(world, &r, judged_hold_bins);
         }
         let ran_on_bins = r.output_per_bin.len() - window_bins;
+        // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
+        if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
+            for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
+                if result.recovers {
+                    continue;
+                }
+                if let Some(counter) = &copy.counter {
+                    counter.judge(result, dropped_of(world, &groups[g].1), rates[0], judged_hold_bins, bin_f);
+                }
+            }
+            judged = judged_together(&each, &r.output_per_bin, r.repeats_from, judged_hold_bins);
+        }
         // an excess has to cost the build nothing: at its expected output from the first window cycle on
         if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
             judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
@@ -995,7 +1076,14 @@ pub fn loss_trials(
             output_per_bin: r.output_per_bin,
             judged,
             ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
-            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| CopyAfterLoss { copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in }).collect()),
+            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| {
+                let sampled = !j.proven && j.ends_in_on_the_clock.is_some();
+                CopyAfterLoss {
+                    copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in,
+                    ends_in_on_the_clock: j.ends_in_on_the_clock.filter(|_| sampled),
+                    recovered_after_bins: j.recovered_after_bins.filter(|_| sampled),
+                }
+            }).collect()),
             copies_not_judged: copies_not_judged.clone(),
             export_shortfalls,
         });
@@ -1037,6 +1125,74 @@ mod tests {
     use super::*;
     use crate::run::{ClockResult, Members, RunInput, RunOptions, clock_run};
     use serde_json::json;
+
+    const EXACT: Rate = Rate { share: 10.0, hand: 0.0, surplus: false };
+
+    fn restore_judgment(bins: &[f64], hold: usize) -> Judged {
+        judge_recovery(bins, None, hold, &[EXACT], &[bins.to_vec()])
+    }
+
+    #[test]
+    fn a_sample_counts_consecutive_observed_boundaries_and_only_an_aligned_endpoint() {
+        let sample = CounterSample { first_boundary_after_ticks: 2, marks: vec![2.0, 10.0, 20.0, 30.0] };
+        assert_eq!(sample.bins(38.0), [8.0, 10.0, 10.0]);
+        let aligned = CounterSample { first_boundary_after_ticks: 0, marks: vec![0.0, 8.0, 18.0, 28.0] };
+        assert_eq!(aligned.bins(38.0), [8.0, 10.0, 10.0, 10.0]);
+
+        let mut judged = restore_judgment(&[7.0, 11.0, 9.0, 11.0], 2);
+        sample.judge(&mut judged, 38.0, EXACT, 2, 10.0);
+        assert_eq!(judged.recovered_after_bins, Some(1.2));
+        assert_eq!(judged.ends_in, [9.0, 11.0]);
+        assert_eq!(judged.ends_in_on_the_clock, Some(vec![10.0, 10.0]));
+        assert!(!judged.proven);
+
+        sample.judge(&mut judged, 38.0, EXACT, 3, 10.0);
+        assert!(!judged.recovers);
+        sample.judge(&mut judged, 38.0, EXACT, 4, 10.0);
+        assert!(!judged.recovers);
+    }
+
+    #[test]
+    fn sampled_copies_can_recover_at_different_zeros_but_cannot_cancel_shortfalls() {
+        let mut first = restore_judgment(&[7.0, 11.0, 9.0, 11.0], 3);
+        let mut second = first.clone();
+        let early = CounterSample { first_boundary_after_ticks: 2, marks: vec![2.0, 12.0, 22.0, 32.0] };
+        let late = CounterSample { first_boundary_after_ticks: 6, marks: vec![4.0, 14.0, 24.0, 34.0] };
+        early.judge(&mut first, 38.0, EXACT, 3, 10.0);
+        late.judge(&mut second, 38.0, EXACT, 3, 10.0);
+        let combined = judged_together(&[first, second], &[14.0, 22.0, 18.0, 22.0], None, 3);
+        assert_eq!(combined.recovered_after_bins, Some(0.6));
+        assert_eq!(combined.ends_in, [22.0, 18.0, 22.0]);
+
+        let mut short = restore_judgment(&[7.0, 11.0, 9.0, 11.0], 3);
+        let mut long = restore_judgment(&[13.0, 9.0, 11.0, 9.0], 3);
+        let under = CounterSample { first_boundary_after_ticks: 2, marks: vec![2.0, 11.0, 20.0, 29.0] };
+        let over = CounterSample { first_boundary_after_ticks: 2, marks: vec![2.0, 13.0, 24.0, 35.0] };
+        under.judge(&mut short, 38.0, EXACT, 3, 10.0);
+        over.judge(&mut long, 42.0, EXACT, 3, 10.0);
+        assert!(!short.recovers && !long.recovers);
+        assert!(!judged_together(&[short.clone(), long], &[20.0; 4], None, 3).recovers);
+
+        let alternating = CounterSample { first_boundary_after_ticks: 2, marks: vec![2.0, 11.0, 22.0, 31.0, 42.0] };
+        alternating.judge(&mut short, 48.0, EXACT, 4, 10.0);
+        assert_eq!(short.ends_in_on_the_clock, Some(vec![9.0, 11.0, 9.0, 11.0]));
+        assert!(!short.recovers);
+    }
+
+    #[test]
+    fn each_output_must_agree_on_zero_over_the_verified_whole_tick_subtick_period() {
+        let clock = |ticks, scale, offset| ControlKind::Clock {
+            window_cycle_ticks: ticks, scale, offset, starts: vec![], ends: vec![], dark_until: 0, memo: Default::default(),
+        };
+        let first = clock(105, 4, -55);
+        let next = clock(105, 4, -160);
+        let other = clock(105, 4, -56);
+        assert_eq!(output_counter_zero([&first, &next].into_iter(), 26.25, 105), Some(55));
+        assert_eq!(output_counter_zero([&first, &other].into_iter(), 26.25, 105), None);
+        assert_eq!(output_counter_zero([&first, &ControlKind::Always].into_iter(), 26.25, 105), None);
+        assert_eq!(output_counter_zero([&first, &clock(210, 8, -55)].into_iter(), 26.25, 105), None);
+        assert_eq!(output_counter_zero(std::iter::empty(), 26.25, 105), None);
+    }
 
     fn gear_loss(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
         let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();

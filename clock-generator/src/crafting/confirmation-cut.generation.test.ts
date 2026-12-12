@@ -1,9 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
+import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
-import { planClockAlternatives, runClockAlternativeTask, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives";
-import type { ConfirmationCutEvent } from "./confirmation-cut";
+import { planClockAlternatives, runAlternativeOf, runClockAlternativeTask, type AlternativeDefinition, type ClockAlternativeRun,
+    type ClockAlternativesPlan } from "./alternatives";
+import { timeStudyWindowsClock } from "./candidates/time-study-windows";
+import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
+import { withBuildFeeders } from "./copies-verdict";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { stableClockOnOffer } from "./rank";
@@ -57,7 +61,7 @@ describe("a search task sent the stable clock on offer when the searches start (
         expect(listedCuts(uncut.run)).toEqual([]);
     }, 600_000);
 
-    it("runs again without the cut where its cut run lists a clock that is not stable: the run and clocks not made are the uncut task's", () => {
+    it("runs Time-Study Windows again when a shortened confirmation needs sampled recovery", () => {
         const cut = stage.search("derived", true);
         expect(cut.cuts.length).toBeGreaterThan(0);
         expect(cut.cuts.every(it => it.redone === true)).toBe(true);
@@ -65,6 +69,38 @@ describe("a search task sent the stable clock on offer when the searches start (
         expect(cut.run).toEqual(uncut.run);
         expect(cut.not_made).toEqual(uncut.not_made);
         expect(listedCuts(cut.run)).toEqual([]);
+    }, 600_000);
+
+    it("redoes shortened confirmation when recovery was cached or the clock is already assessed", async () => {
+        const given = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = withoutOutsideSupply(given);
+        const definition: AlternativeDefinition = {
+            id: "derived", label: "Time-Study Windows", description: "", strategy: "time_study_windows",
+            run: () => timeStudyWindowsClock({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, options, "always"),
+        };
+        const context = { maker: definition.id, incumbent: stage.incumbent! };
+        withBuildFeeders(given, () => {
+            const cache = new Map();
+            const shortened = withConfirmationCut(context, () =>
+                runAlternativeOf(definition, config, quiet, undefined, undefined, cache))!;
+            expect(listedCuts(shortened)).toHaveLength(1);
+            expect(shortened.alternatives[0]?.verdict).toBe("stable");
+            expect(cache.has(shortened.signature)).toBe(true);
+
+            for (const assessed of [undefined, new Set([shortened.signature])]) {
+                const cuts: ConfirmationCutEvent[] = [];
+                const runs: (ClockAlternativeRun | null)[] = [];
+                const result = madeUnderConfirmationCut({ ...context, on_cut: event => { cuts.push(event); } }, () => {
+                    const run = runAlternativeOf(definition, config, quiet, undefined, assessed, assessed === undefined ? cache : undefined);
+                    runs.push(run);
+                    return { run, keep: () => {} };
+                }, assessed);
+                expect(runs[0]?.signature).toBe(shortened.signature);
+                if (assessed !== undefined) expect(runs[0]?.merged_away).toEqual({ holds: true });
+                expect(cuts).toContainEqual(expect.objectContaining({ redone: true }));
+                expect(result?.alternatives[0]?.result.stability_check.as_built?.start_phases_checked).toBe(112);
+            }
+        });
     }, 600_000);
 });
 

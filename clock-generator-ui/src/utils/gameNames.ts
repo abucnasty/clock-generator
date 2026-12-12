@@ -1,3 +1,5 @@
+import { parseItemKey } from 'clock-generator/light';
+
 /**
  * The in-game English names of items and recipes, and the search over them. The names come from the `names` key of
  * data-filtered.json (made when the game data is dumped); the config and every JSON keep the ids.
@@ -19,21 +21,36 @@ function own(table: Record<string, string>, id: string): string | undefined {
 
 /** The name of an item, fluid or entity id; the id itself when it has none. `iron-plate/uncommon` is "Uncommon iron plate" */
 export function itemName(names: GameNames, id: string): string {
-    const name = own(names.item, id);
-    if (name !== undefined) return name;
-    const [base, quality, ...rest] = id.split('/');
-    const baseName = quality && rest.length === 0 ? own(names.item, base) : undefined;
-    return baseName === undefined ? id : `${quality[0].toUpperCase()}${quality.slice(1)} ${baseName[0].toLowerCase()}${baseName.slice(1)}`;
+    const item = id.includes('/') ? parseItemKey(id) : null;
+    if (item === null) return own(names.item, id) ?? id;
+    const words = item.name.replace(/[-_]/g, ' ');
+    const name = own(names.item, item.name) ?? words.charAt(0).toUpperCase() + words.slice(1);
+    return item.quality === 'normal' ? name : `${item.quality.charAt(0).toUpperCase()}${item.quality.slice(1)} ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
 /** The name of a recipe id, else of the item of that id, else the id itself */
 export function recipeName(names: GameNames, id: string): string {
-    return own(names.recipe, id) ?? own(names.item, id) ?? id;
+    return own(names.recipe, id) ?? itemName(names, id);
 }
 
 /** The name of an icon's id, which is an item or a recipe: the item's, else the recipe's, else the id */
 export function iconName(names: GameNames, id: string): string {
-    return own(names.item, id) ?? own(names.recipe, id) ?? id;
+    return own(names.item, id) ?? own(names.recipe, id) ?? itemName(names, id);
+}
+
+// Read slash-delimited tokens whole so a prototype inside a URL, path or fraction stays untouched.
+const SLASH_TOKEN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+|[\w.%+@/\\-]*\/[\w.%+@/\\-]+/g;
+const NAME_TOKEN = new RegExp(String.raw`${SLASH_TOKEN.source}|\(([^()]+)\)|\b[a-z0-9]+(?:[-_][a-z0-9]+)+\b`, 'g');
+
+function nameSlashToken(names: GameNames, token: string): string {
+    const key = token.replace(/\.+$/, '');
+    if (!/^[a-z0-9][a-z0-9_-]*\/[a-z]+$/.test(key) || parseItemKey(key) === null) return token;
+    return itemName(names, key) + token.slice(key.length);
+}
+
+/** Name the items with an explicit quality, preserving the rest of the message verbatim. */
+export function nameQualifiedItemsInText(names: GameNames, text: string): string {
+    return text.replace(SLASH_TOKEN, token => nameSlashToken(names, token));
 }
 
 /**
@@ -44,8 +61,9 @@ export function iconName(names: GameNames, id: string): string {
  */
 export function nameIdsInText(names: GameNames, text: string): string {
     const known = (id: string) => Object.hasOwn(names.recipe, id) || Object.hasOwn(names.item, id);
-    return text.replace(/\(([^()]+)\)|\b[a-z0-9]+(?:[-_][a-z0-9]+)+\b/g, (whole, inner: string | undefined) => {
-        if (inner !== undefined) return known(inner) ? `(${recipeName(names, inner)})` : whole;
+    return text.replace(NAME_TOKEN, (whole, inner: string | undefined) => {
+        if (inner !== undefined) return `(${known(inner) ? recipeName(names, inner) : nameQualifiedItemsInText(names, inner)})`;
+        if (whole.includes('/')) return nameSlashToken(names, whole);
         if (!known(whole)) return whole;
         return Object.hasOwn(names.item, whole) ? itemName(names, whole) : recipeName(names, whole);
     });
@@ -53,7 +71,7 @@ export function nameIdsInText(names: GameNames, text: string): string {
 
 /** A name with its id after it for a hover, "Iron plate (iron-plate)"; the id alone when it has no other name */
 export function nameWithId(name: string, id: string): string {
-    return name === id ? id : `${name} (${id})`;
+    return name === id || (id.includes('/') && parseItemKey(id) !== null) ? name : `${name} (${id})`;
 }
 
 /** Ids of mods and the editor, which no build is made of: Editor Extensions, Recipe Calculator, Region Cloner and the parameter signals */

@@ -24,9 +24,10 @@ import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic 
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
 import { furnaceBuild } from '../test/furnaceBuild';
+import { generate } from '../test/coreGeneration';
 import { straightTurboPickup } from '../test/straightTurboPickup';
 import { Option } from 'clock-generator/light';
-import type { ClockAlternativeView } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
 
 /** Every response the worker posted in this test, in order */
 let posted: WorkerResponse[];
@@ -204,6 +205,17 @@ it.each(['normal', 'uncommon'] as const)('counts only the %s gear branch and wri
         expect(signals).toContainEqual({ name: 'iron-gear-wheel', type: 'item', ...(quality === 'uncommon' && { quality }) });
         expect(JSON.stringify(blueprint)).not.toMatch(/"name":"(?:iron-gear-wheel|iron-plate)\/uncommon"|\[item=(?:iron-gear-wheel|iron-plate)\/uncommon/);
     }
+});
+
+it('names the qualified item in a Check refusal while keeping the coverage issue key', async () => {
+    const config = mixedQualityGears('uncommon');
+    const missingOutput = { ...config, inserters: config.inserters.filter(inserter => inserter.id !== 4) };
+    const response = await send({ type: 'validate', requestId: 62, config: missingOutput });
+    expect(response).toMatchObject({
+        type: 'validation-failed',
+        diagnostics: [{ kind: 'coverage', issue: { kind: 'missing_output_inserter', item_name: 'iron-gear-wheel/uncommon' } }],
+    });
+    expect((response as ValidationFailedResponse).message).toContain("missing output inserter for 'Uncommon iron gear wheel'");
 });
 
 it('reopens a mixed-quality build with its qualified row and legacy recipe label', async () => {
@@ -681,6 +693,109 @@ describe('a belt pickup into a chest moves one item', () => {
             expect(planned).not.toContain('enable Remove unfiltered items');
         });
     });
+
+    describe('a belt pickup whose whitelist names an item absent from the belt', () => {
+        const keeping = { type: 'infinity-chest', item_filter: [] };
+        const withPickup = (item: string, sink: 'chest' | 'machine', sinkId: number, filters?: string[]): Config => {
+            const base = build(keeping, ['iron-plate']);
+            return ConfigSchema.parse({
+                ...base,
+                belts: [...base.belts!, { id: 2, type: 'turbo-transport-belt', lanes: [lane(item), lane(item)] }],
+                inserters: [...base.inserters, {
+                    id: 5, source: { type: 'belt', id: 2, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' },
+                    sink: { type: sink, id: sinkId }, ...legendary, filters,
+                }],
+                chests: [...base.chests!, ...(sinkId === 4 ? [
+                    { id: 4, type: 'buffer-chest', prototype: 'steel-chest', storage_size: 48, item_filter: 'iron-plate' },
+                ] : [])],
+            });
+        };
+        const keepingChest = () => withPickup('copper-plate', 'chest', 1, ['iron-plate']);
+
+        async function check(config: Config) {
+            expect(await coverageOf(config)).toMatchObject({ refusal: null, refusal_inserters: [], issues: [] });
+            const response = await send({ type: 'validate', requestId: 61, config });
+            if (response.type !== 'validated') throw new Error(JSON.stringify(response));
+            return response.validation.transfer_plan;
+        }
+
+        it('checks the keeping chest with no transfer for the idle pickup', async () => {
+            const plan = await check(keepingChest());
+            expect(plan.entities.find(row => row.entity_id === 'inserter:5')).toBeUndefined();
+        });
+
+        it('checks a partial whitelist with the same cable transfer as the cable-only filter', async () => {
+            const plan = await check(withPickup('copper-cable', 'machine', 1, ['iron-plate', 'copper-cable']));
+            const cableOnly = await check(withPickup('copper-cable', 'machine', 1, ['copper-cable']));
+            expect(plan).toEqual(cableOnly);
+            expect(plan.entities.find(row => row.entity_id === 'inserter:5')?.item_transfers).toMatchObject([
+                { item_name: 'copper-cable', numerator: 3, denominator: 2 },
+            ]);
+        });
+
+        async function selectedClock(config: Config) {
+            const { results: [messages] } = await generate(config, coreAssets);
+            // The helper strips runId from worker responses, then appends the page's selection.
+            const responses = messages.slice(0, -1) as (
+                | Omit<PlannedResponse, 'runId'>
+                | Omit<PrimaryCompletedResponse, 'runId'>
+                | Omit<TaskCompletedResponse, 'runId'>
+            )[];
+            const selection = messages.at(-1) as { selected: string | null } | undefined;
+            const alternativesOf = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
+                run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternativesOf)];
+            const alternatives = responses.flatMap(response => response.type === 'primary-completed'
+                ? alternativesOf(response.primary)
+                : response.type === 'task-completed' ? alternativesOf(response.run) : []);
+            const clock = alternatives.find(alternative => alternative.id === selection?.selected);
+            if (clock === undefined) throw new Error('No selected clock');
+            return clock;
+        }
+
+        async function stableClock(config: Config) {
+            const clock = await selectedClock(config);
+            expect(clock.verdict).toBe('stable');
+            return clock;
+        }
+
+        it('moves only iron into the keeping chest', async () => {
+            const clock = await stableClock(keepingChest());
+            const intoChest = clock.transferHistory.entities.filter(row => row.sink?.entity_id === 'chest:1');
+            const movedItems = new Set(intoChest.flatMap(row => row.transfers.map(transfer => transfer.item_name)));
+            expect(movedItems).toEqual(new Set(['iron-plate']));
+            expect(intoChest.find(row => row.entity_id === 'inserter:5')).toBeUndefined();
+        }, 60_000);
+
+        it('keeps the pickup idle when the machine can use the copper plate on its belt', async () => {
+            const base = withPickup('copper-plate', 'machine', 1, ['iron-plate']);
+            const config = ConfigSchema.parse({
+                ...base,
+                setpoint: { ...base.setpoint, item: 'shotgun-shell', items_per_second: 0.2 },
+                machines: base.machines.map(machine => ({ ...machine, recipe: 'shotgun-shell' })),
+                inserters: base.inserters.map(arm => arm.id === 3 ? { ...arm, filters: ['copper-plate'] }
+                    : arm.id === 4 ? { ...arm, filters: ['shotgun-shell'] } : arm),
+                chests: base.chests!.map(chest => chest.id === 2
+                    ? { ...chest, item_filter: [{ item_name: 'copper-plate', request_count: 192 }] } : chest),
+            });
+            const clock = await selectedClock(config);
+            const transfers = clock.transferHistory.entities;
+            expect(transfers.find(row => row.entity_id === 'inserter:5')?.transfers ?? []).toEqual([]);
+            expect(transfers.find(row => row.entity_id === 'inserter:3')?.transfers).toContainEqual(
+                expect.objectContaining({ item_name: 'copper-plate' }),
+            );
+            expect(clock.verdict).toBe('stable');
+        }, 60_000);
+
+        it.each([
+            ['whitelisted pickup into the machine', 'machine', 1, ['iron-plate']],
+            ['unfiltered pickup into the machine', 'machine', 1, undefined],
+            ['whitelisted pickup into an unused steel chest', 'chest', 4, ['iron-plate']],
+        ] as const)('generates a stable clock with an idle %s', async (_name, sink, id, filters) => {
+            const clock = await stableClock(withPickup('copper-plate', sink, id, filters && [...filters]));
+            const moved = clock.transferHistory.entities.find(row => row.entity_id === 'inserter:5');
+            expect(moved?.transfers ?? []).toEqual([]);
+        }, 60_000);
+    });
 });
 
 describe('inserters that take from a belt into chests (#650)', () => {
@@ -866,6 +981,24 @@ describe('live advice on a gear assembler, which does not block', () => {
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate', stack_size, lane_end: { kind: 'infinite' } }] }],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     } as Config);
+    it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
+        const config = ConfigSchema.parse({
+            ...gears({ stack_size: 2, item: 'iron-gear-wheel/uncommon' }),
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', recipe_quality: 'uncommon', use_recipe_quality: true, crafting_speed: 1, productivity: 0 }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: 'iron-plate/uncommon', stack_size: 2, lane_end: { kind: 'infinite' } }] }],
+        });
+        expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: 'iron-plate/uncommon' }] });
+        expect(await send({ type: 'validate', requestId: 64, config })).toMatchObject({ type: 'validated' });
+        const { primary } = await primaryOf(config, true);
+        const clock = primary!.alternatives[0];
+        const note = clock.insights.find(insight => insight.id === 'belt-pickup-not-tested');
+        expect(note?.what).toMatch(/uncommon iron plate/i);
+        const warnings = posted.flatMap(response => response.type === 'log' ? response.messages : []).filter(message => message.level === 'warn');
+        expect(warnings.map(message => message.message).join('\n')).toMatch(/uncommon iron plate/i);
+        expect(JSON.stringify({ note, warnings })).not.toContain('iron-plate/uncommon');
+        expect(clock).toMatchObject({ verdict: 'unstable', assessment: { items_per_second: 0.5 } });
+    });
+
     /** The engine's warning for gears({ stack_size: 2 }) in the generation log */
     const pickupNotTested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. Belt pickup timing is calibrated '
         + 'with 16-item hands on 4-item belt stacks only; at other belt stack sizes and hand sizes it has not been compared with the '
