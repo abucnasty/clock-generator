@@ -5,8 +5,7 @@ import {parseConfig} from "../config/loader";
 import {OpenRange} from "../data-types";
 import * as phases from "./plan/phase-crossings";
 import * as planning from "./plan/unclocked-run";
-import * as target from "./target-production";
-import {exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck} from "./trial";
+import {exhaustiveStartPhases, runAsBuiltCheck, type ExhaustiveStartPhasesOutcome} from "./trial";
 import {quiet} from "./generate-blueprint-test-helpers";
 
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8"));
@@ -19,23 +18,14 @@ function archivedConfig(): unknown {
 const window_cycle_ticks = 96;
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
-// Synthetic phase measurements exercise the actual exhaustive acceptance/orbit paths. These tick counters and
-// state keys deliberately isolate policy; they are not a native trajectory or a simulator-mechanics calibration.
-async function measuredPhases(stride: number, bins: number[], cap: boolean, asBuilt = false) {
+// Native tests exercise output acceptance. These replies exercise the generator's use of the measurement.
+async function measuredPhases(stride: number, outcome: ExhaustiveStartPhasesOutcome, asBuilt = false) {
     const sample = await parseConfig(JSON.stringify(archivedConfig()));
     const config = {...sample, overrides: {...sample.overrides, lcm: 1, terminal_swing_count: 1}};
     const windows = new Map<string, OpenRange[]>(Object.entries(fixture.clock_windows as Record<string, {start: number; end: number}[]>)
         .map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
     vi.spyOn(planning, "provenRepeatBin").mockReturnValue({ticks: window_cycle_ticks * stride, window_cycles: stride});
-    vi.spyOn(phases, "phaseCrossings").mockImplementation((_config, _swings, start, bin, limit, _ids, exports) => {
-        let dropped = 0;
-        return Array.from({length: limit + 1}, (_, crossing) => {
-            if (crossing) dropped += start === 0 ? 16 * stride : bins[(crossing - 1) % bins.length];
-            const tick = start + crossing * bin;
-            const state = start === 0 ? "valid unshifted orbit" : cap ? `unresolved ${start}:${crossing}` : `other orbit:${crossing % bins.length}`;
-            return {tick, key: exhaustiveCrossingKey(state, tick), dropped, exports: exports.map(() => 0)};
-        });
-    });
+    const merger = vi.spyOn(phases, "mergeStartPhases").mockReturnValue(outcome);
     if (asBuilt) {
         vi.stubEnv("CLOCK_PROOF_PHASES", "1");
         const build = planning.runBuild;
@@ -47,35 +37,26 @@ async function measuredPhases(stride: number, bins: number[], cap: boolean, asBu
         });
         return runAsBuiltCheck(config, windows, window_cycle_ticks, quiet, 1, undefined, 1).check;
     }
-    return exhaustiveStartPhases(config, windows, window_cycle_ticks, quiet)!;
+    const proof = exhaustiveStartPhases(config, windows, window_cycle_ticks, quiet);
+    expect(merger).toHaveBeenCalledWith(expect.anything(), {}, expect.objectContaining({
+        counter_ticks: window_cycle_ticks, bin_ticks: window_cycle_ticks * stride,
+        can_merge: stride === 1, expected_per_bin: 16 * stride, tolerance: stride, stride_window_cycles: stride,
+    }), false);
+    return proof;
 }
 
-test.each([
-    {stride: 1, bins: [15], mean: 15},
-    {stride: 2, bins: [31], mean: 15.5},
-])("rejects a proven under-target phase and never reuses it (stride=$stride)", async ({stride, bins, mean}) => {
-    const outcome = await measuredPhases(stride, bins, false);
-    expect(outcome).toMatchObject({holds: false, phases_checked: 2, failed_start_offset: 1,
-        failed_output_items: mean, proven: true, merged_phases: 0,
-        failed_target_production: {valid: false, shortfall: 1, output_items_per_window_cycle: mean, evidence: "repeating-cycle"}});
-});
-
-test("rejects an unresolved cap sample's exact31/32 total without rounding15.5 to16", async () => {
-    const outcome = await measuredPhases(2, [31], true);
-    expect(outcome).toMatchObject({holds: false, failed_start_offset: 1, failed_output_items: 15.5,
-        proven: false, unresolved_phases: 1,
-        failed_target_production: {valid: false, shortfall: 1, output_items_per_window_cycle: 15.5, evidence: "sample"}});
-});
-
-test("keeps the complete15+17 repeat valid at mean16 and reuses only its proven valid orbit", async () => {
-    const assessment = vi.spyOn(target, "assessTargetProduction");
-    const outcome = await measuredPhases(1, [15, 17], false);
-    expect(outcome).toMatchObject({holds: true, phases_checked: window_cycle_ticks, proven: true, merged_phases: window_cycle_ticks - 2});
-    expect(assessment).toHaveBeenCalledWith({total: 32, expected_total: 32, output_items_per_window_cycle: 16}, true);
+test.each([1, 2])("passes the target and tolerance to the proof at stride %s", async stride => {
+    const outcome: ExhaustiveStartPhasesOutcome = {holds: true, phases_checked: window_cycle_ticks,
+        proven: false, merged_phases: 0, unresolved_phases: 1, ticks: 1000};
+    expect(await measuredPhases(stride, outcome)).toEqual(outcome);
 });
 
 test.each([false, true])("an exhaustive failed measurement clears the unrelated default repeat (cap=%s)", async cap => {
-    const check = await measuredPhases(2, [31], cap, true);
+    const check = await measuredPhases(2, {
+        holds: false, phases_checked: 2, failed_start_offset: 1, failed_output_items: 15.5,
+        failed_target_production: {valid: false, shortfall: 1, output_items_per_window_cycle: 15.5, evidence: cap ? "sample" : "repeating-cycle"},
+        failed_output_basis: "long-run mean", proven: !cap, unresolved_phases: cap ? 1 : 0, merged_phases: 0, ticks: 1000,
+    }, true);
     expect(check).toMatchObject({holds: false, actual_output_items: 15.5,
         target_production: {valid: false, shortfall: 1, output_items_per_window_cycle: 15.5,
             evidence: cap ? "sample" : "repeating-cycle"}});

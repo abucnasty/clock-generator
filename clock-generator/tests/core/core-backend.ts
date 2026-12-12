@@ -95,6 +95,7 @@ export function watchNativeTicks() {
         const answer = JSON.parse(text);
         if (answer.ok && typeof answer.ticks === "number") total += answer.ticks;
         if (answer.phase_crossings?.length) total += answer.phase_crossings.at(-1).tick;
+        if (answer.ok && typeof answer.phase_merger?.simulated_ticks === "number") total += answer.phase_merger.simulated_ticks;
         return text;
     }
     backend.core = {
