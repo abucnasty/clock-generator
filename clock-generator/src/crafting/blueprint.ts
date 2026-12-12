@@ -68,7 +68,7 @@ function createDeciderCombinatorForTransfers(
     cycles_in_window_cycle: number,
     window_cycle: WindowCycleText,
     position: Position,
-    mapRanges: (ranges: OpenRange[]) => OpenRange[] = ranges => ranges,
+    mapRanges: (ranges: OpenRange[]) => OpenRange[],
     modulo?: { split: ModuloRanges; signal: SignalId },
     inserter_clock?: InserterClock,
     /** The entities with the same windows, which are wired to this combinator too */
@@ -100,7 +100,7 @@ function createDeciderCombinatorForTransfers(
         if (merged !== null && Entity.isInserter(merged)) merged.filtered_items.forEach(item_name => items.add(item_name));
         else if (merged !== null && Entity.isDrill(merged)) items.add(merged.item.name);
     }
-    const ranges = mapRanges(OpenRange.reduceRanges(inventory_transfers.map(transfer => transfer.tick_range)));
+    const ranges = mapRanges(inventory_transfers.map(transfer => transfer.tick_range));
     const letter = letters.get(combinatorKey(Entity.isInserter(entity) ? "inserter" : "drill", entity_ids.map(it => it.number)))?.letter;
 
     if (swing_counts) {
@@ -335,7 +335,7 @@ export function mergedClockTicks(window_cycle_ticks: number, fuel_clock_ticks: n
 /** Whole-tick windows that run past the end of the window cycle, carried over to its start */
 function wrapRangesIntoWindowCycle(ranges: OpenRange[], window_cycle_ticks: number): OpenRange[] {
     if (!Number.isInteger(window_cycle_ticks)) {
-        return ranges;
+        return OpenRange.reduceRanges(ranges);
     }
     return OpenRange.reduceRanges(ranges.flatMap(range => range.end_inclusive < window_cycle_ticks || range.start_inclusive >= window_cycle_ticks
         ? [range]
@@ -348,21 +348,21 @@ function wrapRangesIntoWindowCycle(ranges: OpenRange[], window_cycle_ticks: numb
  */
 function subtickRanges(ranges: OpenRange[], clock: SubtickClock): OpenRange[] {
     const { window_cycle_ticks: p, scale: q } = clock;
-    const latency_ticks = SUBTICK_CLOCK_EXTRA_LATENCY_TICKS - CLOCK_FIRST_VALUE;
+    const latency_positions = (SUBTICK_CLOCK_EXTRA_LATENCY_TICKS - CLOCK_FIRST_VALUE) * q;
     const scaled: OpenRange[] = [];
     for (const range of ranges) {
-        const start = range.start_inclusive * q - latency_ticks * q;
-        const end = range.end_inclusive * q - latency_ticks * q;
-        const wrapped_start = ((start % p) + p) % p;
-        const wrapped_end = wrapped_start + (end - start);
-        if (wrapped_end >= p) {
-            scaled.push(OpenRange.from(wrapped_start, p - 1));
-            scaled.push(OpenRange.from(0, wrapped_end - p));
-        } else {
-            scaled.push(OpenRange.from(wrapped_start, wrapped_end));
+        const bounds = wholeBounds(range.start_inclusive * q, range.end_inclusive * q);
+        if (bounds === null) {
+            continue;
         }
+        const [start, end] = bounds;
+        const length = end - start + 1;
+        if (length >= p) {
+            return [OpenRange.from(0, p - 1)];
+        }
+        scaled.push(...OpenRange.wrappedFromStartAndDuration(start - latency_positions, length, p));
     }
-    return OpenRange.reduceRanges(wholeRanges(scaled));
+    return OpenRange.reduceRanges(scaled);
 }
 
 /** What the combinators of a clock blueprint do, as data, for what builds it to read instead of their descriptions */
@@ -477,7 +477,7 @@ export function createSignalPerInserterBlueprint(
     // a window that runs past the end of the window cycle carries on at its start
     const wholeRangesInWindowCycle = (ranges: OpenRange[]) => wrapRangesIntoWindowCycle(wholeRanges(ranges), total_duration.ticks);
     const splits = new Map(sortedEntityIds.map(entityId => [entityId, subtick_clock || !use_modulo ? null : splitRepeatingRanges(
-        wholeRangesInWindowCycle(OpenRange.reduceRanges(inventory_transfers.get(entityId)!.map(transfer => transfer.tick_range))),
+        wholeRangesInWindowCycle(inventory_transfers.get(entityId)!.map(transfer => transfer.tick_range)),
         total_duration.ticks,
     )] as const));
     const split_moduli = Array.from(splits.values()).flatMap(split => split ? [split.modulus] : []);
