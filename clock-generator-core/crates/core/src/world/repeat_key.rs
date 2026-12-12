@@ -505,6 +505,9 @@ mod drill_tests {
             target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
             control: Control::always(),
             energy: None,
+            attempted_drop: false,
+            last_update_blocked: false,
+            reports_chest_refusal: false,
         };
         assert_eq!(progress_word(drill.progress), progress_word(0.75));
         assert_eq!(belt_drill_mining_delay(&drill), Some(2));

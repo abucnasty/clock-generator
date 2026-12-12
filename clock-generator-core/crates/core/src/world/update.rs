@@ -17,7 +17,7 @@
 #[cfg(feature = "wakecount")]
 use super::ControlKind;
 use super::{
-    Container, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, Env, InserterPhase, Item, Machine, MachineStatus,
+    Container, ContainerKind, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, Env, InserterPhase, Item, Machine, MachineStatus,
     SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
     shown_state, sleep_reason,
 };
@@ -690,11 +690,17 @@ impl World {
     fn drill_observed(&mut self, d: usize) {
         let Some(states) = self.states.as_mut().filter(|s| s.game_states) else { return };
         let drill = &self.drills[d];
-        // `Placement.blocked`: it holds an item its target takes less of than it holds
-        let waiting = drill.held.get(drill.item);
+        let holding_ore = drill.held.get(drill.item) > 0.0;
+        let waiting_for_first_drop = holding_ore && !drill.attempted_drop;
         let blocked = match drill.target {
             Target::Belt { .. } => drill.status == DRILL_WAITING_FOR_SPACE,
-            _ => waiting > 0.0 && placer_accepts(&drill.target, 0, drill.item, waiting, &self.machines, &self.containers) < waiting,
+            Target::Machine { .. } => drill.last_update_blocked || waiting_for_first_drop,
+            Target::Container { container } => {
+                let chest = &self.containers[container];
+                drill.last_update_blocked || waiting_for_first_drop ||
+                    (holding_ore && drill.reports_chest_refusal && matches!(chest.kind, ContainerKind::Single { .. })
+                        && chest.accepts_item(drill.item, 1.0) == 0.0)
+            }
         };
         let shown = if blocked { crate::states::GAME_WAITING_FOR_SPACE } else { crate::states::GAME_WORKING };
         states.drill_tick(d, self.tick, drill.status == DRILL_DISABLED_BY_CONTROL_BEHAVIOR, shown);

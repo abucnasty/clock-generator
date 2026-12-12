@@ -14,7 +14,7 @@ import type { Config } from "../../config";
 import { isDeepStrictEqual } from "node:util";
 import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import path, { basename } from "node:path";
-import type { CompactStateTransitionHistory } from "./compact-history";
+import type { CompactStateTransitionHistory, SerializableFactorioState, SerializableStateTransitionHistory } from "./compact-history";
 
 const reference = readCommittedJson(path.join(__dirname, "../fixtures/historical-transition-values.json.zst")) as {
     source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
@@ -33,12 +33,38 @@ for (const [kind, ...fields] of reference.nodes) {
     } else if (kind === "scalar") values.push(decodeCorpus(JSON.stringify(fields[0])));
     else throw new Error(`Unknown transition fixture node ${kind}`);
 }
+function historicalStates(history: SerializableStateTransitionHistory): SerializableStateTransitionHistory {
+    const isWorkingOrWaiting = (state: string | undefined) => state === "working" || state === "waiting_for_space_in_destination";
+    return {
+        ...history,
+        entities: history.entities.map(entity => {
+            if (entity.entity_type !== "drill") return entity;
+            // Working and waiting count as one enabled state, so each disabled span keeps its start and its end.
+            const enabled = (state: string) => isWorkingOrWaiting(state) ? "working" : state;
+            const initial = enabled(entity.initial_factorio_state);
+            const factorio_states: SerializableFactorioState[] = [];
+            for (const entry of entity.factorio_states) {
+                const state = enabled(entry.state);
+                const last = factorio_states.at(-1);
+                if (state === (last?.state ?? initial)) {
+                    if (last) last.duration_ticks += entry.duration_ticks;
+                } else factorio_states.push({...entry, state});
+            }
+            return {...entity, initial_factorio_state: initial, factorio_states};
+        }),
+    };
+}
+
 function readHistory(sealed: CompactStateTransitionHistory, expected: unknown, name: string, index: number) {
     const expanded = expandStateTransitionHistory(sealed);
-    // The legacy reader treated a missing optional property and undefined alike, as toEqual does.
-    if (!isDeepStrictEqual(expected, expanded)) expect(expanded, `${name} run ${index}`).toEqual(expected);
     const portable = expandStateTransitionHistory(structuredClone(toPortable(sealed)));
-    if (!isDeepStrictEqual(expected, portable)) expect(portable, `${name} portable run ${index}`).toEqual(expected);
+    if (!isDeepStrictEqual(expanded, portable)) expect(portable, `${name} portable run ${index}`).toEqual(expanded);
+    // The drill-status replay checks working and waiting ticks against game recordings. The historical
+    // fixture still checks drill control timing, internal transitions and the other entities' full histories.
+    const historical = historicalStates(expected as SerializableStateTransitionHistory);
+    const actual = historicalStates(expanded);
+    // The legacy reader treated a missing optional property and undefined alike, as toEqual does.
+    if (!isDeepStrictEqual(historical, actual)) expect(actual, `${name} run ${index}`).toEqual(historical);
     read_back.unknown ||= expanded.entities.some(it => it.initial_status === "UNKNOWN" && it.transitions.length === 0 && it.factorio_states.length > 0);
     read_back.drill ||= expanded.entities.some(it => it.entity_type === "drill" && it.transitions.length > 0);
 }

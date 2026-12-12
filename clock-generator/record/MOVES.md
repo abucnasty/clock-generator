@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: drills show waiting for space on the ticks the game does (#1057)
+
+Nine jobs have new `results_sha256` values for 52 alternatives, including all nine selections. The game timeline shows the first wait before the first drop and uses the drop outcome for blocked updates.
+
+- config-ELECTRIC_FURNACE_20, config-GRENADE_240_FILLS_BELT_EXACTLY, config-PRODUCTION_SCIENCE_120_TWO_BELTS, config-STONE_BRICK_120_DRILL_DIRECT_INSERT, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: the reported drill states change in runs that feed machines.
+- config-IRON_PLATE_80_CAR_CHEST, config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT, variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD: the reported drill states change in runs that feed a car or wagon.
+
 ## Fix craft timing for machines fed directly by mining drills (#1054)
 
 - config-STONE_BRICK_120_DRILL_DIRECT_INSERT: the selected drill's first burst ends at tick 2 instead of 3. The furnace crafts before the drill refills, changing the selected clock and its histories.

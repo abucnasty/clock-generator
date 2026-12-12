@@ -34,6 +34,12 @@ pub struct Drill {
     pub control: Control,
     /// A burner drill's energy (SuppliedBurnerEnergy); none for an electric drill (ElectricEnergy)
     pub energy: Option<SuppliedBurner>,
+    /// The game timeline shows a wait while the first ore is held before the drill tries to drop it.
+    pub attempted_drop: bool,
+    /// The last enabled update left ore in the hold after trying to drop it into its receiver.
+    pub last_update_blocked: bool,
+    /// Burner and electric drills in the chest recordings show a wait as soon as the chest refuses held ore.
+    pub reports_chest_refusal: bool,
 }
 
 /// The energy of a burner drill (components/supplied-burner-energy.ts): its fuel supplied without limit, a buffer of 16/15
@@ -101,6 +107,7 @@ impl Drill {
         if !enabled {
             return Ok(changed);
         }
+        self.last_update_blocked = false;
         match self.target {
             Target::Belt { lane, spot, stack, .. } => {
                 if waiting >= stack {
@@ -113,12 +120,14 @@ impl Drill {
                 }
             }
             _ if waiting > 0.0 => {
+                self.attempted_drop = true;
                 if inventory_offer > 0.0 {
                     self.held.remove(item, inventory_offer);
                     placer_insert(&self.target, 0, item, inventory_offer, machines, containers)?;
                     self.results_placed += inventory_offer;
                 }
                 if self.held.get(item) > 0.0 {
+                    self.last_update_blocked = true;
                     return Ok(changed);
                 }
             }

@@ -505,6 +505,26 @@ fn row9_a24() {
                 rust["dropped"], rust["after"]["stone"],
             ));
         }
+        let mut status_rows = 0;
+        let mut status_differences = Vec::new();
+        for row in FIRST_STATE + 1..rows.len() - 1 {
+            let game = name(&rows[row]["status"]);
+            if !matches!(game, "working" | "waiting_for_space_in_destination") {
+                continue;
+            }
+            status_rows += 1;
+            let shown = name(&baseline[row]["status"]);
+            if shown != game {
+                status_differences.push((row, game, shown));
+            }
+        }
+        println!("{id}: {status_rows} working or waiting rows compared");
+        if let Some((row, game, shown)) = status_differences.first() {
+            differences.push(format!(
+                "{id}: {} status differences; first at row {row}, game {game}, replay {shown}",
+                status_differences.len()
+            ));
+        }
         if id == "PL" || id == "M4" {
             let last_row = baseline.last().unwrap();
             let counts = (&last_row["after"]["started"], &last_row["after"]["finished"]);
