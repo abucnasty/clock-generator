@@ -2,7 +2,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupGeometryOf, unsupportedPickupOf, type PickupBuild } from '../utils/pickupGeometry';
 
 /** Current builds default to straight belts; saved runs retain the assumptions they actually used. */
-export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = false, backedUp }: {
+export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = false, compact = false, backedUp }: {
     build: PickupBuild;
     /**
      * Every lane an inserter takes from ends in a dead end: the engine's belt of the clock shown, or the engine's reading
@@ -12,6 +12,7 @@ export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = 
     onEdit?: (id: number) => void;
     busy?: boolean;
     savedRun?: boolean;
+    compact?: boolean;
 }) {
     const geometry = pickupGeometryOf(build);
     if (!geometry.total) return null;
@@ -25,11 +26,11 @@ export function PickupGeometrySummary({ build, onEdit, busy = false, savedRun = 
     });
     // Out-of-scope pickups are a subset of the unverified ones; a new capture may still support the rest
     const unverifiedOnly = geometry.unverified.filter(id => !geometry.unsupported.includes(id));
-    return <Box data-pickup-summary="" sx={{ my: 1, overflowWrap: 'anywhere' }}>
-        <Typography variant="body2">
+    return <Box data-pickup-summary="" sx={{ my: compact ? 0 : 1, overflowWrap: 'anywhere' }}>
+        <Typography variant={compact ? 'caption' : 'body2'} color={compact && !geometry.unverified.length ? 'text.secondary' : undefined}>
             {geometry.unverified.length && !unverifiedOnly.length ? `${geometry.unverified.length} belt ${geometry.unverified.length === 1 ? 'pickup is not supported and blocks' : 'pickups are not supported and block'} generation.`
                 : geometry.unverified.length ? `${geometry.unverified.length} belt ${geometry.unverified.length === 1 ? 'pickup needs' : 'pickups need'} a supported capture before generation. Recorded unsupported or unclassified pickups are retained when this build is saved.`
-                : backedUp ? 'The simulation assumes backpressure at the belt pickups.'
+                : backedUp ? compact ? 'Belt pickups assume backpressure' : 'The simulation assumes backpressure at the belt pickups.'
                 : savedRun ? `Pickup type known for ${geometry.known === geometry.total ? `all ${geometry.total}` : `${geometry.known} of ${geometry.total}`} belt-fed ${geometry.total === 1 ? 'inserter' : 'inserters'}.`
                     : 'Straight belt is the default. Choose the belt shape and pickup approach.'}
         </Typography>

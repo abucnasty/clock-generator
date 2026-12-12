@@ -174,12 +174,10 @@ function DrillsFormComponent({
                     </>
                 ),
             }}
-            // with none, the Add row below is the one add
-            actions={listed && <AddButton label="Add mining drill" onClick={add} />}
+            actions={listed ? <AddButton label="Add mining drill" onClick={add} />
+                : <AddRow label="Add mining drill" data-row-add="" onClick={add} />}
         >
-            {!listed ? (
-                <AddRow label="Add mining drill" data-row-add="" onClick={add} />
-            ) : (
+            {listed && (
                 <SortableList itemKeys={drills.map((d) => d._uuid)} onReorder={onReorder}>
                     {drills.map((drill, index) => <DrillRow key={drill._uuid} drill={drill} index={index} count={drills.length} resourceNames={resourceNames}
                         build={build} getRecipeInfo={getRecipeInfo} outputTransfersLoading={outputTransfersLoading}

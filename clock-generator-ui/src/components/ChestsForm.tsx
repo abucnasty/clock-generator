@@ -53,7 +53,7 @@ function ChestsFormComponent({
                 />
             ) : (
                 <PanelSection
-                    level={4}
+                    level={3} compact
                     title={`Chests (${chests.length})`}
                     help={{
                         label: 'About chests',
@@ -104,7 +104,7 @@ function ChestsFormComponent({
                             {dragHandle => <>
                                 <EntityRowTop dragHandle={dragHandle} stackBelow={600} actions={<EntityRowActions kind="chest" id={chest.id} label={label}
                                     details={isContainerChest(chest)} index={index} count={chests.length} onReorder={onReorder} onDuplicate={duplicate} onDelete={remove} />}>
-                                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                                         <ChestFields chest={chest} itemNames={itemNames} storageHelp={STORAGE_SIZE_HELP} containerDetails={false}
                                             onChange={updates => onUpdate(index, updates)} onSwitchType={type => onSwitchType(index, type)} />
                                     </Box>

@@ -45,8 +45,8 @@ export function EntitySettings({ label, summary, children, actionContainerId, fi
             setVisited(previous => new Set([...previous, requestedIndex]));
         }
     }
-    return <Box sx={{ minWidth: 0, gridColumn: '1 / -1' }}>
-        <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{typeof summary === 'function' ? summary(openTab) : summary}</Box>
+    return <Box data-settings="" sx={{ minWidth: 0, gridColumn: '1 / -1' }}>
+        {summary && <Box data-row-summary="" sx={{ minWidth: 0, color: 'text.secondary', overflowWrap: 'anywhere' }}>{typeof summary === 'function' ? summary(openTab) : summary}</Box>}
         <Portal container={() => document.getElementById(actionContainerId)}>
             <Tooltip title={open ? 'Close entity details' : 'Entity details'}>
                 <IconButton aria-label={`Entity details for ${label}`} aria-expanded={open} aria-controls={`${id}-settings`}
@@ -56,7 +56,7 @@ export function EntitySettings({ label, summary, children, actionContainerId, fi
                 </IconButton>
             </Tooltip>
         </Portal>
-        <Box id={`${id}-settings`} hidden={!open} sx={{ mt: 1.5, minWidth: 0, border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+        <Box id={`${id}-settings`} hidden={!open} sx={{ gridColumn: '1 / -1', mt: 0.5, minWidth: 0, border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
             {/* a single panel needs no tab bar */}
             {opened && panels.length === 1 && <Box role="region" aria-label={`${label} entity details`} sx={{ p: 2, minWidth: 0 }}>{children}</Box>}
             {opened && panels.length > 1 && <>

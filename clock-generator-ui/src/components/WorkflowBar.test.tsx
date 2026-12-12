@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitForElementToBeRemoved } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
-import { show } from '../test/fixtures';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { pageWidth, show } from '../test/fixtures';
 import { buildValidationIssues, isRefused } from '../utils/buildValidation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
 import { WorkflowBar } from './WorkflowBar';
@@ -122,4 +122,17 @@ it('disables Check and Generate after a checked form acquires an invalid rate', 
     }
     expect(props.onCheckOnly).not.toHaveBeenCalled();
     expect(props.onGenerate).not.toHaveBeenCalled();
+});
+
+it('offers the setpoint in Results as a way back to Configure', async () => {
+    pageWidth(1366);
+    onTestFinished(() => pageWidth(1024));
+    const props = bar();
+    const setpointSummary = { setpointSummary: 'Molten iron · 75 fluid/s' };
+    const { user, rerender } = show(<WorkflowBar {...props} {...setpointSummary} view="results" />);
+    const pill = screen.getByRole('button', { name: /Molten iron · 75 fluid\/s/ });
+    await user.click(pill);
+    expect(props.onViewChange).toHaveBeenCalledWith('configure');
+    rerender(<WorkflowBar {...props} {...setpointSummary} view="configure" />);
+    expect(screen.queryByText(setpointSummary.setpointSummary)).toBeNull();
 });

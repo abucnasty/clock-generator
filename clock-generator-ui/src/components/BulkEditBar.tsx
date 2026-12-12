@@ -57,8 +57,10 @@ export function BulkEditBar({ selected, filtersOnly = false, total, priorityIds,
             if (!(active instanceof HTMLElement) || !active.closest('main') || bar.contains(active)) return;
             const box = active.getBoundingClientRect();
             const barBox = bar.getBoundingClientRect();
-            const headerHeight = parseFloat(getComputedStyle(root).getPropertyValue('--app-header-height')) || 0;
-            if (barBox.top <= headerHeight + 1 && box.top < barBox.bottom && box.bottom > headerHeight) active.scrollIntoView({ block: 'nearest' });
+            const stickyTop = parseFloat(getComputedStyle(bar).top);
+            if (barBox.width > 0 && barBox.top <= stickyTop + 1 && box.top < barBox.bottom && box.bottom > stickyTop) {
+                active.scrollIntoView({ block: 'center' });
+            }
         };
         const observer = new ResizeObserver(() => {
             root.style.setProperty('--sticky-under-header', `${bar.getBoundingClientRect().height}px`);
@@ -89,14 +91,14 @@ export function BulkEditBar({ selected, filtersOnly = false, total, priorityIds,
 
     const closeFilters = () => setFiltersAnchor(null);
     return <Box ref={barRef} role="region" aria-label="Edit selected inserters" data-bulk-edit=""
-        sx={{ position: 'sticky', top: 'var(--app-header-height)', zIndex: 2, bgcolor: (theme: Theme) => themeTokens(theme).surface.titleBar, border: 1, borderColor: 'divider', p: 1.5, mb: 2, display: 'flex', columnGap: 2, rowGap: 1, alignItems: 'center', flexWrap: 'wrap', containerType: 'inline-size', containerName: 'bulk-edit-bar', '& .MuiButton-root': { minHeight: 40, boxSizing: 'border-box' } }}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', pr: { xs: 0, md: 2 }, borderRight: { xs: 0, md: 1 }, borderColor: 'divider', '@container bulk-edit-bar (max-width: 1000px)': { flexBasis: '100%', pr: 0, borderRight: 0 } }}>
+        sx={{ position: 'sticky', top: 'calc(var(--app-header-height) + var(--build-panel-header-height, 40px))', zIndex: 2, bgcolor: (theme: Theme) => themeTokens(theme).surface.titleBar, border: 1, borderColor: 'divider', p: 0.75, mb: 0.75, display: 'flex', columnGap: 1, rowGap: 1, alignItems: 'center', flexWrap: 'wrap', containerType: 'inline-size', containerName: 'bulk-edit-bar', '& .MuiButton-root': { minHeight: 30, boxSizing: 'border-box' } }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', pr: { xs: 0, md: 2 }, borderRight: { xs: 0, md: 1 }, borderColor: 'divider', '@container bulk-edit-bar (max-width: 840px)': { flexBasis: '100%', pr: 0, borderRight: 0 } }}>
         <Typography variant="body2" role="status" sx={{ fontWeight: 600 }}>{selected.length} {selected.length === 1 ? 'inserter' : 'inserters'} selected</Typography>
         <Button color="inherit" size="small" onClick={onSelectAll} disabled={selected.length === total}>Select all</Button>
         <Button color="inherit" size="small" onClick={onClear} disabled={empty}>Clear selection</Button>
         {onDone && <Button color="inherit" size="small" onClick={onDone}>Done</Button>}
         </Box>
-        <Box component="fieldset" disabled={empty} aria-label="Bulk changes" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', minWidth: 0, flex: '1 1 300px', border: 0, p: 0, m: 0, '@container bulk-edit-bar (max-width: 1000px)': { flexBasis: '100%' }, ...(empty && { opacity: 0.5, pointerEvents: 'none' }) }}>
+        <Box component="fieldset" disabled={empty} aria-label="Bulk changes" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', minWidth: 0, flex: '1 1 300px', border: 0, p: 0, m: 0, '@container bulk-edit-bar (max-width: 840px)': { flexBasis: '100%' }, ...(empty && { opacity: 0.5, pointerEvents: 'none' }) }}>
         {filtersOnly ? <>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <Box>

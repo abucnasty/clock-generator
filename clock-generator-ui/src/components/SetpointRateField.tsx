@@ -1,8 +1,9 @@
-import { TextField } from '@mui/material';
+import { TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { exactRateUnits, fraction, rateText, RATE_PRECISION_ERROR, type SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from '../utils/copiesProblem';
 import { ELEMENT_IDS } from '../utils/firstProblem';
+import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { NUMBER_FIELD_INPUT_FORMAT } from '../utils/numberText';
 
 const format = new Intl.NumberFormat(undefined, NUMBER_FIELD_INPUT_FORMAT);
@@ -75,11 +76,22 @@ export function SetpointRateField({ value, copies, onChange, capacity_problem, f
         onChange(rate);
     };
     const label = fluid ? 'Fluid per Second' : 'Items per Second';
-    return <TextField id={ELEMENT_IDS.targetRate} label={label} size="small" value={text} required
-        error={Boolean(problem)} helperText={problem ?? 'e.g. 2, 2.5 or 16/7'} sx={{ minWidth: 0 }}
-        slotProps={{ htmlInput: { inputMode: 'text', autoComplete: 'off', spellCheck: false, 'aria-label': label } }}
-        onChange={event => update(event.target.value, false)} onBlur={() => { if (current) update(text, true); }}
-        onKeyDown={event => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
-        }} />;
+    const problemId = `${ELEMENT_IDS.targetRate}-problem`;
+    const example = 'e.g. 2, 2.5 or 16/7';
+    return <>
+        <TextField id={ELEMENT_IDS.targetRate} label={label} size="small" value={text} required
+            error={Boolean(problem)} helperText={problem ? undefined : example} placeholder={example} sx={{ minWidth: 0 }}
+            slotProps={{
+                formHelperText: { sx: VISUALLY_HIDDEN },
+                htmlInput: { inputMode: 'text', autoComplete: 'off', spellCheck: false, 'aria-label': label,
+                    ...(problem && { 'aria-describedby': problemId }) },
+            }}
+            onChange={event => update(event.target.value, false)} onBlur={() => { if (current) update(text, true); }}
+            onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
+            }} />
+        {problem && <Typography id={problemId} variant="caption" color="error.main" sx={{ gridColumn: '1 / -1', order: 1 }}>
+            {problem}
+        </Typography>}
+    </>;
 }

@@ -2,8 +2,6 @@ import { Add } from '@mui/icons-material';
 import { Box, Button, Menu, MenuItem, type ButtonProps } from '@mui/material';
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { useMenuAnchor } from '../hooks/useMenuAnchor';
-import { themeTokens } from '../theme/runtimeTokens';
-import type { Theme } from '@mui/material/styles';
 
 /** The kinds a section can add, when it has more than one */
 type AddMenuItems = { label: string; icon?: ReactNode; onSelect: () => void }[];
@@ -19,23 +17,20 @@ interface AddRowProps {
 }
 
 /**
- * An empty part of the build, folded to one row: a dashed line with "+ Add …" in it, in the place where its rows will be.
- * Neutral words and a dashed outline keep it discoverable; keyboard focus uses the theme ring.
+ * An empty part of the build, folded to its Add action.
  */
 export function AddRow({ label, onClick, menu, ...data }: AddRowProps) {
     const row = (
         <Button
             variant="text"
             color="inherit"
-            fullWidth
+            size="small"
             startIcon={<Add />}
             onClick={onClick}
             sx={{
                 justifyContent: 'flex-start',
-                minHeight: 40,
-                px: 2,
-                border: (theme: Theme) => `1px dashed ${themeTokens(theme).control.border}`,
-                '&:hover': { borderColor: (theme: Theme) => themeTokens(theme).text.primary },
+                minHeight: 30,
+                px: 1,
             }}
             {...data}
         >

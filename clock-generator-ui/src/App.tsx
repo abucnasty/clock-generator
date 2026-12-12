@@ -10,13 +10,15 @@ import {
     Dialog,
     IconButton,
     Link,
+    Paper,
     ThemeProvider,
     Typography,
     Alert,
+    useMediaQuery,
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { fluidSetpointProductOf, modeledFluidProducts, type SetpointOutput } from 'clock-generator/light';
+import { fluidSetpointProductOf, modeledFluidProducts, rateText, type SetpointOutput } from 'clock-generator/light';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -58,9 +60,11 @@ import { outputChestIssues } from './utils/outputChestIssues';
 import { buildValidationIssues, isRefused, navigateToOutputRouteRepair, refusedInserterIdsOf } from './utils/buildValidation';
 import { importedAsOneUnitText } from './utils/pasteText';
 import { ConfigFlowDiagram } from './components/ConfigFlowDiagram';
-import { BuildPanel, type BuildView } from './components/BuildPanel';
+import { BuildPanel, type BuildSection, type BuildView } from './components/BuildPanel';
+import { VISUALLY_HIDDEN } from './utils/visuallyHidden';
 import { LayoutView } from './components/LayoutView';
-import { PanelSection } from './components/Panel';
+import { FactorioIcon } from './components/FactorioIcon';
+import { formatNumberText } from './utils/numberText';
 import { advancedSetCount } from './utils/advancedSummary';
 import { ChangelogDialog } from './components/ChangelogDialog';
 import { PreviewBanner } from './components/PreviewBanner';
@@ -293,6 +297,31 @@ function App() {
     });
     const { configView, view, resultDetail } = buildContext;
     const advancedOpen = buildContext.sections.advanced ?? false;
+    const configureWide = useMediaQuery('(min-width: 1280px)', { noSsr: true });
+    const hasLayoutPositions = useMemo(() => (
+        config.machines.some(machine => machine.position != null)
+        || config.inserters.some(inserter => inserter.position != null)
+        || config.chests.some(chest => chest.position != null)
+        || Boolean(config.drills?.configs.some(drill => drill.position != null))
+    ), [config.machines, config.inserters, config.chests, config.drills]);
+    const [layoutZoomSlot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
+    const showConfigureSideLayout = view === 'configure' && configureWide && configView === 'list' && hasLayoutPositions && !blankBuild;
+    const [filter, setFilter] = useState<{ build: string; revision: number; section: BuildSection } | null>(null);
+    const activeFilter = filter?.build === library.currentId && filter.revision === replacedCount ? filter : null;
+    // Keep every section visible as the user fills in a build that started blank.
+    if (isInitialized && blankBuild && !activeFilter) {
+        setFilter({ build: library.currentId, revision: replacedCount, section: 'all' });
+    }
+    const section = activeFilter?.section ?? (blankBuild || !hasLayoutPositions ? 'all' : 'machines');
+    const showAdvanced = section === 'advanced' || (!(blankBuild && introVisible)
+        && (configView !== 'list' || section === 'machines' || section === 'all'));
+    const selectSection = useCallback((next: BuildSection) => {
+        setFilter({ build: library.currentId, revision: replacedCount, section: next });
+    }, [library.currentId, replacedCount]);
+    const chooseSection = useCallback((next: BuildSection) => {
+        selectSection(next);
+        patchContext({ configView: 'list', ...(next === 'advanced' && { sections: { ...buildContext.sections, advanced: true } }) });
+    }, [selectSection, patchContext, buildContext.sections]);
     const setConfigView = useCallback((configView: BuildView) => patchContext({ configView }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
     const setResultDetail = useCallback((resultDetail: ResultDetail) => patchContext({ resultDetail }), [patchContext]);
@@ -320,14 +349,14 @@ function App() {
     const reviewPickup = useCallback((id: number) => {
         cancelRestore();
         setDiagramFullscreen(false);
-        setConfigView('list');
+        chooseSection('all');
         setView('configure');
         setInserterFocusRequest({ id, filters: false, pickup: true });
-    }, [cancelRestore, setConfigView, setView]);
+    }, [cancelRestore, chooseSection, setView]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
         if (fixUnavailable(fix, issue)) return;
         setDiagramFullscreen(false);
-        setConfigView('list');
+        chooseSection('all');
         if (fix.type === 'review_filters') {
             setInserterFocusRequest({ id: fix.inserter_id, filters: true });
             return;
@@ -340,7 +369,7 @@ function App() {
         setConfig(next);
         if (fix.type === 'add_lane_to_existing_belt') setBeltFocusRequest({ id: fix.belt_id });
         else if (id !== undefined) setInserterFocusRequest({ id, filters: false });
-    }, [fixUnavailable, setConfigView, captureBuildMutation, offerUndo, setConfig]);
+    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
@@ -355,7 +384,7 @@ function App() {
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [installOpen, setInstallOpen] = useState(false);
     const [researchProfilesOpen, setResearchProfilesOpen] = useState(false);
-    const regionOrbits = useRegionOrbits(engineConfig, isInitialized && (configView === 'layout' || installOpen));
+    const regionOrbits = useRegionOrbits(engineConfig, isInitialized && (configView === 'layout' || installOpen || showConfigureSideLayout));
     // the lanes as the engine reads them: each lane's role, and the end of a lane that states none
     const { facts: laneFacts, roles: laneRoles } = useLaneFacts(engineConfig, isInitialized);
     const inputEnds = inputLaneEnds(laneFacts);
@@ -654,13 +683,12 @@ function App() {
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
         // shown before the focus moves: a hidden element takes no focus
         flushSync(() => {
-            if (needsListView(target)) {
-                setConfigView('list');
-            }
+            if (needsListView(target)) chooseSection('all');
+            else selectSection('all');
             setView('configure');
         });
         focusProblemTarget(target);
-    }, [setConfigView, setView]);
+    }, [chooseSection, selectSection, setView]);
     const goToTarget = useCallback((target: FocusTarget) => {
         cancelRestore();
         // The entity editor may have exited, while its enclosing fullscreen dialog
@@ -683,20 +711,20 @@ function App() {
         if (connected) {
             cancelRestore();
             setDiagramFullscreen(false);
-            setConfigView('list');
+            chooseSection('all');
             setView('configure');
             setInserterFocusRequest({ id: connected.id, filters: false });
             return;
         }
         goToTarget({ kind: 'add-inserter' });
-    }, [checkedCoverage, validationIssues, chestIssues, config.inserters, cancelRestore, setConfigView, setDiagramFullscreen, setView, goToTarget]);
+    }, [checkedCoverage, validationIssues, chestIssues, config.inserters, cancelRestore, chooseSection, setDiagramFullscreen, setView, goToTarget]);
     const editOutputInserter = useCallback((id: number) => {
         cancelRestore();
         setDiagramFullscreen(false);
-        setConfigView('list');
+        chooseSection('all');
         setView('configure');
         setInserterFocusRequest({ id, filters: false });
-    }, [cancelRestore, setConfigView, setView]);
+    }, [cancelRestore, chooseSection, setView]);
     const handleGoToProblem = useCallback((problem: Problem) => {
         if (problem.target) {
             goToTarget(problem.target);
@@ -1179,6 +1207,20 @@ function App() {
         setView('results');
     }), [runChecked, updateOverrides, runSimulation, runStreamLogs, setView]);
 
+    const targetRate = typeof config.setpoint.items_per_second === 'number'
+        ? formatNumberText(config.setpoint.items_per_second)
+        : rateText(config.setpoint.items_per_second);
+    const setpointSummary = config.setpoint.item ? <>
+        <FactorioIcon name={config.setpoint.item} size={16} alt="" />
+        <Box component="span" sx={VISUALLY_HIDDEN}>{itemName(gameNames, config.setpoint.item)} </Box>
+        <Typography component="span" sx={{ fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)' }}>
+            {targetRate}{fluidSetpoint ? ' fluid/s' : '/s'}
+        </Typography>
+        <Typography component="span" sx={{ fontSize: 12, color: 'var(--studio-quiet)' }}>
+            · {config.setpoint.copies} {config.setpoint.copies === 1 ? 'copy' : 'copies'}
+        </Typography>
+    </> : null;
+
     return (
         <BuildSectionsContext value={sectionContext}>
         <PageProviders gameNames={gameNames} searchOnlyRecipes={searchOnlyRecipes} craftingMachines={craftingMachines} ruleTiming={ruleTiming}>
@@ -1211,6 +1253,7 @@ function App() {
                                 <WorkflowBar
                                     entryAction={paste}
                                     menu={menu}
+                                    setpointSummary={setpointSummary}
                                     hideStartNote={introVisible}
                                     identity={
                                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
@@ -1278,8 +1321,7 @@ function App() {
                     <MessageSlot active={!diagramFullscreen} />
                 </AppBar>
 
-                {/* Results takes the whole width for its list, the selected clock and Diagnostics; Configure keeps its cap */}
-                <Container component="main" maxWidth={view === 'results' ? false : 'xl'} sx={{ py: 3, flexGrow: 1 }}>
+                <Container component="main" maxWidth={view === 'results' || showConfigureSideLayout ? false : 'xl'} sx={view === 'results' ? { py: 3, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startupError ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startupError}. Reload the page to try again.
@@ -1319,6 +1361,13 @@ function App() {
                                 />
                             )}
 
+                            <Box sx={{
+                                display: showConfigureSideLayout ? 'grid' : 'block',
+                                gridTemplateColumns: showConfigureSideLayout ? 'minmax(0, 1fr) clamp(340px, 31vw, 520px)' : undefined,
+                                gap: showConfigureSideLayout ? 1.25 : undefined,
+                                alignItems: 'start',
+                            }}>
+                            <Box sx={{ minWidth: 0 }}>
                             <SetpointForm key={library.currentId}
                                 recipe={config.setpoint.item}
                                 itemsPerSecond={config.setpoint.items_per_second}
@@ -1339,21 +1388,24 @@ function App() {
                                 showCopyOffset={asksCopyOffset(config.setpoint)}
                                 onCopyOffsetChange={(value) => updateSetpoint('copy_offset', value)}
                                 copyOffsetNote={checkedCoverage?.dropRoom}
+                                researchSlot={<>
+                                    <PickupGeometrySummary compact build={config} onEdit={reviewPickup} busy={busy}
+                                        backedUp={inputEnds === null ? null : inputEnds.infinite + inputEnds.unknown === 0 && inputEnds.dead_end > 0} />
+                                    <BuildResearchLine form={config} onApply={applyResearchProfile} compact />
+                                </>}
                             />
 
-                            <BuildResearchLine form={config} onApply={applyResearchProfile} />
-
-                            <BuildPanel view={configView} onViewChange={setConfigView}>
-                                <PickupGeometrySummary build={config} onEdit={reviewPickup} busy={busy}
-                                    backedUp={inputEnds === null ? null : inputEnds.infinite + inputEnds.unknown === 0 && inputEnds.dead_end > 0} />
-                                {!(introVisible && blankBuild) && (
-                                    <BuildValidationPanel issues={validationIssues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} outputTransfers={outputTransfers}
-                                        onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                                        onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversionRecovery} conversionPending={conversionPending} onConvert={handleConvertRepeatedUnit} counts={targetCounts} />
-                                )}
+                            <BuildPanel view={configView} onViewChange={setConfigView}
+                                section={section} onSectionChange={chooseSection} docked={showConfigureSideLayout}
+                                counts={{ machines: config.machines.length, storage: config.belts.length + config.chests.length,
+                                    inserters: config.inserters.length, drills: drillConfigs.length }}>
+                                {!(introVisible && blankBuild) && <BuildValidationPanel issues={validationIssues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} outputTransfers={outputTransfers}
+                                    onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
+                                    onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversionRecovery} conversionPending={conversionPending} onConvert={handleConvertRepeatedUnit} counts={targetCounts} />}
                                 {/* in the order a row's sources are made in: an inserter's machines, belts and chests are above it */}
                                 {configView === 'list' ? (
                                     <>
+                                        <Box data-section="machines" hidden={section !== 'all' && section !== 'machines'}>
                                         <MachinesForm
                                             engineConfig={engineConfig}
                                             machines={config.machines}
@@ -1375,8 +1427,9 @@ function App() {
                                             onReorder={undoable.reorderMachines}
                                             onDuplicate={duplicate.machines}
                                         />
+                                        </Box>
 
-                                        <PanelSection level={3} title="Belts and chests">
+                                        <Box data-section="belts-chests" hidden={section !== 'all' && section !== 'belts-chests'}>
                                             <BeltsForm
                                                 geometryBeltIds={config.belts.filter(belt => hasImportedBeltDrops(config.inserters, belt.id)).map(belt => belt.id)}
                                                 belts={config.belts}
@@ -1400,8 +1453,9 @@ function App() {
                                                 onReorder={undoable.reorderChests}
                                                 onDuplicate={duplicate.chests}
                                             />
-                                        </PanelSection>
+                                        </Box>
 
+                                        <Box data-section="inserters" hidden={section !== 'all' && section !== 'inserters'}>
                                         <InsertersForm
                                             key={library.currentId}
                                             focusRequest={inserterFocusRequest}
@@ -1421,6 +1475,7 @@ function App() {
                                             onDuplicate={duplicate.inserters}
                                             onBulkUpdate={updateInsertersUndoable}
                                         />
+                                        </Box>
                                     </>
                                 ) : configView === 'layout' ? (
                                     <LayoutView
@@ -1446,6 +1501,7 @@ function App() {
                                 )}
 
                                 {/* outside the toggle: the diagram does not show the drills' settings */}
+                                <Box data-section="drills" hidden={configView === 'list' && section !== 'all' && section !== 'machines'}>
                                 <DrillsForm
                                     drills={drillConfigs}
                                     resourceNames={resourceNames}
@@ -1462,10 +1518,11 @@ function App() {
                                     onReorder={undoable.reorderDrills}
                                     onDuplicate={duplicate.drills}
                                 />
+                                </Box>
                             </BuildPanel>
 
-
-                            <Box data-build-anchor="advanced" sx={{ mb: 2 }}>
+                            <Box data-build-anchor="advanced" hidden={!showAdvanced}
+                                sx={{ mt: 0.75, scrollMarginTop: 64 }}>
                                 <OverridesForm
                                     importedChecks={config.overrides}
                                     lcm={config.overrides?.lcm}
@@ -1474,8 +1531,11 @@ function App() {
                                     searchForFewerWakeUps={config.overrides?.search_for_fewer_wake_ups}
                                     judgedStart={config.overrides?.judged_start}
                                     onUpdate={updateOverrides}
-                                    expanded={advancedOpen}
-                                    onExpandedChange={setAdvancedOpen}
+                                    expanded={advancedOpen || section === 'advanced'}
+                                    onExpandedChange={open => {
+                                        setAdvancedOpen(open);
+                                        if (!open && section === 'advanced') chooseSection('machines');
+                                    }}
                                     setCount={advancedSetCount(config.overrides)}
                                     planSlot={(
                                         <CheckPlanSection
@@ -1489,6 +1549,47 @@ function App() {
                                         />
                                     )}
                                 />
+                            </Box>
+                            </Box>
+
+                            {showConfigureSideLayout && (
+                                <Paper
+                                    component="aside"
+                                    aria-label="Build layout preview"
+                                    variant="outlined"
+                                    data-configure-layout-dock=""
+                                    sx={{
+                                        position: 'sticky',
+                                        top: 'calc(var(--app-header-height, 54px) + 8px)',
+                                        p: 1.25,
+                                        borderColor: 'var(--studio-frame)',
+                                        borderTop: '3px solid var(--studio-pulse)',
+                                        bgcolor: 'var(--studio-panel)',
+                                        maxHeight: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height) - 20px)',
+                                        overflowY: 'auto',
+                                    }}
+                                >
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Build layout</Typography>
+                                        <Typography variant="caption" color="text.secondary">Click an entity to edit</Typography>
+                                        <div ref={setLayoutZoomSlot} />
+                                    </Box>
+                                    <LayoutView
+                                        machines={config.machines}
+                                        inserters={config.inserters}
+                                        belts={config.belts}
+                                        chests={config.chests}
+                                        drills={drillConfigs}
+                                        orbits={regionOrbits}
+                                        selection={flowDiagramProps.selection}
+                                        onSelectionChange={flowDiagramProps.onSelectionChange}
+                                        install={staleFor === null ? selectedClock?.install ?? null : null}
+                                        edit={entityDialogProps}
+                                        zoomSlot={layoutZoomSlot}
+                                        height={500}
+                                    />
+                                </Paper>
+                            )}
                             </Box>
 
                         </Box>

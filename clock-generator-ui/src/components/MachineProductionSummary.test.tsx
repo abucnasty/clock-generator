@@ -32,3 +32,10 @@ it.each([
     expect(summary.getAllByRole('img')).toEqual(results.map(name => summary.getByRole('img', { name })));
     expect(screen.getAllByText(/^(Expected|Capacity|Rate at the setpoint unavailable)$/).map(note => note.textContent)).toEqual(notes);
 });
+
+it('keeps the output rate legible over its icon', () => {
+    show(<MachineProductionSummary facts={facts} atTarget={false} />, { names: itemNames });
+    const { color, backgroundColor } = getComputedStyle(screen.getByText('0.5/s'));
+    expect(color).toBe('#fff');
+    expect(backgroundColor).toBe('#1a1a1a');
+});

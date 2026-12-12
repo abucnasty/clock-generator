@@ -40,6 +40,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: choose molten metal or stone as the setpoint for a lava foundry
 
 ### Changed
+- ui: edit a build in compact sections beside its layout
 - ui: a shorter first-visit introduction and a Changelog link that stays visible
 - ui: use slate backgrounds in dark mode, clearer scrollbars and stripes for disabled timeline states
 - ui: show item qualities by name in pickers, checks and the belt editor

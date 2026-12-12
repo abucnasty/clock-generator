@@ -68,6 +68,8 @@ interface BuildResearchLineProps {
     onApply: (next: ConfigFormData, message: string) => void;
     /** Where the profiles are kept; this page's localStorage by default */
     storage?: StorageLike;
+    /** Inline rendering inside Setpoint's footer strip */
+    compact?: boolean;
 }
 
 /**
@@ -76,7 +78,7 @@ interface BuildResearchLineProps {
  * numbers on the build from the block's base; where a value was changed by hand it asks first. A build with no block
  * says so, with no chooser. Nothing is written into the profiles but the choice of one.
  */
-export function BuildResearchLine({ form, onApply, storage = pageStorage }: BuildResearchLineProps) {
+export function BuildResearchLine({ form, onApply, storage = pageStorage, compact = false }: BuildResearchLineProps) {
     const [store] = useState(() => openProfileStore(storage));
     const block = form.research;
     // only a build with a block is read: a build typed by hand never goes through the engine's shape here
@@ -93,8 +95,8 @@ export function BuildResearchLine({ form, onApply, storage = pageStorage }: Buil
     }, [key, build, block]);
 
     if (block === undefined || build === null) {
-        return <Box data-research-line="" sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary">{RESEARCH_LINE.notRecorded}</Typography>
+        return <Box data-research-line="" sx={{ mb: compact ? 0 : 1.5 }}>
+            <Typography variant="caption" color="text.secondary" title={RESEARCH_LINE.notRecorded}>{compact ? 'Research not recorded' : RESEARCH_LINE.notRecorded}</Typography>
         </Box>;
     }
 
@@ -139,7 +141,7 @@ export function BuildResearchLine({ form, onApply, storage = pageStorage }: Buil
         return silo?.type === 'rocket-silo' ? silo.productivity : undefined;
     };
 
-    return <Box data-research-line="" sx={{ mb: 2, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+    return <Box data-research-line="" sx={{ mb: compact ? 0 : 1.5, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
             <Box sx={{ minWidth: 220 }}>
                 <ResearchProfileSelect entries={entries} value={stored?.id ?? ''} onChange={id => { void choose(id); }} label={RESEARCH_LINE.label} />

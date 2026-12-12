@@ -119,10 +119,12 @@ describe('the gap between copies', () => {
         { when: 'they do not, whatever the engine says', overrides: { showCopyOffset: false, onCopyOffsetChange: () => {}, copyOffsetNote: note }, asked: false, says: null },
         { when: 'nothing says', overrides: {}, asked: false, says: null },
     ] satisfies { when: string; overrides: Partial<Props>; asked: boolean; says: string | null }[])(
-        'is asked for beside Copies when the copies drop onto a belt from inserters with places, with the engine\'s word on the fit under it: $when', ({ overrides, asked, says }) => {
-            form(overrides);
+        'is asked for beside Copies when the copies drop onto a belt from inserters with places, with the engine\'s word on the fit under it: $when', async ({ overrides, asked, says }) => {
+            const { user } = form(overrides);
             expect(screen.queryByText('Next copy stands') !== null).toBe(asked);
             expect(screen.queryByText('of this one') !== null).toBe(asked);
+            expect(screen.queryByRole('status')).toBeNull();
+            if (says) await user.click(screen.getByRole('button', { name: 'Belt spacing note' }));
             expect(screen.queryByRole('status')?.textContent ?? null).toBe(says);
         });
 
@@ -280,4 +282,29 @@ it('marks a reopened zero draft as invalid on its rate field', () => {
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Rate must be more than 0.')).toBeDefined();
+});
+
+it.each([
+    ['No room, so no spacing of the copies fits: some hands always wait for room.', 'No spacing fits — hands wait for room', 'Details'],
+    ['Some of them wait for room. They would fit with 14 tiles.', 'Hands wait for room at this spacing', 'Details'],
+    ['At about 112 ticks a period, the hands of the copies fit.', null, 'Belt spacing note'],
+] as const)('folds the belt spacing explanation: %s', async (copyOffsetNote, warning, label) => {
+    const { user } = form({ showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffsetNote });
+    if (warning) expect(screen.getByRole('status').textContent).toBe(warning);
+    const details = screen.getByRole('button', { name: label, expanded: false });
+    await user.click(details);
+    expect(screen.getByRole('button', { name: label, expanded: true })).toBe(details);
+    expect(screen.getByText(copyOffsetNote)).toBeDefined();
+    await user.click(details);
+    expect(screen.getByRole('button', { name: label, expanded: false })).toBe(details);
+});
+
+it('gives the full rate limit its own grid row and reads it with the rate field', () => {
+    form({ recipe: 'iron-ore', itemsPerSecond: 500, copies: 1,
+        machinesMax: { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } } });
+    const description = /^At most 405\/s: Machine 1 makes 405\/s\./;
+    const rate = screen.getByRole('textbox', { name: 'Items per Second', description });
+    const explanation = screen.getByText(description);
+    expect(rate.getAttribute('aria-describedby')).toBe(explanation.id);
+    expect(getComputedStyle(explanation).gridColumn.replaceAll(' ', '')).toBe('1/-1');
 });
