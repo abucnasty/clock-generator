@@ -18,6 +18,7 @@ export interface ModelLane {
     shared: boolean;
     stated: LaneEnd;
     flow: FlowDirection | null;
+    path_ordered?: true;
 }
 
 /** How far along the flow a place on the map is, in tiles: the distance between two copies along a lane is that of their offset */
@@ -41,6 +42,17 @@ function takersOf(config: Config, belt_id: number, lane: 1 | 2): Config["inserte
     return config.inserters.filter(inserter => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item));
 }
 
+/** The stated midpoint of an inserter's reach, along the configured lane. */
+export function pathPositionOf(source: Config["inserters"][number]["source"], lane: 1 | 2): number | undefined {
+    return source.type === "belt" ? source.path_position?.[lane === 1 ? "1" : "2"] : undefined;
+}
+
+/** Path order is known only with a position for every taker of the lane. */
+export function laneHasPathPositions(config: Config, belt_id: number, lane: 1 | 2): boolean {
+    const takers = takersOf(config, belt_id, lane);
+    return takers.length > 0 && takers.every(inserter => pathPositionOf(inserter.source, lane) !== undefined);
+}
+
 /** The lanes a belt pickup of the config takes an item from: each belt's lanes with an item and a taker of it */
 export function takenLanesOf(config: Config): { belt_id: number; lane: 1 | 2 }[] {
     return config.belts.flatMap(belt => ([1, 2] as const).flatMap(lane => takersOf(config, belt.id, lane).length > 0 ? [{ belt_id: belt.id, lane }] : []));
@@ -55,7 +67,8 @@ export function takenLanesOf(config: Config): { belt_id: number; lane: 1 | 2 }[]
  */
 export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2): boolean {
     const takers = takersOf(config, belt_id, lane);
-    return !(config.setpoint.copies > 1) && takers.length >= 2 && takers.some(inserter => inserter.position === undefined);
+    return !(config.setpoint.copies > 1) && takers.length >= 2 && takers.some(inserter => inserter.position === undefined)
+        && !laneHasPathPositions(config, belt_id, lane);
 }
 
 /**
@@ -78,7 +91,8 @@ export function modelLanesOf(config: Config): ModelLane[] {
         // a lane of one copy whose takers' distance is not known is not run with them together: as one copy alone, where its end is unknown
         const shared = lane_facts.sharing === "shared" && takenTogether(config, belt_id, lane) && !takerSpacingUnknown(config, belt_id, lane);
         if (!shared && lane_facts.lane_end.kind !== "unknown") return [];
-        return [{ belt_id, lane, shared, stated: lane_facts.lane_end, flow: lane_facts.flow_direction }];
+        return [{ belt_id, lane, shared, stated: lane_facts.lane_end, flow: lane_facts.flow_direction,
+            ...(laneHasPathPositions(config, belt_id, lane) && { path_ordered: true as const }) }];
     });
 }
 

@@ -117,6 +117,15 @@ pub struct DropSpot {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct BeltPathPosition {
+    #[serde(rename = "1")]
+    pub lane_1: Option<f64>,
+    #[serde(rename = "2")]
+    pub lane_2: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct End {
     pub id: u64,
     #[serde(rename = "type")]
@@ -125,6 +134,8 @@ pub struct End {
     pub pickup_layout: Option<String>,
     pub pickup_lane_lines: Option<Vec<u8>>,
     pub pickup_length: Option<f64>,
+    /// Pickup midpoints used by the host's shared-lane layout.
+    pub path_position: Option<BeltPathPosition>,
     pub front_end_supply: Option<String>,
     /// What the recorder captured of the pickup: a check that only throws (assertPickupCaptureSupported)
     pub pickup_capture: Option<Value>,

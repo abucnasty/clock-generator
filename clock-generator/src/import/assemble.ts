@@ -25,7 +25,7 @@ import { decodeBlueprint, type DecodeOutcome } from "./decode";
 import { fluidTopologyOf } from "./fluid-topology";
 import { modeledFluidProducts } from "../config/setpoint-refusal";
 import { decodedItemKey, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
-import { geometryOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
+import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
 import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
@@ -770,6 +770,20 @@ function assemble(
     }
 
     // ------------------------------------------------ inserters (b, e)
+    const paths = new Map<number, [number, number]>();
+    const foldedTies = new Set<number>();
+    if ((inputs.setpoint?.copies ?? 1) <= 1) {
+        for (const line of geometry.lines) {
+            if (line.pickups.length === 0) continue;
+            const path = pickupPathOf(world, line);
+            if (path !== null) {
+                for (const { piece } of line.pickups) paths.set(piece, path.get(piece)!);
+            } else {
+                const pickups = geometry.pickups.filter(pickup => lineOfPiece.get(pickup.piece) === line.first);
+                for (const inserter of foldedLaneTiesOf(world, line, pickups, geometry.copy_offset.value)) foldedTies.add(inserter);
+            }
+        }
+    }
     const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
         const e = entityOf.get(i.entity_number)!;
         let source: Record<string, unknown> = { type: i.source.type, id: i.source.id };
@@ -781,7 +795,8 @@ function assemble(
             const length = pickup?.pickup_length.value ?? null;
             let refusal: PickupRefusal | null = pickup?.supply_problem.value ?? pickup?.problem.value ?? null;
             if (length === null || layout === null || entity_type === undefined) refusal ??= "unsupported";
-            const lines = layout?.startsWith("bend-") ? ids.belts.find(belt => belt.id === i.source.id)?.lane_lines ?? null : null;
+            const physicalLines = ids.belts.find(belt => belt.id === i.source.id)?.lane_lines ?? null;
+            const lines = layout?.startsWith("bend-") ? physicalLines : null;
             const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
             const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
             // The unmirrored right upstream control has no record for a belt configured with only physical line 2.
@@ -790,8 +805,12 @@ function assemble(
                 refusal ??= "bend";
                 layout = null;
             }
+            const midpoint = pickup === undefined ? undefined : paths.get(pickup.piece);
+            const path_position = refusal === null && midpoint !== undefined && physicalLines?.length
+                ? Object.fromEntries(physicalLines.map((line, index) => [index + 1, midpoint[line - 1]])) : undefined;
             source = {
                 ...source,
+                ...(path_position !== undefined && { path_position }),
                 ...(mapped_bend && refusal === null && lines !== null && { pickup_lane_lines: lines }),
                 ...(pickup?.near_lane.value != null && { near_lane: pickup.near_lane.value }),
                 ...(length !== null && { pickup_length: length }),
@@ -801,6 +820,7 @@ function assemble(
                     : { status: "unsupported", ...(entity_type !== undefined && { entity_type }), ...(piece !== undefined && { entity_name: piece.name }), reason: refusal },
             };
             if (refusal !== null) notes.add(PICKUP_NOTES[refusal], i.entity_number);
+            if (foldedTies.has(i.entity_number)) notes.add("geometry:folded-lane-tie", i.entity_number);
             if (pickup) {
                 for (const basis of worstOf(pickup.near_lane.basis, pickup.pickup_length.basis, pickup.pickup_layout.basis, pickup.problem.basis, pickup.supply_problem.basis)) notes.based(basis, "pickup", i.entity_number);
             }

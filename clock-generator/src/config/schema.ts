@@ -460,6 +460,13 @@ const InserterBeltDropConfigSchema = z.object({
  */
 const sideLoadedPickupField = (field: string) => z.custom<never>(() => false, { error: sideLoadedPickupRefusal(field) }).optional();
 
+const BeltPathPositionSchema = z.object({
+    "1": z.number().finite().nonnegative().optional(),
+    "2": z.number().finite().nonnegative().optional(),
+}).strict().refine(position => position["1"] !== undefined || position["2"] !== undefined);
+
+const pathPositionOnPickupOnly = z.never({ error: "Path position belongs on a belt pickup." }).optional();
+
 const InserterBeltSourceConfigSchema = z.object({
     type: z.literal(TargetType.BELT).describe("The inserter takes items from a belt."),
     id: z.number().int().positive().describe("The id of the belt."),
@@ -477,6 +484,7 @@ const InserterBeltSourceConfigSchema = z.object({
     pickup_length: z.union([z.literal(0.5), z.literal(1)]).default(1).describe("The length of belt from which the inserter can take items, in tiles: 1 on a straight belt, 0.5 at an underground belt end."),
     /** Physical approach and endpoint; required for manual underground pickups. */
     pickup_layout: z.enum(BELT_PICKUP_LAYOUTS).optional().describe("The layout of the belt at the pickup, which a manual underground pickup must have."),
+    path_position: BeltPathPositionSchema.optional().describe("Pickup midpoints in tiles along the belt path, by configured lane."),
     pickup_lane_lines: z.array(z.union([z.literal(1), z.literal(2)])).optional()
         .describe("The physical lines of the bend, in the configured lanes’ order."),
     front_end_supply: FrontEndSupplySchema.optional().describe("Supply at a straight front pickup: both lanes are full and standing at opening and stay fed (kept_fed), are under-fed and moving (moving), or drain (drained)."),
@@ -497,6 +505,7 @@ const SideLoadedDropCaptureSchema = z.object({
 });
 
 const InserterBeltSinkConfigSchema = z.object({
+    path_position: pathPositionOnPickupOnly,
     type: z.literal(TargetType.BELT).describe("The inserter drops items on a belt."),
     id: z.number().int().positive().describe("The id of the belt."),
     /**
@@ -517,11 +526,13 @@ const InserterBeltSinkConfigSchema = z.object({
 });
 
 const InserterMachineConfigSchema = z.object({
+    path_position: pathPositionOnPickupOnly,
     type: z.literal(TargetType.MACHINE).describe("The entity at this end of the inserter is a machine."),
     id: z.number().int().positive().describe("The id of the machine.")
 });
 
 const InserterChestConfigSchema = z.object({
+    path_position: pathPositionOnPickupOnly,
     type: z.literal(TargetType.CHEST).describe("The entity at this end of the inserter is a chest."),
     id: z.number().int().positive().describe("The id of the chest.")
 });
@@ -1013,6 +1024,18 @@ export const ConfigSchema = z.preprocess(readRecipeSetpointAsItem, z.preprocess(
         }
     }
     config.inserters.forEach((inserter, index) => {
+        if (inserter.source.type === TargetType.BELT && inserter.source.path_position !== undefined) {
+            const path = ["inserters", index, "source", "path_position"];
+            const laneCount = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
+            if (config.setpoint.copies > 1) {
+                context.addIssue({ code: "custom", path, message: "Pickup path positions require one copy or less." });
+            }
+            for (const lane of ["1", "2"] as const) {
+                if (inserter.source.path_position[lane] !== undefined && Number(lane) > laneCount) {
+                    context.addIssue({ code: "custom", path: [...path, lane], message: "Pickup path position names a lane the belt does not have." });
+                }
+            }
+        }
         if (inserter.source.type === TargetType.BELT && (!inserter.source.pickup_capture || inserter.source.pickup_lane_lines !== undefined)) {
             const source = inserter.source;
             const lane_count = config.belts.find(belt => belt.id === source.id)?.lanes.length;

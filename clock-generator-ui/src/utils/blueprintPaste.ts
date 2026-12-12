@@ -248,6 +248,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'geometry:no-vectors': 'the site has no data for where its arm takes and drops.',
     'geometry:bad-direction': 'its direction is not one the site can turn.',
     'geometry:no-box': 'the site has no size for it.',
+    'geometry:folded-lane-tie': 'its belt folds back past another pickup at the same place on the row. The clock checks it as one straight row.',
     'geometry:bad-orientation': 'its direction on the rails is not one the site reads.',
     'flows:mirrored-recycler': 'a mirrored recycler: where each result goes is not checked in the game yet.',
     'flows:infinity-loader': 'a loader at an infinity chest: what it carries is not checked in the game yet.',

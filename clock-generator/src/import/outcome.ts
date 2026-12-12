@@ -76,7 +76,7 @@ export const NOTE_CODES = [
     // the world's problems with an entity (a name with no data row is also counted in `ignored`)
     "world:unknown-name", "world:bad-entity", "world:duplicate-number", "world:no-size", "world:bad-direction", "world:bad-type", "world:no-reach", "world:off-grid", "world:overlap",
     // the geometry's problems, and its values with no game read (unread) or that the blueprint cannot show (default)
-    "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation",
+    "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation", "geometry:folded-lane-tie",
     ...GEOMETRY_NOTE_FIELDS.map(field => `unread:${field}` as const),
     ...GEOMETRY_NOTE_FIELDS.map(field => `default:${field}` as const),
     // the flows: values with no game read, what a circuit sets (a
@@ -119,7 +119,7 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 
 /** The codes of a value that rests on no read of the game, or that the blueprint cannot show: the dialog marks them "please check" */
 export function isPleaseCheck(code: NoteCode): boolean {
-    return code === "circuit:filters" || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
+    return code === "circuit:filters" || code === "geometry:folded-lane-tie" || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
 }
 
 export interface ImportNote {

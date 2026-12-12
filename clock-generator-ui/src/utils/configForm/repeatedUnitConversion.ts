@@ -1,5 +1,5 @@
 import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import type { ConfigFormData } from './formData';
+import { sanitizePickupPathPositions, type ConfigFormData } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
 
@@ -48,7 +48,7 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
         ...end, id: idOf(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id),
     });
     try {
-        const next: ConfigFormData = {
+        const next = sanitizePickupPathPositions({
             ...form,
             setpoint: withCopyOffset({ ...form.setpoint, copies: plan.copies }, plan.candidate.setpoint.copy_offset),
             machines: plan.retained.machines.map(it => ({ ...form.machines[it.sourceIndex], id: it.resultId })),
@@ -62,7 +62,7 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
                 const row = form.drills!.configs[it.sourceIndex];
                 return { ...row, id: it.resultId, target: { ...row.target, id: idOf('machines', row.target.id) } };
             }) } }),
-        };
+        });
         // This verifies all candidate rows, references, globals, target and field presence as exported.
         const exported = formDataToConfig(next);
         return sameRecords(exported, plan.candidate) && configKeyOf(exported) === configKeyOf(plan.candidate) ? next : null;

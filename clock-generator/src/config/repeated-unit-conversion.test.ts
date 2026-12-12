@@ -41,7 +41,7 @@ describe('complete repeated-unit conversion', () => {
             { machines: [3, 4], inserters: [2], chests: [], drills: [] },
         ] });
         const [first, second] = source.inserters;
-        expect(repeatedUnitStructure({ ...source, inserters: [first, { ...second, source: second.sink, sink: second.source }] })).toBeNull();
+        expect(repeatedUnitStructure({ ...source, inserters: [first, { ...second, source: second.sink, sink: { type: 'machine', id: second.source.id } }] })).toBeNull();
         expect(repeatedUnitStructure({ machines: [], inserters: [], belts: [] })).toBeNull();
     });
 

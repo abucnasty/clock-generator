@@ -233,6 +233,12 @@ function analyze(config: Config): Analysis {
 /** Where a member of a copy stands, with its kind: a machine, chest or drill, or an inserter */
 type Place = { kind: NodeKind | 'inserter'; at: { x: number; y: number } | undefined };
 
+function withoutPathPosition(source: Config['inserters'][number]['source']): typeof source {
+    if (source.type !== 'belt' || source.path_position === undefined) return source;
+    const { path_position: _position, ...rest } = source;
+    return rest;
+}
+
 /**
  * The witness explicitly labels every local member and every private resource alias. Where the members stand is no part of
  * it (copies stand apart); it comes back beside it, with each member's kind, for the gap between copies.
@@ -296,7 +302,7 @@ function witness(config: Config, analysis: Analysis, component: Component): { pr
     };
     const inserters = executionOrder.map(index => {
         const ins = config.inserters[index];
-        return withoutId({ ...ins, source: end(ins.source), sink: end(unmarked(ins.sink) as End) } as Row);
+        return withoutId({ ...ins, source: end(withoutPathPosition(ins.source)), sink: end(unmarked(ins.sink) as End) } as Row);
     });
     const proof = {
         machines: machines.map(withoutId), chests: chests.map(withoutId),
@@ -587,12 +593,13 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             if (value === undefined) throw new Error(`Incomplete retained ${kind} reference ${id}`);
             return value;
         };
-        const endpoint = (end: End): End => ({ ...end, id: mapped(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id) });
+        const endpoint = <T extends End>(end: T): T => ({ ...end, id: mapped(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id) });
+        const copies = multipliedCopies(config.setpoint.copies, split);
         const candidate = clone(config);
         candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {
             const row = candidate.inserters[it.sourceIndex];
-            return { ...row, id: it.resultId, source: endpoint(row.source), sink: endpoint(row.sink) };
+            return { ...row, id: it.resultId, source: endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source), sink: endpoint(row.sink) };
         });
         candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.sourceIndex], id: it.resultId }));
         if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.sourceIndex], id: it.resultId }));
@@ -600,7 +607,6 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             const row = candidate.drills!.configs[it.sourceIndex];
             return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
         });
-        const copies = multipliedCopies(config.setpoint.copies, split);
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
         // A stated copy_offset (pasted from the export) may be the gap of other copies than the ones found here, so it is

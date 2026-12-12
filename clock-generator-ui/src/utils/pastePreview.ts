@@ -1,6 +1,6 @@
 import type { ResearchBlock } from 'clock-generator/browser';
 import { outputLinesAtSetpoint, refusedOutputLines } from 'clock-generator/light';
-import type { ConfigFormData } from './configForm/formData';
+import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';
 
@@ -155,7 +155,7 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     delete rest.output_lines;
     const belts = replacing('belts') ? incoming.belts : current.belts;
     const lines = outputLinesAfterPaste(current, incoming, replacing, setpoint, belts);
-    return {
+    return sanitizePickupPathPositions({
         ...rest,
         ...lines,
         setpoint: blueprint ? withCopyOffset(setpoint, blueprint.copy_offset) : setpoint,
@@ -169,5 +169,5 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
         belts: replacing('belts') ? incoming.belts.map(withUuid) : current.belts,
         chests: replacing('chests') ? incoming.chests.map(withUuid) : current.chests,
         ...(replacing('drills') && { drills: { configs: incoming.drills.map(withUuid) } }),
-    };
+    });
 }
