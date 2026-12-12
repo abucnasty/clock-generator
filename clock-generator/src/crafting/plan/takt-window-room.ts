@@ -542,7 +542,9 @@ function madeOrRefused(plan: UnclockedRun, options: GenerateClockOptions): TaktS
 function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcome {
     const none = (code: TaktStepCode, reason: string, steady_cycle: number | null = null, inserter?: string): TaktStepOutcome =>
         ({ kept: null, reason, code, steady_cycle, ...(inserter !== undefined && { inserter }) });
-    if (!taktWindowRoomApplies(plan)) return none("not_applicable", "no output inserter whose hand fills after its window, or not a whole-tick window cycle");
+    if (!taktWindowRoomApplies(plan)) return none("not_applicable",
+        "the plan clocks no target output inserter whose hand exceeds what its machine holds at the output block, "
+        + "or the plan uses a non-whole-tick window cycle, an exact period, or fractional swings");
     const found = discoveryOf(plan);
     if (found.refused !== undefined) return none(found.code, found.refused);
     const { discovery, arms } = found;

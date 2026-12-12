@@ -15,12 +15,13 @@ import { CLOCK_STARTS } from "../start-dependence";
 import { TargetProductionRate } from "../target-production-rate";
 import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial";
 import { canonicalVerificationJson } from "../verification-signature";
-import { finishedClock, roundRobinPollingClockRank, roundRobinPollingPlan, RoundRobinPollingNotApplicable, holdsWithMargin, offerWay } from "./round-robin-polling";
+import { finishedClock, roundRobinPollingClockRank, roundRobinPollingPlan, RoundRobinPollingNotApplicable, holdsWithMargin, offerWay, type RoundRobinPollingHandLimit } from "./round-robin-polling";
 import { constructPrimitiveRoundRobinPolling } from "./round-robin-polling-primitive";
 
 export interface VerifiedPrimitiveRoundRobinPollingResult {
     clock: BlueprintGenerationResult | null;
     report: PrimitiveRoundRobinPollingAttemptReport;
+    hand_limit?: RoundRobinPollingHandLimit;
 }
 
 /** Only the reviewed default policy: explicit caller alternatives keep their established semantics. */
@@ -51,9 +52,18 @@ export function verifiedPrimitiveRoundRobinPollingClock(
             || (error instanceof Error && reasonOfError(error).code === "output_share_limit")) return refused(error.message);
         throw error;
     }
-    const ways = construction.attempts.filter(attempt => !attempt.options.share_windows && attempt.result.kind === "constructed");
-    if (ways.length === 0) return refused(construction.attempts.filter(attempt => !attempt.options.share_windows)
-        .map(attempt => attempt.result.kind === "refused" ? attempt.result.reason : "").filter(Boolean).join("; ") || "no separate grouped construction applies");
+    const separate = construction.attempts.filter(attempt => !attempt.options.share_windows);
+    const ways = separate.filter(attempt => attempt.result.kind === "constructed");
+    if (ways.length === 0) {
+        const refusals = separate.map(attempt => attempt.result).filter(result => result.kind === "refused");
+        const result = refused(refusals.map(refusal => refusal.reason).filter(Boolean).join("; ") || "no separate grouped construction applies");
+        const hand_limit = refusals[0]?.hand_limit;
+        if (hand_limit !== undefined && refusals.every(({ hand_limit: other }) => other?.inserter === hand_limit.inserter
+            && other.machine === hand_limit.machine && other.hands_required === hand_limit.hands_required && other.hands_fit === hand_limit.hands_fit)) {
+            return { ...result, hand_limit };
+        }
+        return result;
+    }
     const logger = options.logger ?? defaultLogger;
     const detail = options.on_progress_detail;
     detail?.("Preparing primitive grouped verification context");
