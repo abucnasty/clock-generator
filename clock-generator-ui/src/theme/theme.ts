@@ -1,5 +1,5 @@
 import './types';
-import { createTheme, type Theme, type ThemeOptions } from '@mui/material/styles';
+import { alpha, createTheme, type Theme, type ThemeOptions } from '@mui/material/styles';
 import { a11yThemeComponents } from '../utils/a11yTheme';
 import { tokensFor, type ResolvedColorScheme, type ThemeTokens } from './tokens';
 
@@ -16,16 +16,17 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
     const edge = `1px solid ${CONTROL.edge}`;
     const light = theme.palette.mode === 'light';
     return {
-        ...(light && {
-            MuiCssBaseline: {
-                styleOverrides: {
+        MuiCssBaseline: {
+            styleOverrides: {
+                ':root': theme.factorio.studio,
+                ...(light && {
                     '[data-row-key] > [role="group"]:not(:focus-visible)': {
                         outline: edge,
                         outlineOffset: -1,
                     },
-                },
+                }),
             },
-        }),
+        },
         // the dark theme lightens every raised surface with a white gradient; off, so each surface is its token and every
         // contrast measured against the tokens is the one on screen
         MuiPaper: { styleOverrides: { root: { backgroundImage: 'none', ...(light && { '&.MuiPaper-outlined': { borderColor: CONTROL.edge } }) } } },
@@ -36,7 +37,8 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
                     '--AppBar-color': TEXT.primary,
                     backgroundColor: SURFACE.bar,
                     color: TEXT.primary,
-                    borderBottom: `1px solid ${SURFACE.inset}`,
+                    borderBottom: `1px solid ${CONTROL.edge}`,
+                    boxShadow: 'none',
                 },
             },
         },
@@ -100,14 +102,18 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
             styleOverrides: {
                 root: {
                     color: TEXT.secondary,
+                    borderColor: CONTROL.border,
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    '&:hover': { backgroundColor: HOVER.panel, color: TEXT.primary },
                     '&.Mui-selected, &.Mui-selected:hover': {
-                        backgroundColor: HOVER.row,
+                        backgroundColor: alpha(ROLE.orange.main, 0.14),
                         color: TEXT.primary,
                         fontWeight: 700,
-                        borderColor: CONTROL.border,
-                        boxShadow: `inset 0 -2px 0 ${CONTROL.border}`,
+                        borderColor: ROLE.orange.main,
+                        boxShadow: `inset 0 -2px 0 ${ROLE.orange.main}`,
                     },
-                    '&.Mui-selected:hover': { backgroundColor: HOVER.panel },
+                    '&.Mui-selected:hover': { backgroundColor: alpha(ROLE.orange.main, 0.2) },
                 },
             },
         },
@@ -203,7 +209,7 @@ function buildTheme(mode: ResolvedColorScheme): Theme {
             fontWeightMedium: 600,
         },
         shape: {
-            borderRadius: 0,
+            borderRadius: 4,
         },
         spacing: (factor: number) => factor * 7,
     });

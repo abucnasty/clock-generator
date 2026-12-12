@@ -46,3 +46,7 @@ it('keeps every distinct recorded state visually identifiable when shown togethe
     expect(new Set(cues).size).toBe(states.length);
     expect(timelineStateStyle('disabled')).toEqual(timelineStateStyle('disabled_by_control_behavior'));
 });
+it.each(['disabled', 'disabled_by_control_behavior'])('stripes %s horizontally while working stays solid', state => {
+    expect(timelineStateStyle(state).pattern).toBe('horizontal');
+    expect(timelineStateStyle('working').pattern).toBe('solid');
+});
