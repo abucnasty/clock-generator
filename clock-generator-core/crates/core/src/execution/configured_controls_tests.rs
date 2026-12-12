@@ -2,6 +2,69 @@ use super::*;
 use super::super::prepare::prepared;
 
 #[test]
+fn proven_orbit_exports_count_transfers_at_the_end_of_each_bin() {
+    const BIN: i64 = 60;
+    // The gear machine's 24-tick craft repeats across two bins. The separate export arm completes one hand per bin.
+    let config = config::config_of_value(serde_json::json!({
+        "setpoint": {"item": "iron-gear-wheel", "items_per_second": 2.5, "copies": 1},
+        "machines": [{"id": 1, "recipe": "iron-gear-wheel", "productivity": 0, "crafting_speed": 1.25}],
+        "belts": [{"id": 1, "type": "turbo-transport-belt", "strategy": "export", "lanes": [
+            {"ingredient": "copper-plate", "stack_size": 4, "consumption_per_second": 4}
+        ]}],
+        "chests": [
+            {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": "iron-plate", "request_count": 100}]},
+            {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+            {"id": 3, "type": "infinity-chest", "item_filter": [{"item_name": "copper-plate", "request_count": 100}]}
+        ],
+        "inserters": [
+            {"id": 1, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 2,
+             "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1},
+             "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+            {"id": 2, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 1,
+             "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2},
+             "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+            {"id": 3, "prototype": "stack-inserter", "quality": "legendary", "stack_size": 4,
+             "source": {"type": "chest", "id": 3}, "sink": {"type": "belt", "id": 1},
+             "overrides": {"enable_control": {"mode": "CLOCKED", "ranges": [{"start": 52, "end": 53}],
+                 "window_cycle_ticks": BIN}}}
+        ]
+    })).unwrap();
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    let input = RunInput {
+        config: &config,
+        options: &RunOptions {
+            cold_start: Some(true),
+            orbit_judging: Some(true),
+            window_cycle_ticks: Some(BIN as f64),
+            ..Default::default()
+        },
+        data: &data,
+        radius: &RadiusTable::builtin(),
+        prepared: None,
+        loss_series: false,
+        members: Members::default(),
+        copies: None,
+    };
+    let mut export_transfers = Vec::new();
+    let mut read = |stage: &str, world: &World| {
+        if stage == "simulate_end" {
+            let log = world.transfers.as_ref().unwrap().log.as_ref().unwrap();
+            export_transfers = log.iter().flatten()
+                .filter(|t| world.items[t.item] == "copper-plate")
+                .map(|t| (t.end, t.amount)).collect();
+        }
+    };
+    let ClockResult::Run(result) = clock_run(&input, Some(&mut read)).unwrap() else {
+        panic!("expected a clock run");
+    };
+    let stability = result.fields.stability_check;
+    assert_eq!(stability.repeat_window_cycles, Some(2.0));
+    assert_eq!(result.loops.extra_span, Some(BIN as u64));
+    assert_eq!(export_transfers, [(BIN, 4.0), (2 * BIN, 4.0)]);
+    assert!(stability.export_shortfalls.is_empty(), "{:?}", stability.export_shortfalls);
+}
+
+#[test]
 fn a_recorded_span_does_not_repeat_before_a_delayed_drill_starts() {
     let mut value: Value = serde_json::from_str(include_str!(
         "../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json"

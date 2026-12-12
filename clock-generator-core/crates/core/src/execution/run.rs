@@ -1164,9 +1164,12 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 let mut delivered = vec![0.0; orbit_output.len()];
                 for &filler in &export.fillers {
                     for transfer in &log[filler] {
-                        let bin = (transfer.end / w as i64) as usize;
-                        if bin < delivered.len() && world.items[transfer.item] == export.exported.item {
-                            delivered[bin] += transfer.amount;
+                        // Transfer ticks start at 1, so a bin includes the tick at its end.
+                        if transfer.end > 0 {
+                            let bin = ((transfer.end - 1) / w as i64) as usize;
+                            if bin < delivered.len() && world.items[transfer.item] == export.exported.item {
+                                delivered[bin] += transfer.amount;
+                            }
                         }
                     }
                 }
