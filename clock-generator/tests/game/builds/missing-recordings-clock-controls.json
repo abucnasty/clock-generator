@@ -847,7 +847,7 @@
   },
   "electric-furnace-20": {
    "recorded": {
-    "pr": 0,
+    "pr": 1054,
     "commit": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "frozen_head": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "note": "recorded again headless on the one-copy clock from the harness's backpressure start in Factorio 2.1.24 after the drill refill order changed",
@@ -2401,7 +2401,7 @@
   },
   "stone-brick-120-drill-direct-insert": {
    "recorded": {
-    "pr": 0,
+    "pr": 1054,
     "commit": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "frozen_head": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "note": "recorded again headless on the one-copy clock from the harness's backpressure start in Factorio 2.1.24 after the drill refill order changed",

@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## Fix craft timing for machines fed directly by mining drills
+## Fix craft timing for machines fed directly by mining drills (#1054)
 
 - config-STONE_BRICK_120_DRILL_DIRECT_INSERT: the selected drill's first burst ends at tick 2 instead of 3. The furnace crafts before the drill refills, changing the selected clock and its histories.
 - config-ELECTRIC_FURNACE_20: some bursts on all three drills close one tick earlier because the furnaces craft before the drills refill. The selected clock and its histories change.
