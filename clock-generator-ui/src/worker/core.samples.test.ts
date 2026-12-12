@@ -1,17 +1,28 @@
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
+import utilityFoundrySample from '../../../clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from 'clock-generator/browser';
+import { withoutOutsideSupply, type Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
-import { generate } from '../test/coreGeneration';
+import { generate, planThroughWorker } from '../test/coreGeneration';
 import { coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import type { CoreTaskCounts } from './coreTally';
-import type { CoreAssets } from './types';
+import type { CoreAssets, WorkerRequest } from './types';
 
 const module = coreModule;
 const core: CoreAssets = { module };
+
+// Resolve the regional cut from the same compiled package as the worker.
+const { process } = globalThis as unknown as {
+    process: { getBuiltinModule(name: 'node:module'): {
+        createRequire(path: string): { (id: string): unknown; resolve(id: string): string };
+    } };
+};
+const { createRequire } = process.getBuiltinModule('node:module');
+const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
+const { regionCutOf } = fromCore('./crafting/region-layer.js') as typeof import('../../../clock-generator/dist/crafting/region-layer');
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -37,6 +48,53 @@ const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse
 
 describe('generation through the WebAssembly simulator', () => {
     const utility = example(utilitySample);
+
+    it('sends checked grouped windows from a refused task to the composition worker in order', async () => {
+        const requests: Extract<WorkerRequest, { type: 'task' }>[] = [];
+        const { results } = await generate(JSON.parse(utilityFoundrySample) as Config, core, 1, undefined, request => requests.push(request));
+        const step = results[0].find(response => (response as { taskId?: string }).taskId === 'swings-1');
+        const staged = { name: 'staged', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 6, end: 18 }] }) };
+        const compact = { name: 'compact', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 32, end: 44 }] }) };
+        expect(step).toMatchObject({ type: 'task-completed', run: null,
+            notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1', reason: expect.stringContaining('planning cycle 0 (1344 ticks)') })]),
+            compositionParts: [staged, compact, { name: 'compact with the surplus guard', window_cycle_ticks: 56 }],
+        });
+        const request = requests.find(it => it.coordinatedSources !== undefined);
+        const ways = request?.coordinatedSources?.parts.filter(part => part.window_cycle_ticks === 56 && part.alternative_id === undefined) ?? [];
+        expect(ways).toEqual(expect.arrayContaining([expect.objectContaining(staged), expect.objectContaining(compact)]));
+        expect(ways.findIndex(part => part.name === 'staged')).toBeLessThan(ways.findIndex(part => part.name === 'compact'));
+        expect(ways.every(part => !part.name.endsWith(', per hand'))).toBe(true);
+        expect(results[0].at(-1)).toMatchObject({ selected: 'coordinated_sources' });
+    }, 600_000);
+
+    it('sends the checked 56-tick ways of the refused 2688-tick Utility region to composition', async () => {
+        const config = JSON.parse(utilityFoundrySample) as Config;
+        const { context } = await planThroughWorker(config, core);
+        expect(context.regions).toBeDefined();
+        // Use the cut the region maker would generate on its own, and expose its tasks at the worker boundary.
+        const region = regionCutOf(withoutOutsideSupply(config), context.regions!);
+        expect(region).not.toBeNull();
+        const requests: Extract<WorkerRequest, { type: 'task' }>[] = [];
+        const { results } = await generate(region!.cut, core, 1, undefined, request => requests.push(request));
+        const step = results[0].find(response => (response as { taskId?: string }).taskId === 'swings-1');
+        expect(step).toMatchObject({ type: 'task-completed', run: null,
+            notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1',
+                reason: expect.stringContaining('planning cycle 0 (2688 ticks): utility-science-pack output dropped 3152 against 3072 items') })]),
+        });
+        const compositionIndex = requests.findIndex(it => it.coordinatedSources !== undefined);
+        const parentIndex = requests.findIndex(it => it.taskId === 'swings-1');
+        expect(parentIndex).toBeGreaterThanOrEqual(0);
+        expect(compositionIndex).toBeGreaterThan(parentIndex);
+        const ways = requests[compositionIndex].coordinatedSources!.parts
+            .filter(part => part.window_cycle_ticks === 56 && part.alternative_id === undefined);
+        const checked = ['compact', 'compact with the surplus guard'].map(name => expect.objectContaining({
+            name, window_cycle_ticks: 56,
+            windows: expect.objectContaining({ 'inserter:11': [{ start: 32, end: 44 }] }),
+        }));
+        // Read the real composition request before checking the new response field so the base fails at this boundary.
+        expect(ways, '56-tick ways in the 2688-tick region composition request').toEqual(checked);
+        expect(step).toMatchObject({ compositionParts: checked });
+    }, 600_000);
 
     it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
         const expected = versionFree(generationReference('utility'));

@@ -7,6 +7,7 @@ import { DRILL_ITEMS_PER_SWING } from "../planner/balance";
 import { EntityTransferCountMap, type OutputPath } from "../sequence/cycle/swing-counts";
 import { SwingDistribution } from "../sequence/cycle/swing-distribution";
 import { BlueprintGenerationResult, GenerateClockOptions, GuardedTaker, UnclockedRun, checkedClock, clockBeltOf, clockOfPlan, fractionalSwingsOf, unclockedRun } from "../plan/unclocked-run";
+import { checkTaktPlanningHands, checkedTaktClock, taktOutputHandsApply, TaktOutputHandsError } from "../plan/takt-output-hands";
 import { alwaysEnabledInserters, isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from "../sequence/unplanned-inserter-clock";
 import { disturbanceTrialVerdictOf, runClockOnBuild } from "../trial";
 import { laneHandRoomTicks } from "../clock";
@@ -17,7 +18,7 @@ import { sharedItemDeadlockRisks } from "../deadlock-risk";
 import { rankingWindowCount } from "../rank";
 import { turnOffsets } from "./taker-turns";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
-import { offerPart, partsWanted, wayEvent } from "./coordinated-sources-parts";
+import { offerCheckedGroupedPart, offerPart, partsWanted, wayEvent } from "./coordinated-sources-parts";
 import { CodedError, reasonOf, type MakerReason } from "../maker-log";
 import { withTickPurpose } from "../tick-ledger";
 
@@ -799,11 +800,12 @@ function bestHolding(made: UnclockedRun, holding: HoldingWay[], shared: boolean)
  * shape of its windows where it guards takers of more than one hand (`perHandWindows`), whose own count the composition makes.
  * Nothing where no part is wanted.
  */
-export function offerWay(name: string, clock: BlueprintGenerationResult, guarded: readonly GuardedTaker[]): void {
+export function offerWay(name: string, clock: BlueprintGenerationResult, guarded: readonly GuardedTaker[], checked_grouped_replan = false): void {
     if (!partsWanted()) return;
     const window_cycle_ticks = clock.simulation_duration.ticks;
     const always_on = clock.always_on_reasons;
-    offerPart({ name, window_cycle_ticks, windows: clock.clock_windows, counted: clock.stability_check.as_built?.wake_ups !== undefined,
+    const offer = checked_grouped_replan ? offerCheckedGroupedPart : offerPart;
+    offer({ name, window_cycle_ticks, windows: clock.clock_windows, counted: clock.stability_check.as_built?.wake_ups !== undefined,
         ...(always_on !== undefined && { always_on }) });
     const split = guarded.filter(taker => taker.hands > 1 && clock.clock_windows[taker.inserter_id] !== undefined);
     if (split.length === 0) return;
@@ -837,13 +839,15 @@ export function finishedClock(
     /** A constructed schedule's margins belong to its windows, never to the planning history's windows. */
     constructed?: Pick<BlueprintGenerationResult, "random_margins">,
     /** How far the clock-only check goes, and who is given it (see checkedClock); the whole check by default */
-    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "on_as_built"> = {},
+    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "on_as_built"> & { takt_hands?: boolean } = {},
 ): BlueprintGenerationResult {
     // the windows carry the room for one hand themselves (see roundRobinPollingWindows); the clock names the belt they are made for
     const exported = clockOfPlan(made, { ...options, lane_hand_room: "always" });
     const belt = clockBeltOf(made.config, made.run.entity_registry, windows);
     const named = { ...exported, ...(constructed === undefined ? {} : { random_margins: constructed.random_margins }), belt, turns };
-    const result = checkedClock(made, named, windows, { ...options, verify_as_built: true }, { left_open, ...check });
+    const { takt_hands, ...extras } = check;
+    const finish = takt_hands === true ? checkedTaktClock : checkedClock;
+    const result = finish(made, named, windows, { ...options, verify_as_built: true }, { left_open, ...extras });
     // the check of the plan's run is the same object for every clock made from the plan, and the next clock's check
     // overwrites it: this clock keeps a copy of its own
     return { ...result, stability_check: { ...result.stability_check, holds: result.stability_check.as_built?.holds ?? false } };
@@ -898,12 +902,13 @@ export function roundRobinPollingRefusedBeforeAnyCheck(plan: UnclockedRun, optio
  * loss is made once more, next, with the takers into the machines the target is counted at unguarded), and of those that hold
  * with their margin and from every start
  * phase the clock is the one `bestHolding` ranks first; where none holds from every start, the first that holds with its
- * margin. Null where the rule does not apply to the build. It holds when its own windows hold, not when the planning run
- * of the plan does.
+ * margin. Null where the rule does not apply to the build. The Takt fallback checks its planning reference and the
+ * final grouped windows against the item allowance. The final grouped windows have their own hold check.
  */
 export function roundRobinPollingClock(
     plan: UnclockedRun,
     options: GenerateClockOptions = {},
+    rejected_reference?: TaktOutputHandsError,
 ): BlueprintGenerationResult | null {
     let made = plan;
     let finished: BlueprintGenerationResult | null = null;
@@ -912,6 +917,11 @@ export function roundRobinPollingClock(
     const reasons: string[] = [];
     try {
         made = roundRobinPollingPlanRun(plan, options);
+        const takt_hands = options.takt_window_room !== undefined && taktOutputHandsApply(made);
+        if (takt_hands) {
+            if (made === plan && rejected_reference !== undefined) throw rejected_reference;
+            checkTaktPlanningHands(made);
+        }
         const { entity_registry, swing_counts, recipe_lcm, duration } = made.run;
         const tried = new Set<string>();
         const drops = dropTieBreak(made.config, duration.ticks);
@@ -943,8 +953,16 @@ export function roundRobinPollingClock(
                 continue;
             }
             // the margin runs start from the cold start only: the clock has to hold from the other start phases too
-            const clock_of_windows = finishedClock(made, windows, turns, options, left_open);
-            offerWay(`${wayName(way)}${way.share_windows ? ", shared" : ""}`, clock_of_windows, planned.guarded);
+            let clock_of_windows: BlueprintGenerationResult;
+            try {
+                clock_of_windows = finishedClock(made, windows, turns, options, left_open, undefined, { takt_hands });
+            } catch (error) {
+                if (!(error instanceof TaktOutputHandsError)) throw error;
+                wayEvent(wayName(way), duration.ticks, "refused", error.reason);
+                reasons.push(error.message);
+                continue;
+            }
+            offerWay(`${wayName(way)}${way.share_windows ? ", shared" : ""}`, clock_of_windows, planned.guarded, takt_hands && made !== plan);
             if (clock_of_windows.stability_check.holds) {
                 holding.push({ way, clock: clock_of_windows, planned, left_open });
                 // the guard per taker that holds and does not get back from a loss is remade once, right after it, with the takers into
@@ -1012,7 +1030,8 @@ export function perHandWindowsClock(clock: BlueprintGenerationResult): Blueprint
     const windows = perHandWindows(planned.windows, guarded, window_cycle_ticks);
     const unmoved = holdsWithMargin(made, windows, window_cycle_ticks);
     if (unmoved !== null) throw new RoundRobinPollingNotApplicable(`the per-hand enable windows: ${unmoved}`);
-    const per_hand = finishedClock(made, windows, planned.turns, options, left_open);
+    const per_hand = finishedClock(made, windows, planned.turns, options, left_open, undefined,
+        { takt_hands: options.takt_window_room !== undefined && options.shared_windows !== true });
     made.logger.log(`Round-Robin Polling, one enable window a swing: ${per_hand.stability_check.holds ? "holds" : "does not hold"} at `
         + `${per_hand.stability_check.as_built?.wake_ups?.wake_ups_per_minute ?? "?"} wakeups a minute`);
     return { ...per_hand, round_robin_polling: { shared_windows: false, ...(planned.hands_rounded_up && { harmonic_window_cycle: true as const }) } };

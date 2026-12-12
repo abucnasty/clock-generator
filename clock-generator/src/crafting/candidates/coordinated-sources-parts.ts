@@ -46,6 +46,10 @@ export interface CoordinatedSourcesPart {
     plan?: { terminal_swing_count?: number; lcm?: number; fractional_swings?: true; equal_output_shares?: true };
 }
 
+/** The original windows of a way checked on its own grouped replan. It has no listed clock. */
+export type CheckedGroupedPart = Pick<CoordinatedSourcesPart, "name" | "window_cycle_ticks" | "windows" | "counted" | "always_on">
+    & { alternative_id?: never };
+
 /** What the per-branch clock is composed from: today's recommended clock (by its id) and every part */
 export interface CoordinatedSourcesInput {
     recommended_id: string;
@@ -85,11 +89,18 @@ export function windowCycleClocksOf(parts: readonly CoordinatedSourcesPart[], ra
 }
 
 /** The parts being collected, innermost last: a part offered goes to every one */
-const collecting: CoordinatedSourcesPart[][] = [];
+const collecting: { parts: CoordinatedSourcesPart[]; checked_grouped_parts: CheckedGroupedPart[] }[] = [];
 
 /** Offers a part to the collections open now (`collectingParts`); nothing where none is open */
 export function offerPart(part: CoordinatedSourcesPart): void {
-    for (const parts of collecting) parts.push(part);
+    for (const collection of collecting) collection.parts.push(part);
+}
+
+export function offerCheckedGroupedPart(part: CheckedGroupedPart): void {
+    for (const collection of collecting) {
+        collection.parts.push(part);
+        collection.checked_grouped_parts.push(part);
+    }
 }
 
 /** Whether a part offered now would be collected: where none is, a maker does not prepare one */
@@ -98,13 +109,13 @@ export function partsWanted(): boolean {
 }
 
 /** Runs `work` and gives what it returned with the parts offered while it ran */
-export function collectingParts<T>(work: () => T): { value: T; parts: CoordinatedSourcesPart[] } {
-    const parts: CoordinatedSourcesPart[] = [];
-    collecting.push(parts);
+export function collectingParts<T>(work: () => T): { value: T; parts: CoordinatedSourcesPart[]; checked_grouped_parts: CheckedGroupedPart[] } {
+    const collection = { parts: [], checked_grouped_parts: [] };
+    collecting.push(collection);
     try {
-        return { value: work(), parts };
+        return { value: work(), ...collection };
     } finally {
-        collecting.splice(collecting.lastIndexOf(parts), 1);
+        collecting.pop();
     }
 }
 
@@ -145,7 +156,9 @@ interface RunWithParts {
  * `ranked_ids` are the ids of the runs' clocks in the selection's order, the recommended clock first: the clocks whose window cycles
  * the per-branch clock is composed on are read from them (`windowCycleClocksOf`), and each is a part.
  */
-export function coordinatedSourcesInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: readonly string[]): CoordinatedSourcesInput {
+export function coordinatedSourcesInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: readonly string[],
+    // The same slots as runs, so checked ways from a refused task take their place in task order.
+    refused_parts: readonly (readonly CheckedGroupedPart[] | undefined)[] = []): CoordinatedSourcesInput {
     const recommended_id = ranked_ids[0];
     const all: CoordinatedSourcesPart[] = [];
     const strategies = new Map<string, StrategyRef>();
@@ -155,7 +168,10 @@ export function coordinatedSourcesInputOf(runs: readonly (RunWithParts | null)[]
         all.push(...(run.parts ?? []));
         run.also?.forEach(walk);
     };
-    runs.forEach(walk);
+    runs.forEach((run, index) => {
+        if (run === null) all.push(...(refused_parts[index] ?? []));
+        else walk(run);
+    });
     for (const [index, part] of all.entries()) {
         const strategy = part.alternative_id === undefined ? WAY_STRATEGY : strategies.get(part.alternative_id);
         if (strategy !== undefined) all[index] = { ...part, strategy };

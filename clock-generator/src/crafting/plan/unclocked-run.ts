@@ -1059,8 +1059,9 @@ export interface PlannedClock {
  * a hand of fuel where asked for, and on a lane with backpressure as long as a hand takes. The belt the clock
  * is made for is read off the config's lanes.
  */
-export function clockOfPlan(plan: UnclockedRun, options: Pick<GenerateClockOptions, "lane_hand_room" | "fuel_hand_room"> = {}): PlannedClock {
-    return clockOfWindows(plan, plan.unslacked_windows, options);
+export function clockOfPlan(plan: UnclockedRun, options: Pick<GenerateClockOptions, "lane_hand_room" | "fuel_hand_room"> = {},
+    roomCandidateQualifies?: (windows: Map<string, OpenRange[]>) => boolean): PlannedClock {
+    return clockOfWindows(plan, plan.unslacked_windows, options, roomCandidateQualifies);
 }
 
 /**
@@ -1105,6 +1106,7 @@ export function clockOfWindows(
     plan: UnclockedRun,
     unslacked_windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "lane_hand_room" | "fuel_hand_room"> = {},
+    roomCandidateQualifies?: (windows: Map<string, OpenRange[]>) => boolean,
 ): PlannedClock {
     const { config, logger, run: { entity_registry, duration, total_expected_output } } = plan;
     const window_cycle = duration.exact_ticks ?? duration.ticks;
@@ -1130,10 +1132,17 @@ export function clockOfWindows(
     const cargo_windows = cargoWindows(config, entity_registry, duration.ticks);
     const base_windows = cargo_windows.size === 0 ? with_hand_room : new Map([...with_hand_room, ...cargo_windows]);
     for (const id of cargo_windows.keys()) full_lane_hand_room.delete(id);
-    const trial = mode === "trial"
-        ? laneHandRoomTrial(config, base_windows, full_lane_hand_room, duration.ticks, total_expected_output, logger,
-            fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks))
-        : null;
+    const trial = mode === "trial" ? decideRoom() : null;
+    function decideRoom() {
+        // A draft can use the usual comparison only with windows that have passed their physical screen.
+        if (roomCandidateQualifies !== undefined && Array.from(full_lane_hand_room.values()).some(ticks => ticks !== 0)) {
+            const with_room = withWindowsLengthened(base_windows, full_lane_hand_room, window_cycle);
+            if (!roomCandidateQualifies(with_room)) return { helps: false, verified: null };
+            if (!roomCandidateQualifies(base_windows)) return { helps: true, verified: null };
+        }
+        return laneHandRoomTrial(config, base_windows, full_lane_hand_room, duration.ticks, total_expected_output, logger,
+            fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks));
+    }
     const use_lane_hand_room = mode === "always" || (trial !== null && trial.helps);
     const added = use_lane_hand_room ? full_lane_hand_room : new Map<string, number>();
     const belt = clockBeltOf(config, entity_registry, cargo_windows.size === 0 ? unslacked_windows : base_windows);
@@ -1201,6 +1210,17 @@ interface ClockExportExtras {
     fuel_hand_room_ticks?: Record<string, number>;
     /** The inserters the strategy that made the windows left without one, with its reason */
     left_open?: ReadonlyMap<string, AlwaysOnReason>;
+    /** A maker's check on the final counter windows and own clocks, before creating the blueprint. */
+    validate_windows?: (windows: Map<string, OpenRange[]>, inserter_clocks: ReadonlyMap<string, InserterClock>) => void;
+}
+
+export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
+    options: Pick<GenerateClockOptions, "fuel_consumption_view" | "modulo_blueprint">, report_drills = false) {
+    const ticks = plan.run.duration.ticks;
+    const chest_drill_clock = chestDrillWindows(plan.config, windows, ticks);
+    if (report_drills) for (const drill of chest_drill_clock.drills) plan.logger.log(chestDrillClockLine(drill));
+    const fuel = settledFuelClocks(plan, chest_drill_clock.windows, options);
+    return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
 }
 
 /**
@@ -1221,21 +1241,15 @@ export function exportClock(
         duration, recorded_duration, final_history, state_transition_history, stability_check, used_terminal_swing_count,
     } = plan.run;
     // the windows of the drills into chests, from their takers' as the clock-only check made them (see runAsBuiltCheck)
-    const chest_drill_clock = chestDrillWindows(plan.config, windows, duration.ticks);
+    const { chest_drill_clock, inserter_clocks, fuel_plan, fuel_consumption_view, clock_windows } = clockWindowsForExport(plan, windows, options, true);
     windows = chest_drill_clock.windows;
-    for (const drill of chest_drill_clock.drills) {
-        plan.logger.log(chestDrillClockLine(drill));
-    }
     const item_names = new Map(plan.item_names);
     for (const [key, name] of extras.item_names ?? []) {
         item_names.set(key, name);
     }
     const subtick_clock = subtickClockForWindowCycle(duration.ticks, duration.exact_ticks);
 
-    // before the blueprint, which exports the fuel clocks this settles on
-    const { inserter_clocks, fuel_plan, fuel_consumption_view } = settledFuelClocks(plan, windows, options);
-
-    const clock_windows = withInserterClocks(windows, inserter_clocks, duration.ticks);
+    extras.validate_windows?.(clock_windows, inserter_clocks);
     // phase 1 of the router: the route of every inserter and drill, whose Lefts are the clock's reasons (enable-control-router.ts)
     const always_on_reasons = alwaysOnReasonsOf(classifyEntities(entity_registry, {
         has_windows: id => clock_windows.has(id),
@@ -1438,7 +1452,7 @@ export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
  * dispatch (simulation/dispatch.ts) they are tried where it does not hold too, and kept where the clock holds with them:
  * a clock planned for a loop can fail with the loop running free and hold with its windows.
  */
-type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open"> & {
+type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "validate_windows"> & {
     /** A search's confirmation that passed on exactly `windows`, whose early stages the check here takes over */
     verified?: { windows: Map<string, OpenRange[]>; run: AsBuiltRun };
     /** Given the clock-only check the verdict is of, with the windows it ran on (the loop's added where it has them) */
@@ -1500,7 +1514,8 @@ export function checkedClock(
         stability_check.holds = stability_check.holds && stability_check.as_built.holds;
         logger.log(`As-built check (enable windows only, ${stability_check.as_built.start_phases_checked} start phases): actual=${stability_check.as_built.actual_output_items} expected=${total_expected_output} stable=${stability_check.as_built.holds}`);
     }
-    return exportClock(plan, clock, windows, options, { clock_only_run, loop_windows, item_names, search: extras.search, left_open: extras.left_open });
+    return exportClock(plan, clock, windows, options, { clock_only_run, loop_windows, item_names,
+        search: extras.search, left_open: extras.left_open, validate_windows: extras.validate_windows });
 }
 
 /**

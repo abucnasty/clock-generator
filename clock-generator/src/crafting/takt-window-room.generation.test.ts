@@ -1,27 +1,30 @@
 import path from "path";
-import { createHash } from "crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { generateClockAlternatives, runAlternativeOf, type AlternativeDefinition } from "./alternatives";
+import { generateClockAlternatives, planClockAlternatives, runAlternativeOf, type AlternativeDefinition } from "./alternatives";
+import { roundRobinPollingClock } from "./candidates/round-robin-polling";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
 import type { StockRecording } from "./machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import { resultEvents } from "./maker-log-events";
+import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import type { ExportedItem } from "./export-delivery";
 import { currentRunBackend } from "./plan/run-backend";
 import { checkedClock, clockOfPlan, clockOfWindows, runBuild, unclockedRun, windowsFromHistory, type BuildRun, type GenerateClockOptions, type UnclockedRun } from "./plan/unclocked-run";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "./sequence/cycle/target-ends";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { runClockOnBuild } from "./trial";
+import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "./trial";
 import {
-    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
+    armSetsOf, cellsByCycle as stepCellsByCycle, cycleOfIndex, cycleVerdictOf, discoveryRunOf, dutyOf, handsOfStock, keptClockRefusal, outputOfCycle, sameCyclesThrough, settledTaktClock, steadyCycleOf as stepSteadyCycleOf, TAKT_WINDOW_ROOM_LOG, taktWindowRoomApplies, taktWindowRoomClock,
     type ArmSets,
 } from "./plan/takt-window-room";
 import { cycleAmountsOf, cycleExportShortfalls, exportsOf, type RecordedSpan } from "./plan/takt-cycle-exports";
+import { checkTaktPlanningHands, checkTaktReplayHands, TaktOutputHandsError } from "./plan/takt-output-hands";
 
 // A Takt Batches clock whose output windows, read off the planning run, lose hands as built: the terminal machines'
 // output block is below their output inserter's hand, so a hand fills only after its window, and the machine waits at
@@ -36,6 +39,31 @@ const primary = (extra: GenerateClockOptions = {}): GenerateClockOptions => ({ v
 const atCount = (config: Config, count: number): Config => ({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: count } });
 /** The option that sets the step on a whole-tick Takt call, with the attempt it names */
 const STEP = { takt_window_room: { call: "primary" } } as unknown as GenerateClockOptions;
+
+it("refuses a shared grouped planning reference that exceeds the target item total", async () => {
+    const sample = await loadConfigFromFile(MOCK);
+    const ordinary = atCount(sample, COUNT);
+    const plan = unclockedRun(ordinary, { logger: quiet });
+    // Keep the shared maker on the same LCM instead of letting it construct a different reference.
+    const config = { ...ordinary, overrides: { ...ordinary.overrides, lcm: plan.run.recipe_lcm } };
+    expect(() => generateClockWithSwingBackoff(config, primary({ ...STEP, shared_windows: true, logger: quiet })))
+        .toThrow(expect.objectContaining({ reason: expect.objectContaining({
+            code: "takt_output_hands", stage: "planning", item: "supercapacitor",
+        }) }));
+});
+
+it("keeps a shared grouped clock that holds as built from an under-target Takt reference", async () => {
+    const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240));
+    const forced = atCount(sample, 1);
+    const config = { ...forced, overrides: { ...forced.overrides, lcm: 1 } };
+    const options = primary({ ...STEP, shared_windows: true, logger: quiet });
+    const plan = unclockedRun(config, options);
+    expect(plan.run.stability_check).toMatchObject({ holds: false, actual_output_items: 0, expected_output_items: 32 });
+
+    const clock = roundRobinPollingClock(plan, options);
+    expect(clock?.round_robin_polling?.shared_windows).toBe(true);
+    expect(clock?.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: 32, start_phases_checked: 12 });
+});
 
 type Windows = Map<string, OpenRange[]>;
 const rangesOf = (serialized: Record<string, { start: number; end: number }[]>): Windows =>
@@ -176,6 +204,8 @@ describe("a Takt clock whose output hands fill after their windows", () => {
         expect(k).toBeGreaterThanOrEqual(1);
         const result = generateClockWithSwingBackoff(mock, primary({ ...STEP, logger: quiet }));
         const plan = unclockedRun(mock, { logger: quiet });
+        expect(() => checkTaktPlanningHands(plan)).toThrow(TaktOutputHandsError);
+        expect(() => checkTaktPlanningHands(plan, k, recording, result.stability_check.actual_output_items)).not.toThrow();
         const steady = clockOfWindows(plan, windowsOfCycle(recording, k), { lane_hand_room: "always" }).windows;
         for (const id of arms.roster.filter(id => !arms.outputs.has(id))) {
             expect(result.clock_windows[id], id).toEqual(steady.get(id)!.map(r => ({ start: r.start_inclusive, end: r.end_inclusive })));
@@ -200,15 +230,71 @@ describe("a Takt clock whose output hands fill after their windows", () => {
     }, 120_000);
 });
 
-describe("a Takt clock that holds as built today", () => {
-    it("keeps its windows and its verdict", async () => {
+describe("a Takt reference with an aggregate hold and carry across the edge", () => {
+    it("accepts the exact physical planning total", async () => {
         const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
-        const result = generateClockWithSwingBackoff({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, primary({ ...STEP, logger: quiet }));
-        expect(result.stability_check.as_built?.holds).toBe(true);
-        expect(result.stability_check.holds).toBe(true);
-        expect(result.stability_check.actual_output_items).toBe(704);
-        // the windows the primary Takt call gave this sample at the branch's base
-        expect(createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex")).toBe("a9a8f215352f1155196670494c2678c68c17b4e8ad81fd1c5876a35de82e9454");
+        const plan = unclockedRun(atCount(config, 2), { logger: quiet });
+        expect(plan.run.duration.ticks).toBe(528);
+        expect(plan.run.stability_check).toMatchObject({ holds: true, actual_output_items: 704, expected_output_items: 704 });
+        expect(() => checkTaktPlanningHands(plan)).not.toThrow();
+    }, 300_000);
+
+    it("keeps the 704-item settled-reference clock under the existing duty ceiling", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const build = atCount(config, 2);
+        const plan = unclockedRun(build, { logger: quiet });
+        const result = settledTaktClock(plan, primary({ ...STEP, logger: quiet }))!;
+        expect(result).not.toBeNull();
+        const T = result.simulation_duration.ticks;
+        expect(T).toBe(528);
+        expect(result.stability_check).toMatchObject({
+            holds: true, actual_output_items: 704, expected_output_items: 704,
+            as_built: { holds: true, actual_output_items: 704, start_phases_checked: 12, long_run_proven: true, long_run_cycle_window_cycles: 5 },
+        });
+
+        const windows = rangesOf(result.clock_windows);
+        expect([...windows.keys()].sort()).toEqual([...plan.unslacked_windows.keys()].sort());
+        expect(keptClockRefusal(result.clock_windows, [...plan.unslacked_windows.keys()], plan.run.output_inserter_ids, T)).toBeNull();
+        for (const id of plan.run.output_inserter_ids) expect(dutyOf(result.clock_windows[id], T), id).toBe(264);
+        for (const shift of [0, ...startShiftsOf(T, null, AS_BUILT_START_PHASES)]) {
+            checkTaktReplayHands(plan, windows, undefined, { main_clock_shift: shift });
+        }
+        expect(disturbanceTrialVerdictOf(build, result, quiet).disturbance_trial)
+            .toMatchObject({ survives: true, recovered_after_window_cycles: 8 });
+        expect(copiesDisturbanceTrial(build, result.clock_windows, T, 704, quiet))
+            .toMatchObject({ survives: true, recovered_after_window_cycles: 6 });
+
+        const replay = runClockOnBuild(build, windows, T, quiet,
+            { simulate_window_cycles: 3, machine_stock: true, factorio_states: false });
+        for (const id of ["inserter:2", "inserter:9"]) {
+            const arm = replay.machine_stock!.inserters.find(series => series.inserter_id === id)!;
+            const held = arm.held.map((quantity, index) => arm.held_item[index] === "advanced-circuit" ? quantity : 0);
+            for (const cycle of [1, 2]) {
+                const begin = cycle * T, end = begin + T;
+                let starts = 0, picked = 0, dropped = 0;
+                for (let index = begin; index < end; index++) {
+                    const delta = held[index] - held[index - 1];
+                    if (held[index - 1] === 0 && delta > 0) starts++;
+                    picked += Math.max(0, delta);
+                    dropped += Math.max(0, -delta);
+                }
+                expect({ starts, picked, dropped, carryChange: held[end - 1] - held[begin - 1] }, `${id}, cycle ${cycle}`)
+                    .toEqual({ starts: 22, picked: 352, dropped: 352, carryChange: 0 });
+            }
+        }
+    }, 300_000);
+
+    it("excludes the grouped clock made from the refused 64-item one-swing reference", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const listing = planClockAlternatives(atCount(config, 1), { logger: quiet });
+        expect(listing.primary?.alternatives ?? []).not.toContainEqual(expect.objectContaining({
+            result: expect.objectContaining({
+                round_robin_polling: expect.anything(),
+                stability_check: expect.objectContaining({ actual_output_items: 64, expected_output_items: 32,
+                    as_built: expect.objectContaining({ actual_output_items: 32, holds: true }),
+                }),
+            }),
+        }));
     }, 300_000);
 });
 
@@ -233,23 +319,26 @@ describe("a backoff count whose planning run does not hold", () => {
         expect(result.stability_check.as_built).toBeUndefined();
     }, 300_000);
 
-    it("returns the unchecked clock where the output arms whose hand fills after its window are not arms of the plan", async () => {
+    it("refuses the over-budget reference with always-enabled output arms", async () => {
         // the output inserters 9 and 10 always enabled too: the plan clocks neither, so no roster arm meets O-rest's predicate
         const config = withArmsAlways(atCount(await loadConfigFromFile(MOCK), COUNT), [8, 9, 10]);
         const plan = unclockedRun(config, { logger: quiet });
         expect(plan.run.stability_check.holds).toBe(false);
         expect(["inserter:9", "inserter:10"].filter(id => plan.unslacked_windows.has(id))).toEqual([]);
-        const lines: string[] = [];
-        const result = generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: { ...quiet, log: line => lines.push(line) } }));
-        expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual([]);
-        expect(result.stability_check.as_built).toBeUndefined();
         expect(taktWindowRoomApplies(plan)).toBe(false);
+        expect(() => generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet })))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({
+                code: "takt_output_hands", stage: "planning", inserter: "inserter:9", allowed_items: 400, picked: 600,
+            }) }));
     }, 300_000);
 
-    it("returns the unchecked clock where no output arm's hand fills after its window", async () => {
+    it("refuses the over-budget reference when hand rest is inapplicable", async () => {
         const config = atCount(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), 2);
-        const result = generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet }));
-        expect(result.stability_check.as_built).toBeUndefined();
+        expect(taktWindowRoomApplies(unclockedRun(config, { logger: quiet }))).toBe(false);
+        expect(() => generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet })))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({
+                code: "takt_output_hands", stage: "planning", inserter: "inserter:12", allowed_items: 800, picked: 816,
+            }) }));
     }, 300_000);
 });
 
@@ -296,14 +385,14 @@ describe("the checked equal-share Takt fallback", () => {
         expect(lines.some(line => line.includes("equal shares"))).toBe(false);
     }, 120_000);
 
-    it("leaves the weighted clock in place when an eligible equal clock fails the keep checks", async () => {
+    it("refuses the weighted overage when an eligible equal clock fails the duty check", async () => {
         const config = await atSpeed(23);
-        const { result, lines } = generateWithStep(config);
-        const weighted = generateClockForConfig(config, primary({ logger: quiet }));
+        const lines: string[] = [];
+        expect(() => generateClockForConfig(config, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } })))
+            .toThrow(expect.objectContaining({ reason: expect.objectContaining({
+                code: "takt_output_hands", stage: "planning", item: "supercapacitor", first_excess_tick: 4433,
+            }) }));
         expect(lines).toContain("Takt window room: primary, count 1, steady window cycle 1, transform hand_rest, equal shares, not kept: inserter:10 over ceiling");
-        expect(result.stability_check.as_built?.holds).toBe(false);
-        expect(result.clock_windows).toEqual(weighted.clock_windows);
-        expect(result.serializable_transfer_plan).toEqual(weighted.serializable_transfer_plan);
     }, 120_000);
 });
 
@@ -482,12 +571,8 @@ describe("the window room step where a window cycle's exports cannot be measured
             refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });
     }, 300_000);
 
-    it("makes no clock, says why and leaves the fallback where the core refuses a final history of the step's own runs", async () => {
+    it("reports the missing steady history without listing the over-budget ordinary reference", async () => {
         const mock = atCount(await loadConfigFromFile(MOCK), COUNT);
-        const fields = (result: ReturnType<typeof generateClockForConfig>) => JSON.stringify({ windows: result.clock_windows, holds: result.stability_check.holds,
-            as_built: result.stability_check.as_built?.holds, actual_output_items: result.stability_check.actual_output_items });
-        // the fallback: what the call gives without the step
-        const fallback = fields(generateClockForConfig(mock, primary({ logger: quiet })));
         // the step's runs are the only planning runs that ask for the final history without its transitions
         const core = currentRunBackend()!.core;
         const run = core.run.bind(core);
@@ -500,19 +585,15 @@ describe("the window room step where a window cycle's exports cannot be measured
             return JSON.stringify({ ...JSON.parse(text), final_history: { refused: "inserter:1 is left always enabled under a destroyed target" } });
         });
         const lines: string[] = [], events: MakerLogEvent[] = [];
-        let made: ReturnType<typeof generateClockForConfig> | undefined, thrown: unknown;
         try {
-            made = withMakerLog(event => events.push(event), () => generateClockForConfig(mock, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } })));
-        } catch (error) {
-            thrown = error;
+            expect(() => withMakerLog(event => events.push(event), () =>
+                generateClockForConfig(mock, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } })))).toThrow(TaktOutputHandsError);
         } finally {
             spy.mockRestore();
         }
         expect(refused).toBeGreaterThan(0);
-        expect(thrown).toBeUndefined();
         expect(events.filter(event => event.event === "takt_step")).toMatchObject([{ kept: false, outcome: "final_history_refused", count: 1, transform: "hand_rest" }]);   // the line names the same count and transform
         expect(lines.filter(line => line.startsWith(TAKT_WINDOW_ROOM_LOG))).toEqual(["Takt window room: primary, count 1, steady window cycle none, transform hand_rest, not kept: "
             + "the core refused a final history of the step's runs: final_history refused: inserter:1 is left always enabled under a destroyed target"]);
-        expect(made === undefined ? undefined : fields(made)).toBe(fallback);
     }, 600_000);
 });

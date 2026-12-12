@@ -262,11 +262,14 @@ This event says what the step did. It does not say that its clock was listed: a 
 | `transform` | the room added: `hand_rest` |
 | `kept` | whether the step's clock replaced the fallback's |
 | `output_shares` | `equal` for an attempt with equal shares, absent on the ordinary attempt |
-| `reason` | result of the equal-share attempt in words |
+| `reason` | result of an equal-share attempt or output-hand refusal, in words |
 | `outcome` | what came of it, as a code: `kept`, `not_applicable` (no output inserter whose hand fills after its window, or not a whole-tick window cycle), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `exports_with_always_enabled` (the build exports and has an inserter always enabled, so no window cycle's export amounts can be measured), `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built`, `final_history_refused` (the core refused a final history of one of the step's runs) |
 
 The equal-share attempt can also return `equal_plan_refused` if the balance cannot fit, or `recovery_failed` if the clock
 could not demonstrate recovery.
+
+The step returns `takt_output_hands` for physical drops above the item target in the retained planning cycle or final
+replay, and `takt_output_trace` when the ledger, observation or rollover carry cannot establish the allowance.
 
 ```json
 {"job":"config-ACCUMULATOR_320","event":"takt_step","attempt":{"call":"higher_swings","swings":2},"count":2,"steady_cycle":null,"transform":"hand_rest","kept":false,"outcome":"not_applicable"}
@@ -357,6 +360,8 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `fractional_swings_over_limit` | `sub_cycle` (null where the swings divide evenly), `swings_required`, `swings_max`, `total_swings`, `cycle_multiplier` | `not_made`: the insertion limits do not allow the fractional swings |
 | `output_share_limit` | `hands_required` (exact text), `window_cycle_ticks` | `not_made`: the named machines or their output paths cannot fit the required whole hands in a balanced repeat |
 | `observed_window_cycle_limit` | `window_cycle_ticks` (the primary clock's window cycle), `limit_ticks` (the largest primary window cycle admitted) | `not_made`: Time-Study Windows and Moved Output Swing are left out when the primary window cycle exceeds the limit |
+| `takt_output_hands` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `inserter`, `item`, `allowed_hands`, `allowed_items`, `started`, `picked`, `dropped`, `first_excess_tick` | `not_made`: Takt physical output exceeded the item target. The tick and inserter identify the drop that crossed the target. The remaining counts describe that arm and its planner allocation for diagnosis. Also used for Pitch Pickups reusing that schedule and for grouped Takt |
+| `takt_output_trace` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `cause` | The same events when the reference ledger exceeds the setpoint or the observation is incomplete or disagrees with the simulator |
 | `window_cycle_not_whole`, `recommended_not_a_part`, `plans_on_other_window_cycle`, `no_source_has_choice`, `keeps_recommended_clock` | `window_cycle_ticks`; none; `planned_ticks`, `recommended_ticks`; none; none | `not_made`: Coordinated Sources had nothing to compose |
 | `no_metered_takers` | `target_machines` (the machines that make the target) | `not_made`: Round-Robin Polling with metered takers needs a machine that hands an ingredient to two or more of the machines that make the target |
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |

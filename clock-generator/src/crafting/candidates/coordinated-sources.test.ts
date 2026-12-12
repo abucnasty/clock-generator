@@ -206,6 +206,15 @@ describe("the input of the per-branch clock", () => {
     const per_hand = part("staged, per hand", 24, { "inserter:1": [window(2, 2)] }, { counted: undefined });
     const counted_per_hand = part("compact, per hand", 24, { "inserter:1": [window(2, 2)] });
 
+    it("composes with checked ways in the slots of two refused runs", () => {
+        const first = { name: "compact", window_cycle_ticks: 12, windows: { "inserter:1": [window(2, 3)] }, counted: true };
+        const second = { name: "staged", window_cycle_ticks: 8, windows: { "inserter:1": [window(4, 6)] }, counted: false };
+        const input = coordinatedSourcesInputOf([null, { parts: [stable, way] }, null], ["planned-belt-slack"], [[first], undefined, [second]]);
+        expect(input.parts.map(it => it.name)).toEqual(["planned-belt-slack", "compact", "staged", "staged"]);
+        expect(input.parts.map(it => it.window_cycle_ticks)).toEqual([24, 12, 24, 8]);
+        expect(input.parts.filter(it => it.alternative_id !== undefined)).toHaveLength(1);
+    });
+
     it("lists the stable alternatives first, then the ways, each set of windows once, a counted one before one not yet counted", () => {
         const input = coordinatedSourcesInputOf([{ parts: [way, per_hand] }, null, { parts: [stable, unstable, same_way], also: [{ parts: [counted_per_hand] }] }], ["planned-belt-slack"]);
         expect(input.recommended_id).toBe("planned-belt-slack");

@@ -1,4 +1,5 @@
 import type { Config } from "../../config";
+import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
@@ -8,13 +9,14 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
-import { disturbanceTrialVerdictOf } from "../trial";
+import { AS_BUILT_START_PHASES, disturbanceTrialVerdictOf, runClockOnBuild, startShiftsOf } from "../trial";
 import {
     type BlueprintGenerationResult, type BuildRun, type GenerateClockOptions, type SimulationStabilityCheck, type UnclockedRun,
-    checkedClock, clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, unclockedRun, windowsFromHistory,
+    clockOfWindows, LCM_STABILITY_TOLERANCE, runBuild, unclockedRun, windowsFromHistory,
 } from "./unclocked-run";
 import { SimulatorExecutionError } from "./core-check";
 import { cycleExportShortfalls, exportsOf, exportsUnmeasuredOf } from "./takt-cycle-exports";
+import { checkTaktPlanningHands, checkTaktReplayHands, checkedTaktClock, TaktOutputHandsError } from "./takt-output-hands";
 
 /**
  * A Takt clock made again from the planning run, for a build whose planned windows lose hands as built: an output inserter
@@ -245,7 +247,8 @@ export interface CycleVerdict {
  * repeat on any run. Measured the same way at every k: at k = 0 it equals the plan's own verdict of its first window cycle.
  * A new object each call, so a clock checked on it writes nothing into the plan's.
  */
-export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: ArmSets, k: number): CycleVerdict {
+export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: ArmSets, k: number,
+    matchesPrefix: (run: BuildRun, cycle: number) => boolean = () => true): CycleVerdict {
     const own = plan.run.stability_check;
     const expected = own.expected_output_items;
     const refused = (why: string, code: CycleVerdict["code"] = "cycle_verdict_refused"): CycleVerdict => ({ check: { ...own, holds: false }, refused: why, code });
@@ -260,9 +263,11 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     const through = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }) });
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
-    if (!sameCyclesThrough(through.machine_stock!, stock, arms, k)) return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
+    if (!sameCyclesThrough(through.machine_stock!, stock, arms, k) || !matchesPrefix(through, k)) {
+        return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
+    }
     const shortfalls_of_exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
-        && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1));
+        && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1) && matchesPrefix(before, k - 1));
     if (shortfalls_of_exports.refused !== undefined) return refused(shortfalls_of_exports.refused);
     const full = through.stability_check.full_output_chests ?? [];
     const { full_output_chests: _full, export_shortfalls: _short, repeat_window_cycles: _repeat, repeat_output_items: _items, as_built: _built, ...rest } = own;
@@ -313,7 +318,7 @@ export interface TaktStepOutcome {
 /** The step's outcomes, as its log event gives them */
 export type TaktStepCode = "kept" | "not_applicable" | "no_planning_inputs" | "other_arms" | "other_windows" | "other_output" | "no_steady_cycle"
     | "exports_with_always_enabled" | "cycle_verdict_refused" | "cycle_verdict_fails" | KeepRefusal | "not_held_as_built" | "final_history_refused"
-    | "equal_plan_refused" | "recovery_failed";
+    | "equal_plan_refused" | "recovery_failed" | "takt_output_hands" | "takt_output_trace";
 
 /**
  * The step: the plan recorded over its first window cycles, its steady cycle found, that cycle's windows with the room a clock
@@ -353,7 +358,8 @@ function reportOutcome(plan: UnclockedRun, attempt: TaktStepAttempt, outcome: Ta
     const transform = "hand_rest" as const;
     const allocation = equal ? { output_shares: "equal" as const } : {};
     emitMakerLog(() => ({ event: "takt_step", attempt, count, steady_cycle: outcome.steady_cycle, transform, kept,
-        ...allocation, outcome: outcome.code, ...(equal && { reason: outcome.reason }),
+        ...allocation, outcome: outcome.code,
+        ...((equal || outcome.code === "takt_output_hands" || outcome.code === "takt_output_trace") && { reason: outcome.reason }),
         ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
     plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, count ${count ?? "none"}, `
         + `steady window cycle ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${equal ? "equal shares, " : ""}${kept ? "kept" : "not kept"}: ${outcome.reason}`);
@@ -373,6 +379,126 @@ export function armSetsOf(plan: UnclockedRun, discovery: BuildRun): ArmSets {
     const roster = Array.from(windowsFromHistory(discovery.final_history, discovery.entity_registry, discovery.always_enabled_by_config).keys()).sort();
     return { roster, outputs: new Set(Array.from(outputArmsOf(plan.config, discovery.entity_registry)).filter(id => roster.includes(id))),
         window_cycle: plan.run.duration.ticks };
+}
+
+/** The ordinary Takt retry uses the same transfer plan and an independently replayed planning prefix. */
+function samePlanningLedger(a: BuildRun, b: BuildRun): boolean {
+    return a.duration.ticks === b.duration.ticks && a.duration.exact_ticks === b.duration.exact_ticks
+        && a.recipe_lcm === b.recipe_lcm && a.used_terminal_swing_count === b.used_terminal_swing_count
+        && a.stability_check.expected_output_items === b.stability_check.expected_output_items
+        && a.output_inserter_ids.size === b.output_inserter_ids.size
+        && [...a.output_inserter_ids].every(id => b.output_inserter_ids.has(id))
+        && JSON.stringify(a.serializable_transfer_plan) === JSON.stringify(b.serializable_transfer_plan);
+}
+
+function matchesPlanningPrefix(discovery: BuildRun, run: BuildRun, arms: ArmSets, k: number): boolean {
+    const end = (k + 1) * arms.window_cycle;
+    const stock = run.machine_stock!;
+    return samePlanningLedger(discovery, run) && stock.ticks === end
+        && discovery.output_dropped_at_first_tick === run.output_dropped_at_first_tick
+        && arms.roster.every(id => {
+            const expected = discovery.machine_stock!.inserters.find(arm => arm.inserter_id === id);
+            const actual = stock.inserters.find(arm => arm.inserter_id === id);
+            return expected !== undefined && actual !== undefined && actual.held.length === end
+                && actual.held.every((held, index) => held === expected.held[index] && actual.held_item[index] === expected.held_item[index]);
+        });
+}
+
+/**
+ * After a first-span hand refusal despite a holding verdict, try just the first settled cycle. The long run's first
+ * window extraction can differ at its boundary, so check the plan's ledger and the settled cycle's measured prefix.
+ */
+export function settledTaktClock(plan: UnclockedRun, options: GenerateClockOptions): BlueprintGenerationResult | null {
+    if (!plan.run.stability_check.holds || plan.planning_inputs === undefined || taktWindowRoomApplies(plan)) return null;
+    try {
+        return clockOfSettledReference(plan, options);
+    } catch (error) {
+        if (!(error instanceof SimulatorExecutionError) || !error.message.startsWith("final_history refused: ")) throw error;
+        plan.logger.log(`Takt output hands: the settled reference was refused: ${error.message}`);
+        return null;
+    }
+}
+
+function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptions): BlueprintGenerationResult | null {
+    const discovery = discoveryRunOf(plan);
+    const arms = armSetsOf(plan, discovery);
+    const T = arms.window_cycle;
+    if (!samePlanningLedger(plan.run, discovery) || arms.outputs.size !== plan.run.output_inserter_ids.size
+        || arms.roster.length !== plan.unslacked_windows.size || !arms.roster.every(id => plan.unslacked_windows.has(id))) return null;
+    const stock = discovery.machine_stock!;
+    if (outputOfCycle(stock, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) return null;
+    const k = steadyCycleOf(stock, arms);
+    if (k === null || k === 0) return null;
+    // A hand crossing a boundary is charged to its pickup bin. The reference and its successor must carry the same hands.
+    for (const arm of stock.inserters.filter(series => arms.outputs.has(series.inserter_id))) {
+        const before = k * T - 1;
+        if (![before + T, before + 2 * T].every(end => arm.held[end] === arm.held[before] && arm.held_item[end] === arm.held_item[before])) return null;
+    }
+    const verdict = cycleVerdictOf(plan, discovery, arms, k, (run, cycle) => matchesPlanningPrefix(discovery, run, arms, cycle));
+    if (!verdict.check.holds || verdict.refused !== undefined) return null;
+    checkTaktPlanningHands(plan, k, discovery, verdict.check.actual_output_items);
+    checkTaktPlanningHands(plan, k + 1, discovery, verdict.check.actual_output_items);
+    const reference = { ...plan, run: { ...plan.run, stability_check: verdict.check } };
+    const clock = clockOfWindows(reference, windowsOfCycle(discovery, T, k), options);
+    const windows = withinOutputDuty(reference, clock.windows, arms);
+    if (windows === null) return null;
+    const result = checkedTaktClock(reference, { ...clock, windows, as_built_run: null }, windows, options, {
+        validate_windows: (final, clocks) => {
+            for (const shift of startShiftsOf(T, null, AS_BUILT_START_PHASES)) {
+                checkTaktReplayHands(reference, final, clocks, { main_clock_shift: shift });
+            }
+        },
+    });
+    if (!result.stability_check.holds || result.stability_check.as_built?.holds !== true
+        || keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T) !== null) return null;
+    const recovery = disturbanceTrialVerdictOf(reference.config, result, reference.logger, options.on_progress_detail);
+    if (recovery.disturbance_trial?.survives !== true) return null;
+    plan.logger.log(`Takt output hands: kept the settled planning reference at window cycle ${k} (${T} ticks)`);
+    return result;
+}
+
+/** Remove at most one interior tick per output range, in the middle of its first in-flight drop. */
+function withinOutputDuty(plan: UnclockedRun, windows: Map<string, OpenRange[]>, arms: ArmSets): Map<string, OpenRange[]> | null {
+    const T = arms.window_cycle;
+    if (!arms.roster.every(id => gatedOn(windows.get(id)?.map(r => ({ start: r.start_inclusive, end: r.end_inclusive })), T))) return null;
+    const excess = new Map(Array.from(arms.outputs, id => {
+        const ranges = windows.get(id)!.map(r => ({ start: r.start_inclusive, end: r.end_inclusive }));
+        return [id, dutyOf(ranges, T) - Math.floor(T * OUTPUT_DUTY_CEILING)] as const;
+    }).filter(([, ticks]) => ticks > 0));
+    if (excess.size === 0) return windows;
+    const run = runClockOnBuild(plan.config, windows, T, silent, { machine_stock: true, factorio_states: false }, plan.run.inserter_clocks);
+    if (run.clock_tick_at_start === undefined) return null;
+    const clock_start = run.clock_tick_at_start;
+    const trimmed = new Map(windows);
+    for (const [id, need] of excess) {
+        const hand = run.machine_stock!.inserters.find(arm => arm.inserter_id === id);
+        if (hand === undefined) return null;
+        const dropping = (counter: number) => {
+            // The stock index is the state after its tick. Keep a full tick of DROP on either side of the cut.
+            const index = mod(counter + CIRCUIT_LATENCY_TICKS - clock_start - 1, T);
+            return hand.status[index - 1] === "DROP" && hand.status[index] === "DROP" && hand.status[index + 1] === "DROP"
+                && hand.held[index] > 0;
+        };
+        const ranges = cyclicUnion(windows.get(id)!.map(r => ({ start: r.start_inclusive, end: r.end_inclusive })), T);
+        const kept: OpenRange[] = [];
+        let removed = 0;
+        for (const { start, end } of ranges) {
+            let first = start + 1;
+            while (first < end && removed < need && !dropping(first)) first++;
+            if (first >= end || removed === need) {
+                kept.push(OpenRange.from(start, end));
+                continue;
+            }
+            let last = first;
+            while (last + 1 < end && dropping(last + 1)) last++;
+            const cut = Math.floor((first + last) / 2);
+            kept.push(OpenRange.from(start, cut - 1), OpenRange.from(cut + 1, end));
+            removed++;
+        }
+        if (removed !== need) return null;
+        trimmed.set(id, kept);
+    }
+    return trimmed;
 }
 
 /** The recording of a plan and its arms, where its first window cycle is the plan's own run; else why not */
@@ -422,10 +548,18 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
     if (!verdict.check.holds) return none("cycle_verdict_fails", `the planning verdict of window cycle ${k} does not hold`, k);
     // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
     const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
-    const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
-    const rest = new Map(Array.from(handRestArmsOf(plan)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
-    const windows = withRoomAfter(room.windows, rest, T);
-    const result = checkedClock(own, { ...room, windows, as_built_run: null }, windows, options);
+    let result: BlueprintGenerationResult;
+    try {
+        checkTaktPlanningHands(own, k, discovery);
+        const room = clockOfWindows(own, k === 0 ? plan.unslacked_windows : windowsOfCycle(discovery, T, k), options);
+        const rest = new Map(Array.from(handRestArmsOf(plan)).filter(([id]) => arms.outputs.has(id)).map(([id, r]) => [id, r.ticks]));
+        const windows = withRoomAfter(room.windows, rest, T);
+        result = checkedTaktClock(own, { ...room, windows, as_built_run: null }, windows, options);
+    } catch (error) {
+        if (!(error instanceof TaktOutputHandsError)) throw error;
+        return none(error.reason.code === "takt_output_hands" ? "takt_output_hands" : "takt_output_trace", error.message, k,
+            typeof error.reason.inserter === "string" ? error.reason.inserter : undefined);
+    }
     const refusal = keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T);
     if (refusal !== null) return none(refusal.refusal, `${refusal.inserter} ${refusal.refusal.replace(/_/g, " ")}`, k, refusal.inserter);
     if (result.stability_check.as_built?.holds !== true) return none("not_held_as_built", "the clock does not hold as built", k);

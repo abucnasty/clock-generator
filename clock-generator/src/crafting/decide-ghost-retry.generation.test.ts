@@ -72,9 +72,9 @@ it("reports shifted starts to a progress callback registered during generation",
     const reports: GenerationProgress[] = [];
     const options: GenerateClockOptions = { logger: quiet };
     let fills = 0;
-    // The fiftieth fill is in Euclidean Swings. Register for progress there and stop observing fills.
+    // The three Takt hand-validation replays precede Euclidean Swings. Register at its first fill.
     const stopObserving = observeFills(() => {
-        if (++fills !== 50) return;
+        if (++fills !== 53) return;
         options.on_progress = progress => { reports.push(progress); };
         stopObserving();
     });
@@ -84,6 +84,7 @@ it("reports shifted starts to a progress callback registered during generation",
         stopObserving();
     }
     expect(reports).toHaveLength(24);
+    expect(reports[0]).toMatchObject({ step: "Euclidean Swings", detail: expect.stringContaining("Ghost round 1") });
     expect(reports.filter(report => report.step === "Euclidean Swings"
         // the ghost rounds' checks say which round they belong to before the check's own caption
         && report.detail?.endsWith("Checking clock-only output, clock start 2/12") === true))

@@ -6,6 +6,8 @@ import { Entity, EntityId, handSizeFor, ReadableEntityRegistry } from "../../ent
 import { InserterStatus, MachineStatus } from "../../state";
 import { Logger } from "../../common/logger";
 import { BlueprintGenerationResult, GenerateClockOptions, LCM_STABILITY_TOLERANCE, TrialRun, checkedClock, clockOfPlan, unclockedRun } from "../plan/unclocked-run";
+import { checkTaktPlanningHands, checkTaktReplayHands, checkedTaktClock, taktOutputHandsApply } from "../plan/takt-output-hands";
+import { cyclicUnion } from "../plan/takt-window-room";
 import { AsBuiltRun, AsBuiltStabilityCheck, runClockOnBuild as runClockOnWindows } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
 
@@ -334,9 +336,29 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
     const bare_full_hand = bare === null ? null : fullHandOn(bare);
     const clock = bare_full_hand !== null ? bare! : planned;
     const full_hand = bare_full_hand ?? fullHandOn(planned);
+    const check_planned_hands = taktOutputHandsApply(plan);
+    if (full_hand === null && check_planned_hands) {
+        checkTaktPlanningHands(plan);
+        return checkedTaktClock(plan, clock, clock.windows, options);
+    }
+    // A search may lead back to the planned circuit after final loop and counter windows are settled.
+    const planned_check = { ...plan.run.stability_check };
     return checkedClock(plan, clock, full_hand?.windows ?? clock.windows, options, {
         search: full_hand?.search,
         verified: full_hand === null ? undefined
             : { windows: full_hand.windows, run: { result: full_hand.result, check: full_hand.check, stock: full_hand.stock } },
+        validate_windows: full_hand === null || !check_planned_hands ? undefined : (final, clocks) => {
+            const reference = { ...plan, run: { ...plan.run, stability_check: planned_check } };
+            const exported = checkedClock(reference, clock, clock.windows, { ...options, modulo_blueprint: false, fuel_consumption_view: false });
+            if (final.size !== Object.keys(exported.clock_windows).length) return;
+            const matches = Array.from(final).every(([id, ranges]) => {
+                const baseline = exported.clock_windows[id];
+                return baseline !== undefined && JSON.stringify(cyclicUnion(baseline, duration.ticks)) === JSON.stringify(
+                    cyclicUnion(ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive })), duration.ticks));
+            });
+            if (!matches) return;
+            checkTaktPlanningHands(reference);
+            checkTaktReplayHands(reference, final, clocks);
+        },
     });
 }

@@ -4,6 +4,7 @@ import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
 import type { ConfigFormatProblem, SetpointOutput } from 'clock-generator/light';
 import type {
+    CheckedGroupedPart,
     CoordinatedSourcesInput,
     RegionLayerInput,
     AlwaysOnReasons,
@@ -421,6 +422,8 @@ export interface PrimaryCompletedResponse {
     type: 'primary-completed';
     runId: number;
     primary: ClockAlternativeRunView | null;
+    /** Independently checked grouped windows for composition when the listing is refused. */
+    compositionParts?: CheckedGroupedPart[];
     /** The primary alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
 }
@@ -430,6 +433,7 @@ export interface TaskCompletedResponse {
     runId: number;
     taskId: string;
     run: ClockAlternativeRunView | null;
+    compositionParts?: CheckedGroupedPart[];
     /** The task's alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
     /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */
