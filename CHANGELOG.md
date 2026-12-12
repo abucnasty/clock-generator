@@ -70,6 +70,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- generation: clocks pasted builds whose inserters share a belt that folds back
 - generation: Euclidean Swings finds clocks for more builds with inserters feeding machines directly
 - blueprint: stop subtick clock blueprints from opening on unscheduled ticks
 - ui: paste dialog no longer says the setpoint is unknown while a product choice waits

@@ -792,7 +792,7 @@ describe("captures", () => {
     it("gives a supported capture with the belt's type and name and no version stamp", () => {
         const build = buildOf(importBlueprint(twoLines(), { ...NO_RESEARCH, answers: plates("copper-plate") }, DATA), "two lines");
         const lineA = build.inserters.find((i) => i.position!.y === 1.5)!;
-        expect(lineA.source).toEqual({ type: "belt", id: 1, near_lane: expect.any(Number), pickup_length: 1, pickup_layout: "side-straight", pickup_capture: { status: "supported", model: "belt", model_version: 2, entity_type: "transport-belt", entity_name: "transport-belt" } });
+        expect(lineA.source).toEqual({ type: "belt", id: 1, near_lane: expect.any(Number), path_position: { 1: 1.5, 2: 1.5 }, pickup_length: 1, pickup_layout: "side-straight", pickup_capture: { status: "supported", model: "belt", model_version: 2, entity_type: "transport-belt", entity_name: "transport-belt" } });
     });
 
     it("gives a refused pickup its unsupported capture with the reason, and a note", () => {
@@ -2354,5 +2354,70 @@ describe("qualified items in a pasted blueprint", () => {
         const selected = run(entities, { selection: [7], answers });
         expect(selected.selection?.units).toContain(7);
         expect(selected.paste_causes).toContainEqual(cause);
+    });
+});
+
+describe("belt pickup positions along the path", () => {
+    const piece = (entity_number: number, name: string, x: number, y: number, direction = 0) =>
+        ({ entity_number, name, position: { x, y }, direction });
+    const belt = (n: number, x: number, y: number, direction: number) => piece(n, "turbo-transport-belt", x, y, direction);
+    const arm = (n: number, x: number, y: number, direction: number) => piece(n, "stack-inserter", x, y, direction);
+    const chest = (n: number, x: number, y: number) => piece(n, "infinity-chest", x, y);
+    const underground = (n: number, x: number, type: string) => ({ ...piece(n, "turbo-underground-belt", x, 0.5, 4), type });
+    const readPath = (entities: Raw[], copies = 1) => buildOf(importBlueprint(
+        pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }),
+        { ...NO_RESEARCH, setpoint: { copies }, answers: {
+            "lane-item:1:1": "iron-plate", "lane-item:1:2": "iron-plate", "lane-sharing:1": "shared",
+        } }, DATA), "pickup path");
+    const folded = [
+        belt(1, 0.5, 0.5, 4), belt(2, 1.5, 0.5, 4), belt(3, 2.5, 0.5, 4), belt(4, 3.5, 0.5, 8),
+        belt(5, 3.5, 1.5, 12), belt(6, 2.5, 1.5, 12), belt(7, 1.5, 1.5, 12), belt(8, 0.5, 1.5, 12),
+        arm(9, 1.5, -0.5, 8), chest(10, 1.5, -1.5), arm(11, 2.5, -0.5, 8), chest(12, 2.5, -1.5),
+        arm(13, 2.5, 2.5, 0), chest(14, 2.5, 3.5), arm(15, 1.5, 2.5, 0), chest(16, 1.5, 3.5),
+    ];
+    const feeder = [chest(17, -1.5, 0.5), arm(18, -0.5, 0.5, 12)];
+    const positions = (build: ImportBuild) => build.inserters.flatMap(({ source }) => source.type === "belt"
+        ? [source.path_position] : []);
+    const ties = (build: ImportBuild) => build.notes.filter(({ code }) => code === "geometry:folded-lane-tie");
+
+    it("places four takers in a U-turn in path order and measures both right curves", () => {
+        const build = readPath([...folded, ...feeder]);
+        expect(build.questions).toEqual([]);
+        expect(positions(build)).toEqual([
+            { 1: 1.5, 2: 1.5 }, { 1: 2.5, 2: 2.5 },
+            { 1: 3.5 + 2 * 295 / 256, 2: 3.5 + 2 * 106 / 256 },
+            { 1: 4.5 + 2 * 295 / 256, 2: 4.5 + 2 * 106 / 256 },
+        ]);
+        expect(ties(build)).toEqual([]);
+        expect(positions(readPath([...folded, ...feeder], 2))).toEqual([undefined, undefined, undefined, undefined]);
+    });
+
+    it("counts the two exposed underground halves and the tunnel between their midpoints", () => {
+        const build = readPath([
+            underground(1, 0.5, "input"), underground(2, 3.5, "output"), belt(3, 4.5, 0.5, 4),
+            arm(4, 0.5, 1.5, 0), chest(5, 0.5, 2.5), arm(6, 3.5, 1.5, 0), chest(7, 3.5, 2.5),
+        ]);
+        expect(build.questions).toEqual([]);
+        expect(positions(build)).toEqual([{ 1: 0.25, 2: 0.25 }, { 1: 3.75, 2: 3.75 }]);
+    });
+
+    it("flags every tied pickup on a folded loop and leaves their path positions out", () => {
+        const loop = folded.map(entity => entity.entity_number === 8 ? { ...entity, direction: 0 } : entity);
+        const build = readPath(loop);
+        expect(build.questions).toEqual([]);
+        expect(positions(build)).toEqual([undefined, undefined, undefined, undefined]);
+        expect(ties(build)).toEqual([9, 11, 13, 15].map(entity_number =>
+            ({ code: "geometry:folded-lane-tie", entity_number, please_check: true })));
+        expect(ties(readPath(loop, 2))).toEqual([]);
+    });
+
+    it("does not flag two pickups from opposite sides of the same piece on an unwalked line", () => {
+        const build = readPath([
+            belt(1, 0.5, 0.5, 4), belt(2, 1.5, 0.5, 4), belt(3, 2.5, 0.5, 4), belt(4, 2.5, -0.5, 8),
+            arm(5, 1.5, 1.5, 0), chest(6, 1.5, 2.5), arm(7, 1.5, -0.5, 8), chest(8, 1.5, -1.5),
+        ]);
+        expect(build.questions).toEqual([]);
+        expect(positions(build)).toEqual([undefined, undefined]);
+        expect(ties(build)).toEqual([]);
     });
 });

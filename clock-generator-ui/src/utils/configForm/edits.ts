@@ -17,6 +17,7 @@ import {
     type MachineFormData,
     isContainerChest,
     isRocketSilo,
+    sanitizePickupPathPositions,
 } from './formData';
 
 // Plain edits of the form state: each takes the state and returns the edited state, for `setConfig`
@@ -117,7 +118,7 @@ export function updateSetpoint(
     const target: Record<string, unknown> = { ...prev.setpoint };
     if (value === undefined) delete target[field];
     else target[field] = value;
-    return { ...prev, setpoint: target as ConfigFormData['setpoint'] };
+    return sanitizePickupPathPositions({ ...prev, setpoint: target as ConfigFormData['setpoint'] });
 }
 
 // Machines
@@ -270,12 +271,12 @@ export function addBelt(prev: ConfigFormData): ConfigFormData {
 export function updateBelt(prev: ConfigFormData, index: number, updates: Partial<BeltFormData>): ConfigFormData {
     const belt = prev.belts[index];
     if (belt && beltGeometryEditProblem(prev.inserters, belt, updates)) return prev;
-    return {
+    return sanitizePickupPathPositions({
         ...prev,
         belts: prev.belts.map((b, i) =>
             i === index ? { ...b, ...updates } : b
         ),
-    };
+    });
 }
 
 export function removeBelt(prev: ConfigFormData, index: number): ConfigFormData {

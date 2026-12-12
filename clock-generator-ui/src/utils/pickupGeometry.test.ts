@@ -19,7 +19,7 @@ const supported = (model_version: Supported['model_version'], fields: Partial<Su
     ({ status: 'supported', model: 'belt', model_version, entity_type: 'transport-belt', ...fields });
 
 describe('pickup type edits and saved assumptions', () => {
-    const source: Source = { type: 'belt', id: 1, near_lane: 2 };
+    const source: Source & { type: 'belt' } = { type: 'belt', id: 1, near_lane: 2 };
     it('defaults to straight belt and lets underground pickups be selected explicitly', () => {
         expect(pickupTypeOf(source)).toBe('side-straight');
         const underground = withPickupType(source, 'side-exit');

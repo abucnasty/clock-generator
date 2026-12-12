@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BeltConfigSchema, ConfigSchema, type Config } from 'clock-generator/browser';
+import { BeltConfigSchema, ConfigSchema, InserterConfigSchema, type Config } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { ConfigPaths } from '../../../../clock-generator/dist/config/config-paths.js';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../../hooks/usePersistedConfigForm';
@@ -10,7 +10,8 @@ import { decodeShareLink, encodeShareLink, readShareHash } from '../shareLink';
 import { checkKeyOf } from '../checkThenGenerate';
 import { configKeyOf, generatedForOf, isStale } from '../resultsStaleness';
 import { configToFormData, formDataToConfig } from './configMapping';
-import { laneFieldUpdate, type ConfigFormData } from './formData';
+import { updateBelt, updateSetpoint } from './edits';
+import { laneFieldUpdate, type BeltLaneFormData, type ConfigFormData } from './formData';
 
 const SAMPLE_FILES = import.meta.glob('../../../../clock-generator/resources/config-samples/**/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 /** The text of a sample, by the path the catalog gives it */
@@ -133,5 +134,64 @@ describe('a kept result', () => {
         const form = configToFormData(configFile(sampleText(ConfigPaths.AUTOMATION_SCIENCE_240)));
         const generated = generatedForOf(formDataToConfig(form));
         expect(isStale(generated, configKeyOf(formDataToConfig({ ...form, belts: [{ ...form.belts[0], flow_direction: 8 }, ...form.belts.slice(1)] })))).toBe(true);
+    });
+});
+
+describe('belt pickup path positions', () => {
+    function formWithPath() {
+        const form = configToFormData(ConfigSchema.parse({
+            setpoint: { item: 'iron-gear-wheel', copies: 1, items_per_second: 1 },
+            machines: [{ id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0 }],
+            belts: [{ id: 1, type: 'transport-belt', lanes: [
+                { ingredient: 'iron-plate', stack_size: 1 }, { ingredient: 'iron-plate', stack_size: 1 },
+            ] }],
+            inserters: [{ id: 1, source: { type: 'belt', id: 1, path_position: { 1: 0, 2: 4.5 } },
+                sink: { type: 'machine', id: 1 } }],
+        }));
+        return { form, index: 0 };
+    }
+
+    const pickup = (form: ConfigFormData, index: number) => form.inserters[index].source;
+    const restored = (form: ConfigFormData) => configFile(serializeConfig(form));
+
+    it('keeps the positions at one copy through form mapping and reload', () => {
+        const { form, index } = formWithPath();
+        expect(formDataToConfig(form).inserters[index].source).toHaveProperty('path_position', { 1: 0, 2: 4.5 });
+        const loaded = configToFormData(restored(form));
+        expect(pickup(loaded, index)).toHaveProperty('path_position', { 1: 0, 2: 4.5 });
+    });
+
+    it('strips positions when copies increase in the edit, mapper and saved build', () => {
+        const { form, index } = formWithPath();
+        const stale = { ...form, setpoint: { ...form.setpoint, copies: 2 } };
+        expect(pickup(updateSetpoint(form, 'copies', 2), index)).not.toHaveProperty('path_position');
+        expect(formDataToConfig(stale).inserters[index].source).not.toHaveProperty('path_position');
+        expect(JSON.parse(serializeConfig(stale)).inserters[index].source).not.toHaveProperty('path_position');
+        expect(restored(stale).setpoint.copies).toBe(2);
+    });
+
+    it('prunes removed lanes in the belt edit, mapper and saved build', () => {
+        const { form, index } = formWithPath();
+        const [belt, ...otherBelts] = form.belts;
+        const lanes: [BeltLaneFormData] = [belt.lanes[0]];
+        const stale = { ...form, belts: [{ ...belt, lanes }, ...otherBelts] };
+        expect(pickup(updateBelt(form, 0, { lanes }), index)).toHaveProperty('path_position', { 1: 0 });
+        expect(formDataToConfig(stale).inserters[index].source).toHaveProperty('path_position', { 1: 0 });
+        expect(restored(stale).inserters[index].source).toHaveProperty('path_position', { 1: 0 });
+        const row = form.inserters[index];
+        form.inserters[index] = { ...row, source: { ...row.source, path_position: { 2: 4.5 } } };
+        expect(pickup(updateBelt(form, 0, { lanes }), index)).not.toHaveProperty('path_position');
+    });
+
+    it('strips positions when only inserters are pasted into a build of several copies', () => {
+        const { form, index } = formWithPath();
+        const current = { ...form, setpoint: { ...form.setpoint, copies: 2 } };
+        const incoming = { machines: [], drills: [], inserters: form.inserters.map(row =>
+            InserterConfigSchema.parse(row)),
+            chests: [], belts: [], guidance: Option.none, suggested_target: Option.none };
+        const pasted = applyPaste(current, incoming, { machines: false, drills: false,
+            inserters: true, belts: false, chests: false, target: false });
+        expect(pickup(pasted, index)).not.toHaveProperty('path_position');
+        expect(restored(pasted).setpoint.copies).toBe(2);
     });
 });

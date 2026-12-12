@@ -16,7 +16,7 @@ function withOutputs(config: Config, belts: Record<number, number>, change?: (co
         if (belt !== undefined && inserter.sink.type === "belt") inserter.sink = { ...inserter.sink, id: belt };
     }
     change?.(moved);
-    const on = (end: Config["inserters"][number]["sink"], id: number) => end.type === "belt" && end.id === id;
+    const on = (end: Pick<Config["inserters"][number]["sink"], "type" | "id">, id: number) => end.type === "belt" && end.id === id;
     moved.belts = moved.belts.filter(belt => moved.inserters.some(it => on(it.sink, belt.id) || on(it.source, belt.id)));
     return moved;
 }

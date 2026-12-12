@@ -158,3 +158,7 @@ describe('the blueprint paste\'s words', () => {
         expect(BLUEPRINT_COPY_STEPS.join(' ')).toMatch(/Export to string/);
     });
 });
+
+it('describes why a folded belt pickup needs checking', () => {
+    expect(noteText({ code: 'geometry:folded-lane-tie' })).toBe('its belt folds back past another pickup at the same place on the row. The clock checks it as one straight row.');
+});

@@ -622,7 +622,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         return Err(format!("{id}: Source and sink cannot both be a belt"));
     }
     let belt_members = |e: &End| e.near_lane.is_some() || e.pickup_layout.is_some() || e.pickup_length.is_some()
-        || e.pickup_capture.is_some() || e.front_end_supply.is_some() || e.pickup_lane_lines.is_some();
+        || e.pickup_capture.is_some() || e.front_end_supply.is_some() || e.pickup_lane_lines.is_some() || e.path_position.is_some();
     if c.source.kind != "belt" && belt_members(&c.source) || c.sink.kind != "belt" && (belt_members(&c.sink) || c.sink.drop.is_some()) {
         return Err(format!("{id}: belt members on an end that is no belt"));
     }
@@ -671,6 +671,16 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
         "chest" => chest(c.source.id)?.gives().into_iter().for_each(|i| add(&mut source_items, i)),
         "belt" => belt(c.source.id)?.lanes.iter().for_each(|l| add(&mut source_items, &l.item)),
         other => return Err(format!("{id}: a source of type {other}")),
+    }
+    if let Some(path) = &c.source.path_position {
+        let positions = [path.lane_1, path.lane_2];
+        if positions.iter().all(Option::is_none) || positions.into_iter().flatten().any(|position| !position.is_finite() || position < 0.0) {
+            return Err(format!("{id}: invalid pickup path position"));
+        }
+        let count = belt(c.source.id)?.lanes.len();
+        if positions.iter().enumerate().any(|(index, position)| position.is_some() && index >= count) {
+            return Err(format!("{id}: pickup path position names a lane the belt does not have"));
+        }
     }
     let mut sink_items: Vec<String> = Vec::new();
     match c.sink.kind.as_str() {
@@ -1238,6 +1248,11 @@ fn assert_front_end_pickups(config: &Config) -> Res<()> {
 fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end: bool, original: Option<&Config>, admit_belt_pickups: bool) -> Res<Build> {
     crate::contracts::drill_belt::check(config)?;
     assert_front_end_pickups(config)?;
+    if config.setpoint["copies"].as_f64().is_some_and(|copies| copies > 1.0)
+        && config.inserters.iter().any(|inserter| inserter.source.path_position.is_some())
+    {
+        return Err("Pickup path positions require one copy or less.".into());
+    }
     let drills = config.drills.iter().flat_map(|d| &d.configs).map(|d| drill_of(&data, d)).collect::<Res<Vec<_>>>()?;
     let switch_stated = config.overrides.as_ref().is_some_and(|o| o.get("backed_up_belts").is_some());
     let mut belts = config.belts.iter().map(|b| Ok((b.id, belt_of(b, switch_stated)?))).collect::<Res<Vec<_>>>()?;
@@ -2112,6 +2127,35 @@ mod tests {
         sample["inserters"][0]["filter_mode"] = json!("blacklist");
         sample["inserters"][0]["filters"] = json!(filters);
         sample
+    }
+
+    #[test]
+    fn belt_path_positions_are_validated_on_pickups() {
+        let data = game_data();
+        let mut base = blacklisted_steel_chest(&["iron-plate", "iron-plate"], &[]);
+        base["setpoint"]["copies"] = json!(1);
+        let build = |value| config_of_value(value).and_then(|config| build_of(&config, &data).map(|_| ()));
+        let mut valid = base.clone();
+        valid["inserters"][0]["source"]["path_position"] = json!({ "1": 0, "2": 4.5 });
+        assert_eq!(build(valid.clone()), Ok(()));
+        for position in [json!({}), json!({ "3": 0 }), json!({ "1": -1 }), json!({ "1": null })] {
+            let mut invalid = base.clone();
+            invalid["inserters"][0]["source"]["path_position"] = position;
+            assert!(build(invalid).is_err());
+        }
+        let mut copies = valid.clone();
+        copies["setpoint"]["copies"] = json!(2);
+        assert!(build(copies).is_err());
+        let mut missing_lane = valid.clone();
+        missing_lane["belts"][0]["lanes"].as_array_mut().unwrap().pop();
+        assert!(build(missing_lane).is_err());
+        let mut sink = base.clone();
+        sink["inserters"][0]["sink"]["path_position"] = json!({ "1": 0 });
+        assert!(build(sink).is_err());
+        let mut chest_source = base.clone();
+        chest_source["inserters"][0]["source"]["type"] = json!("chest");
+        chest_source["inserters"][0]["source"]["path_position"] = json!({ "1": 0 });
+        assert!(build(chest_source).is_err());
     }
 
     #[test]

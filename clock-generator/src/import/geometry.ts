@@ -406,6 +406,55 @@ function nextPiece(world: BuildWorld, piece: BeltPiece): BeltPiece | null {
     return outputs.length === 1 ? outputs[0] : null;
 }
 
+/** Pickup midpoints by physical line, measured from the head of a single uninterrupted belt path. */
+export function pickupPathOf(world: BuildWorld, line: BeltLine): Map<number, [number, number]> | null {
+    const members = new Set(line.pieces);
+    const heads: BeltPiece[] = [];
+    for (const number of members) {
+        const piece = world.piece(number)!;
+        const feeders = world.inputsOf(piece);
+        const tunnel = piece.kind === "underground" && piece.end === "output" && piece.partner !== null;
+        const inputs = feeders.length + Number(tunnel);
+        const outputs = world.lineAfter(piece).length;
+        if (inputs > 1 || outputs > 1 || piece.kind === "splitter" || piece.side_loads.length > 0
+            || (!beltPiece(piece) && inputs > 0 && outputs > 0)
+            || feeders.some(feeder => !members.has(feeder.entity_number) || feeder.direction !== incomingOf(piece)
+                || feeder.side_loads.some(load => load.receiver === number))) return null;
+        if (inputs === 0) heads.push(piece);
+    }
+    if (heads.length !== 1) return null;
+
+    const midpoints = new Map<number, [number, number]>();
+    let distance1 = 0, distance2 = 0;
+    let piece: BeltPiece | null = heads[0];
+    while (piece !== null && members.has(piece.entity_number) && !midpoints.has(piece.entity_number)) {
+        const number = piece.entity_number;
+        const length1 = lineLengthOf(world, number, 1);
+        const length2 = lineLengthOf(world, number, 2);
+        if (length1 === null || length2 === null) return null;
+        midpoints.set(number, [distance1 + length1 / 2, distance2 + length2 / 2]);
+        const next = nextPiece(world, piece);
+        const tunnel = piece.kind === "underground" && piece.end === "input" && next !== null ? stepTiles(world, piece, next) : 0;
+        distance1 += length1 + tunnel;
+        distance2 += length2 + tunnel;
+        piece = next;
+    }
+    return (piece === null || !members.has(piece.entity_number)) && midpoints.size === members.size ? midpoints : null;
+}
+
+/** Inserters whose places collide when this line is laid out as a straight row. */
+export function foldedLaneTiesOf(world: BuildWorld, line: BeltLine, pickups: readonly BeltPickup[], offset: Point | null): number[] {
+    const places = pickups.map(pickup => ({ ...pickup, at: world.entity(pickup.inserter)!.position }));
+    if (places.length < 2) return [];
+    const spread = (axis: "x" | "y") => Math.max(...places.map(p => p.at[axis])) - Math.min(...places.map(p => p.at[axis]));
+    const flow = line.flow_direction?.value;
+    const axis = flow != null ? (flow % 8 === 0 ? "y" : "x")
+        : offset !== null && (offset.x !== 0 || offset.y !== 0) ? (Math.abs(offset.y) > Math.abs(offset.x) ? "y" : "x")
+            : spread("y") > spread("x") ? "y" : "x";
+    return places.filter(p => places.some(other => other.piece !== p.piece && Math.abs(other.at[axis] - p.at[axis]) <= 1e-6))
+        .map(p => p.inserter);
+}
+
 /** The tiles from a drop piece to the side load its stream waits at (a belt fed from behind), and whether the side load's case was read */
 function sideLoadTiles(world: BuildWorld, drop: BeltPiece): { tiles: number | null; read: boolean } {
     let piece: BeltPiece | undefined = drop;

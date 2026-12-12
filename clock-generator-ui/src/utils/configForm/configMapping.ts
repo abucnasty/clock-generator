@@ -2,7 +2,7 @@ import { canonicalRate } from 'clock-generator/light';
 import type { Config, RuleSet } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
 import { withDefaultPickupType } from '../pickupGeometry';
-import { isContainerChest } from './formData';
+import { isContainerChest, sanitizePickupPathPositions } from './formData';
 import type {
     BeltLaneFormData,
     ChestFormData,
@@ -171,7 +171,8 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
 }
 
 /** The config of the form state, for export, validation and generation */
-export function formDataToConfig(config: ConfigFormData): Config {
+export function formDataToConfig(form: ConfigFormData): Config {
+    const config = sanitizePickupPathPositions(form);
     const { fluid_topology: topology, ...canonical } = canonicalRate(config);
     const machines = new Map(config.machines.map(machine => [machine.id, machine]));
     const layoutMatches = topology?.machines.every(profile => {

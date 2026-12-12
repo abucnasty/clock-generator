@@ -68,6 +68,7 @@ export interface InserterFormData {
         pickup_capture?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_capture'];
         pickup_length?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_length'];
         pickup_layout?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_layout'];
+        path_position?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['path_position'];
         pickup_lane_lines?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['pickup_lane_lines'];
         front_end_supply?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['front_end_supply'];
         drop?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['drop'] };
@@ -364,3 +365,22 @@ export const createDefaultConfig = (): ConfigFormData => ({
     belts: [],
     chests: [],
 });
+
+/** Keep only pickup path positions that fit the target and the belt's current lanes. */
+export function sanitizePickupPathPositions(form: ConfigFormData): ConfigFormData {
+    const repeated = (form.setpoint.copies ?? 1) > 1;
+    const laneCounts = new Map(form.belts.map(belt => [belt.id, belt.lanes.length]));
+    let changed = false;
+    const inserters = form.inserters.map(row => {
+        const { path_position, ...source } = row.source;
+        if (path_position === undefined) return row;
+        const count = row.source.type === 'belt' && !repeated ? laneCounts.get(source.id) ?? 0 : 0;
+        const first = count >= 1 ? path_position['1'] : undefined;
+        const second = count >= 2 ? path_position['2'] : undefined;
+        if ((first !== undefined || second !== undefined) && first === path_position['1'] && second === path_position['2']) return row;
+        changed = true;
+        if (first === undefined && second === undefined) return { ...row, source };
+        return { ...row, source: { ...source, path_position: { ...(first !== undefined && { '1': first }), ...(second !== undefined && { '2': second }) } } };
+    });
+    return changed ? { ...form, inserters } : form;
+}

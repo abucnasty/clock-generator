@@ -216,3 +216,50 @@ describe("the model run with copies in a row", () => {
         expect(lane.initial + lane.supplied - lane.items - taken).toBeLessThanOrEqual(4 * 16);
     });
 });
+
+describe("a lane with belt path positions", () => {
+    function folded(addPath: (index: number) => boolean): Config {
+        const config = rowConfig({}, { lane_end: { kind: "dead_end" } });
+        const inserters = [1, 2, 3, 4].map((id, index) => ({
+            id, position: { x: index === 0 || index === 3 ? 0.5 : 12.5, y: index < 2 ? 0.5 : 3.5 },
+            source: { type: "belt", id: 1, ...(addPath(index) && { path_position: { 1: 4.5 + 12 * index } }) },
+            sink: { type: "machine", id: index % 2 + 1 },
+        }));
+        return ConfigSchema.parse({ ...config, inserters });
+    }
+    const read = (row: SharedLaneLayout["rows"][number]) => row.takers.map(taker => [taker.inserter_id, taker.edge_tiles]);
+
+    it("lays out all four takers in path order, even without map positions, and runs one way", () => {
+        const config = folded(() => true);
+        const expected = [["inserter:1", 2], ["inserter:2", 14], ["inserter:3", 26], ["inserter:4", 38]];
+        expect(read(rowsOf(config, { x: 1, y: 0 }).rows[0])).toEqual(expected);
+        const unplaced = { ...config, inserters: config.inserters.map(({ position: _position, ...inserter }) => inserter) };
+        const { layouts } = sharedLaneRunsOf(unplaced).readings[0];
+        expect(layouts).toHaveLength(1);
+        expect(read(layouts[0].rows[0])).toEqual(expected);
+    });
+
+    it.each(["partial", "omitted"])("uses map positions and both ways when path positions are %s", coverage => {
+        const { layouts } = sharedLaneRunsOf(folded(index => coverage === "partial" && index !== 3)).readings[0];
+        expect(layouts.map(layout => read(layout.rows[0]))).toEqual([
+            [["inserter:1", 2], ["inserter:4", 2], ["inserter:2", 14], ["inserter:3", 14]],
+            [["inserter:2", 2], ["inserter:3", 2], ["inserter:1", 14], ["inserter:4", 14]],
+        ]);
+    });
+
+    it("reads finite nonnegative positions and rejects invalid positions and ends", () => {
+        const config = folded(() => false);
+        const one = config.inserters[0];
+        const parse = (source: object, sink: object = one.sink, copies = 1) =>
+            ConfigSchema.safeParse({ ...config, setpoint: { ...config.setpoint, copies }, inserters: [{ ...one, source, sink }] });
+        const valid = parse({ ...one.source, path_position: { 1: 0 } });
+        expect(valid.success && valid.data.inserters[0].source).toMatchObject({ path_position: { 1: 0 } });
+        for (const path_position of [{}, { 3: 0 }, { 1: -1 }, { 1: Infinity }, { 2: 0 }, { 1: null }]) {
+            expect(parse({ ...one.source, path_position }).success, JSON.stringify(path_position)).toBe(false);
+        }
+        expect(parse({ ...one.source, path_position: { 1: 1 } }, one.sink, 2).success).toBe(false);
+        expect(parse({ ...one.sink, path_position: { 1: 1 } }).success).toBe(false);
+        expect(parse(one.source, { ...one.sink, path_position: { 1: 1 } }).success).toBe(false);
+        expect(parse(one.sink, { ...one.source, path_position: { 1: 1 } }).success).toBe(false);
+    });
+});
