@@ -23,15 +23,21 @@ import { validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
 const sha = (content: Uint8Array | string) => createHash("sha256").update(content).digest("hex");
 type PackedMask = { arm: string; bits: string; sha256: string };
 const oracle = JSON.parse(decompressed(path.join(__dirname, "fixtures", "witness-feed-gates.json.zst"))) as {
-    period: number; buses: WitnessBus[]; masks: PackedMask[]; narrowProducerMasks: PackedMask[]; wideTerminalMasks: PackedMask[];
+    period: number; buses: WitnessBus[]; masks: PackedMask[]; narrowProducerMasks: PackedMask[]; narrowMixedMasks: PackedMask[];
 };
 const period = oracle.period;
 const terminal = new Map([["inserter:7", 3968], ["inserter:11", 3776], ["inserter:21", 3776], ["inserter:24", 3968]]);
-const pairs = [
-    { sink: "machine:3", item: "superconductor", producers: new Set(["machine:6"]) },
-    { sink: "machine:5", item: "superconductor", producers: new Set(["machine:2"]) },
-    ...["machine:3", "machine:5"].map(sink => ({ sink, item: "holmium-plate", producers: new Set(["machine:4"]) })),
-];
+const terminalMachines = ["machine:1", "machine:3", "machine:5", "machine:7"];
+const producersBySink = new Map([["machine:3", "machine:6"], ["machine:5", "machine:2"]]);
+const pairs = terminalMachines.flatMap(sink => {
+    const superconductorProducer = producersBySink.get(sink);
+    return [
+        { sink, item: "superconductor", producers: new Set(superconductorProducer === undefined ? [] : [superconductorProducer]) },
+        { sink, item: "holmium-plate", producers: new Set(producersBySink.has(sink) ? ["machine:4"] : []) },
+        { sink, item: "electronic-circuit", producers: new Set<string>() },
+        { sink, item: "battery", producers: new Set<string>() },
+    ];
+});
 let config: Config;
 
 beforeAll(async () => {
@@ -71,14 +77,15 @@ it("switches all feed and output arms with the independently witnessed masks", (
             oracle.masks.map(mask => Number(mask.arm.split(":")[1])));
         expect(result).not.toHaveProperty("modulo_blueprint");
         expect(result).not.toHaveProperty("subtick");
+        const wakes = 28066 * 3600 / (2 * period);
         expect(result.output_witness).toMatchObject({
             settled_bins: 40, start_shifts: Array.from({ length: 12 }, (_, i) => i * Math.floor(oracle.period / 12)),
-            feed_gates: { wake_ups_per_minute: 25842 * 3600 / (2 * period), reference_wake_ups_per_minute: 50374 * 3600 / (2 * period) },
+            feed_gates: { wake_ups_per_minute: wakes, reference_wake_ups_per_minute: 50374 * 3600 / (2 * period) },
         });
         expect(result.output_witness?.terminal.map(row => [row.inserter, row.items]).sort()).toEqual([
             ["inserter:11", 3776], ["inserter:21", 3776], ["inserter:24", 3968], ["inserter:7", 3968],
         ]);
-        expect(selected.assessment.wake_ups_per_minute).toBe(25842 * 3600 / (2 * period));
+        expect(selected.assessment.wake_ups_per_minute).toBe(wakes);
         expect(selected.description).toContain("verified supply inserters together");
         expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
 
@@ -142,7 +149,7 @@ it("switches all feed and output arms with the independently witnessed masks", (
             });
         });
         expect(exactRecoveries).toHaveLength(240);
-        console.log(JSON.stringify({ id: selected.id, conditions, maxWire, hashes, wakes: selected.assessment.wake_ups_per_minute,
+        console.log(JSON.stringify({ id: selected.id, combinators: blueprint.entities.length, conditions, maxWire, hashes, wakes,
             recoveries: { single: 80, shared: 160, skipped: 0 }, circuitDiffs: { cold: 0, settled: 0, lock: 0, restart: 0 },
             windowSha: sha(JSON.stringify(result.clock_windows)), blueprintSha: sha(encodeBlueprintFileBrowser({ blueprint })) }));
     } finally {
@@ -154,7 +161,11 @@ function withNarrowProducers(windows: ReadonlyMap<string, OpenRange[]>): Map<str
     return new Map([...windows, ...witnessWindows(programFor(oracle.narrowProducerMasks))]);
 }
 
-it("rejects narrow producer windows in settled and drained runs and accepts the protected windows", () => {
+function withNarrowMixed(windows: ReadonlyMap<string, OpenRange[]>): Map<string, OpenRange[]> {
+    return new Map([...windows, ...witnessWindows(programFor(oracle.narrowMixedMasks))]);
+}
+
+it("checks every terminal ingredient in settled, drained and empty starts", () => {
     const build = withoutOutsideSupply(config);
     const protectedWindows = witnessWindows(programFor(oracle.masks));
     const sample = (windows: Map<string, OpenRange[]>, options: ClockTrialOptions) =>
@@ -166,22 +177,35 @@ it("rejects narrow producer windows in settled and drained runs and accepts the 
         expect(table.error).toBeNull();
         return period - table.positionAt(table.last_tick + 1 - run.machine_stock!.ticks);
     }
-    const ceiling = new Map<string, number>();
-    const start_stock = (() => {
+    const { ceiling, drainedStock, emptyStock } = (() => {
         const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
-            { record_timetable: true, simulate_window_cycles: 4 });
+            { record_timetable: true, simulate_window_cycles: 14 });
         const refStock = reference.machine_stock!;
         const refStart = gridStart(reference);
-        expect(intermediateStarvation(refStock, refStart, refStart + 2 * period, pairs, ceiling)).toBeNull();
+        const refEnd = refStart + 12 * period;
+        expect(refStock.ticks).toBeGreaterThanOrEqual(refEnd);
+        const zero = new Map<string, number>();
+        const ceiling = new Map(pairs.map(pair => {
+            const { sink, item } = pair;
+            expect(refStock.machines.find(row => row.machine_id === sink)?.inputs[item]).toBeDefined();
+            return [`${sink}:${item}`, intermediateStarvation(refStock, refStart, refEnd, [pair], zero)?.maxRun ?? 0] as const;
+        }));
+        expect([...ceiling.values()]).toEqual([
+            0, 0, 34, 0,
+            0, 0, 14, 0,
+            0, 0, 14, 0,
+            0, 0, 34, 0,
+        ]);
         const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
         const boundary = 2 * period - 1;
-        return Object.fromEntries(refStock.machines.map(row => {
-            const empty = producers.has(row.machine_id);
+        const startStock = (isEmpty: (id: string) => boolean) => Object.fromEntries(refStock.machines.map(row => {
+            const empty = isEmpty(row.machine_id);
             const items = Object.fromEntries(Object.entries({ ...row.outputs, ...row.inputs }).map(([item, values]) =>
                 [item, empty ? 0 : values[boundary]]));
             return [row.machine_id, { items, crafting_progress: empty ? 0 : Math.max(0, row.crafting_progress[boundary]),
                 bonus_progress: empty ? 0 : Math.max(0, row.bonus_progress[boundary]) }];
         }));
+        return { ceiling, drainedStock: startStock(id => producers.has(id)), emptyStock: startStock(() => true) };
     })();
 
     const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number, checkStarvation = true) => {
@@ -201,62 +225,82 @@ it("rejects narrow producer windows in settled and drained runs and accepts the 
         }) : [];
         return { bins: count, badBins, starved };
     };
-    const previousWindows = new Map([...withNarrowProducers(protectedWindows), ...witnessWindows(programFor(oracle.wideTerminalMasks))]);
-    for (const [name, windows] of [["narrow", previousWindows], ["protected", protectedWindows]] as const) {
-        const settledOutput = (() => {
-            const physical = sample(windows, { stock_detail: "loop-windows", record_timetable: true, simulate_window_cycles: 42 });
-            return proof(physical, gridStart(physical), 40, false).badBins;
-        })();
-        const settled = (() => {
-            const margin = sample(windows, { record_timetable: true, simulate_window_cycles: 14 });
-            return proof(margin, gridStart(margin), 12);
-        })();
-        const fromDrained = (() => {
-            const drained = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
-            expect(drained.clock_tick_at_start).toBe(0);
-            expect(drained.timetable).toBeUndefined();
-            return proof(drained, 2 * period, 12);
-        })();
-        if (name === "narrow") {
-            expect(settledOutput).toBe(0);
-            expect(settled.badBins).toBe(0);
-            expect(settled.starved.map(({ sink, item, maxRun }) => [sink, item, maxRun])).toEqual([
-                ["machine:3", "superconductor", 30], ["machine:5", "superconductor", 30],
-            ]);
-            expect(fromDrained.badBins).toBeGreaterThanOrEqual(1);
-            expect(Math.max(...fromDrained.starved.map(row => row.maxRun))).toBe(50);
-        } else {
-            expect(settledOutput).toBe(0);
-            expect(settled).toEqual({ bins: 12, badBins: 0, starved: [] });
-            expect(fromDrained).toEqual({ bins: 12, badBins: 0, starved: [] });
-        }
-        console.log(JSON.stringify({ masks: name, settledOutput, settled, fromDrained }));
+    const settled = (windows: Map<string, OpenRange[]>) => {
+        const margin = sample(windows, { record_timetable: true, simulate_window_cycles: 14 });
+        return proof(margin, gridStart(margin), 12);
+    };
+    const fromStock = (windows: Map<string, OpenRange[]>, start_stock: typeof drainedStock) => {
+        const run = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
+        expect(run.clock_tick_at_start).toBe(0);
+        expect(run.timetable).toBeUndefined();
+        return proof(run, 2 * period, 12);
+    };
+
+    const previousWindows = withNarrowProducers(protectedWindows);
+    const narrowMixedWindows = withNarrowMixed(protectedWindows);
+    const producerSettled = settled(previousWindows);
+    const producerDrained = fromStock(previousWindows, drainedStock);
+    expect(producerSettled.badBins).toBe(0);
+    const shortages = (result: ReturnType<typeof proof>, ingredient: string) => result.starved
+        .filter(({ item }) => item === ingredient).map(({ sink, maxRun, referenceMax }) => [sink, maxRun, referenceMax]);
+    expect(shortages(producerSettled, "superconductor")).toEqual([["machine:3", 30, 0], ["machine:5", 30, 0]]);
+    expect(shortages(producerDrained, "superconductor")).toEqual(expect.arrayContaining([
+        ["machine:3", 50, 0], ["machine:5", 50, 0],
+    ]));
+    expect(producerDrained.badBins).toBeGreaterThanOrEqual(1);
+
+    const mixedDrained = fromStock(narrowMixedWindows, drainedStock);
+    const mixedEmpty = fromStock(narrowMixedWindows, emptyStock);
+    const mixedShortages = [["machine:3", 32, 14], ["machine:5", 32, 14]];
+    expect(shortages(mixedDrained, "electronic-circuit")).toEqual(mixedShortages);
+    expect(shortages(mixedEmpty, "electronic-circuit")).toEqual(mixedShortages);
+
+    const settledOutput = (() => {
+        const physical = sample(protectedWindows, { stock_detail: "loop-windows", record_timetable: true, simulate_window_cycles: 42 });
+        return proof(physical, gridStart(physical), 40, false);
+    })();
+    expect(settledOutput).toEqual({ bins: 40, badBins: 0, starved: [] });
+    const protectedSettled = settled(protectedWindows);
+    const protectedDrained = fromStock(protectedWindows, drainedStock);
+    const protectedEmpty = fromStock(protectedWindows, emptyStock);
+    for (const replay of [protectedSettled, protectedDrained, protectedEmpty]) {
+        expect(replay).toEqual({ bins: 12, badBins: 0, starved: [] });
     }
+    console.log(JSON.stringify({ ceiling: Object.fromEntries(ceiling), producerSettled, producerDrained, mixedDrained, mixedEmpty,
+        settledOutput, protectedSettled, protectedDrained, protectedEmpty }));
 });
 
-it("widens or opens a peer group when a settled run exposes starvation from a producer feed", () => {
+it("widens peer groups after producer and mixed-belt shortages", () => {
     const run = trial.runClockOnBuild;
     const candidates: Map<string, OpenRange[]>[] = [];
     const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
         // Keep the candidate windows without retaining the full recordings in the spy.
         replay.mockClear();
-        if (options?.simulate_window_cycles === 14 && options.stock_detail === "full") {
-            candidates.push(windows);
-            if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
+        if (windows.size > terminal.size && options?.stock_detail === "full") {
+            if (options.simulate_window_cycles === 14) {
+                candidates.push(windows);
+                if (candidates.length === 1) return run(build, withNarrowProducers(windows), cycle, logger, options, clocks);
+            }
+            if (options.simulate_window_cycles === 15 && windows === candidates[1]) {
+                return run(build, withNarrowMixed(windows), cycle, logger, options, clocks);
+            }
         }
         return run(build, windows, cycle, logger, options, clocks);
     });
     try {
         const result = runTaktWitnessTask(config, { logger: quiet })?.alternatives[0]?.result;
-        expect(candidates.length).toBeGreaterThan(1);
+        expect(candidates.length).toBeGreaterThanOrEqual(3);
         function duty(windows: Map<string, OpenRange[]>, arm: string) {
             return windows.get(arm)?.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) ?? period;
         }
-        const wider = oracle.narrowProducerMasks.map(({ arm }) => arm)
-            .filter(arm => duty(candidates[1], arm) > duty(candidates[0], arm));
-        expect(wider).toHaveLength(2);
+        const widened = (arms: readonly PackedMask[], before: number) => arms.map(({ arm }) => arm)
+            .filter(arm => duty(candidates[before + 1], arm) > duty(candidates[before], arm));
+        const widenedProducers = widened(oracle.narrowProducerMasks, 0);
+        const widenedMixed = widened(oracle.narrowMixedMasks, 1);
+        expect(widenedProducers).toHaveLength(2);
+        expect(widenedMixed).toEqual(["inserter:10", "inserter:19"]);
         expect(result?.output_witness?.feed_gates).toBeDefined();
-        console.log(JSON.stringify({ physicalCandidates: candidates.length, widenedOrOpened: wider }));
+        console.log(JSON.stringify({ physicalCandidates: candidates.length, widenedProducers, widenedMixed }));
     } finally {
         replay.mockRestore();
     }
