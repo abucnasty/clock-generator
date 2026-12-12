@@ -20,7 +20,7 @@ import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/che
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import logisticScaffold from '../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, leftOutRows, notReadText } from '../utils/blueprintPaste';
-import { targetToFill } from '../utils/pasteTarget';
+import { NO_TARGET_NOTE, targetToFill } from '../utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY, templateOf } from '../utils/researchProfiles';
 import { researchChoiceOf } from '../utils/researchLine';
 import { PASTE_PROMPTS } from '../utils/wayIn';
@@ -159,6 +159,21 @@ describe('a pasted blueprint', () => {
     }
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
+
+    it('shows the unknown setpoint note for a blueprint without a suggested setpoint or product choice', async () => {
+        validate.mockImplementation(async (query: EngineQuery) => {
+            if (query.kind !== 'pasted-blueprint') return incoming;
+            const answer = blueprintAnswer(query);
+            return answer.kind === 'build' ? { ...answer, suggested_target: Option.none } : answer;
+        });
+        Render();
+        await pasteText(iron);
+        const panel = within(await dialogOpen());
+        expect(panel.queryByText(/Choose one as the setpoint/)).toBeNull();
+        expect(panel.getByRole<HTMLInputElement>('combobox', { name: 'Setpoint item' }).value).toBe('');
+        expect(panel.queryByText(NO_TARGET_NOTE)).not.toBeNull();
+    });
+
     describe('circuit settings in a paste', () => {
         const checkText = (row: number) => `Inserter ${row} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
         const filtersOf = (dialog: HTMLElement, row = 2) => within(dialog).getByRole('group', { name: `Inserter ${row} filters` });
@@ -647,6 +662,65 @@ describe('a pasted blueprint', () => {
             await within(dialog).findByText('Section 1 picked: 2 machines');
             return { user, dialog };
         }
+
+        describe.each([
+            {
+                name: 'hand-cut section',
+                pickerName: 'Product to clock',
+                open: openTwoProductSection,
+                instruction: sectionInstruction,
+                products: ['iron-gear-wheel', 'pipe'],
+                selected: { item: 'pipe', label: 'pipe' },
+            },
+            {
+                name: 'whole paste',
+                pickerName: 'Section to clock',
+                open: async () => {
+                    const { user } = Render();
+                    await pasteText(independent(false));
+                    return { user, dialog: await dialogOpen() };
+                },
+                instruction,
+                products: ['iron-gear-wheel', 'copper-cable'],
+                selected: { item: 'copper-cable', label: 'copper.cable' },
+            },
+        ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: pickerInstruction, products, selected }) => {
+            it.each([
+                { target: 'an empty setpoint', empty: true },
+                { target: 'a stone setpoint', empty: false },
+            ])('omits the note while the picker is pending with $target', async ({ empty }) => {
+                if (empty) props.currentForm.setpoint = createDefaultConfig().setpoint;
+                props.target = props.currentForm.setpoint;
+                const { dialog } = await open();
+                const panel = within(dialog);
+                const picker = within(await panel.findByRole('radiogroup', { name: pickerName }));
+                expect(panel.getAllByText(pickerInstruction).length).toBeGreaterThan(0);
+                const alert = panel.getByRole('alert', { name: 'This paste cannot be imported yet:' });
+                expect(alert.textContent).toContain(pickerInstruction);
+                const radios = picker.getAllByRole<HTMLInputElement>('radio');
+                expect(radios.map(radio => radio.value).sort()).toEqual([...products].sort());
+                expect(radios.every(radio => !radio.checked)).toBe(true);
+                assertBlocked();
+                expect(panel.queryByText(NO_TARGET_NOTE)).toBeNull();
+            });
+
+            it('omits the note once the chosen product supplies the setpoint', async () => {
+                props.currentForm.setpoint = createDefaultConfig().setpoint;
+                props.target = props.currentForm.setpoint;
+                const { user, dialog } = await open();
+                const panel = within(dialog);
+                const picker = within(await panel.findByRole('radiogroup', { name: pickerName }));
+                await user.click(picker.getByRole('radio', { name: new RegExp(`^${selected.label}$`, 'i') }));
+                await status(dialog, selected.label);
+                const setpoint = panel.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
+                expect(setpoint.checked).toBe(true);
+                expect(setpoint.disabled).toBe(true);
+                expect(panel.queryByText(NO_TARGET_NOTE)).toBeNull();
+                await vi.waitFor(() => expect(apply().disabled).toBe(false));
+                await user.click(apply());
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint.item).toBe(selected.item);
+            });
+        });
 
         it('chooses the slower product inside the hand-cut section and applies it over the destination item', async () => {
             const { user, dialog } = await openTwoProductSection();
