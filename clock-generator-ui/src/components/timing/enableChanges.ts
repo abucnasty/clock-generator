@@ -1,0 +1,48 @@
+import type { ClockAlternativeView } from '../../worker/types';
+import { lastTickOf, normalizeWindows } from '../../utils/wakeWindows';
+
+export interface EnableChange { tick: number; on: number[]; changed: boolean }
+
+/** Sweep inclusive window endpoints. Keep handoffs even if the number enabled stays constant. */
+export function enableChanges(ids: number[], windows: ClockAlternativeView['clockWindows'], windowTicks: number, range: { start: number; end: number }): EnableChange[] {
+    // A fractional cycle still has an inclusive final tick. Repeat on the next whole tick.
+    const period = lastTickOf(windowTicks) + 1;
+    const domain = { start: Math.floor(range.start), end: Math.ceil(range.end) };
+    const edges = new Map<number, Map<number, boolean>>();
+    const active = new Set<number>();
+    const edge = (tick: number, id: number, enabled: boolean) => {
+        if (tick < domain.start || tick >= domain.end) return;
+        if (!edges.has(tick)) edges.set(tick, new Map());
+        edges.get(tick)!.set(id, enabled);
+    };
+    edges.set(domain.start, new Map());
+    if (period <= 0) return [];
+    const previous = (domain.start + period - 1) % period;
+    for (const id of ids) {
+        const raw = windows[`inserter:${id}`];
+        if (!raw) { active.add(id); continue; }
+        const segments = normalizeWindows(raw, period).flatMap(window => window.segments);
+        if (segments.some(segment => segment.start <= previous && previous <= segment.end)) active.add(id);
+        // Apply starts last so a window spanning the seam remains on.
+        for (let offset = domain.start - domain.start % period; offset < domain.end; offset += period) {
+            for (const segment of segments) edge(offset + (segment.end + 1) % period, id, false);
+            for (const segment of segments) edge(offset + segment.start, id, true);
+        }
+    }
+    const changes: EnableChange[] = [];
+    for (const [tick, toggles] of [...edges].sort(([a], [b]) => a - b)) {
+        let changed = false;
+        for (const [id, enabled] of toggles) {
+            if (active.has(id) !== enabled) changed = true;
+            if (enabled) active.add(id);
+            else active.delete(id);
+        }
+        if (changed || tick === domain.start) changes.push({ tick, changed, on: ids.filter(id => active.has(id)) });
+    }
+    return changes;
+}
+
+export function adjacentChange(changes: EnableChange[], tick: number, direction: -1 | 1) {
+    return direction === 1 ? changes.find(change => change.tick > tick)?.tick
+        : changes.reduce<number | undefined>((last, change) => change.changed && change.tick < tick ? change.tick : last, undefined);
+}

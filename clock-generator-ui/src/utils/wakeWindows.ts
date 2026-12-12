@@ -90,15 +90,9 @@ function alwaysOnNamedOf(reason: AlwaysOnReason | undefined, entityNames: Readon
     return id === undefined ? undefined : entityNames?.[id];
 }
 
-const TICKS_PER_SECOND = 60;
-
 /** Last tick of a window cycle: a window cycle of 600 ticks runs 0 to 599, a subtick one of 550.957 runs 0 to 550 */
 export function lastTickOf(window_cycle_ticks: number): number {
     return Number.isInteger(window_cycle_ticks) ? window_cycle_ticks - 1 : Math.floor(window_cycle_ticks);
-}
-
-export function ticksToSeconds(ticks: number): number {
-    return ticks / TICKS_PER_SECOND;
 }
 
 export function windowLengthTicks(window: Pick<WakeWindow, 'segments'>): number {

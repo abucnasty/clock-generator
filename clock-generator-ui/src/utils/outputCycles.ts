@@ -1,7 +1,7 @@
 import type { TimelineRange } from './timelineInspection';
 
 interface OutputCycle extends TimelineRange { partial: boolean }
-export interface OutputCycles { cycleTicks: number; end: number; count: number }
+interface OutputCycles { cycleTicks: number; end: number; count: number }
 
 /** The Swing Plan's saved cycle length defines the segments. Actual craft events do not define these boundaries.
  * Keep the model constant-sized even when a fractional cycle gives a large cycle count. */

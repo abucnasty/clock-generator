@@ -56,10 +56,3 @@ export function lanesShownOf(clock: Pick<ClockAlternativeView, 'checkedLanes' | 
     // the engine gives no checked lanes for a build of one copy; for more copies, the clock is of an engine before the check
     return { kind: 'sentence', text: clock.copies <= 1 ? DIAGNOSTICS_COPY.oneCopy : DIAGNOSTICS_COPY.keptBefore };
 }
-
-/**
- * Whether the card links to the clock's Diagnostics: a clock with a cause on a shared lane, with the note on why it is not
- * stable, or with the output of its window cycles to draw (the engine's reason `oscillation`)
- */
-export const hasDiagnostics = (clock: Pick<ClockAlternativeView, 'insights' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): boolean =>
-    Boolean(clock.checkedLanes?.cause) || notesOf(clock).diagnostics !== undefined || clock.asBuilt?.output_reason !== undefined;

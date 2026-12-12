@@ -19,9 +19,7 @@ export interface TimelineInspection {
     replayViewport?: { x: number; y: number; zoom: number };
 }
 export const DEFAULT_INSPECTION: TimelineInspection = { view: 'windows', run: 'clock', entityId: null, tick: 0, ranges: {}, signals: ['state', 'inventory', 'transfers'] };
-export const SIGNAL_GROUPS: TimelineSignalGroup[] = ['state', 'inventory', 'transfers', 'buffers', 'progress', 'hand', 'fuel', 'production', 'throughput'];
-export const timelineEntityName = (entity: Pick<TimelineEntity, 'id' | 'type' | 'recipe'>, recipeLabel: (id: string) => string) =>
-    `${entity.type[0].toUpperCase()}${entity.type.slice(1)} ${entity.id.split(':')[1]}${entity.recipe ? ` · ${recipeLabel(entity.recipe)}` : ''}`;
+const SIGNAL_GROUPS: TimelineSignalGroup[] = ['state', 'inventory', 'transfers', 'buffers', 'progress', 'hand', 'fuel', 'production', 'throughput'];
 
 export function validInspection(value: unknown): TimelineInspection {
     const input = value && typeof value === 'object' ? value as Partial<TimelineInspection> : {};
@@ -97,18 +95,7 @@ export function timelinePoints(series: TimelineSeries, range: TimelineRange, pix
     return result;
 }
 
-export function relatedTimelineEntities(recording: TimelineRecording, selected: TimelineEntity): TimelineEntity[] {
-    const ids = new Set([selected.id]);
-    if (selected.source) ids.add(selected.source);
-    if (selected.sink) ids.add(selected.sink);
-    for (const entity of recording.entities) if (entity.source === selected.id || entity.sink === selected.id) ids.add(entity.id);
-    return recording.entities.filter(entity => ids.has(entity.id));
-}
-export function relevantTimelineEvents(recording: TimelineRecording, selected: TimelineEntity): TimelineEvent[] {
-    const ids = new Set(relatedTimelineEntities(recording, selected).map(entity => entity.id));
-    return recording.events.filter(event => ids.has(event.entity_id));
-}
-export interface TimelineWait { entityId: string; state: string; start: number; end: number }
+interface TimelineWait { entityId: string; state: string; start: number; end: number }
 /** Recorded waits, not automatically faults: a deliberately batched clock can legitimately wait. */
 export function timelineWaits(recording: TimelineRecording, entityId: string): TimelineWait[] {
     const entity = recording.entities.find(candidate => candidate.id === entityId);
@@ -165,14 +152,6 @@ export function timelineStateDurations(recording: TimelineRecording, entityId: s
         totals.set(state, (totals.get(state) ?? 0) + ticks);
     }
     return [...totals].map(([state, ticks]) => ({ state, ticks, share: ticks / recording.end_tick }));
-}
-
-
-export function timelineSignalPreset(groups: readonly TimelineSignalGroup[]): 'default' | 'states' | 'custom' {
-    const selected = new Set(groups);
-    if (selected.size === 1 && selected.has('state')) return 'states';
-    if (selected.size === DEFAULT_INSPECTION.signals.length && DEFAULT_INSPECTION.signals.every(group => selected.has(group))) return 'default';
-    return 'custom';
 }
 
 /** All timeline surfaces use the same effective selection, including fresh or stale saved contexts. */

@@ -73,7 +73,7 @@ export type GlossaryId =
  * The glossary's wakeup, in the user's words (the repo glossary's alarm and sleep are maintainer words). Its case of a
  * switched-off inserter is provisional; edit it here, and only here.
  */
-export const WAKEUP_DEFINITION: string = 'One time the game checks an inserter that is waiting. This happens because a machine it waits on started a '
+const WAKEUP_DEFINITION: string = 'One time the game checks an inserter that is waiting. This happens because a machine it waits on started a '
     + 'craft (inputs), or finished a craft or paid out productivity (outputs). Each is a small check that moves little or nothing. '
     + 'Fewer wakeups cost less UPS. It counts also when the clock has switched the inserter off. The clock switching an '
     + 'inserter on is not a wakeup. Only the switched-off case is provisional: seen on three builds in Factorio 2.1.24, its '
@@ -83,12 +83,12 @@ export const WAKEUP_DEFINITION: string = 'One time the game checks an inserter t
  * The signals a clock sends, in the user's words. A signal here is the game's: the output a decider combinator sends. It is
  * counted once for each enable window that opens on a decider, as the engine counts it (`signalsPerMinuteOf`).
  */
-export const SIGNAL_DEFINITION: string = 'A signal is the output a decider sends when one of its enable windows opens. It switches on every '
+const SIGNAL_DEFINITION: string = 'A signal is the output a decider sends when one of its enable windows opens. It switches on every '
     + 'inserter wired to that decider. Inserters that share a decider share its signals. Each signal costs the game time. '
     + 'How a signal compares with a wakeup is not measured.';
 
 /** In the order the popover lists them; the expert terms last */
-export const GLOSSARY: readonly GlossaryEntry[] = [
+const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'swing',
         term: 'swing',
@@ -423,9 +423,3 @@ export function glossaryWithFocus(focus: readonly GlossaryId[]): { related: Glos
         rest: GLOSSARY.filter(entry => !wanted.has(entry.id)),
     };
 }
-
-/** The terms the clock table's (i) buttons open the Terms with, first */
-export const TERMS_FOCUS = {
-    wakeUps: ['wakeup', 'enable-window'],
-    signals: ['signal', 'wakeup', 'enable-window'],
-} as const satisfies Record<string, readonly GlossaryId[]>;
