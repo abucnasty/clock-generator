@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: count full cycles for wake-up and signal rates and prefer shorter otherwise equal clocks (#TBD)
+## fix: count full clock cycles and prefer shorter ties (#1069)
 
 The simulator measures wake-ups and signals over every update of a complete steady repeat. Ranking compares recovery in elapsed ticks and then prefers the shorter window cycle when the preceding keys tie. The 101-job comparison has ten selection moves and no verdict, hold or production-rate changes.
 

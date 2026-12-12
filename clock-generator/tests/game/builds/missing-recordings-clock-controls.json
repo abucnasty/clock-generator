@@ -1145,7 +1145,7 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 0,
+    "pr": 1069,
     "commit": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
     "frozen_head": "860919bd88108b3ccba2b311cf3d8b4a13e17a5e",
     "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest.",
