@@ -23,7 +23,8 @@ import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
 import { chestDrillFallbackConfig, ChestDrillClock, hasPlannedChestDrill } from "./chest-drill-windows";
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from "./enable-control-router";
-import { ClockBelt, clockBeltLabel, delayedHandRoomTicks, fuelRoomTicks } from "./clock";
+import { ClockBelt, clockBeltLabel, delayedHandRoomTicks, fuelRoomTicks, type SerializableClockWindows } from "./clock";
+import { OpenRange } from "../data-types";
 import { timeDivisionWindowsClock } from "./candidates/time-division-windows";
 import { pitchPickupsClock } from "./candidates/pitch-pickups";
 import { perHandWindowsClock } from "./candidates/round-robin-polling";
@@ -189,7 +190,7 @@ export interface ClockAlternativeContext {
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
     /** The actual whole-swing plan of a primary that can seed longer repeats. */
-    lcm_repeat?: { terminal_swing_count: number; computed_lcm: number };
+    lcm_repeat?: { terminal_swing_count: number; computed_lcm: number; primary: RepeatWindows; primary_plan?: RepeatWindows };
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
@@ -605,6 +606,45 @@ const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter move
     + "where every inserter takes from a machine or a chest and moves a whole number of hands each window cycle.";
 
 /** Try longer repeats at the same planner swing count, before any of them reaches simulation. */
+type RepeatWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
+
+const TILED_LCM_REPEAT = Symbol("tiled LCM repeat");
+
+/** Compare the enable windows, including drill windows and fuel windows on their own clocks. */
+function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number): boolean {
+    const ownClocks = (clock: RepeatWindows) => Object.entries(clock.unplanned_inserter_clocks ?? {})
+        .filter(([, control]) => control.own_clock);
+    const primary_own = ownClocks(primary);
+    const repeat_own = ownClocks(repeat);
+    if (primary_own.length !== repeat_own.length || primary_own.some(([id, control]) => {
+        const other = repeat.unplanned_inserter_clocks?.[id];
+        return other?.own_clock !== true || other.modulus !== control.modulus
+            || other.window.start !== control.window.start || other.window.end !== control.window.end;
+    })) return false;
+
+    const reduce = (ranges: SerializableClockWindows[string]) =>
+        OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
+    const primary_windows = Object.entries(primary.clock_windows).filter(([, ranges]) => ranges.length > 0);
+    if (primary_windows.length !== Object.values(repeat.clock_windows).filter(ranges => ranges.length > 0).length) return false;
+    return primary_windows.every(([id, ranges]) => {
+        const tiled = reduce(Array.from({ length: multiplier }, (_, index) => ranges.map(({ start, end }) =>
+            ({ start: start + index * ticks, end: end + index * ticks }))).flat());
+        const actual = reduce(repeat.clock_windows[id] ?? []);
+        return tiled.length === actual.length && tiled.every((range, index) =>
+            range.start_inclusive === actual[index].start_inclusive && range.end_inclusive === actual[index].end_inclusive);
+    });
+}
+
+function uncheckedRepeatWindows(config: Config, options: GenerateClockOptions): BlueprintGenerationResult {
+    // Compare the planned clock with room for belt pickups before the starts used to choose that room or shape the windows.
+    return generateClockForConfig(config, { ...options, verify_as_built: false, lane_hand_room: "always",
+        fuel_consumption_view: false, modulo_blueprint: false });
+}
+
+function repeatWindowsOf(result: BlueprintGenerationResult): RepeatWindows {
+    return { clock_windows: result.clock_windows, unplanned_inserter_clocks: result.unplanned_inserter_clocks };
+}
+
 function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, quiet: QuietAlternativeOptions): AlternativeDefinition[] {
     const plan = context.lcm_repeat;
     if (plan === undefined || config.overrides?.lcm !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
@@ -622,13 +662,23 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
             repeat_lcm: lcm,
             planned_on,
             run: () => {
+                const preservesPlan = (result: BlueprintGenerationResult) => result.simulation_duration.ticks === ticks
+                    && result.computed_lcm === computed_lcm && plannedTerminalSwingCount(result.output_cycle_plan) === terminal_swing_count;
+                if (plan.primary_plan !== undefined && quiet.shared_windows !== true
+                    && quiet.lane_hand_room !== "never" && quiet.lane_hand_room !== "inside") {
+                    const unchecked = uncheckedRepeatWindows(planned_on, quiet);
+                    if (!preservesPlan(unchecked)) {
+                        throw new Error("The longer repeat did not preserve the primary output cycle plan.");
+                    }
+                    if (tilesPrimary(plan.primary_plan, unchecked, context.window_cycle_ticks, multiplier)) throw TILED_LCM_REPEAT;
+                }
                 const result = generateClockForConfig(planned_on, {
                     ...quiet, takt_window_room: { call: "higher_swings", swings: terminal_swing_count },
                 });
-                if (result.simulation_duration.ticks !== ticks || result.computed_lcm !== computed_lcm
-                    || plannedTerminalSwingCount(result.output_cycle_plan) !== terminal_swing_count) {
+                if (!preservesPlan(result)) {
                     throw new Error("The longer repeat did not preserve the primary output cycle plan.");
                 }
+                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier)) throw TILED_LCM_REPEAT;
                 return { ...result, used_terminal_swing_count: terminal_swing_count };
             },
             no_shared_windows: true,
@@ -1057,6 +1107,7 @@ export function runAlternativeOf(
     try {
         result = definition.run();
     } catch (error) {
+        if (error === TILED_LCM_REPEAT) return null;
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
@@ -1513,14 +1564,29 @@ function planPrimaryAndTasks(
     };
     const terminal_swing_count = result === null ? undefined : plannedTerminalSwingCount(result.output_cycle_plan);
     const { ticks, exact_ticks } = result?.simulation_duration ?? { ticks: 0 };
-    const can_repeat = result !== null && terminal_swing_count !== undefined && Number.isInteger(terminal_swing_count) && terminal_swing_count > 0
+    const can_repeat = result !== null && !refused
+        && terminal_swing_count !== undefined && Number.isInteger(terminal_swing_count) && terminal_swing_count > 0
         && Number.isInteger(ticks) && ticks > 0 && (exact_ticks === undefined || exact_ticks.denominator === 1)
         && !observedWindowCycleExceedsLimit(ticks * 2)
         && !plannedWithFractionalSwings(result.output_cycle_plan) && !isFluidSetpoint(config)
         && config.setpoint.counts !== "destroyed" && result.exhaust === undefined && result.primitive_round_robin_polling === undefined
         && config.overrides?.lcm === undefined && config.overrides?.terminal_swing_count === undefined;
+    const primary_plan = can_repeat && options.shared_windows !== true ? timedMaker(PRIMARY_PLANNING_MAKER, () => {
+        try {
+            const planned = uncheckedRepeatWindows({ ...config, overrides: { ...config.overrides, derive_clock_windows: false,
+                terminal_swing_count, lcm: result.used_lcm } },
+            { ...options, fuel_hand_room: Object.keys(result.fuel_hand_room_ticks).length > 0 });
+            return planned.simulation_duration.ticks === ticks ? repeatWindowsOf(planned) : undefined;
+        } catch (error) {
+            if (isInternalError(error)) throw error;
+            return undefined;
+        }
+    }) : undefined;
     const context: ClockAlternativeContext = {
-        ...(can_repeat && { lcm_repeat: { terminal_swing_count, computed_lcm: result.computed_lcm } }),
+        ...(can_repeat && { lcm_repeat: {
+            terminal_swing_count, computed_lcm: result.computed_lcm,
+            primary: repeatWindowsOf(result), primary_plan,
+        } }),
         ...(result?.primitive_round_robin_polling === undefined ? {} : { secondary_planning: {
             source: "primitive-primary" as const, terminal_swing_count: result.primitive_round_robin_polling.terminal_swing_count } }),
         swings: result === null ? hand_refusal.terminal_swing_count : terminalCountForAlternativePlanning(result),

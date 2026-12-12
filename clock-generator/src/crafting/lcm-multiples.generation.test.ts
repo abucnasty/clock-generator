@@ -111,10 +111,16 @@ test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, 
     expect(new Set(alternatives.map(clock => clock.id)).size).toBe(alternatives.length);
 });
 
+test("keeps the 240-tick Copper Cable Fast clock when a longer repeat only tiles it", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+    const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
+    expect(alternatives[selected_index].result.simulation_duration.ticks).toBe(240);
+    expect(alternatives.some(clock => /_lcm_/.test(clock.id))).toBe(false);
+});
+
 test.each([
     { config: twin([5], 1.2), period: 800, computed: 1, repeats: [[2, 1600], [3, 2400]] },
     { config: twin([5], 960 / 801), period: 801, computed: 1, repeats: [[2, 1602]] },
-    { config: twin([5], 2, 16, 8), period: 480, computed: 2, repeats: [[4, 960], [6, 1440]] },
 ])("offers the in-bounds repeats at $period ticks with computed LCM $computed", ({ config, period, computed, repeats }) => {
     const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
     expect(context.window_cycle_ticks).toBe(period);
@@ -124,6 +130,18 @@ test.each([
         const result = runClockAlternativeTask(config, structuredClone(context), `lcm-${lcm}`, { logger: quiet })?.alternatives[0]?.result;
         expect(result).toMatchObject({ simulation_duration: { ticks }, computed_lcm: computed, used_lcm: lcm });
         expect(plannedTerminalSwingCount(result!.output_cycle_plan)).toBe(1);
+    }
+});
+
+test("offers multiples of a computed LCM greater than one even if the repeat plans tile the primary", () => {
+    const config = twin([5], 2, 16, 8);
+    const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
+    expect(primary?.alternatives[0]?.result.computed_lcm).toBe(2);
+    expect(context.window_cycle_ticks).toBe(480);
+    const repeats = tasks.filter(task => task.id.startsWith("lcm-"));
+    expect(repeats.map(task => task.id)).toEqual(["lcm-4", "lcm-6"]);
+    for (const task of repeats) {
+        expect(runClockAlternativeTask(config, structuredClone(context), task.id, { logger: quiet })).toBeNull();
     }
 });
 
