@@ -121,6 +121,7 @@ pub struct Env<'a> {
     pub containers: &'a mut [Container],
     pub belts: &'a mut Belts,
     pub sched: &'a mut Scheduling,
+    pub(crate) casting: Option<&'a mut crate::fluid::pacing::CastingStock>,
     pub tick: i64,
 }
 
@@ -134,7 +135,23 @@ pub enum SleepReason {
 
 // ---- hand.ts: takeIntoHand, dropFromHand ----
 
+fn fluid_pickup_denied(
+    empty: bool, drop: &Drop, casting: &mut Option<&mut crate::fluid::pacing::CastingStock>,
+) -> bool {
+    if let (true, Drop::Machine { machine, .. }, Some(stock)) = (empty, drop, casting) {
+        return stock.denies_pickup(*machine);
+    }
+    false
+}
+
 fn take_into_hand(ins: &mut Inserter, env: &mut Env, item: Item, quantity: f64) {
+    if let (Some(timeline), Drop::Machine { machine, .. }, None) =
+        (env.sched.fluid_timeline.as_mut(), &ins.drop, ins.held)
+    {
+        if quantity > 0.0 {
+            timeline.pickup(ins.index, *machine);
+        }
+    }
     match &mut ins.held {
         Some((_, held)) => *held += quantity,
         None => ins.held = Some((item, quantity)),
@@ -234,6 +251,9 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
             let index = ins.index_of(item);
             let slot = if index >= 0 { slots[index as usize] } else { env.machines[machine].slot_of(item) };
             env.machines[machine].insert_at(slot, item, amount, env.sched);
+            if let Some(timeline) = env.sched.fluid_timeline.as_mut() {
+                timeline.drop_hand(ins.index, machine);
+            }
             drop_from_hand(ins, env, amount);
             ins.drop_ticks += 1;
         }
@@ -359,6 +379,11 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
                 return 0.0;
             }
         }
+        if env.casting.is_some() && ins.held.is_none() && stock.peek_with(tick, shared_lanes).is_some()
+            && fluid_pickup_denied(true, &ins.drop, &mut env.casting)
+        {
+            return 0.0;
+        }
         let lane = &mut lanes[belt_lanes[index]];
         let limit = libm::fminimum(lane.stack_size, capacity);
         let quantity = lane.take(stock, shared_lanes, tick, limit);
@@ -442,6 +467,9 @@ fn turning_take(ins: &mut Inserter, env: &mut Env, may_take: &dyn Fn(Item) -> bo
     };
     let (angle, radius) = radius.bend_target(index, position).unwrap_or_else(|| arm.place(index, position));
     if !arm.step_with_budget(angle, radius, true, &mut budget) || taken_already {
+        return None;
+    }
+    if fluid_pickup_denied(ins.held.is_none(), &ins.drop, &mut env.casting) {
         return None;
     }
     let lane = &mut lanes[belt_lanes[index]];
@@ -613,6 +641,9 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
                 ins.pickup_ticks += 1;
                 return Ok(());
             }
+            if fluid_pickup_denied(held.is_none(), &ins.drop, &mut env.casting) {
+                return Ok(());
+            }
             env.containers[container].check_take(item, quantity)?;
             ins.pickup_ticks += 1;
             take_into_hand(ins, env, item, quantity);
@@ -648,6 +679,9 @@ pub(crate) fn pickup_pickup(ins: &mut Inserter, env: &mut Env) -> Result<(), Str
             };
             let quantity = libm::fminimum(ins.hand_size_of[item] - held.map(|h| h.1).unwrap_or(0.0), output_quantity);
             if quantity <= 0.0 {
+                return Ok(());
+            }
+            if fluid_pickup_denied(held.is_none(), &ins.drop, &mut env.casting) {
                 return Ok(());
             }
             take_into_hand(ins, env, item, quantity);
@@ -1190,6 +1224,7 @@ mod tests {
         let read = std::cell::Cell::new(0);
         let hand = &mut w.inserters[0];
         let mut env = Env {
+            casting: None,
             rule_read: Some(&read), machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 1,
         };
@@ -1259,7 +1294,7 @@ mod tests {
         // The original direct hand port had no notification scheduler or pickup arm.
         hand.notification_scheduling = false;
         hand.arm = None;
-        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+        let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
         let limit = env.machines[0].ingredients_blocked_at;
         let output = env.machines[0].output_item.unwrap();
@@ -1276,7 +1311,7 @@ mod tests {
         }
         let mut w = clearing_a_machine(false);
         let hand = &mut w.inserters[0];
-        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+        let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
         let source = env.machines[0].output_item.unwrap();
         let output = env.machines[1].output_item.unwrap();
@@ -1290,7 +1325,7 @@ mod tests {
         let mut w = belt_machine("iron-gear-wheel", 12);
         let hand = w.inserters.iter_mut().find(|ins| ins.from_belt).unwrap();
         hand.arm = None;
-        let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+        let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
             belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
         for expected in [4.0, 8.0, 12.0, 12.0] {
             env.tick += 1;
@@ -1312,7 +1347,7 @@ mod tests {
                 hand.control = game_clock(20, vec![at], vec![19], 0);
                 hand.control.decider_build_order = own;
             }
-            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
                 belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
             for (index, &answer) in expected.iter().enumerate() {
                 let m = &mut env.machines[1];
@@ -1344,7 +1379,7 @@ mod tests {
         for already_waiting in [false, true] {
             let mut w = machine.clone();
             let hand = &mut w.inserters[0];
-            let mut env = Env { rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+            let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
                 belts: &mut w.belts, sched: &mut w.sched, tick: 1 };
             env.machines[1].output_blocked_after_last_tick = true;
             if already_waiting {

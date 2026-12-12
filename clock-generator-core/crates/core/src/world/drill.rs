@@ -1,4 +1,5 @@
 use super::update::{placer_accepts, placer_insert};
+use crate::fluid::timeline::Timeline;
 use super::belts::Belts;
 use super::{Container, Control, Inventory, Item, Machine, Target};
 
@@ -87,7 +88,7 @@ impl Drill {
     /// left mine (Mining.mine with the share of the tick its energy pays: an electric drill's whole tick, a burner drill's
     /// buffer over a tick's energy; then the energy spent, which tops a burner drill's buffer up: Mining.keepsWorking)
     /// Returns the change of status of the control rule, where there was one (from, to)
-    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], belts: &mut Belts, now: i64, enabled: bool) -> Result<Option<(u8, u8)>, String> {
+    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], belts: &mut Belts, now: i64, enabled: bool, fluid_timeline: Option<&mut Timeline>) -> Result<Option<(u8, u8)>, String> {
         let from = self.status;
         let item = self.item;
         let waiting = self.held.get(item);
@@ -123,7 +124,7 @@ impl Drill {
                 self.attempted_drop = true;
                 if inventory_offer > 0.0 {
                     self.held.remove(item, inventory_offer);
-                    placer_insert(&self.target, 0, item, inventory_offer, machines, containers)?;
+                    placer_insert(&self.target, 0, item, inventory_offer, machines, containers, fluid_timeline)?;
                     self.results_placed += inventory_offer;
                 }
                 if self.held.get(item) > 0.0 {

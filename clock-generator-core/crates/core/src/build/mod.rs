@@ -119,6 +119,11 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
     Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
 }
 
+/// OverloadMultiplier.fromCraftingSpeed.
+pub(crate) fn overload_multiplier(crafting_speed: f64, recipe_energy: f64) -> f64 {
+    ((1.166 / (recipe_energy / crafting_speed)).ceil() + 1.0).clamp(2.0, 100.0)
+}
+
 /// A machine of the config, with its burner reading the fuels its input hands can supply.
 fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str) -> bool) -> Res<Machine> {
     let id = format!("machine:{}", m.id);
@@ -142,8 +147,8 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&str
     if !(m.crafting_speed > 0.0) {
         return Err(format!("{id}: crafting speed {}", m.crafting_speed));
     }
-    // OverloadMultiplier.fromCraftingSpeed, AutomatedInsertionLimit.fromIngredient
-    let overload = ((1.166 / (recipe.energy_required / m.crafting_speed)).ceil() + 1.0).clamp(2.0, 100.0);
+    // AutomatedInsertionLimit.fromIngredient
+    let overload = overload_multiplier(m.crafting_speed, recipe.energy_required);
     let limits = recipe.ingredients.iter().map(|(_, a)| (a * overload).ceil()).collect();
     // mainOutputBlock: a furnace-class machine and a recipe of no item ingredient block at the stack, any other at the
     // overload times the main product's amount

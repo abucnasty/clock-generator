@@ -35,7 +35,7 @@ fn physical_slot_transfers_refuse_before_hand_machine_drill_or_storage_writes() 
         w.inserters[0].hand_size_of[item] = 0.5;
         let before = transfer_snapshot(&w);
         let env = |w: &mut World, pickup: bool| {
-            let mut env = Env { machines: &mut w.machines, containers: &mut w.containers, belts: &mut w.belts,
+            let mut env = Env { casting: None, machines: &mut w.machines, containers: &mut w.containers, belts: &mut w.belts,
                 sched: &mut w.sched, rule_read: None, tick: w.tick };
             if pickup { pickup_pickup(&mut w.inserters[0], &mut env) } else { drop_drop(&mut w.inserters[0], &mut env) }
         };

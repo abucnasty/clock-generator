@@ -123,6 +123,7 @@ pub struct Scheduling {
     notified: Vec<usize>,
     /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
     pub events: Option<Vec<Event>>,
+    pub(crate) fluid_timeline: Option<Box<crate::fluid::timeline::Timeline>>,
 }
 
 /// One of a member's three channel lists
@@ -168,6 +169,7 @@ impl Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
             updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), events: None,
+            fluid_timeline: None,
         };
         for &member in active_order.iter().rev() {
             assert!(!scheduling.nodes[member].active, "Duplicate active member");

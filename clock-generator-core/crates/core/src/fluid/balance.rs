@@ -73,8 +73,8 @@ struct Model<'a> {
     edges: Vec<Edge<'a>>,
 }
 
-fn add_volumes<'a>(
-    parts: &'a [Volume],
+pub(super) fn add_volumes<'a>(
+    parts: impl IntoIterator<Item = &'a Volume>,
     pool: usize,
     members: &mut HashMap<&'a str, (usize, Fraction)>,
 ) -> Fallible<Exact> {

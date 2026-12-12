@@ -403,6 +403,67 @@ pub(crate) fn check_fluid_clock(input: &RunInput) -> Res<ClockResult> {
     run_clock(input, None, true)
 }
 
+/// Look for a closed state from the build's start. The interval between equal states
+/// is also the next repeat, so its denials and production are measured independently
+/// of the history span requested by the caller.
+fn settled_fluid(
+    mut world: World,
+    labels: &[String],
+    pacing: &crate::fluid::pacing::Pacing,
+    plan: &crate::plan::Plan,
+    whole_period: Option<i64>,
+) -> Res<Option<crate::fluid::pacing::Observed>> {
+    let Some((bin, keyed_from)) = warm_up_bin(installed(&world), whole_period, SIMULATION_BUDGET_TICKS - 1.0)? else {
+        return Ok(None);
+    };
+    let start = world.tick;
+    let denied = |world: &World| world.casting.as_ref().map_or(0, |stock| stock.denied_pickups);
+    let mut seen: HashMap<_, (i64, Vec<_>, u64)> = HashMap::new();
+    let mut key = keys::StateKey::default();
+    world.states = None;
+    world.transfers = None;
+    world.timetable = None;
+    world.leads = None;
+    for boundary in 0..=6 {
+        let ticks = bin * boundary;
+        while world.tick < start + ticks {
+            crate::step(&mut world)?;
+        }
+        if ticks < keyed_from {
+            continue;
+        }
+        keys::key_into(&mut world, false, &mut key)?;
+        let counts = pacing.capture(&world, labels)?;
+        if let Some((first_tick, opening, first_denied)) = seen.get(&key) {
+            let repeat = u32::try_from(ticks - first_tick).expect("a bounded fluid repeat");
+            let base = plan.total_duration_ticks;
+            let phase = crate::fraction::Fraction::parse(plan.recipe_lcm)?;
+            if crate::fraction::Fraction::whole(repeat.into()).div(&base)?.div(&phase)?.denominator() != 1.0 {
+                continue;
+            }
+            let mut observed = pacing.observed_balance(repeat, base, opening, &counts)?;
+            let repeat_denied = denied(&world) - first_denied;
+            observed.holds &= repeat_denied == 0;
+            observed.balance["settling"] = serde_json::json!({
+                "first_repeat_tick": first_tick,
+                "startup_denied_pickups": first_denied,
+                "repeat_denied_pickups": repeat_denied,
+            });
+            if let Some(timeline) = pacing.record_timeline(&world, labels, true)? {
+                world.sched.fluid_timeline = Some(timeline);
+                let end = world.tick + i64::from(repeat);
+                while world.tick < end {
+                    crate::step(&mut world)?;
+                }
+                observed.holds &= world.sched.fluid_timeline.take().expect("a fallback timeline").deliveries_fit();
+            }
+            return Ok(Some(observed));
+        }
+        seen.insert(std::mem::take(&mut key), (ticks, counts, denied(&world)));
+    }
+    Ok(None)
+}
+
 fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> Res<ClockResult> {
     let o = input.options;
     // a planning run goes on from the prepared planned build, on the planner's controls (planning/controls.rs)
@@ -465,11 +526,15 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let lines_asked = lines_config.output_lines.is_some() || input.members.output_lines;
     // the cold build with its counters (recordedBuildOf), on its controls (`withEnableControls`); for a planning run the
     // prepared planned build
-    let (mut world, labels) = if planning {
+    let (mut world, labels) = if planning && !check_fluid {
         prep.planned.clone().ok_or("a planning run with no planned build")?
     } else {
         // an AUTO inserter's control, the planner's factory's, made where the World is built (no write after it)
-        let auto = cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?;
+        let auto = if check_fluid {
+            cold_build.planner_inserter_ids().into_iter().map(|id| (id, Control::always())).collect()
+        } else {
+            cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?
+        };
         let (mut world, mut labels) = o.world_on_plan(cold_build, input.data, input.radius, true, &auto, Some(plan))?;
         world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
         world.transfers = Some(Transfers::of(&world));
@@ -605,7 +670,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let mut kicked = false;
     // `EnableControlFactory.late_output_hands`: filled where the planner's controls are made, else empty
     let mut late_output_hands = Vec::new();
-    if planning {
+    if planning || check_fluid {
         // the relative ticks count from the prepare's end; `setUpTheStart` empties the output machines' main product, unless
         // the run keeps it (unclocked-run.ts 1112)
         relative_start = world.tick;
@@ -655,12 +720,15 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                     use_control(arm, Control::always(), false);
                 }
             }
+            crate::world::control::exact_check_budgets(&mut world, plan)?;
             world.controls_changed();
         }
         if check_fluid || !planning {
-            pacing.start_free_casters(&mut world, &labels.machines)?;
+            pacing.start_casting_stock(&mut world, &labels.machines)?;
         }
     }
+    let judge_settled_fluid = plan.fluid_pacing.is_some() && (check_fluid || !planning);
+    let before_fill = (judge_settled_fluid && o.fill_start == Some(true)).then(|| world.clone());
     if o.fill_start == Some(true) {
         // the inserters on a clock of their own, of the clocks made with no crafting shares (an error there is the run's)
         let own: Vec<String> = plan::unplanned_inserter_clocks(&cold_plan_build, plan.window_cycle_ticks()?, None)?
@@ -723,6 +791,21 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if let Some(request) = &o.phase_crossings {
         return crate::phase_crossings::record(world, &labels, request).map(ClockResult::PhaseCrossings);
     }
+    let settled = if judge_settled_fluid {
+        let mut cold = match before_fill {
+            None => world.clone(),
+            Some(mut start) => {
+                kick_start(&mut start, &looping, asked);
+                reset_clocks(&mut start, true, counter_runs_through, &latencies);
+                start
+            }
+        };
+        cold.copies_record = None;
+        cold.drops_record = None;
+        settled_fluid(cold, &labels.machines, plan.fluid_pacing.as_ref().unwrap(), plan, whole_period)?
+    } else {
+        None
+    };
     let full_warmup = copies.and_then(|c| c.lane_observation.as_ref()).is_some_and(|read| read.full_warmup);
     let bin = if full_warmup { None } else { warm_up_bin(installed(&world), whole_period, warm_up_ticks)? };
     tell("warmup_start", &world);
@@ -815,6 +898,10 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let dropped_before = dropped(&world);
     let fluid_opening = plan.fluid_pacing.as_ref()
         .map(|pacing| pacing.capture(&world, &labels.machines)).transpose()?;
+    if !judge_settled_fluid {
+        world.sched.fluid_timeline = plan.fluid_pacing.as_ref()
+            .map(|pacing| pacing.record_timeline(&world, &labels.machines, true)).transpose()?.flatten();
+    }
     // the stock recorder (`StockRecorder`): what it makes is not compared; what it asks of the lanes is made
     let stock = o.machine_stock == Some(true);
     let asks_room = match o.stock_detail.as_deref() {
@@ -1033,6 +1120,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let mut model_holds = true;
     let mut fluid_balance = None;
     let mut actual = actual;
+    let fluid_timeline = world.sched.fluid_timeline.take();
     if let (Some(pacing), Some(opening)) = (&plan.fluid_pacing, fluid_opening) {
         let ticks = (world.tick - span_start) as u32;
         let base = plan.total_duration_ticks;
@@ -1042,7 +1130,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         model_holds = false;
         if ticks > 0 && phase_closed {
             let observed = pacing.observed_balance(ticks, base, &opening, &pacing.capture(&world, &labels.machines)?)?;
-            model_holds = observed.holds;
+            model_holds = !judge_settled_fluid && observed.holds && fluid_timeline.is_none_or(|timeline| timeline.deliveries_fit());
             fluid_balance = Some(observed.balance);
             actual = observed.drawn * span_ran as f64 / f64::from(ticks);
             if repeat_output_items.is_some() {
@@ -1050,8 +1138,25 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }
         }
     }
+    let mut repeat_window_cycles = repeat_window_cycles;
+    if judge_settled_fluid {
+        repeat_window_cycles = None;
+        repeat_output_items = None;
+    }
+    if let Some(observed) = settled {
+        let ticks = observed.balance["period_ticks"].as_f64().expect("fluid repeat ticks");
+        model_holds = observed.holds;
+        repeat_window_cycles = Some(ticks / w);
+        repeat_output_items = (ticks > w).then_some(observed.drawn);
+        if model_holds || observed.balance["settling"]["repeat_denied_pickups"].as_u64() != Some(0) || fluid_balance.is_none() {
+            actual = observed.drawn * w / ticks;
+            fluid_balance = Some(observed.balance);
+        } else if let Some(balance) = fluid_balance.as_mut() {
+            balance["settling"] = observed.balance["settling"].clone();
+        }
+    }
     let stability_check = Stability {
-        holds: model_holds && (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && repeats_at_expected,
+        holds: model_holds && (actual - expected).abs() <= LCM_STABILITY_TOLERANCE && export_shortfalls.is_empty() && full_output_stocks.is_empty() && (judge_settled_fluid || repeats_at_expected),
         actual_output_items: actual,
         expected_output_items: expected,
         used_lcm: plan.recipe_lcm,

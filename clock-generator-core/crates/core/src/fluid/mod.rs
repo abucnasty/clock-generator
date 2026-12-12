@@ -4,6 +4,7 @@ mod capacity;
 mod evidence;
 pub(crate) mod pacing;
 mod recipe;
+pub(crate) mod timeline;
 mod topology;
 pub use balance::judge;
 pub use evidence::*;

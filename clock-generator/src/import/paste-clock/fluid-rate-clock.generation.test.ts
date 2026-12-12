@@ -6,13 +6,13 @@ import { fluidRateHandConfig } from "../../../tests/fixtures/fluid-rate-hand-con
 import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
-import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
+import { generateClockAlternatives, generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";
 import { currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
 import { withRunMemo } from "../../crafting/plan/run-memo";
 import { clockOfPlan, exportClock, unclockedRun } from "../../crafting/plan/unclocked-run";
-import { loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
+import { exhaustiveStartPhases, loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
 import { OpenRange } from "../../data-types";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "../index";
@@ -24,10 +24,10 @@ const { research }: { research: ImportInputs["research"] } =
 
 type Metal = "iron" | "copper";
 
-type FixtureVariant = "disconnected" | "boundary" | "stub";
+type FixtureVariant = "disconnected" | "boundary" | "stub" | "overlong";
 
 function paste(metal: Metal, rate = 25, copies = 1, variant?: FixtureVariant) {
-    const fixture: { blueprint: { entities: { entity_number: number; name: string }[] } } =
+    const fixture: { blueprint: { entities: { entity_number: number; name: string; position: { x: number; y: number } }[] } } =
         JSON.parse(readFileSync(resolve(__dirname, `../fixtures/fluid-rate/${metal}.json`), "utf8"));
     const entities = fixture.blueprint.entities;
     if (variant === "disconnected") fixture.blueprint.entities = entities.filter(entity => entity.entity_number !== 20);
@@ -36,6 +36,16 @@ function paste(metal: Metal, rate = 25, copies = 1, variant?: FixtureVariant) {
             .map(entity => entity.entity_number === 20 ? { ...entity, name: "infinity-pipe" } : entity);
     }
     if (variant === "stub") fixture.blueprint.entities = entities.filter(entity => ![21, 22, 23, 30, 44, 45].includes(entity.entity_number));
+    if (variant === "overlong") {
+        fixture.blueprint.entities = [
+            ...entities.filter(entity => entity.entity_number !== 20).map(entity =>
+                [30, 44, 45].includes(entity.entity_number)
+                    ? { ...entity, position: { ...entity.position, y: entity.position.y - 321 } }
+                    : entity),
+            ...Array.from({ length: 322 }, (_, i) =>
+                ({ entity_number: 100 + i, name: "pipe", position: { x: -0.5, y: -2.5 - i } })),
+        ];
+    }
     const target = { item: `molten-${metal}`, items_per_second: rate, copies };
     const text = "0" + deflateSync(JSON.stringify(fixture)).toString("base64");
     const build = importBlueprint(text, { research, answers: {}, setpoint: target }, data);
@@ -45,7 +55,12 @@ function paste(metal: Metal, rate = 25, copies = 1, variant?: FixtureVariant) {
 
 function buildConfig(metal: Metal, rate = 25, copies = 1, variant?: FixtureVariant) {
     const { build, target } = paste(metal, rate, copies, variant);
-    return { ...pasteConfigOf(build, target), inserters: build.inserters, fluid_topology: build.fluid_topology };
+    return {
+        ...pasteConfigOf(build, target),
+        inserters: build.inserters,
+        chests: build.chests,
+        fluid_topology: build.fluid_topology,
+    };
 }
 
 function windowsOf(clock: ReturnType<typeof generateClockForConfig>) {
@@ -56,6 +71,16 @@ function windowsOf(clock: ReturnType<typeof generateClockForConfig>) {
 function transfersOf(run: ReturnType<typeof runClockOnBuild> | ReturnType<typeof generateClockForConfig>, id: string) {
     return run.serializable_transfer_history.entities.find(entity => entity.entity_id === id)
         ?.transfers.reduce((sum, transfer) => sum + transfer.amount, 0);
+}
+
+function lateIronFeeds(thirdOreFeed = 2509, thirdCalciteFeed = thirdOreFeed) {
+    const ore = [1, 1801, thirdOreFeed, 6226];
+    const calcite = [1, 1801, thirdCalciteFeed, 6226];
+    return new Map([
+        ["inserter:1", ore.map(tick => OpenRange.from(tick, tick + 229))],
+        ["inserter:2", calcite.map(tick => OpenRange.from(tick, tick + 13))],
+        ["inserter:3", Array.from({ length: 150 }, (_, i) => OpenRange.from(1 + 48 * i, 24 + 48 * i))],
+    ]);
 }
 
 describe("a molten setpoint through a passive caster pool", () => {
@@ -103,18 +128,54 @@ describe("a molten setpoint through a passive caster pool", () => {
         });
     });
 
-    async function sweep67Stock() {
+    async function sweep67() {
         const raw = buildConfig("iron", 24);
         const config = await parseConfig(JSON.stringify({
             ...raw,
             inserters: raw.inserters.map(arm => arm.id === 1 ? { ...arm, prototype: "fast-inserter", stack_size: 3 } : arm),
         }));
+        // The witness export wires only the ore and calcite arms.
         const windows = {
             "inserter:1": Array.from({ length: 4 }, (_, i) => ({ start: 1 + i * 5625, end: 1190 + i * 5625 })),
             "inserter:2": Array.from({ length: 12 }, (_, i) => ({ start: 1 + i * 1875, end: 14 + i * 1875 })),
         };
+        return { config, windows };
+    }
+
+    async function sweep67Stock() {
+        const { config, windows } = await sweep67();
         return simulateClockOnly(config, windows, 22500, 4, quiet, { main_clock_shift: 1875, warmup_window_cycles: 0 });
     }
+
+    it("accepts the shifted sweep-67 witness with a free plate arm", async () => {
+        const { config, windows } = await sweep67();
+        const feeds = new Map(Object.entries(windows).map(([id, ranges]) =>
+            [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        feeds.set("inserter:3", Array.from({ length: 450 }, (_, i) => OpenRange.from(1 + 50 * i, 24 + 50 * i)));
+        const asExported = withTrialWiring(config, () => new Set(["inserter:1", "inserter:2"]));
+        const { stability_check: stability } = runClockOnBuild(asExported, feeds, 22500, quiet, { main_clock_shift: 1875 });
+        expect(stability.fluid_balance).toMatchObject({
+            verdict: "Steady", first: { met_quotas: true, pools: [{ made: 9000, draw: 9000 }] },
+        });
+        expect(stability.holds).toBe(true);
+    });
+
+    it("accepts the shifted hand-6 witness with a free plate arm", async () => {
+        const raw = buildConfig("iron");
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            inserters: raw.inserters.map(arm => arm.id === 1 ? { ...arm, stack_size: 6 } : arm),
+        }));
+        const feeds = new Map([
+            ["inserter:1", Array.from({ length: 4 }, (_, i) => OpenRange.from(1 + i * 5400, 590 + i * 5400))],
+            ["inserter:2", Array.from({ length: 12 }, (_, i) => OpenRange.from(1 + i * 1800, 14 + i * 1800))],
+        ]);
+        const { stability_check: stability } = runClockOnBuild(config, feeds, 21600, quiet, { main_clock_shift: 1800 });
+        expect(stability.fluid_balance).toMatchObject({
+            verdict: "Steady", first: { met_quotas: true, pools: [{ made: 9000, draw: 9000 }] },
+        });
+        expect(stability.holds).toBe(true);
+    });
 
     it("matches melter stock before calcite pickups in the 24 fluid/s clock", async () => {
         const { machines, inserters } = await sweep67Stock();
@@ -146,6 +207,207 @@ describe("a molten setpoint through a passive caster pool", () => {
         expect(gaps.filter(gap => gap === 48)).toHaveLength(446);
         expect(gaps.filter(gap => gap < 48)).toEqual([47, 47]);
         expect(gaps.filter(gap => gap > 48)).toEqual([499, 499]);
+    });
+
+    it("refuses a molten setpoint through the 322-pipe route", async () => {
+        const raw = buildConfig("iron", 25, 1, "overlong");
+        expect(raw.fluid_topology?.diagnostics).toContainEqual(expect.objectContaining({
+            reason: "pipeline-extent", segment: expect.any(String),
+        }));
+        const config = await parseConfig(JSON.stringify(raw));
+        expect(() => validateConfig(config, { logger: quiet })).toThrow(new FluidModelError("UnsupportedPath"));
+        expect(() => generateClockForConfig(config, { logger: quiet })).toThrow(new FluidModelError("UnsupportedPath"));
+    });
+
+    function recordedWindows(feeds: Map<string, OpenRange[]>) {
+        return Object.fromEntries(Array.from(feeds, ([id, spans]) =>
+            [id, spans.map(span => ({ start: span.start_inclusive, end: span.end_inclusive }))]));
+    }
+
+    function expectCycleProduction(
+        stock: ReturnType<typeof simulateClockOnly>, period: number, production: number[],
+    ) {
+        const paid = stock.machines[0].fluid_produced!;
+        expect(production.map((_, i) => paid[(i + 1) * period - 1] - (paid[i * period - 1] ?? 0))).toEqual(production);
+    }
+
+    it("holds the frozen over-limit clock after the second cycle loses a craft", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const feeds = lateIronFeeds();
+        feeds.delete("inserter:3");
+        const period = 7200;
+        const stock = simulateClockOnly(config, recordedWindows(feeds), period, 4, quiet, { warmup_window_cycles: 0 });
+        expectCycleProduction(stock, period, [3000, 2000, 3000, 3000]);
+        const ore = stock.inserters.find(arm => arm.inserter_id === "inserter:1")!;
+        // In cycle 2 the ore hand empties before the gate closes and waits until
+        // the box drops below the limit. The trace starts with the result of tick 1.
+        const retryTick = period + 2569;
+        expect(ore.held.slice(retryTick - 2, retryTick)).toEqual([0, 5]);
+        expect(runClockOnBuild(config, feeds, period, quiet).stability_check).toMatchObject({
+            holds: true,
+            fluid_balance: { settling: { startup_denied_pickups: 34, repeat_denied_pickups: 0 } },
+        });
+    });
+
+    it("holds frozen sweep case 208 after losing its first ore window", async () => {
+        const raw = buildConfig("iron", 15);
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            inserters: raw.inserters.map(arm => arm.id === 2 ? { ...arm, stack_size: 3 } : arm),
+        }));
+        const feeds = new Map([
+            ["inserter:1", Array.from({ length: 12 }, (_, i) => OpenRange.from(1 + i * 3000, 230 + i * 3000))],
+            ["inserter:2", Array.from({ length: 4 }, (_, i) => OpenRange.from(1 + i * 9000, 14 + i * 9000))],
+        ]);
+        const period = 36_000;
+        const start = { main_clock_shift: 6_000, warmup_window_cycles: 0 };
+        const stock = simulateClockOnly(config, recordedWindows(feeds), period, 4, quiet, start);
+        expectCycleProduction(stock, period, [8000, 9000, 9000, 9000]);
+        expect(runClockOnBuild(config, feeds, period, quiet, start).stability_check.holds).toBe(true);
+    });
+
+    it("lets an iron melter's loaded calcite hand finish picking up after a payout", async () => {
+        const raw = buildConfig("iron");
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            chests: raw.chests.map(chest => chest.id === 2
+                ? { ...chest, item_filter: [{ item_name: "calcite", request_count: 1 }] } : chest),
+            inserters: raw.inserters.map(arm => arm.id === 2
+                ? { ...arm, prototype: "stack-inserter", stack_size: 2 } : arm),
+        }));
+        const feeds = lateIronFeeds(2041);
+        // The chest supplies one calcite at a time. The hand starts filling on tick
+        // 2,511 before the payout, then takes the second calcite at a box stock of 1,020.
+        feeds.set("inserter:2", [OpenRange.from(1, 14), OpenRange.from(2509, 2522)]);
+        const result = runClockOnBuild(config, feeds, 7200, quiet);
+        expect(result.stability_check).toMatchObject({
+            holds: true,
+            fluid_balance: { verdict: "Steady", first: { met_quotas: true, pools: [{ made: 3000, draw: 3000 }] } },
+        });
+        expect(transfersOf(result, "inserter:2")).toBe(4);
+        const period = 7200;
+        const stock = simulateClockOnly(config, recordedWindows(feeds), period, 2, quiet, { warmup_window_cycles: 0 });
+        const calcite = stock.inserters.find(arm => arm.inserter_id === "inserter:2")!;
+        // In cycle 2 the payout fills the box between the first and second pickups.
+        expect(calcite.held.slice(period + 2510, period + 2512)).toEqual([1, 2]);
+    });
+
+    it("uses the box before a payout on the tick an empty calcite hand picks up", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        // Finish the ore pickups early so the only pickup at the payout is the
+        // calcite hand's. The payout moves the box from 20 to 1,020 on tick 2,511.
+        const feeds = lateIronFeeds(2041, 2509);
+        const period = 7200;
+        const stock = simulateClockOnly(config, recordedWindows(feeds), period, 2, quiet, { warmup_window_cycles: 0 });
+        const calcite = stock.inserters.find(arm => arm.inserter_id === "inserter:2")!;
+        // The second cycle is the one where the payout reaches the limit.
+        expect(calcite.held.slice(period + 2509, period + 2511)).toEqual([0, 1]);
+        const { stability_check: stability } = runClockOnBuild(config, feeds, period, quiet);
+        expect(stability).toMatchObject({
+            holds: true,
+            fluid_balance: { verdict: "Steady", first: { met_quotas: true, pools: [{ made: 3000, draw: 3000 }] } },
+        });
+    });
+
+    it("keeps one caster draw of allowance before the first dry spell", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const period = 7200;
+        const stock = simulateClockOnly(config, {
+            "inserter:1": [{ start: 1, end: period - 1 }],
+            "inserter:2": [{ start: 1, end: period - 1 }],
+        }, period, 1, quiet, { warmup_window_cycles: 0 });
+        const [melter, caster] = stock.machines;
+        const ore = stock.inserters.find(arm => arm.inserter_id === "inserter:1")!;
+        // The caster draws without going dry. On tick 5,943 the box falls to
+        // 980 (3,500 paid, 2,200 drawn, 320 downstream).
+        const tickAt980 = 5943;
+        const retryTick = 5992;
+        const starts = caster.crafts_started.slice(0, retryTick);
+        const drawTicks = starts.flatMap((count, i) => count > (starts[i - 1] ?? 0) ? [i + 1] : []);
+        expect(drawTicks).toHaveLength(111);
+        expect(drawTicks.slice(1).every((tick, i) => tick - drawTicks[i] <= 48)).toBe(true);
+        expect(caster.crafts_started[tickAt980 - 1]).toBe(110);
+        expect(melter.fluid_produced![tickAt980 - 1]).toBe(3500);
+        // The allowance holds the ore hand until the next draw takes the box to 960.
+        const firstPickup = ore.held.slice(tickAt980, retryTick).findIndex(held => held > 0);
+        expect(tickAt980 + 1 + firstPickup).toBe(retryTick);
+    });
+
+    it("refuses a recurring pickup hold even when the repeat meets its fluid target", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const period = 7200;
+        const feeds = lateIronFeeds();
+        feeds.delete("inserter:3");
+        const ore = feeds.get("inserter:1")!;
+        // The extra ore window opens while the box is still full in the settled repeat.
+        ore.splice(3, 0, OpenRange.from(3200, 3202));
+        expect(runClockOnBuild(config, feeds, period, quiet).stability_check).toMatchObject({
+            actual_output_items: 3000,
+            expected_output_items: 3000,
+            holds: false,
+            fluid_balance: {
+                verdict: "Steady",
+                period_ticks: period,
+                first: { met_quotas: true, pools: [{ made: 3000, draw: 3000 }] },
+                settling: { repeat_denied_pickups: 3 },
+            },
+        });
+    });
+
+    it("refuses a clock with a repeated empty-hand denial when the caster's output backs up", async () => {
+        const raw = buildConfig("iron");
+        const config = await parseConfig(JSON.stringify({
+            ...raw,
+            chests: raw.chests.map(chest => chest.id === 3
+                ? { ...chest, type: "buffer-chest", storage_size: 1, item_filter: "iron-plate" } : chest),
+        }));
+        const windows = new Map([
+            ["inserter:1", [OpenRange.from(1, 7199)]],
+            ["inserter:2", [OpenRange.from(1, 7199)]],
+        ]);
+        const { stability_check: stability } = runClockOnBuild(config, windows, 7200, quiet);
+        expect(stability.holds).toBe(false);
+        expect(stability.fluid_balance?.settling?.repeat_denied_pickups).toBeGreaterThan(0);
+        expect(exhaustiveStartPhases(config, windows, 7200, quiet)).toMatchObject({
+            holds: false, proven: true, failed_start_offset: 0,
+        });
+    });
+
+    it("keeps the selected clock when a later fluid run does not hold", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron")));
+        const planned = generateClockForConfig(config, { logger: quiet, lane_hand_room: "always" });
+        const existing = runClockOnBuild(config, windowsOf(planned), planned.simulation_duration.ticks, quiet);
+        expect(existing.stability_check.holds).toBe(true);
+
+        const real = currentRunBackend()!;
+        let calls = 0;
+        let tested = false;
+        installRunBackend({
+            ...real,
+            core: { run(request) {
+                if (calls++ !== 14) return real.core.run(request);
+                tested = true;
+                // This run comes after the primary holds. Pass the refused case through
+                // the real backend, then give this variant's run the same holds flag.
+                installRunBackend(real);
+                const curtailed = lateIronFeeds();
+                curtailed.set("inserter:1", [OpenRange.from(1, 1)]);
+                const refusal = runClockOnBuild(config, curtailed, 7200, quiet);
+                expect(refusal.stability_check.holds).toBe(false);
+                const answer = JSON.parse(real.core.run(request));
+                answer.fields.stability_check.holds = refusal.stability_check.holds;
+                return JSON.stringify(answer);
+            } },
+        });
+        try {
+            const after = generateClockAlternatives(config, { logger: quiet });
+            expect(tested).toBe(true);
+            const selected = after.alternatives[after.selected_index];
+            expect(selected.verdict).toBe("stable");
+            expect(selected.result.clock_windows).toEqual(planned.clock_windows);
+        } finally {
+            installRunBackend(real);
+        }
     });
 
     it.each(["iron", "copper"] as const)("pastes the %s inserters one tile outside the foundries", metal => {
@@ -210,6 +472,14 @@ describe("a molten setpoint through a passive caster pool", () => {
         const request = { kind: "prepare_only", config: JSON.stringify(config), options: '{"plan":true}' };
         const answer = JSON.parse(currentRunBackend()!.core.run(JSON.stringify(request)));
         expect(answer, answer.refused).toMatchObject({ ok: true, kind: "prepare_only", plan: { window_cycle_ticks: expect.any(Number) } });
+    });
+
+    it("checks a repeating 17.5 fluid/s clock with fractional feed budgets", async () => {
+        const config = await parseConfig(JSON.stringify(buildConfig("iron", 17.5)));
+        const checked = validateConfig(config, { logger: quiet });
+        expect(checked.fluid_balance).toMatchObject({
+            verdict: "Steady", first: { met_quotas: true, pools: [{ made: 21_000, draw: 21_000 }] },
+        });
     });
 
     it("checks molten iron with the unscheduled plate arm running free", async () => {
@@ -317,9 +587,15 @@ describe("a molten setpoint through a passive caster pool", () => {
         const blocked = runClockOnBuild(config, noSolidSink, ticks, quiet);
         const blockedBalance = blocked.stability_check.fluid_balance;
         expect(blocked.stability_check.holds).toBe(false);
-        expect(blockedBalance?.exhausted_buffer ?? blockedBalance).toMatchObject({
-            first: { pools: [{ starvation: null, output_blockage: expect.any(Number) }] },
-        });
+        if (metal === "iron") {
+            // The iron melter's limit holds the feeds before the whole pool runs out of room.
+            expect(blockedBalance?.first.pools[0].made).toBeLessThan(3000);
+            expect(blockedBalance?.first.pools[0].output_blockage).toBeNull();
+        } else {
+            expect(blockedBalance?.exhausted_buffer ?? blockedBalance).toMatchObject({
+                first: { pools: [{ starvation: null, output_blockage: expect.any(Number) }] },
+            });
+        }
     });
 
     it("rejects an unsolved fluid repeat as a typed clock refusal", async () => {

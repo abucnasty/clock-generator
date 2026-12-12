@@ -1,4 +1,5 @@
 use super::{Inventory, Item, Target};
+use crate::fluid::timeline::EventKind;
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
 
@@ -449,6 +450,9 @@ impl Machine {
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
             };
             self.products_finished += 1;
+            if let Some(timeline) = sched.fluid_timeline.as_mut() {
+                timeline.craft(EventKind::BonusPayout);
+            }
             self.bonus_progress = libm::fmaximum(0.0, self.bonus_progress - 1.0);
             self.put_held_products_in_output(sched);
         }
@@ -464,6 +468,9 @@ impl Machine {
             None => self.output_amount,
             Some(expected) => self.whole_of_main_product(expected),
         };
+        if let Some(timeline) = sched.fluid_timeline.as_mut() {
+            timeline.craft(EventKind::OrdinaryPayout);
+        }
         self.release(sched);
         self.add_by_products(sched);
         self.products_finished += 1;
@@ -477,10 +484,15 @@ impl Machine {
     }
 
     // ---- Crafting ----
+    fn lacks_casting_fluid(&self) -> bool {
+        self.casting_input.is_some_and(|(amount, stock)| stock + 1e-9 < amount)
+    }
+
     fn can_start_craft(&self) -> bool {
-        if self.casting_input.is_some_and(|(amount, stock)| stock + 1e-9 < amount) {
-            return false;
-        }
+        !self.lacks_casting_fluid() && self.can_start_with_fluid()
+    }
+
+    fn can_start_with_fluid(&self) -> bool {
         for need in &self.craft_needs {
             if self.inv(need.inventory).get(need.item) < need.required {
                 return false;
@@ -497,6 +509,9 @@ impl Machine {
         self.crafts_started += 1;
         if let Some((amount, stock)) = &mut self.casting_input {
             *stock = (*stock - *amount).max(0.0);
+        }
+        if let Some(timeline) = sched.fluid_timeline.as_mut() {
+            timeline.craft(EventKind::Start);
         }
         for k in 0..self.craft_takes.len() {
             let CraftNeed { inventory, item, required } = self.craft_takes[k];
@@ -601,6 +616,7 @@ impl Machine {
             let mut seconds = self.seconds;
             if seconds <= 0.0 {
                 if !self.can_start_craft() || !self.has_fuel() {
+                    self.record_casting_shortage(sched);
                     break;
                 }
                 self.consume(sched);
@@ -721,6 +737,26 @@ impl Machine {
     pub fn status_step(&mut self, sched: &mut Scheduling) {
         if self.status == MachineStatus::Working {
             self.crafting_tick(sched);
+        } else if self.status == MachineStatus::ItemIngredientShortage && self.seconds <= 0.0 {
+            self.record_casting_shortage(sched);
+        }
+    }
+
+    /// Detect a whole tick spent waiting for fluid between crafts.
+    pub(super) fn casting_waits_this_tick(&self) -> bool {
+        self.seconds <= 0.0 && self.would_start_with_casting_fluid()
+    }
+
+    fn would_start_with_casting_fluid(&self) -> bool {
+        self.lacks_casting_fluid() && !self.holds_products() && !self.bar_waits()
+            && self.has_fuel() && self.powered_share_now() > 0.0 && self.can_start_with_fluid()
+    }
+
+    fn record_casting_shortage(&self, sched: &mut Scheduling) {
+        if self.would_start_with_casting_fluid() {
+            if let Some(timeline) = sched.fluid_timeline.as_mut() {
+                timeline.caster_waited_for_fluid();
+            }
         }
     }
 

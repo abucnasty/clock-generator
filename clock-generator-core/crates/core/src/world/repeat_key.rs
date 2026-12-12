@@ -198,6 +198,12 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
     }));
     key.fluid_stock.clear();
     if let Some(casting) = &world.casting {
+        for (machine, port) in casting.ports.iter().enumerate() {
+            if matches!(port, Some(crate::fluid::pacing::CastingPort::Consumer { .. })) {
+                key.fluid_stock.push(if casting.phase_fixed[machine] { 2 }
+                    else { u64::from(world.machines[machine].crafts_started > 0) });
+            }
+        }
         key.fluid_stock.extend(casting.pools.iter().flat_map(|pool| [progress_word(pool.available), progress_word(pool.paid)]));
     }
     key.machines.clear();
@@ -233,7 +239,8 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
         entered: ins.swing_entered_tick.map(|t| word((t - tick) as f64)),
         from: ins.swing_from.map(|phase| phase as u8),
         drop: match ins.drop {
-            _ if fill && ins.phase == InserterPhase::TargetFull => DropKey::Waiting,
+            // A blocked chest drop can count wait ticks forever. They do not affect release.
+            _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => DropKey::Waiting,
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
         },

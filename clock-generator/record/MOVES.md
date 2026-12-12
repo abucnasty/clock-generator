@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: hold an arm while its producer's fluid output is full (#1066)
+
+- fluid-iron-sweep-110-standard-plate-arm: Live stock for the paced caster changes the `takt_batches_observed` result digest. Its clock-only run starts 136 crafts and draws 2,720 fluid, down from 137 crafts and 2,740 fluid. The selected clock and verdict stay the same.
+
 ## fix: leave the decider of an unwired arm out of the paste
 
 The clock hashes changed when the fluid blueprints dropped the unwired plate arm's decider and any modulo combinator that served only that arm.
