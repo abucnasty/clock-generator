@@ -19,8 +19,9 @@ use crate::shared_lane::{reach_peek, reach_take, SharedLane};
 use crate::world::{Inventory, Item};
 
 /// The room one stack takes on a lane, and how far behind its spot a stack may land (lane-traffic.ts)
-const STACK_SPACING: f64 = 64.0;
-const DROP_REACH: f64 = 64.0;
+pub(crate) const STACK_SPACING: f64 = 64.0;
+pub(crate) const DROP_REACH: f64 = 64.0;
+pub(crate) const OPEN_LANE_TAIL: f64 = 128.0;
 
 /// A belt: its constant inventory, its supply gate (by item: withheld, refused) and its lanes (indices into `lanes`)
 #[derive(Debug, Clone)]
@@ -64,7 +65,7 @@ impl Traffic {
         Self { positions: vec![], tick: 0, last_spot_units: f64::NEG_INFINITY, speed, end_units: None, output_drop: None }
     }
 
-    fn spot_units(&self, spot_ticks: f64) -> f64 {
+    pub(crate) fn spot_units(&self, spot_ticks: f64) -> f64 {
         (spot_ticks * self.speed).round()
     }
 
@@ -121,7 +122,7 @@ impl Traffic {
             *p = moved;
         }
         if self.end_units.is_none() {
-            let last = self.last_spot_units + 128.0;
+            let last = self.last_spot_units + OPEN_LANE_TAIL;
             self.positions.retain(|&p| p <= last);
         }
         self.tick = tick;
