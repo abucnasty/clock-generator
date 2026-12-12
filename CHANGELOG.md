@@ -62,6 +62,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- simulation: drills show waiting for space on the ticks the game does
 - simulation: machines start crafting at the correct time when fed directly by mining drills
 - generation: drills feeding a machine directly get shorter windows in some clocks
 - simulation: inserters that can pick up nothing from their belt no longer make Check fail
