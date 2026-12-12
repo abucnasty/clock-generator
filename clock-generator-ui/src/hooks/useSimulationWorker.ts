@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, RecipeInfo, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
@@ -129,7 +129,7 @@ interface UseSimulationWorkerResult {
     /** The kept results can be looked up (IndexedDB is open, or memory is used instead) */
     resultsStoreReady: boolean;
     clearLogs: () => void;
-    getRecipeInfo: (recipeName: string) => RecipeInfo | null;
+    getRecipeInfo: RecipeLookup;
 }
 
 const PRIMARY_STEP = 'First clock';
@@ -294,7 +294,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const [resourceNames, setResourceNames] = useState<string[]>([]);
     const [gameNames, setGameNames] = useState<GameNames>(NO_NAMES);
     const [craftingMachines, setCraftingMachines] = useState<CraftingMachineData>(NO_CRAFTING_MACHINES);
-    const [recipes, setRecipes] = useState<Map<string, RecipeInfo>>(() => new Map());
+    const [recipeLookups, setRecipeLookups] = useState<Pick<FactorioLookups, 'recipes' | 'recipeVariants'> | null>(null);
     const [logs, setLogs] = useState<LogMessage[]>([]);
     const [resultsView, setResultsView] = useState(emptyResults);
     // Worker messages and selection clicks can arrive before React renders the last publication.
@@ -791,7 +791,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             setResourceNames(pickerIds(lookups.resourceNames));
             setGameNames(lookups.names);
             setCraftingMachines(lookups.craftingMachines);
-            setRecipes(lookups.recipes);
+            setRecipeLookups({ recipes: lookups.recipes, recipeVariants: lookups.recipeVariants });
             await workersReady;
 
             setIsInitialized(true);
@@ -967,7 +967,11 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setLogs([]);
     }, []);
 
-    const getRecipeInfo = useCallback((recipeName: string): RecipeInfo | null => recipes.get(recipeName) ?? null, [recipes]);
+    const getRecipeInfo = useCallback<RecipeLookup>((recipeName, settings) => (
+        settings?.use_recipe_quality === true
+            ? recipeLookups?.recipeVariants?.get(recipeName)?.get(settings.recipe_quality ?? 'normal') ?? null
+            : recipeLookups?.recipes.get(recipeName) ?? null
+    ), [recipeLookups]);
 
     const selected: ClockAlternativeView | undefined = alternatives[selectedAlternativeIndex];
 

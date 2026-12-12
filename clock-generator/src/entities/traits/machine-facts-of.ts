@@ -1,3 +1,4 @@
+import type { MachineConfiguration } from "../../config/schema";
 import { parseItemKey } from "../../data/item-key";
 import { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { Machine } from "../machine/machine";
@@ -55,7 +56,7 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
 }
 
 /** What a machine's facts follow from: its configuration but the id and the fields that are labels */
-export interface ComputeMachineFactsParams {
+export interface ComputeMachineFactsParams extends Pick<MachineConfiguration, "recipe_quality" | "use_recipe_quality"> {
     recipe: string;
     productivity: number;
     crafting_speed: number;
@@ -71,8 +72,10 @@ export interface ComputeMachineFactsParams {
  * does not burn).
  */
 export function computeMachineFacts(params: ComputeMachineFactsParams, target?: string): SerializableMachineFacts {
-    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
-    return machineFactsOf(machineTraitsOf({ id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel }, target));
+    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality } = params;
+    return machineFactsOf(machineTraitsOf({
+        id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel, recipe_quality, use_recipe_quality,
+    }, target));
 }
 
 /**

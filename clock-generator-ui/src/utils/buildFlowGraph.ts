@@ -4,7 +4,7 @@ import { MarkerType, type Node, type Edge } from '@xyflow/react';
 import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '../hooks/useConfigForm';
 import { containerItems, isBufferChest, isInfinityChest } from '../hooks/useConfigForm';
 import { beltBufferItemOf } from './configForm/formData';
-import type { RecipeInfo } from '../hooks/useSimulationWorker';
+import type { RecipeLookup } from '../worker/types';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
 import { chestLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
@@ -37,7 +37,7 @@ export type MachineNodeParams = {
     productivity: number;
     crafting_speed: number;
     prototype?: string;
-};
+} & Pick<MachineFormData, 'recipe_quality' | 'use_recipe_quality' | 'fuel' | 'energy_consumption_bonus'>;
 
 export type EntityNodeData = {
     entityType: 'machine' | 'belt' | 'chest';
@@ -202,7 +202,7 @@ export function buildFlowGraph(
     belts: BeltFormData[],
     chests: ChestFormData[],
     drills?: DrillFormData[],
-    getRecipeInfo?: (name: string) => RecipeInfo | null,
+    getRecipeInfo?: RecipeLookup,
     detailMode?: boolean,
     { itemLabel, recipeLabel }: FlowLabels = ID_LABELS,
     nodeHeight = 0,
@@ -256,7 +256,7 @@ export function buildFlowGraph(
     // --- Entity nodes ---
     machines.forEach(machine => {
         const id = flowNodeId('machine', machine.id);
-        const recipe = getRecipeInfo?.(machine.recipe);
+        const recipe = getRecipeInfo?.(machine.recipe, machine);
         const outputNames = transferBySource.get(`machine:${machine.id}`)?.results.map(result => result.item_name) ?? recipe?.results ?? [];
         const details = machineDetailLayout(outputNames.map(itemLabel), recipe?.ingredients.length ?? 5);
         const machineWidth = detailMode ? details.width : ENTITY_NODE_WIDTH;
@@ -282,6 +282,10 @@ export function buildFlowGraph(
                     productivity: machine.productivity,
                     crafting_speed: machine.crafting_speed,
                     prototype: machine.prototype,
+                    recipe_quality: machine.recipe_quality,
+                    use_recipe_quality: machine.use_recipe_quality,
+                    energy_consumption_bonus: machine.energy_consumption_bonus,
+                    fuel: machine.fuel,
                 },
                 detailed: detailMode,
                 nodeWidth: machineWidth,

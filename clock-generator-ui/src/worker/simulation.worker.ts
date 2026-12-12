@@ -17,7 +17,7 @@ import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameQualifiedItemsInText, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
+import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { taskCountsOf } from './coreTally';
@@ -428,6 +428,7 @@ function lookups(): FactorioLookups {
     const data = clockGenerator.FactorioDataService;
     const recipeNames = data.getAllRecipeNames();
     const recipes: FactorioLookups['recipes'] = new Map();
+    const recipeVariants: FactorioLookups['recipeVariants'] = new Map();
     for (const name of recipeNames) {
         try {
             const recipe = data.findRecipeOrThrow(name);
@@ -436,6 +437,24 @@ function lookups(): FactorioLookups {
                 results: recipe.results.map(res => res.name),
                 output: clockGenerator.setpointOutputOf(name) ?? undefined,
             });
+            const raw = data.findRecipe(name);
+            if (raw === null) continue;
+            const variants = new Map<typeof clockGenerator.ITEM_QUALITIES[number], RecipeInfo>();
+            const itemNames = (parts: typeof raw.ingredients) => Array.isArray(parts)
+                ? parts.filter(part => part.type !== 'fluid').map(part => part.name) : [];
+            for (const quality of clockGenerator.ITEM_QUALITIES) {
+                try {
+                    const variant = clockGenerator.recipeWithItemQuality(raw, quality);
+                    variants.set(quality, {
+                        ingredients: itemNames(variant.ingredients),
+                        results: itemNames(variant.results),
+                        output: clockGenerator.setpointOutputOfRecipe(variant),
+                    });
+                } catch {
+                    // This quality or an override on a recipe part is unavailable.
+                }
+            }
+            recipeVariants.set(name, variants);
         } catch {
             // a recipe the generator cannot use has no info
         }
@@ -443,7 +462,7 @@ function lookups(): FactorioLookups {
     const recipeCategories: Record<string, string[]> = {};
     for (const recipe of data.getAllRecipes()) recipeCategories[recipe.name] = recipe.categories;
     const craftingMachines = { machines: data.getAllCraftingMachines(), recipeCategories };
-    return { recipeNames, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipes, names: gameNames, hiddenRecipes, craftingMachines };
+    return { recipeNames, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipes, recipeVariants, names: gameNames, hiddenRecipes, craftingMachines };
 }
 
 /** Validate each entry of a pasted list, throwing on the first one the schema rejects */

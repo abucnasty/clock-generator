@@ -16,7 +16,7 @@ import {
 } from '@mui/material';
 import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
 import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { modeledFluidProducts } from 'clock-generator/light';
+import { fluidSetpointProductOf, modeledFluidProducts, type SetpointOutput } from 'clock-generator/light';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
@@ -554,16 +554,38 @@ function App() {
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
     const feasibleMax = useTargetRateMax(engineConfig, isInitialized);
     const machinesMax = useMemo(() => rateMaxOf(machinesOnlyMax, feasibleMax, config.setpoint.items_per_second), [machinesOnlyMax, feasibleMax, config.setpoint.items_per_second]);
-    // what a target that counts an item destroyed is chosen from: the items the build's machines take in
-    const destroyedItemNames = useMemo(() => Array.from(new Set(config.machines.flatMap(machine =>
-        machine.recipe ? getRecipeInfo(machine.recipe)?.ingredients ?? [] : []))).sort(), [config.machines, getRecipeInfo]);
-    // what a setpoint counts for each recipe (the engine's rule, from the lookups), and the recipes the build's machines make
-    const recipeOutputOf = useCallback((recipe: string) => getRecipeInfo(recipe)?.output ?? null, [getRecipeInfo]);
-    const machineRecipes = useMemo(() => config.machines.map(machine => machine.recipe).filter(Boolean), [config.machines]);
-    const fluidSetpoint = targetCounts === 'made' && machineRecipes.some(recipe => {
-        const output = recipeOutputOf(recipe);
-        return output?.kind === 'output' && output.product_kind === 'fluid' && output.item === config.setpoint.item;
-    });
+    const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
+        const inputs = new Set<string>();
+        const eligible = new Set<string>();
+        const outputs = new Map<string, SetpointOutput | null>();
+        for (const machine of config.machines) {
+            if (!machine.recipe) continue;
+            const info = getRecipeInfo(machine.recipe, machine);
+            info?.ingredients.forEach(item => inputs.add(item));
+            const output = info?.output ?? null;
+            const previous = outputs.get(machine.recipe);
+            if (previous?.kind !== 'output') outputs.set(machine.recipe, output);
+            if (output?.kind !== 'output') continue;
+
+            // A setpoint can count the machine's primary result or its supported fluid choice.
+            eligible.add(output.item);
+            if (output.fluid_choice !== undefined) eligible.add(output.fluid_choice);
+            if (previous?.kind === 'output' && previous.item !== output.item) {
+                outputs.set(machine.recipe, {
+                    ...previous,
+                    choices: [...new Set([...previous.choices, previous.item, ...output.choices, output.item])],
+                });
+            }
+        }
+        return {
+            destroyedItemNames: [...inputs].sort(), eligibleOutputs: [...eligible],
+            configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
+        };
+    }, [config.machines, getRecipeInfo]);
+    const recipeOutputOf = useCallback((recipe: string) => configuredOutputs.has(recipe)
+        ? configuredOutputs.get(recipe) ?? null : getRecipeInfo(recipe)?.output ?? null, [configuredOutputs, getRecipeInfo]);
+    const fluidSetpoint = targetCounts === 'made' && machineRecipes.some(recipe =>
+        fluidSetpointProductOf(recipeOutputOf(recipe)) === config.setpoint.item);
     // what keeps the build from being clocked, and so where Generate goes instead
     const validationIssues = useMemo(() => buildValidationIssues({
         fieldProblems: problemsOf({
@@ -1305,6 +1327,7 @@ function App() {
                                 recipeNames={recipeNames}
                                 destroyedItemNames={destroyedItemNames}
                                 recipeOutputOf={recipeOutputOf}
+                                eligibleOutputs={eligibleOutputs}
                                 machineRecipes={machineRecipes}
                                 modeledFluid={modeledFluidProducts(engineConfig.fluid_topology).includes(engineConfig.setpoint.item)}
                                 onRecipeChange={(recipe) => updateSetpoint('item', recipe)}

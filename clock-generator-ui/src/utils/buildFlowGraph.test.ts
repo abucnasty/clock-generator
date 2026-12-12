@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MarkerType, Position, type Node } from '@xyflow/react';
 import type { OutputTransferResult as Result, OutputTransferSummary as Summary } from 'clock-generator/browser';
 import { belt as beltRow, build, drill as drillRow, infinityChest, machine as machineRow } from '../test/fixtures';
@@ -97,6 +97,20 @@ const FIXTURES: Record<string, () => ConfigFormData> = {
 const graphs = (drawing?: Drawing) => Object.entries(FIXTURES).map(([name, fixture]) => ({ name, ...graph(fixture(), drawing) }));
 
 describe('buildFlowGraph', () => {
+    it('lays out the configured result names and passes the quality settings to the machine node', () => {
+        const settings = { recipe_quality: 'uncommon' as const, use_recipe_quality: true };
+        const configured = machineRow(1, { ...settings, recipe: 'jellynut-processing' });
+        const itemLabel = vi.fn((item: string) => item);
+        const getRecipeInfo = (_: string, quality?: Partial<MachineFormData>) => ({
+            ingredients: ['jellynut/uncommon'],
+            results: quality?.use_recipe_quality ? ['jelly/uncommon', 'jellynut-seed/uncommon'] : ['jelly', 'jellynut-seed'],
+        });
+
+        const { nodes } = buildFlowGraph([configured], [], [], [], [], getRecipeInfo, true, { itemLabel, recipeLabel: id => id });
+        expect(itemLabel.mock.calls.map(([item]) => item)).toEqual(['jelly/uncommon', 'jellynut-seed/uncommon']);
+        expect(nodes[0].data.machineParams).toMatchObject({ recipe: configured.recipe, ...settings });
+    });
+
     it('shows the carried item and names it in the label for a belt pickup with a blacklist', () => {
         const config = form({ machines: 1, belts: 1 }, [{
             ...inserter(1, { ...belt(1), near_lane: 2 }, machine(1)), filters: ['copper-plate'], filter_mode: 'blacklist',

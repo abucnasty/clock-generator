@@ -112,3 +112,25 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     expect(JSON.parse(serializeConfig(filtered)).machines[1]).toHaveProperty('fuel', 'coal');
     expect(onPatch).not.toHaveBeenCalled();
 });
+
+it('lists the configured quality variant as a pending row\'s inputs and outputs', async () => {
+    vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
+    const start = furnaceBuild(['iron-ore', 'coal']);
+    const form = configToFormData(start);
+    const uncommon = { ...form, machines: form.machines.map(machine => ({ ...machine, recipe_quality: 'uncommon' as const, use_recipe_quality: true })) };
+    const getRecipeInfo = vi.fn((name: string, settings?: { recipe_quality?: string; use_recipe_quality?: boolean }) => {
+        const quality = settings?.use_recipe_quality && settings.recipe_quality && settings.recipe_quality !== 'normal' ? `/${settings.recipe_quality}` : '';
+        return { name, ingredients: [`iron-ore${quality}`], results: [`${name}${quality}`], output: null } as never;
+    });
+    show(<MachinesForm engineConfig={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
+        chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipeNames={['iron-plate']} getRecipeInfo={getRecipeInfo}
+        onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={vi.fn()} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />,
+        { names: names({ 'iron-plate': 'Iron plate', 'iron-ore': 'Iron ore' }) });
+    await act(async () => {});
+
+    const row = screen.getByRole('group', { name: 'Machine 1' });
+    expect(getRecipeInfo).toHaveBeenCalledWith('iron-plate', expect.objectContaining({ recipe_quality: 'uncommon', use_recipe_quality: true }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Entity details for Machine 1' }));
+    fireEvent.click(within(row).getByRole('tab', { name: 'Output Routes' }));
+    expect(within(within(row).getByRole('tabpanel', { name: 'Output Routes' })).getAllByText(/Uncommon iron plate/).length).toBeGreaterThan(0);
+});
