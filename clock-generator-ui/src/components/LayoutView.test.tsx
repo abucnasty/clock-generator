@@ -5,7 +5,7 @@ import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
-import { bufferChest, build, containerChest, drill, inserter, machine, show } from '../test/fixtures';
+import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '../test/fixtures';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
@@ -110,6 +110,142 @@ describe('the pictures of the Layout view', () => {
         const belt = utility.belts.find(it => it.id === 4)!;
         const icons = [...legend.querySelectorAll('img')].map(it => it.getAttribute('src'));
         for (const lane of belt.lanes.filter(it => it.ingredient !== '')) expect(icons).toContain(`/icons/${lane.ingredient}.png`);
+    });
+
+    it('draws a barrel recipe with its recipe icon', () => {
+        const form = build({ machines: [machine(1, { recipe: 'water-barrel', position: { x: 2.5, y: 2.5 } })] });
+        const { container } = draw(form);
+        const box = within(container).getByRole('button', { name: 'Machine 1' });
+        expect(box.querySelector('img')?.getAttribute('src')).toBe('/icons/water-barrel-recipe.png');
+    });
+});
+
+describe('playback and docked layout', () => {
+    const form = build({
+        machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 2.5 } })],
+        belts: [belt(1)],
+        inserters: [
+            inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x: 1.5, y: 2.5 }, direction: 12 }),
+            inserter(2, { position: { x: 12.5, y: 2.5 } }),
+        ],
+    });
+
+    it('centres the playback outlines on entities and draws them beneath every badge', () => {
+        const playback = { on: new Set<number>(), outlined: new Set(['machine:1', 'belt:1', 'inserter:1']) };
+        const { container } = draw(form, { playback });
+        const outlines = container.querySelector('[data-playback-outlines]')!;
+        expect(outlines).not.toBeNull();
+        expect(outlines.getAttribute('pointer-events')).toBe('none');
+        const rects = [...outlines.querySelectorAll('rect')];
+        const expected = [
+            { x: 3.5, y: 2.5, size: 3.24, strokeWidth: '4', rx: '4' },
+            { x: 0.5, y: 2.5, size: 1.16, strokeWidth: '3.5', rx: '3' },
+            { x: 1.5, y: 2.5, size: 1.16, strokeWidth: '4', rx: '4' },
+        ];
+        expect(rects).toHaveLength(expected.length);
+        for (const [index, rect] of rects.entries()) {
+            const { x, y, size, strokeWidth, rx } = expected[index];
+            const width = Number(rect.getAttribute('width'));
+            const height = Number(rect.getAttribute('height'));
+            expect(width).toBeCloseTo(size * LAYOUT_TILE_PX);
+            expect(height).toBeCloseTo(size * LAYOUT_TILE_PX);
+            expect(Number(rect.getAttribute('x')) + width / 2).toBeCloseTo(x * LAYOUT_TILE_PX);
+            expect(Number(rect.getAttribute('y')) + height / 2).toBeCloseTo(y * LAYOUT_TILE_PX);
+            expect(rect.getAttribute('stroke')).toBe('#FFA600');
+            expect(rect.getAttribute('stroke-width')).toBe(strokeWidth);
+            expect(rect.getAttribute('rx')).toBe(rx);
+        }
+        const badges = [...container.querySelectorAll('[data-inserter-badge]')];
+        expect(badges).toHaveLength(2);
+        for (const badge of badges) expect(outlines.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('marks a lit inserter with a yellow badge and a dark corner dot', () => {
+        const playback = { on: new Set([1]), outlined: new Set<string>() };
+        const { container } = draw(form, { playback });
+        const badges = [...container.querySelectorAll('[data-inserter-badge]')];
+        const badge = (id: number) => badges.find(rect => rect.parentElement?.querySelector('text')?.textContent === String(id))!;
+        const lit = badge(1);
+        expect(lit.getAttribute('data-on')).toBe('');
+        expect(lit.getAttribute('fill')).toBe('#F0E442');
+        const dot = lit.parentElement!.querySelector('circle')!;
+        expect(dot).not.toBeNull();
+        expect(Number(dot.getAttribute('cx'))).toBeCloseTo(Number(lit.getAttribute('x')) + 1);
+        expect(Number(dot.getAttribute('cy'))).toBeCloseTo(Number(lit.getAttribute('y')) + 1);
+        expect(dot.getAttribute('r')).toBe('3.2');
+        expect(dot.getAttribute('fill')).toBe('#1a1a1a');
+        expect(dot.getAttribute('stroke')).toBe('#F0E442');
+        expect(dot.getAttribute('stroke-width')).toBe('1.3');
+        const unlit = badge(2);
+        expect(unlit.hasAttribute('data-on')).toBe(false);
+        expect(unlit.getAttribute('fill')).toBe('#ffffff');
+        expect(unlit.parentElement?.querySelector('circle')).toBeNull();
+    });
+
+    it('reports pointing at picture entities and leaves out the help during playback', () => {
+        const onPoint = vi.fn();
+        const playback = { on: new Set<number>(), outlined: new Set<string>(), onPoint };
+        const { container } = draw(form, { playback });
+        for (const [kind, name] of [['machine', 'Machine 1'], ['belt', 'Belt 1'], ['inserter', 'Inserter 1']] as const) {
+            const entity = within(container).getByRole('button', { name });
+            fireEvent.mouseEnter(entity);
+            expect(onPoint).toHaveBeenLastCalledWith({ kind, id: 1 });
+            fireEvent.mouseLeave(entity);
+            expect(onPoint).toHaveBeenLastCalledWith(null);
+        }
+        expect(onPoint).toHaveBeenCalledTimes(6);
+        const legend = container.querySelector('[data-layout-legend]')!;
+        expect(legend.textContent).toContain('Belt 1');
+        expect(legend.textContent).not.toContain("Number: the inserter's number");
+    });
+
+    it('puts working zoom controls in the dock header with larger belt labels and shorter help', () => {
+        const zoomSlot = document.createElement('div');
+        const box = { onPreview: vi.fn(), onCommit: vi.fn() };
+        const view = draw(form, { zoomSlot, box });
+        const canvas = within(view.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
+        const controls = within(zoomSlot);
+        const button = (name: string) => controls.getByRole('button', { name });
+        for (const name of ['Zoom in', 'Zoom out', 'Fit View', 'Draw a box']) {
+            expect(button(name)).toBeTruthy();
+            expect(within(canvas).queryByRole('button', { name })).toBeNull();
+        }
+        const transform = () => canvas.querySelector('svg > g[transform]')?.getAttribute('transform');
+        const fitted = transform();
+        expect(fitted).toBeTruthy();
+        fireEvent.click(button('Zoom in'));
+        expect(transform()).not.toBe(fitted);
+        fireEvent.click(button('Zoom out'));
+        const zoomedOut = transform();
+        fireEvent.click(button('Zoom out'));
+        expect(transform()).not.toBe(zoomedOut);
+        fireEvent.click(button('Fit View'));
+        expect(transform()).toBe(fitted);
+        fireEvent.click(button('Draw a box'));
+        expect(button('Draw a box').getAttribute('aria-pressed')).toBe('true');
+        expect(view.container.querySelector('[data-belt-label]')?.getAttribute('font-size')).toBe('11.5');
+        const compactHelp = 'Numbers match the List. Inserters pick up at the dot and drop at the arrow. Belt arrows show travel direction.';
+        expect(view.container.querySelector('[data-layout-legend]')?.textContent).toContain(compactHelp);
+        expect(view.container.querySelector('[data-layout-legend]')?.textContent).not.toContain('Click or press Enter to edit.');
+        view.unmount();
+
+        const edit: NonNullable<Parameters<typeof LayoutView>[0]['edit']> = {
+            machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: [],
+            recipeNames: [], itemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
+            onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
+            onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
+        };
+        const editable = draw(form, { zoomSlot, edit });
+        expect(editable.container.querySelector('[data-layout-legend]')?.textContent).toContain(`${compactHelp} Click or press Enter to edit.`);
+        expect(controls.queryByRole('button', { name: 'Draw a box' })).toBeNull();
+        editable.unmount();
+
+        const undocked = draw(form, { box });
+        const undockedCanvas = within(undocked.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
+        const strip = within(undockedCanvas).getByRole('button', { name: 'Zoom in' }).parentElement!;
+        const position = getComputedStyle(strip);
+        expect([position.position, position.left, position.bottom, position.flexDirection]).toEqual(['absolute', '8px', '8px', 'column']);
+        expect(undocked.container.querySelector('[data-belt-label]')?.getAttribute('font-size')).toBe('8.5');
     });
 });
 
@@ -383,6 +519,9 @@ describe('a machine that is not clocked', () => {
         const { container } = show(<LayoutView machines={[]} inserters={[]} belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={onSelectionChange} {...props} />);
         const mark = within(container).queryByRole('img', { name: /not clocked: it has no recipe/ });
         expect(mark).not.toBeNull();
+        expect(mark?.getAttribute('aria-label')).toBe('Machine 7, not clocked: it has no recipe.');
+        expect(mark?.querySelector('title')?.textContent).toBe('Machine 7, not clocked: it has no recipe.');
+        expect([...mark!.querySelectorAll('tspan')].map(line => line.textContent)).toEqual(['Machine 7', 'not clocked']);
         const rect = mark?.querySelector('rect');
         expect([rect?.getAttribute('x'), rect?.getAttribute('y'), rect?.getAttribute('width'), rect?.getAttribute('height')].map(Number))
             .toEqual([4 * LAYOUT_TILE_PX, 0, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]);
