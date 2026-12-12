@@ -24,7 +24,7 @@ does for the user, the person generating clocks:
 | `hotfix` | ships one fix on the last deployed commit: a fix built on the latest tag, released without the latest `master` | Fixed, and it dates its own section |
 | `release` | prepares and dates a version | dates its section |
 
-A pull request with an entry in a user changelog (`CHANGELOG.md` or the sidecar's) is a `feature`, `fix`, `perf` or `hotfix`.
+A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix`, `perf` or `hotfix`.
 Split a pull request that mixes types when its parts can merge apart; otherwise give it the type with the most user
 impact: `fix`, then `feature`, then `perf`.
 
@@ -57,8 +57,8 @@ lines: put longer lists in a `<details>` block. The slots that carry a rule:
   CI time, or none).
 - **Version**: `none` for every pull request except a release or a hotfix: its changelog line waits under `[Unreleased]`
   for a release pull request, which carries the bump (see [Releasing](#releasing)). A release or hotfix pull request
-  writes the generator version, `sidecar <version>`, or both.
-- **Changelog**: the file (`CHANGELOG.md` or `sidecar`) and the exact entry, or `none: no user impact`.
+  writes the generator version.
+- **Changelog**: `CHANGELOG.md` and the exact entry, or `none: no user impact`.
 - **Overview** (release): two to four lines on what the release changes for the user, by area, above the list of
   pull requests it ships.
 
@@ -76,14 +76,11 @@ Changelogs and pull requests say "user", never "player".
   - `ui`: everything else the user sees on the page
 
   `- simulation: builds where several inserters share a single machine are now updated in the game's order`
-- `clock-generator-sidecar/changelog.txt` is shown on the mod portal and in the game's mod manager. The same rules hold
-  in Factorio's format: the categories `Features`, `Changes` and `Bugfixes` instead of areas, and the mod as the
-  subject: `- exports which way a belt runs under an inserter's drop`.
 - `clock-generator-recorder/changelog.txt` is a developer log: one line per change, which may name recording fields.
   Recorder changes are `chore` or `test`.
 - In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add one concise `<area>: <change>` entry under the
   appropriate category of the current version when a change matters to core maintainers or host integrators. Also update
-  the applicable user changelog when the change affects generator or Sidecar users.
+  the user changelog when the change affects generator users.
 
 ## Where files belong
 
@@ -265,7 +262,7 @@ is never loosened because a job fails it.
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
-| `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site, the sidecar or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 
 **Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 23, so the heavy suites (the generation shards and the
 record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
@@ -336,9 +333,8 @@ only when that pull request is merged, from a branch of this repository, and is 
 A push whose tree a pull request already tested skips the re-test (`.github/scripts/tested-tree.sh`), so merge a pull
 request that is up to date with `master`.
 
-On the merge, `release.yml` tags and releases a generator version that has no tag, deploys that tag to production, and
-publishes a sidecar version that the mod portal does not have (`publish-sidecar.yml`). A release or hotfix merge where
-neither version is new fails.
+On the merge, `release.yml` tags and releases a generator version that has no tag, and deploys that tag to production.
+A release or hotfix merge where the generator version is not new fails.
 
 ### Everyday
 
@@ -350,8 +346,7 @@ release ships all of it.
 
 1. Try `master` on its preview address (in the run summary of its last `release.yml` run). This is the UAT.
 2. Make the branch `release/<slug>` from `master`.
-3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files. If the sidecar ships,
-   bump its two places: `info.json` and the newest entry of `changelog.txt`.
+3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
 4. Date the section of the version in the changelogs: `[Unreleased]` becomes the version.
 5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a clock's text, so the version bump moves
    no file in it. The pull request changes no file in `clock-generator/record/`. A move of the record stops the pull request.
@@ -376,5 +371,4 @@ The route works only from tags made after the pull request that added it.
 ### Run workflow
 
 "Run workflow" is for recovery only. `release.yml` deploys the latest released tag to production again, and never makes a
-tag or a release. `publish-sidecar.yml` tries again the upload of the sidecar of a release or hotfix merge: it runs
-the same lookup on the last commit of the branch, and uploads only when that commit is such a merge.
+tag or a release.

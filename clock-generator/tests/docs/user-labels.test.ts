@@ -1,5 +1,5 @@
 // The labels the user topics (docs/user/) name in bold are labels the user sees: each must be a string of the site
-// (clock-generator-ui/src, its tests left out), of the sidecar's locale (clock-generator-sidecar/locale/), or a label of
+// (clock-generator-ui/src, its tests left out), or a label of
 // Factorio itself in docs/game-labels.tsv, which CI cannot check against the game (`npm run docs:game-labels` does,
 // where the game is installed). A label is found when a string holds it as whole words, case and all; a label the site
 // builds at run time ("Copy blueprint (192/s, below target)") is found when a template string gives it: its fixed parts
@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(__dirname, '../../..');
 const USER_DOCS = path.join(ROOT, 'docs/user');
 const UI_SOURCE = path.join(ROOT, 'clock-generator-ui/src');
-const SIDECAR_LOCALE = path.join(ROOT, 'clock-generator-sidecar/locale');
 const GAME_LABELS = path.join(ROOT, 'docs/game-labels.tsv');
 
 /** In a text with values filled in at run time, where a value goes */
@@ -65,19 +64,6 @@ function siteTexts(): Part[][] {
     return texts;
 }
 
-/** The strings of the sidecar's locale, each parameter (__1__, a plural, a control) a value */
-function localeTexts(): Part[][] {
-    const parameter = /__plural_for_parameter__\d+__\{[^}]*\}__|__[A-Z_]+__[^_\s]+__|__\d+__/g;
-    return filesUnder(SIDECAR_LOCALE, file => file.endsWith('.cfg')).flatMap(file =>
-        fs.readFileSync(file, 'utf8').split('\n')
-            .filter(line => /^[^[;#\s][^=]*=/.test(line))
-            .map(line => {
-                const value = line.slice(line.indexOf('=') + 1).trim();
-                const fixed = value.split(parameter);
-                return fixed.flatMap((part, index) => (index === 0 ? [part] : [VALUE, part])) as Part[];
-            }));
-}
-
 /** The rows of docs/game-labels.tsv: label, locale key, the game's string; # comments and the header left out */
 function gameLabels(): string[][] {
     return fs.readFileSync(GAME_LABELS, 'utf8').split('\n')
@@ -111,17 +97,17 @@ const wholeLabels = (texts: Part[][]) => new Set(texts.filter(text => !text.incl
 describe('bold labels of the user topics', () => {
     const labels = boldLabels();
     const game = new Set(gameLabels().map(([label]) => label));
-    const texts = [...siteTexts(), ...localeTexts()];
+    const texts = siteTexts();
     const whole = wholeLabels(texts);
 
     it('finds labels to check', () => {
         expect(labels.length).toBeGreaterThan(0);
     });
 
-    it('are strings of the site, of the sidecar or of the game', () => {
+    it('are strings of the site or of the game', () => {
         const missing = labels.filter(({ label }) => !game.has(label) && !texts.some(text => gives(text, label, whole)));
-        expect(missing.map(({ label, at }) => `**${label}** (${at}) is not a string of clock-generator-ui/src or `
-            + 'clock-generator-sidecar/locale/: correct the topic, or add a label of Factorio to docs/game-labels.tsv')).toEqual([]);
+        expect(missing.map(({ label, at }) => `**${label}** (${at}) is not a string of clock-generator-ui/src: `
+            + 'correct the topic, or add a label of Factorio to docs/game-labels.tsv')).toEqual([]);
     });
 
     it('docs/game-labels.tsv has a label, a locale key and a game string in each row, each label once', () => {

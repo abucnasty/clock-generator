@@ -94,11 +94,8 @@ The workflows deploy the site to Cloudflare only. The old address sends each pat
 `https://clock.abucnasty.dev`, and an old shared link opens its build there. Keep the Vercel project: if you delete it,
 the old address stops.
 
-The sidecar shows the new address from its next version on. Release it with a new version, then paste
-`clock-generator-sidecar/PORTAL.md` into the page of the mod on the mod portal.
-
 ## Related information
 
-- [How the site and the sidecar are published](site-and-sidecar-publishing.md)
+- [How the site is published](site-and-sidecar-publishing.md)
 - [Redeploy the site by hand](redeploy-the-site-by-hand.md)
 - [Workflow variables and secrets](workflow-variables-and-secrets.md)

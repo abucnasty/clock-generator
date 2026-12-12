@@ -1,6 +1,6 @@
 name: Release
 
-# A release of the clock generator and its UI, the deployment of the site and the publishing of the sidecar mod.
+# A release of the clock generator and its UI, and the deployment of the site.
 #
 # Only two merges release and deploy:
 # - a release pull request: into master, from a branch release/<slug>, titled `release: ...`;
@@ -18,9 +18,8 @@ name: Release
 # On a release or a hotfix merge:
 # - A generator version with no tag gets a tag at the pushed commit and a GitHub release from CHANGELOG.md. The site
 #   users use is deployed from that tag, after the release exists.
-# - A sidecar version that the mod portal does not have is published by publish-sidecar.yml, which this workflow calls.
-# - A merge where neither version is new fails: a release that releases nothing is a mistake.
-# The `production` and `sidecar` jobs run when the `release` job succeeded, whether the `tests` job ran or was skipped as
+# - A merge where the generator version is not new fails: a release that releases nothing is a mistake.
+# The `production` job runs when the `release` job succeeded, whether the `tests` job ran or was skipped as
 # already tested. Each job here that needs another has a status function in its `if` (`!cancelled()`): without one, GitHub
 # adds `success()`, and a skipped `tests` job further up the chain would skip the job.
 # clock-generator/tests/scripts/release-workflow.test.ts checks that.
@@ -101,7 +100,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       released: ${{ steps.release.outputs.released }}
-      sidecar: ${{ steps.new.outputs.sidecar }}
     steps:
       - uses: actions/checkout@v4
 
@@ -134,22 +132,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          SIDECAR=$(node -p "require('./clock-generator-sidecar/info.json').version")
-          GENERATOR_NEW=true
           if gh release view "v$VERSION" > /dev/null 2>&1; then
-            GENERATOR_NEW=false
-          fi
-          SIDECAR_NEW=true
-          if [ "$(.github/scripts/portal-has-version.sh clock-generator-sidecar "$SIDECAR")" = true ]; then
-            SIDECAR_NEW=false
-          fi
-          if [ "$GENERATOR_NEW" = false ] && [ "$SIDECAR_NEW" = false ]; then
-            echo "::error::Nothing to release: clock-generator $VERSION is already released as v$VERSION, and clock-generator-sidecar $SIDECAR is already on the mod portal. Bump a version in the pull request."
+            echo "::error::Nothing to release: clock-generator $VERSION is already released as v$VERSION. Bump the version in the pull request."
             exit 1
           fi
-          echo "generator=$GENERATOR_NEW" >> "$GITHUB_OUTPUT"
-          echo "sidecar=$SIDECAR_NEW" >> "$GITHUB_OUTPUT"
-          echo "New: clock-generator $VERSION $GENERATOR_NEW, clock-generator-sidecar $SIDECAR $SIDECAR_NEW"
+          echo "generator=true" >> "$GITHUB_OUTPUT"
+          echo "New: clock-generator $VERSION"
 
       - name: Create GitHub Release
         id: release
@@ -229,18 +217,6 @@ jobs:
           npm install --global "wrangler@$WRANGLER_VERSION"
           wrangler deploy
           echo "Deployed $TAG to production: https://clock.abucnasty.dev" >> "$GITHUB_STEP_SUMMARY"
-
-  sidecar:
-    # The sidecar mod, only when its version is new on the mod portal
-    name: Publish the sidecar
-    needs: release
-    # as for `production`: `release` succeeded, whether `tests` ran or was skipped as already tested
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.sidecar == 'true' }}
-    uses: ./.github/workflows/publish-sidecar.yml
-    permissions:
-      contents: read
-      pull-requests: read
-    secrets: inherit
 
   preview:
     # What is on master, released or not, at an address of its own

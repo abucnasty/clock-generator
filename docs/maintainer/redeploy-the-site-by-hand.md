@@ -44,6 +44,6 @@ in GitHub (**Re-run failed jobs**).
 
 ## Related information
 
-- [How the site and the sidecar are published](site-and-sidecar-publishing.md)
+- [How the site is published](site-and-sidecar-publishing.md)
 - [Workflow variables and secrets](workflow-variables-and-secrets.md)
 - [Move the site to Cloudflare](move-the-site-to-cloudflare.md)

@@ -3,13 +3,12 @@ $schema: urn:oasis:names:tc:dita:xsd:concept.xsd
 id: site-and-sidecar-publishing
 ---
 
-# How the site and the sidecar are published
+# How the site is published
 
-Two workflows send the clock generator to its users. `release.yml` releases the clock generator and deploys the site
-to Cloudflare, at <https://clock.abucnasty.dev>. It also calls `publish-sidecar.yml`, which uploads the sidecar to the Factorio mod portal. `release.yml`
-starts the tests of `test.yml` first, unless a pull request already passed them on the same files (see
+`release.yml` releases the clock generator and deploys the site to Cloudflare, at <https://clock.abucnasty.dev>.
+It starts the tests of `test.yml` first, unless a pull request already passed them on the same files (see
 [Tests that a pull request already passed](#tests-that-a-pull-request-already-passed)). If a test is not correct, the
-workflow does not release, deploy or upload.
+workflow does not release or deploy.
 
 ## A push to master
 
@@ -43,10 +42,10 @@ If the tree is tested, the `tests` job does not start. The `release` and `previe
 when they did not start because the tree is tested. They do not start when the tests failed or were cancelled. If the
 script finds no artifact, or cannot read GitHub, the tests run as before.
 
-The `production` and `sidecar` jobs need the `release` job. They start when the `release` job succeeded, also when the
-`tests` job did not start because the tree is tested. They do not start when the `release` job failed, was skipped or
-was cancelled. Their `if` lines have a status function (`!cancelled()`) for this reason. Without one, GitHub adds
-`success()`, and a `tests` job that did not start would stop these jobs. The test
+The `production` job needs the `release` job. It starts when the `release` job succeeded, also when the
+`tests` job did not start because the tree is tested. It does not start when the `release` job failed, was skipped or
+was cancelled. Its `if` line has a status function (`!cancelled()`) for this reason. Without one, GitHub adds
+`success()`, and a `tests` job that did not start would stop this job. The test
 `clock-generator/tests/scripts/release-workflow.test.ts` checks that each job of `release.yml` that needs another job has
 a status function. It also checks that `PREVIEW_COMMIT` is set on the build line of the `preview` job and nowhere else.
 
@@ -56,7 +55,7 @@ merge. A start of `release.yml` by hand does no lookup, and its tests always run
 
 ## Which merges release
 
-Only two merges release the clock generator, deploy the site to production and upload the sidecar:
+Only two merges release the clock generator, and deploy the site to production:
 
 - A **release pull request**: into `master`, from a branch `release/<slug>`, with the title type `release:`.
 - A **hotfix pull request**: into a branch `hotfix/<version>`, from a branch of the repository, with the title type
@@ -86,21 +85,10 @@ When the gate shows a release or a hotfix, and the version has no GitHub release
    are the section of the version in `CHANGELOG.md`. If that section is not there, the `release` job stops with an error.
 2. The `production` job deploys the commit of the tag to production: the site of the users.
 
-If neither the version of the clock generator nor the version of the sidecar is new, the `release` job stops with an
-error that gives the two versions. Such a merge releases nothing.
+If the version of the clock generator is not new, the `release` job stops with an error that gives the version. Such a
+merge releases nothing.
 
 `release.yml` does one run at a time. Thus two pushes cannot release or deploy in an incorrect sequence.
-
-## The sidecar
-
-The sidecar has a different version, in `clock-generator-sidecar/info.json`. When the gate shows a release or a hotfix,
-and the mod portal does not have that version, the `sidecar` job of `release.yml` starts `publish-sidecar.yml`. The
-workflow makes the zip file of the mod with `clock-generator-sidecar/build.sh`. Then it uploads the zip file. A release
-can have a new version of the clock generator, a new version of the sidecar, or both. A merge to the folder of the sidecar
-that is not a release or a hotfix does not upload it. The tests of the release also cover the sidecar.
-
-The upload contains only the zip file. The long description on the page of the mod is
-`clock-generator-sidecar/PORTAL.md`. After a release of the sidecar, paste it into the mod portal by hand.
 
 ## Cloudflare
 

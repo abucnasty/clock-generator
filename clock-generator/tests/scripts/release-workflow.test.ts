@@ -1,6 +1,6 @@
 // .github/workflows/release.yml: a job that needs another job has a status function in its `if`. Without one GitHub adds
 // `success()`, which is false when a job further up the chain was skipped, and `tests` is skipped when a pull request
-// already tested the same tree. Before this check, `production` and `sidecar` were skipped on such a release.
+// already tested the same tree. Before this check, `production` was skipped on such a release.
 // It also checks where the variable `PREVIEW_COMMIT` is set: on the build line of the `preview` job and nowhere else,
 // so that the page of the preview has a banner with the commit and the page of production has none.
 import fs from 'fs';
@@ -61,7 +61,7 @@ describe('release.yml', () => {
     const jobs = jobsOf(fs.readFileSync(releaseYml, 'utf8'));
 
     it('reads the jobs it is meant to have', () => {
-        expect(jobs.map(job => job.id)).toEqual(['lookup', 'tests', 'release', 'production', 'sidecar', 'preview']);
+        expect(jobs.map(job => job.id)).toEqual(['lookup', 'tests', 'release', 'production', 'preview']);
         expect(jobs.find(job => job.id === 'production')?.needs).toEqual(['release']);
     });
 
@@ -69,20 +69,95 @@ describe('release.yml', () => {
         expect(withoutStatusFunction(jobs)).toEqual([]);
     });
 
-    it('runs production and sidecar only when release succeeded', () => {
-        for (const id of ['production', 'sidecar']) {
-            const condition = jobs.find(job => job.id === id)?.condition ?? '';
-            expect(condition, id).toContain("needs.release.result == 'success'");
-        }
+    it('runs production only when release succeeded', () => {
+        const condition = jobs.find(job => job.id === 'production')?.condition ?? '';
+        expect(condition).toContain("needs.release.result == 'success'");
     });
 
     it('finds a job that GitHub would skip after a skipped job further up', () => {
         const before = [
             '    needs: release',
-            "    if: needs.release.outputs.sidecar == 'true'",
+            "    if: needs.release.outputs.released == 'true'",
         ].join('\n');
-        const parsed = jobsOf(`jobs:\n  sidecar:\n${before}\n`);
-        expect(withoutStatusFunction(parsed)).toEqual(['sidecar']);
+        const parsed = jobsOf(`jobs:\n  production:\n${before}\n`);
+        expect(withoutStatusFunction(parsed)).toEqual(['production']);
+    });
+
+    describe('a release of the generator alone', () => {
+        const text = fs.readFileSync(releaseYml, 'utf8');
+        const find = jobBody(text, 'release');
+        const [, afterFind] = find.split('- name: Find what is new');
+        const findStep = (afterFind ?? '').split('- name: Create GitHub Release')[0];
+
+        it('reads no removed file, calls no mod workflow, queries no portal and uploads no mod', () => {
+            expect(text).not.toMatch(/sidecar|portal|FACTORIO_MOD_API_KEY|publish-/i);
+            expect(text).not.toMatch(/uses:\s*\.\/\.github\/workflows\/(?!test\.yml)/);
+        });
+
+        it('refuses a merge whose generator version already has a release', () => {
+            expect(findStep).toContain('gh release view "v$VERSION"');
+            expect(findStep).toContain('Nothing to release');
+            expect(findStep).toContain('exit 1');
+        });
+
+        it('makes the tag and the release only for a new generator version, and says so in its output', () => {
+            expect(findStep).toContain('echo "generator=true" >> "$GITHUB_OUTPUT"');
+            expect(find).toContain("if: steps.new.outputs.generator == 'true'");
+            expect(find).toContain('gh release create "v$VERSION"');
+            expect(find).toContain('released: ${{ steps.release.outputs.released }}');
+        });
+
+        it('checks that the engine and the UI have the same version', () => {
+            expect(find).toContain('versions differ: clock-generator $GENERATOR, clock-generator-ui $UI');
+        });
+
+        it('stays behind the gate of release and hotfix merges', () => {
+            expect(find).toContain('.github/scripts/release-gate.sh');
+            for (const step of ['Check versions are in sync', 'Find what is new']) {
+                const body = find.split(`- name: ${step}`)[1] ?? '';
+                expect(body.split('\n      - name:')[0], step).toContain("if: steps.gate.outputs.release == 'true'");
+            }
+        });
+
+        it('deploys production from the released tag, or from the latest tag on a run by hand', () => {
+            const production = jobBody(text, 'production');
+            expect(production).toContain("needs.release.outputs.released == 'true'");
+            expect(production).toContain("github.event_name == 'workflow_dispatch'");
+            expect(production).toContain('releases/latest');
+            expect(production).toContain('wrangler deploy');
+        });
+    });
+
+    describe('the tests and the tested tree', () => {
+        const text = fs.readFileSync(releaseYml, 'utf8');
+        const jobs = jobsOf(text);
+        const condition = (id: string) => jobs.find(job => job.id === id)?.condition ?? '';
+
+        it('skips the tests only for a tree that a pull request tested', () => {
+            expect(condition('tests')).toContain("needs.lookup.outputs.tested != 'true'");
+            expect(jobBody(text, 'lookup')).toContain('.github/scripts/tested-tree.sh');
+        });
+
+        it('lets release and preview go on after tests that ran and passed, or were skipped as tested', () => {
+            for (const id of ['release', 'preview']) {
+                expect(condition(id), id).toContain("needs.tests.result == 'success'");
+                expect(condition(id), id).toContain("needs.tests.result == 'skipped' && needs.lookup.outputs.tested == 'true'");
+            }
+        });
+
+        it('lets neither release nor preview go on after tests that failed or were cancelled', () => {
+            for (const id of ['release', 'preview']) {
+                expect(condition(id), id).toContain('!cancelled()');
+                expect(condition(id), id).not.toMatch(/needs\.tests\.result\s*(!=|==)\s*'(failure|cancelled)'/);
+                expect(condition(id), id).not.toContain('always()');
+            }
+        });
+
+        it('previews master on a push to master only', () => {
+            expect(condition('preview')).toContain("github.event_name == 'push'");
+            expect(condition('preview')).toContain("github.ref == 'refs/heads/master'");
+            expect(jobs.find(job => job.id === 'preview')?.needs).toEqual(['lookup', 'tests']);
+        });
     });
 
     describe('PREVIEW_COMMIT', () => {
@@ -114,17 +189,5 @@ describe('release.yml', () => {
             expect(jobBody(parsed, 'b')).toBe('  b:\n    run: two\n');
             expect(jobBody(parsed, 'c')).toBe('');
         });
-    });
-});
-
-// The sidecar mod's version is written twice: in its info.json and in the newest entry of its changelog.txt. A release
-// that bumps one and not the other ships a mod whose changelog does not name it.
-describe('the sidecar mod version', () => {
-    const sidecar = path.resolve(__dirname, '../../../clock-generator-sidecar');
-
-    it('is the same in info.json and in the newest entry of changelog.txt', () => {
-        const version = (JSON.parse(fs.readFileSync(path.join(sidecar, 'info.json'), 'utf8')) as { version: string }).version;
-        const changelog = fs.readFileSync(path.join(sidecar, 'changelog.txt'), 'utf8');
-        expect(changelog.match(/^Version: (\S+)/m)?.[1]).toBe(version);
     });
 });
