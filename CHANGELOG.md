@@ -65,6 +65,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- ui: pasting keeps belt lane items unknown while a drill or chest feed is unresolved
 - simulation: drills show waiting for space on the ticks the game does
 - generation: fluid clocks are judged with the plate arm and caster running free
 - simulation: machines start crafting at the correct time when fed directly by mining drills

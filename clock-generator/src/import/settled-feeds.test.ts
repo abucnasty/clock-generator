@@ -151,6 +151,108 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
     });
 });
 
+describe("a known drop shares a lane with another feed", () => {
+    const FIRST_DRILL = [
+        { entity_number: 31, name: "electric-mining-drill", position: { x: 2.5, y: 2.5 } },
+        chest(32, 2.5, 0.5), arm(33, 1.5, 0.5, 4),
+    ];
+    // Inserter 38 drops onto lane 2 upstream of inserter 33, on the same straight line.
+    const chestFeed = (filters: object = {}) => [belt(40, 0.5, -0.5), chest(37, 2.5, -0.5), arm(38, 1.5, -0.5, 4, filters)];
+    const SECOND_DRILL = { entity_number: 36, name: "electric-mining-drill", position: { x: 2.5, y: -2.5 }, direction: 8 };
+    const COPPER_FEED = [arm(41, -0.5, 0.5, 12), infinity(42, -1.5, 0.5, stock("copper-ore"))];
+    const firstAnswer = { "drill-ore:31": "iron-ore" };
+    const selection = { selection: [67], wires: [] };
+    const singleDrill = [...LINE, ...FIRST_DRILL, ...COPPER_FEED, ...IN_CHEST];
+    const drillAndChest = [...singleDrill, ...chestFeed()];
+    const twoDrills = [...drillAndChest, SECOND_DRILL];
+    const nearCut = (build: ImportBuild) => build.selection?.lanes.find(l => l.role === "takes" && l.line === 1 && l.lane === 2);
+
+    function beltIngredients(build: ImportBuild) {
+        const line = build.layout.lines.find(l => l.first === 1)!;
+        expect(line.place).toBe(1);
+        const row = line.belt === null
+            ? build.layout.held_back.belts.find(b => b.id === line.place)
+            : build.belts.find(b => b.id === line.belt);
+        expect(row).toBeDefined();
+        expect(line.lane_lines).toEqual([1, 2]);
+        return row?.lanes.map(l => l.ingredient);
+    }
+
+    it.each([
+        { answered: 31, open: 36 },
+        { answered: 36, open: 31 },
+    ])("withholds the item after drill $answered is answered while drill $open still reaches the lane", ({ answered, open }) => {
+        const build = paste(twoDrills, { [`drill-ore:${answered}`]: "iron-ore" }, selection);
+        expect(keys(build)).toEqual([`drill-ore:${open}`]);
+        expect.soft(nearCut(build)?.item).toBe("");
+        expect.soft(nearCut(build)).toHaveProperty("awaits_drill_ore", true);
+        expect(nearCut(build)).not.toHaveProperty("empty");
+        expect(nearCut(build)).not.toHaveProperty("supply_key");
+        expect(beltIngredients(build)).toEqual(["copper-ore", ""]);
+    });
+
+    it.each([
+        { name: "through an unfiltered inserter", entities: drillAndChest },
+        { name: "through a multi-item filter", entities: [...singleDrill, ...chestFeed({
+            use_filters: true, filters: [{ index: 1, name: "iron-ore" }, { index: 2, name: "stone" }],
+        })] },
+    ])("withholds the drill's item while an unknown chest still feeds the lane $name", ({ entities }) => {
+        const build = paste(entities, firstAnswer, selection);
+        expect(build.layout.drop_lanes).toContainEqual({ inserter: 38, piece: 40, line: 2 });
+        expect(build.layout.lines.find(l => l.first === 1)?.pieces).toEqual([
+            { entity_number: 1, x: 0.5, y: 0.5, direction: 8, shape: "straight" },
+            { entity_number: 2, x: 0.5, y: 1.5, direction: 8, shape: "straight" },
+            { entity_number: 40, x: 0.5, y: -0.5, direction: 8, shape: "straight" },
+        ]);
+        expect(keys(build)).toEqual([]);
+        expect.soft(nearCut(build)?.item).toBe("");
+        expect(nearCut(build)).not.toHaveProperty("empty");
+        expect(nearCut(build)).not.toHaveProperty("awaits_drill_ore");
+        expect(nearCut(build)).not.toHaveProperty("supply_key");
+        expect(beltIngredients(build)).toEqual(["copper-ore", ""]);
+    });
+
+    it("keeps the provisional item out of the assembled belts when neither lane has a settled item", () => {
+        const build = paste([...LINE, ...FIRST_DRILL, ...chestFeed(), ...IN_CHEST], firstAnswer, selection);
+        expect(keys(build)).toEqual([]);
+        expect.soft(nearCut(build)?.item).toBe("");
+        expect(allLanes(build).map(l => l.ingredient)).not.toContain("iron-ore");
+    });
+
+    it("settles matching answers and asks for the lane item when the two answers differ", () => {
+        const matching = paste(twoDrills, { ...firstAnswer, "drill-ore:36": "iron-ore" }, selection);
+        expect(keys(matching)).toEqual([]);
+        expect(nearCut(matching)).toMatchObject({ item: "iron-ore" });
+        expect(beltIngredients(matching)).toEqual(["copper-ore", "iron-ore"]);
+
+        const different = paste(twoDrills, { ...firstAnswer, "drill-ore:36": "stone" }, selection);
+        expect(different.questions.map(q => [q.key, q.candidates])).toEqual([["lane-item:1:2", ["iron-ore", "stone"]]]);
+        expect(nearCut(different)).toMatchObject({ item: "" });
+        expect(beltIngredients(different)).toEqual(["copper-ore", ""]);
+    });
+
+    const orePickup = (entities: object[]) => entities.map(e =>
+        "entity_number" in e && e.entity_number === 68 ? arm(68, -0.5, 1.5, 4, only("iron-ore")) : e);
+    const rateAnswer = { ...firstAnswer, "lane-supply:1:2": "12" };
+
+    it.each([
+        { name: "an unanswered drill", entities: twoDrills },
+        { name: "a chest of unknown items", entities: drillAndChest },
+    ])("withholds the supply field and ignores its answer while $name feeds the lane", ({ entities }) => {
+        const build = paste(orePickup(entities), rateAnswer, selection);
+        expect.soft(supplyKeys(build)).toEqual([]);
+        expect(supplied(build)).toEqual([]);
+    });
+
+    it("shows the supply field and applies its answer after the only drill is answered", () => {
+        const build = paste(orePickup(singleDrill), rateAnswer, selection);
+        expect(keys(build)).toEqual([]);
+        expect(nearCut(build)).toMatchObject({ item: "iron-ore", supply_key: "lane-supply:1:2" });
+        expect(beltIngredients(build)).toEqual(["copper-ore", "iron-ore"]);
+        expect(supplied(build)).toEqual([["iron-ore", 12]]);
+    });
+});
+
 describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     /** Inserter 45 whitelists iron ore and takes off belt 46, onto which inserter 47 drops copper ore from infinity chest 48 */
     const BELT_FEED = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(47, -2.5, 0.5, 12), infinity(48, -3.5, 0.5, stock("copper-ore"))];

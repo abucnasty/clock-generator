@@ -74,10 +74,7 @@ export type LaneFlow = {
     unread_drop?: true;
     /** Present when the ore from a drill with an open question reaches this lane. */
     awaits_drill_ore?: true;
-    /**
-     * Present, and true, on a lane read as empty beside a drop that is not settled: its line waits for a drill, or a feed
-     * that the flows cannot read reaches it
-     */
+    /** Marks a blank lane whose line waits for a drill or whose feed the flows cannot read. */
     unsettled?: true;
 };
 
@@ -1283,8 +1280,8 @@ export function flowsOf(
         };
         const lineOfAt = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line] as const)));
 
-        // the lanes a feed reaches whose items the flows cannot read: a drop of no one item, and an output loader but one
-        // out of an infinity chest with filters (that one's items are read, on both lanes)
+        // The lanes reached by feeds whose items the drop pass could not read. A filter with several candidates can
+        // still draw from a chest whose contents are unknown.
         // An inserter whose filters let none of its source's known items through moves nothing, so it is no feed; one whose
         // source's items are not known stays one
         // An inserter whose filters let none of a belt's known items through moves nothing too: a belt is known where each
@@ -1441,7 +1438,13 @@ export function flowsOf(
                 let suggestion: string | null = null;
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
-                const found = atPickDropped.size > 0 ? atPickDropped : droppedAt(line.pieces);
+                const hasPickupDrop = atPickDropped.size > 0;
+                const readDropAt = hasPickupDrop ? pickupPieces : line.pieces;
+                const found = hasPickupDrop ? atPickDropped : droppedAt(readDropAt);
+                const unresolvedFeed = readDropAt.some((p) => {
+                    const pieceLane = laneKey(p, l);
+                    return unreadFed.has(pieceLane) || drillReach.has(pieceLane);
+                });
                 // A wired drop from another line or sharing this lane with a known drop already needs an answer.
                 const askWiredFeed = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
                 const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
@@ -1481,6 +1484,9 @@ export function flowsOf(
                         items = new Set([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
+                    } else if (found.size === 1 && unresolvedFeed) {
+                        items = new Set();
+                        source = "other-lane";
                     } else if (found.size > 0) {
                         items = found;
                         source = "drops";
