@@ -50,7 +50,7 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import { PickupGeometrySummary } from './PickupGeometrySummary';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes, BlueprintSetpointRow, type MachineOverrides } from './BlueprintImportPanel';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CLOCK_CAUSES_HEADING, IMPORT_CAUSES_HEADING, isJsonText, leftOutLine, noteText } from '../utils/blueprintPaste';
-import { pasteBlockers, selectedPasteCauses } from '../utils/pasteBlockers';
+import { pasteBlockers, selectedPasteCauses, type PasteState } from '../utils/pasteBlockers';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { pageStorage, researchChoiceOf } from '../utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
@@ -78,7 +78,7 @@ interface BlueprintSession {
     profileId: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;
-    /** The unit keys the user asked for, as the engine last normalised them; none is the whole paste. The dialog shows `pasted.selection`, never this */
+    /** The manual scope, before any product narrows it; none is the whole paste. */
     selection: readonly number[];
     /** Undefined for ordinary selection, null while waiting for a terminal product. */
     product?: string | null;
@@ -288,6 +288,7 @@ export function ConfigImportExport({
     const preview = pendingImport ? pastePreview(currentForm, pendingImport, importSelections) : null;
     const blueprint = pendingImport?.blueprint;
     const productMode = blueprint?.product !== undefined;
+    const sectionProductMode = productMode && blueprint.selection.length > 0;
     const currentProduct = blueprint !== undefined && hasCurrentProduct(blueprint);
     const writesTarget = currentProduct || importSelections.target;
     const prospectiveInserters = pendingImport && preview?.counts.find(row => row.category === 'inserters')?.replacing ? pendingImport.inserters : currentForm.inserters;
@@ -307,11 +308,11 @@ export function ConfigImportExport({
     const blueprintAsked = pendingImport?.blueprint !== undefined && !pendingImport.reduction
         && (pendingImport.blueprint.pasted.questions.length > 0 || Object.keys(pendingImport.blueprint.answers).length > 0);
     // a pasted blueprint imports nothing while a question is open, after its last ask failed, or while its last ask is out
-    const blueprintState = pendingImport?.blueprint
+    const blueprintState: PasteState['blueprint'] = pendingImport?.blueprint
         ? { questions: pendingImport.blueprint.pasted.questions.length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut,
             missingCircuitRecipes: pendingImport.blueprint.pasted.missing_circuit_recipes,
             requesterBlockers: pendingImport.blueprint.pasted.requester_blockers,
-            choosingProduct: productMode && !currentProduct } : null;
+            choosingProduct: productMode && !currentProduct ? (sectionProductMode ? 'section' : 'blueprint') : undefined } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
     const pasteCauses = pendingImport && preview ? pasteBlockers({ preview, writesSetpoint: writesTarget && pendingImport.fill != null,
         blueprint: blueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
@@ -574,10 +575,14 @@ export function ConfigImportExport({
         const entry = profileStore.find(session.profileId) ?? profileStore.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
-            research, answers: session.answers, setpoint: { ...(item !== '' && { item }), copies: session.setpoint.copies },
+            research, answers: session.answers, setpoint: {
+                ...(item !== '' && !(session.selection.length > 0 && session.product !== undefined) && { item }),
+                copies: session.setpoint.copies,
+            },
             ...(Object.keys(session.inserterFilters).length > 0 && { inserterFilters: session.inserterFilters }),
-            ...(session.product === undefined && session.selection.length > 0 && { selection: session.selection }),
-            ...(typeof session.product === 'string' && { product: session.product }),
+            ...(session.selection.length > 0 && { selection: session.selection }),
+            ...(typeof session.product === 'string' && (session.selection.length > 0
+                ? { sectionProduct: session.product } : { product: session.product })),
         } });
     }, [profileStore]);
 
@@ -631,7 +636,7 @@ export function ConfigImportExport({
         if (answer.kind !== 'build') return { session, answer, item };
         if ((answer.products?.length ?? 0) <= 1 && session.product !== undefined) {
             const hadProduct = session.product !== null;
-            session = { ...session, product: undefined, selection: [], suggested: true, itemEdited: false,
+            session = { ...session, product: undefined, suggested: true, itemEdited: false,
                 setpoint: emptyRow(session.setpoint.copies) };
             if (hadProduct) {
                 // An explicit product request can still return a cut when only one product remains.
@@ -733,7 +738,8 @@ export function ConfigImportExport({
                     setPendingImport(failed);
                     return;
                 }
-                const answered: BlueprintSession = { ...session, selection: answer.selection?.units ?? [], pasted: answer, failed: false };
+                const selection = answer.selection?.product === undefined ? answer.selection?.units ?? [] : session.selection;
+                const answered: BlueprintSession = { ...session, selection, pasted: answer, failed: false };
                 setPendingImport(keepTyped(answered));
                 // an edit made while the ask was out can change the item that holds after import (a typed rate ticks the row,
                 // which then holds the answer's item): the import is asked once more with that item, and Import stays off till then
@@ -764,10 +770,10 @@ export function ConfigImportExport({
             && (fluids.includes(current.setpoint.item) || fluids.includes(change.setpoint.item));
         // a setpoint the user typed is theirs: it no longer follows the suggestion, and the row is ticked for it
         const next: BlueprintSession = { ...current, ...change, ...(change.setpoint && { suggested: follows }),
-            ...(change.product !== undefined && {
-                // A shared boundary can carry a different item in the next section.
+            ...((change.product !== undefined || (change.selection !== undefined && current.product !== undefined)) && {
+                // A shared boundary can carry a different item in the next selection.
                 answers: Object.fromEntries(Object.entries(current.answers).filter(([key]) => !/^lane-(export|supply):/.test(key))),
-                selection: [], setpoint: emptyRow(current.setpoint.copies), suggested: true, itemEdited: false,
+                product: change.product, setpoint: emptyRow(current.setpoint.copies), suggested: true, itemEdited: false,
             }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
         const ticked = change.setpoint !== undefined || importSelections.target;
@@ -1240,7 +1246,8 @@ export function ConfigImportExport({
                         filterEdits={pendingImport.blueprint.inserterFilters}
                         onFilterEdit={(entity, items) => changeBlueprint({ inserterFilters: { ...pendingImport.blueprint!.inserterFilters, [entity]: items } })}
                         itemNames={pasteItemNames} showLayout={planAs !== null || structure !== null} unitOutline={unitOutline}
-                        onSelectUnits={productMode ? undefined : units => changeBlueprint({ selection: units })}
+                        onSelectUnits={productMode && !sectionProductMode ? undefined : units => changeBlueprint({ selection: units })}
+                        productScope={sectionProductMode ? blueprint.selection : undefined}
                         onSelectProduct={productMode ? product => changeBlueprint({ product }) : undefined}
                         requestedProduct={blueprint?.product} />
                 )}

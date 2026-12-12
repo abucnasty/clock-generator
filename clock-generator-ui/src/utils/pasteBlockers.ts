@@ -22,7 +22,7 @@ export interface PasteState {
         missingCircuitRecipes?: readonly number[];
         requesterBlockers?: ImportBuild['requester_blockers'];
         pasteCauses?: ImportBuild['paste_causes'];
-        choosingProduct?: boolean;
+        choosingProduct?: 'section' | 'blueprint';
     } | null;
     itemLabel?: (item: string) => string;
     /** The crossings of this preview are acknowledged */
@@ -46,7 +46,7 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
         causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
-    if (blueprint?.choosingProduct) causes.push({ code: 'product', text: IMPORT_CAUSE_WORDS.product, progress: false });
+    if (blueprint?.choosingProduct) causes.push({ code: 'product', text: blueprint.choosingProduct === 'section' ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product, progress: false });
     if (blueprint?.asking) causes.push({ code: 'asking', text: IMPORT_CAUSE_WORDS.asking, progress: true });
     if (preview.geometryProblem) causes.push({ code: 'geometry', text: preview.geometryProblem, progress: false });
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });

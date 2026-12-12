@@ -31,6 +31,8 @@ export interface ImportInputs {
     selection?: readonly number[];
     /** The terminal product chosen in the dialog. Its units come from the whole import. */
     product?: string;
+    /** The terminal product chosen within the manual selection, which still names the scope before narrowing. */
+    sectionProduct?: string;
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
@@ -367,7 +369,7 @@ export interface ImportBuild {
     inserters: InserterConfig[];
     belts: BeltConfig[];
     chests: ChestConfig[];
-    /** The setpoint the machines suggest; null where they have no final product */
+    /** The setpoint the machines suggest; null while a product choice is needed or no final product is suggested. */
     suggested_target: SuggestedTarget | null;
     /**
      * The output lines of the build (config/output-lines.ts), walked from the drops of `output_lines_item`: written only
@@ -397,6 +399,7 @@ export interface ImportBuild {
     /** The units in selectable parts of the whole paste; both empty where fewer than two parts have a machine row */
     units: ImportUnit[];
     parts: ImportPart[];
+    /** Product choices of the manual scope when one is selected, otherwise of the whole paste. */
     products?: ImportProduct[];
     /** Null for the whole paste */
     selection: ImportSelection | null;
