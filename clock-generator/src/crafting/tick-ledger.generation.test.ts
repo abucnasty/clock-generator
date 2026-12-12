@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
@@ -86,6 +86,17 @@ describe("the tick ledger of a generation", () => {
         }
     });
 });
+
+it("counts all native ticks with orbit judging active, including loss trials", async () => {
+    vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
+    try {
+        const { count, calls } = await generatedCounted();
+        expect(count.rows.some(row => row.loop === "loss_trials" && row.ticks > 0)).toBe(true);
+        expect(total(count)).toBe(calls);
+    } finally {
+        vi.unstubAllEnvs();
+    }
+}, 600_000);
 
 // the maker log and its repeat check run a clock again, only where the log asks for them
 describe("the tick ledger of a generation with the maker log and its repeat check", () => {

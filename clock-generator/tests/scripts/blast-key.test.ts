@@ -69,6 +69,12 @@ describe('the environment in the blast cache key', () => {
         expect(on.engine).not.toBe(unset.engine);
     });
 
+    it('keys orbit judging separately from the default', () => {
+        const on = engineOf({ CLOCK_ORBIT_JUDGING: '1' });
+        expect(on.env).toEqual({ CLOCK_ORBIT_JUDGING: '1' });
+        expect(on.engine).not.toBe(engineOf().engine);
+    });
+
     it('fails closed on a CLOCK_* variable that is on no list, naming it', () => {
         for (const args of [[], ['--state']]) {
             const done = run('python3', [path.join(scriptsDir, 'key.py'), ...args, repo], { ...clean(), CLOCK_SOMETHING_NEW: '1' });

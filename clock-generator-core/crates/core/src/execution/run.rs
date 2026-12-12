@@ -21,7 +21,7 @@ use super::outcome::{
 };
 use super::history::TransferHistory;
 use super::repeat::{
-    WarmupBoundaries, installed, purely_clocked, repeat_bin_on_period, ticks_until, warm_up_bin,
+    WarmupBoundaries, installed, orbit_seek_ticks, purely_clocked, repeat_bin_on_period, ticks_until, warm_up_bin,
     whole_ticks_of,
 };
 
@@ -29,6 +29,7 @@ type Res<T> = Result<T, String>;
 
 /// `SIMULATION_BUDGET_TICKS` (plan/clock-window-cycle-limit.ts 10)
 pub(crate) const SIMULATION_BUDGET_TICKS: f64 = 500_000.0;
+const LONG_RUN_MAX_TICKS: i64 = 108_000;
 
 /// `DEFAULT_WARMUP_WINDOW_CYCLES` (unclocked-run.ts 1296)
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
@@ -584,6 +585,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         world.states = Some(crate::states::States::of(world.inserters.len(), world.machines.len(), world.drills.len(), o.factorio_states != Some(false)));
     }
     let counter_runs_through = o.counter_runs_through == Some(true);
+    let orbit_judging = o.orbit_judging == Some(true);
     // `fill_late_output_hands`: only `true` is asked (`=== true` in TypeScript); false stands as not asked
     let fill_late = o.fill_late_output_hands == Some(true);
     if fill_late && !planning {
@@ -864,7 +866,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 key.probe = Some(probe_count);
                 probe_count += 1;
             }
-            boundaries.observe(ticks, full, &mut key);
+            boundaries.observe(ticks, full, orbit_judging, &mut key);
             if boundaries.stop_at == Some(ticks) { break; }
         }
         crate::step(&mut world)?;
@@ -874,10 +876,13 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
     // after WarmupStep.execute returns)
     let repeat_ticks = boundaries.repeat;
-    if repeat_ticks.is_some() {
+    drop(boundaries);
+    if repeat_ticks.is_some() && !orbit_judging {
         planning::skip_repeated_ticks(&mut world, warm_up_ticks.ceil() as i64 - warm_up_ran as i64)?;
     }
     let repeat_window_cycles = repeat_ticks.filter(|_| purely_clocked(input.config, w)).map(|r| r as f64 / w);
+    let repeat_cycles = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS);
+    let orbit_cycles = repeat_cycles.filter(|_| orbit_judging && !judge_settled_fluid);
 
     // the span (simulate, SimulateStep): the history cleared, recording unless the run asks for no histories
     let ticks_before_run = world.tick - relative_start;
@@ -910,6 +915,15 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     }
     let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>() + produced(world);
     let dropped_before = dropped(&world);
+    let mut orbit_output = Vec::new();
+    let mut previous_bin_output = dropped_before;
+    let mut record_orbit_bin = |world: &World, ticks: i64| {
+        if orbit_cycles.is_some_and(|cycles| ticks <= (w * cycles) as i64 && ticks % w as i64 == 0) {
+            let total = dropped(world);
+            orbit_output.push(total - previous_bin_output);
+            previous_bin_output = total;
+        }
+    };
     let fluid_opening = plan.fluid_pacing.as_ref()
         .map(|pacing| pacing.capture(&world, &labels.machines)).transpose()?;
     if !judge_settled_fluid {
@@ -926,6 +940,14 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     // the stop at a repeated state: keyed at the span's tick 0 and at every bin boundary after a tick
     let repeat_bin = if o.detect_repeat == Some(true) && o.simulate_window_cycles.unwrap_or(1.0) > 1.0 { repeat_bin_on_period(input.config, w, exact_period)? } else { None };
     let stop_bin = repeat_bin.filter(|&(b, _)| b < recorded).map(|(b, cycles)| (b as i64, cycles));
+    let stop_bin = stop_bin.and_then(|(bin, cycles)| {
+        let cap = if orbit_judging {
+            orbit_seek_ticks(bin, LONG_RUN_MAX_TICKS).min(SIMULATION_BUDGET_TICKS as i64 - 1)
+        } else {
+            i64::MAX
+        };
+        (bin <= cap).then_some((bin, cycles, cap / bin))
+    });
     let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
     if stop_bin.is_some() {
         keys::key_into(&mut world, false, &mut key)?;
@@ -948,7 +970,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let span_end = span_start as f64 + recorded;
     // the ends a run of the copies is asked at (`goOnStopOf`): each where a run made for that many window cycles has run
     // its last tick, the repeat of its stability check (`repeatCheckOf`) included; each rounded up on its own
-    let repeat_check = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS).map(|n| w * (n - 1.0));
+    let repeat_check = repeat_cycles.map(|n| w * (n - 1.0));
     let go_on = match &o.go_on_at {
         None => None,
         Some(g) => {
@@ -957,7 +979,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 .iter()
                 .map(|&n| {
                     let recorded_end = (span_start as f64 + w * n).ceil();
-                    repeat_check.map_or(recorded_end, |c| (recorded_end + c).ceil())
+                    if let Some(cycles) = orbit_cycles {
+                        recorded_end.max(span_start as f64 + w * cycles)
+                    } else {
+                        repeat_check.map_or(recorded_end, |c| (recorded_end + c).ceil())
+                    }
                 })
                 .collect();
             if !ends.iter().all(|&e| e < span_end) {
@@ -979,6 +1005,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     while (world.tick as f64) < span_end {
         crate::step(&mut world)?;
         let ticks = world.tick - span_start;
+        record_orbit_bin(&world, ticks);
         if let (Some(kept), Some(events)) = (wake_activations.as_mut(), world.sched.events.as_mut()) {
             for e in events.drain(..).filter(|e| e.kind == crate::scheduling::EVENT_ACTIVATION) {
                 let inserter = world.sched.members[e.member].inserter;
@@ -1011,7 +1038,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         if let Some(s) = shadow.as_mut() {
             s.judged_record(&world, ticks as f64);
         }
-        if let Some((bin, window_cycles)) = stop_bin.filter(|&(b, _)| ticks % b == 0) {
+        if let Some((bin, window_cycles, last_bin)) = stop_bin.filter(|&(b, _, last)| ticks % b == 0 && ticks / b <= last) {
             keys::key_into(&mut world, false, &mut key)?;
             let boundary = ticks / bin;
             if let Some(&earlier) = boundary_by_key.get(&key) {
@@ -1023,7 +1050,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 });
                 break;
             }
-            boundary_by_key.insert(std::mem::take(&mut key), boundary);
+            if boundary < last_bin {
+                boundary_by_key.insert(std::mem::take(&mut key), boundary);
+            } else {
+                boundary_by_key.clear();
+            }
         }
         // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
         // what the copies made so far and the tick; the answer the request gives
@@ -1042,6 +1073,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }
         }
     }
+    drop(boundary_by_key);
     // nobody observes after the span
     world.sched.events = None;
     // the last tick of the span, which a run of one copy judges up to
@@ -1085,7 +1117,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         _ => None,
     };
     // `exportedLanesShortOfConsumption` over the final history, by inserter and item
-    let export_shortfalls = match &final_history {
+    let mut export_shortfalls = match &final_history {
         Some(Err(e)) if !exported.is_empty() => return Err(format!("the export check's final history: {e}")),
         Some(Ok(history)) if !exported.is_empty() => {
             let moved = |id: &str, item: &str| -> f64 {
@@ -1104,9 +1136,44 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
     let full_output_stocks = full_output_chests(&world, &outputs, &labels);
-    // over the window cycles the state repeats in, where they are more than one: one more span, its transfers counted
+    // Finish the contiguous orbit where the recorded span did not already cover it.
     let (mut extra_span, mut repeat_output_items) = (None, None);
-    if let Some(n) = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS) {
+    let mut orbit_at_expected = None;
+    if let Some(n) = orbit_cycles {
+        let orbit_end = span_start + (w * n) as i64;
+        if world.tick < orbit_end {
+            tell("simulate_start", &world);
+            let extra_start = world.tick;
+            while world.tick < orbit_end {
+                crate::step(&mut world)?;
+                record_orbit_bin(&world, world.tick - span_start);
+            }
+            extra_span = Some((world.tick - extra_start) as u64);
+            tell("simulate_end", &world);
+        }
+        let total: f64 = orbit_output.iter().sum();
+        let hand = build.plan_build().inserters.iter().filter(|a| plan.all_output_inserters.contains(&a.key))
+            .fold(1.0_f64, |size, a| size.max(a.stack_size));
+        orbit_at_expected = Some((total - expected * n).abs() <= LCM_STABILITY_TOLERANCE
+            && orbit_output.iter().all(|items| (items - expected).abs() <= hand));
+        repeat_output_items = Some(total);
+        let transfers = world.transfers.as_ref().expect("the run's transfer counter");
+        if transfers.recording && !exported.is_empty() {
+            let log = transfers.log.as_ref().expect("the export belts' transfer log");
+            export_shortfalls = crate::export::watched(input.data, exported.clone(), &labels).iter().filter_map(|export| {
+                let mut delivered = vec![0.0; orbit_output.len()];
+                for &filler in &export.fillers {
+                    for transfer in &log[filler] {
+                        let bin = (transfer.end / w as i64) as usize;
+                        if bin < delivered.len() && world.items[transfer.item] == export.exported.item {
+                            delivered[bin] += transfer.amount;
+                        }
+                    }
+                }
+                crate::export::shortfall_of_bins(export, &delivered, w, true)
+            }).collect();
+        }
+    } else if let Some(n) = repeat_cycles {
         // the TypeScript's second SimulateStep: its own start and end points
         tell("simulate_start", &world);
         let extra_start = world.tick;
@@ -1127,13 +1194,18 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if world.transfers.as_ref().is_some_and(|t| t.drill_threw) {
         return Err("a drill's transfer into a machine with no input of its item (miningDrillMaxInsertion threw)".into());
     }
-    let repeats_at_expected = match (repeat_window_cycles, repeat_output_items) {
+    let repeats_at_expected = orbit_at_expected.unwrap_or_else(|| match (repeat_window_cycles, repeat_output_items) {
         (Some(n), Some(items)) => (items - plan.expected_output() * n).abs() <= LCM_STABILITY_TOLERANCE * n,
         _ => true,
-    };
+    });
     let mut model_holds = true;
     let mut fluid_balance = None;
     let mut actual = actual;
+    if let (Some(n), Some(total)) = (orbit_cycles, repeat_output_items) {
+        if recorded == w {
+            actual = total / n;
+        }
+    }
     let fluid_timeline = world.sched.fluid_timeline.take();
     if let (Some(pacing), Some(opening)) = (&plan.fluid_pacing, fluid_opening) {
         let ticks = (world.tick - span_start) as u32;
@@ -1204,7 +1276,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             // the switch reads the context's inserters: in a run of the copies, every copy's (the cold build's)
             let cold_plan_build = copies.map(|_| cold_build.plan_build());
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
-            let (outcome, series) = crate::loss::loss_trials(&mut world, &labels, switch_build, &in_context_order, &trial, &args, lanes.as_deref(), input.loss_series, &mut tell)?;
+            let (outcome, series) = crate::loss::loss_trials(&mut world, &labels, switch_build, &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell)?;
             (Some(outcome), Some(args), series, pickups)
         }
     };

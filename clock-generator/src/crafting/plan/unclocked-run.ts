@@ -11,7 +11,7 @@ import type { NotMadeClock } from "../why-not-stable";
 import { CodedError, makerLogOn, reasonOf, type MakerLogSink } from "../maker-log";
 import { createWitnessBlueprint } from "../witness-blueprint";
 import type { WitnessProgram } from "./witness-feed-gates";
-import { backendRun } from "./run-backend";
+import { backendRun, orbitJudgingOn } from "./run-backend";
 import { corePrepare } from "./core-check";
 import { Config } from "../../config";
 import { EnableControlOverrideConfig, judgedStartOf } from "../../config/schema";
@@ -519,6 +519,8 @@ export function setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fr
  * the trial of a clock (`runBuild`).
  */
 export interface RunOptions {
+    /** Opt in to whole-bin judging and an orbit-sized loss hold in the simulator. */
+    orbit_judging?: boolean;
     record_timetable?: boolean;
     final_hand_drops?: string;
     /** The verified period of the clock under trial, when it comes from a rate pair. */
@@ -675,6 +677,8 @@ export interface RunOptions {
 
 /** Everything one run of a build yields, for the planning run to read its windows off and for a trial to judge */
 export interface BuildRun extends RunOutputCycle, TransferPlan {
+    /** The backpressure fill hit its cap in a run using orbit judging. */
+    orbit_fill_failed?: true;
     final_hand_drops?: number;
     timetable?: InserterTimetableRecord[];
     /**
@@ -744,7 +748,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
  * (see `RunMemo`).
  */
 export function runBuild(config: Config, asked: RunOptions): BuildRun {
-    return runBuildFrom(config, withTheStartOf(config, asked));
+    return runBuildFrom(config, seamOptionsOf(config, asked));
 }
 
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
@@ -799,11 +803,11 @@ const RUN_DERIVATIONS = {
     setFractionalStart: (output_cycle_plan: OutputCyclePlan, start: Fraction) => setFractionalStart(output_cycle_plan, start),
 };
 
-const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings"]);
+const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
 
 /** The output-only answer of a sampled main-counter start. Its caller has already quieted the trial logger. */
 export function measureSampledStart(configuration: Config, asked: RunOptions, start: SampledStart): SimulationStabilityCheck {
-    const options = withTheStartOf(configuration, asked);
+    const options = seamOptionsOf(configuration, asked);
     const eager = () => trialRunOf(runBuildFrom(configuration, options)).stability_check;
     const memo = currentRunMemo();
     if (memo?.sampled_starts === undefined || memo.min_ticks !== RUN_MEMO_MIN_TICKS || fillsAreObserved() || makerLogOn()
@@ -839,9 +843,11 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
     return { ...options, fill_start: true };
 }
 
-/** The options `runBuild` enters the run seam with (the start rule, `withTheStartOf`): for a hook above the seam (run-backend.ts) */
+/** Apply run policy before memoization, including for callers that prefetch at the seam. */
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    return withTheStartOf(config, asked);
+    const options = withTheStartOf(config, asked);
+    if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
+    return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
 
 export const DEFAULT_WARMUP_WINDOW_CYCLES = 10;

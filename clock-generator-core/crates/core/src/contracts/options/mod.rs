@@ -8,6 +8,12 @@ use serde_json::Value;
 
 type Res<T> = Result<T, String>;
 
+#[cfg(test)]
+#[test]
+fn accepts_the_opt_in_orbit_judging_option() {
+    assert!(serde_json::from_str::<RunOptions>(r#"{"orbit_judging":true}"#).is_ok());
+}
+
 /// The run options the core reads (`RunOptions`, unclocked-run.ts 504-654), as the corpus records them at the seam. A
 /// member not named here is refused by its name.
 #[derive(Deserialize, Default, Debug)]
@@ -53,6 +59,8 @@ pub struct RunOptions {
     pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
     pub detect_repeat: Option<bool>,
+    /// Judge whole repeats, stop warm-up on the matching boundary, and size loss holds by the undisturbed orbit.
+    pub orbit_judging: Option<bool>,
     /// A clock of a p/q-tick window cycle runs through the steps of the run too (`runThroughTicks`)
     pub counter_runs_through: Option<bool>,
     /// The lanes' start phases by inserter id (`MovingPickupPhases`), the codec's `{"~map": [[id, [phase, ...]], ...]}`,

@@ -488,6 +488,22 @@ impl Motion {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn tracked_express_belt_gaps_that_round_to_the_same_tick_stay_distinct() {
+    let key = |gap| {
+        let mut belts = Belts::default();
+        belts.lanes.push(Lane {
+            item: 0, stack_size: 1.0, shared: 0,
+            motion: Motion { tracked: true, speed: 24.0, gap, moving: true, at: 0 },
+        });
+        let mut words = Vec::new();
+        belts.key_into(1, &mut words).unwrap();
+        words
+    };
+    assert_ne!(key(64.0), key(56.0)); // At tick 1 the gaps are 40 and 32 units.
+}
+
 impl Lane {
     /// BeltLane.take: a take that empties the stack it takes from sets a tracked line moving
     pub fn take(&mut self, stock: &mut Stock, shared: &mut [SharedLane], tick: i64, limit: f64) -> f64 {
@@ -618,10 +634,10 @@ impl Belts {
             s.key_into(tick, &mut self.shared_lanes, out)?;
         }
         for l in &mut self.lanes {
-            // BeltLineMotion.key: the ticks the line still moves, -1 while still; nothing untracked
+            // The next pickup adds to the gap in belt units, before rounding it to ticks.
             if l.motion.tracked {
                 l.motion.advance_to(tick);
-                out.push(word(if l.motion.moving { (l.motion.gap / l.motion.speed).ceil() } else { -1.0 }));
+                out.extend([word(l.motion.gap), u64::from(l.motion.moving)]);
             }
         }
         Ok(())

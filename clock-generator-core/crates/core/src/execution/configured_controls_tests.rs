@@ -2,6 +2,44 @@ use super::*;
 use super::super::prepare::prepared;
 
 #[test]
+fn a_recorded_span_does_not_repeat_before_a_delayed_drill_starts() {
+    let mut value: Value = serde_json::from_str(include_str!(
+        "../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json"
+    )).unwrap();
+    value.as_object_mut().unwrap().remove("format");
+    for lane in value["belts"][0]["lanes"].as_array_mut().unwrap() {
+        lane["lane_end"] = serde_json::json!({"kind":"infinite"});
+    }
+    value["inserters"][0]["overrides"] = serde_json::json!({"enable_control":{"mode":"ALWAYS"}});
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    let radius = RadiusTable::builtin();
+    let options = RunOptions {
+        cold_start: Some(true),
+        warmup_window_cycles: Some(0.0),
+        simulate_window_cycles: Some(120.0),
+        detect_repeat: Some(true),
+        ..Default::default()
+    };
+    let input = |config| RunInput {
+        config, options: &options, data: &data, radius: &radius, prepared: None,
+        loss_series: false, members: Members::default(), copies: None,
+    };
+    let plain = config::config_of_value(value.clone()).unwrap();
+    let bin = prepared(&input(&plain)).unwrap().plan.total_duration_ticks.to_decimal() as i64;
+    let latency = 3 * bin - 1;
+    value["drills"]["configs"][0]["overrides"] = serde_json::json!({"enable_control":{
+        "mode":"CLOCKED", "ranges":[{"start":0,"end":bin}], "window_cycle_ticks":bin,
+        "latency_ticks":latency, "decider_build_order":7
+    }});
+    let config = config::config_of_value(value).unwrap();
+    let ClockResult::Run(result) = clock_run(&input(&config), None).unwrap() else {
+        panic!("expected a clock run");
+    };
+    assert!(result.fields.state_repeat.is_none_or(|repeat|
+        repeat.from_bin * repeat.bin_ticks >= latency as f64), "repeat started during drill darkness");
+}
+
+#[test]
 fn configured_controls_keep_the_own_clock_window_across_a_fractional_period() {
     let clock = plan::InserterClock {
         inserter: "inserter:11".into(),

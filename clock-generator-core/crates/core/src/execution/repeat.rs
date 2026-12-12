@@ -98,15 +98,21 @@ impl WarmupBoundaries {
         self.stop_at.is_none() && bin.is_some_and(|(period, first)| ticks >= first && ticks % period == 0)
     }
 
-    pub(super) fn observe(&mut self, ticks: i64, full: i64, key: &mut keys::StateKey) {
+    pub(super) fn observe(&mut self, ticks: i64, full: i64, orbit_judging: bool, key: &mut keys::StateKey) {
         if let Some(earlier) = self.seen.get(key) {
             let repeat = ticks - earlier;
             self.repeat = Some(repeat);
-            self.stop_at = Some(ticks + (full - ticks) % repeat);
+            self.stop_at = Some(if orbit_judging { ticks } else { ticks + (full - ticks) % repeat });
         } else {
             self.seen.insert(std::mem::take(key), ticks);
         }
     }
+}
+
+/// Seek for at most 40 bins (at least four minutes where the budget permits),
+/// with two bins reserved at the end of the horizon.
+pub(super) fn orbit_seek_ticks(bin: i64, horizon: i64) -> i64 {
+    (horizon - 2 * bin).min((40 * bin).max(14_400))
 }
 
 /// `ticksUntil` (warmup-step.ts 86-91): the whole ticks from a whole start tick to the first tick at or past `end`
@@ -196,6 +202,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn orbit_warmup_stops_at_the_repeat_boundary() {
+        let mut boundaries = WarmupBoundaries::default();
+        boundaries.observe(640, 2134, true, &mut keys::StateKey::with_probe(1));
+        boundaries.observe(1280, 2134, true, &mut keys::StateKey::with_probe(1));
+        assert_eq!(boundaries.stop_at, Some(1280));
+    }
+
+    #[test]
     fn floating_clock_cannot_arm_an_empty_or_installed_warmup() {
         use crate::fraction::Fraction;
         let small = Fraction::of(640.0, 3.0).unwrap();
@@ -283,7 +297,7 @@ mod tests {
             for tick in 0..full {
                 if boundaries.should_key(tick, Some((period, from))) {
                     keys.push(tick);
-                    boundaries.observe(tick, full, &mut keys::StateKey::with_probe(key(tick)));
+                    boundaries.observe(tick, full, false, &mut keys::StateKey::with_probe(key(tick)));
                 }
                 if boundaries.stop_at == Some(tick) { return (tick, boundaries.repeat, keys); }
             }

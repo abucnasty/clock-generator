@@ -19,7 +19,7 @@ import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, Dist
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
 import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
-import { beginPrefetchedRuns, historiesAskedAtOnce, withMembersUnread } from "./plan/run-backend";
+import { beginPrefetchedRuns, historiesAskedAtOnce, orbitJudgingOn, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
@@ -202,6 +202,8 @@ export interface AsBuiltStabilityCheck {
      * made no long run; false when the long run ran its full length without a state coming up again.
      */
     long_run_proven?: boolean;
+    /** Why orbit judging used a sample. */
+    long_run_limit?: LongRunLimit;
     /**
      * Tick of the long run the judged part starts at (a build that needs time to settle is judged from a later one);
      * set with `wake_ups`, where the check made a long run.
@@ -364,9 +366,10 @@ function clockBuildInputs(
  * The hands of the inserters that fill the exports, by inserter id: what `exportShortfallsOfRun` reads of a run's stock
  * (the other hands are not read, and a stock from the core makes a series at its first read)
  */
-function fillersHeldOf(exported: readonly ExportedItem[], stock: StockRecording): Map<string, readonly number[]> {
+function fillersHeldOf(exported: readonly ExportedItem[], stock: StockRecording, wrap: boolean = false): Map<string, readonly number[]> {
     const fillers = new Set(exported.flatMap(it => it.filler_ids));
-    return new Map(stock.inserters.filter(it => fillers.has(it.inserter_id)).map(it => [it.inserter_id, it.held]));
+    return new Map(stock.inserters.filter(it => fillers.has(it.inserter_id)).map(it =>
+        [it.inserter_id, wrap ? [it.held[stock.ticks - 1], ...it.held] : it.held]));
 }
 
 /**
@@ -521,6 +524,47 @@ export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: n
     return longRunWindowCycles(window_cycle_ticks, subtickClockForWindowCycle(window_cycle_ticks, exact), Math.min(check_ticks > FREE_RUNNING_CHECK_TICKS ? wanted_window_cycles : Math.min(LONG_RUN_MAX_WINDOW_CYCLES, wanted_window_cycles), max_window_cycles), max_window_cycles);
 }
 
+type LongRunLimit = "no_repeat" | "budget_cap" | "unsupported_control" | "excessive_lcm" | "failed_fill";
+
+function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, exact?: Ratio) {
+    const proof = provenRepeatBin(config, window_cycle_ticks, exact);
+    const bin = proof ?? (repeat === null
+        ? { ticks: Math.ceil(window_cycle_ticks), window_cycles: Math.ceil(window_cycle_ticks) / window_cycle_ticks }
+        : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale });
+    const max_ticks = Math.min(SIMULATION_BUDGET_TICKS - 1, LONG_RUN_MAX_TICKS);
+    const end = Math.min(max_ticks, Math.max(36_000, 52 * bin.ticks));
+    const seek = Math.max(40 * bin.ticks, 14_400);
+    const seek_cap = Math.min(LONG_RUN_MAX_TICKS - 2 * bin.ticks, SIMULATION_BUDGET_TICKS - 1);
+    const fixed = ({ overrides }: { overrides?: { enable_control?: EnableControlOverrideConfig } }) => {
+        const control = overrides?.enable_control;
+        return control?.mode === "ALWAYS" || (control?.mode === "CLOCKED" && control.window_cycle_ticks !== undefined);
+    };
+    const supported = config.inserters.every(fixed) && (config.drills?.configs ?? []).every(fixed);
+    const limit: LongRunLimit = !supported ? "unsupported_control" : proof === null ? "excessive_lcm"
+        : seek >= seek_cap ? "budget_cap" : "no_repeat";
+    return { bin, end, seek_repeat: proof !== null && Math.min(seek, seek_cap) >= bin.ticks, limit };
+}
+
+type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
+
+/** Build the same request whether the clock runs directly or through the Node batch. */
+function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
+    check_ticks: number, start: LongRunStart, stock_detail: StockDetail, record_timetable: boolean = false) {
+    const repeat = subtickClockForWindowCycle(window_cycle_ticks, start.exact_window_cycle);
+    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, check_ticks, start.exact_window_cycle);
+    const enabled = orbitJudgingOn();
+    if (!enabled && window_cycles <= 1) return null;
+    const [built, clock_options] = clockBuildInputs(config, windows, window_cycle_ticks, logger, start);
+    const orbit = enabled ? orbitHorizon(built, window_cycle_ticks, repeat, start.exact_window_cycle) : undefined;
+    if (orbit !== undefined && orbit.bin.ticks > orbit.end) return null;
+    const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
+        ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false,
+            detect_repeat, ...(observation_ticks !== undefined && { observation_ticks }),
+            stock_detail, record_histories: false, ...(record_timetable && { record_timetable: true }) });
+    return { built, repeat, orbit, optionsOf,
+        first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
+}
+
 /**
  * A build does not always repeat with its clock, so one window cycle says little about it: in game builds with inserters
  * left always enabled held their rate for thousands of ticks before a window cycle came up a hand or two short, and a
@@ -543,7 +587,7 @@ function longRunOfFreeRunningBuild(
     logger: Logger,
     check_ticks: number = FREE_RUNNING_CHECK_TICKS,
     /** How the run starts; the cold start of the staged scaffold with the default orders by default */
-    start: FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift"> = {},
+    start: LongRunStart = {},
     /** What the caller reads of the stock: the stock it gets is recorded in no more detail */
     stock_detail: StockDetail = "full",
     /** A reader put into each run's context before its first tick (the maker log's); it changes nothing in the run */
@@ -563,6 +607,7 @@ function longRunOfFreeRunningBuild(
     rateObservation: (sample_bin_ticks?: number | null) => RateObservation;
     /** The judged bins repeat forever: the verdict is a proof of the build's eternity, not a sample of 120 window cycles */
     proven: boolean;
+    limit: LongRunLimit | undefined;
     /** Where the mean output is the expected output and one or more bins are off it by more than the tolerance (`outputReasonOf`) */
     output_reason: OutputReason | undefined;
     /** Clock window cycles in the proven repeating cycle; null when the run never repeated */
@@ -583,23 +628,18 @@ function longRunOfFreeRunningBuild(
 } | null {
     // every build: a machine with spare speed over its plan can drift for dozens of window cycles before it shows
     const registry = createEntityRegistryFromConfig(config);
-    // a fractional window cycle repeats in whole ticks only every few window cycles, as its subtick clock counts them
-    const repeat = subtickClockForWindowCycle(window_cycle_ticks, start.exact_window_cycle);
-    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, check_ticks, start.exact_window_cycle);
-    if (window_cycles <= 1) {
-        return null;
-    }
+    const inputs = longRunInputsOf(config, decider_windows, window_cycle_ticks, logger, check_ticks, start, stock_detail, keepTimetable !== undefined);
+    if (inputs === null) return null;
+    const { built, repeat, orbit, optionsOf, first } = inputs;
     // only its stock is read, which names the state of every inserter itself
-    const runOf = (simulate_window_cycles: number, observation_ticks?: number) => {
-        const build_run = withTickPurpose("long_run", () => clockBuildRun(config, decider_windows, window_cycle_ticks, logger, { simulate_window_cycles, machine_stock: true, factorio_states: false,
-            detect_repeat: observation_ticks === undefined, ...(observation_ticks !== undefined && { observation_ticks }),
-            ...start, stock_detail, record_histories: false,
-            ...(keepTimetable && { record_timetable: true }) }));
+    const runOf = (options: RunOptions) => {
+        const build_run = withTickPurpose("long_run", () => runBuild(built, options));
         if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
         return { build_run, run: trialRunOf(build_run) };
     };
+    const window_cycles = first.simulate_window_cycles!;
     let simulated_window_cycles = window_cycles;
-    let { build_run, run } = runOf(simulated_window_cycles);
+    let { build_run, run } = runOf(first);
     if (!run.machine_stock) {
         return null;
     }
@@ -625,21 +665,21 @@ function longRunOfFreeRunningBuild(
         // to come out within a hand, and no bin further off than a hand. A run that repeated is judged on its cycle.
         const verdict = of.state_repeat !== undefined
             ? judgeProvenCycle(held, recorded.ticks, of.state_repeat, expected_output_items, hand, first_tick_drops, produced)
-            : judgeLongRun(held, recorded.ticks, window_cycle_ticks, repeat, expected_output_items, hand, first_tick_drops, produced);
+            : judgeLongRun(held, recorded.ticks, window_cycle_ticks, repeat, expected_output_items, hand, first_tick_drops, produced, orbit?.bin);
         // under the strict amount the judged span must move its target in all: a proven cycle as it is, the settled bins
         // of a sample over whole repeats of its output where it repeats in them (`wholeOutputRepeats`)
-        const amount = of.state_repeat !== undefined ? assessTargetProduction(verdict, true)
-            : sampledAmountOf(verdict);
+        const amount = of.state_repeat !== undefined || orbit !== undefined
+            ? assessTargetProduction(verdict, of.state_repeat !== undefined) : sampledAmountOf(verdict);
         return { held, produced, verdict, amount };
     };
     let { held, produced, verdict, amount: target_production } = judged(run, build_run.output_dropped_at_first_tick);
     // Under the strict amount a sample short by a hand or less is run on, up to the cap the long run is lengthened to
     // (LONG_RUN_MAX_TICKS), for its repeat: where the repeat is proven the amount is judged on it alone, so a start-up
     // loss inside the sampled span is not charged as rate; where it is not, the sample stands as it was judged.
-    if (target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
+    if (orbit === undefined && target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
         const longest = Math.min(Math.floor(LONG_RUN_MAX_TICKS / window_cycle_ticks), Math.floor((SIMULATION_BUDGET_TICKS - 1) / window_cycle_ticks));
         if (longest > window_cycles) {
-            const longer = runOf(longest);
+            const longer = runOf(optionsOf(longest));
             logger.log(`Free running build short by ${target_production.shortfall} (a hand or less) over ${window_cycles} window cycles: run on for ${longest}, `
                 + (longer.run.state_repeat !== undefined ? "its repeat is proven" : "no repeat proven, the sample stands"));
             if (longer.run.state_repeat !== undefined && longer.run.machine_stock) {
@@ -660,8 +700,11 @@ function longRunOfFreeRunningBuild(
         : undefined;
     // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
     const exported = exportedItemsOf(registry, output_ids);
-    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock),
-        { first_tick: verdict.first_judged_tick, bin_ticks: verdict.bin_ticks, ticks: stock.ticks, count: verdict.judged.length, proven });
+    // When a proof starts at tick zero, its closing boundary supplies the hand before the first drop.
+    const wrap_exports = orbit !== undefined && proven && verdict.first_judged_tick === 0;
+    const prefix = wrap_exports ? 1 : 0;
+    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock, wrap_exports),
+        { first_tick: verdict.first_judged_tick + prefix, bin_ticks: verdict.bin_ticks, ticks: stock.ticks + prefix, count: verdict.judged.length, proven });
     if (export_shortfalls.length > 0) {
         logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${it.item} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
@@ -685,8 +728,10 @@ function longRunOfFreeRunningBuild(
         span_items: verdict.total - verdict.expected_total,
         stock,
         rateObservation: sample_bin_ticks => rateObservationOf(stock, run.state_repeat,
-            ticks => runOf(simulated_window_cycles, ticks).run.machine_stock!, sample_bin_ticks),
+            ticks => runOf(optionsOf(simulated_window_cycles, ticks)).run.machine_stock!, sample_bin_ticks,
+            orbit === undefined ? undefined : verdict.first_judged_tick),
         proven,
+        limit: proven || orbit === undefined ? undefined : build_run.orbit_fill_failed ? "failed_fill" : orbit.limit,
         output_reason,
         cycle_window_cycles,
         first_judged_tick: verdict.first_judged_tick,
@@ -711,6 +756,7 @@ export function rateObservationOf(
     state_repeat: TrialRun["state_repeat"],
     replayThrough: (observation_ticks: number) => StockRecording,
     sample_bin_ticks: number | null = null,
+    trailing_from?: number,
 ): RateObservation {
     if (state_repeat !== undefined) {
         // The first repeat supplies steady history for the wake-up lists. Start the observation at its
@@ -721,6 +767,7 @@ export function rateObservationOf(
         const replay = replayThrough(to_tick + 1);
         return { stock: replay, from_tick, to_tick: Math.min(to_tick, replay.ticks) };
     }
+    if (trailing_from !== undefined) return { stock, from_tick: trailing_from, to_tick: stock.ticks };
     const settled = Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
     const from_tick = sample_bin_ticks === null ? settled : Math.ceil(settled / sample_bin_ticks) * sample_bin_ticks;
     const to_tick = sample_bin_ticks === null ? stock.ticks
@@ -1275,6 +1322,10 @@ export function runAsBuiltCheck(
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks) {
             // the handed-over check made this long run and the build kept up in it
             stock = passed.run.stock;
+            if (orbitJudgingOn() && passed.run.check.long_run_proven !== undefined) {
+                check.long_run_proven = passed.run.check.long_run_proven;
+            }
+            if (passed.run.check.long_run_limit !== undefined) check.long_run_limit = passed.run.check.long_run_limit;
             if (stock) {
                 check.wake_ups = passed.run.check.wake_ups;
                 check.counters = passed.run.check.counters;
@@ -1294,6 +1345,10 @@ export function runAsBuiltCheck(
             // no long run when none is asked for (a quick trial of a search)
             const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
                 for_log?.keepTimetable) : null;
+            if (strict && orbitJudgingOn()) {
+                check.long_run_proven = long_run?.proven ?? false;
+                if (!check.long_run_proven) check.long_run_limit = long_run?.limit ?? "budget_cap";
+            }
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
@@ -1500,6 +1555,7 @@ function clearJudgedClock(check: AsBuiltStabilityCheck): void {
     delete check.first_judged_tick;
     delete check.clock_tick_at_first_judged;
     delete check.long_run_proven;
+    delete check.long_run_limit;
     delete check.long_run_cycle_window_cycles;
     delete check.start_up_shortfall;
 }
@@ -1603,8 +1659,8 @@ function heldUnderOtherTakerOrders(
         }
     }
     } finally {
-        // the answers the loop did not take (past its stop) are dropped here, handed to no run
-        prefetched?.end();
+        // Batch work after a failed order still ran and counts to the taker-order purpose.
+        underOrder(() => prefetched?.end());
     }
 }
 
@@ -1633,13 +1689,9 @@ function takerOrderSeamInputs(
         inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, repeat === null ? span
             : { ...span, simulate_window_cycles: repeat.scale, observation_ticks: repeat.window_cycle_ticks, counter_runs_through: true, machine_stock: true, stock_detail: "hands" }), true]);
         if (long_run_ticks <= 0) continue;
-        const start: FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">
-            = { ...swings, competing_takers_order: order };
-        const simulate_window_cycles = longRunWindowCyclesOf(window_cycle_ticks, long_run_ticks, start.exact_window_cycle);
-        if (simulate_window_cycles <= 1) continue;
-        const stock_detail: StockDetail = "hands";
-        inputs.push([...clockSeamInputs(config, decider_windows, window_cycle_ticks, logger,
-            { simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true, ...start, stock_detail, record_histories: false }), false]);
+        const long = longRunInputsOf(config, decider_windows, window_cycle_ticks, logger, long_run_ticks,
+            { ...swings, competing_takers_order: order }, "hands");
+        if (long !== null) inputs.push([long.built, seamOptionsOf(long.built, long.first), false]);
     }
     return inputs;
 }
