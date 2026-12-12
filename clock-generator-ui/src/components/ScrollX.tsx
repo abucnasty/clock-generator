@@ -74,8 +74,10 @@ export function ScrollX({ label, minWidth, tickRoom = false, sx, children }: Scr
                     '&:focus-visible': { outlineOffset: -2 },
                     // a thin bar that is always drawn, so that the box shows it scrolls where the system hides scrollbars
                     scrollbarWidth: 'thin',
+                    scrollbarColor: 'var(--studio-thumb) transparent',
                     '&::-webkit-scrollbar': { height: 8 },
-                    '&::-webkit-scrollbar-thumb': { bgcolor: 'action.disabled', borderRadius: '4px' },
+                    '&::-webkit-scrollbar-thumb': { bgcolor: 'var(--studio-thumb)', borderRadius: '4px' },
+                    '&::-webkit-scrollbar-thumb:hover': { bgcolor: 'var(--studio-detail)' },
                 },
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}

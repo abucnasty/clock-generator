@@ -79,3 +79,33 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
         expect(ratio, `${ratio.toFixed(2)}:1 on ${background}, needs ${AA.nonText}:1`).toBeGreaterThanOrEqual(AA.nonText);
     });
 });
+
+describe('timing colours', () => {
+    const series = ['blue', 'skyBlue', 'orange', 'yellow', 'green', 'vermillion', 'reddishPurple', 'neutral'];
+
+    it('pairs slate and warm stone surfaces with the same timing variables', () => {
+        const dark = tokensFor('dark');
+        const light = tokensFor('light');
+        expect(dark.surface).toMatchObject({ page: '#0f1217', panel: '#161a22', inset: '#0a0d12' });
+        expect(light.surface).toMatchObject({ page: '#d8d5ce', panel: '#ffffff' });
+        expect(Object.keys(dark.studio).sort()).toEqual(Object.keys(light.studio).sort());
+        expect(dark.studio).not.toHaveProperty('--studio-series-filter');
+    });
+
+    it.each(['dark', 'light'] as const)('keeps timing marks opaque and distinct in %s mode', mode => {
+        const { studio } = tokensFor(mode);
+        function check(mark: string, ...surfaces: string[]) {
+            const color = studio[`--studio-${mark}`];
+            expect(parseColor(color).a, mark).toBe(1);
+            for (const surface of surfaces) {
+                const ratio = contrastRatio(color, studio[`--studio-${surface}`]);
+                expect(ratio, `${mark} on ${surface}`).toBeGreaterThanOrEqual(AA.nonText);
+            }
+        }
+        for (const hue of series) check(hue, 'track');
+        check('thumb', 'panel', 'rail', 'canvas', 'ruler');
+        check('control', 'panel', 'ruler', 'track', 'canvas');
+        check('other', 'panel', 'bar', 'canvas');
+        check('stripe', 'stripe-alt');
+    });
+});
