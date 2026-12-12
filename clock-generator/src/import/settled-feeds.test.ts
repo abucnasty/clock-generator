@@ -157,13 +157,13 @@ describe("a known drop shares a lane with another feed", () => {
         chest(32, 2.5, 0.5), arm(33, 1.5, 0.5, 4),
     ];
     // Inserter 38 drops onto lane 2 upstream of inserter 33, on the same straight line.
-    const CHEST_FEED = [belt(40, 0.5, -0.5), chest(37, 2.5, -0.5), arm(38, 1.5, -0.5, 4)];
+    const chestFeed = (filters: object = {}) => [belt(40, 0.5, -0.5), chest(37, 2.5, -0.5), arm(38, 1.5, -0.5, 4, filters)];
     const SECOND_DRILL = { entity_number: 36, name: "electric-mining-drill", position: { x: 2.5, y: -2.5 }, direction: 8 };
     const COPPER_FEED = [arm(41, -0.5, 0.5, 12), infinity(42, -1.5, 0.5, stock("copper-ore"))];
     const firstAnswer = { "drill-ore:31": "iron-ore" };
     const selection = { selection: [67], wires: [] };
     const singleDrill = [...LINE, ...FIRST_DRILL, ...COPPER_FEED, ...IN_CHEST];
-    const drillAndChest = [...singleDrill, ...CHEST_FEED];
+    const drillAndChest = [...singleDrill, ...chestFeed()];
     const twoDrills = [...drillAndChest, SECOND_DRILL];
     const nearCut = (build: ImportBuild) => build.selection?.lanes.find(l => l.role === "takes" && l.line === 1 && l.lane === 2);
 
@@ -191,8 +191,13 @@ describe("a known drop shares a lane with another feed", () => {
         expect(beltIngredients(build)).toEqual(["copper-ore", ""]);
     });
 
-    it("withholds the drill's item while an unknown chest still feeds the lane", () => {
-        const build = paste(drillAndChest, firstAnswer, selection);
+    it.each([
+        { name: "through an unfiltered inserter", entities: drillAndChest },
+        { name: "through a multi-item filter", entities: [...singleDrill, ...chestFeed({
+            use_filters: true, filters: [{ index: 1, name: "iron-ore" }, { index: 2, name: "stone" }],
+        })] },
+    ])("withholds the drill's item while an unknown chest still feeds the lane $name", ({ entities }) => {
+        const build = paste(entities, firstAnswer, selection);
         expect(build.layout.drop_lanes).toContainEqual({ inserter: 38, piece: 40, line: 2 });
         expect(build.layout.lines.find(l => l.first === 1)?.pieces).toEqual([
             { entity_number: 1, x: 0.5, y: 0.5, direction: 8, shape: "straight" },
@@ -208,7 +213,7 @@ describe("a known drop shares a lane with another feed", () => {
     });
 
     it("keeps the provisional item out of the assembled belts when neither lane has a settled item", () => {
-        const build = paste([...LINE, ...FIRST_DRILL, ...CHEST_FEED, ...IN_CHEST], firstAnswer, selection);
+        const build = paste([...LINE, ...FIRST_DRILL, ...chestFeed(), ...IN_CHEST], firstAnswer, selection);
         expect(keys(build)).toEqual([]);
         expect.soft(nearCut(build)?.item).toBe("");
         expect(allLanes(build).map(l => l.ingredient)).not.toContain("iron-ore");

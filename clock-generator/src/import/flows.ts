@@ -1280,19 +1280,14 @@ export function flowsOf(
         };
         const lineOfAt = new Map(geometry.lines.flatMap((line) => line.pieces.map((p) => [p, line] as const)));
 
-        // the lanes a feed reaches whose items the flows cannot read: a drop of no one item, and an output loader but one
-        // out of an infinity chest with filters (that one's items are read, on both lanes)
+        // The lanes reached by feeds whose items the drop pass could not read. A filter with several candidates can
+        // still draw from a chest whose contents are unknown.
         // An inserter whose filters let none of its source's known items through moves nothing, so it is no feed; one whose
         // source's items are not known stays one
         // An inserter whose filters let none of a belt's known items through moves nothing too: a belt is known where each
         // lane of its line is answered or filled, or a known drop feeds the line, and no unread feed, wired drop or drill
         // not yet answered reaches it
         const unreadFed = new Set<string>();
-        // An unread drop can have several known items. Only unknown items keep a singleton drop from settling the lane.
-        const unknownFed = new Set<string>();
-        const walkUnknownFeed = (piece: BeltPiece, lane: number) => walkLane(piece, lane, unknownFed, key => {
-            unreadFed.add(key);
-        });
         const beltKnown = (piece: number): boolean => {
             const line = lineOfAt.get(piece);
             if (line === undefined || waitsForDrill(line)) return false;
@@ -1319,16 +1314,13 @@ export function flowsOf(
                 counted.add(ins.n);
                 grew = true;
                 const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-                for (const l of landing ? [landing.line] : PHYSICAL_LANES) {
-                    if (hand === null || hand.size === 0) walkUnknownFeed(piece, l);
-                    else walkLane(piece, l, unreadFed, () => {});
-                }
+                for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, unreadFed, () => {});
             }
         }
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output") continue;
             const read = piece.loader?.chest != null && protoOf(piece.loader.chest) === "infinity-container" && infinityFilters(piece.loader.chest).size > 0;
-            if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkUnknownFeed(next, l);
+            if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unreadFed, () => {});
         }
 
         /**
@@ -1449,8 +1441,10 @@ export function flowsOf(
                 const hasPickupDrop = atPickDropped.size > 0;
                 const readDropAt = hasPickupDrop ? pickupPieces : line.pieces;
                 const found = hasPickupDrop ? atPickDropped : droppedAt(readDropAt);
-                const awaitsDrillOre = readDropAt.some((p) => drillReach.has(laneKey(p, l)));
-                const unknownFeed = readDropAt.some((p) => unknownFed.has(laneKey(p, l)));
+                const unresolvedFeed = readDropAt.some((p) => {
+                    const pieceLane = laneKey(p, l);
+                    return unreadFed.has(pieceLane) || drillReach.has(pieceLane);
+                });
                 // A wired drop from another line or sharing this lane with a known drop already needs an answer.
                 const askWiredFeed = line.pieces.some((p) => wiredReachOther.has(laneKey(p, l))) || (unreadDrop && found.size > 0);
                 const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
@@ -1490,7 +1484,7 @@ export function flowsOf(
                         items = new Set([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
-                    } else if (found.size === 1 && (awaitsDrillOre || unknownFeed)) {
+                    } else if (found.size === 1 && unresolvedFeed) {
                         items = new Set();
                         source = "other-lane";
                     } else if (found.size > 0) {
@@ -1519,6 +1513,7 @@ export function flowsOf(
                     }
                 }
                 const unsettled = source === "other-lane" && (waiting || line.pieces.some((p) => unreadFed.has(laneKey(p, l))));
+                const awaitsDrillOre = line.pieces.some((p) => drillReach.has(laneKey(p, l)));
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
                     ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
                 lanes.push(row);
