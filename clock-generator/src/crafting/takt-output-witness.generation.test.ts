@@ -36,7 +36,7 @@ it("qualifies the timed outputs over 40 bins, 12 starts and the full recovery ma
             id: "takt_batches_observed_witness", maker: "takt-witness", verdict: "stable",
             assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
         });
-        expect(generated.alternatives.filter(clock => clock.maker !== "takt-witness")).toHaveLength(2);
+        expect(generated.alternatives.filter(clock => clock.maker !== "takt-witness")).toHaveLength(3);
         const { result } = selected;
         expect(result.simulation_duration.ticks).toBe(10648);
         expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
@@ -82,7 +82,7 @@ it("keeps the holding 80/s clock and the forced one-swing refusal without attemp
         expect(createHash("sha256").update(JSON.stringify(clockIdentity(selected.result.subtick ?? selected.result))).digest("hex"))
             .toBe("77f60e79e2f88e39577335fd5a313599e3def2604b982be512270d999f60dd06");
         const forced = generateClockAlternatives({ ...normal, overrides: { ...normal.overrides, terminal_swing_count: 1 } }, { logger: quiet });
-        expect(forced.alternatives).toEqual([]);
+        expect(forced.alternatives.map(clock => [clock.id, clock.verdict])).toEqual([["euclidean_swings", "unstable"]]);
         expect(forced.not_made).toContainEqual(expect.objectContaining({
             id: "planned-belt-slack", reason: expect.stringContaining("dropped 7808 against 7744"),
         }));

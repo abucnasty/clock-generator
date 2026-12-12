@@ -34,7 +34,7 @@ describe("the advanced circuit build with the coal belt's flow direction", () =>
             const { warnings, logger } = unchecked();
             const generated = generateClockAlternatives(withBelt3Flow(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240), flow), { logger });
             const selected = generated.alternatives[generated.selected_index];
-            expect([selected.id, selected.verdict, selected.result.schedule.counted_ticks]).toEqual(["takt_batches_observed", "stable", 528]);
+            expect([selected.id, selected.verdict, selected.result.schedule.counted_ticks]).toEqual(["coordinated_sources", "stable", 528]);
             expect(warnings).toEqual([]);
         });
     }
@@ -55,7 +55,7 @@ describe("the advanced circuit build with the coal belt moving across the copies
             const { warnings, logger } = unchecked();
             const generated = generateClockAlternatives(await acrossAlone(copies, per_copy), { logger });
             const selected = generated.alternatives[generated.selected_index];
-            expect([selected.id, selected.verdict, selected.result.schedule.counted_ticks]).toEqual(["takt_batches_observed", "stable", 528]);
+            expect([selected.id, selected.verdict, selected.result.schedule.counted_ticks]).toEqual(["coordinated_sources", "stable", 528]);
             expect(selected.assessment.shared_lane_losses).toBeUndefined();
             expect(warnings).toEqual([]);
         });

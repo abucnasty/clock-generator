@@ -8,6 +8,23 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: widen single-swing fractional input windows (#1077)
+
+Two jobs select Coordinated Sources as single-swing direct feeds supply the 528-tick Euclidean Swings plan.
+
+- config-ADVANCED_CIRCUIT_240, variants-ADVANCED_CIRCUIT_240_BACKED_UP — Coordinated Sources replaces Takt Batches at a stable 240/s. Simulator wakeups fall from 422.73 to 368.18 per minute. The region lift fails its stability check and leaves the list.
+
+Three jobs offer higher rates from Euclidean Swings.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — Direct feeds bring Euclidean Swings from an unstable 103.53/s to a stable 240/s. The regular and per-hand clocks replace two Round-Robin Polling clocks with identical enable windows.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — More direct feeds pick up, raising the unstable Euclidean Swings rate from 53.33/s to 64/s.
+
+Five jobs move only in their result digests.
+
+- config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP — Direct feeds raise Euclidean Swings planning output from 0 to 128 items per window cycle.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS — Direct feeds raise Euclidean Swings planning output from 0 to 64 items per window cycle.
+- config-LDS_240 — Wider single-swing enable windows change the planning history in Euclidean Swings, its per-hand clock, and Coordinated Sources.
+
 ## fix: try longer clock repeats (#1071)
 
 Three jobs select a longer clock. All three keep their verdict, hold flag and production rate.

@@ -344,7 +344,7 @@ fn input_inserter_ranges(f: &Factory, a: &PlanInserter) -> Res<Vec<Range>> {
         let swings = distribution.and_then(|d| d.get(sub as usize)).copied().unwrap_or(0.0);
         if swings != 0.0 {
             let offset = sub * c;
-            let window = (swings - 1.0) * per_swing;
+            let window = ((swings - 1.0) * per_swing).max(2.0);
             let end = offset + c;
             let last_start = end - per_swing;
             let start = offset.max(last_start - window);
@@ -861,3 +861,7 @@ pub fn always_enabled(b: &PlanBuild) -> Vec<String> {
 #[cfg(test)]
 #[path = "float_clock_tests.rs"]
 mod float_clock_tests;
+
+#[cfg(test)]
+#[path = "input_window_tests.rs"]
+mod input_window_tests;
