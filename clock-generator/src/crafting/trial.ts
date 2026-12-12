@@ -560,6 +560,8 @@ function longRunOfFreeRunningBuild(
     off_bins: number;
     span_items: number;
     stock: StockRecording;
+    /** The stock and bounds to read for per-minute counters, independently of the output judgment. */
+    rateObservation: (sample_bin_ticks?: number | null) => { stock: StockRecording; from_tick: number; to_tick: number };
     /** The judged bins repeat forever: the verdict is a proof of the build's eternity, not a sample of 120 window cycles */
     proven: boolean;
     /** Where the mean output is the expected output and one or more bins are off it by more than the tolerance (`outputReasonOf`) */
@@ -589,13 +591,16 @@ function longRunOfFreeRunningBuild(
         return null;
     }
     // only its stock is read, which names the state of every inserter itself
-    const runOf = (simulate_window_cycles: number) => {
-        const build_run = withTickPurpose("long_run", () => clockBuildRun(config, decider_windows, window_cycle_ticks, logger, { simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat: true, ...start, stock_detail, record_histories: false,
+    const runOf = (simulate_window_cycles: number, observation_ticks?: number) => {
+        const build_run = withTickPurpose("long_run", () => clockBuildRun(config, decider_windows, window_cycle_ticks, logger, { simulate_window_cycles, machine_stock: true, factorio_states: false,
+            detect_repeat: observation_ticks === undefined, ...(observation_ticks !== undefined && { observation_ticks }),
+            ...start, stock_detail, record_histories: false,
             ...(keepTimetable && { record_timetable: true }) }));
         if (keepTimetable && build_run.timetable) keepTimetable(build_run.timetable);
         return { build_run, run: trialRunOf(build_run) };
     };
-    let { build_run, run } = runOf(window_cycles);
+    let simulated_window_cycles = window_cycles;
+    let { build_run, run } = runOf(simulated_window_cycles);
     if (!run.machine_stock) {
         return null;
     }
@@ -640,6 +645,7 @@ function longRunOfFreeRunningBuild(
                 + (longer.run.state_repeat !== undefined ? "its repeat is proven" : "no repeat proven, the sample stands"));
             if (longer.run.state_repeat !== undefined && longer.run.machine_stock) {
                 ({ build_run, run } = longer);
+                simulated_window_cycles = longest;
                 ({ held, produced, verdict, amount: target_production } = judged(run, build_run.output_dropped_at_first_tick));
             }
         }
@@ -668,6 +674,22 @@ function longRunOfFreeRunningBuild(
     if (!results_kept_up) {
         logger.log(`Free running build: results not taken out as they came: ${JSON.stringify(results_taken)}`);
     }
+    const rateObservation = (sample_bin_ticks: number | null = null) => {
+        if (run.state_repeat !== undefined) {
+            // Replay the same start through one more repeat. The first repeat supplies steady history for the
+            // wake-up lists. Start at its closing boundary and retain a look-ahead for merged crafts.
+            const { bin_ticks, from_bin, cycle_bins } = run.state_repeat;
+            const from_tick = (from_bin + cycle_bins) * bin_ticks;
+            const to_tick = from_tick + cycle_bins * bin_ticks;
+            const replay = runOf(simulated_window_cycles, to_tick + 1).run.machine_stock!;
+            return { stock: replay, from_tick, to_tick: Math.min(to_tick, replay.ticks) };
+        }
+        const settled = Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
+        const from_tick = sample_bin_ticks === null ? settled : Math.ceil(settled / sample_bin_ticks) * sample_bin_ticks;
+        const to_tick = sample_bin_ticks === null ? stock.ticks
+            : from_tick + Math.max(0, Math.floor((stock.ticks - from_tick) / sample_bin_ticks)) * sample_bin_ticks;
+        return { stock, from_tick, to_tick };
+    };
     return {
         keeps_up: (run.stability_check.fluid_balance === undefined || run.stability_check.holds)
             && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up,
@@ -679,6 +701,7 @@ function longRunOfFreeRunningBuild(
         off_bins: verdict.off_bins.length,
         span_items: verdict.total - verdict.expected_total,
         stock,
+        rateObservation,
         proven,
         output_reason,
         cycle_window_cycles,
@@ -923,18 +946,9 @@ export function wakeUpsFromStartsOf(
         if (long_run === null) {
             return null;
         }
-        const { stock } = long_run;
-        // a proven run is counted on its cycle; a sampled one over the whole bins after its first third
-        const settled = Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
-        let from = settled;
-        let to = stock.ticks;
-        if (long_run.proven) {
-            from = long_run.first_judged_tick;
-        } else if (bin !== null) {
-            from = Math.ceil(settled / bin) * bin;
-            to = from + Math.floor((stock.ticks - from) / bin) * bin;
-        }
-        return to > from ? wakeUpsOfStock({ ...stock, ticks: to }, ends, from).wake_ups_per_minute : null;
+        const { stock, from_tick, to_tick } = long_run.rateObservation(bin);
+        return to_tick > Math.max(1, from_tick)
+            ? wakeUpsOfStock({ ...stock, ticks: to_tick }, ends, from_tick).wake_ups_per_minute : null;
     };
     return wakeUpsFromStarts(window_cycle_ticks, figureAt);
 }
@@ -1355,10 +1369,9 @@ export function runAsBuiltCheck(
                 for_log?.keepTimetable) : null;
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
-                // judged as the long run is: the proven cycle, or what follows the start-up of a sampled run
-                const from_tick = long_run.proven ? long_run.first_judged_tick : Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
-                const counted = wakeUpsAndCountersOfStock(stock, config, from_tick);
-                for_log?.keep(counted.wake_ups, stock, from_tick);
+                const rates = long_run.rateObservation();
+                const counted = wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick);
+                for_log?.keep(counted.wake_ups, { ...rates.stock, ticks: rates.to_tick }, rates.from_tick);
                 check.wake_ups = counted.wake_ups;
                 check.counters = counted.counters;
                 check.long_run_proven = long_run.proven;

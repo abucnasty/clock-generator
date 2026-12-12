@@ -347,6 +347,7 @@ describe("the verdict of a clock's losses", () => {
             survives: false,
             broken_by: ["coal stops arriving", "copper plate stops arriving"],
             recovered_after_window_cycles: null,
+            recovered_after_ticks: null,
         });
     });
 
@@ -359,6 +360,7 @@ describe("the verdict of a clock's losses", () => {
             broken_by: ["coal stops arriving"],
             not_tried: ["iron plate stops arriving", "iron gear wheel is not taken away"],
             recovered_after_window_cycles: null,
+            recovered_after_ticks: null,
         });
         expect(verdictOf(reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: "coal" }, true)]))).not.toHaveProperty("not_tried");
     });
@@ -372,7 +374,15 @@ describe("the verdict of a clock's losses", () => {
 
     it("names none for a clock that gets back from every loss", () => {
         const report = reportOf(100, 10, outcome({ kind: "none" }, true), [outcome({ kind: "supply", item: "coal" }, true)]);
-        expect(verdictOf(report)).toEqual({ survives: true, broken_by: [], recovered_after_window_cycles: 1 });
+        expect(verdictOf(report)).toEqual({ survives: true, broken_by: [], recovered_after_window_cycles: 1, recovered_after_ticks: 100 });
+    });
+
+    it("uses the longest elapsed recovery across the losses, including part of a bin", () => {
+        const report = reportOf(37.5, 10, outcome({ kind: "none" }, true), [
+            { ...outcome({ kind: "supply", item: "coal" }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 1 + 8 / 75 },
+            { ...outcome({ kind: "output", item: "iron-gear-wheel" }, true), bin_ticks: 75, window_cycles_per_bin: 2, recovered_after_bins: 0.5 },
+        ]);
+        expect(verdictOf(report).recovered_after_ticks).toBe(83);
     });
 });
 

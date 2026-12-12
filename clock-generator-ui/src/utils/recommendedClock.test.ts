@@ -176,6 +176,15 @@ describe('recommendationReason', () => {
             'Fewest wakeups of the clocks that keep making 240/s and go back to it after a stop.' + RECOMMENDED_COPY.tieOnRecovery(1));
     });
 
+    it('explains the shorter window cycle when elapsed recovery ties', () => {
+        const short = clock('short', { signals_per_minute: 30, recovery_window_cycles: 3, window_count: 6 });
+        const long = clock('long', { signals_per_minute: 30, recovery_window_cycles: 1, window_count: 2 });
+        Object.assign(short.ranking, { recovery_ticks: 720, window_cycle_ticks: 240 });
+        Object.assign(long.ranking, { recovery_ticks: 720, window_cycle_ticks: 720 });
+        expect(picked([long, short])).toBe('short');
+        expect(reason([long, short])).toContain('shorter window cycle');
+    });
+
     it('says the pick recovers sooner when it ties on wakeups with clocks that take longer to get back', () => {
         const pick = clock('fast', { wake_ups_per_minute: 0, recovery_window_cycles: 3, window_count: 9 });
         const slow = clock('slow', { wake_ups_per_minute: 0, recovery_window_cycles: 33, window_count: 2 });
@@ -333,16 +342,16 @@ describe('RECOMMENDED_COPY', () => {
         expect(RECOMMENDED_COPY.rankKeys('backpressure')[0]).toContain('On a build with a deadlock risk, it holds the setpoint.');
     });
 
-    it('names the eight keys of the engine\'s order in the help of the Rank column, in order, and rank 1 as the recommended clock', () => {
+    it('names the nine keys of the engine\'s order in the help of the Rank column, in order, and rank 1 as the recommended clock', () => {
         const { rankFirst, rankTie } = RECOMMENDED_COPY;
         const rankKeys = RECOMMENDED_COPY.rankKeys('backpressure');
-        expect(rankKeys).toHaveLength(8);
+        expect(rankKeys).toHaveLength(9);
         // the tier, enable windows in the last group of the tier, the distance from the setpoint, holding the output, the wakeups,
-        // the signals, the recovery, the enable windows
-        ['rounded to whole ticks', 'no enable windows', 'nearer to the setpoint', 'holds its output', 'fewer wakeups', 'fewer signals', 'fewer window cycles', 'fewer enable windows']
+        // the signals, the recovery, the window cycle, the enable windows
+        ['rounded to whole ticks', 'no enable windows', 'nearer to the setpoint', 'holds its output', 'fewer wakeups', 'fewer signals', 'fewer ticks', 'shorter window cycle', 'fewer enable windows']
             .forEach((words, key) => expect(rankKeys[key]).toContain(words));
         expect(rankKeys[1]).toBe('Of all other clocks, a clock with no enable windows comes after every clock with enable windows.');
-        expect(rankTie).toBe('Clocks that are equal on all eight keep the order they were made in.');
+        expect(rankTie).toBe('Clocks that are equal on all nine keep the order they were made in.');
         expect(rankFirst).toBe('Rank 1 is the recommended clock.');
     });
 
