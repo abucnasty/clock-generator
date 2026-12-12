@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedLaneRow, CheckedLanes, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewOf, viewsOf } from '../test/checkedLanesFixtures';
-import { CHECKED_LANES_COPY, descriptionShown, endText, givesLanes, insightsShown, laneOf, madeForLead, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, whyNotStableShowsCause, withOtherClocksOf } from './checkedLanes';
+import { CHECKED_LANES_COPY, descriptionShown, endText, givesLanes, insightsShown, laneOf, madeForLead, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
 
 const lanes = AUTOMATION_240.lanes;
 
@@ -100,14 +100,6 @@ describe('what is said once', () => {
         expect(insightsShown({ ...clock, checkedLanes: undefined })).toBe(insights);
     });
 
-    it('shows the parts in the note on why no clock is stable where it is of the recommended clock\'s shared-lane loss', () => {
-        const result = ELECTROMAGNETIC_330_TWO_SWINGS;
-        const recommended = viewOf(result, result.clocks[result.selected_index].id);
-        expect(result.why_not_stable?.cause).toBe('shared lane short');
-        expect(whyNotStableShowsCause(result.why_not_stable, recommended)).toBe(true);
-        expect(whyNotStableShowsCause({ cause: 'moving lane phases' }, recommended)).toBe(false);
-        expect(whyNotStableShowsCause(result.why_not_stable, { ...recommended, checkedLanes: undefined })).toBe(false);
-    });
 });
 
 it('says what a clock kept before the engine gave the lanes was made for, without the belts; nothing for one that gives them (Makes says the copies)', () => {

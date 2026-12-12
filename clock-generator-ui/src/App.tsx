@@ -70,7 +70,6 @@ import { ChangelogDialog } from './components/ChangelogDialog';
 import { PreviewBanner } from './components/PreviewBanner';
 import { MessageHost, MessageSlot } from './components/Messages';
 import { DisplayPreferencesProvider } from './hooks/useDisplayPreferences';
-import type { ResultDetail } from './utils/resultsView';
 import { ResultsWorkspace } from './components/ResultsWorkspace';
 import { StaleCopyDialog } from './components/StaleCopyDialog';
 import { ManualBlueprintDialog } from './components/ManualBlueprintDialog';
@@ -170,22 +169,15 @@ function App() {
         craftingMachines,
         logs,
         blueprintString,
-        transferHistory,
-        stateTransitionHistory,
         fuelView,
-        clockWindows,
         shiftOptions,
-        simulationDurationTicks,
         swingBackoffReport,
         alternatives,
         selectedAlternativeIndex,
         selectAlternative,
         recommendedIndex,
-        selectRecommended,
-        pickRule,
         pendingAlternatives,
         skippedSearches,
-        notMade,
         searchedDeeper,
         validation,
         validate,
@@ -295,7 +287,7 @@ function App() {
         buildId: library.currentId, ready: isInitialized ? contextReady : null, form: config, formKey: contextFormKey, hasResults: alternatives.length > 0, hasFuel: fuelView !== null, replacementRevision: replacedCount,
         insightIds: alternatives.flatMap(clock => clock.insights.map(insight => insight.id)),
     });
-    const { configView, view, resultDetail } = buildContext;
+    const { configView, view } = buildContext;
     const advancedOpen = buildContext.sections.advanced ?? false;
     const configureWide = useMediaQuery('(min-width: 1280px)', { noSsr: true });
     const hasLayoutPositions = useMemo(() => (
@@ -324,7 +316,6 @@ function App() {
     }, [selectSection, patchContext, buildContext.sections]);
     const setConfigView = useCallback((configView: BuildView) => patchContext({ configView }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
-    const setResultDetail = useCallback((resultDetail: ResultDetail) => patchContext({ resultDetail }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => patchContext({ sections: { ...buildContext.sections, advanced: open } }), [patchContext, buildContext.sections]);
     const sectionContext = useMemo(() => ({ sections: buildContext.sections, onSectionChange: (key: string, open: boolean) => patchContext({ sections: { ...buildContext.sections, [key]: open } }) }), [buildContext.sections, patchContext]);
     const [diagramFullscreen, setDiagramFullscreen] = useState(false);
@@ -544,13 +535,6 @@ function App() {
     const copy = useCopyBlueprint({ blueprintString, rateWarning, staleFor, running: isRunning, copyIdentity,
         onCopied: handleCopied, onPinned: pinSelected, onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
 
-    // another clock is announced ("Showing the clock: …"), except after the card's Back to recommended, which moves the
-    // focus to the card's name and so reads it out already
-    const [selectionQuiet, setSelectionQuiet] = useState(false);
-    const handleSelectClock = useCallback((index: number) => {
-        setSelectionQuiet(false);
-        selectAlternative(index);
-    }, [selectAlternative]);
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
     // the end of Results
     const toggleDeveloperTools = useCallback(() => {
@@ -569,11 +553,6 @@ function App() {
             onClick: toggleDeveloperTools,
         },
     ], [developerTools, toggleDeveloperTools]);
-
-    const handleCardBackToRecommended = useCallback(() => {
-        setSelectionQuiet(true);
-        selectRecommended();
-    }, [selectRecommended]);
 
     // the most the machines making the target recipe can make (or destroy, for a target that counts the item destroyed): a target above it is a problem
     const targetCounts = countsOf(config.setpoint);
@@ -1294,7 +1273,7 @@ function App() {
                                     selectedLabel={selectedName}
                                     selectedLine={selectedClock ? familyCopyOf(selectedClock)?.line ?? null : null}
                                     selectedId={selectedClock?.id ?? null}
-                                    selectionQuiet={selectionQuiet}
+                                    selectionQuiet={false}
                                     rateWarning={rateWarning}
                                     copyLabel={copyLabel}
                                     staleFor={staleFor}
@@ -1321,7 +1300,7 @@ function App() {
                     <MessageSlot active={!diagramFullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={view === 'results' || showConfigureSideLayout ? false : 'xl'} sx={view === 'results' ? { py: 3, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={view === 'results' || showConfigureSideLayout ? false : 'xl'} sx={view === 'results' ? { py: 0.75, px: { xs: 1, sm: 1.25 }, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startupError ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startupError}. Reload the page to try again.
@@ -1596,43 +1575,29 @@ function App() {
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: view === 'results' ? 'block' : 'none' }}>
                             <ResultsWorkspace key={library.currentId}
-                                onEditPickup={reviewPickup}
                                 installOpen={installOpen}
                                 installBuild={installBuild}
                                 installOrbits={regionOrbits}
                                 onInstallClose={() => setInstallOpen(false)}
                                 onInstall={() => setInstallOpen(true)}
                                 copyLabel={copyLabel}
-                                wakeAsTable={buildContext.wakeAsTable}
-                                onWakeAsTableChange={wakeAsTable => patchContext({ wakeAsTable })}
-                                timeline={buildContext.timeline}
-                                onTimelineChange={timeline => patchContext({ timeline })}
-                                detail={resultDetail}
-                                onDetailChange={setResultDetail}
                                 generatedFor={generatedFor}
                                 generationAssumptions={generationAssumptions}
                                 isRunning={isRunning}
                                 error={error}
                                 alternatives={alternatives}
                                 selectedIndex={selectedAlternativeIndex}
-                                onSelect={handleSelectClock}
+                                onSelect={selectAlternative}
                                 recommendedIndex={recommendedIndex}
-                                onCardBackToRecommended={handleCardBackToRecommended}
-                                pickRule={pickRule}
                                 pending={pendingAlternatives}
                                 skippedSearches={skippedSearches}
-                                notMade={notMade}
                                 searchedDeeper={searchedDeeper}
                                 keptOn={config.overrides?.search_for_fewer_wake_ups === true}
                                 canSearchDeeper={!busy}
                                 searchDeeperBlockedBy={note}
                                 onSearchDeeper={handleSearchDeeper}
                                 blueprintString={blueprintString}
-                                simulationDurationTicks={simulationDurationTicks}
-                                transferHistory={transferHistory}
-                                stateTransitionHistory={stateTransitionHistory}
                                 fuelView={fuelView}
-                                clockWindows={clockWindows}
                                 shiftOptions={shiftOptions}
                                 swingBackoffReport={swingBackoffReport}
                                 developerTools={developerTools}

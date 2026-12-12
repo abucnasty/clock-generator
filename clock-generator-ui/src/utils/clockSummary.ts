@@ -18,7 +18,7 @@ export type SummaryClock = Pick<ClockAlternativeView, 'id' | 'label' | 'verdict'
  */
 const MIN_OFF_TARGET = 0.005;
 
-/** Every player-facing string of the clock summary, in one place for the glossary and for review */
+/** Every user-facing string of the clock summary, in one place for the glossary and for review */
 export const SUMMARY_COPY = {
     // a clock's status (statusOf): the card's chip and the compare tables' Status
     stable: 'Stable',
@@ -147,7 +147,7 @@ const isContender = (clock: SummaryClock) => clock.ranking.meets_target_rate;
  * reason the check stopped with, and whether that is a feature the generator does not have (code `missing_feature`);
  * undefined for a clock with no such loss, or with a loss the check found
  */
-export function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: string; missingFeature: boolean } | undefined {
+function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: string; missingFeature: boolean } | undefined {
     const losses = clock.assessment.shared_lane_losses ?? [];
     const loss = losses[0];
     if (losses.length !== 1 || !('kind' in loss) || loss.kind !== 'not_checked') return undefined;
@@ -280,7 +280,7 @@ export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'asse
 }
 
 /** A chip beside a clock's name: its status, or what it has fewest of */
-export interface ClockBadge {
+interface ClockBadge {
     kind: 'status' | 'fewest-wakeups' | 'fewest-deciders';
     text: string;
     /** Beside the status: what statusOf says beside it */
@@ -390,7 +390,7 @@ const COLD_START_NAMED_SHARE = 0.1;
  * Where a clock's wake-ups are the average of its start points: how many, and the cold start's figure where it is
  * more than COLD_START_NAMED_SHARE off the average; null where the figure is the cold start's own
  */
-export function wakeUpsAverageOf(clock: Pick<SummaryClock, 'assessment'>): { starts: number; coldStart: number | null } | null {
+function wakeUpsAverageOf(clock: Pick<SummaryClock, 'assessment'>): { starts: number; coldStart: number | null } | null {
     const fromStarts = clock.assessment.wake_ups_from_starts;
     if (fromStarts === undefined) {
         return null;

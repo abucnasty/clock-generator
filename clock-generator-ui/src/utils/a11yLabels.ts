@@ -66,11 +66,6 @@ export const PROGRESS_NAMES = {
     loadingData: 'Loading Factorio data',
 } as const;
 
-export const CLOCK_TABLE_NAME = 'Clocks';
-
-/** The box the clock table scrolls in when it is wider than the window (Show all columns) */
-export const CLOCK_TABLE_REGION = 'Clock comparison';
-
 /** The boxes that hold the charts and tables that scroll sideways below their floor, by what they hold */
 export const SCROLL_REGION_NAMES = {
     fuelConsumption: 'Fuel consumption table',
@@ -86,16 +81,6 @@ export const SCROLL_REGION_NAMES = {
 
 /** The box the install steps' wiring list scrolls in, past 8 rows */
 export const WIRING_LIST_NAME = 'Wiring list';
-
-/** The name of the help button beside a clock in the table, which says what the clock is */
-export function clockHelpName(clockLabel: string): string {
-    return `About ${clockLabel}`;
-}
-
-/** The (i) by a clock table header, which opens the Terms with that column's terms first: "Terms for Wakeups/min (1 copy)" */
-export function termsHelpName(column: string): string {
-    return `Terms for ${column}`;
-}
 
 /** The names of the charts drawn on a canvas or in an SVG (no text of their own), each naming the clock it shows */
 export const CHART_NAMES = {
@@ -130,4 +115,3 @@ export const TARGET_RECIPE_NAME = 'Recipe, Setpoint';
 export function deleteLaneName(beltLabel: string, lane: number): string {
     return `Delete lane ${lane} of ${beltLabel}`;
 }
-

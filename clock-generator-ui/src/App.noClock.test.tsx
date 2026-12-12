@@ -63,6 +63,7 @@ function clock(none: boolean): ClockAlternativeView {
     // the parts of a posted clock a kept result does not carry, empty
     const history = { total_duration_ticks: 60, entities: [] };
     return { ...view, blueprintString: '0eNoBAAAA', install: { book: false, wiring: [], drills: [], lines: {} }, transferHistory: history, stateTransitionHistory: history,
+        clockWindows: none ? {} : { 'inserter:1': [{ start: 0, end: 5 }] },
         ranking: { ...view.ranking, ...(none && { no_enable_windows: true }) } } as unknown as ClockAlternativeView;
 }
 
@@ -84,7 +85,7 @@ async function generated(view: ClockAlternativeView) {
     await act(async () => {});
     const header = within(page.container.querySelector('header')!);
     await act(async () => { fireEvent.click(header.getByText('Generate', { selector: 'button' })); });
-    expect(page.container.querySelector('[data-result-card] [data-clock-name]')).not.toBeNull();
+    expect(page.container.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
 }
 
 const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });

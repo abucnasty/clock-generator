@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
-import { portableFromSerializable } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { show } from '../test/fixtures';
-import { defaultBuildViewContext } from '../utils/buildViewContext';
 import { DEFAULT_INSPECTION } from '../utils/timelineInspection';
 import type { ClockAlternativeView, FuelViewData } from '../worker/types';
-import { ClockTimelineWorkspace, type ClockTimelineWorkspaceProps } from './ClockTimelineWorkspace';
+import { AUTOMATION_240, viewsOf } from '../test/checkedLanesFixtures';
+import { TimingResults } from './timing/TimingResults';
 import { DetailsPanel } from './DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 
@@ -42,15 +41,15 @@ const fuel: FuelViewData = {
     run: { window_cycles: 10, durationTicks: 1200, fuelSwingsRecorded: false, ranOutOfFuel: false, levels: [], swings: {} },
 };
 
-function showTimeline(changes: Partial<ClockTimelineWorkspaceProps> = {}) {
-    const stateTransitionHistory = portableFromSerializable({ entities: [], total_duration_ticks: 120 });
-    // A saved clock without exact fuel-clock replay data still offers its entity picker and histories.
-    const selected = { cycleTicks: 120, simulationDurationTicks: 120, stateTransitionHistory, fuelView: fuel,
-        ranking: { meets_target_rate: false } } as ClockAlternativeView;
-    return show(<ClockTimelineWorkspace config={config} selected={selected}
-        timeline={{ ...defaultBuildViewContext().timeline, inspection: { ...DEFAULT_INSPECTION, view: 'activity' } }} onTimelineChange={() => {}}
-        wakeAsTable={false} onWakeAsTableChange={() => {}}
-        transferHistory={null} stateTransitionHistory={null} clockWindows={null} {...changes} />);
+function showTimeline(build: Config = config, changes: Partial<ClockAlternativeView> = {}) {
+    const selected: ClockAlternativeView = {
+        ...viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index],
+        simulationDurationTicks: 120, clockWindows: { 'inserter:2': [{ start: 1, end: 4 }] }, fuelView: fuel,
+        stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 120 },
+        transferHistory: { entities: [], total_duration_ticks: 120 }, ...changes,
+    };
+    return show(<TimingResults config={build} alternatives={[selected]} selectedIndex={0} onSelect={() => {}}
+        recommendedIndex={0} running={false} details={null} search={null} pending={[]} />);
 }
 
 describe("a run's saved inserters", () => {
@@ -60,56 +59,28 @@ describe("a run's saved inserters", () => {
         expect(pictures((await screen.findByText('Inserter 2')).parentElement!)).toEqual(fastRare);
     });
 
-    it('draws the saved Fast and Rare badge in the Timeline entity menu and selected value', async () => {
-        const { user } = showTimeline();
-        const picker = screen.getByRole('combobox', { name: 'Inspect entity' });
-        await user.click(picker);
-        const option = await screen.findByRole('option', { name: /^Inserter 2\b/ });
-        const menuBadge = pictures(option).slice(0, 2);
-        await user.click(option);
-        expect([menuBadge, pictures(picker.parentElement!).slice(0, 2)]).toEqual([fastRare, fastRare]);
-    });
-
-    it('shows transferred items for a blacklisted belt pickup absent from the saved state history', async () => {
-        const saved = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
-            ...arm, source: { type: 'belt' as const, id: 1 }, filter_mode: 'blacklist' as const, filters: ['copper-plate'],
-        }) };
-        const stateTransitionHistory = portableFromSerializable({ entities: [], total_duration_ticks: 120 });
-        const selected = { cycleTicks: 120, simulationDurationTicks: 120, stateTransitionHistory, fuelView: fuel,
-            ranking: { meets_target_rate: false }, transferHistory: { total_duration_ticks: 120, entities: [{
-                entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
-                transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
-            }] } } as ClockAlternativeView;
-        const { user } = showTimeline({ config: saved, selected });
-        await user.click(screen.getByRole('combobox', { name: 'Inspect entity' }));
-        const option = await screen.findByRole('option', { name: /^Inserter 2\b/ });
-        expect(pictures(option)).toContain('/icons/iron-plate.png');
-        expect(pictures(option)).not.toContain('/icons/copper-plate.png');
-    });
-
     it.each([
         { id: 2, shown: fastRare },
         { id: 9, shown: assetOf('stack-inserter', 'epic') },
         { id: 3, shown: assetOf('stack-inserter', 'legendary') },
-    ])('draws the original history row of inserter $id', async ({ id, shown }) => {
-        const entity = { entity_id: `inserter:${id}`, entity_type: 'inserter' as const, label: `Recorded inserter ${id}` };
-        const stateTransitionHistory = portableFromSerializable({ total_duration_ticks: 120, entities: [{
-            ...entity, items: [], initial_status: 'PICKUP', initial_factorio_state: 'working', factorio_states: [], transitions: [],
-        }] });
-        const { user } = showTimeline({ stateTransitionHistory });
-        await user.click(screen.getByText('Original full histories & planning ranges'));
-        await user.click(screen.getByRole('button', { name: 'Load full histories' }));
-        expect(pictures((await screen.findByText(entity.label)).parentElement!).slice(0, 2)).toEqual(shown);
+    ])('draws the saved or default badge on the row of inserter $id', ({ id, shown }) => {
+        const clockWindows = { 'inserter:2': [{ start: 1, end: 4 }], 'inserter:3': [{ start: 6, end: 9 }] };
+        const { container } = showTimeline(config, { clockWindows });
+        const row = container.querySelector('[data-row="inserter:' + id + '"]')!;
+        expect(pictures(row).slice(0, 2)).toEqual(shown);
     });
 
-    it('draws the planning-transfer row from the saved config', async () => {
-        const { user } = showTimeline({ transferHistory: { total_duration_ticks: 120, entities: [{
+    it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
+        const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
+            ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: ['copper-plate'],
+        }) };
+        const { container } = showTimeline(saved, { transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
             transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
         }] } });
-        await user.click(screen.getByText('Original full histories & planning ranges'));
-        await user.click(screen.getByRole('button', { name: 'Load full histories' }));
-        expect(pictures((await screen.findByText('Recorded transfers')).parentElement!).slice(0, 2)).toEqual(fastRare);
+        const row = container.querySelector('[data-row="inserter:2"]')!;
+        expect(pictures(row)).toContain('/icons/iron-plate.png');
+        expect(pictures(row)).not.toContain('/icons/copper-plate.png');
     });
 
     it("draws the fuel timeline row by the fuel plan's inserter number", async () => {
