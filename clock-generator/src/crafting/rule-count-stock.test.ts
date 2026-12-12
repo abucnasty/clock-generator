@@ -35,8 +35,13 @@ describe("the rule count of a simulated run", () => {
 
     it("generates the clock itself when ruleCallsOfSample is not given the alternatives, and finds the same calls", () => {
         const given = ruleCallsOfClock(config, selected);
+        // The first repeat gives the next one its predecessor and wake-up history.
+        expect(given.from_tick).toBe(176);
+        expect(given.to_tick).toBe(352);
+        expect(given.clocked_wake_ups_per_minute).toEqual({ here: 3600 / 176, long_run: 3600 / 176 });
         const generated = ruleCallsOfSample(config, { logger: quiet });
         expect(generated.clock.id).toBe(given.clock.id);
+        expect(generated.clocked_wake_ups_per_minute).toEqual(given.clocked_wake_ups_per_minute);
         expect(generated.removal.w_removed_pooled).toBe(given.removal.w_removed_pooled);
     });
 
@@ -58,7 +63,7 @@ describe("the rule count of a simulated run", () => {
         expect(machine.crafts_started.every((count, tick) => tick === 0 || count >= machine.crafts_started[tick - 1])).toBe(true);
         // the long run repeats from its first bin, so the wake-ups are the exact eternal rate over the one-period cycle
         expect(clock.result.stability_check.as_built!.long_run_proven).toBe(true);
-        expect(clock.result.stability_check.as_built!.wake_ups!.wake_ups_per_minute).toBeCloseTo(20.6, 1);
+        expect(clock.result.stability_check.as_built!.wake_ups!.wake_ups_per_minute).toBe(3600 / 176);
     });
 
     it("turns a stock and the config's entities into the rule count's input", () => {
@@ -92,22 +97,16 @@ describe("the rule count of a simulated run", () => {
 
     it("works out the removal and the calls of a clock, over the ticks of its long run", () => {
         const calls = ruleCallsOfClock(config, clock);
-        // the long run of this clock repeats from its first bin, so the judged window is the one-period cycle
-        // (from tick 1, as the wake-ups count it), no longer the last two thirds of 120 window cycles
-        expect(calls.from_tick).toBe(1);
-        expect(calls.to_tick).toBe(176);
-        // the clocked run is the long run again: goal 2's count of it is the generator's own
-        expect(calls.clocked_wake_ups_per_minute.here).toBeCloseTo(calls.clocked_wake_ups_per_minute.long_run, 9);
         expect(calls.unwired_run.ticks).toBe(calls.clocked_run.ticks);
         expect(calls.unwired_run.groups.every(group => group.wired === 0)).toBe(true);
         expect(calls.clocked_run.groups.reduce((sum, group) => sum + group.wired, 0)).toBe(2);
         expect(calls.removal.newly_wired_inserters).toBe(2);
-        expect(calls.removal.w_removed_pooled).toBeCloseTo(545.1, 1);
         expect(calls.removal.call).toMatchObject({ call: "clock", firm: true, region: "above 175.7", count: "true starts" });
         expect(calls.removal.groups.map(group => group.status)).toEqual(["newly wired", "newly wired"]);
         // its sinks are fed from belts at +0%: the true starts are the inferred ones, and the two counts agree
         expect(calls.removal_original.w_removed_pooled).toBeCloseTo(calls.removal.w_removed_pooled!, 9);
         expect(calls.removal_original.call).toMatchObject({ call: "clock", firm: true, region: "above 207.6", count: "original" });
+        expect(calls.removal.w_removed_pooled).toBeCloseTo(545.1, 1);
     });
 });
 

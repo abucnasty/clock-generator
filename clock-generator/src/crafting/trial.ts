@@ -561,7 +561,7 @@ function longRunOfFreeRunningBuild(
     span_items: number;
     stock: StockRecording;
     /** The stock and bounds to read for per-minute counters, independently of the output judgment. */
-    rateObservation: (sample_bin_ticks?: number | null) => { stock: StockRecording; from_tick: number; to_tick: number };
+    rateObservation: (sample_bin_ticks?: number | null) => RateObservation;
     /** The judged bins repeat forever: the verdict is a proof of the build's eternity, not a sample of 120 window cycles */
     proven: boolean;
     /** Where the mean output is the expected output and one or more bins are off it by more than the tolerance (`outputReasonOf`) */
@@ -674,22 +674,6 @@ function longRunOfFreeRunningBuild(
     if (!results_kept_up) {
         logger.log(`Free running build: results not taken out as they came: ${JSON.stringify(results_taken)}`);
     }
-    const rateObservation = (sample_bin_ticks: number | null = null) => {
-        if (run.state_repeat !== undefined) {
-            // Replay the same start through one more repeat. The first repeat supplies steady history for the
-            // wake-up lists. Start at its closing boundary and retain a look-ahead for merged crafts.
-            const { bin_ticks, from_bin, cycle_bins } = run.state_repeat;
-            const from_tick = (from_bin + cycle_bins) * bin_ticks;
-            const to_tick = from_tick + cycle_bins * bin_ticks;
-            const replay = runOf(simulated_window_cycles, to_tick + 1).run.machine_stock!;
-            return { stock: replay, from_tick, to_tick: Math.min(to_tick, replay.ticks) };
-        }
-        const settled = Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
-        const from_tick = sample_bin_ticks === null ? settled : Math.ceil(settled / sample_bin_ticks) * sample_bin_ticks;
-        const to_tick = sample_bin_ticks === null ? stock.ticks
-            : from_tick + Math.max(0, Math.floor((stock.ticks - from_tick) / sample_bin_ticks)) * sample_bin_ticks;
-        return { stock, from_tick, to_tick };
-    };
     return {
         keeps_up: (run.stability_check.fluid_balance === undefined || run.stability_check.holds)
             && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up,
@@ -701,7 +685,8 @@ function longRunOfFreeRunningBuild(
         off_bins: verdict.off_bins.length,
         span_items: verdict.total - verdict.expected_total,
         stock,
-        rateObservation,
+        rateObservation: sample_bin_ticks => rateObservationOf(stock, run.state_repeat,
+            ticks => runOf(simulated_window_cycles, ticks).run.machine_stock!, sample_bin_ticks),
         proven,
         output_reason,
         cycle_window_cycles,
@@ -713,6 +698,35 @@ function longRunOfFreeRunningBuild(
         full_output_chests: run.stability_check.full_output_chests,
         export_shortfalls: export_shortfalls.length > 0 ? export_shortfalls : undefined,
     };
+}
+
+interface RateObservation {
+    stock: StockRecording;
+    from_tick: number;
+    to_tick: number;
+}
+
+/** Observe a complete proven repeat, or the recorded portion of a settled sample. */
+export function rateObservationOf(
+    stock: StockRecording,
+    state_repeat: TrialRun["state_repeat"],
+    replayThrough: (observation_ticks: number) => StockRecording,
+    sample_bin_ticks: number | null = null,
+): RateObservation {
+    if (state_repeat !== undefined) {
+        // The first repeat supplies steady history for the wake-up lists. Start the observation at its
+        // closing boundary and retain a look-ahead for merged crafts.
+        const { bin_ticks, from_bin, cycle_bins } = state_repeat;
+        const from_tick = (from_bin + cycle_bins) * bin_ticks;
+        const to_tick = from_tick + cycle_bins * bin_ticks;
+        const replay = replayThrough(to_tick + 1);
+        return { stock: replay, from_tick, to_tick: Math.min(to_tick, replay.ticks) };
+    }
+    const settled = Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
+    const from_tick = sample_bin_ticks === null ? settled : Math.ceil(settled / sample_bin_ticks) * sample_bin_ticks;
+    const to_tick = sample_bin_ticks === null ? stock.ticks
+        : from_tick + Math.max(0, Math.floor((stock.ticks - from_tick) / sample_bin_ticks)) * sample_bin_ticks;
+    return { stock, from_tick, to_tick };
 }
 
 /**

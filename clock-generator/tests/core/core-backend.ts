@@ -40,17 +40,25 @@ export function recordedCoreRun(text: string): Record<string, any> {
     return answer;
 }
 
+type CoreTestRequest = { config: string; options: string; members?: Record<string, boolean>; copies?: string };
+
 /**
- * Runs `body` with every run request asking the core for `members` too (a recorder the core keeps only where asked by
+ * Runs `body` with matching run requests asking the core for `members` too (a recorder the core keeps only where asked by
  * name, such as `wake_activations`): each answer is given to `read` first, then those members are taken out of it, so the
  * run's result is made as without them. Throws where no job is open.
  */
-export function askingMembers<T>(members: Record<string, boolean>, read: (answer: any, request: {config: string; options:string; members?:Record<string,boolean>; copies?:string}) => void, body: () => T): T {
+export function askingMembers<T>(
+    members: Record<string, boolean>,
+    read: (answer: any, request: CoreTestRequest) => void,
+    body: () => T,
+    matches?: (request: CoreTestRequest) => boolean,
+): T {
     const backend = installed ?? currentRunBackend();
     if (backend === undefined) throw new Error('no core job is open: members are asked inside a test of the core-replay project');
     const original = backend.core;
     backend.core = { run(request) {
-        const asked = JSON.parse(request);
+        const asked: CoreTestRequest = JSON.parse(request);
+        if (matches && !matches(asked)) return original.run(request);
         const answer = JSON.parse(original.run(JSON.stringify({ ...asked, members: { ...asked.members, ...members } })));
         if (answer.ok) {
             read(answer, asked);

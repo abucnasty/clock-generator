@@ -115,7 +115,11 @@ describe("a run's sealed state transition history, read back", () => {
                 if (request.copies && JSON.parse(request.options).go_on_at) pending = sealed;
                 else compare(sealed);
             // the runs as the reference recorded them, before the confirmation cut: with it off
-            }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}));
+            }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false}), request => {
+                // The rate-only replay goes to a fixed tick with repeat detection off.
+                const { detect_repeat, observation_ticks } = JSON.parse(request.options);
+                return detect_repeat !== false || observation_ticks === undefined;
+            });
         } finally {
             ledger.mockRestore();
         }
