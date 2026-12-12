@@ -1,7 +1,7 @@
 {
   "grenade-240": {
-    "direction": "selected takt_batches_observed_region to coordinated_sources; wake-ups a minute 128.571 to 137.812 (+7.2 %); windows differ",
-    "cause": "The sample config sets what the build does not hold. Fields: drills[].productivity (the sample sets 80,010 %; the build takes 79,990 % from its research block) and setpoint.copy_offset (the sample sets x 12, y 0; the paste holds one unit and writes none). An infinity chest with no inserter is left out by the import."
+    "direction": "selected takt_batches_observed_region to round_robin_polling; wake-ups a minute 128.571 to 134.196 (+4.4 %); windows differ",
+    "cause": "The sample config sets what the build does not hold. Fields: drills[].productivity (the sample sets 80,010 %; the build takes 79,990 % from its research block) and setpoint.copy_offset (the sample sets x 12, y 0; the paste holds one unit and writes none). An infinity chest with no inserter is left out by the import. Crafting before the drill refills reduces Round-Robin Polling's wake-ups on the pasted build, where it now ranks first."
   },
   "metallurgic-45": {
     "direction": "selected time_study_windows_subtick to coordinated_sources; window cycle 640 to 64 ticks; wake-ups a minute 472.5 to 701.719 (+48.5 %); windows differ",

@@ -370,6 +370,7 @@ fn replay(mut world: World, labels: &Labels, cell: &Value, shifted: bool) -> Vec
         let dropped = post("placed") - pre("placed");
         let mined = post("hold") - pre("hold") + dropped;
         let craft = post("started") - pre("started");
+        let finished = post("finished") - pre("finished");
         let consumed = craft * 50;
         let bar_move = before["progress"] != after["progress"] || before["bonus"] != after["bonus"];
         assert_eq!(
@@ -389,15 +390,11 @@ fn replay(mut world: World, labels: &Labels, cell: &Value, shifted: bool) -> Vec
         totals.1 += removed;
         totals.2 += consumed;
         assert_eq!(totals.0, post("stone") + post("hold") + totals.1 + totals.2);
-        let pre_craft_stone = pre("stone") - removed + dropped;
-        let blocked_post_drill =
-            post("hold") > 0 && cap(&world) < (pre_craft_stone + post("hold")) as f64;
         result[row] = json!({
             "before": before, "after": after, "enabled": enabled,
             "actions_after_preceding_row": actions, "learned_stop": learned_stop,
             "removed": removed, "mined": mined, "dropped": dropped, "bar_move": bar_move,
-            "craft": craft, "consumed": consumed, "stone_after_drill_before_machine": pre_craft_stone,
-            "blocked_after_drill_before_machine": blocked_post_drill,
+            "craft": craft, "finished": finished, "consumed": consumed,
         });
     }
     let sealed = world
@@ -429,12 +426,6 @@ fn replay(mut world: World, labels: &Labels, cell: &Value, shifted: bool) -> Vec
             code => panic!("unexpected drill state {code}"),
         };
         record["status"] = json!(status);
-        if state != Some(GAME_DISABLED) {
-            assert_eq!(
-                record["blocked_after_drill_before_machine"],
-                state == Some(GAME_WAITING_FOR_SPACE)
-            );
-        }
     }
     result
 }
@@ -445,8 +436,8 @@ fn write_json(path: &Path, data: &Value) {
     writer.write_all(b"\n").unwrap();
 }
 
-fn placement_difference(game: &Value, rust: &Value) -> Option<&'static str> {
-    for field in ["dropped", "mined", "removed"] {
+fn replay_difference(game: &Value, previous_game: &Value, rust: &Value) -> Option<&'static str> {
+    for field in ["craft", "dropped", "mined", "removed"] {
         if game[field] != rust[field] {
             return Some(field);
         }
@@ -459,11 +450,11 @@ fn placement_difference(game: &Value, rust: &Value) -> Option<&'static str> {
             return Some(field);
         }
     }
-    // A24-2 owns craft timing. The two craft-start rows can disagree on stock.
-    if game["craft"] == json!(0)
-        && rust["craft"] == json!(0)
-        && game["stone"] != rust["after"]["stone"]
-    {
+    let finished = count(number(&game["finished"]) - number(&previous_game["finished"]));
+    if finished != count(number(&rust["finished"])) {
+        return Some("finished");
+    }
+    if game["stone"] != rust["after"]["stone"] {
         return Some("stone");
     }
     None
@@ -503,9 +494,21 @@ fn row9_a24() {
             differences.push(format!("{id} cap {} != {stop}", cap(&world)));
         }
         if let Some((row, field)) = (FIRST_STATE + 1..rows.len()).find_map(|row| {
-            placement_difference(&rows[row], &baseline[row]).map(|field| (row, field))
+            replay_difference(&rows[row], &rows[row - 1], &baseline[row]).map(|field| (row, field))
         }) {
-            differences.push(format!("{id} row {row}: {field} differs"));
+            let game = &rows[row];
+            let rust = &baseline[row];
+            differences.push(format!(
+                "{id} row {row}: {field} differs; (starts, finishes, dropped, stock) game ({}, {}, {}, {}), Rust ({}, {}, {}, {})",
+                game["craft"], number(&game["finished"]) - number(&rows[row - 1]["finished"]),
+                game["dropped"], game["stone"], rust["craft"], rust["finished"],
+                rust["dropped"], rust["after"]["stone"],
+            ));
+        }
+        if id == "PL" || id == "M4" {
+            let last_row = baseline.last().unwrap();
+            let counts = (&last_row["after"]["started"], &last_row["after"]["finished"]);
+            println!("{id} craft starts {}, finishes {}", counts.0, counts.1);
         }
         let (first_plateau, plateau) = (FIRST_STATE + 1..128)
             .map(|row| (row, number(&baseline[row]["after"]["stone"]) as i64))

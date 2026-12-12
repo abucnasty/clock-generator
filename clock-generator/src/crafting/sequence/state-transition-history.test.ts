@@ -19,6 +19,8 @@ import type { CompactStateTransitionHistory } from "./compact-history";
 const reference = readCommittedJson(path.join(__dirname, "../fixtures/historical-transition-values.json.zst")) as {
     source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
 };
+// The drill-fed histories include crafting before refill. Grenade gains Coordinated Sources runs and
+// drops some Time Study runs with its split windows, taking its history count from 994 to 1,008.
 const read_back = {unknown: false, drill: false};
 // Nodes refer to earlier nodes. The original arrays retain their order, while object members are addressed by name.
 const values: unknown[] = [];

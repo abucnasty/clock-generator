@@ -847,11 +847,11 @@
   },
   "electric-furnace-20": {
    "recorded": {
-    "pr": 917,
-    "commit": "b27a5340",
-    "frozen_head": "b27a5340",
-    "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
-    "clock_sha256": "c7c3a86fea49e2449d37932d8606cdac127cc4285da870f60c6de56dc7fcbb66",
+    "pr": 1054,
+    "commit": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
+    "frozen_head": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
+    "note": "recorded again headless on the one-copy clock from the harness's backpressure start in Factorio 2.1.24 after the drill refill order changed",
+    "clock_sha256": "7ac9dddcff49daf3d937f464399c02068c8104f4fb9c1b70081e9abcdf4c212a",
     "clock_basis": "capture"
    },
    "native": {
@@ -920,7 +920,7 @@
      "rate": 20,
      "supply": "backed_up"
     },
-    "clock_sha256": "c7c3a86fea49e2449d37932d8606cdac127cc4285da870f60c6de56dc7fcbb66"
+    "clock_sha256": "7ac9dddcff49daf3d937f464399c02068c8104f4fb9c1b70081e9abcdf4c212a"
    }
   },
   "electromagnetic-science-240-recycler-belt-fed": {
@@ -2401,11 +2401,11 @@
   },
   "stone-brick-120-drill-direct-insert": {
    "recorded": {
-    "pr": 916,
-    "commit": "b27a5340",
-    "frozen_head": "b27a5340",
-    "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
-    "clock_sha256": "ecc4d93eb04408ad2e9c14d020c5a47211a06f64f8f310c57c3c6c828642d662",
+    "pr": 1054,
+    "commit": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
+    "frozen_head": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
+    "note": "recorded again headless on the one-copy clock from the harness's backpressure start in Factorio 2.1.24 after the drill refill order changed",
+    "clock_sha256": "417ec485ecd2938959fa56cd3f3efdefcb3c16ab85ddb35061aa1aeefd864460",
     "clock_basis": "capture"
    },
    "native": {
@@ -2415,7 +2415,7 @@
     "period": 144,
     "window": 3600,
     "expected": 2400,
-    "steady": 8343,
+    "steady": 8204,
     "baseline": {
      "ticks": 3600,
      "total": 2400,
@@ -2436,10 +2436,10 @@
     "disturbances": [
      {
       "kind": "block output",
-      "start": 11943,
-      "drop": 12094,
-      "release": 12094,
-      "recovered": 12230
+      "start": 11804,
+      "drop": 11950,
+      "release": 11950,
+      "recovered": 12086
      }
     ],
     "stock": {
@@ -2448,7 +2448,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 12230
+    "ended": 12086
    },
    "generation": {
     "period": 144,
@@ -2460,7 +2460,7 @@
      "rate": 120,
      "supply": null
     },
-    "clock_sha256": "ecc4d93eb04408ad2e9c14d020c5a47211a06f64f8f310c57c3c6c828642d662"
+    "clock_sha256": "417ec485ecd2938959fa56cd3f3efdefcb3c16ab85ddb35061aa1aeefd864460"
    }
   },
   "stone-brick-half-drill-belt": {

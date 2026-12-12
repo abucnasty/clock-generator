@@ -62,6 +62,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting a blueprint with labs says that labs are not supported
 
 ### Fixed
+- simulation: machines start crafting at the correct time when fed directly by mining drills
+- generation: drills feeding a machine directly get shorter windows in some clocks
 - simulation: inserters that can pick up nothing from their belt no longer make Check fail
 - ui: Check explains how to fix inserters that pick up nothing for an infinity chest
 - ui: pasting asks what a belt lane carries when only a circuit-set machine feeds it

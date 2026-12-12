@@ -1,0 +1,151 @@
+{
+  "meaning": "Superseded native recordings of the missing-recordings clock cases, oldest first for each case. Current recordings are in missing-recordings-clock-controls.json.",
+  "cases": {
+    "electric-furnace-20": [
+      {
+        "recorded": {
+          "pr": 917,
+          "commit": "b27a5340",
+          "frozen_head": "b27a5340",
+          "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
+          "clock_sha256": "c7c3a86fea49e2449d37932d8606cdac127cc4285da870f60c6de56dc7fcbb66",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 10,
+          "period": 864,
+          "window": 3600,
+          "expected": 600,
+          "steady": 7074,
+          "baseline": {
+            "ticks": 3600,
+            "total": 600,
+            "expected": 600,
+            "min": 598,
+            "max": 602,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 576,
+              "expected": 576,
+              "stock_start": 9,
+              "stock_end": 9,
+              "net": 576
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut advanced-circuit",
+              "start": 10674,
+              "drop": 10744,
+              "release": 10744,
+              "recovered": 14946
+            },
+            {
+              "kind": "block output",
+              "start": 14946,
+              "drop": 16354,
+              "release": 16354,
+              "recovered": 20034
+            },
+            {
+              "kind": "cut advanced-circuit",
+              "start": 20034,
+              "drop": 20108,
+              "release": 20108,
+              "recovered": 23798
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 11,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 23798
+        },
+        "generation": {
+          "period": 864,
+          "expected": 144,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 20,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "c7c3a86fea49e2449d37932d8606cdac127cc4285da870f60c6de56dc7fcbb66"
+        }
+      }
+    ],
+    "stone-brick-120-drill-direct-insert": [
+      {
+        "recorded": {
+          "pr": 916,
+          "commit": "b27a5340",
+          "frozen_head": "b27a5340",
+          "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
+          "clock_sha256": "ecc4d93eb04408ad2e9c14d020c5a47211a06f64f8f310c57c3c6c828642d662",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 40,
+          "period": 144,
+          "window": 3600,
+          "expected": 2400,
+          "steady": 8343,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2400,
+            "expected": 2400,
+            "min": 2400,
+            "max": 2400,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 2400,
+              "expected": 2400,
+              "stock_start": 100,
+              "stock_end": 100,
+              "net": 2400
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "block output",
+              "start": 11943,
+              "drop": 12094,
+              "release": 12094,
+              "recovered": 12230
+            }
+          ],
+          "stock": {
+            "lowest": 49,
+            "end": 100,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 12230
+        },
+        "generation": {
+          "period": 144,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches_observed",
+            "holds": true,
+            "rate": 120,
+            "supply": null
+          },
+          "clock_sha256": "ecc4d93eb04408ad2e9c14d020c5a47211a06f64f8f310c57c3c6c828642d662"
+        }
+      }
+    ]
+  }
+}

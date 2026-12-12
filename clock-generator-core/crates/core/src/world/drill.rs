@@ -70,15 +70,18 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
 }
 
 impl Drill {
-    /// MiningDrillArchetype.controlRule (nobody observes), then miningStep: while working, drop what it holds
+    /// Read the control once, using the stock at the start of the tick for a drill feeding a machine.
+    pub(super) fn read_control(&mut self, machines: &[Machine], containers: &[Container], belts: &Belts, now: i64) -> bool {
+        let feed_cut = matches!(self.target, Target::Belt { belt, .. } if belts.belts[belt].withheld[self.item]);
+        !feed_cut && self.control.ask(machines, containers, now, 0.0)
+    }
+
+    /// Apply the sampled control, then, while working, drop what it holds
     /// (Placement.place into its container, as far as the container takes it from a placer), and only when nothing is
     /// left mine (Mining.mine with the share of the tick its energy pays: an electric drill's whole tick, a burner drill's
     /// buffer over a tick's energy; then the energy spent, which tops a burner drill's buffer up: Mining.keepsWorking)
     /// Returns the change of status of the control rule, where there was one (from, to)
-    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], belts: &mut Belts, now: i64) -> Result<Option<(u8, u8)>, String> {
-        // asked once a tick (controlRule): a planner's tree (`forDrill`) reads the machines; a clock, always and never the tick
-        let feed_cut = matches!(self.target, Target::Belt { belt, .. } if belts.belts[belt].withheld[self.item]);
-        let enabled = !feed_cut && self.control.ask(machines, containers, now, 0.0);
+    pub(super) fn tick(&mut self, machines: &mut [Machine], containers: &mut [Container], belts: &mut Belts, now: i64, enabled: bool) -> Result<Option<(u8, u8)>, String> {
         let from = self.status;
         let item = self.item;
         let waiting = self.held.get(item);

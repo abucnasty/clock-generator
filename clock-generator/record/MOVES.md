@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## Fix craft timing for machines fed directly by mining drills (#1054)
+
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT: the selected drill's first burst ends at tick 2 instead of 3. The furnace crafts before the drill refills, changing the selected clock and its histories.
+- config-ELECTRIC_FURNACE_20: some bursts on all three drills close one tick earlier because the furnaces craft before the drills refill. The selected clock and its histories change.
+- config-GRENADE_240_FILLS_BELT_EXACTLY: the selected clock's run digest changes with the craft timing. Time Study and Round-Robin Polling wake fewer times, and Coordinated Sources gains a stable clock.
+
 ## The site cuts its searches' confirmations as Node does (#976)
 2 jobs moved, no selected clock. A search's confirmation is cut against the stable clock on offer when the stage of searches starts, never against a clock a search of the same stage made. In these two jobs no clock was stable when the searches started; a later search had been cut against an earlier one's clock. Its check now runs the hundred and twelve start phases, and the clock no longer carries the cut or its sentence. Only `results_sha256` moves, on 1 clock each; every clock's id, verdict, `holds`, rate, window cycle, wake-ups, windows and clock hash, `job_results_sha256` and the selected clock do not move. No selected clock got worse.
 - config-FLYING_ROBOT_FRAME_80: `results_sha256` of phase_shifted_batch (stable, not selected)
