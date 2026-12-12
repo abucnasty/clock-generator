@@ -22,8 +22,8 @@ const STATE_STYLES: Record<string, ItemChartStyle> = {
     no_fuel: { color: '#D55E00', pattern: 'diagonal' },
     full_output: { color: '#CC79A7', pattern: 'dots' },
     waiting_for_space_in_destination: { color: '#CC79A7', pattern: 'horizontal' },
-    disabled_by_control_behavior: { color: '#707070', pattern: 'solid' },
-    disabled: { color: '#707070', pattern: 'solid' },
+    disabled_by_control_behavior: { color: '#707070', pattern: 'horizontal' },
+    disabled: { color: '#707070', pattern: 'horizontal' },
 };
 
 /** Distinct recorded states keep distinct cues in both the legend and plotted bands. */

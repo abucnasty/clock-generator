@@ -1,13 +1,39 @@
-/* Minimal reset for MUI */
+/* Reset and shared scrollbar styles */
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 112px;
+  scroll-padding-bottom: 36px;
 }
 
 body {
   margin: 0;
   padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #root {
   min-height: 100vh;
+}
+
+/* Subtle scrollbars so framed panes stay crisp */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--studio-thumb);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--studio-detail);
 }
